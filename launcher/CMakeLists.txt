@@ -57,6 +57,10 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "-DLAUNCHER=$<TARGET_FILE:kinetra>" "-DDATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/restart-smoke-data"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/restart_smoke.cmake")
         set_tests_properties(kinetra_smoke:launcher-restart PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
+        add_test(NAME kinetra_smoke:launcher-variant-log COMMAND ${CMAKE_COMMAND}
+            "-DLAUNCHER=$<TARGET_FILE:kinetra>" "-DLOG_DIR=${CMAKE_CURRENT_BINARY_DIR}/variant-log"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/variant_log.cmake")
+        set_tests_properties(kinetra_smoke:launcher-variant-log PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
         kinetra_lab_add_non_ascii_folder(kinetra_smoke:launcher-data-non-ascii kinetra --data dotio/settings.json ON
             --variant dotio --difficulty hard --seed 42 --frames 30)
     endif()
@@ -77,6 +81,16 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "Kinetra: Habitat must be meadow, .* or river" --habitat lake)
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-and-variant kinetra
             "Kinetra: --habitat is available for Evo" --variant dotio --habitat meadow)
+        foreach(value bad Demo dem demos)
+            kinetra_lab_add_argument_check(kinetra_launcher:variant-unknown-${value} kinetra
+                "Kinetra: Variant must be demo, dotio, i4sim or evo" --variant ${value})
+        endforeach()
+        foreach(variant demo i4sim)
+            kinetra_lab_add_argument_check(kinetra_launcher:variant-${variant}-is-not-evo kinetra
+                "Kinetra: --habitat is available for Evo" --variant ${variant} --habitat meadow)
+        endforeach()
+        kinetra_lab_add_argument_check(kinetra_launcher:variant-evo-takes-habitat kinetra
+            "Kinetra: --scenario is available for Demo" --variant evo --habitat meadow --scenario terrain)
         set(demo_scenes ${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data)
         set(dotio_balance ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/dotio-balance.json)
         kinetra_lab_add_argument_check(kinetra_launcher:scene-demo-broken kinetra
