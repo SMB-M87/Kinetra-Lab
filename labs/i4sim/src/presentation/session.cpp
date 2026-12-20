@@ -129,7 +129,7 @@ class FactorySession final : public kinetra_lab::Session {
         draw_hud(runtime, simulation, hud_content());
         place_disruption_view(runtime.theme(), runtime.camera);
         if (recovery_panel_)
-            draw_recovery_panel(runtime, simulation, *recovery_panel_);
+            draw_recovery_panel(runtime, *recovery_panel_);
         if (chip_)
             draw_disruption_chip(runtime, *chip_, chip_lit_);
         if (controller_.awaiting_start())
@@ -306,7 +306,7 @@ class FactorySession final : public kinetra_lab::Session {
             if (!settings_.visible() && chip_)
                 frame.explain(chip_->rect, disruption_chip_card);
             if (!settings_.visible() && recovery_panel_)
-                frame.explain(*recovery_panel_, recovery_panel_card);
+                frame.explain(recovery_panel_->rect, recovery_panel_card);
         });
     }
 
@@ -323,7 +323,8 @@ class FactorySession final : public kinetra_lab::Session {
         chip_ = settings_.visible() || report_screen_
                     ? std::nullopt
                     : disruption_chip(theme, simulation, controller_.selected_disruption(), camera,
-                                      guide_.device(), density_, recovery_panel_);
+                                      guide_.device(), density_,
+                                      recovery_panel_ ? std::optional{recovery_panel_->rect} : std::nullopt);
     }
     void watch_chip(const Input &pointer, const Camera2D &camera) {
         density_ = pointer.density;
@@ -470,7 +471,7 @@ class FactorySession final : public kinetra_lab::Session {
     ui::EndScreenState report_state_;
     bool report_asked_{}, report_closed_{}, report_lit_{}, finish_reported_{};
     std::optional<DisruptionChip> chip_;
-    std::optional<ui::Rect> recovery_panel_;
+    std::optional<RecoveryPanel> recovery_panel_;
     bool chip_lit_{};
     float density_{1};
     BlueprintScreen screen_;

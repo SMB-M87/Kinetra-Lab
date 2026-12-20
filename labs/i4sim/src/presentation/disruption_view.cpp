@@ -153,14 +153,16 @@ bool disruption_chip_hit(const DisruptionChip &chip, Vec2 point, kinetra::Device
     return ui::touch_target(chip.rect, ui::touch_minimum(device, density)).contains(point);
 }
 
-std::optional<ui::Rect> recovery_panel(const ui::Theme &theme, Vec2 viewport, const Simulation &simulation) {
-    const auto lines = recovery_lines(simulation);
+std::optional<RecoveryPanel> recovery_panel(const ui::Theme &theme, Vec2 viewport,
+                                            const Simulation &simulation) {
+    auto lines = recovery_lines(simulation);
     if (lines.empty())
         return std::nullopt;
     float widest = 0;
     for (const auto &line : lines)
         widest = std::max(widest, ui::text_width(theme, ui::TextRole::body, line));
-    return recovery_panel_rect(viewport, lines.size(), panel_line, widest);
+    const auto rect = recovery_panel_rect(viewport, lines.size(), panel_line, widest);
+    return RecoveryPanel{rect, std::move(lines)};
 }
 
 std::optional<DisruptionChip> disruption_chip(const ui::Theme &theme, const Simulation &simulation,
@@ -178,13 +180,12 @@ void draw_disruption_chip(kinetra::Runtime &runtime, const DisruptionChip &chip,
     ui::draw_text_button(runtime, ui::overlay_theme(runtime), chip.rect, chip.label, 1, lit);
 }
 
-void draw_recovery_panel(kinetra::Runtime &runtime, const Simulation &simulation, ui::Rect panel) {
+void draw_recovery_panel(kinetra::Runtime &runtime, const RecoveryPanel &panel) {
     const auto &theme = ui::overlay_theme(runtime);
-    const auto lines = recovery_lines(simulation);
-    ui::draw_frame(runtime, panel, ui::panel_frame(theme), 1);
-    for (std::size_t i = 0; i < lines.size(); ++i)
-        ui::draw_text(runtime, theme, ui::TextRole::body, lines[i],
-                      {panel.left() + padding, panel.top() + padding + float(i) * panel_line}, 1,
+    ui::draw_frame(runtime, panel.rect, ui::panel_frame(theme), 1);
+    for (std::size_t i = 0; i < panel.lines.size(); ++i)
+        ui::draw_text(runtime, theme, ui::TextRole::body, panel.lines[i],
+                      {panel.rect.left() + padding, panel.rect.top() + padding + float(i) * panel_line}, 1,
                       i == 0 ? theme.colors.bright : theme.colors.text);
 }
 }
