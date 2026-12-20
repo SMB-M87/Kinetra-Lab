@@ -49,12 +49,14 @@ std::size_t Simulation::reroute_for_aisles(bool opened) {
     for (auto &m : fleet_.movers) {
         if (m.operator_held)
             continue;
-        const bool crossing =
-            m.moving() && m.route.following() && floor_.crosses_closed(m.body.position, m.route.route(), {});
+        const bool crossing = m.moving() && m.route.following() && kinetra::finite(m.body.position) &&
+                              floor_.crosses_closed(m.body.position, m.route.route(), {});
         const bool stranded = opened && m.lifecycle == MoverLifecycle::unreachable;
         if (!crossing && !stranded)
             continue;
+        const auto kind = m.goal_source;
         goals_now.set(m, m.destination);
+        m.goal_source = kind;
         ++rerouted;
     }
     return rerouted;
@@ -69,6 +71,13 @@ bool Simulation::disrupt(Disruption disruption) {
             return false;
         disruptions_.push_back({disruption, ticks_ + 1, *overtaken});
         return true;
+    }
+    if (disruption.kind == DisruptionKind::aisle_block && !disruption.active &&
+        !disrupted(disruption.kind, disruption.target)) {
+        const auto covering = floor_.closed_aisles_at(floor_.grid().center(int(disruption.target)));
+        if (covering.empty())
+            return false;
+        disruption.target = std::size_t(covering.back());
     }
     if (disrupted(disruption.kind, disruption.target) == disruption.active)
         return false;
@@ -111,7 +120,9 @@ void Simulation::toggle_producer(std::size_t index) {
 
 void Simulation::schedule(std::vector<ScheduledDisruption> schedule) {
     for (const auto &entry : schedule) {
-        if (entry.disruption.target >= target_count(fleet_, production_, floor_, entry.disruption.kind))
+        if (entry.disruption.target >= target_count(fleet_, production_, floor_, entry.disruption.kind) ||
+            (entry.disruption.kind == DisruptionKind::aisle_block &&
+             !floor_.aisle_origin(int(entry.disruption.target))))
             throw std::out_of_range("No such disruption target");
         if (!(entry.seconds >= 0))
             throw std::invalid_argument("A scheduled disruption needs a time of zero or more seconds");

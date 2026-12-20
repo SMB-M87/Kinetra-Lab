@@ -111,7 +111,8 @@ std::vector<Vec2> checked_route(const Goals &goals, std::size_t index, Vec2 targ
 bool refuge_free(const Goals &goals, std::size_t index, int cell) {
     const auto &m = goals.fleet.movers[index];
     const auto &grid = goals.floor.grid();
-    if (grid.blocked(cell) || goals.floor.processing_cell(cell) || cell == grid.cell(m.parking))
+    if (grid.blocked(cell) || goals.floor.closed_cell(cell) || goals.floor.processing_cell(cell) ||
+        cell == grid.cell(m.parking))
         return false;
     const auto center = grid.center(cell);
     const auto extent = m.body.half_extents + goals.motion.clearance();

@@ -363,6 +363,8 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
                                : std::numeric_limits<std::size_t>::max();
         if (disruption.target >= count)
             throw std::runtime_error("i4sim state: invalid disruption target");
+        if (disruption.kind == DisruptionKind::aisle_block && !floor_.aisle_origin(int(disruption.target)))
+            throw std::runtime_error("i4sim state: invalid aisle");
         return disruption;
     };
     disruptions_.resize(applied);
@@ -387,8 +389,6 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
     for (const auto &entry : disruptions_) {
         const int origin = int(entry.disruption.target);
         if (entry.disruption.kind == DisruptionKind::aisle_block && entry.disruption.active) {
-            if (!floor_.aisle_origin(origin))
-                throw std::runtime_error("i4sim state: invalid aisle");
             closed.push_back(origin);
         } else if (entry.disruption.kind == DisruptionKind::aisle_block) {
             std::erase(closed, origin);

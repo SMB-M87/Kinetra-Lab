@@ -265,13 +265,14 @@ void FactoryController::pick(Vec2 at, const Camera2D &camera, kinetra::Device de
     view_.select_aisle(closed.empty() ? cell : closed.back());
 }
 
-void FactoryController::handle_pointer(const FactoryActions &actions, const Camera2D &camera) {
+void FactoryController::handle_pointer(const FactoryActions &actions, const Camera2D &camera,
+                                       bool start_shown) {
     const bool clicked = actions.point.started;
     const bool right_clicked = actions[FactoryAction::hold].started;
     if (!clicked && !right_clicked)
         return;
     const Vec2 at = clicked ? actions.point.position : actions.mouse;
-    if (awaiting_start() && start_button(camera.viewport).overlaps({at, at})) {
+    if (start_shown && awaiting_start() && start_button(camera.viewport).overlaps({at, at})) {
         if (clicked)
             blueprint_.toggle_pause();
         return;
@@ -310,7 +311,7 @@ void FactoryController::handle_input(double elapsed, const FactoryActions &actio
     const bool pans = actions.panning && (panels.world_drag || !panels.pointer_captured);
     view_.move_camera(camera, wheel_zooms ? actions.zoom : 0, pans ? actions.pan : Vec2{});
     if (!panels.pointer_captured)
-        handle_pointer(actions, camera);
+        handle_pointer(actions, camera, panels.start_button);
     blueprint_.simulation().keep_steering(true);
     blueprint_.simulation().diagnose_forces(panels.debug_mode || view_.selected_mover().has_value());
     blueprint_.simulation().record_aids(view_.aided_movers(panels.debug_mode), view_.selected_mover());

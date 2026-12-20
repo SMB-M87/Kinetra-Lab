@@ -1,10 +1,12 @@
 #include "i4sim/control.h"
+#include "i4sim/simulation/detail/floor_plan.h"
 
 #include <kinetra/control/interpreter.h>
 #include <kinetra/simulation/log.h>
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -151,6 +153,32 @@ TEST_CASE("a disrupt command closes and opens an aisle by position or cell, and 
     CHECK(answers[5].find("usage: disrupt") != std::string::npos);
     CHECK(answers[6].find("names no aisle on free floor: 1e9,0") != std::string::npos);
     CHECK(answers[7].find("names a product number: first") != std::string::npos);
+}
+
+TEST_CASE("a disrupt command opens an aisle by a point in any of its cells, not only where it was closed") {
+    i4sim::ControlledRun run(corridor, 42, 200);
+    kinetra::ControlInterpreter control(run.target());
+    const auto &simulation = run.controller().simulation();
+    const auto &floor = simulation.floor_plan();
+    const auto origin = floor.grid().cell(simulation.fleet().movers[0].body.position);
+    const auto cells = floor.aisle_cells(origin);
+    const auto other = std::ranges::find_if(cells, [&](int cell) { return cell != origin; });
+    REQUIRE(other != cells.end());
+    const auto point = floor.grid().center(*other);
+    const auto start = simulation.ticks();
+    const auto answers = session(
+        run, control,
+        {"pause", "disrupt aisle " + std::to_string(origin), "run-to " + std::to_string(start + 10),
+         "disrupt aisle " + std::to_string(int(point.x)) + "," + std::to_string(int(point.y)) + " repair",
+         "run-to " + std::to_string(start + 20)});
+    REQUIRE(answers.size() == 5);
+    for (const auto &answer : answers)
+        CHECK(answer.starts_with(R"({"ok":true)"));
+    const auto &applied = simulation.disruptions();
+    REQUIRE(applied.size() == 2);
+    CHECK(applied[1].disruption ==
+          i4sim::Disruption{i4sim::DisruptionKind::aisle_block, std::size_t(origin), false});
+    CHECK(floor.closed_aisles().empty());
 }
 
 TEST_CASE("a disrupt command names its usage and refuses a target that does not exist") {

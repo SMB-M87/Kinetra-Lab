@@ -172,8 +172,11 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
                                                   m.body.half_extents.x + refuge_margin_mm * length_scale_));
                 refuge.y += side * floor.cell_size().y;
             }
+            if (floor.closed_cell(floor.grid().cell(refuge)))
+                continue;
             auto route = floor.grid().path(m.body.position, refuge, m.body.half_extents + floor.clearance());
-            if (route.empty())
+            if (route.empty() ||
+                floor.crosses_closed(m.body.position, route, floor.closed_aisles_at(m.body.position)))
                 continue;
             const auto partner = id == occupants[0] ? occupants[1] : occupants[0];
             const bool clear = refuge_clear(j, id, partner, route, fleet, index);

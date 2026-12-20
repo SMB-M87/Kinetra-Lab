@@ -1,9 +1,11 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/floor_plan.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -67,6 +69,44 @@ bool inside(const Simulation &s, std::size_t mover, std::size_t aisle) {
     const auto cells = s.floor_plan().aisle_cells(int(aisle));
     return std::ranges::find(cells, s.floor_plan().grid().cell(s.fleet().movers[mover].body.position)) !=
            cells.end();
+}
+
+Blueprint side_pocket() {
+    Blueprint b;
+    b.name = "side pocket";
+    b.dimension = {1400, 600};
+    b.cell_size = {200, 200};
+    b.mover_max_extent = 155;
+    b.producer_max_queue = 2;
+    b.time_cap = 5000;
+    b.zones = {{"north", {0, 0}, {1400, 200}},
+               {"southwest", {0, 400}, {600, 200}},
+               {"southeast", {1200, 400}, {200, 200}}};
+    b.movers = {{"through", Model::apm4220, {243.5f, 243.5f}}, {"parked", Model::apm4220, {643.5f, 243.5f}}};
+    return b;
+}
+
+Simulation pocket_run(bool closed) {
+    Simulation s(side_pocket());
+    s.set_workload(false);
+    s.record_events(true);
+    auto settings = s.motion_settings();
+    settings.heatmap = false;
+    settings.profile = SteeringProfile::reciprocal;
+    settings.make_way = true;
+    s.configure_motion(settings);
+    const auto pocket = std::size_t(s.floor_plan().grid().cell({900, 500}));
+    if (closed)
+        REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, true}));
+    REQUIRE(s.move_to(0, {1100, 300}));
+    s.run();
+    return s;
+}
+
+bool in_closed_cell(const Simulation &s) {
+    return std::ranges::any_of(s.fleet().movers, [&](const auto &m) {
+        return s.floor_plan().closed_cell(s.floor_plan().grid().cell(m.body.position));
+    });
 }
 
 std::optional<std::uint64_t> carried_product(const Simulation &s) {
@@ -461,4 +501,89 @@ TEST_CASE("a finished product cannot be rushed and nothing is recorded") {
     const auto before = s.disruptions().size();
     CHECK_FALSE(s.disrupt({DisruptionKind::rush_order, done, true}));
     CHECK(s.disruptions().size() == before);
+}
+
+TEST_CASE("the side pocket is one closed aisle of three cells beside the corridor") {
+    const auto s = pocket_run(true);
+    const auto &floor = s.floor_plan();
+    const auto &grid = floor.grid();
+    for (const Vec2 at : {Vec2{700, 500}, Vec2{900, 500}, Vec2{1100, 500}})
+        CHECK(floor.closed_cell(grid.cell(at)));
+    for (float x = 100; x < 1400; x += 200)
+        CHECK_FALSE(floor.closed_cell(grid.cell({x, 300})));
+}
+
+TEST_CASE("a clearance route refuses to enter a closed aisle") {
+    auto open = pocket_run(false);
+    auto closed = pocket_run(true);
+    const auto &mover = closed.fleet().movers[1];
+    CHECK_FALSE(
+        detail::clearance_route(open.floor_plan(), open.fleet().movers[1], {900, 500}, {}, true).empty());
+    CHECK(detail::clearance_route(closed.floor_plan(), mover, {900, 500}, {}, true).empty());
+    CHECK(detail::clearance_route(closed.floor_plan(), mover, {900, 500}, {}, false).empty());
+}
+
+TEST_CASE("make way plans no route through a closed aisle, and reports no way when only that would do") {
+    auto open = pocket_run(false);
+    auto closed = pocket_run(true);
+    for (int tick = 0; tick < 1500; ++tick) {
+        open.tick();
+        closed.tick();
+        REQUIRE_FALSE(in_closed_cell(closed));
+    }
+    CHECK(i4sim::test::count(open.event_log().events(), EventKind::make_way_started) == 1);
+    CHECK(i4sim::test::count(closed.event_log().events(), EventKind::make_way_started) == 0);
+    CHECK(i4sim::test::count(closed.event_log().events(), EventKind::make_way_unavailable) > 0);
+    CHECK(closed.motion().collisions() == 0);
+}
+
+TEST_CASE("closing an aisle across a make-way route keeps the mover making way") {
+    auto s = pocket_run(false);
+    const auto &parked = s.fleet().movers[1];
+    for (int tick = 0; tick < 1500 && parked.goal_source != GoalKind::making_way; ++tick)
+        s.tick();
+    REQUIRE(parked.goal_source == GoalKind::making_way);
+    REQUIRE(parked.moving());
+    const auto lane = std::size_t(s.floor_plan().grid().cell({900, 300}));
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, lane, true}));
+    REQUIRE(s.disruptions().back().delayed > 0);
+    CHECK(parked.goal_source == GoalKind::making_way);
+}
+
+TEST_CASE("an aisle on a blocked cell is refused when it is scheduled and when it is restored") {
+    Simulation s(test_floor(), 3);
+    const auto &grid = s.floor_plan().grid();
+    std::optional<std::size_t> blocked;
+    for (int id = 0; id < grid.width() * grid.height() && !blocked; ++id)
+        if (grid.blocked(id))
+            blocked = std::size_t(id);
+    REQUIRE(blocked);
+    const ScheduledDisruption wall{{DisruptionKind::aisle_block, *blocked, true}, 1};
+    CHECK_THROWS_AS(s.schedule({wall}), std::out_of_range);
+    const auto free = free_cell(s);
+    s.schedule({{{DisruptionKind::aisle_block, free, true}, 1}});
+    std::stringstream stored;
+    s.store(stored);
+    auto text = stored.str();
+    const auto line = text.find("scheduled ");
+    REQUIRE(line != std::string::npos);
+    const auto target = text.find(" " + std::to_string(free) + " ", line);
+    REQUIRE(target != std::string::npos);
+    text.replace(target + 1, std::to_string(free).size(), std::to_string(*blocked));
+    std::stringstream tampered(text);
+    CHECK_THROWS_AS(Simulation::restored(tampered), std::runtime_error);
+}
+
+TEST_CASE("an aisle opens by any cell it covers, recorded at the cell it was closed at") {
+    auto s = warmed(3, 20);
+    const auto origin = free_cell(s);
+    const auto cells = s.floor_plan().aisle_cells(int(origin));
+    const auto other = std::ranges::find_if(cells, [&](int cell) { return cell != int(origin); });
+    REQUIRE(other != cells.end());
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, origin, true}));
+    s.tick();
+    CHECK(s.disrupt({DisruptionKind::aisle_block, std::size_t(*other), false}));
+    CHECK(s.disruptions().back().disruption == Disruption{DisruptionKind::aisle_block, origin, false});
+    CHECK(s.floor_plan().closed_aisles().empty());
+    CHECK_FALSE(s.disrupt({DisruptionKind::aisle_block, std::size_t(*other), false}));
 }

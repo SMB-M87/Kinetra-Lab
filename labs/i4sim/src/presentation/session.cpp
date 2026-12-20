@@ -262,7 +262,7 @@ class FactorySession final : public kinetra_lab::Session {
             if (compare_.comparing()) {
                 half_camera_.viewport = compare_half(camera.viewport);
                 controller_.handle_input(elapsed, compared_actions(camera.viewport), half_camera_,
-                                         {captured || examination.captured, debug_, world_drag});
+                                         {captured || examination.captured, debug_, world_drag, false});
             } else {
                 controller_.handle_input(elapsed, actions_, camera,
                                          {captured || examination.captured, debug_, world_drag});

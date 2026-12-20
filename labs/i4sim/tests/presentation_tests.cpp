@@ -1887,6 +1887,34 @@ TEST_CASE(
     }
 }
 
+TEST_CASE(
+    "while a comparison waits for start, a tap where side A's own start button would be does not start it") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        Camera2D camera;
+        camera.viewport = viewport;
+        auto session = i4sim::create_session();
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        session->advance(0, point_at_card(*session, input, camera, showcase_scenes()), camera);
+        session->advance(0, input.tap(Key::enter).next_frame(), camera);
+        session->advance(0, input.next_frame(), camera);
+        REQUIRE(card_rect(*session, "i4sim.hud.run"));
+        tap(*session, input, camera, i4sim::compare_button_rect().center(), 1);
+        session->advance(0, input.tap(Key::enter).next_frame(), camera);
+        session->advance(0, input.next_frame(), camera);
+        REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+        REQUIRE(card_rect(*session, "i4sim.hud.run"));
+        const auto side = kinetra_lab::side_by_side(i4sim::compare_area(viewport));
+        const Vec2 at = side.a.corner + i4sim::start_button(side.a.size).center();
+        REQUIRE_FALSE(i4sim::start_button(viewport).overlaps({at, at}));
+        tap(*session, input, camera, at, 2);
+        for (int frame = 0; frame < 4; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        CHECK(card_rect(*session, "i4sim.hud.run"));
+    }
+}
+
 TEST_CASE("the recovery panel says what failed, how the throughput compares and whether it is back") {
     i4sim::Simulation s(i4sim::load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
     CHECK(i4sim::recovery_lines(s).empty());

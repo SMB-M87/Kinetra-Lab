@@ -62,8 +62,9 @@ std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const P
         return {};
     return route;
 }
-std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &m, Vec2 target,
-                                  std::span<const Body *const> obstacles, bool planning) {
+namespace {
+std::vector<Vec2> unchecked_clearance_route(const FloorPlan &floor, const Mover &m, Vec2 target,
+                                            std::span<const Body *const> obstacles, bool planning) {
     const auto &grid = floor.grid();
     if (grid.clear(m.body.position, target, m.body.half_extents)) {
         const std::vector<Vec2> direct{target};
@@ -79,6 +80,14 @@ std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &m, Vec2 t
     if (route.empty())
         return {};
     return refine_route(floor, m, route, obstacles);
+}
+}
+std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &m, Vec2 target,
+                                  std::span<const Body *const> obstacles, bool planning) {
+    auto route = unchecked_clearance_route(floor, m, target, obstacles, planning);
+    if (floor.crosses_closed(m.body.position, route, floor.closed_aisles_at(m.body.position)))
+        return {};
+    return route;
 }
 bool enclosed(const FloorPlan &floor, const Fleet &fleet, std::size_t mover, std::span<const Vec2> goals) {
     std::vector<const Body *> obstacles;
