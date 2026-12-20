@@ -25,7 +25,7 @@ Dotio is the survival game of Kinetra-Lab: the player walks a seeded, endless ma
 
 Dotio owns its game rules: the maze, the population, the AI states, combat, difficulty and its debug menu. The mechanisms come from Kinetra: route planning on a `kinetra::WeightedGrid` kept in step with a `kinetra::OccupancyRaster`, route following (`kinetra::RouteFollower`), physics, collision and sweeps, head-on passing (`kinetra::PassingCoordinator`), the event log, the tick's order (`kinetra::Pipeline`, `kinetra::Every`), the enemy's state machine (`kinetra::StateMachine`), the debug layer set, and the window, overlays and session hosting. Dotio does not use `kinetra::Navigation` or Kinetra's steering models: those work on body geometry, while Dotio's world is a raster of square cells.
 
-The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; the replay (`kinetra_dotio_replay`), headless too, records a run and plays it again over the logic and `Kinetra::Control`; the presentation (`kinetra_dotio_presentation`) maps input to commands and draws, and holds no game rule.
+The logic (`kinetra_dotio_logic`) is headless and builds without the runtime; the replay (`kinetra_dotio_replay`), headless too, records a run and plays it again over the logic and `Kinetra::Control`; the agent player (`kinetra_dotio_agent_logic`, executable `kinetra_dotio_agent`), headless too, plays Dotio through its agent channel and scores the rounds; the presentation (`kinetra_dotio_presentation`) maps input to commands and draws, and holds no game rule.
 
 ## Concepts
 
@@ -118,6 +118,8 @@ flowchart LR
 | `debug/` | The layers, the menu rows and the AIDS trails |
 | top level: `killcam.h` | The killcam: a ring of snapshots and frame inputs that re-runs the last seconds before a death ([the killcam](#the-killcam)) |
 | top level: `replay.h` | The replay, library `kinetra_dotio_replay`: `ReplayRecorder`, `open_replay` and `ReplayPlayer` over Kinetra's run record ([the replay](#the-replay)) |
+| top level: `agent.h`, `src/agent/` | The agent player, library `kinetra_dotio_agent_logic`: the policies, the rules player's weights, the episodes, their scores and the watchable replay; `main.cpp` is `kinetra_dotio_agent` ([the agent player](#the-agent-player)) |
+| `agent/` (beside `include/`) | The rules player's committed weights, `weights-<difficulty>.json`, built into the library |
 | top level: `record.h` | The record: the best round per difficulty (`RecordBook`) and when a round (`RoundNumbers`) beats it |
 | `presentation/` | Session and drawing, the minimap (`map.cpp`), the record's file (`record_file.h`), the HUD's places (`hud_file.h`), the end screen's card and slow-down (`end_screen.h`), the kept replays (`replay_file.h`) and the replay studio and its list (`replay_studio.h`), and what explain mode registers (`explain_screen`) with the guide; needs `Kinetra::Runtime` |
 | `src/cards.h` | The explain cards, generated from its [cards page](Dotio-docs-cards) |
@@ -376,13 +378,36 @@ outcome              # open, or how the first life ended
 | `shoot X Y` | A world point, in the frame `observe` answers in | Aims there and fires, held until `cease`. The aim stays absolute: across a recenter of the world it still points at the same place |
 | `cease` | Nothing | Stops firing and clears the aim |
 | `view W H` | Two decimals, 0 to 65536 | The headless viewport. The default stays 0 by 0, so the committed records replay unchanged |
-| `observe` | Nothing; a query, never recorded | `player` (`x`, `y`, `vx`, `vy`, `radius`, `health`, `max_health`), `enemies` (each active one with its `id` as `inspect` takes it, its body, `state` label and `frozen`), `arrows` (bodies) and `round` (`seconds`, `kills`, `over`) |
-| `outcome` | Nothing; Kinetra's built-in | Open while no round has ended; after the first death `reason` `arrow` or `kamikaze`, and `numbers` `seconds`, `kills` and `counts` (1 when the round [counts](#the-end-screen)) |
+| `observe` | Nothing; a query, never recorded | `player` (`x`, `y`, `vx`, `vy`, `radius`, `health`, `max_health`, and `bolt_speed`, the speed of a bolt it fires, in world units like the velocities, from `Player::shot_speed()`, the one place `shoot` reads it too), `enemies` (each active one with its `id` as `inspect` takes it, its body, `state` label and `frozen`), `arrows` (bodies) and `round` (`seconds`, `kills`, `over`) |
+| `outcome` | Nothing; Kinetra's built-in | Open while no round has ended, with the round's `numbers` so far (`seconds`, `kills`, and `counts` from `Simulation::round_counts()`, so a capped clean run counts); after the first death `reason` `arrow` or `kamikaze`, and `numbers` `seconds`, `kills` and `counts` (1 when the round [counts](#the-end-screen)) |
 
 - **Numbers** are decimals in the C form (`0.6`, `-0.8`), finite only; a malformed line (out of range, `nan`, `inf`, hex, a comma, a word too many or too few) answers `ok:false` and changes nothing held. The run record keeps the line as sent, so a replay parses the same float; the [replay](#the-replay)'s own file keeps its hex words.
 - **One frame for everything.** Positions are absolute world units (`to_world(position + world_offset())`), and `radius` too (`world_length()`), the frame `shoot` aims in, so they do not jump when the world recenters and an agent aims at what it sees. Every active enemy is listed: choosing the near ones is the agent's work, which keeps mathematics out of the channel.
 - **An episode is one life.** `ControlledRun` restarts after a death by default (`AfterDeath::restart`), so `round_over()` is gone a frame later; the outcome reads `Simulation::last_round()` and is latched after the frame the first life ends in, and `round.over` follows that latch, so a later death never overwrites it.
 - **Fix the view in an evaluation.** Enemies are brought in and dropped by the viewport's size, so a run at 0 by 0 meets other enemies than one at 1280 by 720: set `view` first and keep it in the record.
+
+### The agent player
+
+[agent.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/agent.h) ([#1209](https://github.com/SMB-M87/Kinetra-Lab/pull/1209), step L2 of [#1189](https://github.com/SMB-M87/Kinetra-Lab/issues/1189)). An agent plays Dotio in the process: Kinetra's episode runner (`Kinetra::Control`'s episodes, [SMB-M87/Kinetra#633](https://github.com/SMB-M87/Kinetra/pull/633)) runs one `ControlledRun` per seed, and a policy sends it the same lines a socket client sends over the [agent channel](#the-agent-channel). An episode is one life, capped at 20 minutes.
+
+```sh
+kinetra_dotio_agent --out out          # rules, legendary, seeds 1001-1032, cap 1200 s, the committed weights
+kinetra_dotio_agent --policy flee --difficulty easy --seeds 1-16 --cap-seconds 300 --jobs 4
+```
+
+| Policy | Plays |
+| --- | --- |
+| `idle` | Sends nothing: the floor to beat |
+| `flee` | Walks away from the enemies it sees |
+| `rules` | Arrows that close in push the player out of their line, enemies push by distance and a KAMIKAZE more, every enemy within `crowd_reach` adds a flee direction, and `momentum` keeps the last stick; it shoots where the enemy it reaches soonest (`kinetra::intercept_time` at `bolt_speed`) will be, scaled by `aim_lead`. Its 14 named weights (`RuleWeights`) come from `--weights FILE`, or else from the committed `labs/dotio/agent/weights-<difficulty>.json` (`committed_rule_weights`) |
+
+- **A turn.** Every `--decision-ticks` (default 6) the runner steps the run; the policy reads `observe` and sends only what changed since its last turn (`go`, `shoot`, `cease`), which keeps the record small. A policy never sends `step` or `run-to`.
+- **The view is in the record.** Each policy's first line is `view 1280 720`, so the episode's record carries it and `kinetra_dotio --replay` plays it; the record's `config` also names `view`, `policy` and `difficulty`.
+- **Output.** A JSON line per seed (`seed`, `seconds`, `kills`, `reason`, `counts`, `capped`, `ticks`, the fingerprint as 16 hex digits) and a summary through `kinetra::describe()` and `kinetra::quantile()` (median, 10th percentile, best and worst seed). With `--out DIR` it writes `<policy>-<difficulty>-episodes.jsonl`, `-summary.json`, each episode's run record under `records/`, and the best and the worst seed's watchable replay, `<policy>-<difficulty>-best-<seed>.txt` and `-worst-<seed>.txt`, which Dotio's [replay](#the-replay) window opens.
+- **The watchable replay.** An episode runs with `AfterDeath::restart`, the `ControlledRun` default, while the game and the replay window wait at death; so the episode's record is played again with `AfterDeath::wait` under `ReplayRecorder`. It must arrive, may differ only in the fingerprint of the record's last frame after a death, and must end with the episode's outcome; else `watchable_replay` throws with the seed and the reason, and the executable writes neither replay and exits 2.
+- **Refusals.** A cap under one tick or over 1200 s (the longest run a replay holds), `--weights` with another policy than `rules`, and an unknown or missing weight name exit 2 with the reason.
+
+First numbers of the hand-set weights, seconds survived over the 32 evaluation seeds on LEGENDARY: idle median 5.6, flee 8.1, rules 14.5 (10th percentile 11.0, best 25.3); on EASY the rules reach a 300 s cap on 14 of 16 seeds.
 
 ### The record
 
@@ -427,6 +452,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **The killcam is the run's own.** `Killcam::ready()` only after its re-run reached the death's tick with the live run's fingerprint; a frame's world work goes through `Application::run_frame(FrameInput)`, the one path of play and re-run.
 - **Every button stays on the card.** After `fit_end_screen()` PLAY AGAIN, LAUNCHER and, when shown, WATCH and REPLAYS lie inside the card without overlap at every window size from 360 by 640 up, upright or on its side; notes give way to buttons, never the reverse ([#1176](https://github.com/SMB-M87/Kinetra-Lab/pull/1176)). At phone scale they form one row centred on the card, the same height and top as PLAY AGAIN, each at least its label plus half a padding wide ([#1190](https://github.com/SMB-M87/Kinetra-Lab/pull/1190)).
 - **The channel's steering is held input.** `ControlledRun::frame()` hands the held `Commands` to `advance`; a run that sends no `go`, `shoot`, `cease` or `view` hands the empty `Commands` and 0-by-0 view it always did and keeps its fingerprint. `observe` and `outcome` change nothing in the run.
+- **The agent player is headless.** `kinetra_dotio_agent_logic` links no runtime and no storage; the executable writes its files. Its cap fits a replay (`agent_cap_seconds` times the ticks a second is at most `replay_longest_ticks`, checked when it compiles), and a best or worst replay is written only when it plays the episode's own round.
 - **A replay is the run's own.** A replay plays through `Application::run_frame`, as the killcam does, and its checkpoints stop it at the first second a build plays otherwise (`ReplayPlayer::divergence()`), never showing a wrong run. A change to the logic must still play `labs/dotio/tests/data/replay-v1-seed-42.txt` without divergence; a change that plays it otherwise raises `replay_version`, so a kept replay of the old version is refused with its reason, and writes the new version's kept replay with the skipped test case `write the kept replay of this version`.
 - **The record's format is a contract.** A change to the fields of `dotio.record` adds a version with its migration to `record_format()`; a saved record is never dropped silently.
 - **The map only reads.** `ExploredMap` and the minimap read the world and change nothing in it, so the fingerprint and the recordings do not see them; the large map holds no time either, and the world runs on while it shows.
@@ -440,6 +466,7 @@ A bolt's kill plays nothing: with the fire button held it would drown the rest. 
 - **Add an AI state.** A state type with its `traits` (label, color, force in `EnemyTuning`) in `EnemyStates`, its `execute()` and `decide()`, members for one visit and `Memory` for what outlives it; its name in the suites' helpers (`AiState`, `name()`, `enter()`, `fingerprint_code()`) and a transition test.
 - **Change what the minimap shows.** The user's picks are `dotio::map_style` in [presentation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/presentation.h), one line each; every option is drawn and tested in [map_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/tests/map_tests.cpp), so a pick changes that line alone. A new option adds its case there.
 - **Change what a frame does.** World work goes in `run_frame`, which the killcam and the replay re-run; work outside it changes the run behind the replay's back, and its checkpoint stops the replay there. A new input of `FrameInput` needs its command in `replay_commands()`.
+- **Change the rules player.** A weight is a member of `RuleWeights` and a line of `rule_weight_fields`, in file order, which the weights file and a tuner read by name; add it to the four `labs/dotio/agent/weights-<difficulty>.json` too, since a missing name is refused. CMake builds the committed files into `committed_rule_weights` on the next build, so the executable's default follows them. A new number the policy needs goes into `observe` first.
 - **Tune a difficulty.** Change the preset, keep it inside `validate`, and update the tests that compare presets.
 - **Pitfall:** a constructor parameter with a member's name assigns the parameter to itself (`velocity = velocity`); name parameters differently.
 
@@ -460,6 +487,7 @@ All suites but the graphics one run without a window. The [test guide](Dotio-tes
 - The killcam's costs (a snapshot 1.8 ms, the proof 25 ms) are measured in a native Release build, not on the web.
 - A replay of the longest run, 20 minutes or 72,000 ticks, is not run in a test, too slow for `dev-fast`; the size case bounds the bytes a minute instead. The web build does not play the kept replay of version 1.
 - The list opens only from the end screen: Dotio has no start screen, and a REPLAYS row in SETTINGS makes its panel too tall for 640 by 480. A way in before the first death belongs to the ghost of the best run ([#1120](https://github.com/SMB-M87/Kinetra-Lab/issues/1120)), which reads the pinned best replays.
+- The rules player is far from surviving 20 minutes on LEGENDARY (best 25 s of 32 seeds): walls are not in `observe`, and it often dies cornered. Tuning its weights per difficulty is step L3 of [#1189](https://github.com/SMB-M87/Kinetra-Lab/issues/1189).
 - `GridEntry` keeps three aliases; `Enemy` keeps three independent flags (`line_of_sight`, `debug`, `frozen`), which are no lifecycle.
 
 ## Provenance
