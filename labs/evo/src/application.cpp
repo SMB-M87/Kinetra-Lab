@@ -413,7 +413,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         select(*commands.select);
     if (commands.pick && tool_available(*commands.pick))
         hand_tool = *commands.pick;
-    if (!debug && !play_tool(hand_tool))
+    if (!tool_available(hand_tool))
         hand_tool = HandTool::food;
     if (hand_tool != HandTool::fire)
         fire_lit_by_hand_.reset();
