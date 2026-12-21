@@ -3,6 +3,7 @@
 #include "demo/application.h"
 #include "demo/debug/layers.h"
 #include "demo/input/mapping.h"
+#include "demo/presentation/effects.h"
 #include <array>
 #include <functional>
 #include <kinetra/runtime/debug_menu.h>
@@ -19,11 +20,13 @@
 namespace demo {
 namespace motion_color {
 inline constexpr kinetra::Color fixed{0.3f, 0.36f, 0.45f}, controlled{0.18f, 0.75f, 0.82f},
-    dynamic{0.95f, 0.53f, 0.2f}, player{0.55f, 1, 0.35f};
+    dynamic{0.95f, 0.53f, 0.2f}, player{0.55f, 1, 0.35f}, refused{1, 0.38f, 0.33f};
 inline constexpr std::array all{fixed, controlled, dynamic, player};
+inline constexpr std::array rings{controlled, player, refused};
 }
 
 inline constexpr float arrow_reference = 1.5f;
+inline constexpr float action_ring_radius = 0.5f;
 
 struct FrameOverlays {
     const kinetra::DebugMenu *menu{};
@@ -38,6 +41,7 @@ struct FrameOverlays {
     const kinetra::ui::TouchControls<Action> *controls{};
     const kinetra::ParticleField *particles{};
     const kinetra::Shake *shake{};
+    std::span<const ActionRing> rings{};
     std::function<void(const kinetra::Camera2D &)> on_top{};
 };
 

@@ -478,6 +478,109 @@ TEST_CASE("the aids of the selected agent draw its encounter, wanted velocity, t
         CHECK(pixels_of(runtime, color) == 0);
 }
 
+TEST_CASE("in calm a refused click draws a still ring and does not move the frame") {
+    Runtime runtime("Demo calm ring", 640, 480);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = 40;
+    demo::Application application(0, 42);
+    application.advance(0, {}, runtime.camera);
+    application.time().toggle_pause();
+    demo::Effects effects(42);
+    const demo::FrameOverlays overlays{
+        .particles = &effects.sparks, .shake = &effects.shake, .rings = effects.rings};
+    auto theme = runtime.theme();
+    theme.motion = kinetra::ui::calm_motion;
+    runtime.set_theme(theme);
+    const auto pixels = [&] {
+        demo::render(runtime, application, {}, overlays);
+        const auto &frame = runtime.reader().frame();
+        std::vector<std::array<std::uint8_t, 3>> drawn;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x) {
+                const auto pixel = frame.pixel(x, y);
+                drawn.push_back({pixel[0], pixel[1], pixel[2]});
+            }
+        return drawn;
+    };
+    const auto before = pixels();
+    const Vec2 at = runtime.camera.position + Vec2{2, 0};
+    demo::FrameCommands refused;
+    refused.debug = refused.ghost = true;
+    refused.pointer =
+        demo::PointerCommand{demo::PointerAction::teleport, runtime.camera.world_to_screen({9999, 9999})};
+    application.advance(0, refused, runtime.camera);
+    REQUIRE(application.last_action() == demo::ActionResult::teleport_blocked);
+    effects.advance(1.0 / 60, application, kinetra::ui::calm_motion);
+    REQUIRE(effects.rings.front().pulse.highlighted(kinetra::ui::calm_motion));
+    effects.rings.front().at = at;
+    const auto shown = pixels();
+    CHECK(pixels_of(runtime, demo::motion_color::refused) > 40);
+    const Vec2 center = runtime.camera.world_to_screen(at);
+    const float reach = (demo::action_ring_radius + 0.25f) * runtime.camera.pixels_per_unit;
+    REQUIRE(shown.size() == before.size());
+    const auto width = static_cast<std::size_t>(runtime.reader().frame().width);
+    int moved = 0;
+    for (std::size_t pixel = 0; pixel < shown.size(); ++pixel) {
+        const std::size_t column = pixel % width, row = pixel / width;
+        const Vec2 place{static_cast<float>(column), static_cast<float>(row)};
+        moved += shown[pixel] != before[pixel] && length(place - center) > reach;
+    }
+    CHECK(moved == 0);
+    effects.advance(1.0 / 60, application, kinetra::ui::calm_motion);
+    CHECK(pixels() == shown);
+    effects.advance(1, application, kinetra::ui::calm_motion);
+    CHECK(pixels() == before);
+}
+
+TEST_CASE(
+    "a click in a session draws its ring at the click, and in calm that part of the frame stands still") {
+    for (const bool calm : {false, true}) {
+        CAPTURE(calm);
+        Runtime runtime("Demo session ring", 1280, 800);
+        runtime.reader().read_back(true);
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->accessibility->calm = calm;
+        auto session = demo::create_session(0, 42, demo::Scenario::terrain, memory);
+        auto &camera = runtime.camera;
+        camera.pixels_per_unit = demo::initial_zoom;
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), camera);
+        const auto click = [&](Vec2 point) {
+            session->advance(0, input.move_to(point).click().next_frame(), camera);
+        };
+        click(row_point(*session, camera.viewport, "RUNNING"));
+        REQUIRE(session->application().paused());
+        const Vec2 at = camera.viewport / 2 + Vec2{0, 150};
+        const float reach = 2 * demo::action_ring_radius * camera.pixels_per_unit;
+        const auto around = [&] {
+            session->render(runtime);
+            const auto &frame = runtime.reader().frame();
+            std::vector<std::array<std::uint8_t, 3>> drawn;
+            for (int y = int(at.y - reach); y < int(at.y + reach); ++y)
+                for (int x = int(at.x - reach); x < int(at.x + reach); ++x) {
+                    const auto pixel = frame.pixel(x, y);
+                    drawn.push_back({pixel[0], pixel[1], pixel[2]});
+                }
+            return drawn;
+        };
+        session->advance(0, input.move_to(at).next_frame(), camera);
+        around();
+        const int before = pixels_of(runtime, demo::motion_color::controlled);
+        click(at);
+        REQUIRE(session->application().last_action() == demo::ActionResult::walking);
+        const auto shown = around();
+        CHECK(pixels_of(runtime, demo::motion_color::controlled) > before + 40);
+        session->advance(kinetra::feedback_neutral.pulse_seconds / 2, input.next_frame(), camera);
+        const bool still = around() == shown;
+        CHECK(still == calm);
+        session->advance(1, input.next_frame(), camera);
+        const bool gone = around() != shown;
+        CHECK(gone);
+        CHECK(pixels_of(runtime, demo::motion_color::controlled) == before);
+    }
+}
+
 TEST_CASE("the summary names the systems that are off, and only while one is") {
     demo::Application application(4, 42);
     const auto ordinary = demo::status_text(application, {});
