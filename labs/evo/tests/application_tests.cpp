@@ -848,6 +848,28 @@ TEST_CASE(
     CHECK(meadow.charges().left(evo::HandTool::food) == 0);
 }
 
+TEST_CASE("a restart starts a fresh run with a full hand, the charge being filled forgotten (#1201)") {
+    auto camera = window();
+    evo::Application meadow(1, wanderers());
+    meadow.advance(0, {}, camera);
+    meadow.time().set_paused(true);
+    evo::Commands drop;
+    drop.hand = kinetra::Vec2{2, 1};
+    for (int use = 0; use < evo::HandCharges::full; ++use)
+        meadow.advance(0, drop, camera);
+    REQUIRE(meadow.charges().left(evo::HandTool::food) == 0);
+    meadow.time().set_paused(false);
+    meadow.advance(1, {}, camera);
+    REQUIRE(meadow.charges().filled(evo::HandTool::food) > 0);
+
+    meadow.restart();
+    CHECK(meadow.charges().left(evo::HandTool::food) == evo::HandCharges::full);
+    CHECK(meadow.hand_preview({2, 1}).ready);
+    meadow.advance(0, drop, camera);
+    CHECK(meadow.charges().left(evo::HandTool::food) == evo::HandCharges::full - 1);
+    CHECK(meadow.charges().filled(evo::HandTool::food) == 0);
+}
+
 TEST_CASE("charges refill by the world's time: one charge per ten seconds with the rest kept for the next, "
           "each tool apart, and no time banked while a tool is full (#1201)") {
     evo::HandCharges charges;
