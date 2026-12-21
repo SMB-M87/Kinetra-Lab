@@ -1224,34 +1224,7 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     CHECK(counts(layers)[0] <= without[0]);
 }
 
-TEST_CASE("i4sim draws its touch controls only while touch is the device") {
-    Runtime runtime("i4sim touch drawing", 640, 400);
-    runtime.reader().read_back(true);
-    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
-                                         i4sim::test::showcase_blueprint("corridor-passing"));
-    session->render(runtime);
-    SyntheticInput input;
-    input.move_to({320, 60});
-    auto layout = i4sim::touch_controls();
-    layout.read(SyntheticInput{}.next_frame(), i4sim::bindings(), {}, runtime.camera.viewport);
-    REQUIRE(layout.states().size() == 1);
-    const auto pause = layout.states()[0];
-    const auto frame_at = [&](const kinetra::Input &frame_input) {
-        session->advance(0, frame_input, runtime.camera);
-        session->render(runtime);
-        const auto pixel =
-            runtime.reader().frame().pixel(int(pause.center.x + pause.radius - 2), int(pause.center.y));
-        return std::array{pixel[0], pixel[1], pixel[2]};
-    };
-    const auto without = frame_at(input.next_frame());
-    frame_at(input.touch_tap(1, {320, 60}).next_frame());
-    const auto with = frame_at(input.next_frame());
-    CHECK_MESSAGE(with != without, "the pause button must show while touch is the device");
-    frame_at(input.tap(Key::f).next_frame());
-    CHECK_MESSAGE(frame_at(input.next_frame()) == without, "a key must hide the controls");
-}
-
-TEST_CASE("while the touch controls show, the HUD lies between them and a message wraps across the room") {
+TEST_CASE("while touch is the device, the HUD fits the width and a message wraps across the room") {
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
@@ -1271,12 +1244,8 @@ TEST_CASE("while the touch controls show, the HUD lies between them and a messag
         touched.read = true;
         controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
         REQUIRE(controls.shown());
-        REQUIRE(controls.states().size() == 1);
-        const auto pause = controls.states()[0];
-        const float room_left = 0, room_right = pause.center.x - pause.radius;
-        const auto run = i4sim::start_button(viewport);
-        CHECK_FALSE(run.overlaps({pause.center - Vec2{pause.radius, pause.radius},
-                                  pause.center + Vec2{pause.radius, pause.radius}}));
+        CHECK_MESSAGE(controls.states().empty(), "restart lives in the debug menu, not in a touch button");
+        const float room_left = 0, room_right = viewport.x;
         const auto touch = i4sim::hud_place(viewport, simulation, content);
         CHECK(touch.left >= room_left);
         CHECK(touch.left + touch.width * touch.scale <= room_right + 0.01f);
@@ -1314,7 +1283,7 @@ TEST_CASE("i4sim's touch HUD keeps its start when a statistic grows by a digit (
     }
 }
 
-TEST_CASE("i4sim's touch HUD starts a margin past the left edge and ends a margin before the pause control "
+TEST_CASE("i4sim's touch HUD starts a margin past the left edge and ends a margin before the right edge "
           "at every statistic, selection and message (#1156)") {
     i4sim::Simulation simulation(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
@@ -1326,8 +1295,7 @@ TEST_CASE("i4sim's touch HUD starts a margin past the left edge and ends a margi
         touched.read = true;
         controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
         REQUIRE(controls.shown());
-        const auto pause = controls.states()[0];
-        const float room_right = pause.center.x - pause.radius;
+        const float room_right = viewport.x;
         for (const bool selected : {false, true})
             for (const bool message : {false, true})
                 for (const double ups : {0.0, 9.0, 99.0, 9999.0, 1e6, 1e12}) {

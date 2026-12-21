@@ -414,7 +414,7 @@ The debug menu ([Controls](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#con
 
 | Section | Rows |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE |
+| SIMULATION | RUNNING, SINGLE TICK, RESTART FLOOR, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE |
 | LAYERS | GRID, HEATMAP, PATHS, VELOCITY, FORCES, AIDS, BORDERS, DETECTION, CONTACT SHAPES, each with its parts below it while on; arrows are a share of SPEED or FORCE |
 | MOTION | PROFILE, PLANNER (HEAT A*, A*, OFF), RECOVERY, SAFETY STOP, SPEED, FORCE, HORIZON, STEP, RESET PARAMETERS |
 | TRAFFIC | CORRIDOR, JUNCTION and PARKING TRAFFIC, PREDICTIVE PASS, MAKE WAY, DEPARTURE CHECK, RIGHT OF WAY |
@@ -429,7 +429,7 @@ try: Open TRAFFIC and switch one policy on at a time.
 
 ```card id=i4sim.menu.simulation
 title: Simulation
-what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.
+what: Time and view rows: RUNNING, SINGLE TICK, RESTART FLOOR, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.
 why: The simulation steps in fixed ticks, so slowing it down shows the same run.
 try: Pause, then press SINGLE TICK a few times.
 ```
@@ -446,6 +446,13 @@ title: Single tick
 what: Runs exactly one tick and stays paused.
 why: A tick is one STEP, so one press shows how far a mover moves at a time.
 try: Turn on VELOCITY and step a mover through a turn.
+```
+
+```card id=i4sim.menu.restart_floor
+title: Restart floor
+what: Restarts the blueprint with the same seed and settings, as R does.
+why: The same seed gives the same run, so a change of settings shows its own effect.
+try: Restart after switching a traffic policy on, and compare the waits.
 ```
 
 ```card id=i4sim.menu.ups
@@ -841,13 +848,6 @@ try: Drag or pinch in either half: both move together.
 ```
 
 ## The rest of the screen
-
-```card id=i4sim.hud.restart_button
-title: Restart button
-what: Restarts the blueprint with the same seed and settings, as R does.
-why: The same seed gives the same run, so a change of settings shows its own effect.
-try: Restart after switching a traffic policy on, and compare the waits.
-```
 
 ```card id=i4sim.hud.help
 title: Help
