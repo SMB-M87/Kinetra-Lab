@@ -521,7 +521,8 @@ TEST_CASE("in calm a refused click draws a still ring and does not move the fram
     const auto width = static_cast<std::size_t>(runtime.reader().frame().width);
     int moved = 0;
     for (std::size_t pixel = 0; pixel < shown.size(); ++pixel) {
-        const Vec2 place{static_cast<float>(pixel % width), static_cast<float>(pixel / width)};
+        const std::size_t column = pixel % width, row = pixel / width;
+        const Vec2 place{static_cast<float>(column), static_cast<float>(row)};
         moved += shown[pixel] != before[pixel] && length(place - center) > reach;
     }
     CHECK(moved == 0);
