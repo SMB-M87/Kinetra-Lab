@@ -1,55 +1,40 @@
 # Your own scenes
 
-How to change a Demo scene in a text editor and run it, without a build (#502). A scene file is a JSON file that holds walls, the player's start and the agents with their script. The built-in scenes stay as they are; a file is your variant of one. Dotio has no scene files: you pick a difficulty and play (#941).
+You can make a scene for Demo yourself, in a text editor, without building anything. A scene is a small file that says where the walls are, where you start, and where the agents walk. Change a number, start it again, and you see what it does. This page gives an example, all the fields, and what to do if the file does not work.
 
 ## Table of contents
 
-- [In short](#in-short)
-- [Where your scenes live](#where-your-scenes-live)
 - [Start from an example](#start-from-an-example)
-- [Run a file](#run-a-file)
 - [Demo's scene file](#demos-scene-file)
+- [All fields](#all-fields)
+- [The three scripts](#the-three-scripts)
 - [What the problems mean](#what-the-problems-mean)
+- [Where your scenes live](#where-your-scenes-live)
 
-[Documentation index](Home) · [Launcher](Launcher) · [Labs](Labs)
-
-## In short
-
-```mermaid
-flowchart LR
-    Example["An example: this page's,<br/>or labs/demo/tests/data/two-groups.json"] -->|"copy"| File["corridor.json,<br/>wherever you like"]
-    File -->|"a text editor"| Changed["Your changes"]
-    Changed -->|"kinetra --scene FILE"| Run["It plays at once,<br/>or the problems are printed"]
-```
-
-*Takeaway:* start from an example, change it, and run it with `--scene`. Since the launcher became a shelf of cards (#937), it has no MY SCENES or SAVE AS FILE card; they return with the `+` card ([#919](https://github.com/SMB-M87/Kinetra-Lab/issues/919)).
-
-## Where your scenes live
-
-A file you run with `--scene` can be anywhere. The launcher's data folder, which keeps your settings, also has a place for scenes, which the launcher will list again with the `+` card: `%APPDATA%\Kinetra-Lab` on Windows, `~/.local/share/kinetra-lab` on Linux ([the data folder](Shared-saved-data#the-runs-store) has the whole rule).
-
-Demo's scenes are the files `demo/scenes/*.json` there. Another folder: `kinetra --data DIR`. With `--data memory` nothing is kept. A file there needs a name of only lowercase letters, digits, `.`, `_` and `-`, ending in `.json`, to be listed: `my-corridor.json` will be, `My Corridor.json` will not.
+[Demo](Demo) · [Launcher](Launcher) · [Labs](Labs) · [Documentation index](Home)
 
 ## Start from an example
 
-1. Copy an example: the scene under [Demo's scene file](#demos-scene-file) or [two-groups.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/data/two-groups.json).
-2. Save it as a `.json` file and change it in a text editor.
-3. Run it: `kinetra --scene corridor.json` ([Run a file](#run-a-file)).
+```mermaid
+flowchart LR
+    Example["Copy an example"] --> Changed["Change it in<br/>a text editor"]
+    Changed --> Run["Run it"]
+    Run -->|"it plays, or you<br/>get a list of problems"| Changed
+```
 
-A file with problems does not start: the program prints what is wrong. A `--scene` file is on no card of the launcher, so it has no still of its own.
+*Takeaway:* copy, change, run, and again.
 
-On the web page, the browser keeps its data in its own storage, which no text editor opens. To bring a scene file there, such as one a friend sent you, open the settings panel of any lab, press IMPORT, and choose the file: a Demo scene (`"format": "demo.scene"`) goes to `demo/scenes/`, named after the scene's `name`, with a number added when that name is taken. A file of any other format is refused, and a browser without room keeps nothing; either way the panel says so. For now the launcher does not list your own scenes: an imported scene is kept in the browser and appears under MY SCENES once the launcher lists your scenes again ([#919](https://github.com/SMB-M87/Kinetra-Lab/issues/919)).
-
-## Run a file
-
-Any scene file runs from the command line, from wherever it is:
+1. Copy the example below, or take [two-groups.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/data/two-groups.json), which is the same.
+2. Save it, for example as `corridor.json`, and change something.
+3. Run it, from wherever the file is:
 
 ```sh
 kinetra --scene corridor.json
-kinetra_demo --scene corridor.json
 ```
 
-`kinetra` starts Demo with it. A broken file prints every problem and exits with code 2, before a window opens.
+`kinetra_demo --scene corridor.json` does the same. If there is something wrong with the file, no window opens. The program prints what is wrong and stops with exit code 2.
+
+The scenes that come with Demo stay as they are; your file is a scene of its own.
 
 ## Demo's scene file
 
@@ -80,11 +65,51 @@ Two groups of four that swap sides through one doorway:
 }
 ```
 
-Every field, the three scripts (`shuttle`, `roam`, `follow`) and their limits (at most 200 agents and 200 walls, everything inside the field, a radius of 0.2 to 2) are in [Demo's scene files](Demo#scene-files).
+Read it like this. There are eight agents, four at the left (`x` is -8) and four at the right. Two walls, each half a unit thick to either side of the middle line, leave an opening of 3 units between them, from `y` = -1.5 to 1.5. The script tells every agent its two stops: where it begins, and the same place on the other side. They pause for a second and turn around together.
+
+Positions are `[x, y]` in units of the world, with the middle of the field at `[0, 0]`. The field runs from `[-22, -14]` to `[22, 14]`, with a wall around it that you do not have to make. An agent of the usual size is a little over one unit wide.
+
+`format` and `version` have to be there as in the example. `name` and `summary` are shown to whoever plays it.
+
+## All fields
+
+These go inside `data`. Leave out what you do not need.
+
+| Field | Meaning | Limits |
+| --- | --- | --- |
+| `agents` | Where each agent begins | At most 200, inside the field |
+| `player` | Where you begin | Inside the field; `[-20, -12]` if you leave it out |
+| `radius` | How large every agent is, from its middle to its edge | 0.2 to 2; 0.55 if you leave it out |
+| `props` | `true` for the ramps and falling shapes of the scene Gravity | `false` if you leave it out |
+| `walls` | A list of boxes and circles | At most 200, with their middle inside the field |
+| `script` | What the agents do; without it they wait for you to send them | One of the three below |
+
+A wall is a box, `{"box": [x, y], "half": [w, h]}`, or a circle, `{"circle": [x, y], "radius": r}`. Notice `half`: it is the distance from the middle to the edge, so a box with `[0.5, 6.25]` is 1 wide and 12.5 high. `half` goes from 0.01 to 44 by 28, `radius` from 0.01 to 28.
+
+## The three scripts
+
+**`shuttle`**: every agent goes along its own list of stops, again and again.
+
+- `stops`: for every agent a list of at least two points, in the order of `agents`.
+- `turn`: `"together"` to wait until all have arrived, `"alone"` to leave as soon as you are there.
+- `pause`: seconds at each stop, 0 to 60.
+
+**`roam`**: every agent goes to random points.
+
+- `area`: `[[x0, y0], [x1, y1]]`, first the corner at the lower left, then the one at the upper right.
+- `pause`: as above.
+
+**`follow`**: the agents travel along with an invisible *lure*.
+
+- `lures`: a list of `{"loop": [[x, y], ...], "speed": v, "start": d}`. The loop is a closed line; `speed` is above 0 and at most 30 units per second; `start` is how far along the loop the lure begins, 0 to 10,000.
+- `slots`: for every agent `{"lure": i, "offset": [x, y]}`, which lure it follows and its place beside it. The first lure is number 0.
+- `rotate`: `true` if the places turn along with the direction of the lure.
+
+You can use one script per scene. The same kinds move the [built-in scenes](Demo-agents#showcases).
 
 ## What the problems mean
 
-A problem names its place in the file as a path, then what is wrong:
+A problem begins with its place in the file, and then says what is wrong. Counting starts at 0, so `agents/3` is the fourth agent.
 
 | Problem | Meaning |
 | --- | --- |
@@ -95,4 +120,12 @@ A problem names its place in the file as a path, then what is wrong:
 | `line 4, column 12: ...` | The file is no valid JSON there, such as a missing comma |
 | `/format: ...` | The file is not a Demo scene, such as Dotio's balance file of an older version |
 
-Every problem is listed at once, so the whole file can be fixed in one go. A file from a newer version of the program is reported and left as it is: the program never changes or moves your file.
+You get all problems at once, so you can solve them in one go. A misspelled name is never skipped in silence: you would only wonder why nothing changes. A file made for a newer version of the program is refused too. The program never changes your file.
+
+## Where your scenes live
+
+A file you start with `--scene` can be anywhere, and it does not appear in the launcher.
+
+There is a folder for scenes beside your settings, `demo/scenes/`, in `%APPDATA%\Kinetra-Lab` on Windows and in `~/.local/share/kinetra-lab` on Linux. `--data DIR` chooses another folder ([saved data](Shared-saved-data)). The launcher does not list the scenes in it at the moment. When it does, a file will need a name with only lower-case letters, digits, `.`, `_` and `-` that ends in `.json`: `my-corridor.json` is good, `My Corridor.json` is not.
+
+On the web page there are no files that you can reach. If a friend sends you a scene, open the settings panel of any lab, press IMPORT and choose the file. It is then kept in your browser under the `name` in the file, with a number behind it if you already have one with that name. Playing it there has to wait until the launcher lists your scenes. If the browser has no room, or the file is not a scene, the panel says so and nothing is kept.

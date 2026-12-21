@@ -80,4 +80,4 @@ They are compared with the settings that were *asked for*. If a mistake in the c
 
 `overlap_violations`, `motion_violations` and `conservation_violations` count what went wrong, and `first_violation_tick` tells where to look. On the standard experiment they are all zero. To be sure that the check works, a fault was built in that skipped the safety stop every 500th tick, and it was caught. The tests of the adapter also seed a violation of the first two rules. The third cannot be seeded, because no setting can break it.
 
-The checks cost about a tenth of the time, and they cannot be turned off. The code is in [invariants.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/tests/include/i4sim/testing/invariants.h).
+The checks cost about a tenth of the time, and they cannot be turned off, not even to measure speed. That a run does not depend on the number of threads is not checked in every run, but by a separate test. The code is in [invariants.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/tests/include/i4sim/testing/invariants.h).

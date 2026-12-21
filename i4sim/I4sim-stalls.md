@@ -42,7 +42,7 @@ Two movers stand nose to nose. Both are polite and give way; both see that the o
 
 RIGHT OF WAY breaks the tie. A mover that makes no progress for 0.6 seconds, because a neighbor pushes it back or drives straight at it, gets the right of way for at most 2.4 seconds. During that time the others see it as a fixed object. They have to go around it, and the one in front steps aside.
 
-It works with the improved and the reciprocal profile. The original steering and the RVO experiment cannot use it. Off by default: it solves the standstills, but costs a few products. Kinetra's [`RightOfWay`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#right-of-way) hands it out, and the [design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-head-on-standstills) shows the standstills it was made for.
+It works with the improved and the reciprocal profile. The original steering and the RVO experiment cannot use it. Off by default: it solves the standstills, but costs a few products. Kinetra's [`RightOfWay`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation) hands it out, and the [design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-head-on-standstills) shows the standstills it was made for.
 
 ## Make way
 
@@ -58,7 +58,7 @@ A few rules keep the remedy from becoming a new problem:
 - A trip that has cleared nothing after six seconds is ended.
 - If the mover that stepped aside gets stuck itself, it goes back to being an ordinary mover after 1.2 seconds, and production can give it work again.
 
-The course of such a request is Kinetra's [making way](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#making-way); the routes and the choice of the mover are i4sim's, in [make_way.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/make_way.h). You can watch it in the showcase scene *make-way*, where a mover has to pass a parked one in a one-lane passage, again and again, there and back.
+The course of such a request is Kinetra's [making way](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation); the routes and the choice of the mover are i4sim's, in [make_way.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/make_way.h). You can watch it in the showcase scene *make-way*, where a mover has to pass a parked one in a one-lane passage, again and again, there and back.
 
 Not every exit can be opened. If there is no free spot nearby, or the way to it runs through a [closed aisle](I4sim-disruptions#a-closed-aisle), make way reports that it cannot help, and the mover waits.
 

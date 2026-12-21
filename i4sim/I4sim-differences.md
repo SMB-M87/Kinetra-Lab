@@ -58,7 +58,7 @@ Standing flush against a wall is not a contact. A wall is given a thickness of 0
 **What the policies cannot do yet**
 
 - A parked mover can still close off an exit that [make way](I4sim-stalls#make-way) cannot open. The [departure check](I4sim-parking#departure-check) only postpones driving into it.
-- A free mover whose own parking place is shut in waits in the aisle, up to 150 seconds ([standstills](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills#open-points)).
+- A free mover whose own parking place is shut in waits in the aisle, up to 150 seconds ([standstills](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills#open-points)). Right of way notices a first standstill only after a route has been planned anew.
 - Passing and right of way stay off by default. The first gives mixed results under improved steering; the second costs a few products ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-27-stall-remedies-in-the-engine)).
 
 **What still depends on the length of a tick**
@@ -67,7 +67,7 @@ Standing flush against a wall is not a contact. A wall is given a thickness of 0
 
 **What depends on the direction of the floor**
 
-- On which side two movers pass each other depends on how the floor is turned. With only two that makes no difference. If a third crosses their lanes, it can change the outcome ([turned, moved, relabeled](I4sim-tests-metamorphic)).
+- On which side two movers pass each other depends on how the floor is turned. With only two that makes no difference. If a third crosses their lanes, it can change the outcome. In long runs, turning the floor `8640x4800` half around costs it 1.9 % of its products ([turned, moved, relabeled](I4sim-tests-metamorphic)).
 
 **On screen**
 
@@ -77,4 +77,5 @@ Standing flush against a wall is not a contact. A wall is given a thickness of 0
 **Where no test would notice a change**
 
 - Two orders within a motion tick could be swapped without any result changing today: planning routes before or after the picture is taken, and measuring progress before or after the arrival.
-- The golden lines do not reach the refresh moment of the heatmap, nor a passing plan that is cancelled because both stand still.
+- The golden lines do not reach the refresh moment of the heatmap, nor a passing plan that is cancelled because both stand still. The scenes that put traffic under pressure do not reach five settings: the stall time, a plan's retry and progress distance, the sample time of the lane check, and the reaction time of traffic.
+- The check that no product disappears cannot be tested with a built-in fault, because no setting of a run can make it fail.

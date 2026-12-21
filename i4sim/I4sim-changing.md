@@ -89,7 +89,6 @@ A stored run also carries a *fingerprint*, one number computed from what decides
 
 ## Pitfalls
 
-
 **Up is not up.** On the floor Y points down, as in the blueprint; in the camera's world it points up. Convert at the camera with `flip_y`, and never inside the simulation.
 
 **Lines get thicker when you zoom.** Divide the width of a line drawn in the world by the zoom.

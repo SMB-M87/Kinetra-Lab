@@ -75,4 +75,4 @@ Chunks themselves are still counted in the whole world, because their number dec
 
 One thing follows from it. A position that is moved can be rounded once, at the last digit. From that moment a run differs from one in which the origin had not moved, in the same way as after any tiny change. Far away, where both have forgotten everything of before, they are exactly equal again, and a [test](Demo-tests-metamorphic) checks that.
 
-If you write code that remembers a position in the world, make sure it moves along. Otherwise it points to the wrong place after two minutes of walking.
+If you write code that remembers a position in the world, make sure it moves along. Otherwise it points to the wrong place as soon as the origin has moved.

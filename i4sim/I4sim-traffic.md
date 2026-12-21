@@ -32,7 +32,7 @@ A policy also leaves the task alone. The mover keeps its destination, its produc
 
 ## Junction traffic
 
-A *junction* here is a crossing of one-lane passages: a single cell in the shape of a T or a plus. i4sim finds them by itself when it loads a floor. At each stands a gatekeeper that lets in one mover at a time. It is Kinetra's [`TrafficGate`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#traffic-admission).
+A *junction* here is a crossing of one-lane passages: a single cell in the shape of a T or a plus. i4sim finds them by itself when it loads a floor. At each stands a gatekeeper that lets in one mover at a time. It is Kinetra's [`TrafficGate`](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation).
 
 ```mermaid
 stateDiagram-v2
