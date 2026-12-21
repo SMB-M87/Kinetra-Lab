@@ -698,12 +698,15 @@ TEST_CASE("every session reports the rows of its debug menu") {
             session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
         }
         auto rows = lab_session.debug_rows();
-        REQUIRE(rows.size() > 8);
+        REQUIRE(rows.size() > 9);
         CHECK((rows[0].label == "SIMULATION" && rows[0].depth == 0));
         CHECK((rows[1].label == "RUNNING" && rows[1].depth == 1));
-        CHECK((rows[3].label == "UPS" && rows[4].label == "FPS"));
-        CHECK((rows[6].label == "ZOOM" && rows[6].depth == 1));
-        CHECK(rows[8].label == "LAYERS");
+        const std::size_t restart = variant == Variant::i4sim ? 1 : 0;
+        if (restart == 1)
+            CHECK((rows[3].label == "RESTART FLOOR" && rows[3].depth == 1));
+        CHECK((rows[3 + restart].label == "UPS" && rows[4 + restart].label == "FPS"));
+        CHECK((rows[6 + restart].label == "ZOOM" && rows[6 + restart].depth == 1));
+        CHECK(rows[8 + restart].label == "LAYERS");
         session->advance(0, debug_keys(input), runtime.camera);
         session->advance(0, menu_click(input, runtime, *session, "LAYERS"), runtime.camera);
         rows = lab_session.debug_rows();
