@@ -112,8 +112,7 @@ void explain_counters(kinetra::ui::Frame &frame, Vec2 viewport, const HudPlace &
 }
 
 kinetra::ui::TouchControls<FactoryAction> touch_controls() {
-    return kinetra::ui::TouchControls<FactoryAction>{
-        {kinetra::ui::action_button(FactoryAction::restart, "R", kinetra::ui::TouchCorner::bottom_right)}};
+    return kinetra::ui::TouchControls<FactoryAction>{{}};
 }
 
 float HudPlace::line_top(Vec2 viewport, int line) const {
@@ -212,14 +211,6 @@ void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &sim
     if (!content.description.empty())
         frame.explain(text_rect(viewport, place, lines.description, {}, content.description),
                       "i4sim.hud.description");
-    if (content.controls && content.controls->shown()) {
-        constexpr std::array control_cards{"i4sim.hud.restart_button"};
-        const auto states = content.controls->states();
-        for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
-            frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
-                           Vec2{2 * states[i].radius, 2 * states[i].radius}},
-                          control_cards[i]);
-    }
 }
 
 void explain_start_button(kinetra::ui::Frame &frame, Aabb box) {

@@ -267,10 +267,6 @@ std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, st
     return std::nullopt;
 }
 
-bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
-    return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
-}
-
 TEST_CASE("a first start shows neither a tour nor a hint strip once the blueprint runs (#938)") {
     const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, guide);
@@ -343,7 +339,7 @@ TEST_CASE("every row of the debug menu has an explain card") {
     }
 }
 
-TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
+TEST_CASE("on touch i4sim shows no loose button and its HUD text stays on screen") {
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
         INFO(viewport.x);
         auto session = i4sim::create_session(42, catalog, catalog / "showcase" / "corridor-passing.json",
@@ -352,34 +348,24 @@ TEST_CASE("the touch controls have cards and keep clear of the HUD's text") {
         camera.viewport = viewport;
         SyntheticInput input;
         input.move_to({viewport.x / 2, 30});
-        run(*session, input, camera);
-        CHECK_FALSE(shows(*session, "i4sim.hud.restart_button"));
         input.touch_tap(1, {viewport.x / 2, 30});
         run(*session, input, camera);
         CHECK(session->device() == kinetra::Device::touch);
         CHECK(unexplained(*session) == 0);
-        const std::string_view text[]{"i4sim.hud.time", "i4sim.hud.running", "i4sim.hud.description"};
+        CHECK(kinetra_lab::testing::shown_areas(i4sim::touch_controls(), viewport).empty());
         CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
-        for (const std::string_view control : {"i4sim.hud.restart_button"}) {
-            INFO(control);
-            const auto shown = rect_of(*session, control);
-            REQUIRE(shown.has_value());
-            for (const auto &entry : session->explained().entries())
-                if (!entry.world && std::ranges::find(text, entry.card) != std::end(text)) {
-                    INFO(entry.card);
-                    CHECK_FALSE(overlap(*shown, entry.rect));
-                    CHECK(entry.rect.corner.x >= 0);
-                    CHECK(entry.rect.corner.x + entry.rect.size.x <= viewport.x);
-                }
-        }
+        const std::string_view text[]{"i4sim.hud.time", "i4sim.hud.running", "i4sim.hud.description"};
+        for (const auto &entry : session->explained().entries())
+            if (!entry.world && std::ranges::find(text, entry.card) != std::end(text)) {
+                INFO(entry.card);
+                CHECK(entry.rect.corner.x >= 0);
+                CHECK(entry.rect.corner.x + entry.rect.size.x <= viewport.x);
+            }
         REQUIRE(rect_of(*session, "i4sim.hud.description").has_value());
-        input.move_to({viewport.x / 2, 40});
-        run(*session, input, camera);
-        CHECK_FALSE(shows(*session, "i4sim.hud.restart_button"));
     }
 }
 
-TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and the restart button restarts") {
+TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and the menu's restart row restarts") {
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
                                          std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
@@ -388,8 +374,6 @@ TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and the re
     input.touch_tap(1, {640, 30});
     run(*session, input, camera);
     CHECK_FALSE(shows(*session, "i4sim.hud.move_stick"));
-    const auto restart = rect_of(*session, "i4sim.hud.restart_button");
-    REQUIRE(restart.has_value());
     const Vec2 floor{640, 400};
     const auto press = [&](Vec2 at) {
         input.touch_down(2, at);
@@ -441,16 +425,18 @@ TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and the re
     SUBCASE("the toolbar holds no pause button") {
         CHECK_FALSE(rect_of(*session, "i4sim.settings.pause_button").has_value());
     }
-    SUBCASE("the restart button restarts the blueprint, which awaits its start") {
+    SUBCASE("a tap on RESTART FLOOR restarts the blueprint, which awaits its start") {
         run(*session, input, camera, 30);
-        press(restart->center());
+        input.tap(Key::shift).tap(Key::control);
+        run(*session, input, camera, 2);
+        press(kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), "RESTART FLOOR"));
         CHECK(session->status().ends_with("| PAUSED"));
         CHECK(shows(*session, "i4sim.hud.run"));
     }
 }
 
-TEST_CASE(
-    "while two runs are compared, R restarts both, RUN starts both, and every card points at what is drawn") {
+TEST_CASE("while two runs are compared, RESTART FLOOR restarts both, RUN starts both, and every card points "
+          "at what is drawn") {
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{844, 390}, Vec2{390, 844}}) {
         INFO(viewport.x);
         auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
@@ -471,11 +457,13 @@ TEST_CASE(
         CHECK(shows(*session, "i4sim.compare.button"));
         CHECK_FALSE(shows(*session, "i4sim.hud.time"));
         CHECK_FALSE(shows(*session, "i4sim.hud.description"));
-        const auto restart = rect_of(*session, "i4sim.hud.restart_button");
-        REQUIRE(restart.has_value());
-        input.touch_tap(2, restart->center());
+        input.tap(Key::shift).tap(Key::control);
+        run(*session, input, camera, 2);
+        input.touch_tap(2, kinetra_lab::debug_row_point(viewport, session->debug_rows(), "RESTART FLOOR"));
         run(*session, input, camera, 1);
         CHECK(session->status().find(" | PAUSED | COMPARE ") != std::string::npos);
+        input.tap(Key::shift).tap(Key::control);
+        run(*session, input, camera, 2);
         const auto start = rect_of(*session, "i4sim.hud.run");
         REQUIRE(start.has_value());
         input.touch_tap(3, start->center());
@@ -721,44 +709,6 @@ TEST_CASE(
         CHECK(events[at].fields == entry.fields);
         CHECK(events[at].time.tick == expected[at].tick);
     }
-}
-
-namespace {
-std::unique_ptr<kinetra_lab::Session> running_corridor() {
-    return i4sim::create_session(42, catalog, catalog / "showcase" / "corridor-passing.json", true, 200,
-                                 std::make_shared<kinetra_lab::GuideMemory>());
-}
-
-kinetra::Camera2D sized(Vec2 viewport) {
-    kinetra::Camera2D camera;
-    camera.viewport = viewport;
-    return camera;
-}
-}
-
-TEST_CASE("on a phone i4sim's explain card keeps clear of its touch button wherever the finger rests") {
-    auto session = running_corridor();
-    kinetra_lab::testing::TouchSession touch{*session, sized({844, 390})};
-    touch.show_controls();
-    REQUIRE(touch.shows("i4sim.hud.restart_button"));
-    const auto areas = kinetra_lab::testing::shown_areas(i4sim::touch_controls(), touch.camera.viewport);
-    touch.tap_help();
-    REQUIRE(session->explaining());
-    const auto sweep = kinetra_lab::testing::sweep_explain_cards(touch, areas);
-    CHECK(sweep.shown > 0);
-    for (const Vec2 point : sweep.covering)
-        FAIL_CHECK("the card covers the button with the finger at " << point.x << "," << point.y);
-}
-
-TEST_CASE("i4sim hides its touch button for digits typed into its debug menu while a blueprint runs") {
-    auto session = running_corridor();
-    kinetra_lab::testing::TouchSession touch{*session, sized({1280, 800})};
-    touch.show_controls();
-    REQUIRE(touch.shows("i4sim.hud.restart_button"));
-    const auto seen = kinetra_lab::testing::type_digit_on_debug_row(touch, "i4sim.hud.restart_button");
-    REQUIRE_MESSAGE(seen.shown_with_finger,
-                    "a tap beside the menu shows the button, and a finger resting on the menu keeps it");
-    CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides it");
 }
 
 TEST_CASE("the measures between the halves are the run report of each half, refreshed twice a second") {
