@@ -1679,7 +1679,8 @@ void draw_tool_column(Runtime &runtime, const Application &application, const Ha
         const float dots = charge_dots_width(dot, gap);
         Vec2 dots_at{};
         if (controls.lab()) {
-            const float letters = std::clamp(1.7f * button.radius / kinetra::text_width(name), 0.8f, 1.4f);
+            const float fitting = button.radius / kinetra::text_width(name);
+            const float letters = std::clamp(1.7f * fitting, std::clamp(2 * fitting, 0.8f, 1.f), 1.4f);
             const Vec2 size{kinetra::drawn_text_width(runtime, name) * letters, 7 * letters};
             kinetra::draw_text(runtime, name, kinetra::overlay::snapped(button.center - size / 2), letters,
                                name_color);
