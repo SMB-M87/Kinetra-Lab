@@ -696,3 +696,61 @@ TEST_CASE("on a phone a second tap on ? turns explain mode off, and it stays off
         frame();
     CHECK_FALSE_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }
+
+namespace {
+std::vector<std::uint8_t> card_rows(kinetra_lab::Session &session, Runtime &runtime, kinetra::ui::Rect card) {
+    session.render(runtime);
+    std::vector<std::uint8_t> pixels;
+    const auto &frame = runtime.reader().frame();
+    for (int y = int(card.top()) + 26; y < int(card.bottom()) - 2; ++y)
+        for (int x = int(card.left()) + 2; x < int(card.right()) - 6; ++x)
+            for (const auto channel : frame.pixel(x, y))
+                pixels.push_back(channel);
+    return pixels;
+}
+
+void finger_drag(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera, Vec2 from,
+                 float by) {
+    session.advance(0, input.touch_down(2, from).next_frame(), camera);
+    for (int step = 1; step <= 12; ++step)
+        session.advance(0, input.touch_move(2, from + Vec2{0, by * float(step) / 12}).next_frame(), camera);
+    session.advance(0, input.touch_up(2).next_frame(), camera);
+}
+}
+
+TEST_CASE(
+    "on a phone on its side a finger drag scrolls the agent inspector to its lower groups and back (#1170)") {
+    Runtime runtime("Demo inspector on its side", 844, 390);
+    runtime.reader().read_back(true);
+    auto session = demo::create_session(6, 42);
+    auto &camera = runtime.camera;
+    camera.pixels_per_unit = demo::initial_zoom;
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    const auto &scene = session->application().simulation();
+    const auto agents = scene.population().agents();
+    const auto active = std::ranges::find_if(agents, [&](const auto &agent) {
+        const auto position = camera.world_to_screen(scene.bodies().world().body(agent.body()).position);
+        return agent.active() && position.x > 40 && position.x < 620 && position.y > 40 && position.y < 350;
+    });
+    REQUIRE(active != agents.end());
+    input.touch_tap(1, camera.world_to_screen(scene.bodies().world().body(active->body()).position));
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    REQUIRE(scene.selection().home());
+    session->render(runtime);
+    std::optional<kinetra::ui::Rect> card;
+    for (const auto &entry : session->explained().entries())
+        if (!entry.world && entry.card == "demo.inspector.panel")
+            card = entry.rect;
+    REQUIRE(card.has_value());
+
+    const auto rows = [&] { return card_rows(*session, runtime, *card); };
+    const auto first = rows();
+    for (int pass = 0; pass < 3; ++pass)
+        finger_drag(*session, input, camera, {card->center().x, card->bottom() - 6}, -150);
+    CHECK_MESSAGE(rows() != first, "a drag begun on the card scrolls it to its lower groups");
+    for (int pass = 0; pass < 3; ++pass)
+        finger_drag(*session, input, camera, {card->center().x, card->top() + 30}, 150);
+    CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
+}
