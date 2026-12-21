@@ -248,6 +248,7 @@ void Application::restart() {
     older_tick_.reset();
     gait_.clear();
     fire_lit_by_hand_.reset();
+    charges_ = {};
     history_.clear();
     minute_start_.reset();
     minute_flows_.reset();
