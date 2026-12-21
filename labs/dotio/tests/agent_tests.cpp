@@ -594,3 +594,69 @@ TEST_CASE("a wall within wall_reach pushes the rules player away from it, one be
     weights.wall_push = 0;
     CHECK(dotio::rule_turn(with_wall(1.5), weights, {}).go == kinetra::Vec2{});
 }
+
+namespace {
+
+kinetra::ControlValue seen_with_walls(kinetra::ControlArray enemies, kinetra::ControlArray walls) {
+    auto object = seen(std::move(enemies), {}).object();
+    object.push_back({"walls", std::move(walls)});
+    return kinetra::ControlValue(std::move(object));
+}
+
+kinetra::ControlValue wall_at(double x, double y) {
+    return kinetra::ControlObject{{"x", x}, {"y", y}};
+}
+
+}
+
+TEST_CASE("the committed weights of every difficulty lie inside the search's cube, so their point gives them "
+          "back") {
+    for (std::size_t each = 0; each < dotio::difficulty_count; ++each) {
+        const auto difficulty = static_cast<dotio::Difficulty>(each);
+        CAPTURE(dotio::difficulty_word(difficulty));
+        const auto weights = dotio::committed_rule_weights(difficulty);
+        const auto back = dotio::rule_weights_at(dotio::rule_weights_point(weights));
+        for (const auto &field : dotio::rule_weight_fields) {
+            CAPTURE(field.name);
+            CHECK(weights.*(field.member) >= 0);
+            CHECK(weights.*(field.member) <= field.most);
+            CHECK(back.*(field.member) == doctest::Approx(weights.*(field.member)));
+        }
+    }
+}
+
+TEST_CASE("a wall at exactly wall_reach still pushes the rules player, and a wall under it is ignored") {
+    auto weights = still_weights();
+    weights.calm = 0;
+    const auto edge =
+        dotio::rule_turn(seen_with_walls({}, {wall_at(0, double(weights.wall_reach))}), weights, {});
+    CHECK(edge.go.x == 0);
+    CHECK(edge.go.y < 0);
+
+    weights.enemy_push = 1;
+    const kinetra::ControlArray enemies{enemy(3, 0, 0, 0)};
+    const auto alone = dotio::rule_turn(seen_with_walls(enemies, {}), weights, {});
+    REQUIRE(alone.go.x < 0);
+    const auto under = dotio::rule_turn(seen_with_walls(enemies, {wall_at(0, 0)}), weights, {});
+    CHECK(under == alone);
+}
+
+TEST_CASE("of two walls on either side, the nearer one pushes the rules player harder") {
+    auto weights = still_weights();
+    weights.calm = 0;
+    const auto turn = dotio::rule_turn(seen_with_walls({}, {wall_at(1, 0), wall_at(-2, 0)}), weights, {});
+    CHECK(turn.go.x < 0);
+    CHECK(turn.go.y == 0);
+    const auto even = dotio::rule_turn(seen_with_walls({}, {wall_at(2, 0), wall_at(-2, 0)}), weights, {});
+    CHECK(even.go == kinetra::Vec2{});
+}
+
+TEST_CASE("an observation without walls turns as one that sees no walls") {
+    auto weights = still_weights();
+    weights.enemy_push = 1;
+    const kinetra::ControlArray enemies{enemy(3, 1, 0, 0)};
+    const auto without = seen(enemies, {});
+    REQUIRE(without.find("walls") == nullptr);
+    CHECK(dotio::rule_turn(without, weights, {}) ==
+          dotio::rule_turn(seen_with_walls(enemies, {}), weights, {}));
+}

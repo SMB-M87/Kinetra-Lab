@@ -530,3 +530,40 @@ TEST_CASE("observe answers the walls a feeler from the player meets within its r
     });
     CHECK(east);
 }
+
+TEST_CASE("observe answers at most one wall per feeler, east first and then counterclockwise in its frame") {
+    dotio::ControlledRun run(7, dotio::Difficulty::easy);
+    kinetra::ControlInterpreter control(run.target());
+    auto &player = run.application().simulation().get_player();
+    const auto diagonal = kinetra::normalized(kinetra::Vec2{1, 1});
+    const std::vector<kinetra::Vec2> counterclockwise{{1, 0},  diagonal,  {0, 1},  {-diagonal.x, diagonal.y},
+                                                      {-1, 0}, -diagonal, {0, -1}, {diagonal.x, -diagonal.y}};
+    std::optional<kinetra::ControlValue> crowded;
+    for (int row = 1; row + 1 < dotio::Grid::rows && !crowded; ++row)
+        for (int column = 1; column + 1 < dotio::Grid::columns && !crowded; ++column) {
+            const kinetra::Vec2 point =
+                dotio::Grid::origin + kinetra::Vec2{(float(column) + 0.5f) * dotio::Grid::cell_size,
+                                                    (float(row) + 0.5f) * dotio::Grid::cell_size};
+            if (!run.application().teleport_clear(point, player.body.radius))
+                continue;
+            player.body.position = point;
+            auto data = kinetra::parse_json(*control.execute("observe")).at("data");
+            if (data.at("walls").array().size() >= 4)
+                crowded = std::move(data);
+        }
+    REQUIRE(crowded);
+    const kinetra::Vec2 me{float(crowded->at("player").at("x").number()),
+                           float(crowded->at("player").at("y").number())};
+    int last = -1;
+    for (const auto &wall : crowded->at("walls").array()) {
+        const kinetra::Vec2 point{float(wall.at("x").number()), float(wall.at("y").number())};
+        const auto way = kinetra::normalized(point - me);
+        const auto feeler =
+            std::find_if(counterclockwise.begin(), counterclockwise.end(),
+                         [&way](kinetra::Vec2 each) { return kinetra::dot(way, each) > 0.999f; });
+        REQUIRE(feeler != counterclockwise.end());
+        const int index = int(feeler - counterclockwise.begin());
+        CHECK(index > last);
+        last = index;
+    }
+}

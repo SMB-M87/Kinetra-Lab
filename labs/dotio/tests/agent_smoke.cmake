@@ -73,3 +73,18 @@ execute_process(COMMAND "${TRAIN}" --generations 0
 if(NOT code EQUAL 2 OR NOT error MATCHES "Invalid generations: 0")
     message(FATAL_ERROR "kinetra_dotio_agent_train took zero generations (${code}):\n${output}${error}")
 endif()
+
+file(STRINGS "${TEST_DIR}/trained/training-legendary.jsonl" logged)
+list(LENGTH logged count)
+list(GET logged -1 summary)
+if(NOT count EQUAL 2 OR NOT summary MATCHES "\"stop\":\"generations\"")
+    message(FATAL_ERROR "The training log of one generation holds no line for it and then the summary:\n${logged}")
+endif()
+
+foreach(seeds 5-4 1-100001 x-2)
+    execute_process(COMMAND "${TRAIN}" --seeds ${seeds}
+        RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT code EQUAL 2 OR NOT error MATCHES "Invalid seeds: ${seeds}")
+        message(FATAL_ERROR "kinetra_dotio_agent_train took the seeds ${seeds} (${code}):\n${output}${error}")
+    endif()
+endforeach()
