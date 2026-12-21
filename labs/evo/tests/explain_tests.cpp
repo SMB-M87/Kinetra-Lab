@@ -6,6 +6,7 @@
 #include "evo/graduates.h"
 #include "evo/hand.h"
 #include "evo/open_world.h"
+#include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
@@ -432,6 +433,28 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
             CHECK(shows(*session, "evo.hud.crafts"));
         }
 
+        application.statistics = false;
+        application.set_view(evo::View::lab);
+        for (const auto layer : evo::see_layers)
+            if (!application.sees(layer))
+                application.toggle(layer);
+        run(*session, input, camera);
+        CHECK(unexplained(*session) == 0);
+        for (const auto button : {"evo.lab.play", "evo.lab.lab", "evo.lab.see", "evo.lab.see_senses",
+                                  "evo.lab.see_goals", "evo.lab.see_trails", "evo.lab.see_family",
+                                  "evo.lab.see_density", "evo.hand.fire", "evo.hand.drought"}) {
+            INFO(button);
+            CHECK(shows(*session, button));
+        }
+        CHECK(shows(*session, "evo.layer.senses", true));
+        CHECK(shows(*session, "evo.object.walk", true));
+        CHECK(shows(*session, "evo.overlay.density", true));
+        application.set_view(evo::View::play);
+        application.statistics = true;
+        run(*session, input, camera, 1);
+        CHECK_FALSE(shows(*session, "evo.lab.see"));
+        CHECK_FALSE(shows(*session, "evo.layer.senses", true));
+
         application.debug = application.frame_times = true;
         application.layers = {true, true, true, true};
         run(*session, input, camera, 1);
@@ -508,8 +531,8 @@ TEST_CASE("a settling world's chronicle feed shows its cards, one per entry (#62
     CHECK(unexplained(*session) == 0);
 }
 
-TEST_CASE("a card that sends the player to a hand tool names its digit, and says debug for a tool play "
-          "does not offer (#1201)") {
+TEST_CASE("a card that sends the player to a hand tool names its digit, and says LAB for a tool play "
+          "does not offer (#1201, #1202)") {
     const auto names = [](std::string_view text, const std::string &phrase) {
         for (auto at = text.find(phrase); at != std::string_view::npos; at = text.find(phrase, at + 1)) {
             const auto end = at + phrase.size();
@@ -534,7 +557,7 @@ TEST_CASE("a card that sends the player to a hand tool names its digit, and says
                      {"Pick " + label, "pick " + label, "with " + label, "or " + label, "Pick " + digit,
                       "pick " + digit, "(" + digit + ")", digit + " releases"})
                     sends = sends || names(text, phrase);
-                CHECK((!sends || text.find("debug") != std::string_view::npos));
+                CHECK((!sends || text.find("LAB") != std::string_view::npos));
             }
             for (const auto other : evo::hand_tools) {
                 if (other == tool)
@@ -554,9 +577,11 @@ TEST_CASE("the desktop's hand sits bottom right and rides on the STATS sheet, cl
         for (const auto configuration : {evo::Configuration::one_line, evo::Configuration::meadow_with_camps,
                                          evo::Configuration::open_world}) {
             CAPTURE(evo::configuration_label(configuration));
-            for (const bool debug : {false, true})
+            for (const auto &[lab, debug] : {std::pair{false, false}, std::pair{true, false},
+                                             std::pair{false, true}, std::pair{true, true}})
                 for (const bool statistics : {false, true})
                     for (const bool chosen : {false, true}) {
+                        CAPTURE(lab);
                         CAPTURE(debug);
                         CAPTURE(statistics);
                         CAPTURE(chosen);
@@ -565,6 +590,7 @@ TEST_CASE("the desktop's hand sits bottom right and rides on the STATS sheet, cl
                         auto &application = session->application();
                         application.time().set_paused(true);
                         application.debug = debug;
+                        application.set_view(lab ? evo::View::lab : evo::View::play);
                         application.statistics = statistics;
                         auto camera = window(viewport);
                         SyntheticInput input;
@@ -579,35 +605,35 @@ TEST_CASE("the desktop's hand sits bottom right and rides on the STATS sheet, cl
                         REQUIRE(hand.has_value());
                         CHECK(unexplained(*session) == 0);
                         CHECK(hand->left() >= 0);
-                        CHECK(hand->top() > kinetra::SettingsOverlay::toolbar_height);
+                        const float rows = evo::chrome_bottom(application, viewport);
+                        CHECK(hand->top() > rows);
                         const auto sheet = rect_of(*session, "evo.hud.statistics");
                         REQUIRE(sheet.has_value() == statistics);
-                        const float room =
-                            (sheet ? sheet->top() : viewport.y) - kinetra::SettingsOverlay::toolbar_height;
+                        const float room = (sheet ? sheet->top() : viewport.y) - rows;
                         const float floor = sheet ? sheet->top() : viewport.y;
                         if (room >= hand->size.y + 2 * evo::HandToolbar::margin)
                             CHECK((hand->bottom() == doctest::Approx(floor - evo::HandToolbar::margin) ||
-                                   (chosen && hand->bottom() < floor)));
+                                   (chosen && debug && hand->bottom() < floor)));
                         else
                             CHECK_FALSE(overlap(*hand, *rect_of(*session, "evo.hud.statistics_close")));
                         const auto brain = evo::brain_panel(viewport).bounds;
                         const auto map = evo::map_layout(application, evo::theme(), viewport);
                         if (map)
                             CHECK_FALSE(overlap(*hand, map->bounds));
-                        const bool cramped = viewport.x == 640 && map && statistics && debug;
-                        if (chosen && !cramped)
+                        const bool cramped = viewport.x == 640 && map && statistics && lab;
+                        const bool whole_brain = chosen && debug;
+                        if (whole_brain && !cramped)
                             CHECK_FALSE(overlap(*hand, {brain.min, brain.max - brain.min}));
-                        else if (!chosen && room >= hand->size.y + 2 * evo::HandToolbar::margin)
+                        else if (!whole_brain && room >= hand->size.y + 2 * evo::HandToolbar::margin)
                             CHECK(hand->right() == doctest::Approx(viewport.x - evo::HandToolbar::margin));
                         const auto toolbar = evo::placed_hand(application, viewport, nullptr, evo::theme());
                         CHECK(toolbar.corner == hand->corner);
-                        CHECK(rect_of(*session, "evo.hand.fire").has_value() == debug);
+                        CHECK(rect_of(*session, "evo.hand.fire").has_value() == lab);
                         const auto selected = application.chosen() != nullptr;
-                        input.move_to(toolbar.button(debug ? 4 : 0).center()).click();
+                        input.move_to(toolbar.button(lab ? 4 : 0).center()).click();
                         application.hand_tool = evo::HandTool::stone;
                         run(*session, input, camera, 1);
-                        CHECK(application.hand_tool ==
-                              (debug ? evo::HandTool::drought : evo::HandTool::food));
+                        CHECK(application.hand_tool == (lab ? evo::HandTool::drought : evo::HandTool::food));
                         CHECK(application.statistics == statistics);
                         CHECK((application.chosen() != nullptr) == selected);
                     }
@@ -643,8 +669,9 @@ TEST_CASE("the ? button, STATS and the habitat's title keep apart on the top row
     }
 }
 
-TEST_CASE("one line's ladder keeps to the top row: after STATS, inside the window and clear of "
-          "the top-right lines, in the launcher's smallest window and a large one (#1032)") {
+TEST_CASE(
+    "one line's ladder stands right of PLAY and LAB in a wide window and on a second row in the launcher's "
+    "smallest, inside the window and clear of the top-right lines (#1032, #1202)") {
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
         auto session = session_of(evo::Configuration::one_line, std::make_shared<kinetra_lab::GuideMemory>());
@@ -655,9 +682,9 @@ TEST_CASE("one line's ladder keeps to the top row: after STATS, inside the windo
         evo::Commands drought;
         drought.pick = evo::HandTool::drought;
         drought.hand = Vec2{0, 0};
-        session->application().debug = true;
+        session->application().set_view(evo::View::lab);
         session->application().advance(0, drought, camera);
-        session->application().debug = false;
+        session->application().set_view(evo::View::play);
         REQUIRE(session->application().world().drought_ticks() > 0);
         run(*session, input, camera);
         const auto food = rect_of(*session, "evo.hand.food");
@@ -665,8 +692,13 @@ TEST_CASE("one line's ladder keeps to the top row: after STATS, inside the windo
         REQUIRE(food.has_value());
         REQUIRE(countdown.has_value());
         CHECK(countdown->corner.x + countdown->size.x <= viewport.x);
-        auto before = rect_of(*session, "evo.hud.stats");
-        REQUIRE(before.has_value());
+        const auto stats = rect_of(*session, "evo.hud.stats"), lab = rect_of(*session, "evo.lab.lab");
+        REQUIRE(stats.has_value());
+        REQUIRE(lab.has_value());
+        CHECK(stats->right() < rect_of(*session, "evo.lab.play")->left());
+        CHECK(lab->right() <= viewport.x);
+        const bool wide = viewport.x == 1280;
+        std::optional<kinetra::ui::Rect> before = wide ? *lab : kinetra::ui::Rect{};
         for (const auto *card :
              {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"}) {
             INFO(card);
@@ -674,6 +706,7 @@ TEST_CASE("one line's ladder keeps to the top row: after STATS, inside the windo
             REQUIRE(chip.has_value());
             CHECK(before->corner.x + before->size.x < chip->corner.x);
             CHECK(chip->corner.x + chip->size.x <= viewport.x);
+            CHECK((chip->top() < kinetra::SettingsOverlay::toolbar_height) == wide);
             CHECK_FALSE(overlap(*chip, *countdown));
             before = chip;
         }
@@ -690,7 +723,7 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
             offered ? session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>())
                     : evo::create_session(evo::stored_open_world(settings),
                                           std::make_shared<kinetra_lab::GuideMemory>());
-        session->application().debug = true;
+        session->application().set_view(evo::View::lab);
         REQUIRE(session->application().tool_available(evo::HandTool::hunters) == offered);
         auto camera = window({1280, 800});
         SyntheticInput input;
@@ -707,7 +740,12 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
         input.touch_tap(1, {640, 400});
         run(*session, input, camera);
         REQUIRE(session->device() == kinetra::Device::touch);
-        CHECK_MESSAGE(!rect_of(*session, "evo.hand.hunters").has_value(),
+        CHECK_FALSE(rect_of(*session, "evo.hand.hunters").has_value());
+        CHECK(rect_of(*session, "evo.hand.hunters_button").has_value() == offered);
+        CHECK(rect_of(*session, "evo.hand.hunters_absent").has_value() == !offered);
+        session->application().set_view(evo::View::play);
+        run(*session, input, camera);
+        CHECK_MESSAGE(!rect_of(*session, "evo.hand.hunters_button").has_value(),
                       "the phone's hand holds FOOD, WOOD and STONE only; HUNTERS waits for LAB (#1201)");
         CHECK_FALSE(rect_of(*session, "evo.hand.hunters_absent").has_value());
     }
@@ -722,7 +760,7 @@ TEST_CASE("a running drought's countdown has its card at the top right, under th
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
         auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
-        session->application().debug = true;
+        session->application().set_view(evo::View::lab);
         auto camera = window(viewport);
         SyntheticInput input;
         input.move_to(viewport / 2);
@@ -732,12 +770,16 @@ TEST_CASE("a running drought's countdown has its card at the top right, under th
         drought.pick = evo::HandTool::drought;
         drought.hand = Vec2{0, 0};
         session->application().advance(0, drought, camera);
+        session->application().set_view(evo::View::play);
         REQUIRE(session->application().world().drought_ticks() > 0);
         run(*session, input, camera);
         const auto countdown = rect_of(*session, "evo.hand.drought_countdown");
         REQUIRE(countdown.has_value());
         CHECK(countdown->corner.x + countdown->size.x <= viewport.x);
-        CHECK(countdown->corner.y < 24);
+        if (viewport.x == 1280)
+            CHECK(countdown->corner.y < 24);
+        else
+            CHECK_FALSE(overlap(*countdown, *rect_of(*session, "evo.lab.lab")));
         CHECK(unexplained(*session) == 0);
 
         session->application().frame_times = true;
@@ -795,6 +837,7 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
         "evo.brain.weights", "evo.brain.forward", "evo.brain.left",   "evo.brain.call"};
 
     SUBCASE("a grazer, then a hunter, with their rings and goals") {
+        application.debug = true;
         for (const auto role : {evo::Role::grazer, evo::Role::hunter}) {
             const auto *chosen =
                 follow(application, [role](const evo::Creature &creature) { return creature.role == role; });
@@ -926,6 +969,7 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
             if (creature.heard_from)
                 caller = *creature.heard_from;
         application.time().set_paused(true);
+        application.debug = true;
         application.follow(caller);
         run(*session, input, camera, 1);
         CHECK(unexplained(*session) == 0);
@@ -935,6 +979,7 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
 
     SUBCASE("a name, and the line while one is typed") {
         REQUIRE(follow(application, [](const evo::Creature &) { return true; }) != nullptr);
+        application.debug = true;
         application.rename_selected("ADA");
         run(*session, input, camera, 1);
         CHECK(shows(*session, "evo.object.name"));
@@ -1001,6 +1046,8 @@ TEST_CASE("a followed creature's reach keeps its card over a patch of food") {
             break;
     }
     REQUIRE(point.has_value());
+    application.set_view(evo::View::lab);
+    application.layers.senses = false;
     run(*session, input, camera, 1);
     CHECK(shows(*session, "evo.object.patch", true));
     const auto *top = kinetra::ui::explained_at(session->explained(), camera.world_to_screen(*point), camera);
@@ -1247,6 +1294,7 @@ TEST_CASE("a mind's brain panel shows its attention, and its surprise while rewa
     SyntheticInput input;
     input.move_to(rest);
     run(*session, input, camera, 3);
+    application.debug = true;
     REQUIRE(follow(application, [](const evo::Creature &) { return true; }) != nullptr);
     run(*session, input, camera, 1);
     CHECK(shows(*session, "evo.brain.attention"));
@@ -1513,7 +1561,7 @@ TEST_CASE("a mouse click held a moment picks a hand tool at its release, and a d
           "nothing (#1075)") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
-    application.debug = true;
+    application.set_view(evo::View::lab);
     auto camera = window();
     SyntheticInput input;
     input.move_to(rest);
@@ -1757,7 +1805,8 @@ TEST_CASE("one line shows its founder by the seed's name in its first frame, and
     CHECK(shows(*session, "evo.hud.chronicle"));
 }
 
-TEST_CASE("one line explains its first child's mark, and a click opens the brain of whom it shows") {
+TEST_CASE("one line explains its first child's mark, and LAB opens the panel of whom it shows"
+          " (#1202)") {
     auto session =
         evo::create_session(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings(),
                             std::make_shared<kinetra_lab::GuideMemory>(), std::nullopt);
@@ -1769,13 +1818,18 @@ TEST_CASE("one line explains its first child's mark, and a click opens the brain
     run(*session, input, camera, 1);
     CHECK(unexplained(*session) == 0);
     CHECK(shows(*session, "evo.line.first_child"));
-    CHECK_FALSE(shows(*session, "evo.brain.panel"));
+    CHECK_FALSE(shows(*session, "evo.lab.panel"));
     const auto *ada = application.selected();
     REQUIRE(ada);
     input.move_to(camera.world_to_screen(application.drawn(*ada).position)).click();
     run(*session, input, camera, 2);
     CHECK_FALSE(application.following_line());
-    CHECK(shows(*session, "evo.brain.panel"));
+    CHECK_FALSE_MESSAGE(shows(*session, "evo.lab.panel"), "in PLAY a click only follows");
+    CHECK(unexplained(*session) == 0);
+    application.set_view(evo::View::lab);
+    run(*session, input, camera, 1);
+    CHECK(shows(*session, "evo.lab.panel"));
+    CHECK_FALSE(shows(*session, "evo.brain.panel"));
     CHECK(unexplained(*session) == 0);
 }
 
@@ -2070,6 +2124,7 @@ TEST_CASE("on a phone a drag that starts on the map, the top row or the brain pa
     }
     SUBCASE("the brain panel") {
         const auto &creature = application.world().creatures().front();
+        application.debug = true;
         application.follow(creature.id);
         phone.frames(2);
         REQUIRE(application.chosen());
@@ -2422,21 +2477,32 @@ TEST_CASE("with the statistics closed a phone shows no sheet and no close button
     CHECK_FALSE(evo::statistics_sheet(phone.application(), phone.camera.viewport, nullptr).has_value());
 }
 
-TEST_CASE("on a phone one line's ladder moves next to ? and keeps inside the window, in portrait and in "
-          "landscape (#1057)") {
+TEST_CASE(
+    "on a phone one line's ladder stands on a second row under PLAY and LAB and keeps inside the window, "
+    "in portrait and in landscape (#1057, #1202)") {
     for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}}) {
         INFO(viewport.x);
         PhoneScreen phone(evo::Configuration::one_line, viewport);
         const auto help = rect_of(*phone.session, "evo.hud.help");
         REQUIRE(help.has_value());
         CHECK_FALSE(rect_of(*phone.session, "evo.hand.toolbar").has_value());
-        float left = help->right();
+        const auto stats = rect_of(*phone.session, "evo.hud.stats"),
+                   play = rect_of(*phone.session, "evo.lab.play"),
+                   lab = rect_of(*phone.session, "evo.lab.lab");
+        REQUIRE(stats.has_value());
+        REQUIRE(play.has_value());
+        REQUIRE(lab.has_value());
+        CHECK(help->right() <= stats->left());
+        CHECK(stats->right() < play->left());
+        CHECK(lab->right() <= viewport.x);
+        float left = 0;
         for (const auto *card :
              {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"}) {
             INFO(card);
             const auto chip = rect_of(*phone.session, card);
             REQUIRE(chip.has_value());
             CHECK(chip->left() > left);
+            CHECK(chip->top() >= lab->bottom());
             CHECK(chip->right() <= viewport.x);
             left = chip->right();
         }
@@ -2509,6 +2575,7 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
         auto &application = phone.application();
         application.statistics = true;
         const auto id = application.world().creatures().front().id;
+        application.debug = true;
         application.follow(id);
         run(*phone.session, phone.input, phone.camera);
         REQUIRE(application.chosen());
@@ -2689,10 +2756,10 @@ TEST_CASE("on the desktop a right click on the open statistics sheet uses no han
             SyntheticInput input;
             auto session = desktop_session(evo::Configuration::meadow, camera, input);
             auto &application = session->application();
-            const Vec2 low{40, viewport.y - 24};
+            const Vec2 low{viewport.x == 640 ? 40.f : 640.f, viewport.y - 24};
             if (open)
                 REQUIRE(open_sheet(*session, input, camera).contains(low));
-            application.debug = true;
+            application.set_view(evo::View::lab);
             application.hand_tool = evo::HandTool::drought;
             REQUIRE(application.world().drought_ticks() == 0);
             input.move_to(low).click(kinetra::MouseButton::right);

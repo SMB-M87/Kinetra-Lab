@@ -1,0 +1,118 @@
+#include "evo/inspection.h"
+#include "test_worlds.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <random>
+#include <string>
+#include <vector>
+
+using namespace evo::testing;
+
+namespace {
+evo::WorldSettings settlers() {
+    auto settings = bare(3, 0);
+    settings.settling = true;
+    settings.lifespan = 1000;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    return settings;
+}
+
+const std::vector<evo::Founder> founders{{chaser(), 0}};
+}
+
+TEST_CASE("the goal in words names what the goal's line points at, and what the creature carries (#1202)") {
+    auto settings = bare(1, 0);
+    evo::World alone(settings, 1, founders);
+    CHECK(evo::goal_words(alone, alone.creatures().front()) == "No goal in reach");
+    settings.food_at_start = 60;
+    evo::World fed(settings, 1, founders);
+    REQUIRE(fed.attractor_of(fed.creatures().front()));
+    CHECK(evo::goal_words(fed, fed.creatures().front()) == "To food");
+
+    auto wide = bare(2, 1);
+    wide.sense.radii = 64;
+    const std::vector<evo::Founder> both{{chaser(), 0}, {chaser(), 0, evo::Role::hunter}};
+    const evo::World hunted(wide, 5, both);
+    const auto hunter = std::ranges::find(hunted.creatures(), evo::Role::hunter, &evo::Creature::role);
+    REQUIRE(hunter != hunted.creatures().end());
+    REQUIRE(hunted.attractor_of(*hunter));
+    CHECK(evo::goal_words(hunted, *hunter) == "To its prey");
+    CHECK(evo::sense_bars(hunted, *hunter, evo::brain_state(hunted, *hunter).felt)[evo::food_bar].label ==
+          "PREY  2 SEEN");
+}
+
+TEST_CASE("a settler's goal in words is never left without a place, and says its load (#1202)") {
+    evo::World world(settlers(), 4, founders);
+    bool loose = false, loaded = false;
+    for (int second = 0; second < 90; ++second) {
+        run(world, evo::ticks_per_second(world.settings()));
+        for (const auto &creature : world.creatures()) {
+            const auto words = evo::goal_words(world, creature);
+            CAPTURE(words);
+            CHECK(words.size() <= 48);
+            loose = loose || words.starts_with("To loose wood") || words.starts_with("To loose stone");
+            const bool carries = creature.carried[0] + creature.carried[1] > 0;
+            CHECK((words.find(", carrying ") != std::string::npos) == carries);
+            loaded = loaded || carries;
+        }
+    }
+    CHECK(loose);
+    CHECK(loaded);
+}
+
+TEST_CASE("the four sense bars count what lies in reach and are as full as it is near (#1202)") {
+    auto settings = bare(1, 0);
+    settings.food_at_start = 200;
+    settings.rocks = 6;
+    const evo::World world(settings, 3, founders);
+    const auto &creature = world.creatures().front();
+    const auto state = evo::brain_state(world, creature);
+    const auto bars = evo::sense_bars(world, creature, state.felt);
+    CHECK(bars[evo::food_bar].label.starts_with("FOOD  "));
+    CHECK(bars[evo::food_bar].label.ends_with(" SEEN"));
+    CHECK(bars[evo::hunters_bar].label == "HUNTERS  0");
+    CHECK(bars[evo::hunters_bar].share == 0);
+    CHECK(bars[evo::heard_bar].label == "HEARD  0");
+    CHECK(bars[evo::heard_bar].share == 0);
+    const float reach = settings.creature_radius * creature.body.size * (1 + settings.sense.radii);
+    const auto seen = std::ranges::count_if(world.food(), [&](kinetra::Vec2 piece) {
+        return kinetra::distance(piece, creature.position) < reach;
+    });
+    CHECK(bars[evo::food_bar].label == "FOOD  " + std::to_string(seen) + " SEEN");
+    CHECK((bars[evo::food_bar].share > 0) == (seen > 0));
+    for (const auto &bar : bars) {
+        CHECK(bar.share >= 0);
+        CHECK(bar.share <= 1);
+    }
+    const evo::World empty(bare(1, 0), 3, founders);
+    CHECK(evo::sense_bars(empty, empty.creatures().front(), {})[evo::food_bar].share == 0);
+}
+
+TEST_CASE("the brain at work holds one row per sense group, its strongest value and its working lines "
+          "(#1202)") {
+    evo::Senses felt{};
+    felt[evo::senses::attractor_forward] = 0.4f;
+    felt[evo::senses::attractor_left] = -0.8f;
+    felt[evo::senses::neighbors + 3] = 0.5f;
+    const auto brain = chaser();
+    const auto thought = brain.think(felt);
+    const auto work = evo::brain_at_work(brain.genome(), felt, thought.hidden, thought.action);
+    CHECK(work.inputs[0] == doctest::Approx(-0.8f));
+    CHECK(work.inputs[1] == 0);
+    CHECK(work.inputs[3] == doctest::Approx(0.5f));
+    CHECK(work.weights_in[0][0] == 4);
+    CHECK(work.weights_in[0][1] == 4);
+    CHECK(work.weights_in[3][0] == 0);
+    CHECK(work.work_in[0][0] == doctest::Approx(1.6f));
+    CHECK(work.work_in[0][1] == doctest::Approx(-3.2f));
+    CHECK(work.work_in[3][0] == 0);
+    CHECK(work.weights_out[0][0] == 4);
+    CHECK(work.work_out[0][0] == doctest::Approx(4 * thought.hidden[0]));
+    CHECK(work.work_out[1][1] == doctest::Approx(4 * thought.hidden[1]));
+    CHECK(work.outputs[0] == thought.action.forward);
+    CHECK(work.outputs[2] == thought.action.call);
+}

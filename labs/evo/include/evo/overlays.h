@@ -7,7 +7,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace evo {
@@ -31,6 +33,25 @@ float overlay_cell_for(kinetra::Aabb area);
 Grid food_grid(const World &world, kinetra::Aabb area, float cell);
 Grid light_grid(const World &world, kinetra::Aabb area, float cell);
 Grid smoke_grid(const World &world, kinetra::Aabb area, float cell);
+Grid density_grid(const World &world, kinetra::Aabb area, float cell);
+
+struct FamilyLink {
+    std::uint32_t parent{}, child{};
+};
+std::vector<FamilyLink> family_links(const World &world);
+
+class Walks {
+  public:
+    static constexpr std::size_t steps = 13;
+    static constexpr int steps_per_second = 2;
+
+    void observe(const World &world);
+    void clear() { steps_.clear(); }
+    std::vector<kinetra::Vec2> of(std::uint32_t id) const;
+
+  private:
+    std::deque<std::vector<std::pair<std::uint32_t, kinetra::Vec2>>> steps_;
+};
 
 struct HeardCall {
     kinetra::Vec2 listener, caller;

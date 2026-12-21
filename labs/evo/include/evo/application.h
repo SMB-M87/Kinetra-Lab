@@ -13,6 +13,8 @@
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/zoom_control.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -38,8 +40,17 @@ struct Commands {
 };
 
 struct DebugLayers {
-    bool velocity{}, senses{}, goals{}, terrain{};
+    bool velocity{}, senses{true}, goals{true}, terrain{};
 };
+
+enum class View : std::uint8_t { play, lab };
+enum class LabTab : std::uint8_t { senses, goal, brain };
+inline constexpr std::size_t lab_tab_count = 3;
+
+enum class SeeLayer : std::uint8_t { senses, goals, trails, family, density };
+inline constexpr std::array<SeeLayer, 5> see_layers{SeeLayer::senses, SeeLayer::goals, SeeLayer::trails,
+                                                    SeeLayer::family, SeeLayer::density};
+std::string_view see_label(SeeLayer layer);
 
 kinetra::Aabb camera_view(const kinetra::Camera2D &camera);
 
@@ -105,6 +116,19 @@ class Application {
     bool legend_open{true};
     std::set<std::string> legend_hidden;
     const Territory &territory() const { return territory_; }
+    const Walks &walks() const { return walks_; }
+
+    View view() const { return view_; }
+    bool lab() const { return view_ == View::lab; }
+    void set_view(View view);
+    bool sees(SeeLayer layer) const;
+    void toggle(SeeLayer layer);
+    LabTab lab_tab{LabTab::brain};
+    float see_scroll{};
+    void close_panel() { panel_open_ = false; }
+    const Creature *inspected() const { return lab() ? selected() : chosen(); }
+    const Creature *whole_brain() const { return debug ? inspected() : nullptr; }
+    const Creature *panel_creature() const { return lab() && !debug && panel_open_ ? selected() : nullptr; }
     const std::vector<CreatureCluster> &clusters() const { return clusters_; }
 
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
@@ -158,6 +182,10 @@ class Application {
     std::optional<World> began_;
     World world_;
     Territory territory_;
+    Walks walks_;
+    View view_{View::play};
+    bool panel_open_{true};
+    bool trails_{}, family_{}, density_{};
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     kinetra::TimeControl time_;
     bool fitted_{}, camera_locked_{};

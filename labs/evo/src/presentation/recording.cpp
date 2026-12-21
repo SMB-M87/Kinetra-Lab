@@ -33,6 +33,8 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording 
     const double frame_seconds = 1.0 / recording.frames_per_second;
     const auto frames =
         static_cast<std::size_t>(recording.seconds * recording.frames_per_second / recording.speed);
+    if (recording.brain)
+        application.set_view(View::lab);
     kinetra::SyntheticInput input;
     std::optional<film::GifWriter> gif;
     std::size_t written = 0;

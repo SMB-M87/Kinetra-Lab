@@ -11,6 +11,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 - [The statistics](#the-statistics)
 - [The hand](#the-hand)
 - [A creature up close](#a-creature-up-close)
+- [The LAB view](#the-lab-view)
 - [The debug menu](#the-debug-menu)
 - [The settings panel](#the-settings-panel)
 
@@ -38,7 +39,7 @@ try: Watch HUNTERS and CAUGHT in the statistics over a few minutes.
 title: Maze
 what: Grazers look for food in the corridors of a maze; they sense the walls and slide along.
 why: Food out of sight behind a wall asks for more than walking straight at it.
-try: Turn on GOALS in LAYERS and see which goals a wall stands in front of.
+try: In LAB, turn on GOALS and see which goals a wall stands in front of.
 ```
 
 ```card id=evo.habitat.maze_with_hunters
@@ -328,7 +329,7 @@ try: Watch the pile shrink as a fire burns without carriers.
 title: Hearth
 what: A ring of stones for a fire; cold while no fire burns in it.
 why: A camp without fire cannot climb the ladder of crafts.
-try: With debug on, pick FIRE (4) and right-click a cold hearth to light it.
+try: In LAB, pick FIRE (4) and right-click a cold hearth to light it.
 ```
 
 ```card id=evo.camp.fire
@@ -652,7 +653,7 @@ try: Rest the pointer on a creature, a line of statistics or a button.
 
 ## The hand
 
-The hand's toolbar is at the bottom right and rides on the statistics sheet while that is open. In play it holds FOOD, WOOD and STONE, each with three charges that refill; in debug mode FIRE, DROUGHT and HUNTERS follow them.
+The hand's toolbar is at the bottom right and rides on the statistics sheet while that is open. In PLAY it holds FOOD, WOOD and STONE, each with three charges that refill; in LAB FIRE, DROUGHT and HUNTERS follow them, on a phone in a second thumb column.
 
 ```card id=evo.hand.toolbar
 title: Hand
@@ -691,30 +692,30 @@ try: In ONE LINE, watch the ladder: once CAMP is reached, 2 and 3 light up.
 
 ```card id=evo.hand.fire
 title: Fire tool
-what: In debug mode, a right click lights a cold hearth; dimmed in a world without camps.
+what: In LAB, a right click lights a cold hearth; dimmed in a world without camps.
 why: The hand gives the first fuel; after that the camp burns its own wood.
-try: In OPEN WORLD with debug on, pick 4 and right-click a camp's cold hearth.
+try: In OPEN WORLD's LAB, pick 4 and right-click a camp's cold hearth.
 ```
 
 ```card id=evo.hand.drought
 title: Drought tool
-what: In debug mode, a right click anywhere halves the wild growth for a minute, everywhere.
+what: In LAB, a right click anywhere halves the wild growth for a minute, everywhere.
 why: Sown fields ripen as before: a drought shows what a camp's fields are worth.
-try: With debug on, pick 5, right-click, and watch the food thin out while the countdown runs.
+try: In LAB, pick 5, right-click, and watch the food thin out while the countdown runs.
 ```
 
 ```card id=evo.hand.hunters
 title: Hunters tool
-what: In debug mode, a right click releases a pack of three hunters within 2.5 units of the pointer.
+what: In LAB, a right click releases a pack of three hunters within 2.5 units of the pointer.
 why: No more hunters walk in after them: the pack lives while it catches, then dies out.
-try: In OPEN WORLD with debug on, pick 6, release a pack, and watch the grazers flee or fall.
+try: In OPEN WORLD's LAB, pick 6, release a pack, and watch the grazers flee or fall.
 ```
 
 ```card id=evo.hand.hunters_absent
 title: Hunters tool, dimmed
 what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
 why: The hand releases copies of the world's hunter founder, or of one the program schooled.
-try: Start OPEN WORLD from the launcher: there, with debug on, 6 releases a pack of three hunters.
+try: Start OPEN WORLD from the launcher: there, in LAB, 6 releases a pack of three hunters.
 ```
 
 ```card id=evo.hand.food_button
@@ -738,6 +739,27 @@ why: A hearth, a hut and a kiln wait for stone.
 try: Hold a finger on a camp until its ring closes.
 ```
 
+```card id=evo.hand.fire_button
+title: Fire button
+what: Picks FIRE; then hold a finger still on a cold hearth to light it. LAB alone offers it.
+why: The hand gives the first fuel; after that the camp burns its own wood.
+try: In OPEN WORLD, hold a finger on a camp's cold hearth until its ring closes.
+```
+
+```card id=evo.hand.drought_button
+title: Drought button
+what: Picks DROUGHT; then hold a finger still anywhere to halve the wild growth for a minute.
+why: Sown fields ripen as before: a drought shows what a camp's fields are worth.
+try: Start one and watch the food thin out while the countdown runs.
+```
+
+```card id=evo.hand.hunters_button
+title: Hunters button
+what: Picks HUNTERS; then hold a finger still on the ground to release a pack of three there.
+why: No more hunters walk in after them: the pack lives while it catches, then dies out.
+try: Release a pack far from everyone and watch who smells it first.
+```
+
 ```card id=evo.hand.drought_countdown
 title: Drought
 what: The seconds left of the drought the hand started.
@@ -754,11 +776,11 @@ try: Point at a camp's ring before you right-click.
 
 ## A creature up close
 
-A click on a creature follows it: a ring marks it, its senses' reach and its goal are drawn around it, and its brain works in the panel at the right. Explain mode registers these drawings and the debug layers so that everything keeps its own card: the circles, which it counts as filled, and TERRAIN's outline of a rock, a rim just outside it, over the ground's areas (beyond the rift, the patches) and beneath the food, rocks and walls on them; the lines, and TERRAIN's outlines of walls and squares as their edges, over the ground and beneath the creatures' bodies.
+A click on a creature follows it and a ring marks it. In [LAB](#the-lab-view) and in debug mode its senses' reach and its goal are drawn around it too; LAB opens its panel, and debug mode shows its whole brain at the right. Explain mode registers these drawings and the debug layers so that everything keeps its own card: the circles, which it counts as filled, and TERRAIN's outline of a rock, a rim just outside it, over the ground's areas (beyond the rift, the patches) and beneath the food, rocks and walls on them; the lines, and TERRAIN's outlines of walls and squares as their edges, over the ground and beneath the creatures' bodies.
 
 ```card id=evo.object.selection
 title: Selected creature
-what: The ring around the creature you clicked: you follow it, and its brain shows at the right.
+what: The ring around the creature you clicked: you follow it, and LAB opens its panel.
 why: One creature at a time shows how a brain turns what it senses into a move.
 try: Click empty ground to let it go, or another creature to switch.
 ```
@@ -767,7 +789,7 @@ try: Click empty ground to let it go, or another creature to switch.
 title: Reach of its senses
 what: A circle around the selected creature: how far its senses reach, in its own body radii.
 why: Nothing beyond it counts: food, kin and hunters outside are not sensed.
-try: Switch on SENSES in LAYERS to see this circle on every creature.
+try: In LAB, turn SENSES on and off: on, every creature shows its circle.
 ```
 
 ```card id=evo.object.goal
@@ -793,7 +815,7 @@ try: Name a creature, let it go, and find it again.
 
 ```card id=evo.brain.panel
 title: Brain panel
-what: The selected creature's brain at work: senses at the left, actions at the right.
+what: In debug mode, the selected creature's whole brain: senses at the left, actions at the right.
 why: Each decision runs this small network once: senses in, a move and a call out.
 try: Pause and press SINGLE TICK to watch one decision at a time.
 ```
@@ -931,6 +953,199 @@ why: A mind learns within its life from this error, as in reward learning.
 try: Watch the panel flash when the creature eats.
 ```
 
+## The LAB view
+
+PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature and the tools FIRE, DROUGHT and HUNTERS. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
+
+```card id=evo.lab.play
+title: PLAY
+what: The view to play in: the world, the ladder and the hand's FOOD, WOOD and STONE.
+why: PLAY and LAB are two looks at one world; switching changes nothing in it.
+try: Switch to LAB and back while the world runs: nobody notices.
+```
+
+```card id=evo.lab.lab
+title: LAB
+what: The view to look closer: what creatures sense, want and think, and all six tools.
+why: The world is the same one, at the same moment; only what you see of it changes.
+try: Switch to LAB and tap a creature.
+```
+
+```card id=evo.lab.see
+title: SEE
+what: What LAB draws over the world: each button switches one drawing on or off.
+why: The drawings show what the rules see, which the creatures' bodies do not.
+try: Turn all of them off, then on, one at a time. On a narrow screen, drag the row sideways.
+```
+
+```card id=evo.lab.see_senses
+title: SENSES
+what: A circle per creature: how far it senses, in its own body radii.
+why: A creature knows only what lies within this circle.
+try: Find food just outside a creature's circle and watch it miss it.
+```
+
+```card id=evo.lab.see_goals
+title: GOALS
+what: A line from each creature to what it is after: food, prey, wood, stone or its camp.
+why: The brain steers toward the goal; the line shows what it is drawn to.
+try: Drop food and watch the lines swing to it.
+```
+
+```card id=evo.lab.see_trails
+title: TRAILS
+what: Where each creature on screen walked in the last six seconds, fading with age.
+why: A path shows a habit that one moment hides: circling, following, fleeing.
+try: Compare the trail of a hungry creature with that of a fed one.
+```
+
+```card id=evo.lab.see_family
+title: FAMILY
+what: Lines between living parents and children; those of the followed creature in gold.
+why: A line lives on through its children: this shows who is whose.
+try: Follow a creature with many children and see how far they spread.
+```
+
+```card id=evo.lab.see_density
+title: DENSITY
+what: How many creatures stand in each square: the fuller, the brighter.
+why: A crowd eats its ground bare, and hunters go where the crowd is.
+try: Drop food in an empty corner and watch the squares light up.
+```
+
+```card id=evo.lab.hint
+title: Tap a creature
+what: In LAB a tap on a creature opens its panel: its senses, its goal and its brain.
+why: One creature at a time shows how a brain turns what it senses into a move.
+try: Tap the founder.
+```
+
+```card id=evo.object.walk
+title: Trail
+what: Where this creature walked in the last six seconds, fading with age.
+why: A path shows a habit that one moment hides.
+try: Watch the trail bend when food drops nearby.
+```
+
+```card id=evo.object.family
+title: Family line
+what: Joins a living parent and its living child; gold for the followed creature's own.
+why: Children start beside their parent and carry a changed copy of its brain.
+try: Follow a creature and count its gold lines.
+```
+
+```card id=evo.overlay.density
+title: Density
+what: The creatures in this square: the brighter, the more, against the fullest one on screen.
+why: Crowds share food, warmth and danger.
+try: Watch the brightest square move as the food runs out.
+```
+
+```card id=evo.lab.panel
+title: Creature panel
+what: The followed creature up close: its senses, its goal and its brain at work.
+why: The three together tell why it does what it does.
+try: Pause, then read them from the top down: what it senses, wants and does.
+```
+
+```card id=evo.lab.title
+title: Creature
+what: Its name or its number, its generation (GEN) and its energy (E) of the most it can store.
+why: Its generation counts the births back to its founder; energy is what it lives on.
+try: Follow it for a while and watch its energy rise as it eats.
+```
+
+```card id=evo.lab.close
+title: Close the panel
+what: Closes the panel; the creature stays followed, and the next tap opens the panel again.
+why: The world behind it is yours again without losing the creature.
+try: Close it, then tap another creature.
+```
+
+```card id=evo.lab.follow
+title: FOLLOW
+what: Lit while the camera stays on this creature; press it to let go or to follow again.
+why: At a high speed a creature leaves the screen fast.
+try: Press it, drag the ground, then press it again to go back.
+```
+
+```card id=evo.lab.rename
+title: RENAME
+what: Gives this creature a name for this run.
+why: The world waits while you type, so the creature does not walk off.
+try: Press it, type a name and press Enter.
+```
+
+```card id=evo.lab.goal
+title: GOAL
+what: In words, what the creature is after now and what it carries there.
+why: The gold line in the world points at the same place; the brain steers toward it.
+try: Drop food beside a wanderer and watch the words change.
+```
+
+```card id=evo.lab.food
+title: Food in sight
+what: The food within its senses' reach, for a hunter its prey; the bar fills as it is nearer.
+why: What lies out of reach does not exist for it.
+try: Drop food at the edge of its circle and watch the bar.
+```
+
+```card id=evo.lab.rocks
+title: Rocks in sight
+what: The rocks and walls within its senses' reach; the bar fills as the nearest is nearer.
+why: Without this sense a creature would walk into every wall.
+try: Watch the bar as it walks along a rock.
+```
+
+```card id=evo.lab.hunters
+title: Hunters in sight
+what: The hunters within its senses' reach; the bar fills as the nearest is nearer.
+why: A grazer that reads this can flee before it is caught.
+try: In a world with hunters, watch the bar when the creature turns and runs.
+```
+
+```card id=evo.lab.heard
+title: Heard
+what: The loudest call it hears now; the bar is how loud.
+why: Nobody taught what a call means; what listeners do is what it means to them.
+try: Watch what it does when the bar jumps.
+```
+
+```card id=evo.lab.brain
+title: Brain at work
+what: Its brain now: thick lines carry a strong signal, orange for more, blue for less.
+why: Each decision runs this small network once: senses in, a move and a call out.
+try: Follow a thick line from a sense to the action it pushes. Debug mode shows every input.
+```
+
+```card id=evo.lab.inputs
+title: Senses, grouped
+what: Seven rows for its 32 inputs, x8 for eight directions; a square shows the strongest.
+why: In groups the network is small enough to read while the creature walks.
+try: Watch GOAL and HUNGER while it walks to food.
+```
+
+```card id=evo.lab.tab_senses
+title: SENSES tab
+what: Shows its senses: food, rocks, hunters and calls within reach.
+why: A small screen shows one part of the panel at a time.
+try: Open it while the creature passes a rock.
+```
+
+```card id=evo.lab.tab_goal
+title: GOAL tab
+what: Shows its goal in words, with FOLLOW and RENAME.
+why: A small screen shows one part of the panel at a time.
+try: Open it and give the creature a name.
+```
+
+```card id=evo.lab.tab_brain
+title: BRAIN tab
+what: Shows its brain at work, its inputs in seven rows.
+why: A small screen shows one part of the panel at a time.
+try: Open it and watch which lines grow thick when food is near.
+```
+
 ## The debug menu
 
 ```card id=evo.menu.panel
@@ -1049,7 +1264,7 @@ try: Drop food with the hand and watch the square light up, then empty.
 title: Fire light
 what: The ground a burning fire lights.
 why: In the light no hunter smells or catches a grazer.
-try: With debug on, light a cold hearth with FIRE (4) and see the light appear.
+try: In LAB, light a cold hearth with FIRE (4) and see the light appear.
 ```
 
 ```card id=evo.overlay.smoke

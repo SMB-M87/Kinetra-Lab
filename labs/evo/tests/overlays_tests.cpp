@@ -215,3 +215,65 @@ TEST_CASE("an application observes the territory every tick and forgets it at a 
                                             "evo.overlay.smoke", "evo.overlay.hearing",
                                             "evo.overlay.energy"});
 }
+
+TEST_CASE("the density grid counts the living per cell of the area (#1202)") {
+    const evo::World world(bare(9, 0), 2, wanderers(3));
+    const auto grid = evo::density_grid(world, world.bounds(), 4);
+    CHECK(total(grid) == static_cast<float>(world.creatures().size()));
+    for (const auto &creature : world.creatures())
+        CHECK(grid.at(*grid.cell_of(creature.position)) >= 1);
+    CHECK(evo::largest(evo::density_grid(world, {{20, 20}, {30, 30}}, 4)) == 0);
+}
+
+TEST_CASE("the walks keep the last six seconds of each living creature's places, and nothing in the world "
+          "(#1202)") {
+    evo::World world(bare(4, 0), 2, wanderers(1)), alone(bare(4, 0), 2, wanderers(1));
+    evo::Walks walks;
+    walks.observe(world);
+    const auto id = world.creatures().front().id;
+    CHECK(walks.of(id) == std::vector{world.creatures().front().position});
+    CHECK(walks.of(9999).empty());
+    std::vector<kinetra::Vec2> places{world.creatures().front().position};
+    const int every = evo::ticks_per_second(world.settings()) / evo::Walks::steps_per_second;
+    for (int tick = 1; tick <= every * 20; ++tick) {
+        world.tick();
+        alone.tick();
+        walks.observe(world);
+        if (tick % every == 0 && !world.creatures().empty() && world.creatures().front().id == id)
+            places.push_back(world.creatures().front().position);
+    }
+    REQUIRE(world.creatures().front().id == id);
+    const auto path = walks.of(id);
+    CHECK(path.size() == evo::Walks::steps);
+    CHECK(std::equal(path.rbegin(), path.rend(), places.rbegin()));
+    CHECK(world.fingerprint() == alone.fingerprint());
+    walks.clear();
+    CHECK(walks.of(id).empty());
+}
+
+TEST_CASE("the family links join every living child to its living parent, once (#1202)") {
+    auto settings = bare(3, 0);
+    settings.food_at_start = 200;
+    settings.food_per_second = 40;
+    evo::World world(settings, 3, wanderers(1));
+    CHECK(evo::family_links(world).empty());
+    std::size_t most = 0;
+    for (int second = 0; second < 60; ++second) {
+        run(world, evo::ticks_per_second(world.settings()));
+        const auto links = evo::family_links(world);
+        most = std::max(most, links.size());
+        const auto lives = [&](std::uint32_t id) {
+            return std::ranges::any_of(world.creatures(),
+                                       [id](const evo::Creature &creature) { return creature.id == id; });
+        };
+        for (const auto &link : links) {
+            CHECK(link.parent != link.child);
+            CHECK(lives(link.parent));
+            CHECK(lives(link.child));
+        }
+        CHECK(static_cast<std::size_t>(std::ranges::count_if(world.creatures(), [&](const auto &creature) {
+                  return creature.parent != creature.id && lives(creature.parent);
+              })) == links.size());
+    }
+    CHECK(most > 0);
+}

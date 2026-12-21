@@ -1,0 +1,80 @@
+#pragma once
+
+#include "evo/application.h"
+#include "evo/presentation/hand_controls.h"
+
+#include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/ui/frame.h>
+#include <kinetra/view/ui/layout.h>
+#include <kinetra/view/ui/theme.h>
+
+#include <array>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace evo {
+
+struct TopBar {
+    bool two_rows{};
+    float bottom{};
+    std::array<kinetra::ui::Rect, 2> views{};
+    std::vector<kinetra::Aabb> chips;
+    kinetra::Aabb title{};
+};
+TopBar top_bar(const Application &application, kinetra::Vec2 viewport);
+float chrome_bottom(const Application &application, kinetra::Vec2 viewport);
+
+struct SeeRow {
+    bool strip{};
+    kinetra::ui::Rect bounds;
+    kinetra::Vec2 label{};
+    std::array<kinetra::ui::Rect, see_layers.size()> buttons{};
+    float longest_scroll{};
+};
+std::optional<SeeRow> see_row(const Application &application, kinetra::Vec2 viewport,
+                              const HandControls *controls, const kinetra::ui::Theme &theme);
+void scroll_see_row(Application &application, float pixels, kinetra::Vec2 viewport,
+                    const HandControls *controls, const kinetra::ui::Theme &theme);
+
+struct LabPanel {
+    bool sheet{}, tabbed{};
+    kinetra::ui::Rect bounds, close;
+    kinetra::Vec2 title{};
+    std::array<kinetra::ui::Rect, lab_tab_count> tabs{};
+    std::optional<kinetra::ui::Rect> follow, rename, goal;
+    std::optional<std::array<kinetra::ui::Rect, 4>> bars;
+    std::optional<kinetra::ui::Rect> brain;
+};
+inline constexpr float lab_panel_width = 340, lab_panel_height = 640, lab_sheet_height = 244;
+std::optional<LabPanel> lab_panel(const Application &application, kinetra::Vec2 viewport,
+                                  const HandControls *controls, const kinetra::ui::Theme &theme);
+std::string lab_panel_title(const Application &application, const Creature &creature, float width);
+float thumb_floor(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
+                  const kinetra::ui::Theme &theme);
+
+struct LabPress {
+    bool taken{};
+    std::optional<View> view{};
+    std::optional<SeeLayer> see{};
+    std::optional<LabTab> tab{};
+    bool close{}, follow{}, rename{};
+};
+LabPress press_lab(const Application &application, kinetra::Vec2 at, float minimum, kinetra::Vec2 viewport,
+                   const HandControls *controls, const kinetra::ui::Theme &theme);
+bool on_lab_chrome(const Application &application, kinetra::Vec2 at, kinetra::Vec2 viewport,
+                   const HandControls *controls, const kinetra::ui::Theme &theme);
+
+void draw_view_switch(kinetra::Runtime &runtime, const Application &application);
+void draw_see_row(kinetra::Runtime &runtime, const Application &application, const HandControls *controls);
+void draw_lab_panel(kinetra::Runtime &runtime, const Application &application, const HandControls *controls,
+                    std::optional<std::string_view> name_draft);
+
+void explain_view_switch(kinetra::ui::Frame &frame, const Application &application, kinetra::Vec2 viewport);
+void explain_see_row(kinetra::ui::Frame &frame, const Application &application, kinetra::Vec2 viewport,
+                     const HandControls *controls);
+void explain_lab_panel(kinetra::ui::Frame &frame, const Application &application, kinetra::Vec2 viewport,
+                       const HandControls *controls, bool naming);
+
+}

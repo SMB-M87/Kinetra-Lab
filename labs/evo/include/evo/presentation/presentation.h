@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/application.h"
+#include "evo/presentation/hand_controls.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
@@ -25,8 +26,6 @@
 
 namespace evo {
 
-enum class PlayAction { food, wood, stone, fire, drought, hunters, next_cluster, count };
-using PlayActions = kinetra::Actions<PlayAction>;
 PlayAction tool_action(HandTool tool);
 enum class DroughtLook : std::uint8_t { frame, wash, quiet };
 inline constexpr DroughtLook drought_look = DroughtLook::frame;
@@ -34,10 +33,10 @@ enum class PackLook : std::uint8_t { figures, number, hint };
 inline constexpr PackLook pack_look = PackLook::figures;
 inline constexpr float hold_ring_from = 0.25f;
 void draw_hold_ring(kinetra::Runtime &runtime, kinetra::Vec2 at, float share);
-bool on_tool_name(const kinetra::ui::TouchControls<PlayAction> &controls, const kinetra::ui::Theme &theme,
-                  kinetra::Vec2 viewport, kinetra::Vec2 at);
+bool on_tool_name(const HandControls &controls, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
+                  kinetra::Vec2 at);
 const kinetra::Bindings<PlayAction> &bindings();
-kinetra::ui::TouchControls<PlayAction> touch_controls();
+HandControls touch_controls();
 
 kinetra::Color tribe_color(std::uint8_t tribe);
 kinetra::Color rim_color(const kinetra::ui::Theme &theme, const Creature &creature);
@@ -128,7 +127,7 @@ inline constexpr float census_width = 236;
 float draw_census(kinetra::Runtime &runtime, const Application &application, kinetra::ui::FrameState &state);
 
 float statistics_top(const Application &application, kinetra::Vec2 viewport,
-                     const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
+                     const HandControls *controls = nullptr,
                      const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 
 struct StatisticsPlace {
@@ -151,11 +150,10 @@ struct StatisticsSheet {
 };
 inline constexpr float statistics_smallest_scale = 1, statistics_sheet_share = 1.f / 3;
 std::optional<StatisticsSheet>
-statistics_sheet(const Application &application, kinetra::Vec2 viewport,
-                 const kinetra::ui::TouchControls<PlayAction> *controls,
+statistics_sheet(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
                  const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport,
-                        const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
+                        const HandControls *controls = nullptr,
                         const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 inline constexpr float stats_button_width = 48;
 kinetra::ui::Rect stats_button(bool debug);
@@ -163,8 +161,7 @@ struct StatisticsPress {
     bool taken{}, toggle{};
 };
 StatisticsPress press_statistics(const Application &application, const kinetra::Input &input,
-                                 kinetra::Vec2 viewport,
-                                 const kinetra::ui::TouchControls<PlayAction> *controls,
+                                 kinetra::Vec2 viewport, const HandControls *controls,
                                  const kinetra::ui::Theme &theme);
 
 inline constexpr std::size_t feed_length = 5;
@@ -185,6 +182,9 @@ std::string_view event_card(EventKind kind);
 std::string feed_time(float seconds);
 
 std::string night_clock_text(const World::NightClock &clock);
+kinetra::Aabb night_clock_rect(const Application &application, kinetra::Vec2 viewport, std::string_view text);
+float clock_bottom(const Application &application, kinetra::Vec2 viewport);
+float top_right_bottom(const Application &application, kinetra::Vec2 viewport);
 
 struct FeedLayout {
     kinetra::ui::Rect bounds;
@@ -199,10 +199,10 @@ std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &appli
 float overlay_legend_width(const kinetra::ui::Theme &theme, std::span<const kinetra::ui::LegendRow> rows);
 kinetra::ui::Rect overlay_legend_rect(const Application &application, const kinetra::ui::Theme &theme,
                                       kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows,
-                                      const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+                                      const HandControls *controls = nullptr);
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
                           const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
-                          const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+                          const HandControls *controls = nullptr);
 
 struct MapLayout {
     kinetra::ui::Rect bounds, map, button, fold;
@@ -245,7 +245,7 @@ void render(kinetra::Runtime &runtime, Application &application, const kinetra::
             const kinetra::DebugMenu &menu, kinetra::ui::FrameState &census,
             std::optional<std::string_view> name_draft = std::nullopt, bool explaining = false,
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},
-            const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+            const HandControls *controls = nullptr);
 
 struct LiveObject {
     std::size_t entry{};
@@ -258,6 +258,6 @@ std::string live_values(const Application &application, const LiveObject &object
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live = nullptr,
-                    const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+                    const HandControls *controls = nullptr);
 
 }

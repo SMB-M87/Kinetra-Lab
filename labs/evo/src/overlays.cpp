@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace evo {
@@ -70,6 +71,49 @@ Grid smoke_grid(const World &world, kinetra::Aabb area, float cell) {
     if (std::ranges::none_of(world.camps(), [](const Camp &camp) { return camp.kiln && camp.kiln->working; }))
         return grid_over(area, world.bounds(), cell);
     return marked_grid(world, area, cell, [&world](kinetra::Vec2 point) { return world.smoky(point); });
+}
+
+Grid density_grid(const World &world, kinetra::Aabb area, float cell) {
+    auto grid = grid_over(area, world.open_terrain() ? area : world.bounds(), cell);
+    for (const auto &creature : world.creatures())
+        if (const auto at = grid.cell_of(creature.position))
+            grid.at(*at) += 1;
+    return grid;
+}
+
+std::vector<FamilyLink> family_links(const World &world) {
+    std::unordered_set<std::uint32_t> living;
+    for (const auto &creature : world.creatures())
+        living.insert(creature.id);
+    std::vector<FamilyLink> links;
+    for (const auto &creature : world.creatures())
+        if (creature.parent != creature.id && living.contains(creature.parent))
+            links.push_back({creature.parent, creature.id});
+    return links;
+}
+
+void Walks::observe(const World &world) {
+    const auto every =
+        static_cast<std::uint64_t>(std::max(1, ticks_per_second(world.settings()) / steps_per_second));
+    if (world.ticks() % every != 0)
+        return;
+    if (steps_.size() == steps)
+        steps_.pop_front();
+    auto &step = steps_.emplace_back();
+    step.reserve(world.creatures().size());
+    for (const auto &creature : world.creatures())
+        step.emplace_back(creature.id, creature.position);
+}
+
+std::vector<kinetra::Vec2> Walks::of(std::uint32_t id) const {
+    std::vector<kinetra::Vec2> path;
+    for (const auto &step : steps_) {
+        const auto found =
+            std::ranges::lower_bound(step, id, {}, [](const auto &entry) { return entry.first; });
+        if (found != step.end() && found->first == id)
+            path.push_back(found->second);
+    }
+    return path;
 }
 
 std::vector<HeardCall> heard_calls(const World &world) {

@@ -1,0 +1,170 @@
+#include "evo/inspection.h"
+
+#include <algorithm>
+#include <optional>
+#include <string_view>
+
+namespace evo {
+namespace {
+float size_of(float value) {
+    return value < 0 ? -value : value;
+}
+
+float stronger(float one, float other) {
+    return size_of(other) > size_of(one) ? other : one;
+}
+
+std::optional<std::string_view> camp_place(const Camp &camp, kinetra::Vec2 at) {
+    if (camp.center == at)
+        return camp.fire ? "the fire" : "the camp";
+    if (camp.field && camp.field->center == at)
+        return "the field";
+    if (camp.mine && camp.mine->center == at)
+        return "the mine";
+    const auto huts = std::span(camp.huts).first(camp.hut_count);
+    if (std::ranges::find(huts, at) != huts.end())
+        return "a hut";
+    return std::nullopt;
+}
+
+std::string_view place_words(const World &world, const Creature &creature, kinetra::Vec2 at) {
+    for (const auto &camp : world.camps())
+        if (camp.tribe == creature.tribe)
+            if (const auto place = camp_place(camp, at))
+                return *place;
+    for (const auto &piece : world.materials())
+        if (piece.position == at)
+            return piece.kind == Material::wood ? "loose wood" : "loose stone";
+    if (std::ranges::find(world.stones(), at) != world.stones().end())
+        return "a loose stone";
+    if (const auto sites = world.work_sites(); sites && std::ranges::find(*sites, at) != sites->end())
+        return "a work site";
+    if (creature.role == Role::hunter)
+        return "its prey";
+    if (std::ranges::find(world.food(), at) != world.food().end())
+        return "food";
+    if (const auto *river = world.river()) {
+        if (river->stone_ground.center() == at)
+            return "stone across the river";
+        for (const auto ford : fords)
+            if (river->ford_beyond(ford, true) == at || river->ford_beyond(ford, false) == at)
+                return "the ford";
+    }
+    return "ground for a camp";
+}
+
+std::string carried_words(const Creature &creature) {
+    const bool wood = creature.carried[static_cast<std::size_t>(Material::wood)] > 0,
+               stone = creature.carried[static_cast<std::size_t>(Material::stone)] > 0;
+    if (wood || stone)
+        return std::string(", carrying ") + (wood && stone ? "wood and stone" : wood ? "wood" : "stone");
+    switch (creature.crafting.materials) {
+    case Materials::empty:
+        return {};
+    case Materials::one_stone:
+        return ", carrying a stone";
+    case Materials::two_stones:
+        return ", carrying two stones";
+    case Materials::wedge:
+        return ", carrying a wedge";
+    }
+    return {};
+}
+
+float strongest(const Senses &felt, std::size_t first) {
+    return *std::max_element(felt.begin() + static_cast<std::ptrdiff_t>(first),
+                             felt.begin() + static_cast<std::ptrdiff_t>(first + senses::sectors));
+}
+}
+
+BrainState brain_state(const World &world, const Creature &creature) {
+    BrainState state;
+    state.mind = creature.learned.kind() == BrainKind::mind;
+    state.felt = world.senses_of(creature, nullptr, state.mind ? &state.objects : nullptr);
+    state.thought = creature.learned.think(
+        state.felt, creature.mind, mood_of(creature.temperament, world.settings().diligence), state.objects);
+    return state;
+}
+
+std::string goal_words(const World &world, const Creature &creature) {
+    const auto goal = world.attractor_of(creature);
+    return (goal ? "To " + std::string(place_words(world, creature, *goal)) : "No goal in reach") +
+           carried_words(creature);
+}
+
+std::array<SenseBar, sense_bar_count> sense_bars(const World &world, const Creature &creature,
+                                                 const Senses &felt) {
+    const auto &settings = world.settings();
+    const float radius = settings.creature_radius * creature.body.size;
+    const float reach = settings.sense.radii * radius + radius;
+    const auto within = [&](kinetra::Vec2 at, float size) {
+        return kinetra::distance(at, creature.position) - size < reach;
+    };
+    std::size_t meals = 0, fixed = 0, hunters = 0;
+    float nearest = reach;
+    const auto offer = [&](kinetra::Vec2 at) {
+        if (!within(at, 0))
+            return;
+        ++meals;
+        nearest = std::min(nearest, kinetra::distance(at, creature.position));
+    };
+    const bool hunter = creature.role == Role::hunter;
+    if (!hunter)
+        for (const auto piece : world.food())
+            offer(piece);
+    for (const auto &other : world.creatures()) {
+        if (other.id == creature.id)
+            continue;
+        if (hunter && other.role == Role::grazer)
+            offer(other.position);
+        if (other.role == Role::hunter && within(other.position, settings.creature_radius * other.body.size))
+            ++hunters;
+    }
+    for (const auto &rock : world.rocks())
+        fixed += within(rock.position, rock.radius) ? 1u : 0u;
+    const kinetra::Vec2 around{reach, reach};
+    for (const auto &wall : world.walls())
+        fixed += wall.expanded(around).overlaps({creature.position, creature.position}) ? 1u : 0u;
+    if (const auto *terrain = world.open_terrain())
+        terrain->each({creature.position - around * 2, creature.position + around * 2},
+                      [&](const OpenTile &tile) {
+                          if (tile.rock.radius > 0 && within(tile.rock.position, tile.rock.radius))
+                              ++fixed;
+                      });
+    const float heard = felt[senses::heard_loud];
+    std::array<SenseBar, sense_bar_count> bars;
+    bars[food_bar] = {(hunter ? "PREY  " : "FOOD  ") + std::to_string(meals) + " SEEN",
+                      meals > 0 ? 1 - nearest / reach : 0};
+    bars[rocks_bar] = {"ROCKS  " + std::to_string(fixed), strongest(felt, senses::obstacles)};
+    bars[hunters_bar] = {"HUNTERS  " + std::to_string(hunters), strongest(felt, senses::hunters)};
+    bars[heard_bar] = {heard > 0 ? "HEARD  1" : "HEARD  0", heard};
+    return bars;
+}
+
+BrainAtWork brain_at_work(std::span<const float> genome, const Senses &felt,
+                          const std::array<float, hidden_count> &hidden, const Action &action) {
+    BrainAtWork brain;
+    brain.hidden = hidden;
+    brain.outputs = {action.forward, action.left, action.call};
+    for (std::size_t group = 0; group < sense_groups.size(); ++group) {
+        const auto [first, count] = sense_groups[group];
+        for (std::size_t sense = first; sense < first + count; ++sense) {
+            brain.inputs[group] = stronger(brain.inputs[group], felt[sense]);
+            for (std::size_t unit = 0; unit < hidden_count; ++unit) {
+                const float weight = genome[unit * (senses::count + 1) + sense];
+                brain.weights_in[group][unit] = stronger(brain.weights_in[group][unit], weight);
+                brain.work_in[group][unit] = stronger(brain.work_in[group][unit], weight * felt[sense]);
+            }
+        }
+    }
+    for (std::size_t unit = 0; unit < hidden_count; ++unit)
+        for (std::size_t output = 0; output < output_count; ++output) {
+            const float weight =
+                genome[(senses::count + 1) * hidden_count + output * (hidden_count + 1) + unit];
+            brain.weights_out[unit][output] = weight;
+            brain.work_out[unit][output] = weight * hidden[unit];
+        }
+    return brain;
+}
+
+}

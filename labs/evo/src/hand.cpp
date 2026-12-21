@@ -39,9 +39,9 @@ bool HandToolbar::over(kinetra::Vec2 screen_point) const {
     return bounds().overlaps(kinetra::Aabb{screen_point, screen_point});
 }
 
-HandToolbar hand_toolbar(kinetra::Vec2 room_min, kinetra::Vec2 room_max, bool debug) {
+HandToolbar hand_toolbar(kinetra::Vec2 room_min, kinetra::Vec2 room_max, bool lab) {
     HandToolbar toolbar;
-    toolbar.tools = toolbar.columns = shown_tool_count(debug);
+    toolbar.tools = toolbar.columns = shown_tool_count(lab);
     if (toolbar.bounds().max.x > room_max.x - room_min.x - HandToolbar::margin)
         toolbar.columns = play_tool_count;
     const auto size = toolbar.bounds().max;
