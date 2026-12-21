@@ -42,7 +42,7 @@ How the labs' schools watch their teachers, a creature as a code and the duels a
 
 **Tournaments.** `--tournament` takes three or more grazer codes or code files and a duration in simulated seconds. Every pair duels twice at the same seed and habitat, swapping which entry starts as tribe 0. Both legs keep the ordinary duel rules, including exact copies of the founders and no rescue. A win earns three points, and a draw earns one for each entry. Equal scores share a place. The pair results show survivor counts in entry order for both legs. Entry numbers follow the command-line order. Hunters are eligible for `--duel` against a grazer.
 
-*Measured:* an evolved creature beat the creature its run began with in all nine duels ([findings](Evo-findings#evolution-against-its-start)).
+*Measured:* an evolved creature beat the creature its run began with in all nine duels ([findings](Evo-findings-schools#evolution-against-its-start)).
 
 ## Habitat schools and the world of the release
 
