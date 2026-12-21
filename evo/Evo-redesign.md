@@ -1,127 +1,77 @@
-# Evo redesign: one line, from a creature to a village
+# Where Evo is going
 
-What Evo becomes, chosen by the user on 2026-12-18 ([issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945)) as the combination of three proposals, A: Lineage, B: Village and C: Proving ground, whose pages and mockups are in [pull request 985](https://github.com/SMB-M87/Kinetra-Lab/pull/985). You start with one creature, as in A; her family becomes a tribe that settles, lights its first fire before the first night and climbs the crafts, as in B; and what the line learned over the generations is shown side by side, generation 1 against now, as in C. One run, one map, one ladder of goals. On 2026-12-20 the user widened it to direction C, [PLAY and LAB](#play-and-lab-one-large-world) ([pull request 1195](https://github.com/SMB-M87/Kinetra-Lab/pull/1195)): this page's Evo becomes the PLAY view, beside a LAB view of the same world, in one large open world. Until it is built, the rest of Evo's pages describe Evo as it is. Built so far, as ONE LINE: the measured pace and the sparse meadow ([issue 999](https://github.com/SMB-M87/Kinetra-Lab/issues/999)), the first minute on screen in look A ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)), the founder named by the seed instead of always ADA ([issue 1050](https://github.com/SMB-M87/Kinetra-Lab/issues/1050)) and the night with its hunters ([issue 1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048), [night and day](Evo-habitats#night-and-day)).
+Evo began as a world to look at. It is becoming a world to play in: you start with one creature, and her family grows into a village while you help. Part of that exists today, and part is still a plan. This page shows the whole idea and says of each piece whether it is built.
 
 ## Table of contents
 
-- [In one line](#in-one-line)
-- [What each proposal gives](#what-each-proposal-gives)
-- [The first minute](#the-first-minute)
-- [Minute four: the first night](#minute-four-the-first-night)
+- [What is built](#what-is-built)
+- [The first minute on screen](#the-first-minute-on-screen)
+- [The first night](#the-first-night)
 - [After ten minutes](#after-ten-minutes)
 - [How a run ends](#how-a-run-ends)
-- [Against the user's constraints](#against-the-users-constraints)
-- [From today's Evo](#from-todays-evo)
-- [Cost and risk](#cost-and-risk)
-- [First buildable step](#first-buildable-step)
-- [The first minute on screen](#the-first-minute-on-screen)
 - [PLAY and LAB, one large world](#play-and-lab-one-large-world)
 
 [Evo](Evo) · [Parent guide](Labs) · [Documentation index](Home)
 
-## In one line
+## What is built
 
-Start with one creature and grow her family into a village: a ladder of goals from the first child to a mine, fire against the hunters at night, and generation 1 beside the latest, so you see what the line learned.
+| Piece | State |
+| --- | --- |
+| One named founder, her ring, her first child | Built, as [ONE LINE](Evo-playing#one-line) |
+| The ladder of goals, up to FIELD | Built |
+| Night with hunters | [Built](Evo-habitats-night#night-and-day) |
+| A hand with FOOD, WOOD and STONE, and charges | [Built](Evo-hand) |
+| Every world starts at once, statistics only on demand | Built |
+| A river with the stone on the far side | [Built](Evo-habitats-river), as a world of its own |
+| The family strip and the family tree | Planned |
+| THEN AND NOW, the first generation beside the latest | Planned; waits for a rule that makes them differ |
+| An end screen | Planned |
+| Two views, PLAY and LAB, of one large world | Planned |
 
-## What each proposal gives
+The pictures below are mockups. They were drawn, not captured, and the creature is called Ada in all of them. In the game the name depends on the seed.
 
-| From | It gives | It leaves behind |
-| --- | --- | --- |
-| **A: Lineage** | One creature that is yours, with a name, from the first second; her energy ring and the split into a child; the family strip, then the family tree; the run ends when the line dies out | The goal of holding the whole meadow (the ladder is the goal); SHELTER (the fire shelters); setting hunters on a rival line |
-| **B: Village** | Camps, the pile, fire and the crafts as the ladder at the top; night, when hunters come and only the fire's light keeps them off; WOOD and STONE for the hand; firsts as labels in the world | A band that walks in already grown: the tribe is Ada's family |
-| **C: Proving ground** | The river with two fords, with the stone on the far bank, as the map's one obstacle; ACROSS as a step on the ladder; THEN AND NOW, the trails of generation 1 drawn beside those of the latest; the steps as challenges | Seasons and children per meal (Evo's life stays continuous, with no score); placing rocks and hunters between seasons; the challenge list |
-
-## The first minute
+## The first minute on screen
 
 ![D, first minute: Ada in the middle of the meadow with her energy ring, Bo just born beside her, food dropped near the pointer; the ladder at the top has CHILD done and CAMP next; the river with its fords and the stone on the far bank at the right](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-first-minute.png)
 
-*The mockups were drawn, not captured: the pale box is the mockup's note, everything else is what the window would show.*
+The meadow is there at once, without a waiting screen. In the middle is Ada, and she is yours. Her ring fills as she eats, and at full she splits: Bo, her first child. You can drop food. WOOD and STONE wait until there is a camp.
 
-| | |
-| --- | --- |
-| **You see** | The meadow at once, zoomed in on ADA, yours. Her ring fills as she eats, and at full she splits: BO, her first child. At the right, a river with two fords and stone on the far bank. |
-| **You do** | Right-click drops food (three charges that refill). WOOD and STONE wait until there is a camp. |
-| **The goal** | The ladder at the top: CHILD is done in the first minute; CAMP is next. The clock says when the first night comes. |
+The ladder at the top tells what to hope for next. CHILD comes within the first minute, and CAMP follows. Of three ways to draw the ladder and the ring, the one with chips that fill in was chosen, and that is what ONE LINE shows today:
 
-## Minute four: the first night
+![A at the first child: chips at the top, ADA in large letters over a thin ring, BO just born with FIRST CHILD above](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-a-first-child.png)
+
+A family that grows too fast is no longer a family but a crowd. In an ordinary meadow a single founder has some 170 descendants by the fourth minute. ONE LINE therefore has much less food, which keeps the family near ten by the first night.
+
+## The first night
 
 ![D, minute four: night; eleven of Ada's family around their first fire inside the camp's ring, a label says Tola of generation 3 found the fire; hunters wait outside the light; the family strip shows Ada, who died, Bo, Tola and eight more](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-minute-four.png)
 
-| | |
-| --- | --- |
-| **You see** | Ada has died; her family is eleven. They founded a camp, and on the first night TOLA, of generation 3, caught the fire: FIRST FIRE floats above it. Hunters wait at the edge of the light. |
-| **You do** | Drop wood so the fire lasts the night, and stone for the first hut. |
-| **The goal** | HUT is next on the ladder. |
+Ada has died; her family is eleven. They founded a camp, and Tola, of the third generation, found out how to make fire. Hunters wait at the edge of the light. You give wood so that the fire lasts until morning, and stone for the first hut.
+
+The night, the fire and the hand work like this today. The strip at the bottom, with a portrait for each member of the family, is still a plan.
 
 ## After ten minutes
 
 ![D, after ten minutes: a village of Ada's line with huts, a field and a fire; gold trails of generation 12 run straight to the upper ford and on to the stone, gray trails of generation 1 wander short of the river; the family tree at the bottom left; a rival line's camp below; the ladder has CHILD to ACROSS done and CART in progress](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-ten-minutes.png)
 
-| | |
-| --- | --- |
-| **You see** | A village of Ada's line: huts, a field, a fire, and a rival line's camp below. THEN AND NOW: the gray trails of generation 1, who wandered and never found the ford, beside the gold trails of generation 12, who walk straight across and come back with stone. The family tree, gold where it lives. |
-| **You do** | Keep the fire through the nights, give what a step waits for, and feed the line where it is thin. |
-| **The goal** | CART, at 40 percent; then kiln, engine and the mine. |
+By now there is a village, and a rival family below it. The trails are the heart of this picture. The gray ones belong to generation 1, which wandered and never found the ford. The gold ones belong to generation 12, which walks straight across. This is THEN AND NOW: what a family learned, shown instead of told.
+
+It is not built, because it would not be true yet. On today's [river map](Evo-habitats-river#learning-the-way-across) no family walks more directly in a late generation than in an early one. Knowledge of the ford spreads within a generation or two, so there is no slow learning to show. First a rule has to change, and then the measurement has to show the difference ([findings](Evo-findings)).
 
 ## How a run ends
 
-- **The mine stands:** the end screen shows the ladder with the time and generation of each step, and the family tree; AGAIN on a new map.
-- **The last of the line dies:** "Yara's line lasted 9 generations and reached FIELD", with TRY AGAIN; the name is the seed's ([#1050](https://github.com/SMB-M87/Kinetra-Lab/issues/1050)), as every text of the line.
-- The launcher's Evo page has a card per map: the river, a rift, a meadow with a rival line from the start.
+A story needs an end. Two are planned:
 
-## Against the user's constraints
-
-| Constraint (discussion #930, issue 945) | Here |
-| --- | --- |
-| Everything happens on screen | Birth, the camp, the fire, the night and the ford are drawn in the world; THEN AND NOW shows learning as trails |
-| No AT SCHOOL or loading phase that explains nothing | Ada is there at once: founders come compiled in, as the release's open world does today |
-| Training agents dropped, or shown so it lands | No school; what the line learned is shown as generation 1 beside the latest, on the way to the stone |
-| Keep the intrigue: things move, you can act | Every creature moves by its own brain; the hand acts at any time |
-
-## From today's Evo
-
-| Stays | Goes | New |
-| --- | --- | --- |
-| The world's rules: eating, energy, breeding by mutation, hunters, rocks; settling in full (camps, fire, the seven crafts, know-how at the fire, diligence); following and naming a creature; the brain panel, behind a click; the hand's FOOD and STONE | The schools and AT SCHOOL, the census, flows and chronicle panels, the LEARN page, the worlds as they are; DROUGHT, FIRE and HUNTERS as hand tools | Your creature and your line (by its `parent` number, already stored); the family strip and tree; the ladder of steps; night and day; WOOD for the hand; hand charges; the river map with fords; trails per generation and THEN AND NOW; firsts as labels; the end screens |
-
-## Cost and risk
-
-- **Cost:** the largest of the four in presentation, but no new rule as large as C's seasons: the new rules are night, WOOD, hand charges and the river map; the rest draws what the world already holds.
-- **Risk:** the pace. Measured on 2026-12-18 ([findings](Evo-findings#the-pace-of-one-line)): a line from one grazer lights its first fire after a median 58 seconds and raises its first hut after 129, on all ten seeds, but it is some 170 grazers by the fourth minute. The risk is that the line grows too fast to follow, not that it climbs too slowly.
-- **Risk:** THEN AND NOW must show a real difference: generation 12 must find the ford more directly than generation 1, measured across seeds, or the picture would be a claim the world does not make. Measured on the river map of [#1121](https://github.com/SMB-M87/Kinetra-Lab/pull/1121) (2026-12-20): not yet. Generation 1 never crosses and ACROSS spreads within a generation or two, so no seed of ten separates early from late; ACROSS against a control without it does (directness 0.77 against 0.58). THEN AND NOW ([#1123](https://github.com/SMB-M87/Kinetra-Lab/issues/1123)) waits for the rule the [findings](Evo-findings#the-river-and-its-fords) name.
-- **Risk:** a lot at once. The ladder brings it in one step at a time: the first minute is only Ada and food.
-
-## First buildable step
-
-Measure the pace before anything is drawn, without a window: `kinetra_evo` gets a way to start a settling meadow from one grazer founder, with no rescue founders walking in (a rescue would be another line), and a report of the time and generation at which the line reaches each step it can reach today: CHILD, CAMP, FIRE, HUT and FIELD, or dies out. Run over ten seeds for ten simulated minutes and record the result in the [findings](Evo-findings). Done when the findings say whether a newcomer would see FIRE before the first night and HUT within ten minutes, and, if not, which rule (pace of the crafts, food near the start, the founder's diligence) the next step tunes. The river, the night, THEN AND NOW and every drawing follow from that measurement.
-
-Measured on 2026-12-18 with `--one-founder` ([findings](Evo-findings#the-pace-of-one-line)): FIRE before the first night and HUT within ten minutes on all ten seeds, but a line of some 170 grazers by minute four. The next step therefore tunes the food near the start, so that the first minutes show Ada and her first children, and measures the pace again.
-
-Tuned on 2026-12-18 ([findings](Evo-findings#a-sparse-meadow-for-one-line), [issue 999](https://github.com/SMB-M87/Kinetra-Lab/issues/999)): a world founded with `--one-founder` starts with 60 pieces of food, grows 2 a second and holds at most 160. At minute four the line is 3 to 18 grazers (median 10), FIRE still burns before the first night on all ten seeds and HUT stands within ten minutes on nine, and no line dies out.
-
-## The first minute on screen
-
-Step 2 ([issue 1032](https://github.com/SMB-M87/Kinetra-Lab/issues/1032)) puts the first minute on screen: the world of one founder as a card of the launcher, the founder named ADA and followed, her energy ring, her first child BO as it is born, and the ladder CHILD, CAMP, FIRE, HUT and FIELD at the top, from the same events as the measurement above. Three looks were drawn by Evo itself on seed 1, from a prototype that was thrown away, at the first child (7 s) and after the first fire (95 s, when Ada has died of age and the prototype's camera has lost her). The user chose **A** on 2026-12-18, and that the camera passes to the oldest living grazer when the one it follows dies; ONE LINE is now the first card of Evo's page ([reference](Evo-reference#one-line)). Since [#1050](https://github.com/SMB-M87/Kinetra-Lab/issues/1050) the founder's name is drawn from the seed, so each seed has its own line (YARA on seed 1); Ada stays the name of these mockups:
-
-| | At the first child | After the first fire |
-| --- | --- | --- |
-| **A: chips.** The ladder as five chips that fill with their time; the name above her in large letters; a thin ring that fills clockwise | ![A at the first child: chips at the top, ADA in large letters over a thin ring, BO just born with FIRST CHILD above](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-a-first-child.png) | ![A after the first fire: CHILD, CAMP and FIRE filled with their times, HUT next](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-a-first-fire.png) |
-| **B: steps.** The ladder as a line of five steps with time and generation under each one reached; the name in a tag with its generation; a ring of ten segments | ![B at the first child: a line of steps, ADA GEN 0 in a tag over a ring of segments, BO GEN 1](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-b-first-child.png) | ![B after the first fire: three steps reached with times and generations](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-b-first-fire.png) |
-| **C: a line.** The ladder as one line of what is done, what is next and how many of five; the name in a callout beside her, with her energy as a bar in it and no ring | ![C at the first child: one line at the top, a callout ADA with a bar, BO with a smaller one](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-c-first-child.png) | ![C after the first fire: the line says CHILD, CAMP and FIRE with times and NEXT: HUT](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/2026-12-18-evo-d-step2-c-first-fire.png) |
+- **The mine stands.** The end screen shows the ladder with the time and generation of each step, and the family tree. You can go again on a new map.
+- **The last of the family dies.** "Yara's line lasted 9 generations and reached FIELD", and you can try again.
 
 ## PLAY and LAB, one large world
 
-The user tried the web build on a phone on 2026-12-20 and found Evo "only fun as debug and with interaction", with a bad wait before most cards and the statistics in the middle of the screen. The investigation, its pictures and the user's answers are in [pull request 1195](https://github.com/SMB-M87/Kinetra-Lab/pull/1195) ([issue 1174](https://github.com/SMB-M87/Kinetra-Lab/issues/1174)); its steps are built under [epic 1198](https://github.com/SMB-M87/Kinetra-Lab/issues/1198): every card starts at once ([#1199](https://github.com/SMB-M87/Kinetra-Lab/issues/1199)) PLAY's one screen with statistics on demand ([#1200](https://github.com/SMB-M87/Kinetra-Lab/issues/1200)) and PLAY's hand of FOOD, WOOD and STONE with charges ([#1201](https://github.com/SMB-M87/Kinetra-Lab/issues/1201)).
+Evo has two audiences. A player wants a family and a goal. Someone curious wants to see how it works: what a creature senses, what its brain does, what happens when you change a rule. Today the second kind of fun hides behind debug mode.
 
-- **The wait** is the school before 8 of the 11 cards (AT SCHOOL natively, *PREPARING EVO* on the web, some 9 seconds on a CI runner). The fix is to remove it, not to shorten it.
-- **"Only fun as debug"** points at what the debug view draws for a chosen creature: its senses' reach, its goal, its brain at work and the layers, which play hides behind Shift+Ctrl and a click.
-- **The statistics** sit across a phone's screen by #1074's portrait band; the user wants them only on demand.
-- **The habitats feel too small**: a habitat is a 64 by 40 meadow, while OPEN WORLD already reveals seeded terrain as the camera pans.
+The plan is one running world with two views, and one button to switch between them. The time, the camera and the creature you follow stay the same.
 
-The user chose direction C: one running world with two views, switched by one PLAY / LAB button that keeps the time, the camera and the chosen creature.
+- **PLAY** is what this page has shown so far: the ladder, the family, a hand with three tools, and statistics only when you ask.
+- **LAB** makes debug mode the game. Tap a creature to see its senses, its goal and its brain. A row of buttons shows layers over the ground. The rules of the world become sliders you can move while it runs, recorded so that the run can be repeated. DROUGHT, FIRE and HUNTERS move into the hand.
 
-- **PLAY** is this page's Evo with the cuts of [From today's Evo](#from-todays-evo) made: the ladder, the line, a hand of FOOD, WOOD and STONE with charges, and the statistics behind a STATS button as a sheet.
-- **LAB** makes what debug shows the play of that view: tap a creature for its senses, goal and brain, a SEE row of layer buttons, the world's rules as live sliders, and DROUGHT, FIRE and HUNTERS in its hand.
-- **One large open world** (the user's own requirement, R7): OPEN WORLD's terrain gains regions of the habitats' kinds, meadow, maze walls, a rift with its gate and a river with its fords; the line starts in a meadow region, and the habitat cards return as places in that world. A headless measurement of frame time and pace on a phone comes before anything is drawn.
-
-The order, eight proposed steps, the first three built as above: every card starts at once and the eight school cards leave the launcher; PLAY's one screen with statistics on demand; PLAY's hand with charges; the switch with inspect by tap and the SEE row; LAB's live rules, recorded so a run replays; the large world; THEN AND NOW on its river; how a run ends. Which steps enter v0.3.0 is the user's choice.
+The world itself becomes **one large open world**. The habitats of today are small and separate. In the plan they are regions of the same land: a meadow where the family starts, a maze, a rift with its gate, a river with its fords. Before any of it is drawn, a measurement without a window has to show that a phone can keep up.

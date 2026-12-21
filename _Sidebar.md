@@ -4,8 +4,8 @@
 <summary><b>Demo</b> (3)</summary>
 
 - [Overview](Demo)
-- [Your own scenes](Demo-scenes)
 - [Tests](Demo-tests)
+- [Your own scenes](Demo-scenes)
 
 </details>
 
@@ -37,19 +37,81 @@
 </details>
 
 <details>
-<summary><b>Evo</b> (11)</summary>
+<summary><b>Evo</b> (47)</summary>
 
 - [Overview](Evo)
-- [Reference](Evo-reference)
-- [Decisions](Evo-decisions)
-- [Findings](Evo-findings)
-- [Tests](Evo-tests)
-- [Redesign: one line, from a creature to a village](Evo-redesign)
+- [Playing Evo](Evo-playing)
+- [The hand](Evo-hand)
+- [Reading the world](Evo-window)
+- [Statistics and map](Evo-panels)
+- [The life of a creature](Evo-creature)
+- [How the code is laid out](Evo-structure)
+- [What must stay true](Evo-contracts)
+- [Changing Evo](Evo-changing)
+
+<details>
+<summary>Reference (5)</summary>
+
+- [Overview](Evo-reference)
+- [Options for a world](Evo-reference-world)
+- [Options for a run](Evo-reference-runs)
+- [Stored generations and worlds](Evo-reference-files)
+- [Observed runs](Evo-reference-observed)
+
+</details>
+
 - [Bodies and ecology](Evo-bodies-and-ecology)
-- [Habitats](Evo-habitats)
-- [Minds](Evo-minds)
-- [Schools and duels](Evo-schools-and-duels)
+  - [A star and plants](Evo-bodies-and-ecology-plants)
+- [Redesign: one line, from a creature to a village](Evo-redesign)
 - [Settling](Evo-settling)
+  - [The crafts](Evo-settling-crafts)
+- [Habitats](Evo-habitats)
+  - [Hunters, night and calls](Evo-habitats-night)
+  - [The river](Evo-habitats-river)
+- [Schools and duels](Evo-schools-and-duels)
+  - [Learning from the labs](Evo-schools-and-duels-teachers)
+  - [The world of the release](Evo-schools-and-duels-world)
+- [Minds](Evo-minds)
+
+<details>
+<summary>Overview (6)</summary>
+
+- [Overview](Evo-decisions)
+- [Why brains and schools work this way](Evo-decisions-minds)
+- [Why the world and its bodies work this way](Evo-decisions-world)
+- [Why camps, crafts and the river work this way](Evo-decisions-settling)
+- [Why files and codes look as they do](Evo-decisions-formats)
+- [Why the screen and the hand work this way](Evo-decisions-window)
+
+</details>
+
+<details>
+<summary>Overview (8)</summary>
+
+- [Overview](Evo-findings)
+- [Is school worth it?](Evo-findings-schools)
+- [Hunters, calls and food in patches](Evo-findings-calls)
+- [What fire, fields and engines are worth](Evo-findings-crafts)
+- [How fast one line grows](Evo-findings-line)
+- [What the night does to one line](Evo-findings-night)
+- [Do creatures learn the ford?](Evo-findings-river)
+- [Which v0.3.0 options became the default](Evo-findings-options)
+
+</details>
+
+<details>
+<summary>Overview (6)</summary>
+
+- [Overview](Evo-tests)
+- [Testing brains and schools](Evo-tests-minds)
+- [Testing the world, bodies and ecology](Evo-tests-world)
+- [Testing camps, one line, night and river](Evo-tests-settling)
+- [Testing files, replays and the program](Evo-tests-storage)
+- [Testing the window and the hand](Evo-tests-window)
+
+</details>
+
+- [What is still open in Evo](Evo-open)
 
 </details>
 
@@ -84,20 +146,27 @@
 </details>
 
 <details>
-<summary><b>Tools</b> (18)</summary>
+<summary><b>Tools</b> (19)</summary>
 
 - [Overview](Tools)
 - [Experiment harness](Tools-bench)
-- [Experiment history](Tools-bench-history)
-- [Media capture](Tools-capture)
+  - [Experiment history](Tools-bench-history)
+
+<details>
+<summary>Overview (5)</summary>
+
+- [Overview](Tools-capture)
+- [Shorts](Tools-capture-shorts)
 - [The v0.2.0 video](Tools-capture-releases-v0_2_0)
 - [The v0.3.0 video](Tools-capture-releases-v0_3_0)
-- [Shorts](Tools-capture-shorts)
 - [Shorts of v0.2.0](Tools-capture-shorts-v0_2_0)
+
+</details>
+
 - [CI tools](Tools-ci)
 - [Coverage report](Tools-coverage)
 - [Observing Evo on many seeds](Tools-evo_observe)
-- [The v0.3.0 measurement batch](Tools-evo_observe-examples-v0_3_0)
+  - [The v0.3.0 measurement batch](Tools-evo_observe-examples-v0_3_0)
 - [Mathematics check](Tools-math_check)
 - [Logic file access check](Tools-logic_io)
 - [Progress page](Tools-progress)
