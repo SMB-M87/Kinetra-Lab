@@ -85,7 +85,8 @@ class DemoSession final : public Session {
                 .inspection = inspection,
                 .controls = &controls_,
                 .particles = &effects_.sparks,
-                .shake = &effects_.shake};
+                .shake = &effects_.shake,
+                .rings = effects_.rings};
     }
     void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                   const kinetra::FrameTimes *times, kinetra::Runtime *runtime) {

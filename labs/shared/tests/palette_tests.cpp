@@ -39,6 +39,7 @@ TEST_CASE("Dotio's HUD bars are told apart under every color vision") {
 
 TEST_CASE("Demo's motion colors are told apart under every color vision") {
     check_palette(demo::motion_color::all);
+    check_palette(demo::motion_color::rings);
 }
 
 TEST_CASE(

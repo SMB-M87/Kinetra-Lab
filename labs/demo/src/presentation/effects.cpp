@@ -5,16 +5,14 @@ namespace demo {
 namespace {
 constexpr int walk_sparks = 12;
 constexpr int teleport_sparks = 32;
-constexpr float teleport_shake = 0.35f;
-constexpr float refused_shake = 0.25f;
+constexpr float refused_share = 0.5f;
+constexpr float refused_shake = kinetra::feedback_neutral.shake_trauma * refused_share;
 constexpr float spark_drag = 3;
 constexpr float spark_min_speed = 1;
 constexpr float spark_max_speed = 4;
 constexpr float spark_min_life = 0.3f;
 constexpr float spark_max_life = 0.7f;
 constexpr float spark_size = 0.15f;
-constexpr float shake_pixels = 24;
-constexpr double shake_fade_seconds = 0.5;
 
 void burst(kinetra::ParticleField &sparks, kinetra::Vec2 at, int count, kinetra::Color color,
            const kinetra::ui::Motion &motion) {
@@ -31,12 +29,32 @@ void burst(kinetra::ParticleField &sparks, kinetra::Vec2 at, int count, kinetra:
 }
 
 Effects::Effects(std::uint32_t seed)
-    : sparks(seed, {}, spark_drag), shake(seed, shake_pixels, shake_fade_seconds) {
+    : sparks(seed, {}, spark_drag),
+      shake(seed, kinetra::feedback_neutral.shake_offset, kinetra::feedback_neutral.shake_fade_seconds) {
+}
+
+void Effects::follow_origin(kinetra::Vec2 now) {
+    if (now == origin)
+        return;
+    for (auto &shown : rings)
+        shown.at += origin - now;
+    origin = now;
+}
+
+void Effects::ring(kinetra::Vec2 at, kinetra::Color color) {
+    auto &next = rings[next_ring];
+    next_ring = (next_ring + 1) % rings.size();
+    next.at = at;
+    next.color = color;
+    next.pulse.trigger();
 }
 
 void Effects::advance(double elapsed, const Application &application, const kinetra::ui::Motion &motion) {
     sparks.advance(elapsed);
     shake.advance(elapsed);
+    for (auto &shown : rings)
+        shown.pulse.advance(elapsed);
+    follow_origin(application.simulation().origin());
     if (application.actions() == seen)
         return;
     seen = application.actions();
@@ -45,14 +63,17 @@ void Effects::advance(double elapsed, const Application &application, const kine
     case ActionResult::walking:
     case ActionResult::agent_goals_set:
         burst(sparks, at, walk_sparks, motion_color::controlled, motion);
+        ring(at, motion_color::controlled);
         break;
     case ActionResult::teleported:
         burst(sparks, at, teleport_sparks, motion_color::player, motion);
+        ring(at, motion_color::player);
         if (motion.shake_scale > 0)
-            shake.add(teleport_shake);
+            shake.add(kinetra::feedback_neutral.shake_trauma);
         break;
     case ActionResult::no_route:
     case ActionResult::teleport_blocked:
+        ring(at, motion_color::refused);
         if (motion.shake_scale > 0)
             shake.add(refused_shake);
         break;

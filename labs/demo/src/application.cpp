@@ -104,6 +104,7 @@ void Application::stream(kinetra::Camera2D &camera) {
         camera.position.x += offset.x;
     if (offset.y != 0)
         camera.position.y += offset.y;
+    action_at_ += offset;
     snapshots_.restart(simulation_.bodies().world());
     trails_ = AidTrails{trail_seconds};
 }
