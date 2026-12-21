@@ -2255,3 +2255,101 @@ TEST_CASE(
         frame();
     CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }
+
+TEST_CASE("in LAB each SEE button's layer changes the drawn world, and with all off the picture is the one "
+          "without them (#1202)") {
+    kinetra::Runtime runtime("Evo SEE", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session =
+        evo::create_session(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings());
+    auto &application = session->application();
+    kinetra::SyntheticInput input;
+    input.move_to({640, 700});
+    const auto frame = [&](double elapsed) {
+        REQUIRE(runtime.poll(false));
+        session->advance(elapsed, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    const auto has_child = [&] {
+        return std::ranges::any_of(application.world().creatures(),
+                                   [](const evo::Creature &creature) { return creature.generation > 0; });
+    };
+    for (int second = 0; second < 600 && !has_child(); ++second)
+        frame(1);
+    REQUIRE(has_child());
+    for (int step = 0; step < 24; ++step)
+        frame(0.25);
+    application.time().set_paused(true);
+    application.set_view(evo::View::lab);
+    for (const auto layer : evo::see_layers)
+        if (application.sees(layer))
+            application.toggle(layer);
+    const auto picture = [&] {
+        frame(0);
+        std::vector<std::array<std::uint8_t, 4>> pixels;
+        const auto &shown = runtime.reader().frame();
+        for (int y = shown.height / 8; y < shown.height * 7 / 8; ++y)
+            for (int x = 0; x < shown.width * 7 / 10; ++x)
+                pixels.push_back(shown.pixel(x, y));
+        return pixels;
+    };
+    const auto bare = picture();
+    REQUIRE(picture() == bare);
+    for (const auto layer : evo::see_layers) {
+        CAPTURE(evo::see_label(layer));
+        application.toggle(layer);
+        const auto drawn = picture();
+        std::size_t changed = 0;
+        for (std::size_t pixel = 0; pixel < bare.size(); ++pixel)
+            changed += drawn[pixel] != bare[pixel];
+        CHECK(changed > 50);
+        application.toggle(layer);
+        CHECK(picture() == bare);
+    }
+}
+
+TEST_CASE("in LAB a chosen creature's panel is drawn at the right on a desktop and as a sheet from the "
+          "bottom on a phone, and PLAY draws neither (#1202)") {
+    for (const auto &[width, height] : {std::pair{1280, 800}, std::pair{390, 844}}) {
+        CAPTURE(width);
+        const bool phone = width == 390;
+        kinetra::Runtime runtime("Evo LAB panel", width, height);
+        runtime.reader().read_back(true);
+        auto session = evo::create_session(3, wanderers(1));
+        auto &application = session->application();
+        application.time().set_paused(true);
+        kinetra::SyntheticInput input;
+        const auto frame = [&] {
+            REQUIRE(runtime.poll(false));
+            session->advance(0, input.next_frame(), runtime.camera);
+            session->render(runtime);
+        };
+        if (phone)
+            input.touch_tap(1, runtime.camera.viewport * 0.5f);
+        else
+            input.move_to(runtime.camera.viewport * 0.5f);
+        frame();
+        frame();
+        application.follow(application.world().creatures().front().id);
+        frame();
+        frame();
+        const auto surface = runtime.theme().colors.surface;
+        const Vec2 corner = phone ? Vec2{6, runtime.camera.viewport.y - 120}
+                                  : Vec2{runtime.camera.viewport.x - 14, runtime.camera.viewport.y / 2};
+        const auto beneath = [&] {
+            const auto &shown = runtime.reader().frame();
+            const float scale = static_cast<float>(shown.width) / runtime.camera.viewport.x;
+            return shown.pixel(static_cast<int>(corner.x * scale), static_cast<int>(corner.y * scale));
+        };
+        const auto world = beneath();
+        CHECK_FALSE(is_color(world, surface));
+        application.set_view(evo::View::lab);
+        frame();
+        frame();
+        CHECK(is_color(beneath(), surface));
+        application.set_view(evo::View::play);
+        frame();
+        frame();
+        CHECK(beneath() == world);
+    }
+}

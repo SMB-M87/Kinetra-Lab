@@ -2917,3 +2917,386 @@ TEST_CASE(
         }
     }
 }
+
+namespace {
+struct Screen {
+    Vec2 viewport;
+    bool touch;
+};
+constexpr Screen screens[]{
+    {{1280, 800}, false}, {{640, 480}, false}, {{390, 844}, true}, {{360, 640}, true}, {{844, 390}, true}};
+
+struct Window {
+    std::unique_ptr<evo::Session> session;
+    kinetra::Camera2D camera;
+    SyntheticInput input;
+    bool touch;
+    std::int64_t finger{10};
+
+    Window(evo::Configuration configuration, Screen screen)
+        : session(session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>())),
+          camera(window(screen.viewport)), touch(screen.touch) {
+        application().time().set_paused(true);
+        const Vec2 free = screen.viewport * 0.5f;
+        if (touch)
+            input.touch_tap(1, free);
+        else
+            input.move_to(free);
+        frames();
+        application().clear_selection();
+        frames();
+    }
+    evo::Application &application() { return session->application(); }
+    void frames(int count = 3) { run(*session, input, camera, count); }
+    bool sees(std::string_view card) const { return shows(*session, card); }
+    void press(Vec2 at) {
+        if (touch)
+            input.touch_tap(finger++, at);
+        else
+            input.move_to(at).click();
+        frames();
+    }
+    void press(std::string_view card) {
+        INFO(card);
+        const auto rect = rect_of(*session, card);
+        REQUIRE(rect.has_value());
+        press(rect->center());
+    }
+    void open_lab() {
+        press("evo.lab.lab");
+        REQUIRE(application().lab());
+    }
+    const evo::Creature &press_creature() {
+        const auto &creature = application().world().creatures().front();
+        camera.position = creature.position;
+        press(camera.world_to_screen(creature.position));
+        REQUIRE(application().chosen());
+        return *application().chosen();
+    }
+};
+}
+
+TEST_CASE("by mouse and by finger LAB and PLAY switch the view and move nothing: the tick, the camera, the "
+          "chosen creature and the fingerprint stay (#1202)") {
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::meadow_with_camps, screen);
+        auto &application = seen.application();
+        seen.press_creature();
+        const auto fingerprint = application.world().fingerprint();
+        const auto ticks = application.world().ticks();
+        const auto chosen = application.chosen()->id;
+        const auto camera = seen.camera;
+        CHECK_FALSE_MESSAGE(seen.sees("evo.lab.panel"), "a press in PLAY only follows");
+        for (const auto *card :
+             {"evo.lab.lab", "evo.lab.lab", "evo.lab.play", "evo.lab.play", "evo.lab.lab"}) {
+            seen.press(card);
+            CHECK(application.lab() == (std::string_view(card) == "evo.lab.lab"));
+            CHECK(seen.sees("evo.lab.panel") == application.lab());
+            CHECK(seen.sees("evo.lab.see") == application.lab());
+            REQUIRE(application.chosen());
+            CHECK(application.chosen()->id == chosen);
+            CHECK(seen.camera.position == camera.position);
+            CHECK(seen.camera.pixels_per_unit == camera.pixels_per_unit);
+            CHECK(application.world().ticks() == ticks);
+            CHECK(application.world().fingerprint() == fingerprint);
+        }
+    }
+}
+
+TEST_CASE("in LAB a press on a creature opens its panel, x closes it and leaves the creature followed, the "
+          "tabs switch, and FOLLOW lets the camera go (#1202)") {
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::meadow_with_camps, screen);
+        auto &application = seen.application();
+        seen.open_lab();
+        CHECK_FALSE(seen.sees("evo.lab.panel"));
+        seen.press_creature();
+        CHECK(seen.sees("evo.lab.panel"));
+        CHECK(seen.sees("evo.lab.title"));
+        CHECK_FALSE_MESSAGE(seen.sees("evo.brain.panel"), "the whole brain is debug mode's");
+        CHECK(unexplained(*seen.session) == 0);
+        seen.press("evo.lab.close");
+        CHECK_FALSE(seen.sees("evo.lab.panel"));
+        REQUIRE(application.chosen());
+        CHECK(application.camera_locked());
+        const auto start = seen.camera.position;
+        seen.press_creature();
+        CHECK(seen.sees("evo.lab.panel"));
+        CHECK(kinetra::distance(start, seen.camera.position) < 1);
+
+        const std::array<std::string_view, 3> tabs{"evo.lab.tab_senses", "evo.lab.tab_goal",
+                                                   "evo.lab.tab_brain"};
+        const std::array<std::string_view, 3> bodies{"evo.lab.food", "evo.lab.goal", "evo.lab.brain"};
+        const bool tabbed = seen.sees(tabs[0]);
+        CHECK(tabbed == (screen.viewport.x != 1280));
+        for (std::size_t tab = 0; tab < tabs.size() && tabbed; ++tab) {
+            seen.press(tabs[tab]);
+            for (std::size_t body = 0; body < bodies.size(); ++body) {
+                CAPTURE(bodies[body]);
+                CHECK(seen.sees(bodies[body]) == (body == tab));
+            }
+            CHECK(unexplained(*seen.session) == 0);
+        }
+        if (!tabbed)
+            for (const auto body : bodies)
+                CHECK(seen.sees(body));
+        else
+            seen.press("evo.lab.tab_goal");
+        REQUIRE(application.camera_locked());
+        seen.press("evo.lab.follow");
+        CHECK_FALSE(application.camera_locked());
+        CHECK(seen.sees("evo.lab.panel"));
+        seen.press("evo.lab.follow");
+        CHECK(application.camera_locked());
+    }
+}
+
+TEST_CASE("RENAME in LAB's panel takes a name by the keyboard (#1202)") {
+    for (const Screen screen : {screens[0], screens[1]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::meadow, screen);
+        auto &application = seen.application();
+        seen.open_lab();
+        seen.press_creature();
+        application.lab_tab = evo::LabTab::goal;
+        seen.frames();
+        seen.press("evo.lab.rename");
+        CHECK(seen.sees("evo.brain.naming"));
+        CHECK(unexplained(*seen.session) == 0);
+        seen.input.type("Ada");
+        seen.frames(1);
+        seen.input.tap(kinetra::Key::enter);
+        seen.frames(2);
+        CHECK(application.selected_name() == "Ada");
+        CHECK_FALSE(seen.sees("evo.brain.naming"));
+    }
+}
+
+TEST_CASE("each SEE button turns its own layer on and off, by mouse and by finger (#1202)") {
+    const std::array<std::string_view, 5> cards{"evo.lab.see_senses", "evo.lab.see_goals",
+                                                "evo.lab.see_trails", "evo.lab.see_family",
+                                                "evo.lab.see_density"};
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::meadow, screen);
+        auto &application = seen.application();
+        seen.open_lab();
+        const auto ticks = application.world().ticks();
+        for (std::size_t button = 0; button < cards.size(); ++button) {
+            CAPTURE(cards[button]);
+            application.see_scroll = button > 2 ? 1000.f : 0.f;
+            seen.frames();
+            std::array<bool, 5> before{};
+            for (std::size_t layer = 0; layer < before.size(); ++layer)
+                before[layer] = application.sees(evo::see_layers[layer]);
+            for (const bool changed : {true, false}) {
+                seen.press(cards[button]);
+                for (std::size_t layer = 0; layer < before.size(); ++layer)
+                    CHECK(application.sees(evo::see_layers[layer]) ==
+                          (before[layer] != (changed && layer == button)));
+            }
+        }
+        CHECK(application.chosen() == nullptr);
+        CHECK(application.world().ticks() == ticks);
+    }
+}
+
+TEST_CASE("on a phone the SEE strip scrolls sideways under a finger, shows its last button at the end, and "
+          "neither pans the camera nor turns a layer (#1202)") {
+    for (const Screen screen : {screens[2], screens[3]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::meadow, screen);
+        auto &application = seen.application();
+        seen.open_lab();
+        const auto strip = rect_of(*seen.session, "evo.lab.see");
+        REQUIRE(strip.has_value());
+        const auto last = [&] { return rect_of(*seen.session, "evo.lab.see_density"); };
+        const float cut = last() ? last()->size.x : 0;
+        CHECK_MESSAGE(evo::see_row(application, screen.viewport, nullptr, evo::theme())->longest_scroll > 0,
+                      "the strip is longer than the window");
+        const auto start = seen.camera.position;
+        const auto swipe = [&](float along) {
+            Vec2 at = strip->center();
+            seen.input.touch_down(5, at);
+            seen.frames(1);
+            for (int step = 0; step < 10; ++step) {
+                at.x += along / 10;
+                seen.input.touch_move(5, at);
+                seen.frames(1);
+            }
+            seen.input.touch_up(5);
+            seen.frames();
+        };
+        swipe(-160);
+        swipe(-160);
+        REQUIRE(last().has_value());
+        CHECK(last()->right() < screen.viewport.x);
+        CHECK(last()->size.x > cut);
+        CHECK_FALSE(application.sees(evo::SeeLayer::density));
+        CHECK(application.sees(evo::SeeLayer::senses));
+        CHECK(application.sees(evo::SeeLayer::goals));
+        CHECK_FALSE(application.sees(evo::SeeLayer::trails));
+        seen.press("evo.lab.see_density");
+        CHECK(application.sees(evo::SeeLayer::density));
+        swipe(160);
+        swipe(160);
+        CHECK(application.see_scroll == 0);
+        CHECK(seen.camera.position == start);
+        CHECK(application.chosen() == nullptr);
+    }
+}
+
+namespace {
+bool known_to_overlap(const Screen &screen, std::string_view one, std::string_view two, bool lab) {
+    const auto pair = [&](std::string_view a, std::string_view b) {
+        return (one == a && two == b) || (one == b && two == a);
+    };
+    const bool sheet = one == "evo.hud.statistics" || two == "evo.hud.statistics";
+    if (screen.touch && !lab)
+        return sheet && (one.ends_with("_button") || two.ends_with("_button"));
+    return screen.viewport.x == 640 && (pair("evo.hud.statistics", "evo.hud.map") ||
+                                        (lab && pair("evo.hud.statistics", "evo.hand.toolbar")));
+}
+}
+
+TEST_CASE("in PLAY and LAB nothing lies over anything else and nothing lacks a card, with STATS open and "
+          "closed, a creature chosen or not; only #1200's sheet covers PLAY's thumb buttons, and in the "
+          "launcher's smallest window the open world's map and LAB's hand reach over STATS (#1202)") {
+    constexpr std::string_view chrome[]{"evo.hud.help",
+                                        "evo.hud.stats",
+                                        "evo.lab.play",
+                                        "evo.lab.lab",
+                                        "evo.lab.see",
+                                        "evo.lab.panel",
+                                        "evo.hud.statistics",
+                                        "evo.hand.toolbar",
+                                        "evo.hud.map",
+                                        "evo.line.child",
+                                        "evo.line.field",
+                                        "evo.habitat.open_world",
+                                        "evo.hand.food_button",
+                                        "evo.hand.wood_button",
+                                        "evo.hand.stone_button",
+                                        "evo.hand.fire_button",
+                                        "evo.hand.drought_button",
+                                        "evo.hand.hunters_button"};
+    for (const auto &screen : screens)
+        for (const auto configuration : {evo::Configuration::one_line, evo::Configuration::open_world})
+            for (const bool lab : {false, true})
+                for (const bool statistics : {false, true})
+                    for (const bool chosen : {false, true}) {
+                        CAPTURE(screen.viewport.x);
+                        CAPTURE(evo::configuration_label(configuration));
+                        CAPTURE(lab);
+                        CAPTURE(statistics);
+                        CAPTURE(chosen);
+                        Window seen(configuration, screen);
+                        auto &application = seen.application();
+                        application.set_view(lab ? evo::View::lab : evo::View::play);
+                        application.statistics = statistics;
+                        if (chosen)
+                            application.follow(application.world().creatures().front().id);
+                        seen.frames();
+                        CHECK(unexplained(*seen.session) == 0);
+                        for (std::size_t one = 0; one < std::size(chrome); ++one)
+                            for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
+                                const auto a = rect_of(*seen.session, chrome[one]),
+                                           b = rect_of(*seen.session, chrome[two]);
+                                if (!a || !b ||
+                                    (statistics && known_to_overlap(screen, chrome[one], chrome[two], lab)))
+                                    continue;
+                                CAPTURE(chrome[one]);
+                                CAPTURE(chrome[two]);
+                                CHECK_FALSE(overlap(*a, *b));
+                            }
+                    }
+}
+
+TEST_CASE("the hand holds three tools in PLAY and six in LAB, in debug mode too, on a phone in a second "
+          "thumb column that rises above the panel's sheet (#1202)") {
+    for (const Screen screen : {screens[2], screens[3], screens[4]}) {
+        CAPTURE(screen.viewport.x);
+        for (const bool debug : {false, true}) {
+            CAPTURE(debug);
+            Window seen(evo::Configuration::open_world, screen);
+            auto &application = seen.application();
+            application.debug = debug;
+            seen.frames();
+            const std::array<std::string_view, 3> first{"evo.hand.food_button", "evo.hand.wood_button",
+                                                        "evo.hand.stone_button"};
+            const std::array<std::string_view, 3> second{"evo.hand.fire_button", "evo.hand.drought_button",
+                                                         "evo.hand.hunters_button"};
+            for (std::size_t tool = 0; tool < 3; ++tool) {
+                CHECK(seen.sees(first[tool]));
+                CHECK_FALSE(seen.sees(second[tool]));
+            }
+            seen.open_lab();
+            for (std::size_t tool = 0; tool < 3; ++tool) {
+                CAPTURE(tool);
+                const auto near = rect_of(*seen.session, first[tool]),
+                           far = rect_of(*seen.session, second[tool]);
+                REQUIRE(near.has_value());
+                REQUIRE(far.has_value());
+                CHECK(far->right() < near->left());
+                CHECK(far->center().y == doctest::Approx(near->center().y));
+            }
+            const std::array<evo::HandTool, 3> tools{evo::HandTool::fire, evo::HandTool::drought,
+                                                     evo::HandTool::hunters};
+            for (std::size_t tool = 0; tool < 3; ++tool) {
+                CAPTURE(tool);
+                seen.press(second[tool]);
+                CHECK(application.hand_tool == tools[tool]);
+            }
+            seen.press(first[0]);
+            CHECK(application.hand_tool == evo::HandTool::food);
+            CHECK(application.chosen() == nullptr);
+            if (debug)
+                continue;
+            seen.press_creature();
+            const auto sheet = rect_of(*seen.session, "evo.lab.panel");
+            REQUIRE(sheet.has_value());
+            for (std::size_t tool = 0; tool < 3; ++tool)
+                for (const auto card : {first[tool], second[tool]}) {
+                    CAPTURE(card);
+                    const auto button = rect_of(*seen.session, card);
+                    REQUIRE(button.has_value());
+                    CHECK_FALSE(overlap(*button, *sheet));
+                    if (screen.viewport.x < screen.viewport.y)
+                        CHECK(button->bottom() <= sheet->top());
+                }
+            application.hand_tool = evo::HandTool::food;
+            seen.press("evo.hand.drought_button");
+            CHECK(application.hand_tool == evo::HandTool::drought);
+            seen.press("evo.lab.play");
+            CHECK_FALSE(seen.sees("evo.hand.drought_button"));
+            CHECK(application.hand_tool == evo::HandTool::food);
+        }
+    }
+}
+
+TEST_CASE("the panel needs the room STATS takes on a phone: a tap on a creature in LAB closes the sheet and "
+          "opens the panel, in PLAY it leaves the sheet open (#1202)") {
+    for (const Screen screen : {screens[2], screens[3], screens[4]}) {
+        CAPTURE(screen.viewport.x);
+        for (const bool lab : {false, true}) {
+            CAPTURE(lab);
+            Window seen(evo::Configuration::meadow, screen);
+            auto &application = seen.application();
+            application.set_view(lab ? evo::View::lab : evo::View::play);
+            application.statistics = true;
+            seen.frames();
+            const auto &creature = application.world().creatures().front();
+            const float top = evo::chrome_bottom(application, screen.viewport) + (lab ? 36.f : 0.f);
+            const float bottom = rect_of(*seen.session, "evo.hud.statistics")->top();
+            const Vec2 spot{screen.viewport.x * 0.4f, (top + bottom) / 2};
+            seen.camera.position += creature.position - seen.camera.screen_to_world(spot);
+            seen.press(seen.camera.world_to_screen(creature.position));
+            REQUIRE(application.chosen());
+            CHECK(application.chosen()->id == creature.id);
+            CHECK(application.statistics == !lab);
+            CHECK(seen.sees("evo.lab.panel") == lab);
+        }
+    }
+}
