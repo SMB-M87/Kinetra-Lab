@@ -101,7 +101,7 @@ if(NOT count EQUAL 2 OR NOT summary MATCHES "\"stop\":\"generations\"")
     message(FATAL_ERROR "The training log of one generation holds no line for it and then the summary:\n${logged}")
 endif()
 
-foreach(seeds 5-4 1-100001 x-2)
+foreach(seeds 5-4 1-100001 x-2 18446744073709551610-18446744073709551615)
     execute_process(COMMAND "${TRAIN}" --seeds ${seeds}
         RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
     if(NOT code EQUAL 2 OR NOT error MATCHES "Invalid seeds: ${seeds}")
