@@ -17,6 +17,7 @@
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/error_view.h>
+#include <kinetra/runtime/font.h>
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
@@ -1373,6 +1374,115 @@ TEST_CASE(
             content.statistics = false;
             CHECK_FALSE(i4sim::ups_meter(viewport, simulation, content));
         }
+}
+
+namespace {
+kinetra::ui::Rect ups_card_rect(Vec2 viewport, const i4sim::Simulation &simulation,
+                                const i4sim::HudContent &content) {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    kinetra::ui::Frame frame(none, theme, 1.0f, state, nullptr);
+    i4sim::explain_hud(frame, viewport, simulation, content);
+    for (const auto &entry : frame.explained().entries())
+        if (entry.card == "i4sim.hud.ups")
+            return entry.rect;
+    FAIL("the HUD explains no UPS counter");
+    return {};
+}
+
+i4sim::HudContent hud_for(Device device, Vec2 viewport,
+                          kinetra::ui::TouchControls<i4sim::FactoryAction> &controls) {
+    i4sim::FactoryActions read;
+    read.device = device;
+    read.read = true;
+    controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), read, viewport);
+    i4sim::HudContent content;
+    content.controls = &controls;
+    return content;
+}
+}
+
+TEST_CASE("i4sim's UPS meter spans exactly the reached/set digits of the UPS counter, not its name, "
+          "wherever the counters before it end (#1172)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    simulation.updates_per_second(60);
+    for (const double elapsed : {0.0, 12.5})
+        for (const Device device : {Device::keyboard, Device::touch})
+            for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{1920, 1080}}) {
+                CAPTURE(elapsed);
+                CAPTURE(viewport.x);
+                CAPTURE(device == Device::touch);
+                if (elapsed > 0 && simulation.time() == 0)
+                    simulation.advance(elapsed);
+                auto controls = i4sim::touch_controls();
+                auto content = hud_for(device, viewport, controls);
+                content.measured_ups = 45;
+                const auto place = i4sim::hud_place(viewport, simulation, content);
+                const auto card = ups_card_rect(viewport, simulation, content);
+                const auto meter = i4sim::ups_meter(viewport, simulation, content);
+                REQUIRE(meter);
+                const float digits = kinetra::text_width("45/60") * place.scale;
+                CHECK(meter->track.right() == doctest::Approx(card.right()));
+                CHECK(meter->track.corner.x == doctest::Approx(card.right() - digits));
+                CHECK(meter->track.corner.x ==
+                      doctest::Approx(card.corner.x + kinetra::text_width("UPS ") * place.scale));
+            }
+}
+
+TEST_CASE("i4sim's UPS meter is 2 units high, 3 px on desktop, and starts 2 units under the digits' cap "
+          "height (#1172)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    for (const Device device : {Device::keyboard, Device::touch})
+        for (const Vec2 viewport : {Vec2{360, 640}, Vec2{844, 390}, Vec2{1920, 1080}}) {
+            CAPTURE(viewport.x);
+            CAPTURE(device == Device::touch);
+            auto controls = i4sim::touch_controls();
+            auto content = hud_for(device, viewport, controls);
+            content.measured_ups = 30;
+            const auto place = i4sim::hud_place(viewport, simulation, content);
+            const auto meter = i4sim::ups_meter(viewport, simulation, content);
+            REQUIRE(meter);
+            if (device == Device::keyboard)
+                CHECK(meter->track.size.y == doctest::Approx(3));
+            CHECK(meter->track.size.y == doctest::Approx(std::max(2.f, 2 * place.scale)));
+            const float top = place.line_top(viewport, 2);
+            CHECK(meter->track.corner.y ==
+                  doctest::Approx(top + (kinetra::font::cap_height + 2) * place.scale));
+            CHECK(meter->track.corner.y >= top + kinetra::font::cap_height * place.scale);
+        }
+}
+
+TEST_CASE("i4sim's UPS meter fills to the share of whatever rate is set, empty below zero and short of "
+          "full just under the rate (#1172)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    const Vec2 viewport{1280, 720};
+    i4sim::HudContent content;
+    struct Case {
+        unsigned set;
+        double reached;
+        float share;
+    };
+    for (const Case each : {Case{60, 30, 0.5f}, Case{60, 60, 1.f}, Case{60, 59.4, 0.99f}, Case{60, -5, 0.f},
+                            Case{1, 0.25, 0.25f}, Case{i4sim::most_updates_per_second, 250000, 0.25f},
+                            Case{i4sim::most_updates_per_second, 2e6, 1.f}}) {
+        CAPTURE(each.set);
+        CAPTURE(each.reached);
+        simulation.updates_per_second(each.set);
+        REQUIRE(simulation.updates_per_second() == each.set);
+        content.measured_ups = each.reached;
+        const auto meter = i4sim::ups_meter(viewport, simulation, content);
+        REQUIRE(meter);
+        CHECK(meter->filled == doctest::Approx(meter->track.size.x * each.share));
+        CHECK(meter->filled >= 0);
+        CHECK(meter->filled <= meter->track.size.x);
+        if (each.share < 1)
+            CHECK(meter->filled < meter->track.size.x);
+    }
 }
 
 TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on the world") {
