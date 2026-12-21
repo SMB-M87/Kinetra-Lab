@@ -62,6 +62,6 @@ Bodies are pushed apart only where they overlap, without a random number. A worl
 
 - **The logic depends on the computing half of Kinetra** and on the labs' helpers that need no window. It opens no file and draws nothing.
 - **Only the school may include other labs**, and it only reads them.
-- **The look comes from a theme.** Panels and text take their colors from `evo::theme()` in [theme.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/theme.h), a calm one with a mint accent, as [in every lab](Labs#its-look-is-its-theme). The colors of the world itself are Evo's own, and a test checks that the brain panel's colors stay apart for every kind of color vision.
+- **The look comes from a theme.** Panels and text take their colors from `evo::theme()` in [theme.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/theme.h), a calm one with a mint accent, as [in every lab](Shared-look#its-look-is-its-theme). The colors of the world itself are Evo's own, and a test checks that the brain panel's colors stay apart for every kind of color vision.
 
 Next: [Changing Evo](Evo-changing).

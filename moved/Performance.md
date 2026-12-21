@@ -12,11 +12,11 @@ Now at [Shared-performance: Current state](Shared-performance#current-state).
 
 ## How to measure
 
-Now at [Shared-performance: How to measure](Shared-performance#how-to-measure).
+Now at [Shared-performance: How to measure](Shared-performance-measuring#how-to-measure).
 
 ## The baseline of 2026-11-23
 
-Now at [Shared-performance: The baseline of 2026-11-23](Shared-performance#the-baseline-of-2026-11-23).
+Now at [Shared-performance: The baseline of 2026-11-23](Shared-performance-measuring#the-reference-machine).
 
 ## i4sim
 
@@ -36,7 +36,7 @@ Now at [Shared-performance: Hotspots](Shared-performance#hotspots).
 
 ## Measured changes
 
-Now at [Shared-performance: Measured changes](Shared-performance#measured-changes).
+Now at [Shared-performance: Measured changes](History-performance-log#measured-changes).
 
 ## Open points
 

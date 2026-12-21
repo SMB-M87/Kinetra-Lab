@@ -20,11 +20,11 @@ Now at [Shared-architecture: Drawing and debug layers](Shared-architecture#drawi
 
 ## Drawing between ticks
 
-Now at [Shared-architecture: Drawing between ticks](Shared-architecture#drawing-between-ticks).
+Now at [Shared-architecture: Drawing between ticks](Shared-architecture-frame#drawing-between-ticks).
 
 ## Routes under bodies, arrows over them
 
-Now at [Shared-architecture: Routes under bodies, arrows over them](Shared-architecture#routes-under-bodies-arrows-over-them).
+Now at [Shared-architecture: Routes under bodies, arrows over them](Shared-architecture-layers#what-lies-on-top-of-what).
 
 ## Debug arrows
 
@@ -32,15 +32,15 @@ Now at [Shared-architecture: Debug arrows](Shared-architecture#debug-arrows).
 
 ## Motion aids
 
-Now at [Shared-architecture: Motion aids](Shared-architecture#motion-aids).
+Now at [Shared-architecture: Motion aids](Shared-architecture-layers#why-does-it-step-aside).
 
 ## The inspector's lock
 
-Now at [Shared-architecture: The inspector's lock](Shared-architecture#the-inspectors-lock).
+Now at [Shared-architecture: The inspector's lock](Shared-architecture-layers#following-one-body).
 
 ## A lab's look
 
-Now at [Labs: Its look is its theme](Labs#its-look-is-its-theme).
+Now at [Labs: Its look is its theme](Shared-look#its-look-is-its-theme).
 
 ## Verification boundaries
 

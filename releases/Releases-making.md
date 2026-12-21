@@ -69,6 +69,6 @@ Some more about four of these:
 
 ## When a step goes wrong
 
-The scripts and workflows behind each step, and how to repair a release afterwards, are on the page of [the release tool](Tools-release#making-a-version).
+The scripts and workflows behind each step, and how to repair a release afterwards, are on the page of [the release tool](Releases#making-a-version).
 
 Do not close the version's issue early, together with the pull request of step 8. The review comes after it and would then have no place to be ticked off. That happened once.

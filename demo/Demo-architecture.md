@@ -94,4 +94,4 @@ These remembered positions, the trails and the sparks belong to the drawing. The
 
 **Units** are units of the world, seconds and radians. Only the pointer and the zoom are in pixels.
 
-**The look is the theme.** Demo's look is Kinetra's Calm without changes, the neutral one among [the labs](Labs#its-look-is-its-theme).
+**The look is the theme.** Demo's look is Kinetra's Calm without changes, the neutral one among [the labs](Shared-look#its-look-is-its-theme).

@@ -16,7 +16,7 @@ Start Dotio twice with the same seed, press the same keys at the same moments, a
 
 Your screen shows a number of pictures per second, called *frames*, and how many depends on your computer. The world of Dotio does not care. It moves in steps of one sixtieth of a second, called *updates*. In each frame the game looks how much time has passed and computes as many updates as fit in it. That can be none, one or several.
 
-So a fast computer shows smoother motion, but not a faster game. To make it smooth, the picture is drawn somewhere *between* the last two updates, wherever the clock happens to be. [Drawing between ticks](Shared-architecture#drawing-between-ticks) tells how all labs do this.
+So a fast computer shows smoother motion, but not a faster game. To make it smooth, the picture is drawn somewhere *between* the last two updates, wherever the clock happens to be. [Drawing between ticks](Shared-architecture-frame#drawing-between-ticks) tells how all labs do this.
 
 Slow motion uses the same idea. At a quarter of the speed the game does not take smaller steps; it takes the same steps less often. A slowed-down round therefore passes through exactly the same states as one at full speed, and your own movement slows down along with everything else.
 

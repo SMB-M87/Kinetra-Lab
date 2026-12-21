@@ -71,7 +71,7 @@ Dotio keeps one record per difficulty. The longest time wins. With the same time
 
 If your round is a record the card says NEW RECORD. Otherwise it shows what you missed, for example `39 s short of 4:21`.
 
-The rule is in [record.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/record.h). It knows no files and no clock, so a test can check it without either. The date is given to it, and saving in `dotio/record.json` is done elsewhere, by [record_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/record_file.h). If you ever change what is in a record, the old file has to be converted; a saved record must never silently disappear. [Saved data](Shared-saved-data#documents) tells what happens to a file that is damaged or was written by a newer version.
+The rule is in [record.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/record.h). It knows no files and no clock, so a test can check it without either. The date is given to it, and saving in `dotio/record.json` is done elsewhere, by [record_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/record_file.h). If you ever change what is in a record, the old file has to be converted; a saved record must never silently disappear. [Saved data](Shared-saved-data-documents#documents) tells what happens to a file that is damaged or was written by a newer version.
 
 ## What the game does meanwhile
 

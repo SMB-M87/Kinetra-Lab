@@ -75,7 +75,7 @@ Most agreements are explained on the page of their subject: [one seed, one run](
 - **A body has one owner.** Every thing in the world holds its own `kinetra::Body`, and Kinetra changes it in place. Do not keep a copy of its place or speed.
 - **A death ends a round once.** While a round is over, a second hit does nothing, and `end_round()` draws no random number, so that recorded rounds stay the same.
 - **Settings are not checked when you write them.** The debug menu stays within the limits by itself; code that sets them has to do so too.
-- **Dotio's look is one theme**, `dotio::theme()` in [theme.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/theme.h). Take colors and sizes from there, [as in every lab](Labs#its-look-is-its-theme).
+- **Dotio's look is one theme**, `dotio::theme()` in [theme.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/theme.h). Take colors and sizes from there, [as in every lab](Shared-look#its-look-is-its-theme).
 
 ## Open points
 

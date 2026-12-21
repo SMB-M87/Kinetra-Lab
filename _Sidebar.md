@@ -12,7 +12,7 @@
 - [Changing Demo](Demo-changing)
 
 <details>
-<summary>Tests (5)</summary>
+<summary>Overview (5)</summary>
 
 - [Overview](Demo-tests)
 - [Scenes turned, moved and reordered](Demo-tests-metamorphic)
@@ -153,7 +153,7 @@
 - [Differences and open points](I4sim-differences)
 
 <details>
-<summary>Tests (8)</summary>
+<summary>Overview (8)</summary>
 
 - [Overview](I4sim-tests)
 - [What i4sim's suites cover](I4sim-tests-suites)
@@ -169,23 +169,53 @@
 </details>
 
 <details>
-<summary><b>Launcher</b> (2)</summary>
+<summary><b>Launcher</b> (8)</summary>
 
 - [Overview](Launcher)
+- [Launcher options](Launcher-options)
+- [Scenes and data](Launcher-files)
+- [Launcher code](Launcher-code)
 - [Launcher and overlays](Launcher-overlays)
+  - [Leaving a lab](Launcher-overlays-navigation)
+  - [Time and speed](Launcher-overlays-time)
+  - [Debug menu](Launcher-overlays-debug)
 
 </details>
 
 <details>
-<summary><b>Labs</b> (7)</summary>
+<summary><b>Labs</b> (24)</summary>
 
 - [Labs](Labs)
 - [System architecture](Shared-architecture)
-- [Saved data](Shared-saved-data)
+  - [Build targets](Shared-architecture-targets)
+  - [One frame](Shared-architecture-frame)
+  - [Reading the debug layers](Shared-architecture-layers)
+
+<details>
+<summary>Saved data (5)</summary>
+
+- [Overview](Shared-saved-data)
+- [Documents and large files](Shared-saved-data-documents)
+- [Saved settings](Shared-saved-data-settings)
+- [Scene files](Shared-saved-data-scenes)
+- [Moving your data](Shared-saved-data-moving)
+
+</details>
+
 - [Diagnostics](Shared-diagnostics)
+  - [Run log](Shared-diagnostics-log)
+  - [Driving a run](Shared-diagnostics-control)
+  - [Run records](Shared-diagnostics-records)
 - [External dependencies](Shared-external)
+  - [Changing the engine from Lab](Shared-external-git)
 - [Performance](Shared-performance)
+  - [Measuring a change](Shared-performance-measuring)
 - [Windows](Shared-windows)
+  - [Keeping the Windows build working](Shared-windows-maintaining)
+- [Shared code](Shared-code)
+- [Explain cards](Shared-cards)
+- [Look and sound](Shared-look)
+- [Touch and pointer](Shared-controls)
 
 </details>
 
@@ -242,20 +272,21 @@
 </details>
 
 <details>
-<summary><b>Releases</b> (2)</summary>
+<summary><b>Releases</b> (4)</summary>
 
 - [Overview](Releases)
+- [Making a version](Releases-making)
+- [When and what](Releases-rules)
 - [The newcomer test](Releases-newcomer-test)
 
 </details>
 
 <details>
-<summary><b>Way of working</b> (10)</summary>
+<summary><b>Way of working</b> (9)</summary>
 
 - [Overview](Work)
-- [Contributing](Work-contributing)
 - [Agent guide for Kinetra-Lab](Work-agent-guide)
-- [How agents work in Lab](Work-agents)
+  - [Verification in detail](Work-agent-guide-verification)
 
 <details>
 <summary>Overview (6)</summary>

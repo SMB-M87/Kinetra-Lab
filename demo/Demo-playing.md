@@ -81,7 +81,7 @@ In calm mode there are no sparks and no shaking.
 
 ## On a phone
 
-A stick on the left makes you walk, and two buttons, `<` and `>`, turn you while you hold them. A tap works as a click. They appear as soon as you touch the screen, as in [every lab](Labs#touch-controls).
+A stick on the left makes you walk, and two buttons, `<` and `>`, turn you while you hold them. A tap works as a click. They appear as soon as you touch the screen, as in [every lab](Shared-controls#on-screen-controls).
 
 ## From the command line
 
