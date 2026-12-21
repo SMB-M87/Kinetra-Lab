@@ -1,0 +1,58 @@
+# What is still open in Evo
+
+Evo answers some questions and raises more. This page collects those that nobody has answered yet, and the things that do not work well. Use it when you look for something to try, or when something you see surprises you: it may be known.
+
+## Table of contents
+
+- [Do camps and crafts pay?](#do-camps-and-crafts-pay)
+- [What does a school teach?](#what-does-a-school-teach)
+- [Hunters and calls](#hunters-and-calls)
+- [Learning](#learning)
+- [The window, films and files](#the-window-films-and-files)
+- [Speed](#speed)
+
+[Evo](Evo) · [Findings](Evo-findings) · [Documentation index](Home)
+
+## Do camps and crafts pay?
+
+**Work pays the tribe, not the worker.** So lines slowly grow lazier. What would make work pay the one who does it? A share of what it brings, a hut of its own, or a field that feeds the sower's family first are ideas nobody has tried.
+
+**Huts and carts hardly show in the numbers.** A hut shelters only 1.5 units around it, while a fire shelters the whole camp, so a hut matters only when the fire is out. A cart fetches from farther away, but wood and stone are not scarce nearby. Both may come into their own where walks are long.
+
+**Industry moves food more than it makes it.** It brings food from the meadow to the fields without feeding more grazers. Whether it helps against hunters needs more than eight seeds to tell.
+
+**With hunters, seeds differ widely.** One tribe climbs far, another never gets past huts because too few grazers are left.
+
+**Tribes do not learn from each other.** Knowledge spreads only at a tribe's own fires. Watching a neighbor, or trade, does not exist.
+
+Two situations can hold a camp back. Among rocks there may be no free place left for a kiln, a hut or a field, and then the camp goes without. And a camp works only when something is delivered: with full piles and a fire that takes no wood it would stop for good. A burning fire prevents that, but a test that switches the burning off has to mind it.
+
+## What does a school teach?
+
+The exam of the schools does not show what one habitat teaches that another does not: graduates of the maze and of the meadow do about equally well in both. An exam that asks for what a habitat demands is still to be made.
+
+The world of the release does not keep its four tribes in balance. On most seeds one school's line owns it within half an hour. Food that only some can reach, or regions far apart, might let several lines live side by side.
+
+## Hunters and calls
+
+Whether grazers learn to flee, and hunters to cut them off, has not been measured. Counting catches over long runs would show it. Hunters also have the same body as grazers: a faster hunter that pays more to live does not exist.
+
+Calls do not pay yet. Evolved brains react to them without gaining anything. Perhaps a caller needs a reason: food that takes two to open, a hunter that only some can see, or a voice that tells family from strangers. Nobody knows either why some evolved brains always lose to a mute twin while others beat it.
+
+A world with patches of food crashes now and then. A normal run is rescued with new founders, but a duel has no rescue and can end with nobody left.
+
+When two copies of the same brain fight a duel, chance decides who wins. An experiment therefore needs several seeds, and an unchanged twin beside it. A handicap can be given to the second creature only.
+
+## Learning
+
+How much learning during life helps over many seeds is open, and so is whether the strength of imitation could itself evolve. Creatures sense their neighbors by position only, so a teacher that avoids others by their speed is copied only roughly. A tournament uses one seed for all its duels; repeat it with another before you believe the ranking.
+
+## The window, films and files
+
+- Only a run without a window can store a world or a generation. What you change by hand in the window is gone when you close it.
+- A world that was stored with changed rules for settling (`--crafts`, `--diligence`, `--drift`) goes on under the normal rules, because `--load-world` does not take those options.
+- A film is half as large as the window, too small to read the brain panel.
+
+## Speed
+
+A thousand creatures run at about 36 times real time on one processor core. The aim is 50. What is left to win is spread over sensing, the brains and pushing bodies apart, so there is no single thing to fix ([findings](Evo-findings)).
