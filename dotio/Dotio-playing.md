@@ -1,0 +1,74 @@
+# Playing Dotio
+
+You walk through a maze without an end, enemies hunt you with bows, and you try to stay alive as long as you can. There is no exit and no final level: the round is over when your health runs out, and the longest round is your record. This page tells how to start a round and which keys, clicks and touches do what.
+
+## Table of contents
+
+- [Starting a round](#starting-a-round)
+- [Saved difficulty](#saved-difficulty)
+- [Keyboard and mouse](#keyboard-and-mouse)
+- [Touch](#touch)
+- [Debug mode](#debug-mode)
+
+[Dotio](Dotio) · [Documentation index](Home)
+
+## Starting a round
+
+Choose DOTIO in the launcher and a page with four cards opens: EASY, MEDIUM, HARD and LEGENDARY. Rest on a card and it plays a preview; pick one and the round begins.
+
+![The four difficulty cards, each with a still and one line](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-difficulty.png)
+
+What the four change is in [combat and difficulty](Dotio-combat#the-four-difficulties). To choose again later, open SETTINGS and press DIFFICULTY.
+
+You can also start Dotio without the launcher, with its own program `kinetra_dotio`. The [quick start](Project-overview#quick-start) shows how to build it. These options are the ones you will use most:
+
+- `--difficulty hard` starts at that difficulty. The words are `easy`, `medium`, `hard` and `legendary`. The launcher takes the same option, after `--variant dotio`.
+- `--seed 42` chooses the maze. A *seed* is the number all of the game's chance is drawn from, so the same seed gives the same maze. Without it Dotio picks one at random and prints it.
+- `--data DIR` keeps your saved data in that folder, and `--data memory` saves nothing.
+
+## Saved difficulty
+
+Dotio remembers the difficulty you last started, and starts there when you name none. The first time that is MEDIUM. It is kept in `dotio/settings.json`, in the place where [every lab keeps its saved data](Shared-saved-data).
+
+## Keyboard and mouse
+
+| Input | What it does |
+| --- | --- |
+| WASD or the arrow keys | Walk |
+| Hold the left mouse button | Aim at the pointer and shoot |
+| M, or a click on the small map | Open the [large map](Dotio-map); M or a click closes it |
+| Drag the grip beside the map or the bars | [Move](Dotio-hud#moving-and-fading) the map or the bars |
+| `-` and `%` at the map, `%` at the bars | Fold the map, or fade the map or the bars |
+| SETTINGS, or Ctrl | Pause and open the settings |
+| `?` | Switch [explain mode](Dotio-hud#asking-what-something-is) on or off |
+| Shift + right click on an enemy | Open the inspector, which shows what that enemy is thinking |
+
+When a round ends, the [end screen](Dotio-rounds) takes over. Space, Enter or a click plays again; Escape goes back to the launcher. Both wait half a second, so that the key you were still holding does not skip the screen.
+
+## Touch
+
+Two sticks appear at your first touch and hide again as soon as you use a key or the mouse.
+
+- **The left half of the screen moves you.** The stick comes to where your thumb lands. Slide from there: the further you slide, the faster you walk.
+- **The right half shoots.** The FIRE stick comes to your other thumb. Slide it towards an enemy, and you shoot in that direction for as long as the stick points.
+
+Landing alone does nothing. You never fire a shot just because your thumb happened to come down off the middle of the stick. While the sticks are on screen, the bars for health, mana and bullet speed sit between them, unless you have moved the bars yourself.
+
+Everything else is a tap: the small map, the buttons, the end screen. How the sticks work in every lab is under [touch controls](Labs#touch-controls).
+
+## Debug mode
+
+DEBUG, or Shift + Ctrl, opens the debug menu and switches debug mode on. It is made for looking inside the game, not for playing it: you can draw the enemies' routes, change their speed, or make yourself invulnerable. A round in which you changed the rules or slowed down time does [not count](Dotio-rounds#which-rounds-count) for your record.
+
+Debug mode adds these keys:
+
+| Input | What it does |
+| --- | --- |
+| Space | Pause, and go on |
+| T | Compute one single step |
+| V | Slow motion: full speed, a half, a quarter, an eighth |
+| Mouse wheel | Zoom far out or in; outside debug mode the range is smaller |
+
+Two of its switches change what your keys mean. With **Ghost** on, the walking keys move only the camera, and a left click puts the player down at that spot. With **LOCKED** on, the camera follows the enemy you are inspecting; Ghost wins if both are on.
+
+The [debug menu](Launcher-overlays#debug-menu) and the [time keys](Launcher-overlays#time-controls) are the same in every lab. Dotio's own rows are listed with their explanations on its [cards page](Dotio-docs-cards#the-debug-menu).
