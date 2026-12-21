@@ -3,10 +3,12 @@
 
 Logic is headless and keeps no saved data: a program's composition root and its presentation
 write files through kinetra_lab_storage (the agent guide's Lab boundaries). This check reads the
-sources of every target `kinetra_<name>_logic` in labs/*/CMakeLists.txt and the headers they
-include from labs/, without comments and string literals, and counts per file the lines that
-open a file stream, call a C file function or change the file system (RULES below). Every count
-must equal the count that tools/logic_io/allowlist.txt records for that file and rule:
+sources that labs/*/CMakeLists.txt give every target `kinetra_<name>_logic` (add_library and
+target_sources; a source in the build folder is generated and skipped, any other `${...}` fails)
+and the headers they include from labs/, quoted or in angle brackets, without comments and string
+literals. It counts per file the lines that open a file stream, call a C file function or change
+the file system, also through another alias of std::filesystem (RULES below). Every count must
+equal the count that tools/logic_io/allowlist.txt records for that file and rule:
 
 - more than recorded is new file access in logic: hand the text to the caller, or take it in;
 - fewer than recorded is a stale line: lower its count or remove it, so the list only shrinks.
@@ -32,8 +34,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWLIST = Path("tools/logic_io/allowlist.txt")
 SUFFIXES = {".h", ".hpp", ".cpp", ".inl"}
-LOGIC_TARGET = re.compile(r"add_library\s*\(\s*(kinetra_\w+_logic)\b([^)]*)\)", re.DOTALL)
-QUOTED_INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
+LOGIC_TARGET = re.compile(r"(?:add_library|target_sources)\s*\(\s*(kinetra_\w+_logic)\b([^)]*)\)", re.DOTALL)
+INCLUDE = re.compile(r'^\s*#\s*include\s*["<]([^">]+)[">]', re.MULTILINE)
+FS_ALIAS = re.compile(r"\bnamespace\s+(\w+)\s*=\s*(?:::\s*)?std\s*::\s*filesystem\b")
+FS_NAMES = (r"(?:create_director(?:y|ies)|create_(?:hard_|directory_)?(?:link|symlink)"
+            r"|remove(?:_all)?|rename|copy(?:_file|_symlink)?|resize_file|permissions|last_write_time)\s*\(")
+GENERATED = "${CMAKE_CURRENT_BINARY_DIR}/"
 
 
 def _load_strip_code():
@@ -56,13 +62,12 @@ class Rule:
 
 
 RULES = (
-    Rule("stream", re.compile(r"(?<![\w.>])(?:std\s*::\s*)?(?:basic_)?[io]?fstream\b"),
+    Rule("stream", re.compile(r"(?<![\w.>])(?:std\s*::\s*)?(?:basic_)?(?:[io]?fstream|filebuf)\b"),
          "a file stream: return the text, or take it as a parameter"),
-    Rule("c_file", re.compile(r"(?<![\w.>:])(?:std\s*::\s*)?(?:_w)?(?:fopen|freopen|fwrite|fputs|fprintf|fclose)\s*\("),
+    Rule("c_file", re.compile(r"(?<![\w.>:])(?:std\s*::\s*)?(?:(?:_w)?(?:fopen|freopen)|fwrite|fputs|fprintf|fclose|rename)\s*\("),
          "a C file function: return the text, or take it as a parameter"),
-    Rule("fs_write", re.compile(
-        r"\b(?:filesystem|fs)\s*::\s*(?:create_director(?:y|ies)|create_(?:hard_|directory_)?(?:link|symlink)"
-        r"|remove(?:_all)?|rename|copy(?:_file|_symlink)?|resize_file|permissions|last_write_time)\s*\("),
+    Rule("fs_write", re.compile(r"\b(?:filesystem|fs)\s*::\s*" + FS_NAMES
+                                + r"|\busing\s+namespace\s+(?:::\s*)?std\s*::\s*filesystem\b"),
          "a change to the file system: let the composition root make it through kinetra_lab_storage"),
 )
 RULE_NAMES = {rule.name for rule in RULES}
@@ -79,22 +84,33 @@ class Hit:
 def scan_text(path: str, text: str) -> list[Hit]:
     hits = []
     original = text.splitlines()
-    for number, line in enumerate(strip_code(text).splitlines(), start=1):
+    code = strip_code(text)
+    aliases = sorted(set(FS_ALIAS.findall(code)) - {"fs", "filesystem"})
+    alias = re.compile(r"\b(?:" + "|".join(aliases) + r")\s*::\s*" + FS_NAMES) if aliases else None
+    for number, line in enumerate(code.splitlines(), start=1):
         for rule in RULES:
-            if rule.pattern.search(line):
+            if rule.pattern.search(line) or (rule.name == "fs_write" and alias and alias.search(line)):
                 hits.append(Hit(path, number, rule.name, original[number - 1].strip()))
     return hits
 
 
-def logic_sources(root: Path) -> dict[str, list[Path]]:
+def logic_sources(root: Path) -> tuple[dict[str, list[Path]], list[str]]:
     targets: dict[str, list[Path]] = {}
+    unread = []
     for cmake in sorted((root / "labs").glob("*/CMakeLists.txt")):
         text = re.sub(r"#[^\n]*", "", cmake.read_text(encoding="utf-8"))
         for match in LOGIC_TARGET.finditer(text):
-            files = [cmake.parent / token for token in match.group(2).split()
-                     if Path(token).suffix in SUFFIXES and "$" not in token]
-            targets[match.group(1)] = [path for path in files if path.is_file()]
-    return targets
+            files = targets.setdefault(match.group(1), [])
+            for token in match.group(2).split():
+                token = token.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
+                if token.startswith(GENERATED):
+                    continue
+                if "$" in token:
+                    unread.append(f"{cmake.relative_to(root).as_posix()}: {match.group(1)} names `{token}`, "
+                                  "which the check cannot read: name the source files themselves")
+                elif Path(token).suffix in SUFFIXES and (cmake.parent / token).is_file():
+                    files.append(cmake.parent / token)
+    return targets, unread
 
 
 def include_roots(root: Path) -> list[Path]:
@@ -106,13 +122,13 @@ def logic_files(root: Path) -> list[Path]:
     roots = include_roots(root)
     labs = (root / "labs").resolve()
     seen: set[Path] = set()
-    pending = [path.resolve() for paths in logic_sources(root).values() for path in paths]
+    pending = [path.resolve() for paths in logic_sources(root)[0].values() for path in paths]
     while pending:
         path = pending.pop()
         if path in seen or not path.is_file():
             continue
         seen.add(path)
-        for name in QUOTED_INCLUDE.findall(path.read_text(encoding="utf-8", errors="replace")):
+        for name in INCLUDE.findall(path.read_text(encoding="utf-8", errors="replace")):
             for base in [path.parent, *roots]:
                 candidate = (base / name).resolve()
                 if candidate.is_file() and candidate.is_relative_to(labs) and candidate.suffix in SUFFIXES:
@@ -227,7 +243,7 @@ def main(arguments: list[str] | None = None) -> int:
 
     path = root / ALLOWLIST
     entries, messages = parse_allowlist(path.read_text(encoding="utf-8") if path.is_file() else "")
-    messages += compare(hits, entries)
+    messages += logic_sources(root)[1] + compare(hits, entries)
     if options.base:
         try:
             base_text = allowlist_at(root, options.base)

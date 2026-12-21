@@ -189,6 +189,25 @@ class EvasionTests(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertIn("labs/toy/src/save.cpp: 2 `stream` line(s) in logic", out)
 
+    def test_a_using_directive_for_the_file_system_is_file_access(self):
+        hits = cl.scan_text("labs/x/src/a.cpp", "using namespace std::filesystem;\nvoid f() { remove(\"x\"); }\n")
+        self.assertEqual([(hit.line, hit.rule) for hit in hits], [(1, "fs_write")])
+
+    def test_a_source_list_the_check_cannot_read_fails_and_generated_sources_are_skipped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lab(root, "int toy::size() { return 3; }\n")
+            cmake = root / "labs/toy/CMakeLists.txt"
+            cmake.write_text(cmake.read_text(encoding="utf-8") +
+                             "target_sources(kinetra_toy_logic PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/texts.cpp)\n",
+                             encoding="utf-8")
+            self.assertEqual(run(root)[0], 0)
+            cmake.write_text(cmake.read_text(encoding="utf-8") +
+                             "target_sources(kinetra_toy_logic PRIVATE ${TOY_SOURCES})\n", encoding="utf-8")
+            status, out = run(root)
+            self.assertEqual(status, 1)
+            self.assertIn("kinetra_toy_logic names `${TOY_SOURCES}`, which the check cannot read", out)
+
 
 class RepositoryTests(unittest.TestCase):
     def test_this_repository_is_clean(self):
