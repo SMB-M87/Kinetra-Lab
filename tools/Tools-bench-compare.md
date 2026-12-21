@@ -66,7 +66,7 @@ A lab cares about more than one thing. In i4sim, robots must not have to brake t
 
 The first tier that comes out *better* or *worse* decides. A tier that is *equivalent* or *inconclusive* passes the question to the next one. When no tier decides, the candidate is *inconclusive* if any tier was, and otherwise *equivalent*.
 
-So a variant that produces more but brakes more often loses: safety comes first in the list. The tiers and margins are on each lab's page: [i4sim](I4sim-tests#experiments) and [Demo](Demo-tests#the-comparison). Dotio has none yet, so its experiments can only be judged [with gates](Tools-bench-gates). All other measures are *descriptive*: they are in the report and decide nothing. Speed in ticks per second is one of them, because it depends on the machine and on what else it is doing.
+So a variant that produces more but brakes more often loses: safety comes first in the list. The tiers and margins are on each lab's page: [i4sim](I4sim-tests#experiments) and [Demo](Demo-tests-experiments#the-comparison). Dotio has none yet, so its experiments can only be judged [with gates](Tools-bench-gates). All other measures are *descriptive*: they are in the report and decide nothing. Speed in ticks per second is one of them, because it depends on the machine and on what else it is doing.
 
 If an experiment has several candidates, the chance that one of them looks good by luck grows. The harness widens the intervals to make up for it (Holm's method), so that the chance of any wrong verdict together stays at 5 %.
 

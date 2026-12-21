@@ -116,7 +116,7 @@ The bundled launcher calls `kinetra::run_launcher` with Lab's registrations and 
 
 Runtime outlives every session; sessions own application state. Applications choose timing, bindings, pause behavior and world residency. Debug overlay pointers and callbacks borrow application state and must remain valid during update and draw. The direct executables run the same loop with their own lab as the only application (`launcher::run_alone`).
 
-[Launcher and overlays](Launcher-overlays) details factory failure and transition isolation. The [Demo README](Demo#how-it-works) and the [Dotio guide](Dotio#structure) describe their different simulation ownership and coordinate policies.
+[Launcher and overlays](Launcher-overlays) details factory failure and transition isolation. The [Demo README](Demo-architecture) and the [Dotio guide](Dotio#structure) describe their different simulation ownership and coordinate policies.
 
 ## Drawing and debug layers
 
