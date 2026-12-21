@@ -31,12 +31,15 @@ std::uint64_t argument(const std::string &text, std::uint64_t maximum) {
     return value;
 }
 void write_summary(const std::filesystem::path &folder, const std::string &text) {
+    const auto refused = "Cannot write simulation summary: " + kinetra_lab::utf8_text(folder.u8string());
+    bool written = false;
     try {
-        if (kinetra_lab::FolderStore(folder).write("summary.json", text))
-            return;
-    } catch (const std::exception &) {
+        written = kinetra_lab::FolderStore(folder).write("summary.json", text);
+    } catch (const std::exception &error) {
+        throw std::runtime_error(refused + " (" + error.what() + ")");
     }
-    throw std::runtime_error("Cannot write simulation summary: " + kinetra_lab::utf8_text(folder.u8string()));
+    if (!written)
+        throw std::runtime_error(refused);
 }
 
 std::optional<std::filesystem::path> record_path(const std::optional<std::string> &path) {
