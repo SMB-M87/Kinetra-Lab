@@ -94,6 +94,7 @@ class FactoryController {
     bool disrupt(Disruption disruption);
 
     const std::string &message() const { return blueprint_.message(); }
+    std::uint64_t message_revision() const { return blueprint_.message_revision(); }
     void report_error(const std::string &message) { blueprint_.report_error(message); }
     void clear_message() { blueprint_.clear_message(); }
 

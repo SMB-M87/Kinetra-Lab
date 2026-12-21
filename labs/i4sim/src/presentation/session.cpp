@@ -28,6 +28,7 @@
 #include <kinetra/view/timing.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -114,6 +115,7 @@ class FactorySession final : public kinetra_lab::Session {
         }
         follow_compare(elapsed);
         follow_report(elapsed);
+        follow_message(elapsed);
         ui_frame(pointer, camera, elapsed, nullptr);
         take_report_choice();
         guide_registered_ = true;
@@ -316,7 +318,17 @@ class FactorySession final : public kinetra_lab::Session {
                 controller_.description(),
                 controller_.message(),
                 ups_.rate(),
-                &controls_};
+                &controls_,
+                message_age_,
+                recovery_panel_ ? std::optional{recovery_panel_->rect} : std::nullopt};
+    }
+    void follow_message(double elapsed) {
+        if (controller_.message_revision() != seen_message_) {
+            seen_message_ = controller_.message_revision();
+            message_age_ = 0;
+        } else if (std::isfinite(elapsed) && elapsed > 0) {
+            message_age_ += elapsed;
+        }
     }
     std::optional<InspectorSnapshot> inspection() const {
         const auto selected = controller_.selected_mover();
@@ -643,6 +655,8 @@ class FactorySession final : public kinetra_lab::Session {
     std::vector<DisruptionChip> chips_;
     std::optional<RecoveryPanel> recovery_panel_;
     std::optional<std::size_t> chip_lit_;
+    std::uint64_t seen_message_{};
+    double message_age_{};
     float density_{1};
     BlueprintScreen screen_;
     bool leave_{}, exit_{};

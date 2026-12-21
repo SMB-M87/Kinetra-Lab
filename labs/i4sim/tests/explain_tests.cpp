@@ -752,3 +752,48 @@ TEST_CASE("the measures between the halves are the run report of each half, refr
     CHECK(view.run()->ticks() == 0);
     agree();
 }
+
+TEST_CASE("a goal rejected again while its card fades shows the card afresh for a full hold and fade "
+          "(#1173)") {
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to({640, 790});
+    run(*session, input, camera);
+    const auto mover = world_point(*session, camera, "i4sim.object.mover");
+    REQUIRE(mover.has_value());
+    input.move_to(*mover).click(MouseButton::right);
+    run(*session, input, camera, 1);
+    const auto reject = [&] {
+        input.press(Key::shift).move_to({900, 400}).click();
+        run(*session, input, camera, 1);
+        input.release(Key::shift).move_to({640, 790});
+        run(*session, input, camera, 1);
+    };
+    const auto wait = [&](double seconds) {
+        for (double waited = 0; waited < seconds; waited += 0.25)
+            session->advance(0.25, input.next_frame(), camera);
+    };
+    reject();
+    REQUIRE(shows(*session, "i4sim.hud.message"));
+    wait(2.5);
+    reject();
+    REQUIRE(shows(*session, "i4sim.hud.message"));
+    wait(2);
+    CHECK_MESSAGE(shows(*session, "i4sim.hud.message"),
+                  "two seconds after the second rejection its card still holds");
+}
+
+TEST_CASE("a message splits at its first colon and space only, and only an all-caps part changes case "
+          "(#1173)") {
+    const auto nested = i4sim::hud_message("GOAL REJECTED: CELL BLOCKED: AISLE 3");
+    CHECK(nested.title == "Goal rejected");
+    CHECK(nested.detail == "Cell blocked: aisle 3");
+    const auto clock = i4sim::hud_message("CELL 3:4 BLOCKED");
+    CHECK(clock.title == "Cell 3:4 blocked");
+    CHECK(clock.detail.empty());
+    const auto written = i4sim::hud_message("UPS must be in 1..1000");
+    CHECK(written.title == "UPS must be in 1..1000");
+    CHECK(written.detail.empty());
+}

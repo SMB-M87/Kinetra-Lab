@@ -4,6 +4,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/simulation/math.h>
 
@@ -20,6 +21,8 @@ struct HudContent {
     std::string_view message;
     double measured_ups{};
     const kinetra::ui::TouchControls<FactoryAction> *controls{};
+    double message_age{};
+    std::optional<kinetra::ui::Rect> avoid{};
 };
 
 kinetra::ui::TouchControls<FactoryAction> touch_controls();
@@ -33,24 +36,28 @@ struct HudPlace {
 HudPlace hud_place(kinetra::Vec2 viewport, const Simulation &simulation, const HudContent &content);
 
 struct HudCounter {
-    std::string text;
+    std::string name;
+    std::string value;
     std::string_view card;
+    bool dot{};
 };
 
 struct HudLines {
-    int message{};
     int inspection{};
     int description{};
 };
 
-HudLines hud_lines(int message_lines);
+HudLines hud_lines(int statistics_lines);
+
+kinetra::ui::StatusMessage hud_message(std::string_view message);
 
 struct UpsMeter {
     kinetra::ui::Rect track;
     float filled{};
 };
 std::optional<UpsMeter> ups_meter(kinetra::Vec2 viewport, const Simulation &simulation,
-                                  const HudContent &content);
+                                  const HudContent &content,
+                                  const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 
 void draw_hud(kinetra::Runtime &runtime, const Simulation &simulation, const HudContent &content);
 

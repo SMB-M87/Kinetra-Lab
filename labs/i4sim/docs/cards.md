@@ -92,9 +92,9 @@ try: Press F to fit the floor, then zoom in on a junction.
 
 ## The HUD
 
-The two statistics lines at the bottom show the run's totals and its motion settings; a counter of a policy shows only while the policy is on.
+The status strip at the bottom left shows the run's totals and its motion settings on a panel, each row wrapping where the window is narrow; a counter of a policy shows only while the policy is on.
 
-While the on-screen controls show, all the HUD's text starts a margin past the control on the left and stays in the room between the controls (`hud_place`), scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls); a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, even once it slides off, and a tap beside them plays as anywhere else. A drag pans by where it began: one from the floor, by finger or mouse, keeps panning while it crosses a panel. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
+While the on-screen controls show, all the HUD's text starts a margin past the control on the left and stays in the room between the controls (`hud_place`), scaled down only where a single counter, the selected producer or the scenario's description would not fit; the strip keeps that size and wraps its rows onto more lines, so on a phone it takes more lines rather than smaller text. A message shows on a card under the toolbar, at the top centre (full width on a phone) and below the recovery panel while that panel would cover it, and fades after a few seconds. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, even once it slides off, and a tap beside them plays as anywhere else. A drag pans by where it began: one from the floor, by finger or mouse, keeps panning while it crosses a panel. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
 
 ```card id=i4sim.hud.time
 title: Time
@@ -210,7 +210,7 @@ try: Turn on TRAFFIC ZONES and look for the reserved pockets.
 
 ```card id=i4sim.hud.message
 title: Message
-what: Why a setting or goal was rejected, in red.
+what: Why a setting or goal was rejected, on a card at the top that fades.
 why: A rejected change changes nothing; the message says what would have broken.
 try: Select a mover and Shift + click a forbidden cell.
 ```
