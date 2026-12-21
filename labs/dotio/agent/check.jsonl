@@ -1,0 +1,16 @@
+{"policy":"rules","difficulty":"easy","seed":1001,"seconds":60.00000312924385,"kills":20,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"7a811ad350102f18"}
+{"policy":"rules","difficulty":"easy","seed":1002,"seconds":60.00000312924385,"kills":14,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"b43da0aa6b4aaa1b"}
+{"policy":"rules","difficulty":"easy","seed":1003,"seconds":60.00000312924385,"kills":8,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"fe07dd8056f02de2"}
+{"policy":"rules","difficulty":"easy","seed":1004,"seconds":60.00000312924385,"kills":13,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"10b00d573c9738a8"}
+{"policy":"rules","difficulty":"medium","seed":1001,"seconds":60.00000312924385,"kills":11,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"659dfe66b7837df3"}
+{"policy":"rules","difficulty":"medium","seed":1002,"seconds":60.00000312924385,"kills":14,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"830a4205541f6332"}
+{"policy":"rules","difficulty":"medium","seed":1003,"seconds":60.00000312924385,"kills":13,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"cf5177def706e395"}
+{"policy":"rules","difficulty":"medium","seed":1004,"seconds":60.00000312924385,"kills":10,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"b3f0f01ed0d67af1"}
+{"policy":"rules","difficulty":"hard","seed":1001,"seconds":44.30000305175781,"kills":10,"reason":"arrow","counts":true,"capped":false,"ticks":2658,"fingerprint":"b0b944894772346e"}
+{"policy":"rules","difficulty":"hard","seed":1002,"seconds":60.00000312924385,"kills":13,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"4185c9ac206409a0"}
+{"policy":"rules","difficulty":"hard","seed":1003,"seconds":60.00000312924385,"kills":14,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"2289a5eb355686d7"}
+{"policy":"rules","difficulty":"hard","seed":1004,"seconds":33.01667022705078,"kills":6,"reason":"arrow","counts":true,"capped":false,"ticks":1981,"fingerprint":"f01ce34b0a0f4388"}
+{"policy":"rules","difficulty":"legendary","seed":1001,"seconds":24.01666831970215,"kills":7,"reason":"arrow","counts":true,"capped":false,"ticks":1441,"fingerprint":"276adf9981e16265"}
+{"policy":"rules","difficulty":"legendary","seed":1002,"seconds":24.650001525878906,"kills":3,"reason":"arrow","counts":true,"capped":false,"ticks":1479,"fingerprint":"40bb6524ab131332"}
+{"policy":"rules","difficulty":"legendary","seed":1003,"seconds":22.416667938232422,"kills":2,"reason":"arrow","counts":true,"capped":false,"ticks":1345,"fingerprint":"cd01335223772610"}
+{"policy":"rules","difficulty":"legendary","seed":1004,"seconds":19.600000381469727,"kills":3,"reason":"arrow","counts":true,"capped":false,"ticks":1176,"fingerprint":"e0d50350058020f6"}
