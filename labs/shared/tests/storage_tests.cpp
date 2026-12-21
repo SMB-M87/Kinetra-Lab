@@ -218,6 +218,50 @@ TEST_CASE("line files refuse a folder or a file they cannot make") {
     CHECK_THROWS_AS(files.open("taken.jsonl"), std::runtime_error);
 }
 
+TEST_CASE(
+    "line files refuse an absolute name and an empty one, and write nothing outside their folder (#475)") {
+    const TemporaryFolder folder("kinetra_lab_storage_line_files_names");
+    kinetra_lab::LineFiles files(folder.path / "run");
+    const auto outside = folder.path / "outside.jsonl";
+    CHECK_THROWS_AS(files.open(outside.string()), std::invalid_argument);
+    CHECK_THROWS_AS(files.open(""), std::invalid_argument);
+    CHECK_THROWS_AS(files.line(outside.string(), "a"), std::invalid_argument);
+    CHECK(!fs::exists(outside));
+    CHECK(fs::is_empty(folder.path / "run"));
+}
+
+TEST_CASE(
+    "line files keep the other files when one is opened again, and each line goes to its own file (#475)") {
+    const TemporaryFolder folder("kinetra_lab_storage_line_files_reopen");
+    kinetra_lab::LineFiles files(folder.path);
+    files.open("a.jsonl");
+    files.open("b.jsonl");
+    files.line("a.jsonl", "1");
+    files.line("b.jsonl", "2");
+    files.open("a.jsonl");
+    files.line("a.jsonl", "3");
+    files.line("b.jsonl", "4");
+    files.flush();
+    CHECK(file_text(folder.path / "a.jsonl") == "3\n");
+    CHECK(file_text(folder.path / "b.jsonl") == "2\n4\n");
+    CHECK(files.written());
+}
+
+TEST_CASE("line files report a line the disk refused as not written (#475)") {
+    if (!fs::exists("/dev/full"))
+        return;
+    const TemporaryFolder folder("kinetra_lab_storage_line_files_full");
+    kinetra_lab::LineFiles files(folder.path);
+    fs::create_symlink("/dev/full", folder.path / "full.jsonl");
+    files.open("fine.jsonl");
+    files.open("full.jsonl");
+    files.line("fine.jsonl", "kept");
+    files.line("full.jsonl", "refused");
+    files.flush();
+    CHECK(!files.written());
+    CHECK(file_text(folder.path / "fine.jsonl") == "kept\n");
+}
+
 TEST_CASE("a folder store reads a missing entry as none, and an entry it cannot examine as an error") {
     const TemporaryFolder folder("kinetra_lab_storage_read_errors");
     FolderStore store(folder.path);
