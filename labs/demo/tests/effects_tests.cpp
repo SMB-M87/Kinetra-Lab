@@ -2,6 +2,7 @@
 #include "demo/input/mapping.h"
 #include "demo/presentation/effects.h"
 #include "demo/presentation/renderer.h"
+#include "demo/presentation/theme.h"
 #include <kinetra/view/camera.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/theme.h>
@@ -302,4 +303,132 @@ TEST_CASE("the rings stay on their place in the world when a far teleport moves 
     CHECK(length(last_ring(effects).at + origin - clicked) < 0.01f);
     REQUIRE_FALSE(effects.sparks.empty());
     CHECK(length(effects.sparks.particles().front().position + origin - clicked) < 0.01f);
+}
+
+TEST_CASE("an action after a slow frame still shows its ring from the start, also in calm") {
+    for (const auto &motion : {kinetra::ui::Motion{}, kinetra::ui::calm_motion}) {
+        CAPTURE(motion.transition_scale);
+        Played played(42);
+        FrameCommands commands;
+        commands.pointer = PointerCommand{PointerAction::walk, played.camera.world_to_screen({12, 0})};
+        played.application.advance(0, commands, played.camera);
+        played.effects.advance(2, played.application, motion);
+        CHECK(rings_shown(played.effects, motion) == 1);
+        CHECK(last_ring(played.effects).pulse.progress(motion) == 0);
+        played.effects.advance(kinetra::feedback_neutral.pulse_seconds * 0.9, played.application, motion);
+        CHECK(rings_shown(played.effects, motion) == 1);
+        played.effects.advance(kinetra::feedback_neutral.pulse_seconds * 0.2, played.application, motion);
+        CHECK(rings_shown(played.effects, motion) == 0);
+    }
+}
+
+TEST_CASE("each ring keeps its own place, color and age when another action follows") {
+    Played played(42);
+    played.act(PointerAction::target_agents, {3, 4}, false);
+    const auto sent = (played.effects.next_ring + played.effects.rings.size() - 1) % Effects::ring_count;
+    const Vec2 place = played.application.action_at();
+    for (int frame = 0; frame < 12; ++frame)
+        played.idle();
+    played.act(PointerAction::teleport, {9999, 9999}, true);
+    REQUIRE(played.application.last_action() == ActionResult::teleport_blocked);
+    CHECK(rings_shown(played.effects, {}) == 2);
+    const auto &older = played.effects.rings[sent];
+    CHECK(older.at == place);
+    CHECK(older.color.r == motion_color::controlled.r);
+    CHECK(older.color.g == motion_color::controlled.g);
+    CHECK(older.color.b == motion_color::controlled.b);
+    CHECK(older.pulse.progress({}) > last_ring(played.effects).pulse.progress({}));
+    for (int frame = 0; frame < 13; ++frame)
+        played.idle();
+    CHECK(rings_shown(played.effects, {}) == 1);
+    CHECK(last_ring(played.effects).pulse.moving({}));
+}
+
+TEST_CASE("the shake never moves the view more than the neutral preset's 8 pixels") {
+    Played played(42);
+    float farthest = 0;
+    for (int action = 0; action < 40; ++action) {
+        played.act(PointerAction::teleport, action % 2 == 0 ? Vec2{0, 0} : Vec2{9999, 9999}, true);
+        const Vec2 offset = played.effects.shake.offset({});
+        farthest = std::max({farthest, std::abs(offset.x), std::abs(offset.y)});
+    }
+    REQUIRE(played.application.actions() == 40);
+    CHECK(farthest > 2);
+    CHECK(farthest <= 8);
+}
+
+TEST_CASE("with only the shake turned off, an action's ring still moves") {
+    kinetra::ui::Motion motion;
+    motion.shake_scale = 0;
+    Played played(42);
+    played.act(PointerAction::teleport, {0, 0}, true, motion);
+    REQUIRE(played.application.last_action() == ActionResult::teleported);
+    CHECK(played.effects.shake.trauma() == 0);
+    const auto &pulse = last_ring(played.effects).pulse;
+    CHECK(pulse.moving(motion));
+    const float first = pulse.ring_scale(motion);
+    played.idle(motion);
+    CHECK(pulse.ring_scale(motion) > first);
+}
+
+TEST_CASE("selecting an agent or closing the selection pulses no ring") {
+    Played played(42);
+    const auto &scene = played.application.simulation();
+    const auto agents = scene.population().agents();
+    const auto agent =
+        std::find_if(agents.begin(), agents.end(), [](const auto &candidate) { return candidate.active(); });
+    REQUIRE(agent != agents.end());
+    played.act(PointerAction::walk, scene.bodies().world().body(agent->body()).position, false);
+    REQUIRE(scene.selection().home().has_value());
+    CHECK(rings_shown(played.effects, {}) == 0);
+    played.act(PointerAction::clear_selection, {12, 0}, false);
+    CHECK(rings_shown(played.effects, {}) == 0);
+}
+
+TEST_CASE("a refusal's ring has the theme's danger color") {
+    const auto danger = demo::theme().colors.danger;
+    CHECK(motion_color::refused.r == danger.r);
+    CHECK(motion_color::refused.g == danger.g);
+    CHECK(motion_color::refused.b == danger.b);
+}
+
+TEST_CASE("the last action and its ring keep their place when walking moves the world's origin") {
+    Application application(0, 42);
+    Camera2D camera;
+    Effects effects(42);
+    application.advance(0, {}, camera);
+    const auto player = [&] {
+        const auto &bodies = application.simulation().bodies();
+        return bodies.world().body(bodies.player()).position;
+    };
+    const float limit = static_cast<float>(Simulation::rebase_chunks) * Terrain::chunk_size;
+    FrameCommands ghost;
+    ghost.debug = ghost.ghost = true;
+    ghost.camera_pan = {(limit - 2 - camera.position.x) / 2, 0};
+    application.advance(0.1, ghost, camera);
+    ghost.camera_pan = {};
+    for (int step = 0; step < 40 && application.last_action() != ActionResult::teleported; ++step) {
+        const Vec2 to{limit - 2, static_cast<float>(step) * 0.5f};
+        ghost.pointer = PointerCommand{PointerAction::teleport, camera.world_to_screen(to)};
+        application.advance(0, ghost, camera);
+    }
+    REQUIRE(application.last_action() == ActionResult::teleported);
+    FrameCommands send;
+    send.pointer = PointerCommand{PointerAction::target_agents, camera.world_to_screen(player())};
+    application.advance(0, send, camera);
+    effects.advance(0, application, {});
+    REQUIRE(application.simulation().origin() == Vec2{});
+    const auto actions = application.actions();
+    const Vec2 place = application.action_at();
+    FrameCommands walk;
+    for (int frame = 0; frame < 600 && application.simulation().origin() == Vec2{}; ++frame) {
+        walk.player.direction = {1, frame / 60 % 2 == 0 ? 0.5f : -0.5f};
+        application.advance(1.0 / 60, walk, camera);
+        effects.advance(0, application, {});
+    }
+    const Vec2 origin = application.simulation().origin();
+    REQUIRE(origin != Vec2{});
+    REQUIRE(application.actions() == actions);
+    CHECK(length(application.action_at() + origin - place) < 0.01f);
+    CHECK(length(last_ring(effects).at + origin - place) < 0.01f);
 }

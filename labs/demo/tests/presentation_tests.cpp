@@ -532,6 +532,55 @@ TEST_CASE("in calm a refused click draws a still ring and does not move the fram
     CHECK(pixels() == before);
 }
 
+TEST_CASE(
+    "a click in a session draws its ring at the click, and in calm that part of the frame stands still") {
+    for (const bool calm : {false, true}) {
+        CAPTURE(calm);
+        Runtime runtime("Demo session ring", 1280, 800);
+        runtime.reader().read_back(true);
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->accessibility->calm = calm;
+        auto session = demo::create_session(0, 42, demo::Scenario::terrain, memory);
+        auto &camera = runtime.camera;
+        camera.pixels_per_unit = demo::initial_zoom;
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        session->advance(0, input.tap(Key::shift).tap(Key::control).next_frame(), camera);
+        const auto click = [&](Vec2 point) {
+            session->advance(0, input.move_to(point).click().next_frame(), camera);
+        };
+        click(row_point(*session, camera.viewport, "RUNNING"));
+        REQUIRE(session->application().paused());
+        const Vec2 at = camera.viewport / 2 + Vec2{0, 150};
+        const float reach = 2 * demo::action_ring_radius * camera.pixels_per_unit;
+        const auto around = [&] {
+            session->render(runtime);
+            const auto &frame = runtime.reader().frame();
+            std::vector<std::array<std::uint8_t, 3>> drawn;
+            for (int y = int(at.y - reach); y < int(at.y + reach); ++y)
+                for (int x = int(at.x - reach); x < int(at.x + reach); ++x) {
+                    const auto pixel = frame.pixel(x, y);
+                    drawn.push_back({pixel[0], pixel[1], pixel[2]});
+                }
+            return drawn;
+        };
+        session->advance(0, input.move_to(at).next_frame(), camera);
+        around();
+        const int before = pixels_of(runtime, demo::motion_color::controlled);
+        click(at);
+        REQUIRE(session->application().last_action() == demo::ActionResult::walking);
+        const auto shown = around();
+        CHECK(pixels_of(runtime, demo::motion_color::controlled) > before + 40);
+        session->advance(kinetra::feedback_neutral.pulse_seconds / 2, input.next_frame(), camera);
+        const bool still = around() == shown;
+        CHECK(still == calm);
+        session->advance(1, input.next_frame(), camera);
+        const bool gone = around() != shown;
+        CHECK(gone);
+        CHECK(pixels_of(runtime, demo::motion_color::controlled) == before);
+    }
+}
+
 TEST_CASE("the summary names the systems that are off, and only while one is") {
     demo::Application application(4, 42);
     const auto ordinary = demo::status_text(application, {});
