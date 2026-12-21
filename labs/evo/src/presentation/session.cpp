@@ -169,7 +169,7 @@ class EvoSession final : public Session {
             commands.next_cluster = commands.next_cluster || map.next_cluster;
             return commands;
         }
-        const bool pressed = actions.point.started && !on_legend(at, camera);
+        const bool pressed = actions.point.started && (on_toolbar || !on_legend(at, camera));
         if (pressed && over_brain && panel.name_button.overlaps(pointer)) {
             name_draft_ = std::string(application_.selected_name());
             return {};

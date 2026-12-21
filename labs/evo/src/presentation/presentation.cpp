@@ -2182,12 +2182,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     }
     if (chosen)
         draw_brain(runtime, application, *chosen, listeners, name_draft);
-    if (!settings.visible() && !name_draft) {
-        if (!explaining)
-            draw_hand_preview(runtime, application, controls, chosen != nullptr);
-        if (toolbar)
-            draw_hand_toolbar(runtime, application, controls);
-    }
+    if (hand_shown)
+        draw_hand_preview(runtime, application, controls, chosen != nullptr);
     if (!settings.visible())
         draw_stats_button(runtime, application);
     const float free = top_row_free(application.debug);
@@ -2199,6 +2195,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     draw_map(runtime, application);
     if (shown)
         draw_overlay_legend(runtime, application, *shown, controls);
+    if (toolbar && !settings.visible() && !name_draft)
+        draw_hand_toolbar(runtime, application, controls);
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
         kinetra::draw_text(runtime, text, {left, top_right_line(application, 0)}, 1, flame_core);
@@ -2704,7 +2702,9 @@ HandToolbar placed_hand(const Application &application, Vec2 viewport,
     const auto corner = placed({viewport.x, floor});
     if (!application.chosen())
         return corner;
-    const auto brain = brain_panel(viewport).bounds;
+    auto brain = brain_panel(viewport).bounds;
+    if (application.chosen()->learned.kind() == BrainKind::mind)
+        brain = brain.merged(attention_panel(viewport));
     if (!corner.bounds().overlaps(brain))
         return corner;
     const auto beside = placed({brain.min.x, floor});
