@@ -22,6 +22,7 @@ struct HudContent {
     double measured_ups{};
     const kinetra::ui::TouchControls<FactoryAction> *controls{};
     double message_age{};
+    std::optional<kinetra::ui::Rect> avoid{};
 };
 
 kinetra::ui::TouchControls<FactoryAction> touch_controls();

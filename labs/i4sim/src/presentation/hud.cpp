@@ -81,15 +81,12 @@ std::vector<HudCounter> motion_counters(const Simulation &simulation) {
     return counters;
 }
 
-std::string line_text(const std::vector<HudCounter> &counters) {
-    std::string text;
-    for (const auto &each : counters)
-        text += (text.empty() ? "" : " ") + (each.name.empty() ? each.value : each.name + " " + each.value);
-    return text;
-}
-
 std::vector<std::vector<HudCounter>> strip_counters(const Simulation &simulation, double measured_ups) {
     return {totals_counters(simulation, measured_ups), motion_counters(simulation)};
+}
+
+std::string counter_text(const HudCounter &each) {
+    return each.name.empty() ? each.value : each.name + " " + each.value;
 }
 
 std::vector<kinetra::ui::StatusRow> status_rows(const std::vector<std::vector<HudCounter>> &groups,
@@ -176,10 +173,10 @@ HudPlace hud_place(Vec2 viewport, const Simulation &simulation, const HudContent
     const auto widen = [&widest](std::string_view text) {
         widest = std::max(widest, kinetra::text_width(text));
     };
-    if (content.statistics) {
-        widen(line_text(totals_counters(simulation, content.measured_ups)));
-        widen(line_text(motion_counters(simulation)));
-    }
+    if (content.statistics)
+        for (const auto &group : strip_counters(simulation, content.measured_ups))
+            for (const auto &each : group)
+                widen(counter_text(each));
     if (content.selected_producer)
         widen(producer_text(simulation, *content.selected_producer));
     widen(content.description);
@@ -237,10 +234,17 @@ kinetra::ui::MessageCardLayout message_card(Vec2 viewport, const HudPlace &place
                                             const kinetra::ui::Theme &theme) {
     if (content.message.empty() || !(place.scale > 0))
         return {};
-    const float top = kinetra::SettingsOverlay::toolbar_height;
-    return kinetra::ui::message_card_layout(theme, hud_message(content.message),
-                                            {{0, top}, {viewport.x, std::max(0.f, viewport.y - top)}},
-                                            place.scale);
+    const auto below = [&](float top) {
+        return kinetra::ui::message_card_layout(theme, hud_message(content.message),
+                                                {{0, top}, {viewport.x, std::max(0.f, viewport.y - top)}},
+                                                place.scale);
+    };
+    auto card = below(kinetra::SettingsOverlay::toolbar_height);
+    const auto &avoid = content.avoid;
+    if (avoid && card.card.left() < avoid->right() && avoid->left() < card.card.right() &&
+        card.card.top() < avoid->bottom() && avoid->top() < card.card.bottom())
+        card = below(avoid->bottom());
+    return card;
 }
 
 HudLines lines_above(Vec2 viewport, const Simulation &simulation, const HudContent &content,

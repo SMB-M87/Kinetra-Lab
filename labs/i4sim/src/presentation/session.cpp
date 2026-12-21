@@ -319,7 +319,8 @@ class FactorySession final : public kinetra_lab::Session {
                 controller_.message(),
                 ups_.rate(),
                 &controls_,
-                message_age_};
+                message_age_,
+                recovery_panel_ ? std::optional{recovery_panel_->rect} : std::nullopt};
     }
     void follow_message(double elapsed) {
         if (controller_.message_revision() != seen_message_) {

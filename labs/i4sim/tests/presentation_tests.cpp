@@ -1447,6 +1447,80 @@ TEST_CASE(
         }
 }
 
+namespace {
+std::vector<kinetra::ui::Rect> explained(Vec2 viewport, const i4sim::Simulation &simulation,
+                                         const i4sim::HudContent &content, std::string_view prefix) {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    kinetra::ui::Frame frame(none, theme, 1.0f, state, nullptr);
+    i4sim::explain_hud(frame, viewport, simulation, content);
+    std::vector<kinetra::ui::Rect> rects;
+    for (const auto &entry : frame.explained().entries())
+        if (std::string_view(entry.card).starts_with(prefix))
+            rects.push_back(entry.rect);
+    return rects;
+}
+
+bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
+    return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+}
+}
+
+TEST_CASE("after a disruption, i4sim's message card lies clear of the recovery panel, inside the window "
+          "(#1173)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
+    i4sim::apply_scenario(*i4sim::load_scenario(i4sim::test::fixture_blueprint("disruption-environment")),
+                          simulation);
+    simulation.run();
+    while (simulation.time() < 25)
+        simulation.tick();
+    for (const Device device : {Device::keyboard, Device::touch})
+        for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1920, 1080}}) {
+            CAPTURE(viewport.x);
+            CAPTURE(device == Device::touch);
+            const auto panel = i4sim::recovery_panel(kinetra::ui::default_theme(), viewport, simulation);
+            REQUIRE(panel);
+            auto controls = i4sim::touch_controls();
+            auto content = hud_for(device, viewport, controls);
+            content.message = "GOAL REJECTED: CELL BLOCKED";
+            content.avoid = panel->rect;
+            const auto cards = explained(viewport, simulation, content, "i4sim.hud.message");
+            REQUIRE(cards.size() == 1);
+            const auto card = cards.front();
+            CHECK_FALSE(overlap(card, panel->rect));
+            CHECK(card.top() >= kinetra::SettingsOverlay::toolbar_height);
+            CHECK(card.left() >= 0);
+            CHECK(card.right() <= viewport.x);
+            CHECK(card.bottom() <= viewport.y);
+        }
+}
+
+TEST_CASE("on a phone, i4sim's status strip keeps its full text size and wraps its rows onto more lines "
+          "(#1173)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}}) {
+        CAPTURE(viewport.x);
+        auto controls = i4sim::touch_controls();
+        auto content = hud_for(Device::touch, viewport, controls);
+        REQUIRE(controls.shown());
+        content.measured_ups = 201;
+        const auto place = i4sim::hud_place(viewport, simulation, content);
+        CHECK(place.scale == hud::text_scale);
+        std::vector<float> tops;
+        for (const auto &item : explained(viewport, simulation, content, "i4sim.hud.")) {
+            CHECK(item.left() >= 0);
+            CHECK(item.right() <= viewport.x);
+            if (std::find(tops.begin(), tops.end(), item.top()) == tops.end())
+                tops.push_back(item.top());
+        }
+        CHECK_MESSAGE(tops.size() > 2, "two rows of counters wrap onto more than two lines");
+    }
+}
+
 TEST_CASE("i4sim's UPS meter spans exactly the reached/set digits of the UPS counter, not its name, "
           "wherever the counters before it end (#1172)") {
     i4sim::Simulation simulation(
