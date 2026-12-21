@@ -764,6 +764,7 @@ TEST_CASE("invalid settings and a meadow without founders are refused") {
     refused([](evo::WorldSettings &s) { s.mutation_chance = 1.5f; });
     refused([](evo::WorldSettings &s) { s.experience_rate = -0.1f; });
     refused([](evo::WorldSettings &s) { s.founders = -1; });
+    refused([](evo::WorldSettings &s) { s.hand_wood = -1; });
     refused([](evo::WorldSettings &s) { s.max_speed = std::numeric_limits<float>::infinity(); });
     refused([](evo::WorldSettings &s) {
         s.habitat = evo::Habitat::maze;

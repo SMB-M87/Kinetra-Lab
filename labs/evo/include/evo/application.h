@@ -92,6 +92,7 @@ class Application {
     bool tool_available(HandTool tool) const;
     HandToolFlags available_tools() const;
     HandPreview hand_preview(kinetra::Vec2 point) const;
+    const HandCharges &charges() const { return charges_; }
     std::string_view fire_feedback() const;
     std::string drought_countdown() const;
     std::string touched() const;
@@ -162,6 +163,8 @@ class Application {
     bool fitted_{}, camera_locked_{};
     bool return_to_overview_{};
     std::optional<bool> fire_lit_by_hand_;
+    HandCharges charges_;
+    bool use_hand(kinetra::Vec2 point);
     kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;
     std::unordered_map<std::uint32_t, std::string> names_;

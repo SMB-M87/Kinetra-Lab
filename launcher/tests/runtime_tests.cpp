@@ -428,7 +428,7 @@ TEST_CASE("Evo starts one line at once, from a stored graduate, as the world the
     CHECK(application.seed() == seed);
     CHECK(application.one_line());
     CHECK(evo::configuration_of(application.world().settings()) == evo::Configuration::one_line);
-    CHECK_FALSE(application.tool_available(evo::HandTool::hunters));
+    CHECK_FALSE(application.hunter_founder());
     const evo::World measured(evo::one_line_settings(), seed, evo::graduate_founders(evo::stored_schools()));
     const auto &world = application.world();
     REQUIRE(world.creatures().size() == 1);
@@ -473,7 +473,7 @@ TEST_CASE("Evo starts every card's world at once, with compiled-in founders and 
         CHECK_FALSE(application.world().settings().tools);
         CHECK(application.world().settings().experience_rate == 0.f);
         CHECK((application.world().open_terrain() != nullptr) == release);
-        CHECK(application.tool_available(evo::HandTool::hunters) == release);
+        CHECK(application.hunter_founder().has_value() == release);
         if (release)
             CHECK(application.hunter_founder()->brain.genome() ==
                   evo::stored_open_world_hunter().brain.genome());

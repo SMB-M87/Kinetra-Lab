@@ -248,6 +248,7 @@ void Application::restart() {
     older_tick_.reset();
     gait_.clear();
     fire_lit_by_hand_.reset();
+    charges_ = {};
     history_.clear();
     minute_start_.reset();
     minute_flows_.reset();
@@ -412,28 +413,12 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         select(*commands.select);
     if (commands.pick && tool_available(*commands.pick))
         hand_tool = *commands.pick;
+    if (!tool_available(hand_tool))
+        hand_tool = HandTool::food;
     if (hand_tool != HandTool::fire)
         fire_lit_by_hand_.reset();
-    if (commands.hand) {
-        switch (hand_tool) {
-        case HandTool::food:
-            world_.scatter_food(*commands.hand);
-            break;
-        case HandTool::fire:
-            fire_lit_by_hand_ = world_.light_camp_fire(*commands.hand);
-            break;
-        case HandTool::stone:
-            world_.give_stone(*commands.hand);
-            break;
-        case HandTool::drought:
-            world_.start_drought();
-            break;
-        case HandTool::hunters:
-            if (hunter_founder_)
-                world_.release_hunters(*commands.hand, *hunter_founder_);
-            break;
-        }
-    }
+    if (commands.hand && charges_.left(hand_tool) > 0 && use_hand(*commands.hand))
+        charges_.spend(hand_tool);
     if (commands.toggle_camera_lock && selected_) {
         camera_locked_ = !camera_locked_;
         following_line_ = false;
@@ -443,6 +428,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     run_.follow_rate(time_.rate(static_cast<double>(ups)));
     const auto ticks = run_.advance(elapsed, time_.limit(tick_limit), time_.mode());
     time_.ran(ticks);
+    charges_.refill(static_cast<float>(ticks) * world_.settings().tick_seconds);
     const bool overview = camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool gate_was_closed = world_.rift_gate().has_value();
     if (ticks > 0) {
@@ -563,6 +549,7 @@ std::string Application::status() const {
                                           : "") +
            (world_.tally().hand_stones > 0 ? " stones by hand " + std::to_string(world_.tally().hand_stones)
                                            : "") +
+           (world_.tally().hand_wood > 0 ? " wood by hand " + std::to_string(world_.tally().hand_wood) : "") +
            (world_.tally().droughts > 0 ? " droughts " + std::to_string(world_.tally().droughts) : "") +
            (world_.tally().hand_hunters > 0
                 ? " hunters by hand " + std::to_string(world_.tally().hand_hunters)
@@ -578,13 +565,36 @@ void Application::give_hunter_founder(Founder founder) {
     hunter_founder_ = std::move(founder);
 }
 
+bool Application::use_hand(kinetra::Vec2 point) {
+    switch (hand_tool) {
+    case HandTool::food:
+        return world_.scatter_food(point) > 0;
+    case HandTool::wood:
+        return world_.give_wood(point);
+    case HandTool::stone:
+        return world_.give_stone(point);
+    case HandTool::fire:
+        fire_lit_by_hand_ = world_.light_camp_fire(point);
+        return *fire_lit_by_hand_;
+    case HandTool::drought:
+        return world_.start_drought();
+    case HandTool::hunters:
+        return hunter_founder_ && world_.release_hunters(point, *hunter_founder_) > 0;
+    }
+    return false;
+}
+
 bool Application::tool_available(HandTool tool) const {
+    if (!debug && !play_tool(tool))
+        return false;
     switch (tool) {
     case HandTool::food:
     case HandTool::drought:
         return true;
-    case HandTool::fire:
+    case HandTool::wood:
     case HandTool::stone:
+        return world_.settings().settling && !world_.camps().empty();
+    case HandTool::fire:
         return world_.settings().settling;
     case HandTool::hunters:
         return hunter_founder_.has_value();
@@ -601,15 +611,21 @@ HandToolFlags Application::available_tools() const {
 
 HandPreview Application::hand_preview(kinetra::Vec2 point) const {
     const auto &settings = world_.settings();
+    if (charges_.left(hand_tool) == 0)
+        return {point, settings.hand_radius / 2, false, "NO CHARGE LEFT: IT REFILLS"};
     switch (hand_tool) {
     case HandTool::food:
         break;
+    case HandTool::wood:
+        if (const auto *camp = world_.camp_for_hand(point))
+            return {camp->center, settings.camp_radius, true, "RIGHT CLICK: GIVE WOOD"};
+        return {point, settings.hand_radius / 2, false, "NO CAMP HERE"};
     case HandTool::fire:
         if (const auto *camp = world_.hearth_to_light(point))
             return {camp->center, settings.camp_radius, true, "RIGHT CLICK: LIGHT FIRE"};
         return {point, settings.hand_radius / 2, false, "NO COLD HEARTH HERE"};
     case HandTool::stone:
-        if (const auto *camp = world_.camp_for_stone(point))
+        if (const auto *camp = world_.camp_for_hand(point))
             return {camp->center, settings.camp_radius, true, "RIGHT CLICK: GIVE STONE"};
         return {point, settings.hand_radius / 2, false, "NO CAMP HERE"};
     case HandTool::drought:
@@ -631,6 +647,7 @@ std::string Application::touched() const {
     std::string text;
     for (const auto tool : hand_tools) {
         const auto used = tool == HandTool::fire      ? tally.hand_fires
+                          : tool == HandTool::wood    ? tally.hand_wood
                           : tool == HandTool::stone   ? tally.hand_stones
                           : tool == HandTool::drought ? tally.droughts
                           : tool == HandTool::hunters ? tally.hand_hunters

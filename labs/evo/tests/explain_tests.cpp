@@ -4,6 +4,7 @@
 #include "evo/configuration.h"
 #include "evo/ecology.h"
 #include "evo/graduates.h"
+#include "evo/hand.h"
 #include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -413,7 +415,8 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, "evo.hud.history"));
         CHECK(shows(*session, "evo.hand.toolbar"));
         CHECK(shows(*session, "evo.hand.food"));
-        CHECK(shows(*session, "evo.hand.fire"));
+        CHECK((shows(*session, "evo.hand.wood") || shows(*session, "evo.hand.after_camp")));
+        CHECK_FALSE(shows(*session, "evo.hand.fire"));
         if (configuration == evo::Configuration::maze)
             CHECK(shows(*session, "evo.object.wall", true));
         if (configuration == evo::Configuration::rift)
@@ -505,40 +508,83 @@ TEST_CASE("a settling world's chronicle feed shows its cards, one per entry (#62
     CHECK(unexplained(*session) == 0);
 }
 
-TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart on the top row") {
+TEST_CASE("a card that sends the player to a hand tool names its digit, and says debug for a tool play "
+          "does not offer (#1201)") {
+    const auto names = [](std::string_view text, const std::string &phrase) {
+        for (auto at = text.find(phrase); at != std::string_view::npos; at = text.find(phrase, at + 1)) {
+            const auto end = at + phrase.size();
+            const bool starts = at == 0 || text[at - 1] == ' ' || text[at - 1] == '(';
+            const bool ends = end == text.size() || std::isalpha(static_cast<unsigned char>(text[end])) == 0;
+            if (starts && ends)
+                return true;
+        }
+        return false;
+    };
+    const auto cards = evo::evo_cards();
+    for (const auto &card : cards.cards()) {
+        INFO(card.id);
+        const std::string_view text = card.try_this;
+        for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
+            const auto tool = evo::hand_tools[index];
+            const std::string label{evo::hand_tool_label(tool)};
+            const auto digit = std::to_string(index + 1);
+            if (!evo::play_tool(tool)) {
+                bool sends = false;
+                for (const auto &phrase :
+                     {"Pick " + label, "pick " + label, "with " + label, "or " + label, "Pick " + digit,
+                      "pick " + digit, "(" + digit + ")", digit + " releases"})
+                    sends = sends || names(text, phrase);
+                CHECK((!sends || text.find("debug") != std::string_view::npos));
+            }
+            for (const auto other : evo::hand_tools) {
+                if (other == tool)
+                    continue;
+                const std::string other_label{evo::hand_tool_label(other)};
+                CHECK_FALSE(names(text, other_label + " with " + digit));
+                CHECK_FALSE(names(text, other_label + " (" + digit + ")"));
+            }
+        }
+    }
+}
+
+TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart on the top row, in play and "
+          "in debug mode (#1201)") {
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
         for (const auto configuration :
              {evo::Configuration::meadow_with_hunters, evo::Configuration::meadow_with_camps}) {
-            auto session = session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>());
-            auto camera = window(viewport);
-            SyntheticInput input;
-            input.move_to({viewport.x / 2, viewport.y / 2});
-            run(*session, input, camera);
-            const auto help = rect_of(*session, "evo.hud.help");
-            const auto hand = rect_of(*session, "evo.hand.toolbar");
-            const auto food = rect_of(*session, "evo.hand.food");
-            const auto fire = rect_of(*session, "evo.hand.fire");
-            const auto stone = rect_of(*session, "evo.hand.stone");
-            const auto drought = rect_of(*session, "evo.hand.drought");
-            const auto hunters = rect_of(*session, "evo.hand.hunters");
-            const auto title = rect_of(*session, evo::configuration_card(configuration));
-            REQUIRE(help.has_value());
-            REQUIRE(hand.has_value());
-            REQUIRE(food.has_value());
-            REQUIRE(fire.has_value());
-            REQUIRE(stone.has_value());
-            REQUIRE(drought.has_value());
-            REQUIRE(hunters.has_value());
-            REQUIRE(title.has_value());
-            CHECK(help->corner.x + help->size.x <= hand->corner.x);
-            CHECK(hand->corner.x + hand->size.x <= food->corner.x);
-            CHECK(fire->corner.x + fire->size.x <= stone->corner.x);
-            CHECK(stone->corner.x + stone->size.x <= drought->corner.x);
-            CHECK(drought->corner.x + drought->size.x <= hunters->corner.x);
-            CHECK(hunters->corner.x + hunters->size.x < title->corner.x);
-            CHECK(title->corner.x + title->size.x <= viewport.x);
-            CHECK_FALSE(overlap(*title, *hunters));
+            for (const bool debug : {false, true}) {
+                INFO(debug);
+                auto session = session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>());
+                session->application().debug = debug;
+                auto camera = window(viewport);
+                SyntheticInput input;
+                input.move_to({viewport.x / 2, viewport.y / 2});
+                run(*session, input, camera);
+                const auto help = rect_of(*session, "evo.hud.help");
+                const auto hand = rect_of(*session, "evo.hand.toolbar");
+                const auto title = rect_of(*session, evo::configuration_card(configuration));
+                REQUIRE(help.has_value());
+                REQUIRE(hand.has_value());
+                REQUIRE(title.has_value());
+                CHECK(help->corner.x + help->size.x <= hand->corner.x);
+                float left = hand->corner.x + hand->size.x;
+                for (std::size_t index = 0; index < evo::shown_tool_count(debug); ++index) {
+                    CAPTURE(index);
+                    const auto cell = evo::HandToolbar::button(index);
+                    const auto entry =
+                        std::ranges::find_if(session->explained().entries(), [&](const auto &e) {
+                            return !e.world && e.card.starts_with("evo.hand.") &&
+                                   e.rect.corner.x == cell.min.x;
+                        });
+                    REQUIRE(entry != session->explained().entries().end());
+                    CHECK(entry->rect.corner.x >= left);
+                    left = entry->rect.corner.x + entry->rect.size.x;
+                }
+                CHECK(left < title->corner.x);
+                CHECK(title->corner.x + title->size.x <= viewport.x);
+                CHECK(rect_of(*session, "evo.hand.fire").has_value() == debug);
+            }
         }
     }
 }
@@ -555,15 +601,19 @@ TEST_CASE("one line's ladder keeps to the top row: after the hand's toolbar, ins
         evo::Commands drought;
         drought.pick = evo::HandTool::drought;
         drought.hand = Vec2{0, 0};
+        session->application().debug = true;
         session->application().advance(0, drought, camera);
+        session->application().debug = false;
         REQUIRE(session->application().world().drought_ticks() > 0);
         run(*session, input, camera);
-        const auto hunters = rect_of(*session, "evo.hand.hunters");
+        const auto food = rect_of(*session, "evo.hand.food");
         const auto countdown = rect_of(*session, "evo.hand.drought_countdown");
-        REQUIRE(hunters.has_value());
+        REQUIRE(food.has_value());
         REQUIRE(countdown.has_value());
         CHECK(countdown->corner.x + countdown->size.x <= viewport.x);
-        std::optional<kinetra::ui::Rect> before = hunters;
+        const auto toolbar = evo::HandToolbar::bounds(false);
+        std::optional<kinetra::ui::Rect> before =
+            kinetra::ui::Rect{{toolbar.min.x, toolbar.min.y}, toolbar.max - toolbar.min};
         for (const auto *card :
              {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"}) {
             INFO(card);
@@ -587,12 +637,13 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
             offered ? session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>())
                     : evo::create_session(evo::stored_open_world(settings),
                                           std::make_shared<kinetra_lab::GuideMemory>());
+        session->application().debug = true;
         REQUIRE(session->application().tool_available(evo::HandTool::hunters) == offered);
         auto camera = window({1280, 800});
         SyntheticInput input;
         input.move_to({640, 400});
         run(*session, input, camera);
-        const auto button = evo::HandToolbar::button(4);
+        const auto button = evo::HandToolbar::button(5);
         const auto shown =
             offered ? rect_of(*session, "evo.hand.hunters") : rect_of(*session, "evo.hand.hunters_absent");
         REQUIRE(shown.has_value());
@@ -602,13 +653,9 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
         input.touch_tap(1, {640, 400});
         run(*session, input, camera);
         REQUIRE(session->device() == kinetra::Device::touch);
-        CHECK(rect_of(*session, "evo.hand.hunters_button").has_value() == offered);
-        if (!offered) {
-            const auto absent = std::ranges::count_if(session->explained().entries(), [](const auto &entry) {
-                return entry.card == "evo.hand.hunters_absent";
-            });
-            CHECK_MESSAGE(absent == 2, "the button and its name; the HAND row hides under touch (#1057)");
-        }
+        CHECK_MESSAGE(!rect_of(*session, "evo.hand.hunters").has_value(),
+                      "the phone's hand holds FOOD, WOOD and STONE only; HUNTERS waits for LAB (#1201)");
+        CHECK_FALSE(rect_of(*session, "evo.hand.hunters_absent").has_value());
     }
     const auto cards = evo::evo_cards();
     const auto *card = cards.find("evo.hand.hunters_absent");
@@ -621,6 +668,7 @@ TEST_CASE("a running drought's countdown has its card at the top right, under th
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
         auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
+        session->application().debug = true;
         auto camera = window(viewport);
         SyntheticInput input;
         input.move_to(viewport / 2);
@@ -1228,12 +1276,14 @@ TEST_CASE("the touch controls have cards, the open statistics' lines lie on the 
             for (const std::string_view panel : {"evo.hud.census", "evo.hud.history", "evo.hud.flows"})
                 CHECK_FALSE(shows(*session, panel));
             CHECK_FALSE(shows(*session, "evo.hud.move_stick"));
+            const bool camps = !session->application().world().camps().empty();
             for (const std::string_view control :
-                 {"evo.hand.food_button", "evo.hand.fire_button", "evo.hand.stone_button",
-                  "evo.hand.drought_button", "evo.hand.hunters_button"}) {
+                 {"evo.hand.food_button", "evo.hand.wood_button", "evo.hand.stone_button"}) {
                 INFO(control);
-                REQUIRE(rect_of(*session, control).has_value());
+                REQUIRE((rect_of(*session, control).has_value() ||
+                         (!camps && control != "evo.hand.food_button")));
             }
+            CHECK(shows(*session, "evo.hand.after_camp") == !camps);
             const auto sheet = rect_of(*session, "evo.hud.statistics");
             REQUIRE(sheet.has_value());
             for (const auto &entry : session->explained().entries())
@@ -1409,6 +1459,7 @@ TEST_CASE("a mouse click held a moment picks a hand tool at its release, and a d
           "nothing (#1075)") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
+    application.debug = true;
     auto camera = window();
     SyntheticInput input;
     input.move_to(rest);
@@ -1538,8 +1589,7 @@ TEST_CASE(
         CHECK(unexplained(*session) == 0);
         CHECK(rect_of(*session, "evo.hud.map") == map);
         for (const std::string_view control :
-             {"evo.hand.food_button", "evo.hand.fire_button", "evo.hand.stone_button",
-              "evo.hand.drought_button", "evo.hand.hunters_button"}) {
+             {"evo.hand.food_button", "evo.hand.wood_button", "evo.hand.stone_button"}) {
             INFO(control);
             const auto shown = rect_of(*session, control);
             REQUIRE(shown.has_value());
@@ -1689,10 +1739,13 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
     application.clear_selection();
     camera.position += camera.screen_to_world({195, 420}) - camera.screen_to_world(meadow);
     run(*session, input, camera);
-    const auto fire = rect_of(*session, "evo.hand.fire_button");
-    REQUIRE(fire.has_value());
+    const auto wood = rect_of(*session, "evo.hand.wood_button");
+    REQUIRE(wood.has_value());
     constexpr int hold_frames = 30, short_frames = 12;
-    const auto fires = [&] { return application.world().tally().hand_fires; };
+    const auto gifts = [&] {
+        return application.world().tally().hand_wood /
+               static_cast<std::uint64_t>(application.world().settings().hand_wood);
+    };
     const auto creature_on_screen = [&] {
         const auto on_screen_ui = [&](Vec2 at) {
             return std::ranges::any_of(session->explained().entries(), [&](const auto &entry) {
@@ -1707,25 +1760,25 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         return std::optional<std::pair<std::uint32_t, Vec2>>{};
     };
 
-    INFO("a tap on FIRE picks it, with one thumb");
-    input.touch_down(2, fire->center());
+    INFO("a tap on WOOD picks it, with one thumb");
+    input.touch_down(2, wood->center());
     run(*session, input, camera, 2);
     input.touch_up(2);
     run(*session, input, camera, 2);
-    REQUIRE(application.hand_tool == evo::HandTool::fire);
-    REQUIRE(fires() == 0);
+    REQUIRE(application.hand_tool == evo::HandTool::wood);
+    REQUIRE(gifts() == 0);
 
-    SUBCASE("held still for 0.4 s the finger lights a fire there, once") {
+    SUBCASE("held still for 0.4 s the finger gives the camp there wood, once") {
         input.touch_down(3, meadow);
         run(*session, input, camera, short_frames);
-        CHECK_MESSAGE(fires() == 0, "a finger down for 0.2 s places nothing yet");
+        CHECK_MESSAGE(gifts() == 0, "a finger down for 0.2 s places nothing yet");
         run(*session, input, camera, hold_frames);
-        CHECK(fires() == 1);
+        CHECK(gifts() == 1);
         run(*session, input, camera, hold_frames);
-        CHECK_MESSAGE(fires() == 1, "a hold places once");
+        CHECK_MESSAGE(gifts() == 1, "a hold places once");
         input.touch_up(3);
         run(*session, input, camera, 2);
-        CHECK(fires() == 1);
+        CHECK(gifts() == 1);
     }
     SUBCASE("a hold over a creature places there, and its lift selects nothing") {
         const auto food = rect_of(*session, "evo.hand.food_button");
@@ -1756,7 +1809,7 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         run(*session, input, camera, 2);
         REQUIRE(application.selected());
         CHECK(application.selected()->id == target->first);
-        CHECK(fires() == 0);
+        CHECK(gifts() == 0);
     }
     SUBCASE("a drag moves the camera with the finger, places nothing and selects nothing") {
         run(*session, input, camera, 2);
@@ -1773,13 +1826,13 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         run(*session, input, camera, 2);
         CHECK(camera.position.x == doctest::Approx(start.x - 0.9f * units).epsilon(0.01));
         CHECK(camera.position.y == doctest::Approx(start.y).epsilon(0.01));
-        CHECK(fires() == 0);
+        CHECK(gifts() == 0);
         CHECK_FALSE(application.selected());
     }
     SUBCASE("a finger that held and placed then moves pans nothing") {
         input.touch_down(3, meadow);
         run(*session, input, camera, hold_frames);
-        REQUIRE(fires() == 1);
+        REQUIRE(gifts() == 1);
         const auto start = camera.position;
         input.touch_move(3, meadow + Vec2{80, 0});
         run(*session, input, camera, 2);
@@ -1788,7 +1841,7 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         CHECK(camera.position.x == start.x);
     }
     SUBCASE("a hold on a tool button or the top bar places nothing") {
-        input.touch_down(3, fire->center());
+        input.touch_down(3, wood->center());
         run(*session, input, camera, hold_frames);
         input.touch_up(3);
         run(*session, input, camera, 2);
@@ -1796,7 +1849,7 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         run(*session, input, camera, hold_frames);
         input.touch_up(4);
         run(*session, input, camera, 2);
-        CHECK(fires() == 0);
+        CHECK(gifts() == 0);
     }
     SUBCASE("a hold on a tool's name beside its button places nothing") {
         std::vector<kinetra::ui::Rect> food;
@@ -1825,7 +1878,7 @@ TEST_CASE("on a phone one finger does three things: a hold places the picked too
         input.release_button(kinetra::MouseButton::right);
         run(*session, input, camera, 1);
         CHECK(camera.position.x == start.x);
-        CHECK(fires() == 1);
+        CHECK(gifts() == 1);
     }
 }
 
@@ -2333,7 +2386,7 @@ TEST_CASE("on a phone one line's ladder moves next to ? and keeps inside the win
             CHECK(chip->left() > left);
             CHECK(chip->right() <= viewport.x);
             if (viewport.x < viewport.y)
-                CHECK(chip->left() < evo::HandToolbar::bounds().max.x);
+                CHECK(chip->left() < evo::HandToolbar::bounds(false).max.x);
             left = chip->right();
         }
     }
@@ -2421,9 +2474,9 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
         CHECK(application.chosen()->id == id);
     }
     SUBCASE("a second finger on the sheet beside a held tool places nothing") {
-        PhoneScreen phone(evo::Configuration::open_world, {390, 844});
+        PhoneScreen phone(evo::Configuration::open_world, {844, 390});
         auto &application = phone.application();
-        const auto hunters = rect_of(*phone.session, "evo.hand.hunters_button");
+        const auto hunters = rect_of(*phone.session, "evo.hand.stone_button");
         REQUIRE(hunters.has_value());
         application.statistics = true;
         run(*phone.session, phone.input, phone.camera);
@@ -2504,10 +2557,9 @@ TEST_CASE(
     "on a top-row cell picks no tool (#1131)") {
     PhoneHand phone;
     const auto available = phone.application.available_tools();
-    constexpr std::array<std::string_view, evo::hand_tools.size()> cards{
-        "evo.hand.food_button", "evo.hand.fire_button", "evo.hand.stone_button", "evo.hand.drought_button",
-        "evo.hand.hunters_button"};
-    for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
+    constexpr std::array<std::string_view, evo::play_tool_count> cards{
+        "evo.hand.food_button", "evo.hand.wood_button", "evo.hand.stone_button"};
+    for (std::size_t index = 0; index < evo::play_tool_count; ++index) {
         if (!available[index])
             continue;
         CAPTURE(index);
@@ -2515,7 +2567,7 @@ TEST_CASE(
         REQUIRE(thumb.has_value());
         CHECK(thumb->size.x >= kinetra::min_touch_target);
         CHECK(thumb->size.y >= kinetra::min_touch_target);
-        CHECK(thumb->corner.y > evo::HandToolbar::bounds().max.y);
+        CHECK(thumb->corner.y > evo::HandToolbar::bounds(false).max.y);
         phone.input.touch_tap(4, evo::HandToolbar::button(index).center());
         phone.frames(2);
         CHECK(phone.application.hand_tool == evo::HandTool::food);
@@ -2580,10 +2632,11 @@ TEST_CASE("on the desktop a right click on the open statistics sheet uses no han
             SyntheticInput input;
             auto session = desktop_session(evo::Configuration::meadow, camera, input);
             auto &application = session->application();
-            application.hand_tool = evo::HandTool::drought;
             const Vec2 low{viewport.x / 2, viewport.y - 24};
             if (open)
                 REQUIRE(open_sheet(*session, input, camera).contains(low));
+            application.debug = true;
+            application.hand_tool = evo::HandTool::drought;
             REQUIRE(application.world().drought_ticks() == 0);
             input.move_to(low).click(kinetra::MouseButton::right);
             run(*session, input, camera);
@@ -2693,7 +2746,7 @@ TEST_CASE("in debug mode STATS opens the statistics from its cell after DEBUG, a
     const auto moved = evo::stats_button(true), plain = evo::stats_button(false);
     CHECK(stats->left() == doctest::Approx(moved.left()));
     CHECK(moved.left() >= plain.right());
-    CHECK(evo::HandToolbar::bounds().min.x >= moved.right());
+    CHECK(evo::HandToolbar::bounds(false).min.x >= moved.right());
     input.move_to(plain.center()).click();
     run(*session, input, camera);
     CHECK_FALSE(application.statistics);
