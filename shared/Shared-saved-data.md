@@ -8,6 +8,7 @@ What a Lab program keeps between runs: one store per run, the versioned document
 - [Stores](#stores)
 - [Documents](#documents)
 - [Large entries](#large-entries)
+- [Line files](#line-files)
 - [Paths outside ASCII](#paths-outside-ascii)
 - [Moving it](#moving-it)
 - [Saved settings](#saved-settings)
@@ -71,6 +72,17 @@ Replays, saved worlds and recordings are bytes, not documents, in families of en
 - **Oldest first.** The oldest is the first by file name (after the last `/`), then by whole name, so such file names begin with `kinetra_lab::time_stamp()` (`YYYYMMDD-HHMMSS`, UTC).
 - **One place for the numbers.** `kinetra_lab::budgets`, as O4's advice until a measurement says otherwise: Evo's saved generations and worlds share 200 MB under `evo/` (`kinetra_evo_saves`, [Evo's reference](Evo-reference#options)); Dotio's replays keep the last 10 and the best per difficulty pinned, in 200 MB on the desktop and 2 MB in a browser ([the replay](Dotio#the-replay), [#1126](https://github.com/SMB-M87/Kinetra-Lab/pull/1126)).
 
+## Line files
+
+A record that grows for a whole run, such as Evo's observatory (`--observe DIR`), is no `Store` entry, which would be rewritten whole on every line. `kinetra_lab::LineFiles` is a folder of files written line by line ([#1226](https://github.com/SMB-M87/Kinetra-Lab/pull/1226)), so the logic that makes the lines hands them out as text and never opens a file ([Lab boundaries](Work-agent-guide#lab-boundaries)).
+
+- **The folder.** The constructor makes it with its parents, or throws `Cannot make <folder>: <reason>`.
+- **`open(name)`** takes an entry name (`valid_entry_name`, so `../x` and absolute names are refused), makes a missing parent folder, and starts the file empty, also when it was open before; a file that cannot be made throws `Cannot write <file>`.
+- **`line(name, text)`** appends `text` and `\n`, in binary, so the line ends are `\n` on every system; a name not opened throws.
+- **`flush()`** flushes every file, and **`written()`** says whether every write so far succeeded. The files close with the object.
+
+Evo adapts it as `evo::saves::ObservationFolder`, the observatory's sink ([observed runs](Evo-reference#observed-runs)), which keeps `kinetra_lab_storage` free of Evo.
+
 ## Paths outside ASCII
 
 Every Lab executable reads its command line with `kinetra_lab::utf8_arguments()`, which on Windows takes the wide command line, since the narrow `argv` holds the code page and turns a letter outside it into `?` (#925); its paths are UTF-8 text, opened with `kinetra_lab::utf8_path()` and shown with `kinetra_lab::utf8_text()`, and `data_folder()` reads `APPDATA` wide too (#920). So `--data C:\Users\Zoë\data` and `--scene` with such a path work. The checks whose names end in `-non-ascii` (`ctest -R non-ascii`: `--scene` in the launcher and Demo, `--data` in the launcher and Dotio, `--blueprint` in i4sim, `--save` in Evo) run the programs with a folder named `Zoë`, in the code page of Windows' CI runners, and one named `Zoë Ζωή 東京`, outside it (`labs/shared/tests/non_ascii_arguments.cmake`).
@@ -129,7 +141,7 @@ flowchart LR
 
 | Suite | Guards |
 | --- | --- |
-| `kinetra_lab_storage_tests` | The same cases over a memory, a folder and a page store; the atomic write, a cut-off write's `.tmp` and a folder where a file belongs; documents with migrations, newer and unreadable entries, a full store; budgets trimming oldest first with pinned and spared entries; the data folder by the XDG rule and outside the code page; the downloads folder per system and from a `user-dirs.dirs` text (escapes, the last line, a relative or unclosed value, `$HOMEWORK`, the environment winning), a download that never overwrites, a text file read back within its limit; the export bundle and its import |
+| `kinetra_lab_storage_tests` | The same cases over a memory, a folder and a page store; the atomic write, a cut-off write's `.tmp`, line files (a nested folder, one line per call, an unopened or `../` name refused, a reopened file empty, a folder under a file) and a folder where a file belongs; documents with migrations, newer and unreadable entries, a full store; budgets trimming oldest first with pinned and spared entries; the data folder by the XDG rule and outside the code page; the downloads folder per system and from a `user-dirs.dirs` text (escapes, the last line, a relative or unclosed value, `$HOMEWORK`, the environment winning), a download that never overwrites, a text file read back within its limit; the export bundle and its import |
 | `kinetra_lab_saved_settings_tests` | The list of what is saved, a round trip through a store, missing values kept from the fallback, an earlier build's `guides` dropped, broken and newer files |
 | `kinetra_lab_scene_file_tests` | The envelope with its versions, migrations and broken files, reported and never moved; every field reader's problems; slugs and a person's scenes in a store |
 | `tools/web/web_store.mjs` over the page `kinetra_lab_web_store_check` (web preset) | An entry, UTF-8 of every width and a NUL included, survives a reload of the page; IMPORT through the page's picker |

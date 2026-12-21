@@ -80,6 +80,7 @@
 - [Observing Evo on many seeds](Tools-evo_observe)
 - [The v0.3.0 measurement batch](Tools-evo_observe-examples-v0_3_0)
 - [Mathematics check](Tools-math_check)
+- [Logic file access check](Tools-logic_io)
 - [Progress page](Tools-progress)
 - [Windows release and web page](Tools-release)
 - [clang-tidy on changed files](Tools-tidy)
