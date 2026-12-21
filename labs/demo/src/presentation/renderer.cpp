@@ -346,6 +346,8 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                 runtime.renderer().circle(position(agent.body()), 0.18f, layer_color::active_agents);
     if (overlays.particles)
         kinetra::draw_particles(runtime.renderer(), *overlays.particles);
+    for (const auto &ring : overlays.rings)
+        kinetra::draw_pulse_ring(runtime, ring.at, action_ring_radius, ring.pulse, ring.color);
     shaken.reset();
 
     if (overlays.statistics) {
