@@ -1,6 +1,8 @@
 # The newcomer test
 
-Fixed questions about Evo that a fresh session, without any context, answers before every version's tag, from the game and the documentation alone: the release's text, the explain cards, the READMEs reached from the [project overview](Project-overview) and the pages beside them in `labs/<lab>/docs/`, such as the cards pages (`labs/<lab>/docs/cards.md`). A question without an answer there, or with an answer the game contradicts, is a gap; every gap is closed, or filed and named in the version's text, before the tag ([issue 790](https://github.com/SMB-M87/Kinetra-Lab/issues/790)).
+Someone who builds a game knows too much to see what is missing from its explanation. So before every version a fresh session, without any context, answers fixed questions about Evo. It may use only what a newcomer has: the text of the release, the explain cards in the game and the documentation.
+
+A question that has no answer there, or an answer that the game contradicts, is a *gap*. Every gap is closed, or filed as an issue and named in the version's text, before the tag. The documentation means the pages reached from the [project overview](Project-overview), and beside them the pages in `labs/<lab>/docs/`, such as the cards (`labs/<lab>/docs/cards.md`).
 
 ## Table of contents
 

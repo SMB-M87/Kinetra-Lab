@@ -75,7 +75,7 @@ Lengths and speeds have one more duty: multiply them by the blueprint's `length_
 - **A disruption comes in through one door**, `Simulation::disrupt`, between two ticks. No route enters a closed aisle from outside, and a rushed product never passes the one being worked on.
 - **B follows A.** In a comparison B differs in the chosen setting only, is on the same tick after every frame, and has every disruption that A has.
 - **The logic stays without a window.** It uses `Kinetra::Simulation` and of the shared Lab code only `input.h` and `debug.h`.
-- **The look is the theme.** Colors, corners and spacing come from [theme.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/presentation/theme.h), as in [every lab](Labs#its-look-is-its-theme).
+- **The look is the theme.** Colors, corners and spacing come from [theme.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/presentation/theme.h), as in [every lab](Shared-look#its-look-is-its-theme).
 
 Calls on the controller that need a simulation require `loaded()`. After a load, a restart or a close, a reference you kept to `simulation()` is no longer valid.
 

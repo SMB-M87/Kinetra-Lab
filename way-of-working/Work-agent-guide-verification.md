@@ -1,0 +1,105 @@
+# Verification in detail
+
+One command picks the checks for a change, and most of the time you need nothing else. This page is for the other times: when you want to run one test by hand, reproduce something that failed in CI, or find out what a failed run left behind.
+
+## Table of contents
+
+- [Picking tests by hand](#picking-tests-by-hand)
+- [Labels](#labels)
+- [Tests that draw](#tests-that-draw)
+- [Sanitizers, coverage and clang-tidy](#sanitizers-coverage-and-clang-tidy)
+- [What CI runs](#what-ci-runs)
+- [Evidence of a failed test](#evidence-of-a-failed-test)
+- [Warnings](#warnings)
+- [Writing tests](#writing-tests)
+- [A cloud session sets itself up](#a-cloud-session-sets-itself-up)
+
+[Agent guide](Work-agent-guide) · [Way of working](Work) · [Documentation index](Home)
+
+## Picking tests by hand
+
+Every test is registered as `<suite>:<case>`, so you select a suite by the beginning of its name:
+
+```sh
+ctest --preset dev-fast -R '^kinetra_dotio:'
+ctest --preset release -R '^kinetra_dotio:'
+ctest --test-dir build-release -LE '^(graphics|soak)$'
+```
+
+`dev-fast` is the `dev` preset without the tests that take long or draw. For a quick run of i4sim's large factories use `release`. The suites are listed on the test pages of [Demo](Demo-tests), [Dotio](Dotio-tests), [i4sim](I4sim-tests), [Evo](Evo-tests) and the [launcher](Launcher-code#tests).
+
+One trap: do not add `-LE` to a preset that already excludes something, such as `dev` or `release`. The preset's own exclusion wins, and the tests you meant to skip run anyway.
+
+`tools/build.sh` builds and tests Kinetra and Lab from any folder. With the MinGW-w64 cross compiler, Ninja and ccache installed it also builds the Windows programs, without testing them. Do not copy build output between machines.
+
+## Labels
+
+| Label | Meaning | Runs in a pull request |
+| --- | --- | --- |
+| `soak` | A very long run that looks for slow drift | No, on `main` |
+| `slow` | Tens of seconds in Release | No, on `main` |
+| `graphics` | Needs OpenGL | Yes |
+| `gate` | Replays recorded runs and adds nothing to coverage; stands beside `unit` | Yes; only `coverage` leaves it out, as it does Evo's suites |
+| `release-shot` | Checks a scene chosen for a release | No CI run has it; the release shoot does |
+| `fuzz` | A short run of a fuzzer | No, on `main` |
+
+Give a test the label `slow` when it takes tens of seconds in Release.
+
+## Tests that draw
+
+`KINETRA_TEST_GRAPHICS=ON` adds the tests that need a real OpenGL context, and a *smoke run* of every program with a window: `kinetra_smoke:<name>` starts it with `--data memory --frames 120` and passes when it ends with 0.
+
+```sh
+cmake --workflow --preset graphics
+ctest --preset graphics -R '^kinetra_smoke:'
+```
+
+The `graphics` and `ci` presets switch this on and draw in software, without a screen, so CI can do it on every pull request. Whether that works on your machine depends on SDL and Mesa; a desktop or Xvfb works too. Software drawing says nothing about how a lab feels or how fast it is.
+
+The opposite is `headless`: no launcher and no programs with a window. It also has Lab's warnings on, so that code which only this build compiles is checked too.
+
+## Sanitizers, coverage and clang-tidy
+
+```sh
+cmake --preset asan && cmake --build --preset asan && ctest --preset asan -LE 'soak|release-shot' -j 4
+cmake --workflow --preset coverage && python3 tools/coverage/coverage_report.py --gcovr <gcovr>
+cmake --preset tidy && python3 tools/tidy/tidy_changed.py --base origin/main
+cmake --workflow --preset fuzz
+```
+
+The first looks for errors in memory and undefined behavior in the code without a window. The third checks only the C++ files you changed, and any finding fails; the `tidy` preset itself builds nothing. The last feeds i4sim's blueprint loaders with broken files. It needs Clang; other compilers skip it with a warning.
+
+## What CI runs
+
+A pull request has to pass its *gate*: the build and the tests on Ubuntu, clang-tidy on the changed files, and the Windows build with two compilers. The gate also runs a cheap part of each lab's standard experiment against its recording.
+
+A push to `main` adds the sanitizers, the fuzzer, the coverage report, the experiments for the history, and the `soak` and `slow` tests. A failure there turns `main` red and is fixed in the next pull request; only the experiments never do.
+
+When nothing changed that a build or a test reads, only the documentation check runs. Issue forms count as documentation; the rest of `.github/` does not. Some documents *are* read by tests and therefore build in full: `README.md`, `docs/media/`, `labs/i4sim/blueprints/`, `labs/evo/docs/ui-study.md`, and Kinetra's `README.md` and `docs/media/` when the pointer moves. `verify_impact.py` uses the same patterns.
+
+[Continuous integration](Work-ci) explains each step.
+
+## Evidence of a failed test
+
+A test that failed in CI cannot be watched, so it leaves files. When a job fails, a folder `failure-evidence-linux` or `failure-evidence-windows-<system>` can be downloaded from the run for 14 days. It holds what the failed tests left, such as a seed and the last log records, and the logs of the smoke runs, also of those that passed.
+
+To give a test of your own such evidence, declare a `kinetra::testing::FailureArtifacts` after its log ring and link `Kinetra::TestArtifacts` ([Kinetra's workbench](https://github.com/SMB-M87/Kinetra/wiki/Work-workbench)). If its run writes a log file, hand that to `copy()`. A smoke run gets its log by being registered with `kinetra_lab_add_smoke`, or with `kinetra_lab_smoke_log()` beside `add_test`. Smoke runs that go through a CMake script, such as `launcher-restart`, keep their own folder and leave no log here.
+
+All this happens only when `KINETRA_ARTIFACTS` names a folder before the first configure, as CI does. On your own machine nothing is written.
+
+## Warnings
+
+`KINETRA_LAB_WARNINGS`, on in `dev`, `headless` and `ci`, compiles every Lab target with the shared set of warnings, and each warning is an error. For a local look, `-DKINETRA_LAB_WARNING_FREE_AS_ERRORS=OFF` only reports them. A new folder with targets needs its own line in the root `CMakeLists.txt`: `kinetra_directory_warnings(<directory> ${lab_warning_mode})`.
+
+## Writing tests
+
+Kinetra's [rules for tests](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests) hold in Lab. Two of them matter here most: every `Input` comes from a `kinetra::SyntheticInput`, and a click on a row takes its point from the panel (`row_point`, `screen_point`). CI checks these folders for it, and you do the same after a change to them:
+
+```sh
+python3 external/Kinetra/tools/check_test_input.py launcher/tests labs/demo/tests labs/dotio/tests \
+    labs/i4sim/tests labs/shared/tests tools/capture
+```
+
+## A cloud session sets itself up
+
+At its start a cloud session runs [tools/cloud_setup.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/cloud_setup.sh), which loads the submodule when it is empty and installs the packages of the [quick start](Project-overview#quick-start) and CI's clang-format. Then [tools/agent_maps.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/agent_maps.sh) writes the maps of both repositories, which are not committed. The permission rules in [.claude/settings.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.claude/settings.json) let a session attach Kinetra with push access and post an agent's review without a prompt, so a review of a change across both reaches both.

@@ -54,7 +54,7 @@ Two sticks appear at your first touch and hide again as soon as you use a key or
 
 Landing alone does nothing. You never fire a shot just because your thumb happened to come down off the middle of the stick. While the sticks are on screen, the bars for health, mana and bullet speed sit between them, unless you have moved the bars yourself.
 
-Everything else is a tap: the small map, the buttons, the end screen. How the sticks work in every lab is under [touch controls](Labs#touch-controls).
+Everything else is a tap: the small map, the buttons, the end screen. How the sticks work in every lab is under [touch controls](Shared-controls#on-screen-controls).
 
 ## Debug mode
 

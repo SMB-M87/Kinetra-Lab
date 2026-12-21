@@ -20,7 +20,7 @@ Now at [Shared-windows: Building on Windows](Shared-windows#building-on-windows)
 
 ## How it works
 
-Now at [Shared-windows: How it works](Shared-windows#how-it-works).
+Now at [Shared-windows: How it works](Shared-windows-maintaining#how-it-works).
 
 ## Tests
 
@@ -36,4 +36,4 @@ Now at [Shared-windows: Limits](Shared-windows#limits).
 
 ## How to change it
 
-Now at [Shared-windows: How to change it](Shared-windows#how-to-change-it).
+Now at [Shared-windows: How to change it](Shared-windows-maintaining#how-to-change-it).

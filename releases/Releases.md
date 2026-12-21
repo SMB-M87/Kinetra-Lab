@@ -1,126 +1,66 @@
 # Releases and videos
 
-Every version of Kinetra-Lab is a release: a text on what changed, a zip to try it, and a video on YouTube that shows it, so that someone who was not there can follow the project. Between two versions come [previews](#previews): public pre-releases such as `v0.2.1`, marked unofficial and without a video. This page lists every version and video, newest first, and holds Lab's mechanics of [the version process](#the-version-process): `release.yml`, the text files in `docs/releases/` and the newcomer test. The process itself is explained in Kinetra's [previews and releases](https://github.com/SMB-M87/Kinetra/wiki/Work-releases). [Releases on GitHub](https://github.com/SMB-M87/Kinetra-Lab/releases)
+Every version of Kinetra-Lab comes with a text about what changed, a build to try and a video that shows it, so that someone who was not there can follow the project. In between come previews: the newest state, to try and to criticize while changing course is still cheap. This page lists them all, newest first, and tells in short how one is made.
 
 ## Table of contents
 
 - [Versions](#versions)
 - [Videos](#videos)
 - [The version process](#the-version-process)
-  - [When a version is made](#when-a-version-is-made)
-  - [Previews](#previews)
-  - [Making a version](#making-a-version)
-- [The text of a version](#the-text-of-a-version)
+- [Making a version](#making-a-version)
 - [The newcomer test](#the-newcomer-test)
 
-[Documentation index](Home) · [Way of working](Work) · [Project overview](Project-overview#the-labs) · [Kinetra's previews and releases](https://github.com/SMB-M87/Kinetra/wiki/Work-releases)
+[Documentation index](Home) · [Way of working](Work) · [Project overview](Project-overview#the-labs) · [Kinetra's previews and releases](https://github.com/SMB-M87/Kinetra/wiki/Work-releases) · [Releases on GitHub](https://github.com/SMB-M87/Kinetra-Lab/releases)
+
+Subpages: [Making a version](Releases-making) · [When and what](Releases-rules) · [The newcomer test](Releases-newcomer-test)
 
 ## Versions
 
 | Version | Released | What it adds | Text | Video |
 | --- | --- | --- | --- | --- |
-| [v0.2.3](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.3) | 2026-12, preview, unofficial | The same in every lab: pause, one tick and slow motion with the same keys, and sound behind one switch. Dotio's map of where you have been; Evo's hand gets STONE, DROUGHT and HUNTERS. Settings that survive a restart in a data folder, and a Demo scene or a Dotio difficulty as a file to change and play without a build | [v0.2.3](Releases-v0.2.3), [test script](Releases-v0.2.3-test-script) | Discussion when the tag is set |
-| [v0.2.2](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.2) | 2026-12, preview, unofficial | Every lab explains itself: explain cards, a tour and hints in Dotio, i4sim and Evo. Every lab plays by touch through input actions, each lab has its own accent on the calm look, the palettes are safe for every color vision, and calm mode stops flashing. The launcher runs in a browser tab. In Evo, a census panel, a chronicle, overlays with a legend and a map of the open world | [v0.2.2](Releases-v0.2.2) | Discussion when the tag is set |
-| [v0.2.1](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.1) | 2026-12-10, preview, unofficial | Demo explains itself: explain mode, a tour and hints in Kinetra's new UI kit, Learn and Play in the launcher, one calm look with a sharp proportional font. In Evo, a toolbar for the hand and movement with a body | [v0.2.1](Releases-v0.2.1) | [Discussion](https://github.com/SMB-M87/Kinetra-Lab/discussions/749) |
-| [v0.2.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.0) | 2026-12-07 | Evo's world builds: wood and stone, camps and fire, then huts, fields and carts; know-how that is taught and can be lost, and diligence, a trait that evolves. The rift with tools, and food in patches | [v0.2.0](Releases-v0.2.0) | [Built to last?](https://youtu.be/CdoDxhUaR70), seven minutes on what is new, told by Kinetra as one story ([how it is made](Tools-capture-releases-v0_2_0)) |
-| [v0.1.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.1.0) | 2026-12-05 | The first version: Demo, Dotio, i4sim and Evo on the Kinetra engine, and the tools that look inside them | [v0.1.0](Releases-v0.1.0) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
+| [v0.2.3](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.3) | 2026-12, preview, unofficial | Pause, one tick and slow motion with the same keys in every lab, and sound behind one switch. A map in Dotio; STONE, DROUGHT and HUNTERS for Evo's hand. Settings that survive a restart, and scenes as files to change without a build | [v0.2.3](Releases-v0.2.3), [test script](Releases-v0.2.3-test-script) | Discussion when the tag is set |
+| [v0.2.2](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.2) | 2026-12, preview, unofficial | Every lab explains itself and plays by touch, with colors that are safe for every color vision and a calm mode. The launcher runs in a browser. In Evo a census panel, a chronicle, overlays and a map | [v0.2.2](Releases-v0.2.2) | Discussion when the tag is set |
+| [v0.2.1](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.1) | 2026-12-10, preview, unofficial | Demo explains itself, in a new calm look with a sharp font. In Evo a toolbar for the hand, and movement with a body | [v0.2.1](Releases-v0.2.1) | [Discussion](https://github.com/SMB-M87/Kinetra-Lab/discussions/749) |
+| [v0.2.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.2.0) | 2026-12-07 | Evo's world builds: wood and stone, camps and fire, huts, fields and carts. Know-how that is taught and can be lost, and diligence, a trait that evolves. The rift with tools, and food in patches | [v0.2.0](Releases-v0.2.0) | [Built to last?](https://youtu.be/CdoDxhUaR70), seven minutes ([how it is made](Tools-capture-releases-v0_2_0)) |
+| [v0.1.0](https://github.com/SMB-M87/Kinetra-Lab/releases/tag/v0.1.0) | 2026-12-05 | The first version: Demo, Dotio, i4sim and Evo, and the tools that look inside them | [v0.1.0](Releases-v0.1.0) | [The full tour](https://youtu.be/ou5pp4i-V_s), about fifteen minutes |
 
-A preview gets a row like a version's, with *preview, unofficial* after its date and its discussion in the column *Video*, since it has no video.
+Some things a preview's text announced have changed again since; the pages of the labs tell how it is now.
 
-Every version and preview from `v0.2.0` on has a discussion that its release links: the place to say what you think of it or to ask about it, where an agent also posts its review of the release ([how](#making-a-version)). Its video's description gets the link of that discussion when it is uploaded.
+Every version and preview from `v0.2.0` on has a discussion, which its release links. That is the place to say what you think of it or to ask something. An agent posts its own review there too.
 
-The first version's video shows everything. From the second on, a version's text and video show only what differs from the video before, in the same form: plain language first, and a part for programmers that can be skipped.
+A preview has no video. Its row says *preview, unofficial* and has the discussion in the last column.
 
 ## Videos
 
-Every video that was published, newest first. A row is added by the pull request that follows an upload ([step 7](#making-a-version)).
+Every video that was published, newest first. Each part starts in plain language; what is for programmers can be skipped.
 
-| Published | Video | Version | What it shows |
-| --- | --- | --- | --- |
-| 2026-12 | [Kinetra-Lab v0.2.0: can artificial life build something that outlives it?](https://youtu.be/CdoDxhUaR70) | v0.2.0 | Seven minutes, told by Kinetra as one story: one tribe of Evo from its first fire to a mine, where the brains come from, three ways to outlive a creature, simulated time, the habitats' schools and one shared world, the open questions that become the next experiments, and what a viewer can do. Every part starts in plain language, with a line for programmers |
-| 2026-12 | [Kinetra-Lab v0.1.0: the full tour](https://youtu.be/ou5pp4i-V_s) | v0.1.0 | The launcher and all four labs with a voice and chapters, fifteen minutes: Demo's scenarios, Dotio, i4sim's floors and Evo's creatures, the tools that look inside them, and how the project is made. Every part starts in plain language; the chapters for programmers can be skipped |
-| 2026-11 | [Kinetra-Lab tour](https://youtu.be/jkPwx831MOU) | Before v0.1.0 | The launcher, Demo's Terrain, Dotio and one i4sim floor, five minutes without a voice or chapters. The README shows it first in its row of videos |
+**[Kinetra-Lab v0.2.0: can artificial life build something that outlives it?](https://youtu.be/CdoDxhUaR70)** (December 2026, seven minutes). Told as one story: a tribe of Evo from its first fire to a mine, where the brains come from, three ways to outlive a creature, the schools and the shared world, and the open questions that become the next experiments.
+
+**[Kinetra-Lab v0.1.0: the full tour](https://youtu.be/ou5pp4i-V_s)** (December 2026, fifteen minutes, with a voice and chapters). The launcher and all four labs: Demo's scenarios, Dotio, i4sim's floors and Evo's creatures, the tools that look inside them, and how the project is made.
+
+**[Kinetra-Lab tour](https://youtu.be/jkPwx831MOU)** (November 2026, five minutes, without a voice). From before the first version: the launcher, Demo's Terrain, Dotio and one floor of i4sim. The README shows it first in its row of videos.
 
 ## The version process
 
-A version is a tag `v<major>.<minor>.<patch>` on a commit of `main`, such as `v0.1.0`: its [release](https://github.com/SMB-M87/Kinetra-Lab/releases) holds a text that explains that state and a build to try, and its video waits in a draft release *Video vX.Y.Z* until the user posts it. Why the user sets every tag, a sprint's course, previews and the release review are explained once, in Kinetra's [previews and releases](https://github.com/SMB-M87/Kinetra/wiki/Work-releases); this page holds Lab's mechanics. Which script and workflow publishes each part: [the release tool](Tools-release#versions).
-
-### When a version is made
-
-Not every merge is a release. A merge to `main` puts nothing on the releases page: the zip is built as a check when the merge can change it, and stays an artifact of that run. A version is made when its milestone is finished, and is always all of its parts for one commit: a numbered release with its text and its zip, the draft *Video vX.Y.Z* with the version's video and its shorts, and a README that shows that state.
-
-- **Something new to see or to use**: a lab, a scenario or a behavior, a visible change in an application, or a new way to look inside one. Documentation, tests, tools and a restructuring make no version on their own; they ride along with the next one.
-- **About a week apart, at most one a day.** The aim, not a rule: a version goes out when its milestone is finished, so the work gets a review from the user and from other users in its discussion ([issue 573](https://github.com/SMB-M87/Kinetra-Lab/issues/573)). What a day merged goes into one version.
-- **Milestones** are the version in the making and the one after it, with the same name in Lab and in Kinetra ([planning by version](https://github.com/SMB-M87/Kinetra/wiki/Work-github#planning-by-version)).
-- **Numbering** (the user's scheme of 2026-12-09). A sprint's [previews](#previews) count up from `.1`, one each time the user publishes one, and the sprint ends in the next `.0`. There is no separate repair release: a fix to `vX.Y.0` ships in the next sprint's first preview. After `v0.9.x` comes `v1.0.0`; there is no `v0.10.0`. Every tag is new, never a moved one.
-
-  ```text
-  v0.2.0 → v0.2.1 → v0.2.2 → … → v0.2.7 → v0.3.0 → v0.3.1 → … → v0.9.x → v1.0.0
-  official  previews of the v0.3.0 sprint   official  previews …        official
-  ```
-- **The first version**, `v0.1.0`, describes and shows everything. From the second on, text and video show only what differs from the video before, so that someone who watched that one can follow each change.
-
-### Previews
-
-A preview (`v0.2.1`, `v0.2.2`, …) is the newest state as a whole, published only on the user's go ([previews](https://github.com/SMB-M87/Kinetra/wiki/Work-releases#previews)). In Lab it needs:
-
-- **Its text.** Before the user sets the tag, the tagged commit holds `docs/releases/<tag>.md`: a clear title and what changed since the previous version (the user's decision of 2026-12-11, [#772](https://github.com/SMB-M87/Kinetra-Lab/issues/772)). The [overview](#versions) gets its row, marked unofficial.
-- **No videos.** `release.yml` publishes a pre-release with the zip, the text and a discussion; the video workflows skip a tag whose patch number is not 0 ([how](Tools-release#previews)).
-
-### Making a version
-
-Up to the tag, everything is prepared and approved on `main`:
+A version is a *tag* on a commit of `main`, such as `v0.3.0`, and only the user sets one. It is made when its milestone is finished and there is something new to see. Numbers ending in `.0` are official; the others are previews. [When and what](Releases-rules) has the exact rules, for the numbering, the previews and the text.
 
 ```mermaid
 flowchart LR
-    Text["Text in docs/releases, shorts,<br/>README clips refreshed"] --> Run["Run the Tour and Shorts<br/>workflows on main"]
-    Run --> Draft["draft Video vX.Y.Z:<br/>video, shorts, texts"]
-    Draft --> Watch{"the user watches<br/>and reads"}
-    Watch -->|"a fault"| Fix["pull request"] --> Run
-    Watch -->|"approved"| Newcomer["newcomer test:<br/>release-review draft"]
-    Newcomer -->|"a gap"| Gap["closed, or filed<br/>and named in the text"] --> Run
-    Newcomer -->|"no open gap"| Tag["the user's tag on<br/>the approved commit"]
+    Work["The milestone<br/>is finished"] --> Prepare["Text, video, shorts<br/>as a draft"]
+    Prepare --> Approve["The user watches<br/>and reads"]
+    Approve -->|a fault| Prepare
+    Approve --> Tag["The user's tag"]
+    Tag --> Public["Release with a build<br/>and a discussion"]
+    Public --> Review["Reactions and<br/>a review"]
+    Review --> Next["The next version"]
 ```
 
-From the tag, the workflows publish and the user posts:
+*Takeaway:* everything is prepared and approved before the tag, and what people say about a version shapes the next one.
 
-```mermaid
-flowchart LR
-    Tag["tag v*"] --> Zip["release.yml:<br/>zip, text, discussion"]
-    Tag --> Video["tour.yml, shorts.yml:<br/>the approved video, the tag's shorts"]
-    Video --> Upload["the user posts on<br/>YouTube and X"] --> Link["README and overview<br/>link the video"]
-    Zip --> Discussion["reactions and<br/>an agent's review"]
-    Link --> Close["issue and milestone close"]
-    Discussion --> Close
-```
+## Making a version
 
-*Takeaway:* nothing is tagged before the user has watched the video and read the text of exactly that commit, and before every gap of the newcomer test is closed or named in the text, and the version's draft keeps that video, not a new render. The public release holds no video.
-
-The last issue of a version's milestone is the version's own issue, with these steps as its checklist ([#578](https://github.com/SMB-M87/Kinetra-Lab/issues/578) is the first). Its turn comes when every other issue of the milestone is closed.
-
-1. **Text and shorts.** Write [`docs/releases/<version>.md`](#the-text-of-a-version) and add the version's row to the overview, in a pull request. The same pull request writes the version's [shorts](Tools-capture-shorts#change-it) in `tools/capture/shorts/<v0_3_0>/`: ten or more, one idea each, about what the version shows; fewer when it has less to show, and the hand-over says so. The *Release video* blocks of the version's pull requests with a visible change (the others leave the section out; [template](https://github.com/SMB-M87/Kinetra/wiki/Work-workflow#the-pull-request-description)) give its parts: a title card and a plain and a programmer's line per visible change.
-2. **Clips.** Refresh the README's screenshots and clips that the changes since the version before made stale, by the [media guide's table](Media#which-captures-a-change-makes-stale), look at each and commit them, so the README shows the state the version describes.
-3. **Preview.** Run the *Tour* and the *Shorts* workflows on `main` (*Actions*, *Run workflow*, in the GitHub app too) and give them the version. The *Tour* workflow renders the version's video from `tools/capture/releases/<version>/`; until [#1005](https://github.com/SMB-M87/Kinetra-Lab/issues/1005) it does so for `v0.2.0` only and falls back on the old general tour for any other version ([tour.yml](Work-ci-release#touryml-the-video)). After some forty minutes the draft *Video vX.Y.Z* on the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases), seen only by people with push access, holds the version's video and the shorts; its text names the commit each was rendered from, the title and the description to copy, the version's text, and the posting schedule of the shorts.
-4. **Approve.** The user watches the videos and reads the text. A fault becomes a pull request, and the workflows run again on the new `main`.
-   - **The newcomer test.** A fresh session runs `/release-review draft`, which answers the [fixed questions about Evo](Releases-newcomer-test) from the version's text, the explain cards and the READMEs alone. Every gap it names is closed by a pull request, or filed as an issue and named in the version's text, before the tag ([issue 790](https://github.com/SMB-M87/Kinetra-Lab/issues/790)).
-5. **Tag.** The tag goes on the preview's commit: `git tag v0.1.0 <commit>` and `git push origin v0.1.0`, or on GitHub *Releases*, *Draft a new release*, with the new tag and that commit as its target. `release.yml` publishes the release with the zip and the text and gives it its discussion in *Announcements*, so the release's page links the place to react. `tour.yml` keeps the draft's video when it was rendered from the tagged commit, and renders the tagged commit into the draft otherwise, which takes as long again; `shorts.yml` renders the version's shorts of the tagged commit into the draft. A release made on GitHub's page gets its text and title from the workflow as well, so its description can stay empty there.
-6. **Upload.** The version's video goes to YouTube with the title and the description from the draft, and the shorts to YouTube and X by the draft's posting schedule, and the description's last line links the release's discussion, the place to react. The user does that by hand, from the download, on a phone too; an upload by the workflow is designed in [issue 487](https://github.com/SMB-M87/Kinetra-Lab/issues/487) and not built.
-7. **Link.** A pull request appends the new video to the [README's row of videos](Project-overview#the-labs), oldest first, as a thumbnail `docs/media/kinetra-lab-<version>-thumbnail.png` linked to `https://youtu.be/<id>` with a one-line caption (from the version's own pipeline in `tools/capture/releases/<version>/`), lists the file in the [media guide](Media#files), and gives the [overview](#videos) the video's row.
-8. **Review.** The user asks a new session for `/release-review <version>`: an agent that did not build the version tries the release as a newcomer would, files its bugs as issues and posts its review in the release's discussion ([skill](https://github.com/SMB-M87/Kinetra/wiki/Skill-release-review), [issue 594](https://github.com/SMB-M87/Kinetra-Lab/issues/594)). `/release-review draft` does the same for the draft's video before the tag, in the chat, with the newcomer test (step 4). The next version is shaped with the review and the reactions under it.
-9. **Close.** Once the steps above are done, the user's YouTube edits included, the version's issue closes, and its milestone in both repositories. The next version is then the sprint by itself; an agent opens the milestone after it and proposes from the backlog what it would hold (`roadmap` skill). Closing earlier, with the link's pull request, left #578 open on steps that came after it.
-
-The scripts and workflows of each step, and how to repair a release afterwards: [the release tool](Releases#making-a-version).
-
-## The text of a version
-
-`docs/releases/<version>.md` is written before the version is tagged and becomes the text of its release on GitHub ([release_text.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/release/release_text.sh)), with the list of the version's pull requests folded below it, grouped by label ([release notes](Tools-release#release-notes)).
-
-- **For a reader who was not there.** What is new, in plain language first: what it is, what you see, how to try it. Then a part for programmers: the mechanism, the choice that was made and why, what was measured, with links to the pages that explain it.
-- **Only what changed** since the version before, from the second version on; the first describes everything.
-- **Links are whole addresses** to files on `main` (`https://github.com/SMB-M87/Kinetra-Lab/blob/main/...`), because in a release's text a relative link leads nowhere. The release gets them pointed at the version's tag, so they keep showing the state the text describes; here and in the wiki they follow `main`.
-- **The title** is `# Kinetra-Lab <version>`; the release has it as its name, so its text starts below it.
-- **Known gaps.** A gap of the newcomer test (below) that is filed rather than closed before the tag is named in the text, with its issue.
+First comes a pull request with the text, then a rendered draft of the video that the user approves, then the test by a newcomer. After the user's tag the workflows publish the release, the user posts the video, and an agent that did not build the version reviews it. [Making a version](Releases-making) holds every step as a checklist. The scripts behind them are the [release tool's](Tools-release).
 
 ## The newcomer test
 
-Before every version's tag, a fresh session answers [fixed questions about Evo](Releases-newcomer-test) from the release's text, the explain cards and the READMEs alone. Every question it cannot answer is a gap, closed or filed and named in the text before the tag.
+Before the tag of every version, a fresh session answers [fixed questions about Evo](Releases-newcomer-test) from the text, the cards in the game and the documentation alone. What it cannot answer is a gap, which is closed, or filed and named in the text, before the tag.
