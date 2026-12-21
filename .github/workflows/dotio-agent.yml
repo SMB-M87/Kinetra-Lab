@@ -21,7 +21,7 @@ on:
         required: true
         default: "300"
       start:
-        description: "Weights the search starts from: hand-set reproduces the committed files, committed continues their tuning"
+        description: "Weights the search starts from: hand-set, as the committed files were trained, or committed, to continue their tuning"
         type: choice
         options: [hand-set, committed]
         default: hand-set
@@ -61,7 +61,7 @@ jobs:
         timeout-minutes: 10
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ninja-build nlohmann-json3-dev
+          sudo apt-get install -y -qq --no-install-recommends ccache ninja-build nlohmann-json3-dev
 
       - name: Build the agent, Release
         run: |
@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$OUT"
           start=$(date +%s)
           build-headless/kinetra_dotio_agent_train --difficulty "$DIFFICULTY" --generations "$GENERATIONS" \
-            --seeds "$SEEDS" --cap-seconds "$CAP_SECONDS" --start "$START" --jobs "$(nproc)" --out "$OUT" | tail -n 1
+            --seeds "$SEEDS" --cap-seconds "$CAP_SECONDS" --start "$START" --jobs "$(nproc)" --out "$OUT"
           echo "TRAIN_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
       - name: Evaluate the tuned weights against idle and flee on seeds 1001-1032
