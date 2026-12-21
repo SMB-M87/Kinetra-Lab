@@ -66,7 +66,7 @@ try: Watch the STONES line: stones gathered, wedges made, placed and helped.
 title: Meadow with camps
 what: A meadow with hunters, where grazers gather wood and stone into camps and find fire.
 why: A tribe climbs a ladder of crafts, from fire to huts, fields, carts, kilns and mines.
-try: Pick FIRE with 2 and right-click a cold hearth to give a camp its first fire.
+try: Pick WOOD with 2 and right-click a camp to give it wood for its fire.
 ```
 
 ```card id=evo.habitat.settlers
@@ -119,7 +119,7 @@ try: Watch where the family gathers loose wood; the camp is founded where it pil
 title: FIRE
 what: The third step: the line's first fire, lit at a camp's hearth once a grazer found fire.
 why: The redesign asks for it before the first night, at minute four.
-try: Pick STONE or FIRE on the toolbar to help a camp that has its wood.
+try: Pick WOOD or STONE on the toolbar to help a camp toward its hearth and fire.
 ```
 
 ```card id=evo.line.hut
@@ -328,7 +328,7 @@ try: Watch the pile shrink as a fire burns without carriers.
 title: Hearth
 what: A ring of stones for a fire; cold while no fire burns in it.
 why: A camp without fire cannot climb the ladder of crafts.
-try: Pick FIRE (2) and right-click a cold hearth to light it.
+try: With debug on, pick FIRE (4) and right-click a cold hearth to light it.
 ```
 
 ```card id=evo.camp.fire
@@ -714,7 +714,7 @@ try: In OPEN WORLD with debug on, pick 6, release a pack, and watch the grazers 
 title: Hunters tool, dimmed
 what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
 why: The hand releases copies of the world's hunter founder, or of one the program schooled.
-try: Start OPEN WORLD from the launcher: there, 6 releases a pack of three hunters.
+try: Start OPEN WORLD from the launcher: there, with debug on, 6 releases a pack of three hunters.
 ```
 
 ```card id=evo.hand.food_button
@@ -1049,7 +1049,7 @@ try: Drop food with the hand and watch the square light up, then empty.
 title: Fire light
 what: The ground a burning fire lights.
 why: In the light no hunter smells or catches a grazer.
-try: Light a cold hearth with FIRE and see the light appear.
+try: With debug on, light a cold hearth with FIRE (4) and see the light appear.
 ```
 
 ```card id=evo.overlay.smoke

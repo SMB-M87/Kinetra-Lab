@@ -219,7 +219,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Hearth",
             "A ring of stones for a fire; cold while no fire burns in it.",
             "A camp without fire cannot climb the ladder of crafts.",
-            "Pick FIRE (2) and right-click a cold hearth to light it.",
+            "With debug on, pick FIRE (4) and right-click a cold hearth to light it.",
             "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
@@ -379,7 +379,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Meadow with camps",
             "A meadow with hunters, where grazers gather wood and stone into camps and find fire.",
             "A tribe climbs a ladder of crafts, from fire to huts, fields, carts, kilns and mines.",
-            "Pick FIRE with 2 and right-click a cold hearth to give a camp its first fire.",
+            "Pick WOOD with 2 and right-click a camp to give it wood for its fire.",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
@@ -507,7 +507,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Hunters tool, dimmed",
             "Dimmed here: this world has no hunter to release. It was stored without a hunter founder.",
             "The hand releases copies of the world's hunter founder, or of one the program schooled.",
-            "Start OPEN WORLD from the launcher: there, 6 releases a pack of three hunters.",
+            "Start OPEN WORLD from the launcher: there, with debug on, 6 releases a pack of three hunters.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -819,7 +819,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "FIRE",
             "The third step: the line's first fire, lit at a camp's hearth once a grazer found fire.",
             "The redesign asks for it before the first night, at minute four.",
-            "Pick STONE or FIRE on the toolbar to help a camp that has its wood.",
+            "Pick WOOD or STONE on the toolbar to help a camp toward its hearth and fire.",
             "labs/evo/docs/cards.md#one-line",
         },
         kinetra::ui::ExplainCard{
@@ -1163,7 +1163,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Fire light",
             "The ground a burning fire lights.",
             "In the light no hunter smells or catches a grazer.",
-            "Light a cold hearth with FIRE and see the light appear.",
+            "With debug on, light a cold hearth with FIRE (4) and see the light appear.",
             "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
