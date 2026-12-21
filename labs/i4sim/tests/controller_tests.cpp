@@ -689,6 +689,107 @@ TEST_CASE("a restarting scene that cannot be replayed closes, and its frame read
     CHECK(controller.message() == "Scenario goal names no mover: missing");
 }
 
+TEST_CASE("the RESTART FLOOR row restarts a blueprint as R does: paused, awaiting its start, settings kept") {
+    FactoryController controller(42, true, 360);
+    REQUIRE(controller.load(factory));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    choose_value(controller, "PROFILE", "ORIGINAL");
+    step(controller, "SPEED");
+    frame(controller, camera, click(input, camera, mover_position(controller, 0)));
+    REQUIRE(controller.selected_mover() == 0);
+    frame(controller, camera, input, 0.5);
+    REQUIRE(controller.simulation().ticks() == 180);
+    REQUIRE(controller.simulation().running());
+
+    open_section(controller, "SIMULATION");
+    choose(controller, "RESTART FLOOR");
+    const auto &simulation = controller.simulation();
+    CHECK(simulation.ticks() == 0);
+    CHECK(simulation.state() == RunState::paused);
+    CHECK_MESSAGE(controller.awaiting_start(), "the row shows the RUN button again");
+    CHECK(simulation.updates_per_second() == 360);
+    CHECK(simulation.motion_settings().profile == i4sim::SteeringProfile::original);
+    CHECK(simulation.motion_settings().speed == 500);
+    CHECK_FALSE(controller.selected_mover());
+    CHECK(controller.message().empty());
+
+    frame(controller, camera, input, 0.5);
+    CHECK_MESSAGE(controller.simulation().ticks() == 0, "a restarted floor waits for RUN");
+}
+
+TEST_CASE("the RESTART FLOOR row replays a scene's goals and keeps it running, paused or not") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(i4sim::test::showcase_blueprint("corridor-passing")));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    const Vec2 start = mover_position(controller, 0);
+    frame(controller, camera, input, 0.5);
+    REQUIRE(mover_position(controller, 0).x != start.x);
+
+    open_section(controller, "SIMULATION");
+    choose(controller, "RESTART FLOOR");
+    const auto &simulation = controller.simulation();
+    CHECK(simulation.ticks() == 0);
+    CHECK(mover_position(controller, 0).x == start.x);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_MESSAGE(mover.moving(), "the scene's goals are sent again");
+    CHECK(simulation.running());
+    CHECK_FALSE(controller.awaiting_start());
+
+    frame(controller, camera, input.tap(Key::space));
+    REQUIRE_FALSE(controller.simulation().running());
+    choose(controller, "RESTART FLOOR");
+    CHECK_MESSAGE(controller.simulation().running(), "the row plays a scene also when it was paused");
+}
+
+TEST_CASE("a scene restarted from the RESTART FLOOR row repeats a fresh load's run exactly") {
+    const auto scene = i4sim::test::showcase_blueprint("corridor-passing");
+    FactoryController restarted(42, false, 200);
+    REQUIRE(restarted.load(scene));
+    auto camera = camera_for(restarted);
+    SyntheticInput input;
+    for (int f = 0; f < 30; ++f)
+        frame(restarted, camera, input, 0.05);
+    REQUIRE(restarted.simulation().ticks() > 0);
+    open_section(restarted, "SIMULATION");
+    choose(restarted, "RESTART FLOOR");
+
+    FactoryController fresh(42, false, 200);
+    REQUIRE(fresh.load(scene));
+    const Vec2 start = mover_position(fresh, 0);
+    for (auto *controller : {&restarted, &fresh})
+        for (int f = 0; f < 40; ++f)
+            frame(*controller, camera, input, 0.05);
+    REQUIRE(fresh.simulation().ticks() > 0);
+    REQUIRE(mover_position(fresh, 0).x != start.x);
+    CHECK(restarted.simulation().ticks() == fresh.simulation().ticks());
+    const auto &left = restarted.simulation().fleet().movers;
+    const auto &right = fresh.simulation().fleet().movers;
+    REQUIRE(left.size() == right.size());
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        CHECK(left[i].body.position.x == right[i].body.position.x);
+        CHECK(left[i].body.position.y == right[i].body.position.y);
+    }
+}
+
+TEST_CASE("the RESTART FLOOR row on a scene that cannot be replayed closes it and reports the cause") {
+    FactoryController controller(42, true, 200);
+    REQUIRE(controller.load(i4sim::test::showcase_blueprint("corridor-recovery")));
+    auto camera = camera_for(controller);
+    SyntheticInput input;
+    frame(controller, camera, click(input, camera, mover_position(controller, 0)));
+    REQUIRE(controller.selected_mover() == 0u);
+    i4sim::test::SessionAccess::scenario(controller).goals.push_back({"missing", {100, 100}});
+
+    open_section(controller, "SIMULATION");
+    choose(controller, "RESTART FLOOR");
+    CHECK_FALSE(controller.loaded());
+    CHECK(controller.message() == "Scenario goal names no mover: missing");
+    CHECK_FALSE(controller.selected_mover());
+    CHECK_FALSE(controller.begin_frame(0));
+}
+
 TEST_CASE("i4sim's bindings keep today's keys") {
     const auto &bindings = i4sim::bindings();
     const auto keys = [&bindings](FactoryAction action) { return bindings[action].chords; };
