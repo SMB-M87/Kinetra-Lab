@@ -2,6 +2,7 @@
 #include "dotio/difficulty.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/storage.h"
+#include "seed_range.h"
 
 #include <kinetra/control/episodes.h>
 #include <kinetra/control/value.h>
@@ -17,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -38,18 +40,6 @@ struct Options {
     std::optional<std::string> out;
 };
 
-void parse_seeds(std::string_view text, Options &options) {
-    const auto dash = text.find('-');
-    const auto first = text.substr(0, dash);
-    const auto last = dash == std::string_view::npos ? first : text.substr(dash + 1);
-    options.first_seed =
-        kinetra_lab::number_argument<std::uint64_t>(first, "Invalid seeds: " + std::string(text));
-    options.last_seed =
-        kinetra_lab::number_argument<std::uint64_t>(last, "Invalid seeds: " + std::string(text));
-    if (options.last_seed < options.first_seed || options.last_seed - options.first_seed >= 100000)
-        throw std::invalid_argument("Invalid seeds: " + std::string(text));
-}
-
 Options parse(const std::vector<std::string> &arguments) {
     Options options;
     for (std::size_t i = 1; i < arguments.size(); ++i) {
@@ -64,7 +54,7 @@ Options parse(const std::vector<std::string> &arguments) {
         else if (option == "--difficulty")
             options.difficulty = dotio::parse_difficulty(value);
         else if (option == "--seeds")
-            parse_seeds(value, options);
+            std::tie(options.first_seed, options.last_seed) = dotio::seed_range(value);
         else if (option == "--cap-seconds")
             options.cap_seconds = kinetra_lab::number_argument<double>(value, "Invalid cap: " + value);
         else if (option == "--decision-ticks")

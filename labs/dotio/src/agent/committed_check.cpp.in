@@ -1,0 +1,11 @@
+#include "dotio/agent.h"
+
+#include <string_view>
+
+namespace dotio {
+
+std::string_view committed_check_text() {
+    return R"check(@DOTIO_COMMITTED_CHECK@)check";
+}
+
+}

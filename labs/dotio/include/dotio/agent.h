@@ -7,7 +7,9 @@
 #include <kinetra/simulation/math.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -30,6 +32,8 @@ struct RuleWeights {
     float kamikaze_push = 4;
     float crowd_reach = 14;
     float crowd_push = 0.6f;
+    float wall_reach = 3;
+    float wall_push = 2;
     float momentum = 0.35f;
     float urgency = 3;
     float calm = 0.05f;
@@ -41,27 +45,31 @@ struct RuleWeights {
 struct RuleWeightField {
     std::string_view name;
     float RuleWeights::*member;
+    float most;
 };
 
 inline constexpr std::array rule_weight_fields{
-    RuleWeightField{"arrow_reach", &RuleWeights::arrow_reach},
-    RuleWeightField{"arrow_push", &RuleWeights::arrow_push},
-    RuleWeightField{"arrow_closing", &RuleWeights::arrow_closing},
-    RuleWeightField{"arrow_side", &RuleWeights::arrow_side},
-    RuleWeightField{"enemy_reach", &RuleWeights::enemy_reach},
-    RuleWeightField{"enemy_push", &RuleWeights::enemy_push},
-    RuleWeightField{"kamikaze_push", &RuleWeights::kamikaze_push},
-    RuleWeightField{"crowd_reach", &RuleWeights::crowd_reach},
-    RuleWeightField{"crowd_push", &RuleWeights::crowd_push},
-    RuleWeightField{"momentum", &RuleWeights::momentum},
-    RuleWeightField{"urgency", &RuleWeights::urgency},
-    RuleWeightField{"calm", &RuleWeights::calm},
-    RuleWeightField{"shot_range", &RuleWeights::shot_range},
-    RuleWeightField{"aim_lead", &RuleWeights::aim_lead},
+    RuleWeightField{"arrow_reach", &RuleWeights::arrow_reach, 36},
+    RuleWeightField{"arrow_push", &RuleWeights::arrow_push, 24},
+    RuleWeightField{"arrow_closing", &RuleWeights::arrow_closing, 32},
+    RuleWeightField{"arrow_side", &RuleWeights::arrow_side, 1},
+    RuleWeightField{"enemy_reach", &RuleWeights::enemy_reach, 28},
+    RuleWeightField{"enemy_push", &RuleWeights::enemy_push, 6},
+    RuleWeightField{"kamikaze_push", &RuleWeights::kamikaze_push, 16},
+    RuleWeightField{"crowd_reach", &RuleWeights::crowd_reach, 56},
+    RuleWeightField{"crowd_push", &RuleWeights::crowd_push, 2.4f},
+    RuleWeightField{"wall_reach", &RuleWeights::wall_reach, 8},
+    RuleWeightField{"wall_push", &RuleWeights::wall_push, 8},
+    RuleWeightField{"momentum", &RuleWeights::momentum, 1},
+    RuleWeightField{"urgency", &RuleWeights::urgency, 12},
+    RuleWeightField{"calm", &RuleWeights::calm, 0.2f},
+    RuleWeightField{"shot_range", &RuleWeights::shot_range, 64},
+    RuleWeightField{"aim_lead", &RuleWeights::aim_lead, 2},
 };
 
 RuleWeights read_rule_weights(std::string_view json);
 std::string rule_weights_text(const RuleWeights &weights);
+std::string rule_weights_file(const RuleWeights &weights);
 RuleWeights committed_rule_weights(Difficulty difficulty);
 
 enum class AgentPolicy { idle, flee, rules };
@@ -101,5 +109,52 @@ kinetra::ControlValue score_value(const AgentScore &score, AgentPolicy policy, D
 kinetra::ControlValue score_summary(std::span<const AgentScore> scores, AgentPolicy policy,
                                     Difficulty difficulty, double cap_seconds);
 std::string watchable_replay(const kinetra::EpisodeResult &result, Difficulty difficulty);
+
+std::vector<double> rule_weights_point(const RuleWeights &weights);
+RuleWeights rule_weights_at(std::span<const double> point);
+
+struct AgentTraining {
+    Difficulty difficulty{Difficulty::legendary};
+    std::vector<std::uint64_t> seeds{};
+    double cap_seconds{300};
+    std::size_t generations{40};
+    std::size_t population{};
+    double step{0.15};
+    std::uint32_t search_seed{1189};
+    unsigned jobs{1};
+    RuleWeights start{};
+};
+
+struct TrainingGeneration {
+    std::size_t generation{};
+    double best_mean{};
+    double generation_best{};
+    double generation_median{};
+    double step{};
+    RuleWeights best{};
+};
+
+struct TrainedWeights {
+    RuleWeights weights{};
+    double mean_seconds{};
+    double start_mean_seconds{};
+    double best_candidate_mean_seconds{};
+    std::size_t generations{};
+    std::size_t evaluations{};
+    std::string stop{};
+};
+
+double training_mean_seconds(const AgentTraining &training, const RuleWeights &weights);
+TrainedWeights
+train_rule_weights(const AgentTraining &training,
+                   const std::function<void(const TrainingGeneration &)> &each_generation = {});
+kinetra::ControlValue generation_value(const TrainingGeneration &generation, Difficulty difficulty);
+
+inline constexpr std::array<std::uint64_t, 4> agent_check_seeds{1001, 1002, 1003, 1004};
+inline constexpr double agent_check_cap_seconds = 60;
+
+std::vector<std::string> agent_check_lines(unsigned jobs = 1);
+std::string_view committed_check_text();
+std::vector<std::string> committed_check_lines();
 
 }

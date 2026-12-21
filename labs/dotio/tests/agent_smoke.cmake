@@ -49,3 +49,62 @@ execute_process(COMMAND "${AGENT}" --policy flee --weights "${WEIGHTS}"
 if(NOT code EQUAL 2 OR NOT error MATCHES "--weights FILE goes only with --policy rules")
     message(FATAL_ERROR "kinetra_dotio_agent took weights for flee (${code}):\n${output}${error}")
 endif()
+
+execute_process(COMMAND "${TRAIN}" --difficulty legendary --seeds 1-2 --cap-seconds 5 --generations 1
+        --population 4 --jobs 2 --out "${TEST_DIR}/trained"
+    RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(NOT code EQUAL 0 OR NOT output MATCHES "\"generation\":1," OR NOT output MATCHES "\"stop\":\"generations\"")
+    message(FATAL_ERROR "kinetra_dotio_agent_train did not train one generation (${code}):\n${output}${error}")
+endif()
+foreach(file weights-legendary.json training-legendary.jsonl)
+    if(NOT EXISTS "${TEST_DIR}/trained/${file}")
+        message(FATAL_ERROR "The trainer wrote no ${file}")
+    endif()
+endforeach()
+execute_process(COMMAND "${AGENT}" --weights "${TEST_DIR}/trained/weights-legendary.json" --seeds 1-2
+        --cap-seconds 5
+    RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(NOT code EQUAL 0 OR NOT output MATCHES "\"episodes\":2,")
+    message(FATAL_ERROR "kinetra_dotio_agent did not play the trained weights (${code}):\n${output}${error}")
+endif()
+
+execute_process(COMMAND "${TRAIN}" --difficulty legendary --seeds 1-2 --cap-seconds 5 --generations 1
+        --population 4 --jobs 2 --start "${TEST_DIR}/trained/weights-legendary.json"
+    RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(NOT code EQUAL 0 OR NOT output MATCHES "\"start\":\"[^\"]*weights-legendary.json\"")
+    message(FATAL_ERROR "kinetra_dotio_agent_train did not start from a weights file (${code}):\n${output}${error}")
+endif()
+foreach(start hand-set committed)
+    execute_process(COMMAND "${TRAIN}" --difficulty legendary --seeds 1-1 --cap-seconds 2 --generations 1
+            --population 2 --start ${start}
+        RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT code EQUAL 0 OR NOT output MATCHES "\"start\":\"${start}\"")
+        message(FATAL_ERROR "kinetra_dotio_agent_train did not start from ${start} (${code}):\n${output}${error}")
+    endif()
+endforeach()
+execute_process(COMMAND "${TRAIN}" --start "${TEST_DIR}/no-such-weights.json"
+    RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(NOT code EQUAL 2 OR NOT error MATCHES "Cannot read")
+    message(FATAL_ERROR "kinetra_dotio_agent_train started from a missing file (${code}):\n${output}${error}")
+endif()
+
+execute_process(COMMAND "${TRAIN}" --generations 0
+    RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(NOT code EQUAL 2 OR NOT error MATCHES "Invalid generations: 0")
+    message(FATAL_ERROR "kinetra_dotio_agent_train took zero generations (${code}):\n${output}${error}")
+endif()
+
+file(STRINGS "${TEST_DIR}/trained/training-legendary.jsonl" logged)
+list(LENGTH logged count)
+list(GET logged -1 summary)
+if(NOT count EQUAL 2 OR NOT summary MATCHES "\"stop\":\"generations\"")
+    message(FATAL_ERROR "The training log of one generation holds no line for it and then the summary:\n${logged}")
+endif()
+
+foreach(seeds 5-4 1-100001 x-2 18446744073709551610-18446744073709551615)
+    execute_process(COMMAND "${TRAIN}" --seeds ${seeds}
+        RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT code EQUAL 2 OR NOT error MATCHES "Invalid seeds: ${seeds}")
+        message(FATAL_ERROR "kinetra_dotio_agent_train took the seeds ${seeds} (${code}):\n${output}${error}")
+    endif()
+endforeach()
