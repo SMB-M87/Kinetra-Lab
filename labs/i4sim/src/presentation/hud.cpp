@@ -22,6 +22,12 @@ using namespace kinetra;
 constexpr int statistics_lines = 2;
 constexpr int max_message_lines = 4;
 constexpr int description_gap = 2;
+constexpr int totals_line = 2;
+constexpr std::string_view ups_card = "i4sim.hud.ups";
+constexpr std::string_view ups_name = "UPS ";
+constexpr float meter_gap = 2;
+constexpr float meter_height = 2;
+constexpr float meter_least = 2;
 
 template <typename... Parts> std::string counter(const Parts &...parts) {
     std::ostringstream text;
@@ -33,7 +39,7 @@ std::vector<HudCounter> totals_counters(const Simulation &simulation, double mea
     const auto &motion = simulation.motion_settings();
     std::vector<HudCounter> counters{
         {counter("TIME ", std::fixed, std::setprecision(2), simulation.time(), " S"), "i4sim.hud.time"},
-        {counter("UPS ", std::llround(measured_ups), "/", simulation.updates_per_second()), "i4sim.hud.ups"},
+        {counter(ups_name, std::llround(measured_ups), "/", simulation.updates_per_second()), ups_card},
         {counter("CONTACTS ", simulation.motion().collisions()), "i4sim.hud.contacts"},
         {counter("DURATION ", std::fixed, std::setprecision(2),
                  double(simulation.motion().contact_ticks()) / motion.steps_per_second, " S"),
@@ -151,6 +157,27 @@ HudPlace hud_place(Vec2 viewport, const Simulation &simulation, const HudContent
     return {start, scale, width};
 }
 
+std::optional<UpsMeter> ups_meter(Vec2 viewport, const Simulation &simulation, const HudContent &content) {
+    if (!content.statistics)
+        return std::nullopt;
+    const auto place = hud_place(viewport, simulation, content);
+    std::string before;
+    for (const auto &each : totals_counters(simulation, content.measured_ups)) {
+        if (each.card != ups_card) {
+            before += each.text + " ";
+            continue;
+        }
+        const auto number = text_rect(viewport, place, totals_line, before + std::string(ups_name),
+                                      std::string_view(each.text).substr(ups_name.size()));
+        const kinetra::ui::Rect track{
+            {number.corner.x, number.corner.y + (font::cap_height + meter_gap) * place.scale},
+            {number.size.x, std::max(meter_least, meter_height * place.scale)}};
+        const double reached = content.measured_ups / double(simulation.updates_per_second());
+        return UpsMeter{track, track.size.x * float(std::clamp(reached, 0.0, 1.0))};
+    }
+    return std::nullopt;
+}
+
 HudLines hud_lines(int message_lines) {
     if (message_lines < 0)
         throw std::invalid_argument("A message cannot have a negative number of lines");
@@ -172,8 +199,14 @@ std::vector<std::string> message_lines(const HudPlace &place, std::string_view m
 void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &content) {
     const auto place = hud_place(runtime.camera.viewport, simulation, content);
     if (content.statistics) {
-        draw_line(runtime, place, line_text(totals_counters(simulation, content.measured_ups)), 2,
+        draw_line(runtime, place, line_text(totals_counters(simulation, content.measured_ups)), totals_line,
                   hud::statistics_color);
+        if (const auto meter = ups_meter(runtime.camera.viewport, simulation, content)) {
+            const auto &colors = runtime.theme().colors;
+            kinetra::overlay::draw_rectangle(runtime, meter->track.corner, meter->track.size, colors.border);
+            kinetra::overlay::draw_rectangle(runtime, meter->track.corner,
+                                             {meter->filled, meter->track.size.y}, colors.accent);
+        }
         draw_line(runtime, place, line_text(motion_counters(simulation)), 1, hud::statistics_color);
     }
     const auto message = message_lines(place, content.message);
@@ -193,7 +226,8 @@ void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &sim
                  const HudContent &content) {
     const auto place = hud_place(viewport, simulation, content);
     if (content.statistics) {
-        explain_counters(frame, viewport, place, 2, totals_counters(simulation, content.measured_ups));
+        explain_counters(frame, viewport, place, totals_line,
+                         totals_counters(simulation, content.measured_ups));
         explain_counters(frame, viewport, place, 1, motion_counters(simulation));
     }
     const int message_count = int(message_lines(place, content.message).size());

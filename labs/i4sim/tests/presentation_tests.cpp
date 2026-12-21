@@ -46,6 +46,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -1366,6 +1367,44 @@ TEST_CASE("i4sim's keyboard HUD keeps its margin, scale and width whatever the s
         CHECK(place.scale == hud::text_scale);
         CHECK(place.width == hud::line_width(viewport.x));
     }
+}
+
+TEST_CASE(
+    "i4sim's UPS meter sits under the UPS number and fills to the share of the set rate reached (#1172)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    simulation.updates_per_second(1000);
+    for (const bool touch : {false, true})
+        for (const Vec2 viewport : {Vec2{390, 844}, Vec2{1280, 720}, Vec2{1920, 1080}}) {
+            CAPTURE(touch);
+            CAPTURE(viewport.x);
+            auto controls = i4sim::touch_controls();
+            i4sim::FactoryActions read;
+            read.device = touch ? Device::touch : Device::keyboard;
+            read.read = true;
+            controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), read, viewport);
+            REQUIRE(controls.shown() == touch);
+            i4sim::HudContent content;
+            content.controls = &controls;
+            for (const auto &[ups, share] : {std::pair{0.0, 0.f}, std::pair{140.0, 0.14f},
+                                             std::pair{1000.0, 1.f}, std::pair{1e6, 1.f}}) {
+                CAPTURE(ups);
+                content.measured_ups = ups;
+                const auto meter = i4sim::ups_meter(viewport, simulation, content);
+                REQUIRE(meter);
+                const auto place = i4sim::hud_place(viewport, simulation, content);
+                const std::string number = std::to_string(std::llround(ups)) + "/1000";
+                CHECK(meter->track.size.x == doctest::Approx(kinetra::text_width(number) * place.scale));
+                CHECK(meter->track.size.y >= 2);
+                CHECK(meter->filled == doctest::Approx(meter->track.size.x * share));
+                CHECK(meter->track.corner.x > place.left);
+                CHECK(meter->track.right() <= viewport.x);
+                CHECK(meter->track.corner.y > place.line_top(viewport, 2));
+                CHECK(meter->track.bottom() <= place.line_top(viewport, 1));
+            }
+            content.statistics = false;
+            CHECK_FALSE(i4sim::ups_meter(viewport, simulation, content));
+        }
 }
 
 TEST_CASE("i4sim clicks for a press its settings toolbar takes, not for one on the world") {

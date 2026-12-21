@@ -45,6 +45,13 @@ struct HudLines {
 
 HudLines hud_lines(int message_lines);
 
+struct UpsMeter {
+    kinetra::ui::Rect track;
+    float filled{};
+};
+std::optional<UpsMeter> ups_meter(kinetra::Vec2 viewport, const Simulation &simulation,
+                                  const HudContent &content);
+
 void draw_hud(kinetra::Runtime &runtime, const Simulation &simulation, const HudContent &content);
 
 void explain_hud(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const Simulation &simulation,

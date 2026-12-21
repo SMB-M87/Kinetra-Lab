@@ -105,8 +105,8 @@ try: Halve the ticks per second with Q and watch time slow down.
 
 ```card id=i4sim.hud.ups
 title: Ticks per second
-what: The ticks per second the clock reached, then the ones asked for.
-why: The first number drops when the processor cannot keep up or the run is paused.
+what: The ticks per second the clock reached, then the ones asked for; the bar under them fills to the share reached.
+why: The first number drops and the bar empties when the processor cannot keep up or the run is paused.
 try: Press E a few times and see where the first number stops following.
 ```
 
