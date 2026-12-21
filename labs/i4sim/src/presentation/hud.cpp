@@ -152,7 +152,10 @@ void draw_line(Runtime &runtime, const HudPlace &place, std::string_view text, i
 int strip_lines(Vec2 viewport, const HudPlace &place, const kinetra::ui::StatusStripLayout &layout) {
     if (!(layout.panel.size.y > 0) || !(line_height(place) > 0))
         return 0;
-    return int(std::ceil((viewport.y - layout.panel.top()) / line_height(place)));
+    int lines = 0;
+    while (place.line_top(viewport, lines) > layout.panel.top())
+        ++lines;
+    return lines;
 }
 }
 
