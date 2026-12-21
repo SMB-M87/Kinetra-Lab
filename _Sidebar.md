@@ -10,10 +10,29 @@
 </details>
 
 <details>
-<summary><b>Dotio</b> (2)</summary>
+<summary><b>Dotio</b> (21)</summary>
 
 - [Overview](Dotio)
+- [Playing Dotio](Dotio-playing)
+  - [The map](Dotio-map)
+  - [Bars, help and sound](Dotio-hud)
+- [How an enemy decides](Dotio-enemies)
+  - [Combat and difficulty](Dotio-combat)
+  - [Hunting as a group](Dotio-pursuit)
+- [The endless maze](Dotio-maze)
+  - [Moving through the maze](Dotio-movement)
+- [When you die](Dotio-rounds)
+  - [The killcam](Dotio-killcam)
+  - [Watching a run again](Dotio-replay)
+- [One seed, one run](Dotio-ticks)
+- [An agent that plays Dotio](Dotio-agent)
+  - [Steering Dotio from a program](Dotio-agent-channel)
+  - [Training the agent](Dotio-agent-training)
+- [Changing Dotio](Dotio-code)
 - [Tests](Dotio-tests)
+  - [Dotio's experiments](Dotio-tests-experiments)
+  - [Do smoothed routes look better?](Dotio-tests-paths)
+  - [Does group hunting work?](Dotio-tests-search)
 
 </details>
 
