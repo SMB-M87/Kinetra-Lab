@@ -44,6 +44,14 @@ struct TemporaryFolder {
     fs::path path;
 };
 
+std::string every_byte() {
+    std::string bytes = "GIF89a";
+    for (int round = 0; round < 2; ++round)
+        for (int value = 0; value < 256; ++value)
+            bytes += static_cast<char>(value);
+    return bytes;
+}
+
 std::string file_text(const fs::path &path) {
     std::ifstream in(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -304,9 +312,30 @@ TEST_CASE("a web store keeps any UTF-8 text, NULs included, and refuses other by
     CHECK(store->read("text.txt") == text);
     for (const std::string bytes : {"\xff", "\xc3", "\xc0\xaf", "\xe0\x80\xaf", "\xed\xa0\x80",
                                     "\xf4\x90\x80\x80", "\xf8\x88\x80\x80\x80", "a\x80"}) {
-        CHECK_THROWS_AS(store->write("text.txt", bytes), std::invalid_argument);
+        CHECK_FALSE(store->write("text.txt", bytes));
         CHECK(store->read("text.txt") == text);
     }
+}
+
+TEST_CASE("the memory and folder stores keep any bytes, which a web store refuses (#475)") {
+    const auto picture = every_byte();
+    const TemporaryFolder folder("kinetra-lab-bytes");
+    FolderStore on_disk(folder.path);
+    MemoryStore in_memory;
+    for (Store *store : {static_cast<Store *>(&on_disk), static_cast<Store *>(&in_memory)}) {
+        CHECK(store->write("gifs/a.gif", picture));
+        CHECK(store->read("gifs/a.gif") == picture);
+        CHECK(store->entries() == std::vector<StoreEntry>{{"gifs/a.gif", picture.size()}});
+        CHECK(kinetra_lab::export_bundle(*store).skipped == std::vector<std::string>{"gifs/a.gif"});
+    }
+    CHECK(file_text(folder.path / "gifs" / "a.gif") == picture);
+
+    const auto web = web_store(std::make_shared<FakePageStorage::Keys>());
+    CHECK_FALSE(web->write("gifs/a.gif", picture));
+    CHECK_FALSE(web->read("gifs/a.gif"));
+    CHECK(web->write("gifs/a.gif", "text"));
+    CHECK_FALSE(kinetra_lab::write_within(*web, kinetra_lab::budgets::gifs(), "gifs/a.gif", picture));
+    CHECK(web->read("gifs/a.gif") == "text");
 }
 
 TEST_CASE("a full web store refuses a write without throwing and keeps the old entry") {
@@ -584,6 +613,31 @@ TEST_CASE("the large entries' budgets are O4's advice") {
     CHECK(dotio_replays(false, {"dotio/replays/best-hard"}).pinned.size() == 1);
 }
 
+TEST_CASE("past 50 GIFs or 200 MB the oldest GIF goes first, and other entries stay (#475)") {
+    const auto budget = kinetra_lab::budgets::gifs();
+    CHECK(budget.prefix == "gifs/");
+    CHECK(budget.bytes == 200 * kinetra_lab::budgets::megabyte);
+    CHECK(budget.keep == 50);
+    const auto name = [](int number) { return "gifs/" + std::to_string(1000 + number) + ".gif"; };
+    MemoryStore store;
+    CHECK(store.write("evo/old.txt", "x"));
+    for (int number = 0; number < 50; ++number)
+        CHECK(kinetra_lab::write_within(store, budget, name(number), every_byte()));
+    CHECK(store.entries().size() == 51);
+    CHECK(kinetra_lab::write_within(store, budget, name(50), every_byte()));
+    CHECK(store.entries().size() == 51);
+    CHECK_FALSE(store.read(name(0)));
+    CHECK(store.read(name(1)));
+
+    MemoryStore large;
+    const std::string half(budget.bytes / 2, 'x');
+    for (int number = 0; number < 3; ++number)
+        CHECK(kinetra_lab::write_within(large, budget, name(number), half));
+    CHECK(large.entries() == std::vector<StoreEntry>{{name(1), half.size()}, {name(2), half.size()}});
+    CHECK_FALSE(kinetra_lab::write_within(large, budget, name(3), std::string(budget.bytes + 1, 'x')));
+    CHECK(large.entries().size() == 2);
+}
+
 TEST_CASE("time stamps sort by name as their times sort, across a year and before 1970") {
     using namespace std::chrono;
     const auto new_year = sys_days{2027y / January / 1d};
@@ -849,6 +903,73 @@ TEST_CASE("a download never overwrites a file of the same name, and a text file 
     CHECK(kinetra_lab::read_text_file(*second, 3) == "two");
     CHECK_FALSE(kinetra_lab::read_text_file(*second, 2));
     CHECK_FALSE(kinetra_lab::read_text_file(folder.path / "none.txt", 100));
+}
+
+namespace {
+struct FakePage final : kinetra_lab::PageFiles {
+    std::string name, bytes, media_type;
+    bool refuse{};
+
+    bool download(std::string_view file_name, std::string_view file_bytes, std::string_view type) override {
+        name = file_name;
+        bytes = file_bytes;
+        media_type = type;
+        return !refuse;
+    }
+    void choose() override {}
+    Choice chosen(std::string &) override { return Choice::cancelled; }
+    void restart() override {}
+};
+}
+
+TEST_CASE("a file handed out on the desktop lands in the place its caller names, and the note gives its full "
+          "path (#475)") {
+    const TemporaryFolder folder("kinetra-lab-hand-out");
+    const auto picture = every_byte();
+    const kinetra_lab::HandoutPlace place{
+        nullptr, folder.path / fs::path(u8"Zo\u00eb \u0396\u03c9\u03ae \u6771\u4eac"), "the data folder"};
+    const auto path_text = [&place](const char *name) {
+        return kinetra_lab::utf8_text((place.folder / name).u8string());
+    };
+    const auto first = kinetra_lab::hand_out({"a.gif", picture, "image/gif"}, place);
+    CHECK_FALSE(first.refused);
+    CHECK(first.note == "Saved to " + path_text("a.gif") + ".");
+    const auto second = kinetra_lab::hand_out({"a.gif", "other", "image/gif"}, place);
+    CHECK_FALSE(second.refused);
+    CHECK(second.note == "Saved to " + path_text("a-2.gif") + ".");
+    CHECK(file_text(place.folder / "a.gif") == picture);
+    CHECK(file_text(place.folder / "a-2.gif") == "other");
+
+    put_file(folder.path / "file", "in the way");
+    const auto blocked = kinetra_lab::hand_out({"a.gif", picture, "image/gif"},
+                                               {nullptr, folder.path / "file", "the data folder"});
+    CHECK(blocked.refused);
+    CHECK(blocked.note == "Could not save a.gif in the data folder.");
+    CHECK(
+        kinetra_lab::hand_out({"a.gif", picture, "image/gif"}, {nullptr, {}, "the Downloads folder"}).note ==
+        "Could not save a.gif in the Downloads folder.");
+}
+
+TEST_CASE("a file handed out on a page is the page's download, bytes and media type as given (#475)") {
+    const auto picture = every_byte();
+    FakePage page;
+    const auto place = kinetra_lab::downloads_place(&page);
+    CHECK(place.folder.empty());
+    const auto handed = kinetra_lab::hand_out({"a.gif", picture, "image/gif"}, place);
+    CHECK_FALSE(handed.refused);
+    CHECK(handed.note == "Downloaded a.gif.");
+    CHECK(page.name == "a.gif");
+    CHECK(page.bytes == picture);
+    CHECK(page.media_type == "image/gif");
+    page.refuse = true;
+    const auto refused = kinetra_lab::hand_out({"a.gif", picture, "image/gif"}, place);
+    CHECK(refused.refused);
+    CHECK(refused.note == "This browser refused the download.");
+
+    const auto desktop = kinetra_lab::downloads_place(nullptr);
+    CHECK(desktop.page == nullptr);
+    CHECK(desktop.folder == kinetra_lab::downloads_folder());
+    CHECK(desktop.folder_name == "the Downloads folder");
 }
 
 TEST_CASE("a download is written only inside its folder, whatever name it is given (#477)") {

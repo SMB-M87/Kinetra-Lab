@@ -48,6 +48,9 @@ int write(kinetra_lab::Store &store) {
 }
 
 #ifdef __EMSCRIPTEN__
+constexpr const char *bytes_entry = "check/every-byte.gif";
+constexpr const char *bytes_name = "every-byte.gif";
+
 bool written(kinetra_lab::Store &store) {
     return check_format().read(store, entry, nullptr).data == check_data() &&
            store.read(text_entry) == check_text();
@@ -59,11 +62,29 @@ int export_step(kinetra_lab::Store &store) {
     const auto bundle = kinetra_lab::export_bundle(store);
     if (bundle.entries.size() != 2 || !bundle.skipped.empty())
         return fail("the bundle does not hold both entries");
-    if (!kinetra_lab::page_files()->download(kinetra_lab::export_entry, bundle.text))
+    const auto page = kinetra_lab::page_files();
+    if (kinetra_lab::hand_out({kinetra_lab::export_entry, bundle.text, "application/json"},
+                              kinetra_lab::downloads_place(page.get()))
+            .refused)
         return fail("the page refused the download");
     std::printf("store check: downloaded %zu entries\n", bundle.entries.size());
     store.remove(entry);
     store.remove(text_entry);
+    return 0;
+}
+
+int bytes_step(kinetra_lab::Store &store) {
+    std::string bytes;
+    for (int value = 0; value < 256; ++value)
+        bytes += static_cast<char>(value);
+    if (store.write(bytes_entry, bytes) || store.read(bytes_entry))
+        return fail("the store did not refuse bytes that are no UTF-8");
+    const auto page = kinetra_lab::page_files();
+    const auto handed =
+        kinetra_lab::hand_out({bytes_name, bytes, "image/gif"}, kinetra_lab::downloads_place(page.get()));
+    if (handed.refused)
+        return fail("the page refused the bytes");
+    std::printf("store check: %s\n", handed.note.c_str());
     return 0;
 }
 
@@ -164,6 +185,8 @@ int main(int argc, char **argv) {
 #ifdef __EMSCRIPTEN__
         else if (step == "export")
             status = export_step(*store);
+        else if (step == "bytes")
+            status = bytes_step(*store);
         else if (step == "import") {
             static Import import{store};
             emscripten_set_main_loop_arg(import_frame, &import, 0, false);

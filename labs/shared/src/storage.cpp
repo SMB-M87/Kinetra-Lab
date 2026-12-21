@@ -580,7 +580,7 @@ fs::path downloads_folder() {
 }
 
 std::optional<fs::path> save_download(const fs::path &folder, std::string_view file_name,
-                                      std::string_view text) {
+                                      std::string_view bytes) {
     if (folder.empty() || file_name.empty())
         return std::nullopt;
     std::error_code error;
@@ -596,7 +596,7 @@ std::optional<fs::path> save_download(const fs::path &folder, std::string_view f
         if (fs::exists(path, error))
             continue;
         std::ofstream out(path, std::ios::binary);
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         out.close();
         if (!out) {
             fs::remove(path, error);
@@ -605,6 +605,21 @@ std::optional<fs::path> save_download(const fs::path &folder, std::string_view f
         return path;
     }
     return std::nullopt;
+}
+
+HandoutPlace downloads_place(PageFiles *page) {
+    return {page, page ? fs::path{} : downloads_folder(), "the Downloads folder"};
+}
+
+HandedOut hand_out(const Handout &file, const HandoutPlace &place) {
+    const std::string name(file.name);
+    if (place.page)
+        return place.page->download(file.name, file.bytes, file.media_type)
+                   ? HandedOut{"Downloaded " + name + "."}
+                   : HandedOut{"This browser refused the download.", true};
+    if (const auto path = save_download(place.folder, file.name, file.bytes))
+        return {"Saved to " + utf8_text(path->u8string()) + "."};
+    return {"Could not save " + name + " in " + place.folder_name + ".", true};
 }
 
 std::optional<std::string> read_text_file(const fs::path &path, std::size_t limit) {

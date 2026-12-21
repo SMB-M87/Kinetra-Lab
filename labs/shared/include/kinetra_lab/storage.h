@@ -133,7 +133,8 @@ class PageFiles {
     PageFiles &operator=(const PageFiles &) = delete;
     virtual ~PageFiles() = default;
 
-    virtual bool download(std::string_view file_name, std::string_view text) = 0;
+    virtual bool download(std::string_view file_name, std::string_view bytes,
+                          std::string_view media_type) = 0;
     virtual void choose() = 0;
     [[nodiscard]] virtual Choice chosen(std::string &text) = 0;
     virtual void restart() = 0;
@@ -219,7 +220,28 @@ using TextOfFile = std::function<std::optional<std::string>(const std::filesyste
                                                      const TextOfFile &text_of);
 [[nodiscard]] std::filesystem::path downloads_folder();
 [[nodiscard]] std::optional<std::filesystem::path>
-save_download(const std::filesystem::path &folder, std::string_view file_name, std::string_view text);
+save_download(const std::filesystem::path &folder, std::string_view file_name, std::string_view bytes);
+
+struct Handout {
+    std::string_view name;
+    std::string_view bytes;
+    std::string_view media_type;
+};
+
+struct HandoutPlace {
+    PageFiles *page{};
+    std::filesystem::path folder{};
+    std::string folder_name{};
+};
+
+struct HandedOut {
+    std::string note;
+    bool refused{};
+};
+
+[[nodiscard]] HandoutPlace downloads_place(PageFiles *page);
+[[nodiscard]] HandedOut hand_out(const Handout &file, const HandoutPlace &place);
+
 [[nodiscard]] std::optional<std::string> read_text_file(const std::filesystem::path &path, std::size_t limit);
 
 inline constexpr std::string_view memory_data = "memory";
@@ -246,12 +268,17 @@ inline constexpr std::size_t evo_bytes = 200 * megabyte;
 inline constexpr std::size_t dotio_replays_kept = 10;
 inline constexpr std::size_t dotio_replay_bytes = 200 * megabyte;
 inline constexpr std::size_t dotio_web_replay_bytes = 2 * megabyte;
+inline constexpr std::size_t gif_bytes = 200 * megabyte;
+inline constexpr std::size_t gifs_kept = 50;
 [[nodiscard]] inline Budget evo() {
     return {"evo/", evo_bytes, 0, {}};
 }
 [[nodiscard]] inline Budget dotio_replays(bool web, std::vector<std::string> pinned = {}) {
     return {"dotio/replays/", web ? dotio_web_replay_bytes : dotio_replay_bytes, dotio_replays_kept,
             std::move(pinned)};
+}
+[[nodiscard]] inline Budget gifs() {
+    return {"gifs/", gif_bytes, gifs_kept, {}};
 }
 }
 
