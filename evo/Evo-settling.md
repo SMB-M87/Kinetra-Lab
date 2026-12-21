@@ -64,7 +64,7 @@ flowchart TD
 
 **Diligence, a trait that evolves.** How much a grazer works is its diligence, a number from 0 to 1: it works while it holds at least `4 × (1 − diligence)` units of energy, where 4 is the energy at which it has a child. At 0 it never works, at 1 it works however hungry. A founder has 0.675, which makes the 1.3 units from above (`--diligence X` gives another). A child has its parent's diligence, changed by a random step with a standard deviation of 0.05 and kept between 0 and 1 (`--drift X`; with 0 no line ever differs). A founder that walks in later has the founders' diligence. Nothing else chooses it: a line that works more or less than is good for it has fewer children, or more. The window shows the mean of the living grazers, and the program prints it with the lowest and the highest at the end.
 
-*Measured:* fire is what pays against hunters, fields feed more grazers, industry moves food from the meadow to the fields, and diligence falls because work pays the tribe and not the worker ([crafts](Evo-findings#the-crafts), [industry](Evo-findings#industry), [diligence](Evo-findings#diligence)).
+*Measured:* fire is what pays against hunters, fields feed more grazers, industry moves food from the meadow to the fields, and diligence falls because work pays the tribe and not the worker ([crafts](Evo-findings-crafts#the-crafts), [industry](Evo-findings-crafts#industry), [diligence](Evo-findings-crafts#diligence)).
 
 ## Invariants
 

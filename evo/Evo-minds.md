@@ -25,7 +25,7 @@ Brains that remember, attend and are rewarded, and creatures that learn within a
 
 **Learning from experience.** With `--experience`, a creature tries a slight variation on its own movement in roughly one in four decisions, or as often as its curiosity says. If it eats or catches prey while trying that move, it takes one step toward repeating it in similar circumstances. The lesson updates its learned brain, and its children inherit the birth genome. This option can run alongside `--imitation`.
 
-*Measured:* imitation helps beginners and not experts ([findings](Evo-findings#imitation-within-a-lifetime)).
+*Measured:* imitation helps beginners and not experts ([findings](Evo-findings-schools#imitation-within-a-lifetime)).
 
 ## Memory: minds
 
