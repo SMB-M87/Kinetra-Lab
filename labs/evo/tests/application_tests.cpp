@@ -870,6 +870,38 @@ TEST_CASE("a restart starts a fresh run with a full hand, the charge being fille
     CHECK(meadow.charges().filled(evo::HandTool::food) == 0);
 }
 
+TEST_CASE("WOOD and STONE leave the hand for FOOD once no camp is left to take them, as after a restart "
+          "(#1201)") {
+    auto camera = window();
+    auto settings = evo::testing::bare(1, 0);
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    settings.crafts = 1;
+    settings.fire_wood = 1000;
+    for (const auto tool : {evo::HandTool::wood, evo::HandTool::stone}) {
+        CAPTURE(static_cast<int>(tool));
+        evo::Application settling(2, {{evo::testing::chaser(), 2}}, settings);
+        while (settling.world().camps().empty() && settling.world().seconds() < 60)
+            settling.advance(1, {}, camera);
+        REQUIRE_FALSE(settling.world().camps().empty());
+        settling.time().set_paused(true);
+        evo::Commands pick;
+        pick.pick = tool;
+        settling.advance(0, pick, camera);
+        REQUIRE(settling.hand_tool == tool);
+
+        settling.restart();
+        REQUIRE(settling.world().camps().empty());
+        REQUIRE_FALSE(settling.tool_available(tool));
+        settling.advance(0, {}, camera);
+        CHECK(settling.hand_tool == evo::HandTool::food);
+        CHECK(settling.hand_preview({2, 1}).hint != "NO CAMP HERE");
+    }
+}
+
 TEST_CASE("charges refill by the world's time: one charge per ten seconds with the rest kept for the next, "
           "each tool apart, and no time banked while a tool is full (#1201)") {
     evo::HandCharges charges;
