@@ -137,7 +137,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.hud.message",
             "Message",
-            "Why a setting or goal was rejected, in red.",
+            "Why a setting or goal was rejected, on a card at the top that fades.",
             "A rejected change changes nothing; the message says what would have broken.",
             "Select a mover and Shift + click a forbidden cell.",
             "labs/i4sim/docs/cards.md#the-hud",

@@ -183,16 +183,26 @@ bool shows_color(std::array<std::uint8_t, 4> pixel, kinetra::Color color) {
 }
 }
 
-TEST_CASE("the HUD message sits directly above the statistics and pushes the text above it up") {
+TEST_CASE("the HUD's selection and description sit above the lines the status strip covers (#1173)") {
     const auto none = i4sim::hud_lines(0);
-    CHECK_MESSAGE(none.message == 3, "lines 1 and 2 stay the statistics', shown or hidden");
-    CHECK(none.inspection == 3);
-    CHECK(none.description == 5);
-    const auto two = i4sim::hud_lines(2);
-    CHECK(two.message == 3);
-    CHECK(two.inspection == 5);
-    CHECK(two.description == 7);
+    CHECK(none.inspection == 1);
+    CHECK(none.description == 3);
+    const auto strip = i4sim::hud_lines(4);
+    CHECK(strip.inspection == 5);
+    CHECK(strip.description == 7);
     CHECK_THROWS_AS(i4sim::hud_lines(-1), std::invalid_argument);
+}
+
+TEST_CASE("an all-caps message becomes a sentence-case title and detail for the message card (#1173)") {
+    const auto rejected = i4sim::hud_message("GOAL REJECTED: CELL BLOCKED");
+    CHECK(rejected.title == "Goal rejected");
+    CHECK(rejected.detail == "Cell blocked");
+    const auto plain = i4sim::hud_message("NO ROUTE");
+    CHECK(plain.title == "No route");
+    CHECK(plain.detail.empty());
+    const auto mixed = i4sim::hud_message("/home/Op/blueprint.json: the floor cannot hold it");
+    CHECK(mixed.title == "/home/Op/blueprint.json");
+    CHECK(mixed.detail == "the floor cannot hold it");
 }
 
 TEST_CASE("a load error shows in a panel over the blueprint menu that its X closes") {
@@ -1362,14 +1372,14 @@ TEST_CASE(
                 const auto meter = i4sim::ups_meter(viewport, simulation, content);
                 REQUIRE(meter);
                 const auto place = i4sim::hud_place(viewport, simulation, content);
-                const std::string number = std::to_string(std::llround(ups)) + "/1000";
+                const std::string number = std::to_string(std::llround(ups)) + " / 1000";
                 CHECK(meter->track.size.x == doctest::Approx(kinetra::text_width(number) * place.scale));
                 CHECK(meter->track.size.y >= 2);
                 CHECK(meter->filled == doctest::Approx(meter->track.size.x * share));
                 CHECK(meter->track.corner.x > place.left);
                 CHECK(meter->track.right() <= viewport.x);
-                CHECK(meter->track.corner.y > place.line_top(viewport, 2));
-                CHECK(meter->track.bottom() <= place.line_top(viewport, 1));
+                CHECK(meter->track.corner.y > viewport.y / 2);
+                CHECK(meter->track.bottom() <= viewport.y - hud::margin);
             }
             content.statistics = false;
             CHECK_FALSE(i4sim::ups_meter(viewport, simulation, content));
@@ -1404,6 +1414,39 @@ i4sim::HudContent hud_for(Device device, Vec2 viewport,
 }
 }
 
+TEST_CASE(
+    "i4sim's message shows on a card under the toolbar, inside the window, until it has faded (#1173)") {
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1920, 1080}})
+        for (const double age : {0.0, 3.5, 10.0}) {
+            CAPTURE(viewport.x);
+            CAPTURE(age);
+            auto controls = i4sim::touch_controls();
+            auto content = hud_for(Device::keyboard, viewport, controls);
+            content.message = "GOAL REJECTED: CELL BLOCKED";
+            content.message_age = age;
+            kinetra::SyntheticInput synthetic;
+            const auto none = synthetic.next_frame();
+            kinetra::ui::FrameState state;
+            const auto theme = kinetra::ui::default_theme();
+            kinetra::ui::Frame frame(none, theme, 1.0f, state, nullptr);
+            i4sim::explain_hud(frame, viewport, simulation, content);
+            std::optional<kinetra::ui::Rect> card;
+            for (const auto &entry : frame.explained().entries())
+                if (entry.card == "i4sim.hud.message")
+                    card = entry.rect;
+            CHECK(card.has_value() == (age < 4));
+            if (!card)
+                continue;
+            CHECK(card->top() >= kinetra::SettingsOverlay::toolbar_height);
+            CHECK(card->left() >= 0);
+            CHECK(card->right() <= viewport.x);
+            CHECK(card->center().x == doctest::Approx(viewport.x / 2).epsilon(0.01));
+            CHECK(card->bottom() < viewport.y / 2);
+        }
+}
+
 TEST_CASE("i4sim's UPS meter spans exactly the reached/set digits of the UPS counter, not its name, "
           "wherever the counters before it end (#1172)") {
     i4sim::Simulation simulation(
@@ -1424,7 +1467,7 @@ TEST_CASE("i4sim's UPS meter spans exactly the reached/set digits of the UPS cou
                 const auto card = ups_card_rect(viewport, simulation, content);
                 const auto meter = i4sim::ups_meter(viewport, simulation, content);
                 REQUIRE(meter);
-                const float digits = kinetra::text_width("45/60") * place.scale;
+                const float digits = kinetra::text_width("45 / 60") * place.scale;
                 CHECK(meter->track.right() == doctest::Approx(card.right()));
                 CHECK(meter->track.corner.x == doctest::Approx(card.right() - digits));
                 CHECK(meter->track.corner.x ==
@@ -1449,7 +1492,7 @@ TEST_CASE("i4sim's UPS meter is 2 units high, 3 px on desktop, and starts 2 unit
             if (device == Device::keyboard)
                 CHECK(meter->track.size.y == doctest::Approx(3));
             CHECK(meter->track.size.y == doctest::Approx(std::max(2.f, 2 * place.scale)));
-            const float top = place.line_top(viewport, 2);
+            const float top = ups_card_rect(viewport, simulation, content).top();
             CHECK(meter->track.corner.y ==
                   doctest::Approx(top + (kinetra::font::cap_height + 2) * place.scale));
             CHECK(meter->track.corner.y >= top + kinetra::font::cap_height * place.scale);
