@@ -50,7 +50,7 @@
 - [Changing Evo](Evo-changing)
 
 <details>
-<summary>Reference (5)</summary>
+<summary>Overview (5)</summary>
 
 - [Overview](Evo-reference)
 - [Options for a world](Evo-reference-world)
@@ -146,17 +146,33 @@
 </details>
 
 <details>
-<summary><b>Tools</b> (19)</summary>
+<summary><b>Tools</b> (33)</summary>
 
 - [Overview](Tools)
-- [Experiment harness](Tools-bench)
-  - [Experiment history](Tools-bench-history)
 
 <details>
-<summary>Overview (5)</summary>
+<summary>Experiment harness (8)</summary>
+
+- [Overview](Tools-bench)
+- [Running an experiment](Tools-bench-run)
+- [Comparing and the verdict](Tools-bench-compare)
+- [Gates](Tools-bench-gates)
+- [Metamorphic relations](Tools-bench-relations)
+- [Tuning a variant](Tools-bench-tuning)
+- [Changing the harness](Tools-bench-change)
+- [Experiment history](Tools-bench-history)
+
+</details>
+
+<details>
+<summary>Overview (9)</summary>
 
 - [Overview](Tools-capture)
+- [How a scene is filmed](Tools-capture-scenes)
+- [A version's video](Tools-capture-video)
+- [Changing the captures](Tools-capture-change)
 - [Shorts](Tools-capture-shorts)
+- [Writing a short](Tools-capture-shorts-script)
 - [The v0.2.0 video](Tools-capture-releases-v0_2_0)
 - [The v0.3.0 video](Tools-capture-releases-v0_3_0)
 - [Shorts of v0.2.0](Tools-capture-shorts-v0_2_0)
@@ -166,11 +182,15 @@
 - [CI tools](Tools-ci)
 - [Coverage report](Tools-coverage)
 - [Observing Evo on many seeds](Tools-evo_observe)
-  - [The v0.3.0 measurement batch](Tools-evo_observe-examples-v0_3_0)
+  - [Evo experiments as files](Tools-evo_observe-experiments)
+  - [Three studies of one family](Tools-evo_observe-studies)
 - [Mathematics check](Tools-math_check)
 - [Logic file access check](Tools-logic_io)
 - [Progress page](Tools-progress)
 - [Windows release and web page](Tools-release)
+  - [Building the zip](Tools-release-zip)
+  - [The web page](Tools-release-web)
+  - [What a version publishes](Tools-release-versions)
 - [clang-tidy on changed files](Tools-tidy)
 - [Verification by impact](Tools-verify)
 - [Web page tests](Tools-web)
@@ -186,13 +206,24 @@
 </details>
 
 <details>
-<summary><b>Way of working</b> (5)</summary>
+<summary><b>Way of working</b> (10)</summary>
 
 - [Overview](Work)
 - [Contributing](Work-contributing)
 - [Agent guide for Kinetra-Lab](Work-agent-guide)
 - [How agents work in Lab](Work-agents)
-- [Continuous integration](Work-ci)
+
+<details>
+<summary>Continuous integration (6)</summary>
+
+- [Overview](Work-ci)
+- [What a pull request must pass](Work-ci-gate)
+- [The build jobs](Work-ci-jobs)
+- [After a merge](Work-ci-site)
+- [Release and video workflows](Work-ci-release)
+- [Housekeeping workflows](Work-ci-housekeeping)
+
+</details>
 
 </details>
 

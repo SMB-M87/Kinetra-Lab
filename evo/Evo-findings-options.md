@@ -31,7 +31,7 @@ flowchart LR
 
 *g* is the size of an effect against the control, Hedges' g: below −0.5 is a clear loss. After two hours one tribe has the world on almost every seed, so the batch counts grazers, meals and catches and not tribes.
 
-Each run is a file in [examples/v0_3_0](Tools-evo_observe-examples-v0_3_0), started with `experiments.py` against `control.json`, or `control-h.json` with hunters.
+Each run is a file in [examples/v0_3_0](Tools-evo_observe-experiments#the-v030-batch), started with `experiments.py` against `control.json`, or `control-h.json` with hunters.
 
 ## Minds
 

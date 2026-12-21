@@ -356,7 +356,7 @@ Other moving traffic still uses local avoidance. Optional geometric recovery is 
 
 ### Route recovery
 
-Route recovery plans in millimeters, with `kinetra::Navigation` at a resolution of a quarter of the smaller factory cell dimension and the mover's clearance as its radius. Navigation measures its departure, tolerances and obstacle index in grid steps ([navigation](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation#contracts)), so a factory in millimeters needs no conversion to stay within the index's limits.
+Route recovery plans in millimeters, with `kinetra::Navigation` at a resolution of a quarter of the smaller factory cell dimension and the mover's clearance as its radius. Navigation measures its departure, tolerances and obstacle index in grid steps ([navigation](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation-planning#scale-and-limits)), so a factory in millimeters needs no conversion to stay within the index's limits.
 
 ### The loader
 
