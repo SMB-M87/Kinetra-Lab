@@ -12,7 +12,7 @@
 - [Changing Demo](Demo-changing)
 
 <details>
-<summary>Overview (5)</summary>
+<summary>Demo's tests (5)</summary>
 
 - [Overview](Demo-tests)
 - [Scenes turned, moved and reordered](Demo-tests-metamorphic)
@@ -67,7 +67,7 @@
 - [Changing Evo](Evo-changing)
 
 <details>
-<summary>Overview (5)</summary>
+<summary>The command line (5)</summary>
 
 - [Overview](Evo-reference)
 - [Options for a world](Evo-reference-world)
@@ -91,7 +91,7 @@
 - [Minds](Evo-minds)
 
 <details>
-<summary>Overview (6)</summary>
+<summary>Evo: decisions (6)</summary>
 
 - [Overview](Evo-decisions)
 - [Why brains and schools work this way](Evo-decisions-minds)
@@ -103,7 +103,7 @@
 </details>
 
 <details>
-<summary>Overview (8)</summary>
+<summary>Evo: findings (8)</summary>
 
 - [Overview](Evo-findings)
 - [Is school worth it?](Evo-findings-schools)
@@ -117,7 +117,7 @@
 </details>
 
 <details>
-<summary>Overview (6)</summary>
+<summary>Evo: tests (6)</summary>
 
 - [Overview](Evo-tests)
 - [Testing brains and schools](Evo-tests-minds)
@@ -153,7 +153,7 @@
 - [Differences and open points](I4sim-differences)
 
 <details>
-<summary>Overview (8)</summary>
+<summary>i4sim's tests (8)</summary>
 
 - [Overview](I4sim-tests)
 - [What i4sim's suites cover](I4sim-tests-suites)
@@ -225,7 +225,7 @@
 - [Overview](Tools)
 
 <details>
-<summary>Overview (8)</summary>
+<summary>Experiment harness (8)</summary>
 
 - [Overview](Tools-bench)
 - [Running an experiment](Tools-bench-run)
@@ -239,7 +239,7 @@
 </details>
 
 <details>
-<summary>Overview (9)</summary>
+<summary>Media capture (9)</summary>
 
 - [Overview](Tools-capture)
 - [How a scene is filmed](Tools-capture-scenes)
@@ -289,7 +289,7 @@
   - [Verification in detail](Work-agent-guide-verification)
 
 <details>
-<summary>Overview (6)</summary>
+<summary>Continuous integration (6)</summary>
 
 - [Overview](Work-ci)
 - [What a pull request must pass](Work-ci-gate)
