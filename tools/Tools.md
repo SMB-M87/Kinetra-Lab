@@ -35,4 +35,5 @@ Lab's own development scripts and programs, one page each: the experiment harnes
 - [CI tools](Tools-ci): `windows_watch.py` and the other scripts of CI's jobs.
 - [Coverage report](Tools-coverage): which lines of Lab's logic the tests run.
 - [Mathematics check](Tools-math_check): `check_math.py` keeps mathematics out of Lab's applications.
+- [Logic file access check](Tools-logic_io): `check_logic_io.py` keeps file access out of the applications' logic.
 - [clang-tidy on changed files](Tools-tidy): `tidy_changed.py` on the C++ files a change touches.

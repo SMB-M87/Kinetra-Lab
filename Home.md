@@ -65,7 +65,7 @@ Each lab's entry page says what it shows, how to play it and how it is built; it
 - [Observing Evo on many seeds](Tools-evo_observe): how each tribe fared over many seeds.
 - [Verification by impact](Tools-verify): the checks a branch's changed paths call for.
 - [Windows release and web page](Tools-release): the ready-to-run zip, [the web page](Tools-release#the-web-page) and [its tests](Tools-web).
-- The checks and pages of CI: [mathematics check](Tools-math_check), [clang-tidy](Tools-tidy), [coverage](Tools-coverage), [progress page](Tools-progress), [CI runs of `main`](Tools-ci).
+- The checks and pages of CI: [mathematics check](Tools-math_check), [logic file access check](Tools-logic_io), [clang-tidy](Tools-tidy), [coverage](Tools-coverage), [progress page](Tools-progress), [CI runs of `main`](Tools-ci).
 
 ## History
 

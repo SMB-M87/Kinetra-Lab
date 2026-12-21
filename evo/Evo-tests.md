@@ -249,6 +249,7 @@ A scenario per claim of `BodyScale` ([bodies and ecology](Evo-bodies-and-ecology
 - **The tally**: the open world of the release, observed for 70 simulated seconds, holds every birth, rescue and death by cause to the tally, every living creature to one line that brought it in, the events to the chronicle and the living of the last observation to the world's.
 - **Twice**: the same world observed twice gives the same files byte for byte, and the world is the one that ran unobserved.
 - **Refusal**: a directory that cannot be made is refused.
+- **Sink**: one world observed for 130 s into an `ObservationFolder` and its copy into a sink in memory: every file's bytes equal the memory's text, the six files open in their order, and `close` comes once ([#1226](https://github.com/SMB-M87/Kinetra-Lab/pull/1226)).
 - **Ledger**: a flow meadow observed for 130 seconds writes a ledger line a minute and at the close, whose flows add up to what the books took in and whose efficiency is null at night.
 - **Pieces**: a world of pieces writes no ledger and names no ecology.
 
