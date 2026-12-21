@@ -1,8 +1,8 @@
 # Observing Evo on many seeds
 
-`observe_seeds.py` runs [Evo](Evo) without a window on many seeds at once, each [observed](Evo-reference#observed-runs) with `--observe`, and sums up how each tribe fared ([issue 634](https://github.com/SMB-M87/Kinetra-Lab/issues/634)). A run on many seeds is how a claim about Evo is measured ([Evo's own rules](Work-agent-guide#evos-own-rules)); this script does the bookkeeping.
+`observe_seeds.py` runs [Evo](Evo) without a window on many seeds at once, each [observed](Evo-reference-observed) with `--observe`, and sums up how each tribe fared ([issue 634](https://github.com/SMB-M87/Kinetra-Lab/issues/634)). A run on many seeds is how a claim about Evo is measured ([Evo's own rules](Work-agent-guide#evos-own-rules)); this script does the bookkeeping.
 
-[Evo](Evo) · [Evo's reference](Evo-reference#observed-runs) · [Experiment harness](Tools-bench) · [Documentation index](Home)
+[Evo](Evo) · [Evo's reference](Evo-reference-observed) · [Experiment harness](Tools-bench) · [Documentation index](Home)
 
 ## Table of contents
 
@@ -114,7 +114,7 @@ Exit codes as `observe_seeds.py`: 0 every run done, 1 a run failed or ran out of
 
 ## The pace of one line
 
-`pace.py` reads the seeds `observe_seeds.py` wrote for a world founded by one grazer (`--one-founder`) and prints, per seed, the simulated second and the generation at which the line reached each step of Evo's ladder that today's world has ([redesign](Evo-redesign#first-buildable-step), [issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945)), the grazers living at minutes 1, 4 and 10, and how the run ended; then per step on how many seeds it came, with the median and range of its second and generation, and how many seeds saw FIRE before the first night (`--night`, 240 s) and HUT within `--deadline` (600 s). It runs nothing and uses the standard library only.
+`pace.py` reads the seeds `observe_seeds.py` wrote for a world founded by one grazer (`--one-founder`) and prints, per seed, the simulated second and the generation at which the line reached each step of Evo's ladder that today's world has ([redesign](Evo-redesign#the-first-minute-on-screen), [issue 945](https://github.com/SMB-M87/Kinetra-Lab/issues/945)), the grazers living at minutes 1, 4 and 10, and how the run ended; then per step on how many seeds it came, with the median and range of its second and generation, and how many seeds saw FIRE before the first night (`--night`, 240 s) and HUT within `--deadline` (600 s). It runs nothing and uses the standard library only.
 
 ```sh
 tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/pace -- --graduates --settle --one-founder
@@ -141,7 +141,7 @@ tools/evo_observe/night.py /tmp/night
 
 ## The river and its fords
 
-`ford.py` reads the seeds `observe_seeds.py` wrote on the river map (`--habitat river --one-founder --settle`) and their `trips.jsonl` ([observed runs](Evo-reference#observed-runs), [issue 1119](https://github.com/SMB-M87/Kinetra-Lab/issues/1119)): one line per trip of a grazer from its camp, or its birth, to the first stone it picked up on the far bank. It measures whether a later generation walks to the ford more directly than an early one, the claim of the [redesign](Evo-redesign)'s THEN AND NOW.
+`ford.py` reads the seeds `observe_seeds.py` wrote on the river map (`--habitat river --one-founder --settle`) and their `trips.jsonl` ([observed runs](Evo-reference-observed), [issue 1119](https://github.com/SMB-M87/Kinetra-Lab/issues/1119)): one line per trip of a grazer from its camp, or its birth, to the first stone it picked up on the far bank. It measures whether a later generation walks to the ford more directly than an early one, the claim of the [redesign](Evo-redesign)'s THEN AND NOW.
 
 ```sh
 tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/river -- --graduates --settle --one-founder --habitat river

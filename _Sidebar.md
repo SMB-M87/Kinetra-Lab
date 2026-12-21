@@ -37,19 +37,44 @@
 </details>
 
 <details>
-<summary><b>Evo</b> (28)</summary>
+<summary><b>Evo</b> (47)</summary>
 
 - [Overview](Evo)
-- [Reference](Evo-reference)
+- [Playing Evo](Evo-playing)
+- [The hand](Evo-hand)
+- [Reading the world](Evo-window)
+- [Statistics and map](Evo-panels)
+- [The life of a creature](Evo-creature)
+- [How the code is laid out](Evo-structure)
+- [What must stay true](Evo-contracts)
+- [Changing Evo](Evo-changing)
+
+<details>
+<summary>Reference (5)</summary>
+
+- [Overview](Evo-reference)
+- [Options for a world](Evo-reference-world)
+- [Options for a run](Evo-reference-runs)
+- [Stored generations and worlds](Evo-reference-files)
+- [Observed runs](Evo-reference-observed)
+
+</details>
+
 - [Bodies and ecology](Evo-bodies-and-ecology)
+  - [A star and plants](Evo-bodies-and-ecology-plants)
 - [Redesign: one line, from a creature to a village](Evo-redesign)
 - [Settling](Evo-settling)
+  - [The crafts](Evo-settling-crafts)
 - [Habitats](Evo-habitats)
+  - [Hunters, night and calls](Evo-habitats-night)
+  - [The river](Evo-habitats-river)
 - [Schools and duels](Evo-schools-and-duels)
+  - [Learning from the labs](Evo-schools-and-duels-teachers)
+  - [The world of the release](Evo-schools-and-duels-world)
 - [Minds](Evo-minds)
 
 <details>
-<summary>Decisions (6)</summary>
+<summary>Overview (6)</summary>
 
 - [Overview](Evo-decisions)
 - [Why brains and schools work this way](Evo-decisions-minds)
@@ -61,7 +86,7 @@
 </details>
 
 <details>
-<summary>Findings (8)</summary>
+<summary>Overview (8)</summary>
 
 - [Overview](Evo-findings)
 - [Is school worth it?](Evo-findings-schools)
@@ -75,7 +100,7 @@
 </details>
 
 <details>
-<summary>Tests (6)</summary>
+<summary>Overview (6)</summary>
 
 - [Overview](Evo-tests)
 - [Testing brains and schools](Evo-tests-minds)
@@ -85,6 +110,8 @@
 - [Testing the window and the hand](Evo-tests-window)
 
 </details>
+
+- [What is still open in Evo](Evo-open)
 
 </details>
 
@@ -126,7 +153,7 @@
   - [Experiment history](Tools-bench-history)
 
 <details>
-<summary>Media capture (5)</summary>
+<summary>Overview (5)</summary>
 
 - [Overview](Tools-capture)
 - [Shorts](Tools-capture-shorts)

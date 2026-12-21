@@ -8,7 +8,7 @@ Now at [Evo-minds: Table of contents](Evo-minds#table-of-contents).
 
 ## Concepts
 
-Now at [Evo-minds: Concepts](Evo-minds#concepts).
+Now at [Evo-minds: Concepts](Evo-minds#memory-minds).
 
 ## Learning within a lifetime
 

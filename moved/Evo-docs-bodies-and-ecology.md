@@ -8,7 +8,7 @@ Now at [Evo-bodies-and-ecology: Table of contents](Evo-bodies-and-ecology#table-
 
 ## Concepts
 
-Now at [Evo-bodies-and-ecology: Concepts](Evo-bodies-and-ecology#concepts).
+Now at [Evo-bodies-and-ecology: Concepts](Evo-bodies-and-ecology).
 
 ## Genes beside the brain
 
@@ -24,12 +24,12 @@ Now at [Evo-bodies-and-ecology: Ecology: a star and plants](Evo-bodies-and-ecolo
 
 ## The index of places
 
-Now at [Evo-bodies-and-ecology: The index of places](Evo-bodies-and-ecology#the-index-of-places).
+Now at [Evo-bodies-and-ecology: The index of places](Evo-structure#the-index-of-places).
 
 ## Invariants
 
-Now at [Evo-bodies-and-ecology: Invariants](Evo-bodies-and-ecology#invariants).
+Now at [Evo-bodies-and-ecology: Invariants](Evo-bodies-and-ecology#what-always-holds).
 
 ## Changing bodies and ecology
 
-Now at [Evo-bodies-and-ecology: Changing bodies and ecology](Evo-bodies-and-ecology#changing-bodies-and-ecology).
+Now at [Evo-bodies-and-ecology: Changing bodies and ecology](Evo-changing#a-new-member-of-the-world).

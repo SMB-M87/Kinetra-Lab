@@ -81,7 +81,7 @@ A record that grows for a whole run, such as Evo's observatory (`--observe DIR`)
 - **`line(name, text)`** appends `text` and `\n`, in binary, so the line ends are `\n` on every system; a name not opened throws.
 - **`flush()`** flushes every file, and **`written()`** says whether every write so far succeeded. The files close with the object.
 
-Evo adapts it as `evo::saves::ObservationFolder`, the observatory's sink ([observed runs](Evo-reference#observed-runs)), which keeps `kinetra_lab_storage` free of Evo.
+Evo adapts it as `evo::saves::ObservationFolder`, the observatory's sink ([observed runs](Evo-reference-observed)), which keeps `kinetra_lab_storage` free of Evo.
 
 ## Paths outside ASCII
 

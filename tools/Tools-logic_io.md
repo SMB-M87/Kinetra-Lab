@@ -78,7 +78,7 @@ Today it holds `labs/i4sim/src/blueprint/blueprint.cpp` and `labs/i4sim/src/blue
 
 | Message | Do |
 | --- | --- |
-| `<path>: N <rule> line(s) in logic, the allowlist has M` | Hand the text to the caller, or take it in, as [Evo's observatory](Evo-reference#observed-runs) and i4sim's summary do. The message lists every matching line of that file and rule |
+| `<path>: N <rule> line(s) in logic, the allowlist has M` | Hand the text to the caller, or take it in, as [Evo's observatory](Evo-reference-observed) and i4sim's summary do. The message lists every matching line of that file and rule |
 | `` `<path>` has N `<rule>` line(s), not M `` | Lower the count in the allowlist, or remove the line at 0 |
 | `` `<path>` `<rule>` counts N, and M at <base> `` | A line was added or raised. Remove the access instead |
 | `… names <token>, which the check cannot read` | Name the logic target's source files themselves in its `CMakeLists.txt` |
