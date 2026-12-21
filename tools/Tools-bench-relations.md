@@ -25,7 +25,7 @@ Moving is exact because each lab computes relative to a local origin. Without th
 
 A turn also keeps left and right as they are, which a mirror image would not. That matters, because the labs let bodies pass each other on a preferred side.
 
-Each lab tests these relations in its own `metamorphic_tests.cpp`, in short runs. What holds, and how closely, is on the labs' pages: [i4sim](I4sim-tests#metamorphic-relations), [Demo](Demo-tests#metamorphic-relations) and [Dotio](Dotio-tests#metamorphic-relations).
+Each lab tests these relations in its own `metamorphic_tests.cpp`, in short runs. What holds, and how closely, is on the labs' pages: [i4sim](I4sim-tests-metamorphic), [Demo](Demo-tests-metamorphic) and [Dotio](Dotio-tests#metamorphic-relations).
 
 ## When a relation fails
 

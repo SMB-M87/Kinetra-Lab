@@ -1,10 +1,27 @@
 **[Home](Home)** · [Repository](https://github.com/SMB-M87/Kinetra-Lab) · [Issues](https://github.com/SMB-M87/Kinetra-Lab/issues)
 
 <details>
-<summary><b>Demo</b> (3)</summary>
+<summary><b>Demo</b> (13)</summary>
 
 - [Overview](Demo)
-- [Tests](Demo-tests)
+- [Playing Demo](Demo-playing)
+- [A world that follows the player](Demo-streaming)
+- [What the agents do](Demo-agents)
+- [One tick of Demo](Demo-tick)
+- [How Demo is built](Demo-architecture)
+- [Changing Demo](Demo-changing)
+
+<details>
+<summary>Tests (5)</summary>
+
+- [Overview](Demo-tests)
+- [Scenes turned, moved and reordered](Demo-tests-metamorphic)
+- [Running Demo's experiments](Demo-tests-experiments)
+- [Convergence, the guarantee and tuning](Demo-tests-checks)
+- [Smoother paths and shared routes](Demo-tests-paths)
+
+</details>
+
 - [Your own scenes](Demo-scenes)
 
 </details>
@@ -116,11 +133,38 @@
 </details>
 
 <details>
-<summary><b>i4sim</b> (3)</summary>
+<summary><b>i4sim</b> (24)</summary>
 
 - [Overview](I4sim)
+- [Playing i4sim](I4sim-playing)
+- [Running i4sim from the command line](I4sim-command-line)
+- [The run report](I4sim-run-report)
+- [Breaking things on purpose](I4sim-disruptions)
+- [Two runs side by side](I4sim-comparison)
+- [How a mover moves](I4sim-motion)
+- [Keeping movers apart](I4sim-safety)
 - [Factory simulation architecture](I4sim-architecture)
-- [Tests](I4sim-tests)
+- [From order to product](I4sim-production)
+- [Traffic policies](I4sim-traffic)
+- [Parking and leaving](I4sim-parking)
+- [When a mover gets stuck](I4sim-stalls)
+- [Passing head-on](I4sim-passing)
+- [Changing i4sim](I4sim-changing)
+- [Differences and open points](I4sim-differences)
+
+<details>
+<summary>Tests (8)</summary>
+
+- [Overview](I4sim-tests)
+- [What i4sim's suites cover](I4sim-tests-suites)
+- [Runs pinned to one line](I4sim-tests-golden)
+- [A factory turned, moved and relabeled](I4sim-tests-metamorphic)
+- [Running i4sim's experiments](I4sim-tests-experiments)
+- [What a run measures](I4sim-tests-metrics)
+- [The standing checks](I4sim-tests-checks)
+- [Fuzzing blueprints](I4sim-tests-fuzzing)
+
+</details>
 
 </details>
 
@@ -151,7 +195,7 @@
 - [Overview](Tools)
 
 <details>
-<summary>Experiment harness (8)</summary>
+<summary>Overview (8)</summary>
 
 - [Overview](Tools-bench)
 - [Running an experiment](Tools-bench-run)
@@ -214,7 +258,7 @@
 - [How agents work in Lab](Work-agents)
 
 <details>
-<summary>Continuous integration (6)</summary>
+<summary>Overview (6)</summary>
 
 - [Overview](Work-ci)
 - [What a pull request must pass](Work-ci-gate)

@@ -38,7 +38,7 @@ cmake --build --preset release --target kinetra_i4sim_motion_benchmark kinetra_b
 
 | Application | Command | Time it reports |
 | --- | --- | --- |
-| i4sim | `./build-release/kinetra_i4sim_motion_benchmark` runs 1,000,000 ticks per layout and seed by default. Add `--ticks 50000` to reproduce the earlier baseline | `elapsed_ms` and `ticks_per_second` per layout and seed ([motion benchmark](I4sim-tests#motion-benchmark)) |
+| i4sim | `./build-release/kinetra_i4sim_motion_benchmark` runs 1,000,000 ticks per layout and seed by default. Add `--ticks 50000` to reproduce the earlier baseline | `elapsed_ms` and `ticks_per_second` per layout and seed ([motion benchmark](I4sim-tests-experiments#the-motion-benchmark)) |
 | i4sim | `./build-release/kinetra_bench run labs/i4sim/experiments/standard.json` runs 400 runs of 50,000 ticks on every hardware thread; `--compare DIR` checks a change against an earlier output | The wall time against the experiment's budget, 150 s; 90 s on the cloud machine's four threads ([experiments](I4sim-tests#experiments)) |
 | Demo | `./build-release/kinetra_demo_crowd_tests --test-case='agents stay around a standing player*' --duration=true` | Doctest's elapsed time for each 100,000-tick case. Divide ticks by seconds for measured UPS |
 | Demo | `./build-release/kinetra_demo_crowd_characterization_tests --duration=true` | the same for the golden scenarios, 1.6–2.2 s each; 90% of it is the simulation, with the same profile as the soak cases |
@@ -76,7 +76,7 @@ The times in this page's tables are the baseline's. The shares, in *Where the ti
 
 What this means for a running application:
 
-- **Demo** ran short of time. At the default 48 agents the simulation needed 1.3 ms per tick, so at 480 ticks per second (four times real time) it took 0.64 s of every second before anything was drawn, at any frame rate; 240 agents would have needed 1.5 s per second. The fixed clock's cap of 16 ticks per frame, replaced on 2026-11-27 by a budget of three quarters of a frame ([Demo open points](Demo#open-points)), is where this showed, not its cause.
+- **Demo** ran short of time. At the default 48 agents the simulation needed 1.3 ms per tick, so at 480 ticks per second (four times real time) it took 0.64 s of every second before anything was drawn, at any frame rate; 240 agents would have needed 1.5 s per second. The fixed clock's cap of 16 ticks per frame, replaced on 2026-11-27 by a budget of three quarters of a frame ([Demo open points](Demo-changing#open-points)), is where this showed, not its cause.
   - Hotspot 1 cut a tick to 0.22 of its time at 48 agents and 0.65 at 240, measured on another machine; scaled, that is about 0.3 ms and 2.0 ms per tick, 0.14 s and 0.97 s of every second at 480 UPS, so 240 agents were still at the limit.
   - Hotspot 3 cut a tick again to 0.56 of its time at 48 agents and 0.70 at 240: about 0.17 ms and 1.4 ms per tick, 0.08 s and 0.68 s of every second at 480 UPS.
 - **i4sim** at its default 200 ticks per second spent 5% of a core on the large layout, 7% with passing, which put its ceiling there at about 4,000 ticks per second, 2,700 with passing.
