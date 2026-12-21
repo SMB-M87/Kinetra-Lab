@@ -76,8 +76,8 @@ inline constexpr float observed_wall_reach = 8;
 inline kinetra::ControlArray observed_walls(Simulation &world, kinetra::Vec2 offset) {
     const auto diagonal = kinetra::normalized(kinetra::Vec2{1, 1});
     const std::array<kinetra::Vec2, 8> directions{
-        kinetra::Vec2{1, 0},  diagonal,  kinetra::Vec2{0, 1},  kinetra::Vec2{-diagonal.x, diagonal.y},
-        kinetra::Vec2{-1, 0}, -diagonal, kinetra::Vec2{0, -1}, kinetra::Vec2{diagonal.x, -diagonal.y}};
+        kinetra::Vec2{1, 0},  kinetra::Vec2{diagonal.x, -diagonal.y}, kinetra::Vec2{0, -1}, -diagonal,
+        kinetra::Vec2{-1, 0}, kinetra::Vec2{-diagonal.x, diagonal.y}, kinetra::Vec2{0, 1},  diagonal};
     const auto from = world.get_player().body.position;
     kinetra::ControlArray walls;
     for (const auto direction : directions) {
