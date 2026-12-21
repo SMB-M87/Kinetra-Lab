@@ -4,6 +4,7 @@
 #include "evo/configuration.h"
 #include "evo/ecology.h"
 #include "evo/graduates.h"
+#include "evo/hand.h"
 #include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -504,6 +506,45 @@ TEST_CASE("a settling world's chronicle feed shows its cards, one per entry (#62
     CHECK(shows(*session, "evo.hud.chronicle"));
     CHECK(shows(*session, evo::event_card(world.chronicle().back().kind)));
     CHECK(unexplained(*session) == 0);
+}
+
+TEST_CASE("a card that sends the player to a hand tool names its digit, and says debug for a tool play "
+          "does not offer (#1201)") {
+    const auto names = [](std::string_view text, const std::string &phrase) {
+        for (auto at = text.find(phrase); at != std::string_view::npos; at = text.find(phrase, at + 1)) {
+            const auto end = at + phrase.size();
+            const bool starts = at == 0 || text[at - 1] == ' ' || text[at - 1] == '(';
+            const bool ends = end == text.size() || std::isalpha(static_cast<unsigned char>(text[end])) == 0;
+            if (starts && ends)
+                return true;
+        }
+        return false;
+    };
+    const auto cards = evo::evo_cards();
+    for (const auto &card : cards.cards()) {
+        INFO(card.id);
+        const std::string_view text = card.try_this;
+        for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
+            const auto tool = evo::hand_tools[index];
+            const std::string label{evo::hand_tool_label(tool)};
+            const auto digit = std::to_string(index + 1);
+            if (!evo::play_tool(tool)) {
+                bool sends = false;
+                for (const auto &phrase :
+                     {"Pick " + label, "pick " + label, "with " + label, "or " + label, "Pick " + digit,
+                      "pick " + digit, "(" + digit + ")", digit + " releases"})
+                    sends = sends || names(text, phrase);
+                CHECK((!sends || text.find("debug") != std::string_view::npos));
+            }
+            for (const auto other : evo::hand_tools) {
+                if (other == tool)
+                    continue;
+                const std::string other_label{evo::hand_tool_label(other)};
+                CHECK_FALSE(names(text, other_label + " with " + digit));
+                CHECK_FALSE(names(text, other_label + " (" + digit + ")"));
+            }
+        }
+    }
 }
 
 TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart on the top row, in play and "
