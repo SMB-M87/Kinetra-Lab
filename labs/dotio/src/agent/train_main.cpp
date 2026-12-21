@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -24,13 +25,29 @@ namespace {
 constexpr std::string_view usage =
     "Usage: kinetra_dotio_agent_train [--difficulty easy|medium|hard|legendary] [--seeds A-B] "
     "[--cap-seconds N] [--generations N] [--population N] [--step S] [--search-seed N] [--jobs J] "
-    "[--out DIR]";
+    "[--start hand-set|committed|FILE] [--out DIR]";
 
 struct Options {
     dotio::AgentTraining training{};
     std::uint64_t first_seed{1}, last_seed{16};
+    std::string start{"hand-set"};
     std::optional<std::string> out;
 };
+
+std::string text_of(const std::filesystem::path &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::runtime_error("Cannot read " + kinetra_lab::utf8_text(path.u8string()));
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+dotio::RuleWeights start_weights(const std::string &start, dotio::Difficulty difficulty) {
+    if (start == "hand-set")
+        return {};
+    if (start == "committed")
+        return dotio::committed_rule_weights(difficulty);
+    return dotio::read_rule_weights(text_of(kinetra_lab::utf8_path(start)));
+}
 
 Options parse(const std::vector<std::string> &arguments) {
     Options options;
@@ -59,6 +76,8 @@ Options parse(const std::vector<std::string> &arguments) {
                 kinetra_lab::number_argument<std::uint32_t>(value, "Invalid search seed: " + value);
         else if (option == "--jobs")
             training.jobs = kinetra_lab::number_argument<unsigned>(value, "Invalid jobs: " + value, 1, 256);
+        else if (option == "--start")
+            options.start = value;
         else if (option == "--out")
             options.out = value;
         else
@@ -66,7 +85,7 @@ Options parse(const std::vector<std::string> &arguments) {
     }
     for (auto seed = options.first_seed; seed <= options.last_seed; ++seed)
         training.seeds.push_back(seed);
-    training.start = dotio::committed_rule_weights(training.difficulty);
+    training.start = start_weights(options.start, training.difficulty);
     return options;
 }
 
@@ -91,6 +110,7 @@ int run(const Options &options) {
         {"difficulty", std::string(dotio::difficulty_word(training.difficulty))},
         {"seeds", std::to_string(options.first_seed) + '-' + std::to_string(options.last_seed)},
         {"cap_seconds", training.cap_seconds},
+        {"start", options.start},
         {"start_mean", trained.start_mean_seconds},
         {"mean", trained.mean_seconds},
         {"best_candidate_mean", trained.best_candidate_mean_seconds},

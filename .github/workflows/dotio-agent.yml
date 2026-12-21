@@ -20,6 +20,11 @@ on:
         description: "Seconds a training episode runs at most (the evaluation runs to 1200)"
         required: true
         default: "300"
+      start:
+        description: "Weights the search starts from: hand-set reproduces the committed files, committed continues their tuning"
+        type: choice
+        options: [hand-set, committed]
+        default: hand-set
 
 permissions:
   contents: read
@@ -42,6 +47,7 @@ jobs:
       GENERATIONS: ${{ inputs.generations }}
       SEEDS: ${{ inputs.seeds }}
       CAP_SECONDS: ${{ inputs.cap_seconds }}
+      START: ${{ inputs.start }}
       OUT: dist/dotio-agent-${{ matrix.difficulty }}
     defaults:
       run:
@@ -67,7 +73,7 @@ jobs:
           mkdir -p "$OUT"
           start=$(date +%s)
           build-headless/kinetra_dotio_agent_train --difficulty "$DIFFICULTY" --generations "$GENERATIONS" \
-            --seeds "$SEEDS" --cap-seconds "$CAP_SECONDS" --jobs "$(nproc)" --out "$OUT" | tail -n 1
+            --seeds "$SEEDS" --cap-seconds "$CAP_SECONDS" --start "$START" --jobs "$(nproc)" --out "$OUT" | tail -n 1
           echo "TRAIN_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
       - name: Evaluate the tuned weights against idle and flee on seeds 1001-1032

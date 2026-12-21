@@ -68,6 +68,26 @@ if(NOT code EQUAL 0 OR NOT output MATCHES "\"episodes\":2,")
     message(FATAL_ERROR "kinetra_dotio_agent did not play the trained weights (${code}):\n${output}${error}")
 endif()
 
+execute_process(COMMAND "${TRAIN}" --difficulty legendary --seeds 1-2 --cap-seconds 5 --generations 1
+        --population 4 --jobs 2 --start "${TEST_DIR}/trained/weights-legendary.json"
+    RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(NOT code EQUAL 0 OR NOT output MATCHES "\"start\":\"[^\"]*weights-legendary.json\"")
+    message(FATAL_ERROR "kinetra_dotio_agent_train did not start from a weights file (${code}):\n${output}${error}")
+endif()
+foreach(start hand-set committed)
+    execute_process(COMMAND "${TRAIN}" --difficulty legendary --seeds 1-1 --cap-seconds 2 --generations 1
+            --population 2 --start ${start}
+        RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT code EQUAL 0 OR NOT output MATCHES "\"start\":\"${start}\"")
+        message(FATAL_ERROR "kinetra_dotio_agent_train did not start from ${start} (${code}):\n${output}${error}")
+    endif()
+endforeach()
+execute_process(COMMAND "${TRAIN}" --start "${TEST_DIR}/no-such-weights.json"
+    RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(NOT code EQUAL 2 OR NOT error MATCHES "Cannot read")
+    message(FATAL_ERROR "kinetra_dotio_agent_train started from a missing file (${code}):\n${output}${error}")
+endif()
+
 execute_process(COMMAND "${TRAIN}" --generations 0
     RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
 if(NOT code EQUAL 2 OR NOT error MATCHES "Invalid generations: 0")
