@@ -27,4 +27,4 @@ Start from Lab's agent map, `docs/agent-map.md`, for Lab's files, and from `exte
 | READMEs, the wiki, media | [Documentation in Lab](https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agent-guide#documentation-in-lab) |
 | Work on Evo | [Evo's own rules](https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agent-guide#evos-own-rules) |
 | Where an application or tool lives | [Functionality index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agent-guide#functionality-index), then its README |
-| Releases, videos, the sprint log | [How agents work in Lab](https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agents) |
+| Releases, videos, the sprint log | [Lab's way of working](https://github.com/SMB-M87/Kinetra-Lab/wiki/Work#what-is-labs-own) |
