@@ -1,74 +1,69 @@
-# Evo: habitats
+# Habitats
 
-The options that change the world a creature lives in: hunters, calls with deaf and mute lines, the habitats (the maze, the rift with its stone tools, the open world, the river) and food in patches. It is a page of [Evo's guide](Evo#options-at-a-glance), which gives each option one line; a creature's life and the core terms are there.
+A habitat is the kind of place a world of Evo is: an open meadow, a maze, a land behind a gate, a map without an edge, or a meadow cut in two by a river. The creatures and their rules are the same everywhere. What differs is what the place asks of them, and so what evolution makes of them.
 
 ## Table of contents
 
-- [Concepts](#concepts)
-- [Hunters](#hunters)
-- [Night and day](#night-and-day)
-- [Calls](#calls)
 - [Habitats](#habitats)
-- [Invariants](#invariants)
-- [Changing the habitats](#changing-the-habitats)
+- [The maze](#the-maze)
+- [The rift and its stone tools](#the-rift-and-its-stone-tools)
+- [The open world](#the-open-world)
+- [The river](#the-river)
+- [Food in patches](#food-in-patches)
+- [What lives there](#what-lives-there)
 
 [Evo](Evo) · [Parent guide](Labs) · [Documentation index](Home)
 
-## Concepts
-
-| Term | Meaning |
-| --- | --- |
-| Patch | A round place where food grows in a run with `--patches`. After a set number of pieces it wilts and sprouts again somewhere else |
-| Ford, trip, ACROSS | On the river map: a gap in the river a creature can walk through, a narrow one above and a wide one below; a grazer's walk from its camp, or its birth, to its first stone on the far bank; and the know-how of a grazer that brought far-bank stone to a camp, or learned the way at a fire |
-| Handicap | What a whole line lacks in an experiment: a deaf line hears no call, a mute line never calls. It is inherited like the tribe, and is no gene and no part of a code |
-
-## Hunters
-
-**Hunters and prey.** A run with `--hunters SCHOOL` adds eight hunters, the mutated copies of one more pupil of that school. A hunter's attractor is the nearest grazer it smells, so a pupil that learned to walk to its waypoint walks to its prey. A hunter that touches a grazer catches it: the grazer dies and the hunter gains 0.6 units of energy, under a third of what a child costs. It eats no food, and breeds, ages and starves by the same rules as a grazer. Every creature senses hunters apart from other bodies, in eight sectors of their own. Teachers never meet a hunter, so a pupil starts with no answer to them. Fleeing, if it comes, comes from evolution.
-
-*Measured:* every school's pupil makes a better hunter than a random brain, and a catch worth 0.6 units keeps both populations alive ([findings](Evo-findings-calls#hunters)).
-
-## Night and day
-
-**Night and day** (`NightSettings`, [issue 1048](https://github.com/SMB-M87/Kinetra-Lab/issues/1048)). A world with nights runs a clock of whole ticks from tick 0: 240 s of day, then 60 s of night, again and again; `World::night_clock()` gives whether it is night, which day or night it is, counted from 1, and the whole seconds to the next nightfall or dawn. At each nightfall a pack of hunters walks in, each a mutated copy of the hunter stored with the release's open world (`stored_open_world_hunter()`) at a free point within 6 units of the world's edge. The pack is `--night-pack N` when given, else one draw with a chance of one in six for each grazer then living, at least one and at most eight, so a larger family meets a larger pack. A hunter of the night pays no energy and has no children, and at dawn every hunter of the pack leaves the world (the death cause `left`); a hunter the hand releases is no part of the pack and stays. The light of a burning fire and a hut keep the night's hunters off, as they keep off every hunter (`World::sheltered()`); `--night unsheltered` lets them smell and catch a grazer anywhere, to measure a line without that shelter. Every other night is moonlit, the first of them set by the seed; the moon is for the eye and changes no rule. The tally counts the nights and the hunters that came, and the chronicle tells each living tribe at nightfall whether a fire of its own burns (`night_lit`, `night_dark`), and once a tribe whose last grazer a hunter caught in the night (`died_in_night`).
-
-ONE LINE has nights (`found_one_line()` in [configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h)), and so does `kinetra_evo --one-founder` without `--hunters` or `--ecology flow`. A world with nights has no hunters of its own and no hunter rescue, and its food comes in pieces, since a hunter that leaves would take its energy out of the books of flow.
-
-*Measured:* a family of about ten by the first night, with FIRE and HUT on time ([findings](Evo-findings-night#night-and-day-for-one-line)).
-
-## Calls
-
-**Calls.** The third output of every brain is a call. Above zero, a creature calls at that loudness. Every creature within 24 body radii hears the loudest call as a direction and a loudness. The loudness is the call times the caller's nearness within that range. Calling costs 0.03 units of energy a second at full loudness, half of what living costs. School does not teach the call because no teacher calls. A pupil's call weights therefore stay random, and evolution decides what they become. Hunters hear calls too. Each creature records who supplied the hearing input at its last decision for the call display. A restored creature records its source again at its next decision.
-
-**What a call is worth: deaf and mute lines.** `--handicap deaf` takes the hearing from a line and `--handicap mute` its voice, without changing a gene: in a duel from the second creature's line, tribe 1, and in any other run from every creature.
-
-*Measured:* calling does not die out, and brains that evolve among callers come to lean on what they hear, but a line that never heard does as well ([findings](Evo-findings-calls#calls), [deaf and mute lines](Evo-findings-calls#deaf-and-mute-lines)).
+Subpages: [Hunters, night and calls](Evo-habitats-night) · [The river](Evo-habitats-river)
 
 ## Habitats
 
-**The maze.** Each school can start in any habitat. In the maze, creatures sense the walls and can slide along them. Food and new arrivals are placed on open floor. The habitat is selected when a run starts, including when a stored generation is loaded. With the same school selection and seed, the habitats start with the same brains. Starting positions can differ because terrain affects placement.
+| Habitat | What it asks | Option | In the launcher |
+| --- | --- | --- | --- |
+| Meadow | Find food among a few rocks | `meadow`, the default | ONE LINE |
+| Maze | Find a way around walls | `maze` | |
+| Rift | Break a gate together | `rift` | |
+| Open world | Spread over land that keeps going | `open` | OPEN WORLD |
+| River | Fetch stone from across the water | `river` | RIVER |
 
-**The rift.** Twelve separate impacts break the purple gate on the east wall. A creature that keeps pushing counts once until it backs away a body radius. Opening the gate adds a purple biome with a food cache and leaves a passage through the old wall. Creatures cross it in either direction and the overview camera fits the enlarged floor. The headless census reports the opening tick. With the Demo school, seed 7 and experience enabled, the gate opened after about 52 simulated seconds.
+You choose one when a run starts, with `--habitat NAME` in the lab's own program. The meadow measures 64 by 40 units; a creature is one unit wide. With the same seed and the same school every habitat begins with the same brains, but not with the same positions, because terrain decides where there is room.
 
-**Stone tools.** With `--tools`, grazers with enough energy look for loose stones. Two stones make a wedge that the grazer carries to one of the two amber work sites. At the gate, a wedge does the damage of three impacts and is spent. At the solid wall, the grazer retrieves it and chooses where to try again. A grazer that gets hungry looks for food and keeps its materials. Tool work ends once the rift opens. The window and the headless summary report gathered stones, crafted wedges, placement attempts and placements that helped open the gate.
+Four of the five also have a *school* of their own, in which creatures evolved in that place for a while ([habitat schools](Evo-schools-and-duels#habitat-schools)). The river uses the meadow's.
 
-With `--experience`, a grazer increases a site's value when a placement advances the gate and decreases it after a failed placement. Both sites start with equal value, and the grazer occasionally explores even after it forms a preference. The neural network steers to the selected target as it does when foraging. The site memory belongs to the individual, and each newborn starts with empty hands and fresh memory.
+## The maze
 
-**Open world.** The launcher’s OPEN WORLD habitat is the world of the release: the stored open world ([below](Evo-schools-and-duels#habitat-schools-and-the-world-of-the-release)), which goes on from the tick it was stored at, with its camps and fires where they stood. RESTART in the debug menu goes back to it as it was stored. The camera reveals seeded terrain in squares as you pan, even while paused. Creatures also reveal terrain as they travel, with food and building materials spawning near the population: once the food is at its limit, a piece that lies more than two squares from every creature is moved to where the creatures are, but never a piece the hand scattered ([issue 627](https://github.com/SMB-M87/Kinetra-Lab/issues/627)). Returning to a place reveals the same rocks and ground. The starting meadow’s dimensions set the initial camera fit.
+The maze is a meadow with walls in alternating passages. Creatures sense walls as they sense rocks, and slide along them instead of sticking. Food and newcomers appear only on open floor. Nothing plans a route: a creature is drawn to the food it smells, even straight through a wall, and has to get around with what its brain does about nearby surfaces.
 
-**The river.** With `--habitat river` ([issue 1119](https://github.com/SMB-M87/Kinetra-Lab/issues/1119), the launcher's RIVER card with ONE LINE's founder and food) a river runs over the full height of the 64 by 40 meadow, from x = 14 to x = 17, as three walls with two gaps: the narrow ford, 2 bodies wide, above (y = +9), and the wide ford, 5 bodies wide, below (y = −13). A creature senses the river as it senses a maze's walls and crosses only at a ford. In a settling world stone grows only on the far bank, in a field in line with the narrow ford, and wood only on the near bank; the world starts with the hearth's three stones beside the founder, so FIRE needs no crossing, but HUT and every later craft need stone from across. Every camp lies on the near bank. A grazer that brings far-bank stone to a camp shows ACROSS there: it learns the ford, the camp keeps the ford of its fastest trip, and the tribe's grazers learn ACROSS at that camp's fire, as they learn the crafts. One that knows ACROSS and whose camp wants stone walks to its camp's ford and on to the stone field. ACROSS is the ladder's sixth rung on this map only, reached at the chronicle's `crossed`. `--no-across` is the control: lines still cross, but no grazer learns the ford. Each trip is recorded, and `--observe` writes it to `trips.jsonl` ([observed runs](Evo-reference#observed-runs)).
+## The rift and its stone tools
 
-**Food in patches.** With `--patches`, food grows only inside three round patches of radius 3, a piece for each in turn, at the meadow's usual rate and up to its usual limit. A patch that has grown 160 pieces, which takes about half a minute, wilts: what it grew stays until it is eaten, and the patch sprouts again at a random free point, clear of rocks and walls. The patches start a third of a life apart, so one wilts about every eleven seconds. The same option shortens the sense of smell to the reach of sight, 6 units, for a hunter's prey as for food, and lengthens hearing to 40 units, most of the meadow: a creature that has lost its patch hears others long before it smells food. That makes a world in which a call could carry news. It works in every habitat; in the rift, the food cache beyond the gate is scattered as before.
+In the east wall of this meadow is a purple gate. Twelve separate bumps break it. A creature that keeps leaning on it counts once, until it has backed off by its own radius, so it takes several creatures or a stubborn one. Behind the gate lies a second area with a store of food, and creatures then cross freely in both directions.
 
-*Measured:* patches feed more creatures with the same food, but crash now and then ([findings](Evo-findings-calls#food-in-patches)); tools: [findings](Evo-findings-schools#stone-tools); the river: a line does not yet learn the ford by generation, but ACROSS makes its trips more direct ([findings](Evo-findings-river#the-river-and-its-fords)).
+With `--tools` there is a quicker way. Fed grazers pick up loose stones, and two stones make a *wedge*. There are two amber work sites, one at the gate and one at a solid wall, and at first a grazer cannot tell which is the good one. A wedge at the gate does the damage of three bumps and is used up. At the wall nothing happens, and the grazer takes its wedge back to choose again.
 
-## Invariants
+With `--experience` as well, a grazer remembers how each site turned out and comes to prefer the one that worked, while it still tries the other now and then. That memory is its own: a newborn starts with empty hands and no opinion. The work ends once the gate is open. The code is in [crafting.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/crafting.cpp).
 
-- **Patches change nothing without them.** A run without `--patches` draws exactly as before: the food at the start and every later piece take the same draws, so the recorded fingerprint stands. With patches, each piece and each new patch takes its draws from the placement stream.
-- **The river is a habitat of its own.** Its geometry is `evo::river_of()` ([river.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/river.h)), and only a river world draws or decides anything by it; a meadow too small for two fords and a far bank refuses it. The river map has no school of its own: it uses the meadow's, so `habitats` stays four and the stored schools stand, while `all_habitats` holds five.
+## The open world
 
-## Changing the habitats
+The open world has no edge. It is made of squares, and a square appears when a creature or your camera comes near it, even while the game is paused. Each square follows from the world's seed and its place on the map, so coming back shows the same rocks and the same ground, and a stored world has to remember only which squares were seen.
 
-- **A new law**, a habitat's rule: what one world tests, as the hunters do in the meadow with hunters and the tools in the rift. The rule is a field of `WorldSettings`, off by default, checked in `World`'s constructor and read where it acts ([where each rule lives](Evo#where-each-rule-lives)); if it draws, it draws from a stream of its own, so that without it the world takes no draw for it and every recorded fingerprint stands, and an invariant here says so. Give it an option in `main.cpp` and a row in the [reference](Evo-reference). If it holds state, that state needs a place in `world_state.cpp`. If the launcher offers it as a world: a value of `Configuration` and a place in `configurations` ([configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h)), its case in `configuration_of()`, `configuration_label()` and `configuration_card()`, and a row of `launcher::EvoHabitat` ([applications.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/include/launcher/applications.h)), which `launcher/src/applications.cpp` turns into settings. Write its card, the law in a player's words, as a `card id=evo.habitat.<name>` block under [The worlds](Evo-docs-cards#the-worlds), give anything new it draws a card under [The objects](Evo-docs-cards#the-objects), and regenerate `cards.h` with `make_cards.py` ([how](Labs#explain-cards)): `kinetra_evo_explain_tests` fails while something on screen has no card. Record a fingerprint with it in `world_tests.cpp`, and measure it across seeds in the [findings](Evo-findings). A law that needs terrain of its own is a new habitat ([Evo](Evo#changing-this-module)).
-- **A new species**, a role like the hunter. It is a value of `Role` in [world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h), after `hunter`, so that every code and file keeps its meaning; Several places are written for exactly two roles and must learn the third: `decode()` in `code.cpp` refuses a role byte beyond `Role::hunter`; `level_of()` in `world.h` (the ledger's food web) and `role_name()` in `observatory.cpp` choose between the two; `rescue()` loops over grazer and hunter, with one clock each in `rescue_due_`, an array of two. Search for `Role::hunter` to find the rest. Then, in the order of its life: its founders, from a count in `WorldSettings` like `hunters` and a founder like `hunter_founder()` in `school/founders.cpp` that draws from a stream of its own, so that no grazer founder changes, made in `World`'s constructor and kept alive by `rescue()` with a floor like `hunter_rescue_below`; what it is drawn to, in `attractor_near()`; what it does on contact, beside `eat()` and `hunt()` in `tick()`, and what it gains, as `take_share()` does; how others sense it, which for a hunter is a flag on its `Neighbor` in `senses_near()` and sectors of its own: a new set of sectors is a new sense ([Evo](Evo#changing-this-module)). Settling is for grazers only (`can_settle()`, `settle()`): decide whether the new role works. Count it in `Census` and `Tally`, name it in `main.cpp`, let `trials.cpp` say whether it may duel, and draw it in `presentation.cpp`, where the card of a creature is chosen by its role (`evo.object.hunter`): it needs a card of its own. Measure whether both populations live, as the [hunters](Evo-findings-calls#hunters) were measured.
-- **A change of the patch regime** (`with_patches()` in `world.cpp`) changes what `--patches` means in the program and in a tournament at once; the [measurements](Evo-findings-calls#food-in-patches) were made with three patches, smell at one sense range and hearing at 80 body radii, so measure again.
+Food and building material appear near the population. Once the food is at its limit, a piece that lies more than two squares from every creature is moved to where creatures are. A piece you scattered by hand is never moved.
+
+The launcher's OPEN WORLD is one particular open world, which was stored after ten simulated minutes and goes on from there ([the world of the release](Evo-schools-and-duels-world)).
+
+## The river
+
+A river divides the meadow. All wood lies on one bank and all stone on the other, and there are two places to wade across, a narrow one and a wide one. A tribe can light its first fire with the stones it finds at home, but every hut needs a crossing. [The river](Evo-habitats-river) explains the map and how a tribe learns the way.
+
+## Food in patches
+
+With `--patches` food no longer grows everywhere, but in three round patches of 3 units radius. A patch that has grown 160 pieces, which takes about half a minute, *wilts*: what lies there stays until it is eaten, and the patch starts again at a random free place. The three start a third of a life apart, so one wilts roughly every eleven seconds. The total amount of food stays the same.
+
+The option also changes two senses. Creatures smell food, and hunters smell prey, only as far as they see, 6 units instead of 18. They hear calls over 40 units instead of 12. A creature that has lost its patch therefore hears others long before it smells food. That makes a world in which a call could carry news, which is why the option exists.
+
+Patches work in every habitat. They feed more creatures with the same food, but the population crashes now and then. A change of the patch rules (`with_patches()` in [world.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/world.cpp)) changes what the option means everywhere at once, so the [measurements](Evo-findings) must then be made again.
+
+## What lives there
+
+Hunters, nights and calls are no part of a habitat and can be added to most of them: see [Hunters, night and calls](Evo-habitats-night). So can [settling](Evo-settling).
+
+To add a habitat or a rule for one, see [Changing Evo](Evo-changing#a-new-habitat).

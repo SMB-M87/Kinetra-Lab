@@ -1,59 +1,75 @@
-# Evo: schools and duels
+# Schools and duels
 
-How the labs' schools watch their teachers, a creature as a code and the duels and tournaments between codes, and the habitats' schools with the world of the release they found. It is a page of [Evo's guide](Evo#options-at-a-glance), whose [school](Evo#school-imitating-the-other-labs) and [world of the release](Evo#the-world-of-the-release) sections come first.
+Most worlds in Evo do not start with creatures that know nothing. Their founders have been to school. There are two very different kinds of school: in one a creature copies a teacher, in the other there is no teacher and whole generations live and die until something good comes out. This page explains both, and how you can take one creature out of a world, share it, and let it compete.
 
 ## Table of contents
 
-- [Concepts](#concepts)
+- [Two kinds of school](#two-kinds-of-school)
 - [The labs' schools](#the-labs-schools)
 - [Codes, duels and tournaments](#codes-duels-and-tournaments)
+- [Habitat schools](#habitat-schools)
+- [The exam](#the-exam)
+- [The stored schools](#the-stored-schools)
 - [Habitat schools and the world of the release](#habitat-schools-and-the-world-of-the-release)
 
 [Evo](Evo) · [Parent guide](Labs) · [Documentation index](Home)
 
-## Concepts
+Subpages: [Learning from the labs](Evo-schools-and-duels-teachers) · [The world of the release](Evo-schools-and-duels-world)
 
-| Term | Meaning |
-| --- | --- |
-| Code, duel | A creature's brain and role as text to share (`EVO1-…`), and a meadow founded by two codes to see which line outlives the other |
-| Habitat's school, class | A habitat has no teacher, so its school is evolution in it: a class is one run of the habitat on one seed for a fixed time, founded by that seed's pupils of the labs' schools. A habitat's school is its classes of seeds 1 to 8 |
-| Graduate, exam | The living grazer of a class with the most children at its end, as a creature code. Its exam sets it against the pupil its line began as: duels both ways round and foraging trials, on seeds no class ran on |
-| School's record, stored school | A habitat's school as a text file: its course and a line per graduate with its exam and its code. Every habitat has one in [schools/](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/evo/schools), the stored schools of the release, which are compiled into the program |
-| World of the release | The open, settling world founded by the graduates of the stored schools, a tribe per habitat's school, on a seed of its own, as it stood when the release stored it ([worlds/open.world](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.world), compiled in): the launcher's OPEN WORLD goes on from there |
-| Stored world | A world written whole to a text file (`--save-world`): every creature with its brain, place and traits, the food and material, the camps and what stands there, the chronicle, the terrain and the state of the random streams. Read back (`--load-world`), it goes on tick for tick as the world would have |
+## Two kinds of school
+
+```mermaid
+flowchart LR
+    Random["A random brain"] -->|copies a teacher| Pupil
+    Pupil -->|founds a world| Class["15 minutes of evolution"]
+    Class -->|most children| Graduate
+    Graduate -->|founds| World["The world of the release"]
+```
+
+*Takeaway:* a lab's school makes a *pupil* by imitation; a habitat's school makes a *graduate* by evolution, starting from pupils.
+
+A pupil is ready in seconds and can walk toward a point. A graduate comes from twenty or so generations that had to live from that skill.
 
 ## The labs' schools
 
-**Curricula.** A school's lessons come in subjects (`Subject`, `Curriculum` in [lessons.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/lessons.h)), one per course: a Demo scenario, a Dotio difficulty, an i4sim showcase or floor. `teach()` of a curriculum first draws a subject by its weight and then one of its lessons, so a course counts by its weight and not by its number of lessons: the crowded swarm does not drown the doorway, nor a factory floor the two-mover showcases. Every subject weighs one today ([decision](Evo-decisions)). Demo's curriculum is each of its eleven scenarios with agents (gravity has none), Dotio's a game at each difficulty, i4sim's each of its six showcases and five floors.
-
-**The matrix of variations** (`--school-cells N`, off by default). With more than one cell, a subject is watched in `N` cells: the lab's own scene on the run's seed, and variations drawn per seed from a stream apart from the pupil's (so the pupil starts where it did). A variation draws a seed of the lab's and, per axis, a factor of 0.75, 1 or 1.25: Demo's top speed, separation weight and avoidance horizon (`tuning().motion`), and in the terrain sandbox 0, 24 or 48 agents to start with; Dotio's movement and its limit of enemies awake; i4sim's top speed (`configure_motion()`). Only what the labs' public headers expose varies; Demo's authored scenes keep their own agents. The cells of a subject pool into it at its one weight, so a scenario still counts once, and each cell is watched for half the time of the scene alone. One cell, the default, is the lab's own scene alone: about 110,000 lessons, recorded at the start in about 5.7 s of a Release build (1.7 s for the five showcases of v0.2.0); three cells give about 149,000 in about 7.8 s. The matrix stays off until the version's measurements show that it helps ([decision](Evo-decisions)).
-
-**Debug layers as a second target** (`--school-debug-layers`, off by default; [issue 633](https://github.com/SMB-M87/Kinetra-Lab/issues/633)). With the option, Demo's and i4sim's teachers record their lab's debug layer AIDS (`record_aids()`, which only observes) and give each lesson its encounter (`Lesson::encounter`): the slot of the object that is the neighbor the agent's or mover's steering answered in the last tick, when that neighbor is among the lesson's objects (`school/encounter.h` matches it by the direction and nearness `sense()` gives it). A mind's school then adds to each step the attended value's squared distance to that object's nine numbers, times 0.5 (`encounter_weight`, `Schooling::attention_weight`, `Brain::AttentionTarget`). That distance depends on the attention weights alone, so only the query and the keys learn from it: the pupil learns to heed what its teacher steered around. Dotio shows no encounter, a reflex brain has no attention, and a lesson without an encounter teaches as before; without the option every lesson, pupil and fingerprint is as it was. Measured with minds, it taught the attention but lost duels for Demo, so it stays off until the version's measurements show that it helps ([decision](Evo-decisions)).
-
-**Flocks** (`--school-boids`, off by default; [issue 633](https://github.com/SMB-M87/Kinetra-Lab/issues/633)). `watch_boids()` ([school/boids_teacher.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/school/boids_teacher.h)) is a teacher of its own, not a lab: Reynolds' boids, three flocks of 16 in a walled arena of 60 by 60 units, each flock starting bunched up in a place and heading drawn from the seed. Every tick, sixty a second, a boid steers by Kinetra's flocking rules, separation, alignment and cohesion over the boids within 5 units (`kinetra::flock_forces()`), and turns back from the walls (`kinetra::contain()`); its lessons are taken as the other teachers take theirs, ten a second, with the other boids as kin, the walls as obstacles and no attractor. With the option, Demo's curriculum gains a last subject, "boids", of weight one: thirty seconds of flocks on the run's seed. Without it every subject and pupil is as it was. It stays off until the version's measurements show that it helps ([decision](Evo-decisions)).
-
-**The school at Dotio.** `watch_dotio()` watches the enemies of a game at the course's difficulty in which the player stands still, in the same way. Dotio's coordinates, in pixels with Y down the screen, are mirrored, so left stays left; an enemy's top speed and largest velocity change are those of its AI state. Its attractor is the next waypoint of its route, the player while it sees it, and nothing while it wanders, which is most of the time: of 8,842 lessons in two minutes on medium about a tenth has an attractor. Its obstacles are the wall cells around it; crates are not sensed.
-
-**The school at i4sim.** `watch_i4sim()` runs a bundled blueprint as its session does: a showcase with its scenario (shuttling movers; corridor recovery, which cannot drive back, is built again once its movers stand, by i4sim's `RestartTimer`), a factory floor with its workload. The next waypoint is the attractor. The school mirrors i4sim's Y-down axes and expresses the observed velocity change as a share of the mover's acceleration limit. The factory's border boxes become obstacles, and nearby movers become neighbors. A mover waiting with an active goal can teach a zero action. A test teaches the three passing showcases alone and checks imitation on the H-shaped hall, which they do not show.
+The other labs in this repository, Demo, Dotio and i4sim, have moving characters whose behavior was written by hand. A lab's school watches them and trains a brain to do the same. The founders of a new world in the lab's own program are such pupils, one tribe for each lab. [Learning from the labs](Evo-schools-and-duels-teachers) tells how.
 
 ## Codes, duels and tournaments
 
-**Codes and duels.** `--code` ends a run without a window by printing the code of the living creature with the most children. The code has about 600 characters, starts with `EVO1-` (or `EVO2-` for a body or a temperament that is not today's, which adds their genes exactly, or `EVO3-` for a mind, about 1,260 characters with a scale per group of genes: weights, recurrent weights, time constants and attention) and uses only letters, digits, `-` and `_`, so it fits in a chat message or a file. It holds the brain's layout, the role, the genes at one byte each, and a checksum, so a mistyped character is refused rather than read as another brain. One byte per gene keeps a gene to within half a step of 1/127 of the largest gene. A decoded brain therefore decides almost, but not exactly, as the original did, and it gives the same code again. `--duel A B` founds a meadow with 24 exact copies of each grazer code, or 8 of a hunter code, as tribe 0 (orange) and tribe 1 (sky blue). It uses no school and no rescue, so a line that dies out has lost. After `--seconds`, the side with more living for each creature it started with wins. Each code can be given as itself or as the path of a file that holds it. A duel opens in the window too, without `--seconds`.
+A creature fits in a chat message. `--code` ends a run by printing the living creature with the most children as a line of about 600 characters that starts with `EVO1-`. It holds the brain, whether it is a grazer or a hunter, and a check that catches typing errors. Codes that start with `EVO2-` also carry a body or temperament that is not the ordinary one, and `EVO3-` a [mind](Evo-minds), which takes about 1,260 characters.
 
-**Tournaments.** `--tournament` takes three or more grazer codes or code files and a duration in simulated seconds. Every pair duels twice at the same seed and habitat, swapping which entry starts as tribe 0. Both legs keep the ordinary duel rules, including exact copies of the founders and no rescue. A win earns three points, and a draw earns one for each entry. Equal scores share a place. The pair results show survivor counts in entry order for both legs. Entry numbers follow the command-line order. Hunters are eligible for `--duel` against a grazer.
+Each gene is rounded to one byte. A creature read from a code therefore decides almost, but not exactly, as the original did, and gives the same code again.
 
-*Measured:* an evolved creature beat the creature its run began with in all nine duels ([findings](Evo-findings-schools#evolution-against-its-start)).
+**A duel** answers which of two creatures is the better one. `--duel A B` founds a meadow with 24 exact copies of each, or 8 if it is a hunter. There is no school and nobody walks in later, so a line that dies out has lost. After the given time the side with more living creatures, compared with how many it started with, wins. You can watch a duel in the window as well.
+
+**A tournament** (`--tournament A B C …`) lets three or more grazers all meet each other. Each pair duels twice on the same seed with sides swapped. A win is worth three points, a draw one.
+
+One duel proves little. Even two copies of the same brain produce a winner, decided by the seed. Repeat a duel on several seeds, and keep an unchanged twin beside a changed one, before you believe the outcome.
+
+## Habitat schools
+
+A maze has nobody to imitate, so its school is evolution in the maze itself. A *class* is one run of the [habitat](Evo-habitats) on one seed, for 900 simulated seconds, founded by that seed's pupils of the labs. Its *graduate* is the living grazer with the most children at the end; the oldest wins a tie. A school is eight classes, of seeds 1 to 8.
+
+You hold one with `--habitat maze --hold-school FILE`, which writes the school's *record*: a text file with the course and one line for each graduate, its results and its code.
+
+## The exam
+
+Did those generations gain anything? Each graduate is examined against the pupil its own line began as, on three seeds that no class ran on:
+
+- two duels of 600 seconds on each seed, once from each side;
+- a foraging test of 60 seconds, each creature alone, counting the food it eats.
+
+Both take the exam as their codes describe them, because the code is what a later world will be founded from. The code for classes and exams is in [graduates.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/graduates.h), for duels and foraging in [trials.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/trials.h).
+
+## The stored schools
+
+Holding the four schools takes minutes, so a release does it once. The records of the meadow, the maze, the rift and the open world are in [schools/](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/schools) and are compiled into the program. That is how the launcher can start a world at once. `--stored-schools` prints them, and the [findings](Evo-findings) discuss them.
+
+Two things to know:
+
+- The open world's classes run without [settling](Evo-settling). Know-how and diligence do not fit in a code, so a class could not pass them on.
+- The records do not notice when you change the rules of the meadow. No test says that the graduates were trained under older rules. The build target `kinetra_evo_hold_schools` holds all four again.
 
 ## Habitat schools and the world of the release
 
-**Habitats as schools.** A lab's school has a teacher to imitate; a habitat has none. Its school is therefore evolution in the habitat itself ([issue 574](https://github.com/SMB-M87/Kinetra-Lab/issues/574)). A *class* is the habitat as it runs on one seed, founded by that seed's pupils of the labs' schools, for 900 simulated seconds, which is twenty to thirty generations in the maze. Its *graduate* is the living grazer with the most children at the end, the oldest of equals, and it leaves the class as a creature code. `--hold-school FILE` holds the classes of seeds 1 to 8 (`--seed` and `--classes` choose others) and writes the school's record.
-
-Each graduate takes an *exam* against the pupil its line began as: the founder of its tribe in its class. On the seeds 101, 102 and 103, which no class ran on, the two duel in the habitat for 600 seconds, once each way round, and each forages alone for 60 seconds as the labs' schools measure a pupil. Both are examined as their codes hold them, because the record's code is what a later world is founded from. A record is a text file: `evo-school 1`, the habitat and the course's three durations, and a line per graduate with its class's seed, its tribe, generation and children, the duels it won, drew and lost, the food it and its pupil ate, and its code. `read_school()` refuses a file that is not one, with the reason.
-
-**The stored schools.** Every habitat has a school, held by that one course and stored as [schools/meadow.school](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/schools/meadow.school), [maze.school](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/schools/maze.school), [rift.school](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/schools/rift.school) and [open.school](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/schools/open.school). The build compiles the four records into the logic library, so `stored_schools()` gives them to any program that links it, without a school being held and without a file beside the executable; `--stored-schools` prints them. The open world's classes are the plain open world: settling adds know-how and diligence, which no code holds, so a class could not hand them on.
-
-**The world of the release.** `--graduates` founds a world from the graduates of the stored schools instead of the labs' pupils: `graduate_founders()` gives a founder per graduate, 32 of them, whose tribe is its school's place among the habitats (0 the meadow's, 1 the maze's, 2 the rift's, 3 the open world's). They come class by class with a school in turn, so the 48 creatures a world starts with are twelve of each school. No lab's school is held for it, and the census counts the living per habitat's school. The world of the release is that world in the open habitat with settling, on the seed `open_world_seed`, which is 4 ([issue 575](https://github.com/SMB-M87/Kinetra-Lab/issues/575)).
-
-For the next release, `cmake --build --preset release --target kinetra_evo_advance_open_world` runs the stored world for ten more simulated minutes under the new rules. Before it saves, each school with fewer than eight living grazers sends enough graduates to reach eight, in stored class order. The graduates arrive as new grazers and count as rescues in the census. The existing creatures, camps and terrain carry forward. The command prints the census before and after the arrivals. If the population limit cannot accommodate every arrival, the advance fails before saving. `kinetra_evo_found_open_world` begins the world anew from the graduates when a release needs a fresh start.
-
-**The world's hunter.** The hand's HUNTERS, a tool of debug mode since [#1201](https://github.com/SMB-M87/Kinetra-Lab/issues/1201), releases copies of a hunter founder, and the world of the release goes to no school at its start, so a hunter is stored beside it: [worlds/open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter), the creature code of the hunters' pupil of Demo for the world's seed, compiled in like the world (`stored_open_world_hunter()`, [issue 910](https://github.com/SMB-M87/Kinetra-Lab/issues/910)). It is the hand's, not one of the world's founders, so the stored world does not change. When Demo's school changes, `cmake --build --preset release --target kinetra_evo_hold_open_hunter` stores it again (`kinetra_evo --seed 4 --hold-hunter FILE`).
+The 32 graduates of the four schools found one world together, which each release stores and the launcher shows as OPEN WORLD. [The world of the release](Evo-schools-and-duels-world) tells how it is made and carried on.
