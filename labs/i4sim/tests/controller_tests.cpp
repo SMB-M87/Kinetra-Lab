@@ -1057,16 +1057,19 @@ TEST_CASE("an open panel leaves a paused blueprint paused") {
 TEST_CASE("the menu starts with the simulation section open") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
-    CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "RUNNING", "SINGLE TICK", "UPS", "FPS",
-                                                         "WORKLOAD", "ZOOM", "FRAME SCENE", "LAYERS",
-                                                         "MOTION", "TRAFFIC", "SYSTEMS"});
+    CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "RUNNING", "SINGLE TICK",
+                                                         "RESTART FLOOR", "UPS", "FPS", "WORKLOAD", "ZOOM",
+                                                         "FRAME SCENE", "LAYERS", "MOTION", "TRAFFIC",
+                                                         "SYSTEMS"});
     const auto menu = controller.menu();
     CHECK((menu[0].kind == kinetra::DebugEntryKind::group && menu[0].active() && menu[0].depth == 0));
-    CHECK_FALSE(menu[8].active());
+    CHECK_FALSE(menu[9].active());
     CHECK(menu[1].depth == 1);
-    CHECK_MESSAGE((menu[6].label == "ZOOM" && menu[6].depth == 1 && !menu[6].rule_above),
+    CHECK_MESSAGE((menu[3].label == "RESTART FLOOR" && menu[3].depth == 1 && menu[3].value() == "R"),
+                  "RESTART FLOOR is a row of SIMULATION that shows its key");
+    CHECK_MESSAGE((menu[7].label == "ZOOM" && menu[7].depth == 1 && !menu[7].rule_above),
                   "ZOOM is a row of SIMULATION");
-    CHECK_MESSAGE((menu[7].label == "FRAME SCENE" && menu[7].depth == 1), "so is FRAME SCENE");
+    CHECK_MESSAGE((menu[8].label == "FRAME SCENE" && menu[8].depth == 1), "so is FRAME SCENE");
 }
 
 TEST_CASE("a section heading opens its rows and closes the open section") {
@@ -1814,6 +1817,12 @@ TEST_CASE("a ControllerMenu's rows change the session and the view it was built 
     CHECK_FALSE(session.awaiting_start());
     row("UPS").increase();
     CHECK(session.simulation().updates_per_second() > 200);
+    CHECK(row("RESTART FLOOR").value() == "R");
+    row("RESTART FLOOR").action();
+    CHECK(session.awaiting_start());
+    CHECK(session.time().paused());
+    CHECK(session.simulation().ticks() == 0);
+    CHECK_MESSAGE(session.simulation().updates_per_second() > 200, "a restart keeps the update rate");
     row("LAYERS").action();
     row("GRID").action();
     CHECK_FALSE(view.layers().selected(Layer::grid));

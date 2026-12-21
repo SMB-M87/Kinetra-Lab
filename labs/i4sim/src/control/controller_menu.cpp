@@ -80,6 +80,7 @@ constexpr std::pair<std::string_view, Layer> layer_rows[]{{"GRID", Layer::grid},
 using kinetra_lab::RowCard;
 constexpr RowCard simulation_cards[]{{"RUNNING", "i4sim.menu.running"},
                                      {"SINGLE TICK", "i4sim.menu.single_tick"},
+                                     {"RESTART FLOOR", "i4sim.menu.restart_floor"},
                                      {"UPS", "i4sim.menu.ups"},
                                      {"FPS", "i4sim.menu.fps"},
                                      {"WORKLOAD", "i4sim.menu.workload"},
@@ -135,6 +136,14 @@ ControllerMenu::ControllerMenu(BlueprintSession &blueprint, ViewControl &view)
 void ControllerMenu::add_simulation_entries(std::vector<kinetra::DebugEntry> &entries) {
     const auto first = entries.size();
     kinetra_lab::add_run_rows(entries, blueprint_.time());
+    entries.push_back({.label = "RESTART FLOOR",
+                       .action =
+                           [this] {
+                               blueprint_.restart();
+                               view_.forget_selection();
+                           },
+                       .value = [] { return std::string("R"); },
+                       .depth = 1});
     entries.push_back(kinetra::debug_rate(
         "UPS", [this] { return std::uint64_t(blueprint_.simulation().updates_per_second()); },
         [this](std::uint64_t rate) { blueprint_.simulation().updates_per_second(unsigned(rate)); },

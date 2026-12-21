@@ -167,14 +167,6 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
-            "i4sim.hud.restart_button",
-            "Restart button",
-            "Restarts the blueprint with the same seed and settings, as R does.",
-            "The same seed gives the same run, so a change of settings shows its own effect.",
-            "Restart after switching a traffic policy on, and compare the waits.",
-            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
-        },
-        kinetra::ui::ExplainCard{
             "i4sim.hud.retreat",
             "Retreat",
             "How often a mover backed out of a corridor to let a facing one through.",
@@ -599,6 +591,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.menu.restart_floor",
+            "Restart floor",
+            "Restarts the blueprint with the same seed and settings, as R does.",
+            "The same seed gives the same run, so a change of settings shows its own effect.",
+            "Restart after switching a traffic policy on, and compare the waits.",
+            "labs/i4sim/docs/cards.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.menu.right_of_way",
             "Right of way",
             "Under Reciprocal, a pushed-back mover gets a window in which the others give way.",
@@ -625,7 +625,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.menu.simulation",
             "Simulation",
-            "Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.",
+            "Time and view rows: RUNNING, SINGLE TICK, RESTART FLOOR, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.",
             "The simulation steps in fixed ticks, so slowing it down shows the same run.",
             "Pause, then press SINGLE TICK a few times.",
             "labs/i4sim/docs/cards.md#the-debug-menu",
