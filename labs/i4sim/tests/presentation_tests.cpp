@@ -1991,3 +1991,60 @@ TEST_CASE("on a phone a tap on ? turns explain mode on, and it stays on after th
         frame();
     CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }
+
+TEST_CASE("on a phone on its side a finger drag scrolls the mover inspector to its lower groups (#1170)") {
+    Runtime runtime("i4sim inspector on its side", 844, 390);
+    runtime.reader().read_back(true);
+    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                         i4sim::test::showcase_blueprint("corridor-passing"));
+    SyntheticInput input;
+    session->render(runtime);
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto rect_of = [&](std::string_view card) -> std::optional<kinetra::ui::Rect> {
+        for (const auto &entry : session->explained().entries())
+            if (!entry.world && entry.card == card)
+                return entry.rect;
+        return std::nullopt;
+    };
+    std::optional<Vec2> mover;
+    const auto &registry = session->explained();
+    for (const auto &entry : registry.entries()) {
+        if (mover || !entry.world || !entry.card.starts_with("i4sim.object.mover"))
+            continue;
+        Vec2 sum{};
+        const auto points = registry.core(entry);
+        for (const auto point : points)
+            sum = sum + point;
+        const auto screen = runtime.camera.world_to_screen(sum / float(points.size()));
+        if (screen.x > 20 && screen.x < runtime.camera.viewport.x - 380 && screen.y > 60 &&
+            screen.y < runtime.camera.viewport.y - 90)
+            mover = screen;
+    }
+    REQUIRE(mover.has_value());
+    session->advance(0, click_at(input, *mover), runtime.camera);
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto card = rect_of("i4sim.inspector.panel");
+    REQUIRE(card.has_value());
+    REQUIRE_MESSAGE((card->size.y - 32) / 13 <= 11, "the card shows at most 11 lines on its side");
+
+    const auto rows = [&] {
+        session->render(runtime);
+        std::vector<std::uint8_t> pixels;
+        const auto &frame = runtime.reader().frame();
+        for (int y = int(card->corner.y) + 26; y < int(card->corner.y + card->size.y) - 2; ++y)
+            for (int x = int(card->corner.x) + 2; x < int(card->corner.x + card->size.x) - 6; ++x)
+                for (const auto channel : frame.pixel(x, y))
+                    pixels.push_back(channel);
+        return pixels;
+    };
+    const auto drag = [&](Vec2 from) {
+        session->advance(0, input.touch_down(1, from).next_frame(), runtime.camera);
+        for (float moved = 10; moved <= 120; moved += 10)
+            session->advance(0, input.touch_move(1, from - Vec2{0, moved}).next_frame(), runtime.camera);
+        session->advance(0, input.touch_up(1).next_frame(), runtime.camera);
+    };
+    const auto first = rows();
+    drag({card->corner.x + card->size.x / 2, card->corner.y + card->size.y - 6});
+    CHECK_MESSAGE(rows() != first, "a drag begun on the card scrolls it");
+    CHECK(rect_of("i4sim.inspector.panel").has_value());
+}
