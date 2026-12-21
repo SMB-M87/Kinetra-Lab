@@ -32,7 +32,7 @@ Where does something new belong? The first line that fits:
 
 ## Lab boundaries
 
-A layer may only use what is listed for it ([Kinetra's layer rule](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#layers-and-dependencies)). [Build targets](Shared-architecture-targets) shows every library.
+A layer may only use what is listed for it ([Kinetra's layer rule](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions-layout#layers-and-dependencies)). [Build targets](Shared-architecture-targets) shows every library.
 
 - **Logic**, `kinetra_<lab>_logic`: headless rules and state, window-free input mapping and debug-menu rows. May use `Kinetra::Simulation`, and from the shared headers only `kinetra_lab/input.h` and `kinetra_lab/debug.h`.
 - **Beside the logic**, headless, for an engine module that logic may not link: `kinetra_dotio_replay`, which uses its own logic and `Kinetra::Control`. Never storage or the runtime.
