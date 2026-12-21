@@ -43,22 +43,23 @@ static_assert(hand_tools.size() <= tool_keys.size(), "every tool has a digit key
 std::string_view hand_tool_label(HandTool tool);
 
 struct HandToolbar {
-    static constexpr float left = 184, height = 24, inset = 3, label_width = 44, play_cell_width = 56,
-                           lab_cell_width = 28;
+    static constexpr float cell_width = 84, cell_height = 54, gap = 6, inset = 8, margin = 4;
 
-    static constexpr float cell_width(std::size_t index) {
-        return index < play_tool_count ? play_cell_width : lab_cell_width;
-    }
-    static kinetra::Aabb label();
-    static kinetra::Aabb button(std::size_t index);
-    static kinetra::Aabb bounds(bool debug);
+    kinetra::Vec2 corner{};
+    std::size_t tools{play_tool_count}, columns{play_tool_count};
+
+    std::size_t rows() const { return (tools + columns - 1) / columns; }
+    kinetra::Aabb button(std::size_t index) const;
+    kinetra::Aabb bounds() const;
+    bool over(kinetra::Vec2 screen_point) const;
 };
 
-std::optional<HandTool> picked_tool(const kinetra::Input &input, const HandToolFlags &available);
-std::optional<HandTool> picked_tool(const HandToolFlags &started, bool clicked, kinetra::Vec2 pointer,
-                                    const HandToolFlags &available);
+HandToolbar hand_toolbar(kinetra::Vec2 room_min, kinetra::Vec2 room_max, bool debug);
 
-bool over_toolbar(kinetra::Vec2 screen_point, bool debug);
+std::optional<HandTool> picked_tool(const kinetra::Input &input, const HandToolFlags &available,
+                                    const HandToolbar &toolbar);
+std::optional<HandTool> picked_tool(const HandToolFlags &started, std::optional<kinetra::Vec2> clicked,
+                                    const HandToolFlags &available, const HandToolbar &toolbar);
 
 class HandCharges {
   public:

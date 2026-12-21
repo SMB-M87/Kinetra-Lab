@@ -547,8 +547,76 @@ TEST_CASE("a card that sends the player to a hand tool names its digit, and says
     }
 }
 
-TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart on the top row, in play and "
-          "in debug mode (#1201)") {
+TEST_CASE("the desktop's hand sits bottom right and rides on the STATS sheet, clear of the top row and of a "
+          "chosen creature's brain, and picks by a click in every place (#1229)") {
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        for (const auto configuration : {evo::Configuration::one_line, evo::Configuration::meadow_with_camps,
+                                         evo::Configuration::open_world}) {
+            CAPTURE(evo::configuration_label(configuration));
+            for (const bool debug : {false, true})
+                for (const bool statistics : {false, true})
+                    for (const bool chosen : {false, true}) {
+                        CAPTURE(debug);
+                        CAPTURE(statistics);
+                        CAPTURE(chosen);
+                        auto session =
+                            session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>());
+                        auto &application = session->application();
+                        application.time().set_paused(true);
+                        application.debug = debug;
+                        application.statistics = statistics;
+                        auto camera = window(viewport);
+                        SyntheticInput input;
+                        input.move_to({viewport.x / 2, viewport.y / 3});
+                        run(*session, input, camera);
+                        application.clear_selection();
+                        if (chosen)
+                            application.follow(application.world().creatures().back().id);
+                        run(*session, input, camera, 1);
+                        REQUIRE((application.chosen() != nullptr) == chosen);
+                        const auto hand = rect_of(*session, "evo.hand.toolbar");
+                        REQUIRE(hand.has_value());
+                        CHECK(unexplained(*session) == 0);
+                        CHECK(hand->left() >= 0);
+                        CHECK(hand->top() > kinetra::SettingsOverlay::toolbar_height);
+                        const auto sheet = rect_of(*session, "evo.hud.statistics");
+                        REQUIRE(sheet.has_value() == statistics);
+                        const float room =
+                            (sheet ? sheet->top() : viewport.y) - kinetra::SettingsOverlay::toolbar_height;
+                        const float floor = sheet ? sheet->top() : viewport.y;
+                        if (room >= hand->size.y + 2 * evo::HandToolbar::margin)
+                            CHECK((hand->bottom() == doctest::Approx(floor - evo::HandToolbar::margin) ||
+                                   (chosen && hand->bottom() < floor)));
+                        else
+                            CHECK_FALSE(overlap(*hand, *rect_of(*session, "evo.hud.statistics_close")));
+                        const auto brain = evo::brain_panel(viewport).bounds;
+                        const auto map = evo::map_layout(application, evo::theme(), viewport);
+                        if (map)
+                            CHECK_FALSE(overlap(*hand, map->bounds));
+                        const bool cramped = viewport.x == 640 && map && statistics && debug;
+                        if (chosen && !cramped)
+                            CHECK_FALSE(overlap(*hand, {brain.min, brain.max - brain.min}));
+                        else if (!chosen && room >= hand->size.y + 2 * evo::HandToolbar::margin)
+                            CHECK(hand->right() == doctest::Approx(viewport.x - evo::HandToolbar::margin));
+                        const auto toolbar = evo::placed_hand(application, viewport, nullptr, evo::theme());
+                        CHECK(toolbar.corner == hand->corner);
+                        CHECK(rect_of(*session, "evo.hand.fire").has_value() == debug);
+                        const auto selected = application.chosen() != nullptr;
+                        input.move_to(toolbar.button(debug ? 4 : 0).center()).click();
+                        application.hand_tool = evo::HandTool::stone;
+                        run(*session, input, camera, 1);
+                        CHECK(application.hand_tool ==
+                              (debug ? evo::HandTool::drought : evo::HandTool::food));
+                        CHECK(application.statistics == statistics);
+                        CHECK((application.chosen() != nullptr) == selected);
+                    }
+        }
+    }
+}
+
+TEST_CASE("the ? button, STATS and the habitat's title keep apart on the top row, in play and in debug mode "
+          "(#1201, #1229)") {
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
         for (const auto configuration :
@@ -562,34 +630,20 @@ TEST_CASE("the ? button, the hand's toolbar and the habitat's title keep apart o
                 input.move_to({viewport.x / 2, viewport.y / 2});
                 run(*session, input, camera);
                 const auto help = rect_of(*session, "evo.hud.help");
-                const auto hand = rect_of(*session, "evo.hand.toolbar");
+                const auto stats = rect_of(*session, "evo.hud.stats");
                 const auto title = rect_of(*session, evo::configuration_card(configuration));
                 REQUIRE(help.has_value());
-                REQUIRE(hand.has_value());
+                REQUIRE(stats.has_value());
                 REQUIRE(title.has_value());
-                CHECK(help->corner.x + help->size.x <= hand->corner.x);
-                float left = hand->corner.x + hand->size.x;
-                for (std::size_t index = 0; index < evo::shown_tool_count(debug); ++index) {
-                    CAPTURE(index);
-                    const auto cell = evo::HandToolbar::button(index);
-                    const auto entry =
-                        std::ranges::find_if(session->explained().entries(), [&](const auto &e) {
-                            return !e.world && e.card.starts_with("evo.hand.") &&
-                                   e.rect.corner.x == cell.min.x;
-                        });
-                    REQUIRE(entry != session->explained().entries().end());
-                    CHECK(entry->rect.corner.x >= left);
-                    left = entry->rect.corner.x + entry->rect.size.x;
-                }
-                CHECK(left < title->corner.x);
-                CHECK(title->corner.x + title->size.x <= viewport.x);
-                CHECK(rect_of(*session, "evo.hand.fire").has_value() == debug);
+                CHECK(help->right() <= stats->left());
+                CHECK(stats->right() < title->left());
+                CHECK(title->right() <= viewport.x);
             }
         }
     }
 }
 
-TEST_CASE("one line's ladder keeps to the top row: after the hand's toolbar, inside the window and clear of "
+TEST_CASE("one line's ladder keeps to the top row: after STATS, inside the window and clear of "
           "the top-right lines, in the launcher's smallest window and a large one (#1032)") {
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
@@ -611,9 +665,8 @@ TEST_CASE("one line's ladder keeps to the top row: after the hand's toolbar, ins
         REQUIRE(food.has_value());
         REQUIRE(countdown.has_value());
         CHECK(countdown->corner.x + countdown->size.x <= viewport.x);
-        const auto toolbar = evo::HandToolbar::bounds(false);
-        std::optional<kinetra::ui::Rect> before =
-            kinetra::ui::Rect{{toolbar.min.x, toolbar.min.y}, toolbar.max - toolbar.min};
+        auto before = rect_of(*session, "evo.hud.stats");
+        REQUIRE(before.has_value());
         for (const auto *card :
              {"evo.line.child", "evo.line.camp", "evo.line.fire", "evo.line.hut", "evo.line.field"}) {
             INFO(card);
@@ -643,7 +696,8 @@ TEST_CASE("a dimmed HUNTERS says why: a stored world without a hunter founder ha
         SyntheticInput input;
         input.move_to({640, 400});
         run(*session, input, camera);
-        const auto button = evo::HandToolbar::button(5);
+        const auto button =
+            evo::placed_hand(session->application(), camera.viewport, nullptr, evo::theme()).button(5);
         const auto shown =
             offered ? rect_of(*session, "evo.hand.hunters") : rect_of(*session, "evo.hand.hunters_absent");
         REQUIRE(shown.has_value());
@@ -1480,7 +1534,7 @@ TEST_CASE("a mouse click held a moment picks a hand tool at its release, and a d
     input.move_to(food->center()).press_button(kinetra::MouseButton::left);
     run(*session, input, camera, 1);
     for (const float down : {40.f, 120.f, 200.f}) {
-        input.move_to(food->center() + Vec2{0, down});
+        input.move_to(food->center() - Vec2{0, down});
         run(*session, input, camera, 1);
     }
     input.release_button(kinetra::MouseButton::left);
@@ -1642,7 +1696,7 @@ TEST_CASE("a walled world has no map, and its overlays' legend keeps its place")
 }
 
 TEST_CASE("Evo's toolbar holds SETTINGS, ? and STATS, DEBUG between ? and STATS in debug mode only, and the "
-          "hand's row starts right of them (#939, #1200)") {
+          "hand below their row (#939, #1200)") {
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
         auto session =
@@ -1660,7 +1714,6 @@ TEST_CASE("Evo's toolbar holds SETTINGS, ? and STATS, DEBUG between ? and STATS 
             REQUIRE(hand.has_value());
             for (const auto &cell : toolbar(*session)) {
                 INFO(cell.card);
-                CHECK(cell.rect.corner.x + cell.rect.size.x <= hand->corner.x);
                 CHECK_FALSE(overlap(cell.rect, *hand));
             }
         };
@@ -1673,7 +1726,7 @@ TEST_CASE("Evo's toolbar holds SETTINGS, ? and STATS, DEBUG between ? and STATS 
         application.debug = true;
         run(*session, input, camera, 1);
         {
-            INFO("debug mode on: DEBUG between ? and STATS, all left of the hand's row");
+            INFO("debug mode on: DEBUG between ? and STATS, all above the hand");
             check_toolbar(*session, three);
             check_hand();
             CHECK(unexplained(*session) == 0);
@@ -1994,7 +2047,7 @@ struct PhoneHand {
 };
 }
 
-TEST_CASE("on a phone a drag that starts on the map, the HAND toolbar or the brain panel moves no camera "
+TEST_CASE("on a phone a drag that starts on the map, the top row or the brain panel moves no camera "
           "(#1053)") {
     PhoneHand phone;
     auto &application = phone.application;
@@ -2012,7 +2065,7 @@ TEST_CASE("on a phone a drag that starts on the map, the HAND toolbar or the bra
     SUBCASE("NEXT GROUP") {
         still(map->button.center());
     }
-    SUBCASE("the HAND toolbar") {
+    SUBCASE("the top row") {
         still({200, 10});
     }
     SUBCASE("the brain panel") {
@@ -2165,12 +2218,12 @@ TEST_CASE("on a phone the top row holds SETTINGS, ?, STATS and the title inside 
         REQUIRE(help.has_value());
         REQUIRE(stats.has_value());
         CHECK(stats->left() >= help->right());
-        CHECK(stats->bottom() <= evo::HandToolbar::height);
+        CHECK(stats->bottom() <= kinetra::SettingsOverlay::toolbar_height);
         const auto title = rect_of(*session, evo::configuration_card(evo::Configuration::open_world));
         REQUIRE(title.has_value());
         CHECK(title->right() <= viewport.x);
         CHECK(title->left() >= stats->right());
-        CHECK(title->bottom() <= evo::HandToolbar::height);
+        CHECK(title->bottom() <= kinetra::SettingsOverlay::toolbar_height);
 
         const auto map = evo::map_layout(application, evo::theme(), viewport);
         REQUIRE(map.has_value());
@@ -2220,7 +2273,7 @@ TEST_CASE("on a phone the top row holds SETTINGS, ?, STATS and the title inside 
         CHECK_FALSE(application.statistics);
 
         const auto tool = application.hand_tool;
-        input.touch_tap(6, (evo::HandToolbar::button(2).min + evo::HandToolbar::button(2).max) * 0.5f);
+        input.touch_tap(6, {stats->right() + 60, stats->center().y});
         run(*session, input, camera);
         CHECK(application.hand_tool == tool);
     }
@@ -2251,7 +2304,7 @@ TEST_CASE("Evo's desktop opens the same sheet by STATS: census, graph and the st
         CHECK(sheet->left() == doctest::Approx(0));
         CHECK(sheet->right() == doctest::Approx(viewport.x));
         CHECK(sheet->bottom() == doctest::Approx(viewport.y));
-        CHECK(sheet->top() > evo::HandToolbar::height);
+        CHECK(sheet->top() > kinetra::SettingsOverlay::toolbar_height);
         for (const std::string_view card : {"evo.hud.census", "evo.hud.history", "evo.hud.time"}) {
             INFO(card);
             const auto panel = rect_of(*session, card);
@@ -2307,7 +2360,7 @@ TEST_CASE("on the common phone sizes the statistics sheet stays on screen, below
         REQUIRE(sheet.has_value());
         CHECK(sheet->left() == doctest::Approx(0));
         CHECK(sheet->right() == doctest::Approx(viewport.x));
-        CHECK(sheet->top() >= evo::HandToolbar::height);
+        CHECK(sheet->top() >= kinetra::SettingsOverlay::toolbar_height);
         CHECK(sheet->bottom() == doctest::Approx(viewport.y));
         CHECK(count_shown(*phone.session, "evo.hud.time") > 0);
         CHECK(count_shown(*phone.session, "evo.hud.generation") > 0);
@@ -2385,8 +2438,6 @@ TEST_CASE("on a phone one line's ladder moves next to ? and keeps inside the win
             REQUIRE(chip.has_value());
             CHECK(chip->left() > left);
             CHECK(chip->right() <= viewport.x);
-            if (viewport.x < viewport.y)
-                CHECK(chip->left() < evo::HandToolbar::bounds(false).max.x);
             left = chip->right();
         }
     }
@@ -2515,7 +2566,7 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
             run(*phone.session, phone.input, phone.camera);
             const auto sheet = rect_of(*phone.session, "evo.hud.statistics");
             REQUIRE(sheet.has_value());
-            CHECK(sheet->top() >= evo::HandToolbar::height);
+            CHECK(sheet->top() >= kinetra::SettingsOverlay::toolbar_height);
             CHECK(sheet->bottom() <= viewport.y + 0.5f);
             for (const auto &entry : phone.session->explained().entries())
                 if (!entry.world &&
@@ -2553,8 +2604,8 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
 }
 
 TEST_CASE(
-    "on a phone the hand's top-row toolbar gives way to thumb buttons of at least a finger's size: a tap "
-    "on a top-row cell picks no tool (#1131)") {
+    "on a phone the hand's toolbar gives way to thumb buttons of at least a finger's size: a tap where the "
+    "desktop holds its cells picks no tool (#1131, #1229)") {
     PhoneHand phone;
     const auto available = phone.application.available_tools();
     constexpr std::array<std::string_view, evo::play_tool_count> cards{
@@ -2567,8 +2618,14 @@ TEST_CASE(
         REQUIRE(thumb.has_value());
         CHECK(thumb->size.x >= kinetra::min_touch_target);
         CHECK(thumb->size.y >= kinetra::min_touch_target);
-        CHECK(thumb->corner.y > evo::HandToolbar::bounds(false).max.y);
-        phone.input.touch_tap(4, evo::HandToolbar::button(index).center());
+        CHECK(thumb->corner.y > kinetra::SettingsOverlay::toolbar_height);
+        const auto cell = evo::hand_toolbar({}, phone.camera.viewport, false).button(index).center();
+        if (std::ranges::any_of(cards, [&](std::string_view card) {
+                const auto button = rect_of(*phone.session, card);
+                return button && button->contains(cell);
+            }))
+            continue;
+        phone.input.touch_tap(4, cell);
         phone.frames(2);
         CHECK(phone.application.hand_tool == evo::HandTool::food);
     }
@@ -2632,7 +2689,7 @@ TEST_CASE("on the desktop a right click on the open statistics sheet uses no han
             SyntheticInput input;
             auto session = desktop_session(evo::Configuration::meadow, camera, input);
             auto &application = session->application();
-            const Vec2 low{viewport.x / 2, viewport.y - 24};
+            const Vec2 low{40, viewport.y - 24};
             if (open)
                 REQUIRE(open_sheet(*session, input, camera).contains(low));
             application.debug = true;
@@ -2746,7 +2803,6 @@ TEST_CASE("in debug mode STATS opens the statistics from its cell after DEBUG, a
     const auto moved = evo::stats_button(true), plain = evo::stats_button(false);
     CHECK(stats->left() == doctest::Approx(moved.left()));
     CHECK(moved.left() >= plain.right());
-    CHECK(evo::HandToolbar::bounds(false).min.x >= moved.right());
     input.move_to(plain.center()).click();
     run(*session, input, camera);
     CHECK_FALSE(application.statistics);

@@ -1112,7 +1112,7 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
     CHECK(world.tally().hand_fires == 1);
     CHECK(application.fire_feedback() == "FIND A COLD HEARTH");
 
-    const auto food_button = evo::HandToolbar::button(0);
+    const auto food_button = evo::placed_hand(application, runtime.camera.viewport).button(0);
     input.move_to((food_button.min + food_button.max) / 2).click();
     session->advance(0, input.next_frame(), runtime.camera);
     CHECK(application.hand_tool == evo::HandTool::food);
@@ -1125,8 +1125,7 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
           "TOUCHED BY HAND: FOOD " + std::to_string(world.tally().scattered) + "  FIRE 1");
 }
 
-TEST_CASE("the hand's toolbar is drawn on the settings row right of ? and DEBUG, none covering "
-          "another (#628)") {
+TEST_CASE("the hand's toolbar is drawn bottom right, its picked tool in the tool's colour (#628, #1229)") {
     kinetra::Runtime runtime("Evo toolbar", 1280, 800);
     runtime.reader().read_back(true);
     auto session = evo::create_session(evo::stored_open_world());
@@ -1146,35 +1145,36 @@ TEST_CASE("the hand's toolbar is drawn on the settings row right of ? and DEBUG,
         return frame.pixel(static_cast<int>(std::lround(point.x * scale)),
                            static_cast<int>(std::lround(point.y * scale)));
     };
-    const auto inside = [](float left) { return Vec2{left + 3 + 2, 12}; };
+    const auto toolbar = evo::placed_hand(application, runtime.camera.viewport);
+    const auto inside = [&](std::size_t index) { return toolbar.button(index).min + Vec2{3, 3}; };
     CHECK(is_color(screen_pixel(Vec2{3 + 2, 3 + 2}), kinetra::overlay::button_color));
     CHECK(is_color(screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right - 3 - 2, 12}),
                    kinetra::overlay::button_color));
-    const auto fire = screen_pixel(inside(evo::HandToolbar::button(3).min.x));
+    const auto fire = screen_pixel(inside(3));
     CHECK(fire[0] > 200);
     CHECK(fire[2] < 60);
-    const auto food = screen_pixel(inside(evo::HandToolbar::button(0).min.x));
+    const auto food = screen_pixel(inside(0));
     CHECK(is_color(food, kinetra::overlay::button_color));
-    for (const float x : {evo::HandToolbar::button(0).min.x - 1, evo::HandToolbar::button(0).min.x + 1})
-        CHECK_FALSE(is_color(screen_pixel(Vec2{x, 12}), kinetra::overlay::button_color));
+    CHECK_FALSE(is_color(screen_pixel(toolbar.corner + Vec2{4, 4}), kinetra::overlay::button_color));
+    CHECK_FALSE(is_color(
+        screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right + evo::stats_button_width + 40, 12}),
+        kinetra::overlay::button_color));
     session->advance(0, input.tap(kinetra::Key::one).next_frame(), runtime.camera);
     session->render(runtime);
-    const auto cell = evo::HandToolbar::button(3);
+    const auto cell = toolbar.button(3);
     bool orange = false;
-    for (float x = cell.min.x + 3; x < cell.max.x - 3; x += 1) {
-        const auto pixel = screen_pixel(Vec2{x, 12});
+    for (float y = cell.min.y + 3; y < cell.max.y - 3; y += 1) {
+        const auto pixel = screen_pixel(Vec2{cell.center().x, y});
         orange = orange || (pixel[0] > 200 && pixel[2] < 60);
     }
     CHECK(orange);
     session->advance(0, input.tap(kinetra::Key::three).next_frame(), runtime.camera);
     REQUIRE(application.hand_tool == evo::HandTool::stone);
     session->render(runtime);
-    const auto stone = screen_pixel(inside(evo::HandToolbar::button(2).min.x));
+    const auto stone = screen_pixel(inside(2));
     CHECK(stone[0] > 150);
     CHECK(stone[2] > 150);
     CHECK(std::abs(static_cast<int>(stone[0]) - static_cast<int>(stone[2])) < 30);
-    CHECK_FALSE(is_color(screen_pixel(Vec2{evo::HandToolbar::bounds(true).max.x + 2, 12}),
-                         kinetra::overlay::button_color));
 }
 
 TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (#650)") {
@@ -1649,7 +1649,7 @@ TEST_CASE(
     const auto placed =
         evo::census_layout(settled, theme, scale,
                            kinetra::hud::line_top(camera.viewport, evo::statistics_lines(open.world())) - 6);
-    CHECK(placed.bounds.top() > evo::HandToolbar::bounds(false).max.y);
+    CHECK(placed.bounds.top() > kinetra::SettingsOverlay::toolbar_height);
     CHECK(placed.bounds.right() < evo::brain_panel(camera.viewport).bounds.min.x);
 }
 
@@ -1909,19 +1909,19 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, and its 
     input.move_to({422, 195});
     auto layout = evo::touch_controls();
     layout.read(kinetra::SyntheticInput{}.next_frame(), evo::bindings(), {}, runtime.camera.viewport);
-    const auto pause = layout.states()[0];
+    const auto next_group = layout.states().back();
     const auto frame_at = [&](const kinetra::Input &frame_input) {
         REQUIRE(runtime.poll(false));
         session->advance(0, frame_input, runtime.camera);
         session->render(runtime);
-        const auto pixel =
-            runtime.reader().frame().pixel(int(pause.center.x + pause.radius - 2), int(pause.center.y));
+        const auto pixel = runtime.reader().frame().pixel(int(next_group.center.x + next_group.radius - 2),
+                                                          int(next_group.center.y));
         return std::array{pixel[0], pixel[1], pixel[2]};
     };
     const auto without = frame_at(input.next_frame());
     frame_at(input.touch_tap(1, {422, 100}).next_frame());
     const auto with = frame_at(input.next_frame());
-    CHECK_MESSAGE(with != without, "the || button must show while touch is the device");
+    CHECK_MESSAGE(with != without, "the G button must show while touch is the device");
 
     auto shown = evo::touch_controls();
     kinetra::Actions<evo::PlayAction> touched;
@@ -1986,8 +1986,8 @@ TEST_CASE("a drought started with 5 and a right click draws its countdown, its d
     REQUIRE(application.hand_tool == evo::HandTool::food);
     session->render(runtime);
     CHECK(drawn_in(15, right - 100, right - 12));
-    const auto button = evo::HandToolbar::button(4);
-    CHECK(drawn_in(button.max.y - evo::HandToolbar::inset - 2, button.min.x + 4, button.max.x - 4));
+    const auto button = evo::placed_hand(application, runtime.camera.viewport).button(4);
+    CHECK(drawn_in(button.max.y - 5, button.min.x + 4, button.max.x - 4));
     if (evo::drought_look == evo::DroughtLook::frame) {
         CHECK(drawn_in(300, 0, 4));
         CHECK(drawn_in(300, right - 4, right));
@@ -2019,8 +2019,8 @@ TEST_CASE("HUNTERS picked with 6 in debug mode fills its button in the hunters' 
                 return true;
         return false;
     };
-    const auto button = evo::HandToolbar::button(5);
-    const float middle = (button.min.y + button.max.y) / 2;
+    const auto button = evo::placed_hand(application, runtime.camera.viewport).button(5);
+    const float middle = button.min.y + 5;
     session->render(runtime);
     CHECK_FALSE(drawn_in(middle, button.min.x + 4, button.min.x + 8));
 
@@ -2202,7 +2202,7 @@ TEST_CASE("on the desktop the hand's ring and the drought frame stay off the ope
         evo::statistics_sheet(application, viewport, nullptr, kinetra::ui::overlay_theme(runtime));
     REQUIRE(sheet.has_value());
     const Vec2 on_sheet{viewport.x * 0.75f, (sheet->bounds.top() + sheet->bounds.bottom()) / 2};
-    const Vec2 above{viewport.x / 2, (evo::HandToolbar::bounds(false).max.y + sheet->bounds.top()) / 2};
+    const Vec2 above{viewport.x / 2, (kinetra::SettingsOverlay::toolbar_height + sheet->bounds.top()) / 2};
     REQUIRE_FALSE(sheet->bounds.contains(above));
     REQUIRE(application.hand_tool == evo::HandTool::food);
     for (const bool open : {false, true}) {
