@@ -43,7 +43,7 @@ At night hunters come, and a fire keeps them off. `night.py` follows each night 
 
 Births during the night count toward that share. A hunter that leaves in the morning is not counted as a death in the family.
 
-What this showed is in [Evo's findings](Evo-findings#night-and-day-for-one-line).
+What this showed is in [Evo's findings](Evo-findings-night#night-and-day-for-one-line).
 
 ## Do later generations know the way?
 
@@ -64,4 +64,4 @@ For each seed the script compares the earliest generation with enough trips, *th
 
 `--least` sets how many trips a generation needs to count (3), and `--factor` how much more direct it must be (1.5). The script uses the middle value of the trips and not the average, so that one creature that got lost does not spoil the picture.
 
-It also splits the trips by who knew the way across, which Evo calls ACROSS, and who did not. Creatures teach each other this at the fire, and that could explain the gain by itself, so for a fair check make the runs once more with `--no-across`, where nobody learns it, and compare. The results are in [Evo's findings](Evo-findings#the-river-and-its-fords).
+It also splits the trips by who knew the way across, which Evo calls ACROSS, and who did not. Creatures teach each other this at the fire, and that could explain the gain by itself, so for a fair check make the runs once more with `--no-across`, where nobody learns it, and compare. The results are in [Evo's findings](Evo-findings-river#the-river-and-its-fords).

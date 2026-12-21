@@ -13,7 +13,7 @@ In Evo, small creatures live, learn and settle. How a world turns out depends on
 - [The river and its fords](#the-river-and-its-fords)
 - [Tests](#tests)
 
-[Evo](Evo) · [Evo's options and files](Evo-reference#observed-runs) · [Experiment harness](Tools-bench) · [Documentation index](Home)
+[Evo](Evo) · [Evo's options and files](Evo-reference-observed) · [Experiment harness](Tools-bench) · [Documentation index](Home)
 
 Subpages: [Evo experiments as files](Tools-evo_observe-experiments) · [Three studies of one family](Tools-evo_observe-studies)
 
@@ -60,7 +60,7 @@ Start with `summary.md`, which is printed as well. It has a table per seed, and 
 
 - **`summary.jsonl`** has a line per seed and tribe: how many live at the end, the highest number there ever was, when the tribe died out if it did, the latest generation, its crafts, its births, and its deaths by hunger, age and hunters. It also holds the food eaten, the fires and the average genes, where the run recorded them.
 - **`runs.jsonl`** has a line per seed: `done`, `failed` or `timeout`, and how long it took.
-- **`seed-N/`** holds everything Evo [recorded](Evo-reference#observed-runs) about that seed, with its printed report in `census.txt`.
+- **`seed-N/`** holds everything Evo [recorded](Evo-reference-observed) about that seed, with its printed report in `census.txt`.
 - **`flows.jsonl`** appears only for worlds with `--ecology flow`. It says how much light the plants took, how much of that the grazers ate, and how much of that the hunters caught.
 
 ## How it works

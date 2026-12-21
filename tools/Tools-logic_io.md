@@ -34,7 +34,7 @@ std::string summary(const World &world) {
 }
 ```
 
-Now a test can compare the text directly, without a temporary folder. The program that starts the lab writes it with `kinetra_lab_storage`, which also knows what to do in a browser. Evo's [observed runs](Evo-reference#observed-runs) and i4sim's summary work this way.
+Now a test can compare the text directly, without a temporary folder. The program that starts the lab writes it with `kinetra_lab_storage`, which also knows what to do in a browser. Evo's [observed runs](Evo-reference-observed) and i4sim's summary work this way.
 
 ## Use
 
