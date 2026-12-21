@@ -157,6 +157,39 @@ class AllowlistTests(unittest.TestCase):
             self.assertEqual(run(root, "--base", "no-such-ref")[0], 2)
 
 
+class EvasionTests(unittest.TestCase):
+    def test_file_access_under_another_spelling_is_found(self):
+        for text in (
+            "namespace stdfs = std::filesystem;\nvoid f() { stdfs::remove(\"x\"); }",
+            "namespace files = std::filesystem;\nvoid f() { files::create_directories(\"x\"); }",
+            "void f() { std::rename(\"a.json\", \"b.json\"); }",
+            "void f() { std::filebuf buffer; buffer.open(\"x\", std::ios::out); }",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(cl.scan_text("labs/x/src/a.cpp", text + "\n"))
+
+    def test_a_lab_header_included_in_angle_brackets_is_scanned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lab(root, "#include <toy/files.h>\nint toy::size() { return 3; }\n",
+                {"labs/toy/include/toy/files.h": "#pragma once\n#include <fstream>\n"})
+            status, out = run(root)
+            self.assertEqual(status, 1)
+            self.assertIn("labs/toy/include/toy/files.h: 1 `stream` line(s) in logic", out)
+
+    def test_a_source_added_to_a_logic_target_later_is_scanned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lab(root, "int toy::size() { return 3; }\n",
+                {"labs/toy/src/save.cpp": "#include <fstream>\nvoid save() { std::ofstream out(\"x\"); }\n"})
+            cmake = root / "labs/toy/CMakeLists.txt"
+            cmake.write_text(cmake.read_text(encoding="utf-8") +
+                             "target_sources(kinetra_toy_logic PRIVATE src/save.cpp)\n", encoding="utf-8")
+            status, out = run(root)
+            self.assertEqual(status, 1)
+            self.assertIn("labs/toy/src/save.cpp: 2 `stream` line(s) in logic", out)
+
+
 class RepositoryTests(unittest.TestCase):
     def test_this_repository_is_clean(self):
         self.assertEqual(run(ROOT)[0], 0)
