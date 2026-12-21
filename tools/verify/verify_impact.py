@@ -305,6 +305,7 @@ def commands_for(
         copies += ["--term", term]
     commands.append(Command(copies, label="copies"))
     commands.append(Command(["python3", f"{KINETRA}/tools/check_comments.py", "--root", ".", "--base", base], label="comments"))
+    commands.append(Command(["python3", "tools/logic_io/check_logic_io.py", "--base", base], label="logic io"))
     if plan.level != "Docs":
         commands += build_and_test(plan.lab_rows(), ".", dev_preset, graphics, fuzz)
         commands += build_and_test(plan.kinetra_rows, KINETRA, dev_preset, graphics, fuzz)

@@ -165,6 +165,44 @@ std::vector<StoreEntry> MemoryStore::list() const {
 FolderStore::FolderStore(fs::path root) : root_(std::move(root)) {
 }
 
+LineFiles::LineFiles(fs::path folder) : folder_(std::move(folder)) {
+    std::error_code error;
+    fs::create_directories(folder_, error);
+    if (error)
+        throw std::runtime_error("Cannot make " + utf8_text(folder_.u8string()) + ": " + error.message());
+}
+
+LineFiles::~LineFiles() = default;
+
+void LineFiles::open(std::string_view name) {
+    const auto entry = checked(std::string(name));
+    const auto path = folder_ / fs::path(utf8_path(entry));
+    std::error_code error;
+    fs::create_directories(path.parent_path(), error);
+    files_.erase(entry);
+    auto file = std::make_unique<std::ofstream>(path, std::ios::binary);
+    if (!*file)
+        throw std::runtime_error("Cannot write " + utf8_text(path.u8string()));
+    files_.insert_or_assign(entry, std::move(file));
+}
+
+void LineFiles::line(std::string_view name, std::string_view text) {
+    const auto found = files_.find(name);
+    if (found == files_.end())
+        throw std::invalid_argument("No open file " + std::string(name) + " in " +
+                                    utf8_text(folder_.u8string()));
+    *found->second << text << '\n';
+}
+
+void LineFiles::flush() {
+    for (auto &[name, file] : files_)
+        file->flush();
+}
+
+bool LineFiles::written() const {
+    return std::ranges::all_of(files_, [](const auto &file) { return static_cast<bool>(*file.second); });
+}
+
 std::optional<std::string> FolderStore::load(const std::string &name) const {
     const auto path = root_ / fs::path(name);
     std::error_code error;

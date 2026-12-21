@@ -4294,13 +4294,10 @@ TEST_CASE("a run exports its summary") {
     a.toggle_mover(0);
     for (int i = 0; i < 100; ++i)
         a.tick();
-    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-regression";
-    std::filesystem::create_directories(dir);
-    a.dump(dir);
-    CHECK_MESSAGE(std::filesystem::file_size(dir / "summary.json") > 100, "Summary export missing");
-
-    std::ifstream in(dir / "summary.json");
-    const auto summary = nlohmann::json::parse(in);
+    const auto text = a.summary();
+    CHECK_MESSAGE(text.size() > 100, "Summary export missing");
+    CHECK(text.ends_with("}\n"));
+    const auto summary = nlohmann::json::parse(text);
     const auto report = i4sim::run_report(a);
     CHECK(summary["completed"] == report.completed);
     CHECK(summary["finished"] == report.finished);
@@ -5972,11 +5969,7 @@ TEST_CASE("recovery compares the throughput after a disruption with the minute b
     CHECK(report.disruptions[0].back_after == mover.back_after);
     CHECK(target_id(s, mover.start.disruption) == "APM4220_1");
 
-    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-recovery";
-    std::filesystem::create_directories(dir);
-    s.dump(dir);
-    std::ifstream in(dir / "summary.json");
-    const auto summary = nlohmann::json::parse(in);
+    const auto summary = nlohmann::json::parse(s.summary());
     REQUIRE(summary["disruptions"].size() == 2);
     const auto &written = summary["disruptions"][0];
     CHECK(written["kind"] == "mover_failure");
@@ -5997,11 +5990,7 @@ TEST_CASE("a run without disruptions writes none to its summary") {
     auto s = seeded_run();
     for (int i = 0; i < 100; ++i)
         s.tick();
-    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-no-disruptions";
-    std::filesystem::create_directories(dir);
-    s.dump(dir);
-    std::ifstream in(dir / "summary.json");
-    CHECK_FALSE(nlohmann::json::parse(in).contains("disruptions"));
+    CHECK_FALSE(nlohmann::json::parse(s.summary()).contains("disruptions"));
 }
 
 TEST_CASE("a disruption too early for a window before it has no throughput to compare") {

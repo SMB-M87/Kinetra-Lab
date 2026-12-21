@@ -108,6 +108,18 @@ jobs:
             python3 tools/math_check/check_math.py
           fi
 
+      - name: No file access in the applications' logic
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if mb=$(git merge-base "$BASE" "$HEAD" 2>/dev/null); then
+            python3 tools/logic_io/check_logic_io.py --base "$mb"
+          else
+            echo "::warning title=No merge base::Could not find the merge base of $BASE and $HEAD; the logic I/O allowlist is not compared with the base."
+            python3 tools/logic_io/check_logic_io.py
+          fi
+
       - name: Explain cards are current
         if: ${{ !cancelled() }}
         run: |

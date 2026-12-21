@@ -4,6 +4,8 @@
 
 #include <cstdio>
 #include <sstream>
+#include <stdexcept>
+#include <utility>
 
 namespace evo::saves {
 
@@ -36,6 +38,28 @@ std::string save_world(kinetra_lab::Store &store, const World &world, const std:
     std::ostringstream text;
     world.store(text);
     return saved(store, world_name(stamp, world.ticks()), text.str());
+}
+
+ObservationFolder::ObservationFolder(std::filesystem::path folder) : files_(std::move(folder)) {
+}
+
+void ObservationFolder::open(std::string_view file) {
+    files_.open(file);
+}
+
+void ObservationFolder::line(std::string_view file, std::string_view text) {
+    files_.line(file, text);
+}
+
+void ObservationFolder::flush() {
+    files_.flush();
+}
+
+void ObservationFolder::close() {
+    files_.flush();
+    if (!files_.written())
+        throw std::runtime_error("Cannot write the observatory in " +
+                                 kinetra_lab::utf8_text(files_.folder().u8string()));
 }
 
 }

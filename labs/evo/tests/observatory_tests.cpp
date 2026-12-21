@@ -1,5 +1,6 @@
 #include "evo/observatory.h"
 #include "evo/open_world.h"
+#include "evo/saves.h"
 
 #include "test_worlds.h"
 
@@ -12,6 +13,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -59,7 +62,8 @@ std::uint64_t field(const std::string &line, std::string_view key) {
 
 evo::World observed(const std::filesystem::path &directory, double seconds, kinetra::Log *log = nullptr) {
     auto world = evo::stored_open_world();
-    evo::Observatory observatory(directory, world, schools, log);
+    evo::saves::ObservationFolder folder(directory);
+    evo::Observatory observatory(folder, world, schools, log);
     const double end = world.seconds() + seconds;
     while (world.seconds() < end) {
         if (log)
@@ -77,6 +81,60 @@ double real_after(const std::string &line, std::string_view prefix) {
     return std::stod(line.substr(at + prefix.size()));
 }
 
+class MemorySink final : public evo::ObservationSink {
+  public:
+    void open(std::string_view file) override {
+        opened.emplace_back(file);
+        texts[std::string(file)];
+    }
+    void line(std::string_view file, std::string_view text) override {
+        const auto found = texts.find(std::string(file));
+        REQUIRE(found != texts.end());
+        found->second.append(text).push_back('\n');
+    }
+    void flush() override { ++flushes; }
+    void close() override { ++closes; }
+
+    std::vector<std::string> opened;
+    std::map<std::string, std::string> texts;
+    int flushes{}, closes{};
+};
+
+}
+
+TEST_CASE("an observatory hands its lines to its sink, which a folder writes as files byte for byte (#475)") {
+    const auto directory = empty_directory("sink");
+    auto world = evo::stored_open_world();
+    auto copy = world;
+    MemorySink memory;
+    {
+        evo::saves::ObservationFolder folder(directory);
+        evo::Observatory to_files(folder, world, schools);
+        evo::Observatory to_memory(memory, copy, schools);
+        const double end = world.seconds() + 130;
+        while (world.seconds() < end) {
+            world.tick();
+            copy.tick();
+            to_files.observe(world);
+            to_memory.observe(copy);
+        }
+        to_files.close(world);
+        to_memory.close(copy);
+    }
+    CHECK(memory.opened == std::vector<std::string>{"run.json", "tribes.jsonl", "camps.jsonl", "events.jsonl",
+                                                    "lineage.jsonl", "trips.jsonl"});
+    CHECK(memory.closes == 1);
+    CHECK(memory.flushes >= 3);
+    std::size_t files = 0;
+    for (const auto &entry : std::filesystem::directory_iterator(directory)) {
+        ++files;
+        const auto name = entry.path().filename().string();
+        REQUIRE(memory.texts.contains(name));
+        CHECK(text_of(entry.path()) == memory.texts.at(name));
+    }
+    CHECK(files == memory.texts.size());
+    CHECK_FALSE(memory.texts.at("tribes.jsonl").empty());
+    std::filesystem::remove_all(directory);
 }
 
 TEST_CASE("an observatory writes every birth, death and event, and the tribes and camps once a minute") {
@@ -202,7 +260,7 @@ TEST_CASE("an observatory refuses a directory it cannot write") {
     const auto file = directory / "file";
     std::ofstream(file) << "not a directory";
     const auto world = evo::stored_open_world();
-    CHECK_THROWS_AS(evo::Observatory(file / "inside", world, schools), std::runtime_error);
+    CHECK_THROWS_AS(evo::saves::ObservationFolder{file / "inside"}, std::runtime_error);
     std::filesystem::remove_all(directory);
 }
 
@@ -217,7 +275,8 @@ TEST_CASE("under flow an observatory writes the ledger once a minute: stocks, fl
     evo::World world(settings, 2, founders);
     const auto start = world.plants()->ledger();
     {
-        evo::Observatory observatory(directory, world, schools);
+        evo::saves::ObservationFolder folder(directory);
+        evo::Observatory observatory(folder, world, schools);
         while (world.seconds() < 130) {
             world.tick();
             observatory.observe(world);
@@ -253,5 +312,132 @@ TEST_CASE("under flow an observatory writes the ledger once a minute: stocks, fl
     CHECK(eaten == doctest::Approx(flowed.intake[0]).epsilon(1e-12));
     CHECK(caught == doctest::Approx(flowed.intake[1]).epsilon(1e-12));
     CHECK(field(lines.back(), "tick") == world.ticks());
+    std::filesystem::remove_all(directory);
+}
+
+namespace {
+
+class CallSink final : public evo::ObservationSink {
+  public:
+    void open(std::string_view file) override { calls.push_back("open " + std::string(file)); }
+    void line(std::string_view file, std::string_view) override {
+        calls.push_back("line " + std::string(file));
+    }
+    void flush() override { calls.emplace_back("flush"); }
+    void close() override { calls.emplace_back("close"); }
+    void mark() { calls.emplace_back("tick"); }
+
+    std::vector<std::string> calls;
+};
+
+evo::World flowing_world() {
+    evo::WorldSettings settings;
+    settings.ecology = evo::Ecology::flow;
+    settings.hunters = 4;
+    std::mt19937 random(2);
+    const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
+                                             {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter}};
+    return {settings, 2, founders};
+}
+
+std::string refusal(const std::function<void()> &action) {
+    try {
+        action();
+    } catch (const std::runtime_error &error) {
+        return error.what();
+    }
+    return {};
+}
+
+}
+
+TEST_CASE("an observatory opens every file before its first line, the ledger last, and closes its sink once "
+          "(#475)") {
+    auto world = flowing_world();
+    CallSink sink;
+    evo::Observatory observatory(sink, world, schools);
+    while (world.seconds() < 130) {
+        world.tick();
+        sink.mark();
+        observatory.observe(world);
+    }
+    observatory.close(world);
+
+    const std::vector<std::string> opens{"open run.json",     "open tribes.jsonl",  "open camps.jsonl",
+                                         "open events.jsonl", "open lineage.jsonl", "open trips.jsonl",
+                                         "open ledger.jsonl"};
+    REQUIRE(sink.calls.size() > opens.size());
+    CHECK(std::vector<std::string>(sink.calls.begin(), sink.calls.begin() + 7) == opens);
+    CHECK(std::ranges::count_if(sink.calls,
+                                [](const std::string &call) { return call.starts_with("open "); }) == 7);
+    for (const auto &call : sink.calls)
+        if (call.starts_with("line "))
+            CHECK(std::ranges::find(opens, "open " + call.substr(5)) != opens.end());
+    CHECK(sink.calls[7] == "line run.json");
+    CHECK(sink.calls[8] == "flush");
+    CHECK(sink.calls.back() == "close");
+    CHECK(std::ranges::count(sink.calls, std::string("close")) == 1);
+    CHECK(std::ranges::count(sink.calls, std::string("line ledger.jsonl")) >= 2);
+}
+
+TEST_CASE("an observatory flushes its sink after each observation, before the world moves on (#475)") {
+    auto world = evo::stored_open_world();
+    CallSink sink;
+    evo::Observatory observatory(sink, world, schools);
+    const double end = world.seconds() + 130;
+    while (world.seconds() < end) {
+        world.tick();
+        sink.mark();
+        observatory.observe(world);
+    }
+    std::size_t observed = 0;
+    for (std::size_t index = 0; index < sink.calls.size(); ++index) {
+        if (sink.calls[index] != "line tribes.jsonl" ||
+            (index + 1 < sink.calls.size() && sink.calls[index + 1] == "line tribes.jsonl"))
+            continue;
+        ++observed;
+        bool flushed = false;
+        for (auto next = index + 1; next < sink.calls.size() && sink.calls[next] != "tick"; ++next)
+            flushed = flushed || sink.calls[next] == "flush";
+        CHECK(flushed);
+    }
+    CHECK(observed >= 2);
+    CHECK(observed == observatory.observations());
+}
+
+TEST_CASE(
+    "an observation folder keeps the observatory's messages: the folder it cannot make, the file it cannot "
+    "open (#475)") {
+    const auto directory = empty_directory("messages");
+    std::filesystem::create_directories(directory);
+    std::ofstream(directory / "file") << "not a directory";
+    const auto inside = directory / "file" / "inside";
+    CHECK(refusal([&] {
+              evo::saves::ObservationFolder{inside};
+          }).starts_with("Cannot make " + inside.string() + ": "));
+
+    std::filesystem::create_directories(directory / "taken" / "events.jsonl");
+    const auto world = evo::stored_open_world();
+    {
+        evo::saves::ObservationFolder folder(directory / "taken");
+        CHECK(refusal([&] { evo::Observatory{folder, world, schools}; }) ==
+              "Cannot write " + (directory / "taken" / "events.jsonl").string());
+    }
+    std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("an observation folder reports a line the disk refused when it closes (#475)") {
+    if (!std::filesystem::exists("/dev/full"))
+        return;
+    const auto directory = empty_directory("full");
+    std::filesystem::create_directories(directory);
+    std::filesystem::create_symlink("/dev/full", directory / "lineage.jsonl");
+    auto world = evo::stored_open_world();
+    evo::saves::ObservationFolder folder(directory);
+    evo::Observatory observatory(folder, world, schools);
+    world.tick();
+    observatory.observe(world);
+    CHECK(refusal([&] { observatory.close(world); }) ==
+          "Cannot write the observatory in " + directory.string());
     std::filesystem::remove_all(directory);
 }

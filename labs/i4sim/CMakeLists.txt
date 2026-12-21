@@ -106,6 +106,12 @@ if(BUILD_TESTING)
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/run-log"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_log.cmake")
     set_tests_properties(kinetra_i4sim_arguments:run-log PROPERTIES LABELS unit TIMEOUT 120)
+    add_test(NAME kinetra_i4sim_arguments:output COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_i4sim>"
+        "-DBLUEPRINT=${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-recovery.json"
+        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/output"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/output.cmake")
+    set_tests_properties(kinetra_i4sim_arguments:output PROPERTIES LABELS unit TIMEOUT 120)
 endif()
 if(KINETRA_LAB_FUZZ_TARGETS)
     add_executable(kinetra_i4sim_blueprint_fuzz tests/blueprint_fuzz.cpp)

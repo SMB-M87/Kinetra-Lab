@@ -757,9 +757,12 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
                      const std::optional<std::string> &observe, TribeNames tribes, const Saves &saves,
                      kinetra_lab::RunLog &run_log) {
     auto &log = run_log.log();
+    std::optional<evo::saves::ObservationFolder> observed;
     std::optional<evo::Observatory> observatory;
-    if (observe)
-        observatory.emplace(kinetra_lab::utf8_path(*observe), world, tribes, &log);
+    if (observe) {
+        observed.emplace(kinetra_lab::utf8_path(*observe));
+        observatory.emplace(*observed, world, tribes, &log);
+    }
     print_heading(tribes);
     print_census(world, tribes);
     const auto begin = world.seconds(), end = begin + static_cast<double>(seconds);

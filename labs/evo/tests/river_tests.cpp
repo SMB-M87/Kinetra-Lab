@@ -4,6 +4,7 @@
 #include "evo/ladder.h"
 #include "evo/observatory.h"
 #include "evo/river.h"
+#include "evo/saves.h"
 #include "evo/world.h"
 
 #include <doctest/doctest.h>
@@ -297,7 +298,8 @@ TEST_CASE("an observatory of a river world writes one line per trip with what fo
     auto world = river_world(1);
     constexpr std::array<std::string_view, 1> tribes{"river"};
     {
-        evo::Observatory observatory(directory, world, tribes);
+        evo::saves::ObservationFolder folder(directory);
+        evo::Observatory observatory(folder, world, tribes);
         while (world.seconds() < 300) {
             world.tick();
             observatory.observe(world);

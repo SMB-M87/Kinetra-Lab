@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <iosfwd>
 #include <map>
 #include <memory>
 #include <optional>
@@ -67,6 +68,24 @@ class FolderStore final : public Store {
     std::vector<StoreEntry> list() const override;
 
     std::filesystem::path root_;
+};
+
+class LineFiles {
+  public:
+    explicit LineFiles(std::filesystem::path folder);
+    LineFiles(const LineFiles &) = delete;
+    LineFiles &operator=(const LineFiles &) = delete;
+    ~LineFiles();
+
+    [[nodiscard]] const std::filesystem::path &folder() const { return folder_; }
+    void open(std::string_view name);
+    void line(std::string_view name, std::string_view text);
+    void flush();
+    [[nodiscard]] bool written() const;
+
+  private:
+    std::filesystem::path folder_;
+    std::map<std::string, std::unique_ptr<std::ofstream>, std::less<>> files_;
 };
 
 class PageStorage {

@@ -1,10 +1,12 @@
 #pragma once
 
+#include "evo/observatory.h"
 #include "evo/world.h"
 
 #include <kinetra_lab/storage.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 
 namespace evo::saves {
@@ -16,5 +18,18 @@ namespace evo::saves {
 std::string save_generation(kinetra_lab::Store &store, const World &world, const std::string &stamp,
                             std::uint64_t seconds);
 std::string save_world(kinetra_lab::Store &store, const World &world, const std::string &stamp);
+
+class ObservationFolder final : public ObservationSink {
+  public:
+    explicit ObservationFolder(std::filesystem::path folder);
+
+    void open(std::string_view file) override;
+    void line(std::string_view file, std::string_view text) override;
+    void flush() override;
+    void close() override;
+
+  private:
+    kinetra_lab::LineFiles files_;
+};
 
 }

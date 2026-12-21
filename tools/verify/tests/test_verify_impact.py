@@ -217,7 +217,7 @@ class PointerTests(unittest.TestCase):
 class CommandTests(unittest.TestCase):
     def test_docs_level_runs_only_the_checks(self):
         commands = vi.commands_for(plan_for(["docs/roadmap.md"]), "origin/main", ["old word"], "dev", False)
-        self.assertEqual([c.label for c in commands], ["docs", "copies", "comments"])
+        self.assertEqual([c.label for c in commands], ["docs", "copies", "comments", "logic io"])
         self.assertEqual(commands[1].argv[-2:], ["--term", "old word"])
 
     def test_graphics_tests_are_optional_unless_asked(self):
