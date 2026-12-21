@@ -69,7 +69,9 @@ class EvoSession final : public Session {
         return !on_lab_chrome(application_, at, camera.viewport, &controls_, theme_) &&
                !on_hand(at, camera) && !on_chrome(at, camera) &&
                !on_tool_name(controls_, theme_, camera.viewport, at) &&
-               !(application_.whole_brain() && brain_panel(camera.viewport).bounds.overlaps(point));
+               !(application_.whole_brain() &&
+                 brain_panel(camera.viewport, brain_lowered(application_, camera.viewport))
+                     .bounds.overlaps(point));
     }
 
     kinetra::Input beside_sheet(kinetra::Input input, const kinetra::Camera2D &camera) {
@@ -186,7 +188,7 @@ class EvoSession final : public Session {
             return commands;
         drag_strip(actions, input, camera);
         const auto at = actions.point.position;
-        const auto panel = brain_panel(camera.viewport);
+        const auto panel = brain_panel(camera.viewport, brain_lowered(application_, camera.viewport));
         const kinetra::Aabb pointer{at, at};
         const bool on_toolbar = on_hand(at, camera);
         const bool over_brain = application_.whole_brain() && !on_toolbar && panel.bounds.overlaps(pointer);
@@ -215,7 +217,7 @@ class EvoSession final : public Session {
             commands.next_cluster = commands.next_cluster || map.next_cluster;
             return commands;
         }
-        const bool pressed = actions.point.started && !on_legend(at, camera);
+        const bool pressed = actions.point.started && (on_toolbar || !on_legend(at, camera));
         if (pressed && over_brain && panel.name_button.overlaps(pointer)) {
             name_draft_ = std::string(application_.selected_name());
             return {};

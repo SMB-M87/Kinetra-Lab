@@ -386,9 +386,13 @@ TEST_CASE("the debug menu has the run rows, and its rows act on the application"
     for (const auto *label : {"VELOCITY", "SENSES", "GOALS", "TERRAIN"})
         entries[kinetra_lab::debug_row(layer_rows, label)].action();
     CHECK(application.layers.velocity);
+    CHECK_FALSE_MESSAGE(application.layers.senses, "SENSES starts lit (#1202)");
+    CHECK_FALSE_MESSAGE(application.layers.goals, "GOALS starts lit (#1202)");
+    CHECK(application.layers.terrain);
+    for (const auto *label : {"SENSES", "GOALS"})
+        entries[kinetra_lab::debug_row(layer_rows, label)].action();
     CHECK(application.layers.senses);
     CHECK(application.layers.goals);
-    CHECK(application.layers.terrain);
 }
 
 TEST_CASE("the hand scatters food where it is asked, also while paused, and the status says so") {
@@ -462,6 +466,38 @@ TEST_CASE("the hand's toolbar sits bottom right in its room, a named cell per to
 constexpr evo::HandToolFlags all{true, true, true, true, true, true},
     no_camps{true, false, false, false, true, false}, with_hunters{true, false, false, false, true, true},
     play{true, true, true, false, false, false};
+
+TEST_CASE(
+    "six tools share one row down to the last pixel that holds them, below which 4, 5 and 6 lie in a row "
+    "above 1, 2 and 3, column by column (#1229)") {
+    using evo::HandToolbar;
+    const kinetra::Vec2 near{100, 28};
+    constexpr float row_of_six = 6 * 84 + 5 * 6 + 2 * 8;
+    const auto wide = evo::hand_toolbar(near, {near.x + row_of_six + HandToolbar::margin, 800}, true);
+    CHECK(wide.rows() == 1);
+    CHECK(wide.bounds().min.x == doctest::Approx(near.x));
+    CHECK(wide.bounds().max.y - wide.bounds().min.y == doctest::Approx(54 + 2 * 8));
+    for (std::size_t index = 1; index < wide.tools; ++index) {
+        CHECK(wide.button(index).min.x == doctest::Approx(wide.button(index - 1).max.x + 6));
+        CHECK(wide.button(index).min.y == wide.button(0).min.y);
+    }
+    const kinetra::Vec2 far{near.x + row_of_six + HandToolbar::margin - 1, 800};
+    const auto narrow = evo::hand_toolbar(near, far, true), in_play = evo::hand_toolbar(near, far, false);
+    CHECK(narrow.rows() == 2);
+    CHECK(narrow.bounds().max == far - kinetra::Vec2{HandToolbar::margin, HandToolbar::margin});
+    CHECK(narrow.bounds().max.y - narrow.bounds().min.y == doctest::Approx(2 * 54 + 6 + 2 * 8));
+    for (std::size_t index = 0; index < evo::play_tool_count; ++index) {
+        CAPTURE(index);
+        const auto lower = narrow.button(index), upper = narrow.button(index + evo::play_tool_count);
+        CHECK(upper.min.x == lower.min.x);
+        CHECK(upper.max.y == doctest::Approx(lower.min.y - 6));
+        CHECK_MESSAGE(lower.min == in_play.button(index).min, "LAB moves no play tool");
+        CHECK(evo::picked_tool({}, upper.center(), all, narrow) ==
+              evo::hand_tools[index + evo::play_tool_count]);
+        CHECK_FALSE(evo::picked_tool({}, upper.center(), all, in_play));
+        CHECK_FALSE(in_play.over(upper.center()));
+    }
+}
 
 TEST_CASE("a tool button's start or a tap on the toolbar picks a tool, as the keys and a click do") {
     const auto toolbar = evo::hand_toolbar({4, 28}, {1280, 800}, true);

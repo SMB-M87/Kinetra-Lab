@@ -57,12 +57,13 @@ struct BrainPanel {
     kinetra::Aabb bounds, camera_button, name_button;
 };
 
-BrainPanel brain_panel(kinetra::Vec2 viewport);
+float brain_lowered(const Application &application, kinetra::Vec2 viewport);
+BrainPanel brain_panel(kinetra::Vec2 viewport, float lowered = 0);
 
-kinetra::Vec2 brain_unit(kinetra::Vec2 viewport, std::size_t unit);
+kinetra::Vec2 brain_unit(kinetra::Vec2 viewport, std::size_t unit, float lowered = 0);
 inline constexpr kinetra::Color slow_unit_color{0.35f, 0.95f, 0.75f};
 
-kinetra::Aabb attention_panel(kinetra::Vec2 viewport);
+kinetra::Aabb attention_panel(kinetra::Vec2 viewport, float lowered = 0);
 inline constexpr kinetra::Color attention_color{1, 1, 1};
 inline constexpr kinetra::Color attractor_color{0.95f, 0.85f, 0.35f};
 
@@ -191,7 +192,7 @@ struct FeedLayout {
     std::vector<kinetra::ui::Rect> rows;
 };
 std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Theme &theme, float scale,
-                                      kinetra::Vec2 viewport, bool brain_shown);
+                                      kinetra::Vec2 viewport, bool brain_shown, float lowered = 0);
 inline constexpr float feed_width = 260;
 
 std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &application,

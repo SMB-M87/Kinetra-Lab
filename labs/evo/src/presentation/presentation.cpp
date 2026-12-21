@@ -39,7 +39,7 @@ using kinetra::Runtime;
 using kinetra::Vec2;
 
 constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 12, brain_header = 76,
-                brain_node = 9;
+                brain_buttons = 21, brain_node = 9;
 constexpr std::array<std::string_view, output_count> action_names{"FWD", "LEFT", "CALL"};
 constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
 constexpr Vec2 name_offset{8, -20};
@@ -543,8 +543,8 @@ struct BrainRows {
     }
 };
 
-BrainRows brain_rows(Vec2 viewport) {
-    const auto corner = brain_panel(viewport).bounds.min;
+BrainRows brain_rows(Vec2 viewport, float lowered) {
+    const auto corner = brain_panel(viewport, lowered).bounds.min;
     BrainRows rows;
     rows.first = corner.y + brain_header + 12;
     rows.sense_x = corner.x + 64;
@@ -579,14 +579,14 @@ std::string surprise_text(const World &world, const Creature &creature) {
 }
 
 void draw_attention(Runtime &runtime, const World &world, const Creature &creature, const Objects &objects,
-                    const std::array<float, objects::slots> &attention) {
+                    const std::array<float, objects::slots> &attention, float lowered) {
     constexpr std::array<std::string_view, objects::count - objects::food> kinds{"FOOD", "KIN", "STRANGER",
                                                                                  "HUNTER", "FIRE"};
     const auto most = most_attended(attention);
     if (const auto line = attention_line(world, creature, objects, attention))
         screen_line(runtime, runtime.camera.world_to_screen(line->from),
                     runtime.camera.world_to_screen(line->to), 1 + 6 * line->weight, attention_color);
-    const auto box = attention_panel(runtime.camera.viewport);
+    const auto box = attention_panel(runtime.camera.viewport, lowered);
     const auto corner = box.min, size = box.max - box.min;
     kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(runtime.theme().colors.surface, 0.9f));
     kinetra::overlay::draw_outline(runtime, corner, size, 1, runtime.theme().colors.border);
@@ -618,7 +618,8 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
         "NB 3",   "NB 4",   "NB 5",   "NB 6",   "NB 7",   "ROCK 0", "ROCK 1", "ROCK 2",
         "ROCK 3", "ROCK 4", "ROCK 5", "ROCK 6", "ROCK 7", "HUNT 0", "HUNT 1", "HUNT 2",
         "HUNT 3", "HUNT 4", "HUNT 5", "HUNT 6", "HUNT 7", "HEAR F", "HEAR L", "HEAR N"};
-    const auto panel = brain_panel(runtime.camera.viewport);
+    const float lowered = brain_lowered(application, runtime.camera.viewport);
+    const auto panel = brain_panel(runtime.camera.viewport, lowered);
     const auto corner = panel.bounds.min, size = panel.bounds.max - corner;
     kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(runtime.theme().colors.surface, 0.9f));
     kinetra::overlay::draw_outline(runtime, corner, size, 1, runtime.theme().colors.border);
@@ -650,9 +651,9 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     const auto &thought = state.thought;
     const auto held = mind ? hidden_values(creature.mind) : thought.hidden;
     const auto &genome = creature.learned.genome();
-    const auto rows = brain_rows(runtime.camera.viewport);
+    const auto rows = brain_rows(runtime.camera.viewport, lowered);
     const auto sense_at = [&rows](std::size_t s) { return rows.sense_at(s); };
-    const auto hidden_at = [&](std::size_t h) { return brain_unit(runtime.camera.viewport, h); };
+    const auto hidden_at = [&](std::size_t h) { return brain_unit(runtime.camera.viewport, h, lowered); };
     const auto &action_at = rows.actions;
     for (std::size_t h = 0; h < hidden_count; ++h) {
         for (std::size_t s = 0; s < senses::count; ++s) {
@@ -700,7 +701,7 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
                            action_at[o] + Vec2{-kinetra::drawn_text_width(runtime, action_names[o]) / 2, 9},
                            1, runtime.theme().colors.dim);
     if (mind)
-        draw_attention(runtime, application.world(), creature, objects, thought.attention);
+        draw_attention(runtime, application.world(), creature, objects, thought.attention, lowered);
     if (const auto text = surprise_text(application.world(), creature); !text.empty()) {
         const auto flash = surprise_color(creature.mind.surprise, runtime.theme().motion.flashes);
         kinetra::overlay::draw_outline(runtime, corner, size, 3, flash);
@@ -1342,8 +1343,8 @@ Color creature_color(std::uint8_t tribe, const Body &body) {
     return {channel(5), channel(3), channel(1), color.a};
 }
 
-Vec2 brain_unit(Vec2 viewport, std::size_t unit) {
-    const auto corner = brain_panel(viewport).bounds.min;
+Vec2 brain_unit(Vec2 viewport, std::size_t unit, float lowered) {
+    const auto corner = brain_panel(viewport, lowered).bounds.min;
     const float first = corner.y + brain_header + 12;
     const float step =
         brain_row * static_cast<float>(senses::count - 1) / static_cast<float>(hidden_count - 1);
@@ -1479,16 +1480,24 @@ CensusLayout census_layout(const CensusPanel &panel, const kinetra::ui::Theme &t
     return layout;
 }
 
-kinetra::Aabb attention_panel(Vec2 viewport) {
-    const auto below = brain_panel(viewport).bounds;
+kinetra::Aabb attention_panel(Vec2 viewport, float lowered) {
+    const auto below = brain_panel(viewport, lowered).bounds;
     const Vec2 corner{below.min.x, below.max.y + 4};
     return {corner, corner + Vec2{brain_width, 24 + brain_row * static_cast<float>(objects::slots) + 4}};
 }
 
-BrainPanel brain_panel(Vec2 viewport) {
-    const Vec2 corner{std::max(brain_pad, viewport.x - brain_width - brain_pad), brain_top};
+float brain_lowered(const Application &application, Vec2 viewport) {
+    if (!application.whole_brain() || !application.lab())
+        return 0;
+    constexpr float two_rows = 2 * HandToolbar::cell_height + HandToolbar::gap + 2 * HandToolbar::inset;
+    const float hand_bottom = chrome_bottom(application, viewport) + HandToolbar::margin + two_rows;
+    return std::max(0.f, hand_bottom - (brain_top + brain_buttons));
+}
+
+BrainPanel brain_panel(Vec2 viewport, float lowered) {
+    const Vec2 corner{std::max(brain_pad, viewport.x - brain_width - brain_pad), brain_top + lowered};
     const Vec2 size{brain_width, brain_header + brain_row * static_cast<float>(senses::count) + brain_pad};
-    const Vec2 button = corner + Vec2{brain_pad, 21};
+    const Vec2 button = corner + Vec2{brain_pad, brain_buttons};
     const Vec2 name = corner + Vec2{brain_pad, 44};
     return {{corner, corner + size},
             {button, button + Vec2{96, 18}},
@@ -1718,7 +1727,9 @@ bool pointer_on_world(Runtime &runtime, const Application &application, const Ha
                          placed_hand(application, runtime.camera.viewport, controls, theme).over(mouse);
     return !on_hand && !(sheet && sheet->bounds.contains(mouse)) &&
            !on_lab_chrome(application, mouse, runtime.camera.viewport, controls, theme) &&
-           !(brain_shown && brain_panel(runtime.camera.viewport).bounds.overlaps(pointer));
+           !(brain_shown &&
+             brain_panel(runtime.camera.viewport, brain_lowered(application, runtime.camera.viewport))
+                 .bounds.overlaps(pointer));
 }
 
 void draw_drought_mark(Runtime &runtime, const Application &application, bool preview) {
@@ -2142,7 +2153,8 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
     const float scale = kinetra::DebugMenu::scale(viewport);
     const auto feed = chronicle_feed(world.chronicle(), static_cast<float>(world.seconds()),
                                      world.settings().tick_seconds, theme.motion);
-    const auto layout = feed_layout(feed.size(), theme, scale, viewport, brain_shown);
+    const auto layout =
+        feed_layout(feed.size(), theme, scale, viewport, brain_shown, brain_lowered(application, viewport));
     if (!layout)
         return;
     const kinetra::Input none{};
@@ -2239,12 +2251,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (whole)
         draw_brain(runtime, application, *whole, listeners, name_draft);
     draw_lab_panel(runtime, application, controls, name_draft);
-    if (!settings.visible() && !name_draft) {
-        if (!explaining)
-            draw_hand_preview(runtime, application, controls, whole != nullptr);
-        if (toolbar)
-            draw_hand_toolbar(runtime, application, controls);
-    }
+    if (hand_shown)
+        draw_hand_preview(runtime, application, controls, whole != nullptr);
     if (!settings.visible()) {
         draw_stats_button(runtime, application);
         draw_view_switch(runtime, application);
@@ -2258,6 +2266,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     draw_map(runtime, application);
     if (shown)
         draw_overlay_legend(runtime, application, *shown, controls);
+    if (toolbar && !settings.visible() && !name_draft)
+        draw_hand_toolbar(runtime, application, controls);
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
         kinetra::draw_text(runtime, text, {left, top_right_line(application, runtime.camera.viewport, 0)}, 1,
@@ -2519,7 +2529,8 @@ constexpr std::array<std::string_view, sense_groups.size()> sense_group_cards{
 void explain_brain(kinetra::ui::Frame &frame, const Application &application, const Creature &creature,
                    Vec2 viewport, bool naming) {
     const auto &world = application.world();
-    const auto panel = brain_panel(viewport);
+    const float lowered = brain_lowered(application, viewport);
+    const auto panel = brain_panel(viewport, lowered);
     const auto corner = panel.bounds.min;
     const auto text = [&frame](Vec2 at, std::string_view line, std::string_view card) {
         frame.explain({at, {kinetra::text_width(line), 8}}, card);
@@ -2536,7 +2547,7 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
     if (naming)
         text(panel.name_button.min + Vec2{0, 22}, naming_keys, "evo.brain.naming");
 
-    const auto rows = brain_rows(viewport);
+    const auto rows = brain_rows(viewport, lowered);
     constexpr float half_row = brain_row / 2, half_node = brain_node / 2;
     const float last_row = rows.sense_at(senses::count - 1).y + half_row;
     frame.explain(
@@ -2548,7 +2559,8 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
                        {rows.sense_x + half_node + 2 - corner.x - brain_pad,
                         brain_row * static_cast<float>(sense_groups[group].count)}},
                       sense_group_cards[group]);
-    const auto top = brain_unit(viewport, 0), bottom = brain_unit(viewport, hidden_count - 1);
+    const auto top = brain_unit(viewport, 0, lowered),
+               bottom = brain_unit(viewport, hidden_count - 1, lowered);
     frame.explain(
         {{top.x - 32, top.y - half_node - 2}, {32 + brain_node + 4, bottom.y - top.y + brain_node + 4}},
         "evo.brain.hidden");
@@ -2560,7 +2572,7 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
         frame.explain({{at.x - width / 2, at.y - half_node}, {width, half_node + 17}}, action_cards[o]);
     }
     if (creature.learned.kind() == BrainKind::mind)
-        frame.explain(rect_of(attention_panel(viewport)), "evo.brain.attention");
+        frame.explain(rect_of(attention_panel(viewport, lowered)), "evo.brain.attention");
     if (const auto surprise = surprise_text(world, creature); !surprise.empty())
         text(rows.actions[2] + Vec2{-24, 24}, surprise, "evo.brain.surprise");
 }
@@ -2677,7 +2689,8 @@ float desktop_statistics_top(const Application &application, Vec2 viewport) {
         const auto feed = chronicle_feed(world.chronicle(), static_cast<float>(world.seconds()),
                                          world.settings().tick_seconds, theme.motion);
         if (const auto layout =
-                feed_layout(feed.size(), theme, scale, viewport, application.whole_brain() != nullptr))
+                feed_layout(feed.size(), theme, scale, viewport, application.whole_brain() != nullptr,
+                            brain_lowered(application, viewport)))
             top = std::min(top, layout->bounds.top());
     }
     return top;
@@ -2768,7 +2781,10 @@ HandToolbar placed_hand(const Application &application, Vec2 viewport, const Han
     const auto corner = placed({viewport.x, floor});
     if (!application.whole_brain())
         return corner;
-    const auto brain = brain_panel(viewport).bounds;
+    const float lowered = brain_lowered(application, viewport);
+    auto brain = brain_panel(viewport, lowered).bounds;
+    if (application.whole_brain()->learned.kind() == BrainKind::mind)
+        brain = brain.merged(attention_panel(viewport, lowered));
     if (!corner.bounds().overlaps(brain))
         return corner;
     const auto beside = placed({brain.min.x, floor});
@@ -2942,7 +2958,7 @@ std::string feed_time(float seconds) {
 }
 
 std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Theme &theme, float scale,
-                                      Vec2 viewport, bool brain_shown) {
+                                      Vec2 viewport, bool brain_shown, float lowered) {
     const auto &metrics = theme.metrics;
     const float row = metrics.row_height * scale, gap = metrics.gap * scale, pad = metrics.padding * scale;
     const auto rows = static_cast<float>(entries);
@@ -2954,8 +2970,8 @@ std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Th
     layout.bounds = {{right - width, bottom - height}, {width, height}};
     if (layout.bounds.top() < flows_panel_clear_top)
         return std::nullopt;
-    if (brain_shown && layout.bounds.top() < attention_panel(viewport).max.y + 6 &&
-        layout.bounds.left() < attention_panel(viewport).max.x)
+    if (brain_shown && layout.bounds.top() < attention_panel(viewport, lowered).max.y + 6 &&
+        layout.bounds.left() < attention_panel(viewport, lowered).max.x)
         return std::nullopt;
     float top = bottom - height + row + pad;
     for (std::size_t index = 0; index < entries; ++index, top += row + gap)
@@ -3200,7 +3216,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                                              world.settings().tick_seconds, frame.theme().motion);
             if (const auto layout =
                     feed_layout(feed.size(), frame.theme(), kinetra::DebugMenu::scale(viewport), viewport,
-                                whole != nullptr)) {
+                                whole != nullptr, brain_lowered(application, viewport))) {
                 frame.explain(layout->bounds, "evo.hud.chronicle");
                 for (std::size_t index = 0; index < feed.size(); ++index)
                     frame.explain(layout->rows[index], feed[index].card);
