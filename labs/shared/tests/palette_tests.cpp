@@ -54,6 +54,10 @@ TEST_CASE("i4sim's mover states are told apart under every color vision") {
     check_palette(i4sim::mover_color::all);
 }
 
+TEST_CASE("i4sim's feedback rings are told apart under every color vision") {
+    check_palette(i4sim::feedback_color::all);
+}
+
 TEST_CASE("i4sim's producers, a blocked producer and the route that ends at one are told apart") {
     std::vector<kinetra::Color> drawn(i4sim::producer_color::all.begin(), i4sim::producer_color::all.end());
     drawn.push_back(i4sim::target_color::route);
