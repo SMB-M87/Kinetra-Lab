@@ -418,9 +418,11 @@ TEST_CASE(
 
     std::filesystem::create_directories(directory / "taken" / "events.jsonl");
     const auto world = evo::stored_open_world();
-    evo::saves::ObservationFolder folder(directory / "taken");
-    CHECK(refusal([&] { evo::Observatory{folder, world, schools}; }) ==
-          "Cannot write " + (directory / "taken" / "events.jsonl").string());
+    {
+        evo::saves::ObservationFolder folder(directory / "taken");
+        CHECK(refusal([&] { evo::Observatory{folder, world, schools}; }) ==
+              "Cannot write " + (directory / "taken" / "events.jsonl").string());
+    }
     std::filesystem::remove_all(directory);
 }
 
