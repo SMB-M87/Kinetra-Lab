@@ -3162,8 +3162,8 @@ bool known_to_overlap(const Screen &screen, std::string_view one, std::string_vi
 }
 
 TEST_CASE("in PLAY and LAB nothing lies over anything else and nothing lacks a card, with STATS open and "
-          "closed, a creature chosen or not; only #1200's sheet covers PLAY's thumb buttons, and in the "
-          "launcher's smallest window the open world's map and LAB's hand reach over STATS (#1202)") {
+          "closed, a creature chosen or not, except where STATS covers PLAY's thumb buttons (#1200) and the "
+          "smallest window's map and LAB hand reach over it (#1202)") {
     constexpr std::string_view chrome[]{"evo.hud.help",
                                         "evo.hud.stats",
                                         "evo.lab.play",
