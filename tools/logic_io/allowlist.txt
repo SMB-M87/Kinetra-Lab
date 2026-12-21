@@ -1,5 +1,5 @@
 # The file access that an application's logic still holds: what check_logic_io.py may find, per
-# file and rule. Format and rules: https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-logic_io.
+# file and rule. Format and rules: https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agent-guide#lab-boundaries.
 #
 #   <path> <rule> <count> <reason>
 #
