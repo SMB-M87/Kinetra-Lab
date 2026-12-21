@@ -2,6 +2,7 @@
 
 #include <kinetra/simulation/log.h>
 #include <kinetra/simulation/snapshot.h>
+#include <kinetra/view/camera.h>
 
 #include <chrono>
 #include <cstddef>
@@ -29,8 +30,8 @@ inline constexpr std::string_view log_usage = "[--log DIR|data] [--log-level [CA
 
 inline constexpr std::string_view log_in_data_folder = "data";
 
-inline constexpr int window_width = 1280;
-inline constexpr int window_height = 800;
+inline constexpr int window_width = kinetra::default_window_width;
+inline constexpr int window_height = kinetra::default_window_height;
 
 bool log_argument(std::string_view option, std::string_view value, LogOptions &options);
 

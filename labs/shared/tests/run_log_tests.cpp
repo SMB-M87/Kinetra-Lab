@@ -43,6 +43,19 @@ std::vector<std::string> lines_of(const std::filesystem::path &file) {
 
 }
 
+TEST_CASE("The labs' window is Kinetra's default window, 1280 by 800") {
+    CHECK(kinetra_lab::window_width == kinetra::default_window_width);
+    CHECK(kinetra_lab::window_height == kinetra::default_window_height);
+    CHECK(kinetra_lab::window_width == 1280);
+    CHECK(kinetra_lab::window_height == 800);
+}
+
+TEST_CASE("A default camera's viewport fills the labs' window") {
+    const kinetra::Camera2D camera;
+    CHECK(camera.viewport.x == doctest::Approx(kinetra_lab::window_width));
+    CHECK(camera.viewport.y == doctest::Approx(kinetra_lab::window_height));
+}
+
 TEST_CASE("log_argument reads --log and --log-level and leaves other options") {
     LogOptions options;
     CHECK_FALSE(log_argument("--seed", "4", options));
