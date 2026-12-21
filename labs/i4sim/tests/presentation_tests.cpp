@@ -1742,6 +1742,63 @@ TEST_CASE("a moment's ring is drawn at its mover, grows in motion and stands sti
     }
 }
 
+TEST_CASE("the ring of a finished order is drawn in its own color and follows its mover between ticks") {
+    Runtime runtime("i4sim order ring", 640, 480);
+    runtime.reader().read_back(true);
+    auto theme = runtime.theme();
+    theme.motion = kinetra::ui::calm_motion;
+    runtime.set_theme(theme);
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"));
+    simulation.run();
+    i4sim::Feedback feedback;
+    feedback.advance(0, simulation, 1);
+    while (simulation.ticks() < 60000 && simulation.production().completed_products().empty()) {
+        simulation.tick();
+        feedback.advance(1, simulation, 1);
+    }
+    REQUIRE(simulation.production().completed_products().size() == 1);
+    REQUIRE(simulation.production().completed_products().front().mover);
+    const auto &mover =
+        simulation.fleet().movers.at(*simulation.production().completed_products().front().mover);
+    const Vec2 finished_at = mover.body.position;
+    const float radius = length(mover.body.half_extents);
+    runtime.camera.pixels_per_unit = 200 / radius;
+    const float scale = runtime.camera.pixels_per_unit;
+    const auto shown_at = [&] {
+        return kinetra::lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
+    };
+    const double tick = 1.0 / simulation.updates_per_second();
+    simulation.advance(tick / 4);
+    for (int step = 0; step < 400 && (length(shown_at() - finished_at) * scale < 40 ||
+                                      length(shown_at() - mover.body.position) * scale < 2);
+         ++step) {
+        simulation.advance(tick);
+        feedback.advance(0, simulation, 1);
+    }
+    REQUIRE(length(shown_at() - finished_at) * scale >= 40);
+    REQUIRE(length(shown_at() - mover.body.position) * scale >= 2);
+    runtime.camera.position = kinetra::flip_y(shown_at());
+    const auto drawn = [&](const i4sim::Feedback &rings) {
+        runtime.begin(i4sim::world_background);
+        i4sim::draw_feedback(runtime, simulation, rings);
+        runtime.end();
+        const auto &frame = runtime.reader().frame();
+        Vec2 least{1000, 1000}, most{};
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x)
+                if (shows_color(frame.pixel(x, y), i4sim::feedback_color::order_done)) {
+                    least = {std::min(least.x, float(x)), std::min(least.y, float(y))};
+                    most = {std::max(most.x, float(x) + 1), std::max(most.y, float(y) + 1)};
+                }
+        return std::pair{least, most};
+    };
+    CHECK(drawn({}).second.x == 0);
+    const auto [least, most] = drawn(feedback);
+    CHECK(most.x - least.x > 400);
+    CHECK(length((least + most) * 0.5f - Vec2{320, 240}) < 1);
+}
+
 TEST_CASE("the end report names the run and shows its numbers, its throughput beside the busiest places") {
     i4sim::RunReport report;
     report.blueprint = "1680x960-";

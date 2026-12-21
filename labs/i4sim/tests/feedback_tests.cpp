@@ -12,6 +12,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <optional>
 #include <vector>
 
 using namespace i4sim;
@@ -248,4 +250,112 @@ TEST_CASE("in calm a ring stands still for its time and is gone after, and else 
     feedback.advance(3 * frame, simulation, 1);
     CHECK(visible(feedback, calm) == 0);
     CHECK(visible(feedback) == 0);
+}
+
+TEST_CASE("every stall of a busy run pulses at its mover in the tick it starts and in the tick it ends") {
+    auto simulation = factory();
+    Feedback feedback;
+    feedback.advance(frame, simulation, 1);
+    std::size_t begun = 0, ended = 0;
+    while (simulation.ticks() < 60000 && simulation.stalls().stall_count() < detail::kept_stall_records) {
+        simulation.tick();
+        feedback.advance(frame, simulation, 1);
+        std::vector<std::size_t> blocked, freed, expected_blocked, expected_freed;
+        for (const auto &shown : started(feedback)) {
+            if (shown.moment == FeedbackMoment::blocked)
+                blocked.push_back(shown.mover);
+            if (shown.moment == FeedbackMoment::freed)
+                freed.push_back(shown.mover);
+        }
+        for (const auto &record : simulation.stalls().records()) {
+            if (record.started == simulation.ticks())
+                expected_blocked.push_back(record.mover);
+            if (record.ended == simulation.ticks())
+                expected_freed.push_back(record.mover);
+        }
+        std::ranges::sort(expected_blocked);
+        std::ranges::sort(expected_freed);
+        CAPTURE(simulation.ticks());
+        REQUIRE(blocked == expected_blocked);
+        REQUIRE(freed == expected_freed);
+        begun += blocked.size();
+        ended += freed.size();
+    }
+    CHECK(begun >= 20);
+    CHECK(ended >= 20);
+}
+
+TEST_CASE("with the pool full, the next moment takes the place of the oldest ring and leaves the others") {
+    Simulation simulation(load_blueprint(test::blueprint_directory() / "4320x2400.json"));
+    REQUIRE(simulation.fleet().movers.size() > Feedback::ring_count);
+    const auto shown_movers = [](const Feedback &feedback) {
+        std::vector<std::size_t> movers;
+        for (const auto &ring : feedback.rings())
+            if (ring.pulse.moving({}))
+                movers.push_back(ring.mover);
+        std::ranges::sort(movers);
+        return movers;
+    };
+    Feedback feedback;
+    feedback.advance(0, simulation, 1);
+    std::vector<std::size_t> expected;
+    for (std::size_t mover = 0; mover < Feedback::ring_count; ++mover) {
+        simulation.toggle_mover(mover);
+        feedback.advance(pulse_seconds / 100, simulation, 1);
+        expected.push_back(mover);
+        REQUIRE(shown_movers(feedback) == expected);
+    }
+    simulation.toggle_mover(Feedback::ring_count);
+    feedback.advance(pulse_seconds / 100, simulation, 1);
+    expected.erase(expected.begin());
+    expected.push_back(Feedback::ring_count);
+    CHECK(shown_movers(feedback) == expected);
+}
+
+TEST_CASE("a disruption of a producer, an aisle or an order pulses at no mover") {
+    auto simulation = factory();
+    while (simulation.ticks() < 5000 || simulation.production().products().empty())
+        simulation.tick();
+    simulation.pause();
+    std::optional<std::size_t> aisle;
+    const auto &grid = simulation.floor_plan().grid();
+    for (int cell = 0; cell < grid.width() * grid.height() && !aisle; ++cell)
+        if (simulation.floor_plan().aisle_origin(cell))
+            aisle = std::size_t(cell);
+    REQUIRE(aisle);
+    Feedback feedback;
+    feedback.advance(frame, simulation, 1);
+    const auto order = std::size_t(simulation.production().products().back().id);
+    for (const Disruption &disruption : {Disruption{DisruptionKind::producer_stop, 0, true},
+                                         Disruption{DisruptionKind::producer_stop, 0, false},
+                                         Disruption{DisruptionKind::aisle_block, *aisle, true},
+                                         Disruption{DisruptionKind::aisle_block, *aisle, false},
+                                         Disruption{DisruptionKind::rush_order, order, true}}) {
+        CAPTURE(name(disruption.kind));
+        CAPTURE(disruption.active);
+        REQUIRE(simulation.disrupt(disruption));
+        feedback.advance(frame, simulation, 1);
+        CHECK(visible(feedback) == 0);
+    }
+}
+
+TEST_CASE("a scheduled failure and repair pulse at their mover, and show nothing when one frame holds both") {
+    Simulation simulation(load_blueprint(test::showcase_blueprint("corridor-passing")));
+    simulation.set_workload(false);
+    simulation.schedule(
+        {{{DisruptionKind::mover_failure, 1, true}, 0.1}, {{DisruptionKind::mover_failure, 1, false}, 0.5}});
+    simulation.run();
+    Feedback each, both;
+    each.advance(0, simulation, 1);
+    both.advance(0, simulation, 1);
+    std::vector<Shown> moments;
+    while (simulation.time() < 1) {
+        simulation.tick();
+        each.advance(frame, simulation, 1);
+        std::ranges::copy(started(each), std::back_inserter(moments));
+    }
+    REQUIRE(simulation.disruptions().size() == 2);
+    CHECK(moments == std::vector<Shown>{{1, FeedbackMoment::blocked}, {1, FeedbackMoment::freed}});
+    both.advance(frame, simulation, 1);
+    CHECK(visible(both) == 0);
 }
