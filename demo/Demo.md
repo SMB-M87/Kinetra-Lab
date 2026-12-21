@@ -50,7 +50,7 @@ Walk with WASD or the arrow keys, and turn with `Q` and `E`. Click on the ground
 
 Select an agent and the inspector tells what it is doing and where it wants to go. The debug menu draws routes and forces over the world, and lets you change the values behind the steering while the crowd walks. The `?` button explains whatever you point at. More on [looking into an agent](Demo-playing#looking-into-an-agent).
 
-When you click, a few sparks tell that it worked, and a small shake tells that it did not.
+When you click, a ring marks the spot: cyan or green when it worked, red when it did not.
 
 ## Scene files
 

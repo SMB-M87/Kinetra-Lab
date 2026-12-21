@@ -74,7 +74,7 @@ All suites but the graphics one run without a window. The sources are in [labs/d
 
 **The window and the finished program**
 
-`kinetra_demo_explain` goes through every scene and requires that nothing on screen lacks a card. `kinetra_demo_effects` checks that sparks and shaking come from your clicks, repeat with the seed, and stay away in calm mode. `kinetra_demo_graphics` (label `graphics`) looks at the inspector, the arrows and routes, and playing by touch.
+`kinetra_demo_explain` goes through every scene and requires that nothing on screen lacks a card. `kinetra_demo_effects` checks that rings, sparks and shaking come from your clicks, that the sparks and the shaking repeat with the seed and stay away in calm mode, and that the ring then stands still. `kinetra_demo_graphics` (label `graphics`) looks at the inspector, the arrows and routes, the ring in calm mode, and playing by touch.
 
 The finished program is started as well: with wrong options (`kinetra_demo_arguments`), for the trace of one agent (`kinetra_demo_inspector_trace*`), and to record and replay a run (`kinetra_demo_control_*`). `kinetra_smoke:demo` and `kinetra_smoke:demo-scene` start it for 120 frames, the second with a scene from a file.
 

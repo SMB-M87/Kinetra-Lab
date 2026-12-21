@@ -7,7 +7,7 @@ Demo has no goal and no score. You pick a scene, watch a crowd find its way, and
 - [The twelve scenes](#the-twelve-scenes)
 - [Controls](#controls)
 - [Looking into an agent](#looking-into-an-agent)
-- [Sparks and shaking](#sparks-and-shaking)
+- [Rings, sparks and shaking](#rings-sparks-and-shaking)
 - [On a phone](#on-a-phone)
 - [From the command line](#from-the-command-line)
 
@@ -73,11 +73,17 @@ The `?` button at the right of the toolbar explains anything on screen that you 
 
 The debug menu also has rows for the values behind the movement, such as the top speed and how far ahead an agent looks. Change one and you see the effect at once. RESET PARAMETERS puts them back.
 
-## Sparks and shaking
+## Rings, sparks and shaking
 
-A click should feel like something. If you send somebody off, a few sparks fly at the goal. If you put yourself somewhere else with the ghost camera, there are more, and the picture shakes. If a click cannot be carried out, for example because no route leads there, there are no sparks and only a small shake. Only the world shakes; the text stays still so that you can read it.
+A click should feel like something. Send somebody off or move yourself, and a ring grows for a moment at the spot where it happened, and its color tells how it went:
 
-In calm mode there are no sparks and no shaking.
+- **Cyan:** you or the agent you selected is on the way. A few sparks fly at the goal.
+- **Green:** you put yourself somewhere else with the ghost camera. There are more sparks, and the picture shakes.
+- **Red:** it cannot be done, for example because no route leads there. There are no sparks and only a very small shake, so look at the ring.
+
+Only the world shakes; the text stays still so that you can read it.
+
+In calm mode there are no sparks and no shaking. The ring is still there, but it stands still, so you do not miss what your click did.
 
 ## On a phone
 

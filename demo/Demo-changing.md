@@ -46,7 +46,7 @@ If you were only restructuring, no line may change. Are the counts equal but the
 
 - **A step in the tick.** Write a type with `run(TickContext &)` and put it in its place in `TickPipeline`. Add it to `tick_systems`: with a row in the menu, or with `false` if a later step cannot do without its result.
 - **A mood for agents**, or **a kind of script**: see [what the agents do](Demo-agents).
-- **The sparks and the shaking.** Every number is a constant at the top of [effects.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/src/presentation/effects.cpp). If you want to be rid of them, remove the member `Effects` from `DemoSession`, its call in `advance`, and the two pointers in `FrameOverlays`.
+- **The rings, the sparks and the shaking.** How strong the shake and the rings are comes from `feedback_neutral`, a preset in Kinetra's [motion.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/view/motion.h); for another feel, choose another preset there instead of writing numbers here. The numbers of the sparks, and how much weaker a refusal shakes, are at the top of [effects.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/src/presentation/effects.cpp). A new ring color goes into `motion_color::rings`, so that the [check for color vision](Shared-look) sees it. If you want to be rid of them, remove the member `Effects` from `DemoSession`, its call in `advance`, and the fields `particles`, `shake` and `rings` in `FrameOverlays`.
 - **A test with an exact situation.** Do not look for a seed in which it happens to occur. Build it, with `arrange`, `place_agents` and `command_agent`. `terrain_tests.cpp` and `passing_tests.cpp` have examples.
 
 ## Pitfalls

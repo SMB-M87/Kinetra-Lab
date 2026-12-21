@@ -36,7 +36,7 @@ The headers under `include/demo/` and the sources in `src/` have the same folder
 | `debug/` | The debug menu, its layers and its choices |
 | `input/` | Which key gives which command |
 | `frame/` | The positions before and after the last tick |
-| `presentation/` | Drawing, the inspector, the sparks, the scene file |
+| `presentation/` | Drawing, the inspector, the rings and sparks, the scene file |
 
 ## The parts of the simulation
 
@@ -60,7 +60,7 @@ A *frame* is one picture on your screen. Between two pictures this happens:
 2. What you chose in the menu is added to the commands of this frame.
 3. The world is [streamed](Demo-streaming), your click is carried out, and the world is streamed again, because a click may have put you somewhere else.
 4. As many ticks are computed as fit in the time that has passed.
-5. The world is drawn, then the sparks, then the text and the buttons.
+5. The world is drawn, then the sparks and the rings, then the text and the buttons.
 
 A click is translated to a place in the world with the camera of this same frame, so you hit what you see.
 
@@ -72,7 +72,7 @@ The clock also runs while the world is paused; that time is thrown away. Otherwi
 
 Ticks and pictures do not fall at the same moment. So a body is drawn between its position before and after the last tick, depending on how far the clock is. `TickSnapshots` remembers both. After a jump, such as when you put yourself elsewhere, the body is drawn at its real place at once. Otherwise you would see it fly across the screen.
 
-These remembered positions, the trails and the sparks belong to the drawing. The simulation never reads them. So the sparks are not in a [snapshot](Shared-diagnostics#snapshots) or a recording either. They do get their randomness from the seed, so the same clicks give the same sparks.
+These remembered positions, the trails, the rings and the sparks belong to the drawing. The simulation never reads them. So the rings and sparks are not in a [snapshot](Shared-diagnostics#snapshots) or a recording either, and they go on while the world is paused. The sparks do get their randomness from the seed, so the same clicks give the same sparks.
 
 ## Invariants and contracts
 
@@ -88,7 +88,7 @@ These remembered positions, the trails and the sparks belong to the drawing. The
 
 **The ghost camera only looks.** It changes what is drawn and never what is computed.
 
-**Positions count from a moving zero.** Everything in the simulation is relative to `Simulation::origin()`, which [moves along](Demo-streaming#walking-very-far) when you walk far. Only the chunks count in the whole world. Whoever keeps a position has to move it along.
+**Positions count from a moving zero.** Everything in the simulation is relative to `Simulation::origin()`, which [moves along](Demo-streaming#walking-very-far) when you walk far. Only the chunks count in the whole world. Whoever keeps a position has to move it along, as the rings do. Sparks that are still flying do not; they are gone within a second.
 
 **A snapshot is everything.** It holds all that is needed to go on as if nothing had happened. If you add something to a part that changes while running, store it in that part's `store_state()` ([snapshot.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/src/snapshot.cpp)). If you forget it, the snapshot test fails, because it compares the complete state.
 
