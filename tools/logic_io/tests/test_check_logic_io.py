@@ -164,6 +164,10 @@ class EvasionTests(unittest.TestCase):
             "namespace files = std::filesystem;\nvoid f() { files::create_directories(\"x\"); }",
             "void f() { std::rename(\"a.json\", \"b.json\"); }",
             "void f() { std::filebuf buffer; buffer.open(\"x\", std::ios::out); }",
+            "void f() { std::wofstream out(\"x\"); }",
+            "void f() { std::wifstream in(\"x\"); }",
+            "void f() { ::fopen(\"a\", \"w\"); }",
+            "void f() { ::rename(\"a\", \"b\"); }",
         ):
             with self.subTest(text=text):
                 self.assertTrue(cl.scan_text("labs/x/src/a.cpp", text + "\n"))
@@ -188,6 +192,39 @@ class EvasionTests(unittest.TestCase):
             status, out = run(root)
             self.assertEqual(status, 1)
             self.assertIn("labs/toy/src/save.cpp: 2 `stream` line(s) in logic", out)
+
+    def test_a_member_or_a_qualified_name_like_a_c_file_function_is_no_file_access(self):
+        for text in ("void f() { log.fopen(\"x\"); }", "void f() { journal::rename(\"a\", \"b\"); }",
+                     "void f() { p->fwrite(\"x\"); }"):
+            with self.subTest(text=text):
+                self.assertEqual(cl.scan_text("labs/x/src/a.cpp", text + "\n"), [])
+
+    def test_a_logic_source_that_is_quoted_is_read_and_one_that_is_missing_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lab(root, "int toy::size() { return 3; }\n",
+                {"labs/toy/src/save.cpp": "#include <fstream>\n"})
+            cmake = root / "labs/toy/CMakeLists.txt"
+            cmake.write_text(cmake.read_text(encoding="utf-8") +
+                             'target_sources(kinetra_toy_logic PRIVATE "src/save.cpp")\n', encoding="utf-8")
+            status, out = run(root)
+            self.assertEqual(status, 1)
+            self.assertIn("labs/toy/src/save.cpp: 1 `stream` line(s) in logic", out)
+            cmake.write_text(cmake.read_text(encoding="utf-8").replace('"src/save.cpp"', "src/gone.cpp"),
+                             encoding="utf-8")
+            status, out = run(root)
+            self.assertEqual(status, 1)
+            self.assertIn("kinetra_toy_logic names `src/gone.cpp`, which is no file", out)
+
+    def test_a_reason_keeps_a_hash_and_only_a_whole_line_is_a_comment(self):
+        entries, errors = cl.parse_allowlist("# a comment\nlabs/x/src/a.cpp stream 2 waits for #492\n", "allowlist")
+        self.assertEqual(errors, [])
+        self.assertEqual(entries[0].reason, "waits for #492")
+
+    def test_a_count_in_other_digits_is_refused(self):
+        entries, errors = cl.parse_allowlist("labs/x/src/a.cpp stream \u00b2 a reason\n", "allowlist")
+        self.assertEqual(entries, [])
+        self.assertIn("is not a positive number", errors[0])
 
     def test_a_using_directive_for_the_file_system_is_file_access(self):
         hits = cl.scan_text("labs/x/src/a.cpp", "using namespace std::filesystem;\nvoid f() { remove(\"x\"); }\n")

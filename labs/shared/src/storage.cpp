@@ -179,6 +179,7 @@ void LineFiles::open(std::string_view name) {
     const auto path = folder_ / fs::path(utf8_path(entry));
     std::error_code error;
     fs::create_directories(path.parent_path(), error);
+    files_.erase(entry);
     auto file = std::make_unique<std::ofstream>(path, std::ios::binary);
     if (!*file)
         throw std::runtime_error("Cannot write " + utf8_text(path.u8string()));

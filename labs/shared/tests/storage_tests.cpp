@@ -236,7 +236,7 @@ TEST_CASE(
     kinetra_lab::LineFiles files(folder.path);
     files.open("a.jsonl");
     files.open("b.jsonl");
-    files.line("a.jsonl", "1");
+    files.line("a.jsonl", "a first line, longer than the next");
     files.line("b.jsonl", "2");
     files.open("a.jsonl");
     files.line("a.jsonl", "3");

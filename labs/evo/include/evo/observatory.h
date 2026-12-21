@@ -34,6 +34,8 @@ class Observatory {
   public:
     Observatory(ObservationSink &sink, const World &world, std::span<const std::string_view> tribes,
                 kinetra::Log *log = nullptr);
+    Observatory(const Observatory &) = delete;
+    Observatory &operator=(const Observatory &) = delete;
 
     void observe(const World &world);
     void close(const World &world);

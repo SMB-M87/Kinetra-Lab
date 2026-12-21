@@ -7,8 +7,10 @@ sources that labs/*/CMakeLists.txt give every target `kinetra_<name>_logic` (add
 target_sources; a source in the build folder is generated and skipped, any other `${...}` fails)
 and the headers they include from labs/, quoted or in angle brackets, without comments and string
 literals. It counts per file the lines that open a file stream, call a C file function or change
-the file system, also through another alias of std::filesystem (RULES below). Every count must
-equal the count that tools/logic_io/allowlist.txt records for that file and rule:
+the file system, also through another alias of std::filesystem (RULES below). It does not see
+POSIX open and write, std::remove(path) (spelled like the algorithm), or an alias of
+std::filesystem declared in a header and used in another file. Every count must equal the count
+that tools/logic_io/allowlist.txt records for that file and rule:
 
 - more than recorded is new file access in logic: hand the text to the caller, or take it in;
 - fewer than recorded is a stale line: lower its count or remove it, so the list only shrinks.
@@ -62,9 +64,9 @@ class Rule:
 
 
 RULES = (
-    Rule("stream", re.compile(r"(?<![\w.>])(?:std\s*::\s*)?(?:basic_)?(?:[io]?fstream|filebuf)\b"),
+    Rule("stream", re.compile(r"(?<![\w.>])(?:std\s*::\s*)?(?:basic_)?w?(?:[io]?fstream|filebuf)\b"),
          "a file stream: return the text, or take it as a parameter"),
-    Rule("c_file", re.compile(r"(?<![\w.>:])(?:std\s*::\s*)?(?:(?:_w)?(?:fopen|freopen)|fwrite|fputs|fprintf|fclose|rename)\s*\("),
+    Rule("c_file", re.compile(r"(?<![\w.>])(?<!\w::)(?<!\w\s::)(?:std\s*::\s*|::\s*)?(?:(?:_w)?(?:fopen|freopen)|fwrite|fputs|fprintf|fclose|rename)\s*\("),
          "a C file function: return the text, or take it as a parameter"),
     Rule("fs_write", re.compile(r"\b(?:filesystem|fs)\s*::\s*" + FS_NAMES
                                 + r"|\busing\s+namespace\s+(?:::\s*)?std\s*::\s*filesystem\b"),
@@ -101,15 +103,19 @@ def logic_sources(root: Path) -> tuple[dict[str, list[Path]], list[str]]:
         text = re.sub(r"#[^\n]*", "", cmake.read_text(encoding="utf-8"))
         for match in LOGIC_TARGET.finditer(text):
             files = targets.setdefault(match.group(1), [])
+            where = f"{cmake.relative_to(root).as_posix()}: {match.group(1)}"
             for token in match.group(2).split():
-                token = token.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
+                token = token.strip('"').replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
                 if token.startswith(GENERATED):
                     continue
                 if "$" in token:
-                    unread.append(f"{cmake.relative_to(root).as_posix()}: {match.group(1)} names `{token}`, "
-                                  "which the check cannot read: name the source files themselves")
-                elif Path(token).suffix in SUFFIXES and (cmake.parent / token).is_file():
-                    files.append(cmake.parent / token)
+                    unread.append(f"{where} names `{token}`, which the check cannot read: "
+                                  "name the source files themselves")
+                elif Path(token).suffix in SUFFIXES:
+                    if (cmake.parent / token).is_file():
+                        files.append(cmake.parent / token)
+                    else:
+                        unread.append(f"{where} names `{token}`, which is no file next to its CMakeLists.txt")
     return targets, unread
 
 
@@ -160,8 +166,8 @@ def parse_allowlist(text: str, name: str = str(ALLOWLIST)) -> tuple[list[Entry],
     errors: list[str] = []
     seen: set[tuple[str, str]] = set()
     for number, raw in enumerate(text.splitlines(), start=1):
-        line = raw.split("#", 1)[0].strip()
-        if not line:
+        line = raw.strip()
+        if not line or line.startswith("#"):
             continue
         where = f"{name}:{number}"
         parts = line.split(None, 3)
@@ -171,7 +177,7 @@ def parse_allowlist(text: str, name: str = str(ALLOWLIST)) -> tuple[list[Entry],
         path, rule, count, reason = parts
         if rule not in RULE_NAMES:
             errors.append(f"{where}: unknown rule `{rule}`; the rules are {', '.join(sorted(RULE_NAMES))}")
-        elif not count.isdigit() or int(count) < 1:
+        elif not (count.isascii() and count.isdigit()) or int(count) < 1:
             errors.append(f"{where}: the count `{count}` is not a positive number")
         elif (path, rule) in seen:
             errors.append(f"{where}: a second line for `{path}` and `{rule}`; keep one")
