@@ -23,16 +23,13 @@ TEST_CASE("a crowd's world grows with its population at the density of the lab's
     CHECK(same.population_limit == evo::crowd_reference_population);
 
     const auto large = evo::crowd_settings(base, 4 * evo::crowd_reference_population);
-    // Four times the creatures: twice the width and height, four times the food and rocks.
     CHECK(large.half_extents.x == doctest::Approx(2 * base.half_extents.x));
     CHECK(large.half_extents.y == doctest::Approx(2 * base.half_extents.y));
     CHECK(large.rocks == 4 * base.rocks);
     CHECK(large.food_per_second == doctest::Approx(4 * base.food_per_second));
     CHECK(large.food_limit == 4 * base.food_limit);
     CHECK(large.food_at_start == 4 * base.food_at_start);
-    // A meadow that does not settle keeps its material untouched.
     CHECK(large.material_limit == base.material_limit);
-    // Every rule other than the size stays the lab's.
     CHECK(large.lifespan == base.lifespan);
     CHECK(large.sense.radii == base.sense.radii);
 }
@@ -56,14 +53,12 @@ TEST_CASE("a crowd needs a creature and settings a world accepts") {
 
 namespace {
 
-/// Founders of a crowd: the graduates of the stored schools, and a hunter that chases.
 std::vector<evo::Founder> crowd_founders() {
     auto founders = evo::graduate_founders(evo::stored_schools());
     founders.push_back({evo::testing::chaser(), 7, evo::Role::hunter});
     return founders;
 }
 
-/// A meadow of `population` at the lab's density, with hunters and imitation.
 evo::WorldSettings hunted_crowd(int population) {
     auto settings = evo::crowd_settings({}, population);
     settings.hunters = population / 10;
@@ -71,7 +66,6 @@ evo::WorldSettings hunted_crowd(int population) {
     return settings;
 }
 
-/// An open, settling world of `population` at the lab's density.
 evo::WorldSettings settling_crowd(int population) {
     evo::WorldSettings base;
     base.habitat = evo::Habitat::open;
@@ -79,10 +73,8 @@ evo::WorldSettings settling_crowd(int population) {
     return evo::crowd_settings(base, population);
 }
 
-/// Everything a tick of a crowd changes: the creatures with what they sensed, heard,
-/// learned and carry, the food in its order, and the tally.
 std::uint64_t crowd_fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     for (const auto &creature : world.creatures()) {
         hash.add(creature.position);
         hash.add(creature.velocity);
@@ -105,20 +97,15 @@ std::uint64_t crowd_fingerprint(const evo::World &world) {
     return hash.value();
 }
 
-} // namespace
+}
 
 TEST_CASE("a crowd senses through the index of places what it senses among every creature") {
-    // A decision looks its neighbors, food and rocks up by place (#649); senses_of() passes
-    // over all of them. Taken just before a tick that decides, the two must agree bit for bit.
-    // A decision hears the calls of this decision from the creatures before it and of the last
-    // from those after it, so the crowd is mute here; the fingerprints below cover the calls.
     auto founders = crowd_founders();
     for (auto &founder : founders)
         founder.handicap = evo::Handicap::mute;
     evo::World world(hunted_crowd(400), 5, founders);
     std::size_t compared = 0, smelling = 0, crowded = 0, near_rock = 0;
     for (int decision = 0; decision < 12; ++decision) {
-        // What each creature senses now, by its ID: the tick's births and deaths reorder them.
         std::map<std::uint32_t, evo::Senses> expected;
         for (const auto &creature : world.creatures())
             expected[creature.id] = world.senses_of(creature);
@@ -144,7 +131,6 @@ TEST_CASE("a crowd senses through the index of places what it senses among every
         for (int tick = 1; tick < world.settings().decision_ticks; ++tick)
             world.tick();
     }
-    // The comparison saw creatures that smelled their attractor, saw a neighbor or a rock.
     CHECK(compared > 4000);
     CHECK(smelling > 1000);
     CHECK(crowded > 1000);
@@ -152,10 +138,6 @@ TEST_CASE("a crowd senses through the index of places what it senses among every
 }
 
 TEST_CASE("crowds keep the fingerprints they had before the index of places") {
-    // Recorded with the passes over every creature and piece of food that the index replaced
-    // (#649): looking things up by place changes no result. Recorded before creatures had
-    // bodies (#626), so without them. Recorded again with the schools #713 held, whose
-    // graduates found these crowds.
     const auto founders = crowd_founders();
     auto hunted_settings = hunted_crowd(300), settling_settings = settling_crowd(300);
     hunted_settings.bodies = settling_settings.bodies = false;

@@ -1,20 +1,39 @@
 #include "dotio/presentation/session.h"
 #include "../cards.h"
 #include "dotio/difficulty.h"
+#include "dotio/killcam.h"
+#include "dotio/presentation/end_screen.h"
+#include "dotio/presentation/hud_file.h"
+#include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/record_file.h"
+#include "dotio/presentation/replay_file.h"
+#include "dotio/presentation/replay_studio.h"
+#include "dotio/presentation/settings_file.h"
+#include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
+#include "dotio/replay.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/sound.h"
 #include <kinetra/runtime/inspector_layout.h>
+#include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
 #include <kinetra/view/timing.h>
 
+#include <algorithm>
 #include <array>
-#include <limits>
+#include <chrono>
+#include <cstdint>
+#include <exception>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -24,183 +43,508 @@ namespace dotio {
 namespace {
 namespace ui = kinetra::ui;
 
-/// The tour's steps (labs/dotio/README.md, "On screen"): the card each outlines, the section of
-/// the debug menu it opens, the layers it switches on, its own text instead of the card's when
-/// it has one, and whether it inspects the enemy nearest the player.
-struct TourStop {
-    std::string_view card, section;
-    std::vector<Layer> layers;
-    std::string_view text{};
-    bool inspect{};
-};
-const std::vector<TourStop> &tour_stops() {
-    static const std::vector<TourStop> stops{
-        {"dotio.layer.ai_states",
-         "LAYERS",
-         {Layer::ai_states},
-         "The game waits while the tour shows. Each enemy's color and glyph are its AI state: wander sky "
-         "blue "
-         "with a wave, attack vermilion with a cross, pursue yellow with a chevron, recover bluish green "
-         "with a "
-         "plus, kamikaze violet with an exclamation mark."},
-        {"dotio.layer.paths",
-         "LAYERS",
-         {Layer::paths, Layer::wander_paths, Layer::pursue_paths, Layer::kamikaze_paths,
-          Layer::recover_paths},
-         "Enemies plan their routes on the maze's grid, drawn in their state's color."},
-        {"dotio.menu.strength", "ENEMIES", {}},
-        {"dotio.layer.forces",
-         "LAYERS",
-         {Layer::forces, Layer::aids, Layer::all_bodies},
-         "FORCES splits what moved each enemy into its state's push, a planned pass and the push out of its "
-         "neighbors; AIDS shows what it wanted and whom it passes."},
-        {"dotio.layer.active_agents",
-         "LAYERS",
-         {Layer::active_agents},
-         "Only enemies inside the activity area around you move: those have a yellow dot. Far ones freeze, "
-         "and "
-         "beyond retention they vanish."},
-        {"dotio.menu.spawning", "SPAWNING", {}},
-        {"dotio.layer.hiding_hits", "LAYERS", {Layer::hiding_hits}},
-        {"dotio.inspector.panel", {}, {}, {}, true},
-    };
-    return stops;
-}
-
-/// The SIM CONTROLS lines of Dotio's settings panel: its own keys, then the shared time keys.
 std::vector<std::string> sim_controls() {
     std::vector<std::string> lines{"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM"};
-    lines.insert(lines.end(), kinetra_lab::time_controls_help.begin(), kinetra_lab::time_controls_help.end());
+    if (dotio::map_style.placement != dotio::MapPlacement::corner)
+        lines.emplace_back("M  MAP");
     return lines;
 }
 
+std::vector<kinetra::ActionRow> with_reset_hud(std::vector<kinetra::ActionRow> data,
+                                               std::function<void()> reset) {
+    data.push_back({"RESET HUD", std::move(reset), "MAP AND BARS"});
+    return data;
+}
+
+kinetra::Input without_pointer(kinetra::Input input, const std::vector<std::int64_t> &fingers) {
+    input.clicked = input.mouse_down = false;
+    input.right_clicked = input.right_mouse_down = false;
+    std::erase_if(input.fingers, [&fingers](const kinetra::Finger &finger) {
+        return std::ranges::find(fingers, finger.id) != fingers.end();
+    });
+    return input;
+}
+
+kinetra_lab::SavedSet saved_of(const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    return guide && guide->settings ? guide->settings->which() : kinetra_lab::SavedSet{};
+}
+
+std::shared_ptr<kinetra_lab::Store> record_store_of(const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
+                                                    std::shared_ptr<kinetra_lab::Store> store) {
+    if (guide && !guide->settings)
+        return std::make_shared<kinetra_lab::MemoryStore>();
+    return store;
+}
+
+enum class EndChoice { none, play, new_maze, launcher };
+
+std::uint32_t random_seed() {
+    return std::random_device{}();
+}
+
 class DotioSession final : public Session {
+    std::uint32_t seed_;
+    dotio::Balance balance_;
     dotio::Application application_;
+    std::uint64_t ticks_{};
+    std::shared_ptr<kinetra_lab::Store> store_;
+    std::shared_ptr<kinetra_lab::PageFiles> files_;
+    kinetra_lab::SavedSet saved_;
+    dotio::HudPlaces places_;
+    std::shared_ptr<kinetra_lab::Store> record_store_;
+    dotio::RecordBook records_;
+    dotio::HudGrips grips_;
+    bool hud_press_{};
     kinetra::TickBudget budget_;
-    /// The run's accessibility settings, which the CALM MODE row borrows.
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    // Declared after the application and the settings whose flags it borrows; its toolbar
-    // shows the time controls of the application's time.
+    std::vector<kinetra::ActionRow> my_data_;
+    kinetra_lab::SoundCues sound_;
+    dotio::SoundMoments moments_;
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(
             kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
-                                       *accessibility_, sim_controls(),
-                                       {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}),
+                                       *accessibility_, sound_.settings(), sim_controls(),
+                                       {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"},
+                                       with_reset_hud(my_data_, [this] { reset_hud(); })),
             "dotio"),
         &application_.debug,
-        {"DIFFICULTY", kinetra::SessionRequest::configurations},
-        &application_.time()};
+        {"DIFFICULTY", kinetra::SessionRequest::configurations}};
     kinetra::ModalPause pause_;
-    /// The debug panel; the application supplies its rows.
     kinetra::DebugMenu menu_;
     kinetra::InspectorView inspector_;
-    // Explain mode, the tour, the hints and the `?` button (labs/dotio/README.md, "On screen").
     kinetra_lab::Guide guide_;
-    // Whether the player moved and shot this run, for the play hint.
-    bool moved_{}, shot_{};
-    // The on-screen controls, and the actions of the frame before, which they and the pan
-    // read the next frame from.
     kinetra::ui::TouchControls<dotio::Action> controls_{dotio::touch_controls()};
     dotio::Actions actions_{};
+    kinetra::ui::FrameState map_state_;
 
-    /// Whether the hint strip hides: behind the settings panel, and while the debug menu shows,
-    /// whose lowest rows the strip would cover where it stands above the bars.
-    bool hints_hidden() const { return settings_.visible() || menu_.visible; }
-    /// The frame of the UI kit over `input`, with `camera` as render() draws: what this frame
-    /// shows, registered for explain mode, then the guide. Draws with `runtime`, or nothing
-    /// without one. The hint strip stays above the HUD and the touch controls.
-    void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
-                  kinetra::Runtime *runtime) {
-        const auto top = hud_layout(
-                             application_, camera.viewport,
-                             [](std::string_view text) { return hud_text_width(text); }, &controls_)
-                             .top;
-        guide_.set_hint_lift(std::max(kinetra_lab::Guide::default_hint_lift, camera.viewport.y - top + 4));
-        guide_.frame(input, camera, elapsed, runtime, hints_hidden(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_);
-        });
+    kinetra::Slowdown slowdown_{end_slowdown(false)};
+    std::optional<ui::EndScreen> end_screen_;
+    ui::EndScreenState end_state_;
+    dotio::RoundTime round_time_;
+    std::uint64_t round_resets_{};
+    ui::TextFieldState seed_field_;
+    bool seed_refused_{};
+    dotio::Killcam killcam_;
+    kinetra::Camera2D killcam_live_;
+    dotio::ReplayRecorder replay_recorder_;
+    std::optional<std::string> last_replay_;
+    dotio::StudioNote end_note_;
+    std::unique_ptr<dotio::ReplayStudio> studio_;
+    std::string studio_text_;
+    std::optional<dotio::ReplayList> list_;
+    bool studio_from_list_{};
+    bool choosing_file_{};
+    bool open_studio_{}, open_list_{};
+    dotio::StudioChoice studio_choice_{};
+    dotio::ListChoice list_choice_{};
+    kinetra::Camera2D saved_camera_;
+    bool leave_{};
+
+    static constexpr bool web() {
+#ifdef __EMSCRIPTEN__
+        return true;
+#else
+        return false;
+#endif
     }
-    /// What a tour step shows: Debug Mode with the menu, its section open and its layers on,
-    /// and for the inspector's step the enemy nearest the player inspected.
-    void show(const TourStop &stop) {
-        application_.debug = true;
-        menu_.visible = true;
-        if (!stop.section.empty() && !application_.folds.section_open(std::string(stop.section)))
-            for (const auto &row : application_.debug_entries())
-                if (row.label == stop.section && row.depth == 0) {
-                    row.action();
-                    break;
-                }
-        for (const auto layer : stop.layers)
-            application_.layers.select(layer);
-        if (stop.inspect && !application_.selected_enemy()) {
-            const auto &player = application_.simulation().get_player().body.position;
-            const Enemy *nearest = nullptr;
-            float best = std::numeric_limits<float>::infinity();
-            for (const auto &enemy : application_.simulation().get_enemies()) {
-                const auto distance = kinetra::length(enemy.body.position - player);
-                if (enemy.is_active && distance < best) {
-                    best = distance;
-                    nearest = &enemy;
-                }
-            }
-            if (nearest)
-                application_.select_enemy(to_world(nearest->body.position));
+    void keep_run_replay(const dotio::RoundEnd &end, bool new_record) {
+        last_replay_.reset();
+        end_note_ = {};
+        if (!dotio::counts(end, round_time_)) {
+            replay_recorder_.clear();
+            return;
         }
+        const auto now = std::chrono::system_clock::now();
+        last_replay_ = replay_recorder_.finish(application_, kinetra_lab::iso_date(now));
+        if (!last_replay_)
+            return;
+        const auto kept =
+            dotio::keep_replay(*record_store_, web(), *last_replay_, kinetra_lab::time_stamp(now), seed_,
+                               new_record ? std::optional(balance_.difficulty) : std::nullopt);
+        if (!kept.kept)
+            end_note_ = {std::string(dotio::not_kept_note), true};
+    }
+    dotio::StudioNote download(std::string_view text) {
+        const auto opening = dotio::open_replay(text);
+        if (!opening.replay)
+            return {opening.refusal, true};
+        const auto name = dotio::replay_download_name(*opening.replay);
+        if (files_)
+            return files_->download(name, text)
+                       ? dotio::StudioNote{"Downloaded " + name + "."}
+                       : dotio::StudioNote{"This browser refused the download.", true};
+        const auto folder = kinetra_lab::downloads_folder();
+        if (const auto path = kinetra_lab::save_download(folder, name, text))
+            return {"Saved to " + kinetra_lab::utf8_text(path->u8string()) + "."};
+        return {"Could not save " + name + " in the Downloads folder.", true};
+    }
+    void enter_studio(dotio::OpenedReplay replay, std::string text, bool from_list,
+                      kinetra::Camera2D &camera) {
+        if (!studio_)
+            saved_camera_ = camera;
+        studio_ = std::make_unique<dotio::ReplayStudio>(std::move(replay));
+        studio_text_ = std::move(text);
+        studio_from_list_ = from_list;
+        list_.reset();
+    }
+    void leave_studio(kinetra::Camera2D &camera) {
+        if (!studio_)
+            return;
+        studio_.reset();
+        studio_text_.clear();
+        camera = saved_camera_;
+        if (studio_from_list_)
+            show_list(camera);
+    }
+    void show_list(kinetra::Camera2D &camera) {
+        if (studio_) {
+            studio_from_list_ = false;
+            leave_studio(camera);
+        }
+        list_.emplace(dotio::list_replays(*record_store_), files_ != nullptr);
+    }
+    void open_text(std::string_view text, kinetra::Camera2D &camera) {
+        auto opening = dotio::open_replay(text);
+        if (!opening.replay) {
+            show_list(camera);
+            list_->set_note({opening.refusal, true});
+            return;
+        }
+        const auto kept = dotio::keep_replay(*record_store_, web(), text,
+                                             kinetra_lab::time_stamp(std::chrono::system_clock::now()),
+                                             opening.replay->seed, std::nullopt);
+        enter_studio(std::move(*opening.replay), std::string(text), true, camera);
+        if (studio_->note().text.empty())
+            studio_->set_note(kept.kept ? dotio::StudioNote{"Opened and kept with your replays."}
+                                        : dotio::StudioNote{std::string(dotio::not_kept_note), true});
+    }
+    void open_dropped(const kinetra::Input &pointer, kinetra::Camera2D &camera) {
+        for (const auto &path : pointer.dropped) {
+            if (const auto text =
+                    kinetra_lab::read_text_file(kinetra_lab::utf8_path(path), dotio::replay_file_limit))
+                open_text(*text, camera);
+            else {
+                show_list(camera);
+                list_->set_note({"Could not read " + path + " as a replay file.", true});
+            }
+        }
+    }
+    void poll_chosen_file(kinetra::Camera2D &camera) {
+        if (!choosing_file_ || !files_)
+            return;
+        std::string text;
+        switch (files_->chosen(text)) {
+        case kinetra_lab::PageFiles::Choice::waiting:
+            return;
+        case kinetra_lab::PageFiles::Choice::cancelled:
+            choosing_file_ = false;
+            return;
+        case kinetra_lab::PageFiles::Choice::chosen:
+            choosing_file_ = false;
+            open_text(text, camera);
+            return;
+        }
+    }
+    void take_end_replay(kinetra::Camera2D &camera) {
+        if (open_studio_ && last_replay_) {
+            auto opening = dotio::open_replay(*last_replay_);
+            if (opening.replay) {
+                enter_studio(std::move(*opening.replay), *last_replay_, false, camera);
+                if (studio_->note().text.empty())
+                    studio_->set_note(end_note_);
+            }
+        } else if (open_list_) {
+            show_list(camera);
+        }
+        open_studio_ = open_list_ = false;
+    }
+    void take_replay_choice(kinetra::Camera2D &camera) {
+        if (studio_) {
+            if (studio_choice_ == dotio::StudioChoice::back)
+                leave_studio(camera);
+            else if (studio_choice_ == dotio::StudioChoice::download)
+                studio_->set_note(download(studio_text_));
+        } else if (list_) {
+            const auto choice = list_choice_;
+            const auto entry = [this, &choice]() -> std::optional<std::string> {
+                if (choice.index >= list_->replays().size())
+                    return std::nullopt;
+                try {
+                    return record_store_->read(list_->replays()[choice.index].entry);
+                } catch (const std::exception &) {
+                    return std::nullopt;
+                }
+            };
+            switch (choice.action) {
+            case dotio::ListAction::none:
+                break;
+            case dotio::ListAction::back:
+                list_.reset();
+                break;
+            case dotio::ListAction::play:
+                if (const auto text = entry())
+                    if (auto opening = dotio::open_replay(*text); opening.replay)
+                        enter_studio(std::move(*opening.replay), *text, true, camera);
+                break;
+            case dotio::ListAction::download:
+                if (const auto text = entry())
+                    list_->set_note(download(*text));
+                break;
+            case dotio::ListAction::open:
+                if (files_) {
+                    files_->choose();
+                    choosing_file_ = true;
+                }
+                break;
+            }
+        }
+        studio_choice_ = {};
+        list_choice_ = {};
+    }
+    void replay_advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) {
+        if (studio_)
+            studio_->advance(elapsed, guide_.world_input(pointer, false), camera);
+        poll_chosen_file(camera);
+        studio_choice_ = {};
+        list_choice_ = {};
+        ui_frame(pointer, camera, elapsed, nullptr);
+        guide_.remember_shown(pointer);
+        take_replay_choice(camera);
+    }
+
+    void follow_round_end(double elapsed, bool modal) {
+        const auto *over = application_.simulation().round_over();
+        if (!over)
+            return;
+        if (!slowdown_.started()) {
+            slowdown_ = end_slowdown(accessibility_->calm);
+            slowdown_.start();
+            killcam_.start(application_);
+        } else if (!modal) {
+            slowdown_.advance(elapsed);
+        }
+        if (slowdown_.done() && !end_screen_) {
+            const auto record = keep_record(*over);
+            end_screen_ = end_screen_of(*over, round_time_, record, seed_);
+            keep_run_replay(*over, record.new_record);
+            end_state_ = end_screen_state();
+            if (killcam_.ready())
+                dotio::show_killcam(*end_screen_, killcam_.window_seconds());
+            seed_field_ = {};
+            seed_field_.text = std::to_string(seed_);
+            seed_field_.caret = seed_field_.text.size();
+            seed_field_.max_length = dotio::seed_digits;
+            seed_refused_ = false;
+        } else if (end_screen_ && !modal) {
+            end_state_.advance(elapsed);
+            if (killcam_.ready()) {
+                killcam_.advance(elapsed);
+                dotio::show_killcam_at(*end_screen_, killcam_.progress(), killcam_.window_seconds());
+            }
+        }
+    }
+    dotio::RecordShown keep_record(const dotio::RoundEnd &end) {
+        dotio::RecordShown shown{records_.best(end.numbers.difficulty)};
+        try {
+            shown.new_record = records_.offer(end.numbers, dotio::counts(end, round_time_),
+                                              kinetra_lab::iso_date(std::chrono::system_clock::now()));
+            shown.save_failed = shown.new_record && !dotio::save_records(*record_store_, records_);
+        } catch (const std::exception &) {
+            shown.save_failed = shown.new_record;
+        }
+        return shown;
+    }
+    kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
+        if (modal || captured) {
+            kinetra::Input idle;
+            idle.mouse = pointer.mouse;
+            return idle;
+        }
+        constexpr ui::Rect settings_button{
+            {0, 0},
+            {kinetra::SettingsOverlay::settings_button_right, kinetra::SettingsOverlay::toolbar_height}};
+        kinetra::Input input = menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
+        std::erase_if(input.fingers,
+                      [&](const kinetra::Finger &finger) { return settings_button.contains(finger.start); });
+        return settings_button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
+    }
+    void take(EndChoice choice) {
+        if (choice == EndChoice::none)
+            return;
+        if (choice == EndChoice::launcher) {
+            leave_ = true;
+            return;
+        }
+        const auto entry =
+            choice == EndChoice::play ? dotio::parse_seed_entry(seed_field_.text) : dotio::SeedEntry{};
+        if (entry.kind == dotio::SeedEntry::Kind::refused) {
+            seed_refused_ = true;
+            dotio::show_seed_refused(*end_screen_, true);
+            return;
+        }
+        start_run(entry.kind == dotio::SeedEntry::Kind::seed ? entry.seed : random_seed());
+    }
+    void start_run(std::uint32_t seed) {
+        seed_ = seed;
+        application_.restart(seed_, balance_);
+        inspector_.reset();
+        application_.time().set_paused(false);
+        application_.run_factor = 1;
+        slowdown_ = end_slowdown(accessibility_->calm);
+        end_screen_.reset();
+        killcam_.clear();
+        replay_recorder_.clear();
+        last_replay_.reset();
+        seed_field_.focused = false;
+        round_time_ = {};
+        round_resets_ = application_.simulation().reset_count();
+    }
+    void watch_round_time() {
+        auto &world = application_.simulation();
+        if (world.reset_count() != round_resets_) {
+            round_time_ = {};
+            round_resets_ = world.reset_count();
+        }
+        if (world.round_over())
+            return;
+        const auto &time = application_.time();
+        if (!time.paused() && (time.speed() < 1 || application_.ups < dotio::Application::real_time_ups))
+            round_time_.slowed = true;
+        if (time.step_pending())
+            round_time_.stepped = true;
+    }
+
+    std::optional<dotio::SeedEntryLayout> seed_rects(const ui::Frame &frame, ui::Rect area) const {
+        if (!end_screen_ || end_state_.opacity(frame.theme().motion) < 1)
+            return std::nullopt;
+        return dotio::seed_entry_layout(frame, area, *end_screen_);
+    }
+    EndChoice end_screen_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
+        dotio::fit_end_screen(*end_screen_, frame, area, last_replay_.has_value());
+        const auto rects = seed_rects(frame, area);
+        const auto actions = kinetra::ui_actions(frame.input());
+        const kinetra::Vec2 pointer = actions.point.position;
+        const bool typing = rects && seed_field_.focused;
+        const ui::Rect launcher = dotio::launcher_layout(frame, area, *end_screen_);
+        const auto replays =
+            dotio::replay_buttons_layout(frame, area, *end_screen_, launcher, last_replay_.has_value());
+        const ui::Rect watch = replays.watch;
+        bool submitted = false;
+        frame.cover(rects && rects->row.contains(pointer) ? rects->row
+                    : launcher.contains(pointer)          ? launcher
+                    : watch.contains(pointer)             ? watch
+                    : replays.list.contains(pointer)      ? replays.list
+                                                          : kinetra_lab::Guide::help_rect());
+        const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_);
+        if (drawn_only && killcam_.ready() && frame.runtime())
+            if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {
+                kinetra::ScopedOpacity fade(frame.runtime()->renderer(),
+                                            end_state_.opacity(frame.theme().motion));
+                dotio::draw_killcam(frame, *view, *killcam_.shown(), killcam_live_, killcam_.progress());
+            }
+        frame.cover({});
+        const bool leave =
+            launcher.size.x > 0 && ui::button(frame, launcher, dotio::launcher_label, dotio::end_screen_card);
+        const bool watched =
+            watch.size.x > 0 && ui::button(frame, watch, dotio::watch_button_label, dotio::studio_card);
+        const bool listed = replays.list.size.x > 0 &&
+                            ui::button(frame, replays.list, dotio::replays_button_label, dotio::replays_card);
+        bool fresh = false;
+        if (rects) {
+            ui::TextFieldState copy = seed_field_;
+            auto &field = drawn_only ? copy : seed_field_;
+            const auto edit = ui::text_field(frame, rects->field, "RANDOM", field, dotio::end_screen_card);
+            submitted = edit == ui::TextFieldEvent::submitted;
+            if (!drawn_only && edit == ui::TextFieldEvent::changed && seed_refused_) {
+                seed_refused_ = false;
+                dotio::show_seed_refused(*end_screen_, false);
+            }
+            fresh = ui::button(frame, rects->fresh, "NEW", dotio::end_screen_card);
+        }
+        frame.cover(kinetra_lab::Guide::help_rect());
+        if (drawn_only || !end_state_.unlocked())
+            return EndChoice::none;
+        if (watched || listed) {
+            open_studio_ = watched;
+            open_list_ = listed;
+            return EndChoice::none;
+        }
+        if (leave || (!typing && frame.input().hit(kinetra::Key::escape)))
+            return EndChoice::launcher;
+        if (fresh)
+            return EndChoice::new_maze;
+        const bool taken = typing ? submitted || (go_on && actions.point.started) : go_on;
+        return taken ? EndChoice::play : EndChoice::none;
+    }
+
+    EndChoice ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
+                       kinetra::Runtime *runtime) {
+        EndChoice choice = EndChoice::none;
+        guide_.keep_clear(controls_.areas(guide_.theme()));
+        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
+            const ui::Rect area{{0, 0}, camera.viewport};
+            if (studio_) {
+                const auto taken = studio_->frame(frame, area, runtime != nullptr);
+                if (!runtime)
+                    studio_choice_ = taken;
+            } else if (list_) {
+                const auto taken = list_->frame(frame, area, runtime != nullptr);
+                if (!runtime)
+                    list_choice_ = taken;
+            } else if (end_screen_) {
+                choice = end_screen_frame(frame, area, runtime != nullptr);
+            } else {
+                explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_,
+                               shown_places(camera.viewport));
+            }
+        });
+        return choice;
+    }
+    dotio::HudPlaces shown_places(kinetra::Vec2 viewport) const {
+        return dotio::shown_places(grips_, places_, viewport);
+    }
+    bool typing() const { return end_screen_ && seed_field_.focused; }
+    void reset_hud() {
+        places_ = {};
+        grips_ = {};
+        dotio::save_hud(*store_, places_, saved_);
     }
 
   public:
-    DotioSession(std::uint32_t seed, dotio::Difficulty difficulty,
+    DotioSession(std::uint32_t seed, const dotio::Balance &balance,
                  std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : application_(seed, difficulty), accessibility_(kinetra_lab::accessibility_of(guide)),
-          guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help", "dotio.hud.hints") {
-        // Dotio is played: only `?` starts the tour, never the start of a game.
-        guide_.start_tour_if_due(false);
-        std::vector<ui::TourStep> steps;
-        for (const auto &stop : tour_stops())
-            steps.push_back({.card = std::string(stop.card),
-                             .text = std::string(stop.text),
-                             .on_enter = [this, &stop] { show(stop); }});
-        guide_.set_steps(std::move(steps));
-        guide_.set_hints({
-            {.id = "play",
-             .keys_and_mouse = "Move with WASD and hold the left button to shoot",
-             .touch = "Move with the left stick and point the FIRE stick to shoot",
-             .done = [this] { return moved_ && shot_; }},
-            {.id = "explain",
-             .keys_and_mouse = "Press ? and rest the pointer on anything",
-             .touch = "Tap ? and hold on anything",
-             .done = [this] { return guide_.explaining(); }},
-            {.id = "inspect",
-             .keys_and_mouse = "Shift+right-click an enemy to inspect it",
-             .touch = "Hold an enemy to inspect it",
-             .done = [this] { return application_.selected_enemy() != nullptr; }},
-            {.id = "states",
-             .keys_and_mouse = "Turn DEBUG MODE on in SETTINGS, then AI STATES in LAYERS",
-             .touch = "Turn DEBUG MODE on in SETTINGS, then AI STATES in LAYERS",
-             .done = [this] { return application_.debug && application_.layers.selected(Layer::ai_states); }},
-            {.id = "difficulty",
-             .keys_and_mouse = "Open SETTINGS and try another DIFFICULTY",
-             .touch = "Open SETTINGS and try another DIFFICULTY",
-             .done = [this] { return settings_.visible(); }},
-        });
-    }
+        : seed_(seed), balance_(balance), application_(seed_, balance_), store_(kinetra_lab::store_of(guide)),
+          files_(guide ? guide->files : nullptr), saved_(saved_of(guide)),
+          places_(dotio::saved_hud(*store_, saved_)), record_store_(record_store_of(guide, store_)),
+          records_(dotio::load_records(*record_store_).book),
+          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
+          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
     DotioSession(const DotioSession &) = delete;
     DotioSession &operator=(const DotioSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
-        // The `?` button, the hint strip and the tour's card take the press where they lie.
-        const kinetra::Input input = guide_.world_input(pointer, camera.viewport, hints_hidden());
+        if (end_screen_ || studio_ || list_)
+            open_dropped(pointer, camera);
+        if (studio_ || list_) {
+            replay_advance(elapsed, pointer, camera);
+            return;
+        }
+        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        log_time(ticks_);
         const bool was_ghost = application_.ghost;
-        // The panels come first: an open settings panel takes the whole frame, and the debug
-        // menu takes the pointer while it is over the menu.
-        const bool modal = settings_.update(input, camera);
+        kinetra::Input behind_card;
+        behind_card.mouse = input.mouse;
+        const kinetra::Input panels = end_screen_ ? behind_card
+                                      : typing()  ? kinetra::without_keys(input)
+                                                  : input;
+        const bool modal = settings_.update(panels, camera);
         const auto entries =
-            kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); });
-        const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
+            logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
+        const bool captured = settings_.update_debug(panels, camera.viewport, menu_, entries);
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
         kinetra::InspectorInput examination;
-        if (!modal && !captured) {
+        if (!modal && !captured && !application_.large_map) {
             if (const auto snapshot = application_.inspect_enemy())
                 examination = inspector_.update(input, *snapshot,
                                                 kinetra::inspector_area(menu_, camera.viewport,
@@ -216,84 +560,125 @@ class DotioSession final : public Session {
                                           drawn_camera_shift(application_));
             }
         }
+        dotio::MapPress map;
+        dotio::HudPress hud;
+        const bool dragging = grips_.map.dragging || grips_.bars.dragging;
+        if (!modal && !end_screen_ && ((!captured && !examination.captured) || dragging)) {
+            const bool inspecting = application_.inspect_enemy().has_value();
+            const auto theme = kinetra::ui::theme_for(*accessibility_, dotio::theme());
+            hud = dotio::press_hud(application_, theme, input, camera.viewport, inspecting, &controls_,
+                                   grips_, places_);
+            if (!hud.taken && !captured && !examination.captured)
+                map = dotio::press_map(application_, theme, input, camera, inspecting, map_state_, places_);
+            if (map.toggle)
+                application_.large_map = !application_.large_map;
+            if (map.minimize)
+                places_.map_minimized = !places_.map_minimized;
+            if (map.fade)
+                places_.map.opacity = dotio::next_hud_opacity(places_.map.opacity);
+            if (hud.changed || map.minimize || map.fade)
+                dotio::save_hud(*store_, places_, saved_);
+        } else {
+            grips_ = {};
+        }
+        hud_press_ = (hud_press_ || ((hud.taken || map.taken) && kinetra_lab::pointer_pressed(input))) &&
+                     input.mouse_down;
+        const bool hud_holds = hud.taken || hud_press_;
+        map.taken = map.taken || hud_holds;
+        sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
+                        (!kinetra_lab::pointer_pressed(input) || modal || captured || map.taken));
         if (!was_ghost && application_.ghost) {
             application_.simulation().get_ghost().body.position =
                 application_.simulation().get_player().body.position;
             application_.simulation().get_ghost().body.velocity = {};
         }
-        // While a number is typed into the menu, the keys are the menu's. Behind the settings
-        // panel the game gets nothing but the pointer where it is: an empty frame's pointer at
-        // the origin would read as a mouse move and hide the touch controls after the panel.
         kinetra::Input idle;
         idle.mouse = input.mouse;
-        const kinetra::Input played = modal                   ? idle
-                                      : menu_.keys_captured() ? kinetra::without_keys(input)
-                                                              : input;
-        actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport);
+        const kinetra::Input played = modal                               ? idle
+                                      : menu_.keys_captured() || typing() ? kinetra::without_keys(input)
+                                      : hud_holds ? without_pointer(input, hud.fingers)
+                                                  : input;
+        actions_ = controls_.read(played, dotio::bindings(), actions_, camera.viewport, input);
+        if (actions_[dotio::Action::map].started && dotio::map_style.placement != dotio::MapPlacement::corner)
+            application_.large_map = !application_.large_map;
         auto commands = dotio::read_commands(
             actions_, played, camera, dotio::to_world(application_.simulation().get_player().body.position));
         commands.zoom_steps =
             application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;
-        // Space, T and V hold the run's time, as the toolbar's buttons do; then the world waits
-        // behind the settings panel and while the tour shows. The tour takes no time keys, and
-        // drops a tick the toolbar queued behind it: resuming drops a queued tick, and the
-        // pause comes straight back, so the world shows no tick it did not run.
         auto &time = application_.time();
-        const bool touring = guide_.touring();
-        if (!touring)
-            kinetra_lab::read_time_keys(played, time);
-        if (const bool paused = pause_.update(settings_.visible() || touring, time.paused());
-            paused != time.paused())
+        if (!end_screen_)
+            kinetra_lab::read_time_keys(played, time, application_.debug);
+        if (const bool paused = pause_.update(settings_.visible(), time.paused()); paused != time.paused())
             time.set_paused(paused);
-        if (touring && time.step_pending()) {
-            time.set_paused(false);
-            time.set_paused(true);
-        }
-        if (captured || examination.captured) {
+        if (captured || examination.captured || map.taken) {
             commands.shoot = false;
             commands.teleport = false;
         }
-        // The player moved and shot this run, for the play hint.
-        moved_ = moved_ || commands.direction.x != 0 || commands.direction.y != 0;
-        shot_ = shot_ || commands.shoot;
+        watch_round_time();
+        follow_round_end(elapsed, modal);
+        application_.run_factor = slowdown_.started() ? slowdown_.rate_factor() : 1;
         application_.tick_limit = frame_tick_limit(budget_, application_.frame_rate_setting.interval());
+        killcam_.before_frame(application_);
+        replay_recorder_.before_frame(application_, seed_, balance_.difficulty);
         kinetra::timed_ticks(budget_, [&] {
             application_.advance(elapsed, commands, camera);
             return application_.ticks_run();
         });
+        killcam_.after_frame(application_);
+        replay_recorder_.after_frame(application_);
+        if (!end_screen_)
+            killcam_live_ = camera;
+        ticks_ += application_.ticks_run();
+        follow_round_end(0, modal);
+        moments_.observe(application_.simulation(), application_.ticks_run(), elapsed, sound_);
         const auto *after = application_.selected_enemy();
         if (before != after || (after && after->generation() != generation))
             inspector_.reset();
-        // The camera render() draws with, so a card rests on what the pointer is over there.
         kinetra::Camera2D drawn = camera;
         drawn.position = drawn.position + drawn_camera_shift(application_);
-        ui_frame(pointer, drawn, elapsed, nullptr);
+        const EndChoice choice = ui_frame(end_screen_         ? end_screen_input(pointer, modal, captured)
+                                          : modal || captured ? kinetra_lab::without_presses(pointer)
+                                                              : pointer,
+                                          drawn, elapsed, nullptr);
         guide_.remember_shown(pointer);
+        take(choice);
+        take_end_replay(camera);
     }
+    std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(kinetra::Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, dotio::theme());
+        sound_.flush(runtime);
+        if (studio_) {
+            studio_->render(runtime);
+            ui_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
+            runtime.end();
+            return;
+        }
         application_.frame_rate_setting.apply(runtime.pacer());
         dotio::render(
             runtime, application_, settings_, menu_, &inspector_,
             [this, &runtime](const kinetra::Camera2D &camera) {
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
-            &controls_);
+            &controls_, shown_places(runtime.camera.viewport));
     }
-    /// The settings panel's DIFFICULTY, which asks for the launcher's page of difficulties,
-    /// and EXIT.
-    kinetra::SessionRequest request() const override { return settings_.request(); }
+    kinetra::SessionRequest request() const override {
+        return leave_ ? kinetra::SessionRequest::menu : settings_.request();
+    }
     std::string title() override { return "Dotio"; }
     std::string status() override { return dotio::status_text(application_); }
     std::vector<kinetra::DebugRowLabel> debug_rows() override {
         return kinetra::debug_row_labels(application_.debug_entries());
     }
     Application &application() override { return application_; }
+    std::uint32_t seed() const override { return seed_; }
+    const ui::EndScreen *end_screen() const override { return end_screen_ ? &*end_screen_ : nullptr; }
+    bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     kinetra::Device device() const override { return guide_.device(); }
 };
-} // namespace
+}
 std::vector<std::string> difficulty_names() {
     std::vector<std::string> names;
     for (const auto &preset : dotio::difficulty_presets)
@@ -301,10 +686,10 @@ std::vector<std::string> difficulty_names() {
     return names;
 }
 std::vector<std::string> difficulty_summaries() {
-    // How the enemies move and fire, per difficulty; the counts come from the presets.
     constexpr std::array<std::string_view, dotio::difficulty_presets.size()> manner{
         "they move and fire slower and aim less far ahead.", "the balance the game is tuned for.",
-        "they move and fire faster and aim where you are going."};
+        "they move and fire faster and aim where you are going.",
+        "they move and fire fastest, aim where you are going and plan furthest."};
     std::vector<std::string> summaries;
     for (std::size_t index = 0; index < dotio::difficulty_presets.size(); ++index) {
         const auto &preset = dotio::difficulty_presets[index];
@@ -321,6 +706,11 @@ std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficul
                                         std::shared_ptr<kinetra_lab::GuideMemory> guide) {
     if (difficulty >= dotio::difficulty_presets.size())
         throw std::invalid_argument("Unsupported Dotio difficulty");
-    return std::make_unique<DotioSession>(seed, static_cast<dotio::Difficulty>(difficulty), std::move(guide));
+    if (guide && guide->settings)
+        save_difficulty(*guide->store, difficulty, guide->settings->which());
+    auto session = std::make_unique<DotioSession>(
+        seed, dotio::Balance(static_cast<dotio::Difficulty>(difficulty)), std::move(guide));
+    session->application().simulation().set_after_death(dotio::AfterDeath::wait);
+    return session;
 }
-} // namespace dotio
+}

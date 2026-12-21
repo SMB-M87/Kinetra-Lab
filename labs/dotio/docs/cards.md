@@ -1,6 +1,6 @@
 # Dotio cards
 
-The explain cards of everything Dotio draws, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). The debug menu's rows and tuning sit with their cards. How the guide behaves on screen is in [Dotio's guide](../README.md#on-screen).
+The explain cards of everything Dotio draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs#explain-cards)). The debug menu's rows and tuning sit with their cards. How the guide behaves on screen is in [Dotio's guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#on-screen).
 
 ## Table of contents
 
@@ -11,7 +11,7 @@ The explain cards of everything Dotio draws, as `card` blocks: Kinetra's [make_c
 - [The settings panel](#the-settings-panel)
 - [The rest of the screen](#the-rest-of-the-screen)
 
-[Dotio](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
+[Dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio) · [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
 
 ## The objects
 
@@ -54,7 +54,7 @@ try: Change direction when an attacker shoots.
 
 ## AI states
 
-Each enemy holds one of five states, each with its color and glyph; what they mean and how an enemy moves between them is in [Dotio's guide](../README.md#ai-states).
+Each enemy holds one of five states, each with its color and glyph; what they mean and how an enemy moves between them is in [Dotio's guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#ai-states).
 
 ```card id=dotio.state.wander
 title: Wandering enemy
@@ -244,20 +244,20 @@ try: Walk around a recovering enemy's wall and watch the dot move.
 
 ## The debug menu
 
-The debug menu (`Application::debug_entries()`, tested without a window) has one section open at a time; each row has its own card. The parts every Lab menu shares are in [the launcher and overlays guide](../../../docs/launcher-overlays.md#debug-menu):
+The debug menu (`Application::debug_entries()`, tested without a window) has one section open at a time; each row has its own card. The parts every Lab menu shares are in [the launcher and overlays guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#debug-menu):
 
 | Section | Rows |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS (60 is real time), FPS, INVULNERABLE |
+| SIMULATION | RUNNING, SINGLE TICK, UPS (60 is real time), FPS, INVULNERABLE, ZOOM, GHOST CAMERA |
 | LAYERS | VELOCITY, FORCES, AIDS, PATHS (each with its parts while on), COLLISION SHAPES, ACTIVE AGENTS, AI STATES, HIDING HITS; all start off |
-| ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, STRENGTH (0 to 2, the [pursuit search](../README.md#pursuit-search)'s level), PASSING |
+| ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, STRENGTH (0 to 2, the [pursuit search](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#pursuit-search)'s level), PASSING |
 | SPAWNING | ACTIVE LIMIT, SPAWN RATE, CROWD LOAD, SPACING |
 | SYSTEMS | MOVE PLAYER, STREAM WINDOW, CONSTRAIN PLAYER, SHOOT BOLT, DECIDE, MOVE ENEMIES, MOVE CRATES, MOVE BOLTS, MOVE ARROWS, CLAMP PLAYER; all start on |
-| Below the rule | ZOOM, GHOST CAMERA, RESET PARAMETERS |
+| Below the rule | RESET PARAMETERS |
 
-ENEMIES and SPAWNING change the running world's copy of its [difficulty preset](../README.md#combat-and-difficulty) at once (HITS only for later spawns), within the limits the world can run with (`tuning_step`). Arrows are a share of each body's top speed or steering limit and scale with the world ([debug arrows](../../../docs/architecture.md#debug-arrows)); FORCES splits an enemy's change of velocity into STATE, PASSING, SEPARATION and RESULT. AIDS shows what an enemy's last update recorded: its passing partner, wanted velocity, trail and the cells its separation searched ([screenshot](../../../docs/media/dotio-aids.png)). Recording changes no motion. Debug Mode also colors each enemy by its AI state.
+ENEMIES and SPAWNING change the running world's copy of its [difficulty preset](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#combat-and-difficulty) at once (HITS only for later spawns), within the limits the world can run with (`tuning_step`). Arrows are a share of each body's top speed or steering limit and scale with the world ([debug arrows](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-architecture#debug-arrows)); FORCES splits an enemy's change of velocity into STATE, PASSING, SEPARATION and RESULT. AIDS shows what an enemy's last update recorded: its passing partner, wanted velocity, trail and the cells its separation searched ([screenshot](../../../docs/media/dotio-aids.png)). Recording changes no motion. Debug Mode also colors each enemy by its AI state.
 
-SYSTEMS switches the systems of a [tick](../README.md#a-frame-and-its-ticks) off and on again, a debug function ([switching systems off](../../../docs/launcher-overlays.md#switching-systems-off)); while one is off, the session's summary and the `--inspect` trace name it (`systems off: …`), and RESET PARAMETERS switches them all on again. Each may be off because no later system needs its output unguarded: the window also streams once per frame before the ticks; a player inside a wall only makes routes to it fail; bolts sweep from where the enemies stand when they did not move (`Projectiles::record_enemies`); the HUD bars and the player's own update clamp health and mana. `PassEnemies` has no row: PASSING is its switch.
+SYSTEMS switches the systems of a [tick](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#a-frame-and-its-ticks) off and on again, a debug function ([switching systems off](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#switching-systems-off)); while one is off, the session's summary and the `--inspect` trace name it (`systems off: …`), and RESET PARAMETERS switches them all on again. Each may be off because no later system needs its output unguarded: the window also streams once per frame before the ticks; a player inside a wall only makes routes to it fail; bolts sweep from where the enemies stand when they did not move (`Projectiles::record_enemies`); the HUD bars and the player's own update clamp health and mana. `PassEnemies` has no row: PASSING is its switch.
 
 ```card id=dotio.menu.panel
 title: Debug menu
@@ -268,7 +268,7 @@ try: Open LAYERS and switch one layer on at a time.
 
 ```card id=dotio.menu.simulation
 title: Simulation
-what: The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and INVULNERABLE.
+what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, INVULNERABLE, ZOOM, GHOST CAMERA.
 why: The game steps in fixed updates, so slowing it down plays the same game.
 try: Pause, then press SINGLE TICK a few times.
 ```
@@ -578,27 +578,6 @@ why: The menu belongs to Debug Mode, which also draws the layers and the state c
 try: Open it and see the enemies take their state's color.
 ```
 
-```card id=dotio.settings.pause_button
-title: Pause and play
-what: Pauses the game, or plays it on; Space does the same.
-why: A pause stops the ticks, not the drawing: pan, zoom and the inspector keep working.
-try: Pause in a fight and read an enemy's inspector at rest.
-```
-
-```card id=dotio.settings.step_button
-title: One tick
-what: Runs exactly one update and leaves the game paused; T does the same.
-why: A held key acts on the stepped update, so one tick shows what a single move does.
-try: Hold D, press T a few times and watch the arrows close in.
-```
-
-```card id=dotio.settings.speed_button
-title: Slow motion
-what: The game's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
-why: Everything slows, you too: each update stays as long, so a slowed fight is the same fight.
-try: Slow to 1/4x and dodge an arrow you could not dodge at full speed.
-```
-
 ```card id=dotio.settings.statistics
 title: Statistics
 what: Shows or hides the rates at the bottom right.
@@ -625,6 +604,48 @@ title: Calm mode
 what: Plays without flashes, screen shake or quick fades.
 why: Flashes and fast motion can cause discomfort or seizures; the enemies still move as before.
 try: Turn it on, then open another lab: it stays on for the run.
+```
+
+```card id=dotio.settings.sound
+title: Sound
+what: Plays short sound effects, at a low volume.
+why: Hits, catches, deaths and a kamikaze's warning sound too; the game runs the same either way.
+try: Turn it off, then open another lab: it stays off for the run.
+```
+
+```card id=dotio.settings.volume
+title: Volume
+what: Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.
+why: Softer hits and warnings, the same ones; the game runs the same at any volume.
+try: Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.
+```
+
+```card id=dotio.settings.data_folder
+title: Data folder
+what: Names the folder where the launcher keeps your settings, Dotio's records and your scene files.
+why: They are plain files: copy the folder to the same place on another computer to take them along.
+try: Press it to read how to move or forget them.
+```
+
+```card id=dotio.settings.export
+title: Export
+what: Downloads everything this browser keeps for Kinetra-Lab as one file.
+why: A browser keeps its data for itself; a file carries it to another browser or computer.
+try: Export, then choose IMPORT in another browser.
+```
+
+```card id=dotio.settings.import
+title: Import
+what: Takes a file of EXPORT, or a scene file of Demo, from your computer.
+why: It replaces what this browser keeps under the same names, then the page starts again.
+try: Import the file you exported elsewhere.
+```
+
+```card id=dotio.settings.reset_hud
+title: Reset HUD
+what: Puts the map and the bars back in their own places, at full strength, the map unfolded.
+why: A moved or faded HUD stays as you left it in every next game; this undoes all of it at once.
+try: Move the map by its grip, then press RESET HUD.
 ```
 
 ```card id=dotio.settings.sim_controls
@@ -664,11 +685,11 @@ try: Start again with the seed it printed.
 
 ## The rest of the screen
 
-The bars, the statistics, the touch sticks, the frame-time graph, the inspector, the `?` button and the hint strip.
+The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the end screen and the `?` button.
 
 ```card id=dotio.hud.health
 title: Health
-what: Your health; at zero the game starts over.
+what: Your health; at zero the round ends.
 why: It regenerates over time, so a retreat behind a wall heals.
 try: Hide from attackers and watch it refill.
 ```
@@ -703,16 +724,65 @@ try: Zoom out and switch ACTIVE AGENTS on.
 
 ```card id=dotio.hud.move_stick
 title: Move stick
-what: Moves the player the way you push it, faster the further you push.
+what: Comes to your thumb, then moves the player the way you slide it, faster the further you slide.
 why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
-try: Push it a little, then all the way, and compare the speed.
+try: Slide it a little, then all the way, and compare the speed.
 ```
 
 ```card id=dotio.hud.fire_stick
 title: Fire stick
-what: Aims along the way you point it and fires while it points.
+what: Comes to where your thumb lands, then aims the way you slide it and fires while it points.
 why: A bolt costs mana, so holding it down drains the MANA bar.
 try: Walk with the left stick while you fire to the side.
+```
+
+```card id=dotio.hud.map
+title: Map
+what: The maze around you as far as you have seen it in this life; unseen cells stay dark.
+why: The maze has no end and no landmarks, so the way back is easy to lose.
+try: Press M or click the map to see everything you explored.
+```
+
+```card id=dotio.hud.map_minimize
+title: Minimize the map
+what: Folds the small map down to its title row, or opens it again; the game remembers it.
+why: The map covers a corner of the maze; folded, it leaves you more to see.
+try: Click - to fold the map, then + or its title to open it.
+```
+
+```card id=dotio.hud.map_opacity
+title: Map strength
+what: Fades the small map to 70 and 40 percent, then back to full; its buttons stay full.
+why: A faded map still shows the way while you see the maze through it.
+try: Click % three times to go through 70, 40 and back to 100 percent.
+```
+
+```card id=dotio.hud.map_grip
+title: Move the map
+what: Drag this grip to put the small map anywhere; it snaps to the edges and the middle.
+why: The map sits where it covers the least of your play, in every next game and window size.
+try: Drag the grip to the bottom left; RESET HUD in SETTINGS puts it back.
+```
+
+```card id=dotio.hud.bars_grip
+title: Move the bars
+what: Drag this grip to put health, mana and bullet speed anywhere, as one group.
+why: On a phone or a wide screen the bars read best where your eyes already are.
+try: Drag the grip to the top middle; RESET HUD in SETTINGS puts them back.
+```
+
+```card id=dotio.hud.bars_opacity
+title: Bars strength
+what: Fades the bars to 70 and 40 percent, then back to full; the grip and this button stay full.
+why: Faded bars still warn you while the maze shows through them.
+try: Click % under the grip three times to go through 70, 40 and back to 100 percent.
+```
+
+```card id=dotio.hud.large_map
+title: Map of this life
+what: Every cell you have seen since your last death; the game runs on while it shows.
+why: A long trip leaves the small map behind; this one shows the whole way back.
+try: Press M or click anywhere to close it.
 ```
 
 ```card id=dotio.hud.frame_times
@@ -722,18 +792,39 @@ why: A steady line is smooth motion; a spike is a frame that came late.
 try: Raise STRENGTH in a crowd and look for spikes.
 ```
 
-```card id=dotio.hud.help
-title: Help
-what: Turns explain mode on or off, and starts the tour.
-why: The tour pauses the game while it shows; explain mode only reads the pointer.
-try: Rest the pointer on an enemy for a moment.
+```card id=dotio.hud.end_screen
+title: End screen
+what: How the round ended: what hit you, from where, a killcam, your numbers, record and seed.
+why: Only rounds without cheats, debug tuning or slow time count for each difficulty's record.
+try: Wait half a second, then press Space or tap to play this maze again; LAUNCHER or Esc leaves.
 ```
 
-```card id=dotio.hud.hints
-title: Hints
-what: One thing to try at a time; it goes once you did it.
-why: A hint reads what you did, so it never repeats what you already know.
-try: Do what it says and see the next one.
+```card id=dotio.replay.studio
+title: Replay
+what: A run played again from its seed and input: PLAY, STEP, speed, FOLLOW, LAYERS, DOWNLOAD.
+why: The game runs again tick by tick, checked against its record each second.
+try: Press Space to pause, then the arrows to step; FREE pans with WASD and zooms with the wheel.
+```
+
+```card id=dotio.replay.bar
+title: Replay bar
+what: The whole run, with each kill marked above and each hit you took below.
+why: A tall mark is where this build began to play the run differently; the replay stops there.
+try: Click or drag on the bar to jump to a moment.
+```
+
+```card id=dotio.replay.list
+title: Replays
+what: The replays kept here: the best run per difficulty first, then the newest ten.
+why: Every run that counts for the record keeps one; on the web they share 2 MB.
+try: PLAY one or DOWNLOAD it; a file opens when dropped on the window or with OPEN A FILE.
+```
+
+```card id=dotio.hud.help
+title: Help
+what: Turns explain mode on or off.
+why: Explain mode only reads the pointer, so the game keeps running while it is on.
+try: Rest the pointer on an enemy for a moment.
 ```
 
 ```card id=dotio.inspector.panel

@@ -1,7 +1,4 @@
-// Tests of i4sim's adapter for kinetra_bench: its floors and variants, the faults it names,
-// runs on Kinetra's runner that do not depend on the threads, the event log of a run, the
-// summary per variant, the new metrics with their warm-up, and the invariants per tick with a
-// seeded violation of each that a mutation of the run can give.
+#include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/testing/bench_adapter.h"
 #include "i4sim/testing/invariants.h"
 #include "i4sim/testing/showcase.h"
@@ -9,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <kinetra/experiment/runner.h>
+#include <kinetra/testing/failure_artifacts.h>
 
 #include <algorithm>
 #include <array>
@@ -26,12 +24,9 @@ using namespace i4sim;
 using namespace i4sim::test;
 
 namespace {
-/// An adapter on `floors` with the named `variants` (name, JSON object) for `seconds`, with the
-/// fixture's directory as the base of relative floor paths.
 BenchAdapter adapter(const std::vector<std::string> &floors,
                      const std::vector<std::pair<std::string, std::string>> &variants, double seconds = 1.5,
                      double warmup = 0) {
-    // The adapter reads the variants and scenarios; the seeds are kinetra_bench's.
     kinetra::Experiment experiment{.variants = {}, .scenarios = floors, .seeds = {1}};
     std::vector<std::string> settings;
     for (const auto &[name, json] : variants) {
@@ -42,7 +37,6 @@ BenchAdapter adapter(const std::vector<std::string> &floors,
                         warmup);
 }
 
-/// The experiment of an adapter built by adapter(), for experiment_runs().
 kinetra::Experiment matrix(const BenchAdapter &bench, std::vector<std::uint32_t> seeds = {1, 2}) {
     kinetra::Experiment experiment{.variants = {}, .scenarios = {}, .seeds = std::move(seeds)};
     for (const auto &variant : bench.variants())
@@ -52,7 +46,6 @@ kinetra::Experiment matrix(const BenchAdapter &bench, std::vector<std::uint32_t>
     return experiment;
 }
 
-/// The message of the std::runtime_error that building an adapter throws, or "" when it does not.
 std::string fault(const std::vector<std::string> &floors,
                   const std::vector<std::pair<std::string, std::string>> &variants, double seconds = 0.045,
                   double warmup = 0) {
@@ -64,7 +57,6 @@ std::string fault(const std::vector<std::string> &floors,
     return "";
 }
 
-/// Every counter of two runs but the time.
 void check_same(const MotionRun &a, const MotionRun &b) {
     CHECK(a.completed == b.completed);
     CHECK(a.contacts == b.contacts);
@@ -90,13 +82,8 @@ void check_same(const MotionRun &a, const MotionRun &b) {
     CHECK(a.first_violation == b.first_violation);
 }
 
-/// test-environment with seed 2 under the touching settings without SAFETY STOP: its movers
-/// first touch at tick 4,290. Under the defaults steering alone keeps test-environment apart
-/// since Improved avoids with the bounded escape (#244; seed 6 touched at tick 23,402 before).
 constexpr std::uint32_t touching_seed = 2;
 constexpr std::uint64_t touching_ticks = 6000;
-/// Original steering, fast, strong and short-sighted, as in the SAFETY STOP tests of
-/// simulation_tests.cpp: steering that lets movers touch.
 MotionSettings touching_settings() {
     MotionSettings settings;
     settings.profile = SteeringProfile::original;
@@ -106,8 +93,6 @@ MotionSettings touching_settings() {
     return settings;
 }
 
-/// Runs test-environment with `seed` under `settings` for `ticks` ticks, observing it with
-/// `checker` after every tick; returns the tick of its first contact, if any.
 std::optional<std::uint64_t> run_checked(const MotionSettings &settings, std::uint32_t seed,
                                          std::uint64_t ticks, InvariantChecker &checker) {
     Simulation simulation(load_blueprint(fixture_blueprint("test-environment")), seed);
@@ -123,7 +108,7 @@ std::optional<std::uint64_t> run_checked(const MotionSettings &settings, std::ui
             return event.tick;
     return std::nullopt;
 }
-} // namespace
+}
 
 TEST_CASE("an adapter reads its floors and variants as written") {
     const auto bench =
@@ -144,7 +129,6 @@ TEST_CASE("an adapter reads its floors and variants as written") {
     CHECK(bench.floors()[1].path == default_blueprint_directory() / "3840x2400.json");
     CHECK(bench.floors()[2].path.filename() == "corridor-passing.json");
     CHECK(bench.floors()[2].name == "../blueprints/showcase/corridor-passing.json");
-    // The variants keep the experiment's order, not the alphabet's.
     REQUIRE(bench.variants().size() == 2);
     CHECK(bench.variants()[0].name == "zz-first");
     CHECK(bench.variants()[1].name == "a_second");
@@ -182,7 +166,6 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
     expect(fault({"test-environment"}, {{"a", "{}"}, {"fine", R"({"stepsPerSecond": 400})"}}, 250001),
            "seconds give variant fine more than 100000000 ticks");
     expect(fault({"no-such-floor"}, plain), "Blueprint no-such-floor");
-    // Event logs are named by the floor's file name, which a file system may compare without case.
     expect(fault({"test-environment", "Test-Environment.json"}, plain), "Duplicate blueprint");
     expect(fault({"test-environment"}, {{"a", R"({"profle": "reciprocal"})"}}), "variants.a: profle");
     expect(fault({"test-environment"}, {{"a", R"({"profile": "quick"})"}}), "Unknown profile: quick");
@@ -199,18 +182,14 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.transform: relabel must be");
     expect(fault({"test-environment"}, {{"a", R"({"transform": {"translate": {"x": 100, "y": 0}}})"}}),
            "variants.a.transform on test-environment: An offset must be a whole number of cells");
-    // The long movers of 3840x2400 cannot turn by a quarter.
     expect(fault({"3840x2400"}, {{"a", R"({"transform": {"rotate": 90}})"}}),
            "variants.a.transform on 3840x2400: A quarter turn needs square movers");
-    // The numerics object holds switches; none is open since #244 turned its own on and removed
-    // them, so every property, also a former switch, is unknown.
     expect(fault({"test-environment"}, {{"a", R"({"numerics": []})"}}),
            "variants.a.numerics must be a JSON object");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"relativeGuards": true}})"}}),
            "Unknown property in variants.a.numerics: relativeGuards");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"preferredResponse": true}})"}}),
            "Unknown property in variants.a.numerics: preferredResponse");
-    // The geometry object holds #245's switches, each a boolean.
     expect(fault({"test-environment"}, {{"a", R"({"geometry": true})"}}),
            "variants.a.geometry must be a JSON object");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"rotationalSweep": true}})"}}),
@@ -219,7 +198,6 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.geometry.guaranteedAvoidance must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"exactPredicates": 1}})"}}),
            "variants.a.geometry.exactPredicates must be true or false");
-    // Step 9's mutation by name, and only with the guarantee it breaks.
     const auto known = R"( must be one of "none", "drop_hard_constraint" or "minimax_relaxation")";
     for (const auto *mutation : {R"("drop")", "true"})
         expect(
@@ -245,7 +223,6 @@ TEST_CASE("a variant's geometry object turns #245's switches on apart from its m
     CHECK_FALSE(bench.variants()[2].settings.geometry.exact_predicates);
     for (const auto &variant : bench.variants())
         CHECK(variant.settings.geometry.guarantee_mutation == kinetra::GuaranteeMutation::none);
-    // Step 9's faults in the guarantee, by name, for the mutation check; "none" is the guarantee.
     const auto mutated = adapter(
         {"test-environment"},
         {{"drop",
@@ -266,8 +243,6 @@ TEST_CASE("a variant's geometry object turns #245's switches on apart from its m
 }
 
 TEST_CASE("a variant's numerics object is read apart from its motion settings") {
-    // An empty object keeps every switch at its default, and the variant's other settings read
-    // as without it.
     const auto bench = adapter({"test-environment"}, {{"with", R"({"numerics": {}, "stepsPerSecond": 400})"},
                                                       {"without", R"({"stepsPerSecond": 400})"}});
     CHECK(bench.variants()[0].settings.steps_per_second == 400);
@@ -289,22 +264,18 @@ TEST_CASE("a variant's transform turns, moves or relabels the floor of each of i
                 15);
     CHECK(bench.variants()[1].transform.identity());
     CHECK(bench.variants()[2].transform.quarter_turns == 2);
-    // The motion settings beside a transform are read as without it.
     CHECK(bench.variants()[3].settings.profile == SteeringProfile::reciprocal);
     const auto runs = kinetra::experiment_runs(matrix(bench));
     const auto results = kinetra::run_experiment(
         runs, 4, [&](const kinetra::ExperimentRun &r) { return bench.run(r, std::nullopt); });
     REQUIRE(results.size() == 8);
-    // Runs are listed variant by variant, seeds 1 and 2 each.
     check_same(results[0], results[2]);
     check_same(results[1], results[3]);
-    // A transformed floor is another run, and the one run_motion() gives on that floor.
     CHECK(results[0].acceleration_change != results[4].acceleration_change);
     const auto &floor = bench.floors()[0].blueprint;
     const auto direct = run_motion(transformed(floor, {2, {}, {}}), 1, bench.variants()[2].settings,
                                    {.ticks = bench.ticks(bench.variants()[2]), .check_invariants = true});
     check_same(direct, results[4]);
-    // A shuffle draws its order from the run's seed.
     const auto shuffled = run_motion(transformed(floor, {0, {}, shuffled_order(floor.movers.size(), 2)}), 2,
                                      bench.variants()[3].settings,
                                      {.ticks = bench.ticks(bench.variants()[3]), .check_invariants = true});
@@ -312,7 +283,6 @@ TEST_CASE("a variant's transform turns, moves or relabels the floor of each of i
 }
 
 TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal run_motion()'s") {
-    // Long enough for the two profiles to steer apart.
     const auto bench = adapter({"test-environment"},
                                {{"improved", "{}"}, {"reciprocal", R"({"profile": "reciprocal"})"}}, 15);
     const auto runs = kinetra::experiment_runs(matrix(bench));
@@ -332,7 +302,6 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal run_m
         check_same(direct, pooled[i]);
         CHECK(pooled[i].ticks == 3000);
     }
-    // The profiles give the slots something to tell apart, so a run in the wrong slot shows.
     CHECK(alone[0].acceleration_change != alone[2].acceleration_change);
     CHECK(alone[1].acceleration_change != alone[3].acceleration_change);
 }
@@ -352,6 +321,42 @@ TEST_CASE("a run writes its event log when asked and keeps none") {
     std::filesystem::remove_all(root);
 }
 
+TEST_CASE("a run with its log at trace gives the same result, and every event at its tick (#402)") {
+    const auto bench = adapter(
+        {"4320x2400"}, {{"fullest", R"({"profile": "reciprocal", "pathPlanning": true, "recovery": true,
+                                  "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true,
+                                  "predictivePassing": true, "makeWay": true, "rightOfWay": true})"}},
+        20);
+    const auto runs = kinetra::experiment_runs(matrix(bench));
+    const auto &variant = bench.variants()[runs[0].variant];
+    const auto &floor = bench.floors()[runs[0].scenario].blueprint;
+    kinetra::Log log(kinetra::LogLevel::trace);
+    const auto &ring = log.add_sink<kinetra::RingLogSink>(1000000);
+    kinetra::testing::FailureArtifacts evidence;
+    evidence.seed(runs[0].seed);
+    evidence.log(ring);
+    const auto plain =
+        run_motion(floor, runs[0].seed, variant.settings,
+                   {.ticks = bench.ticks(variant), .keep_events = true, .check_invariants = true});
+    const auto logged = run_motion(
+        floor, runs[0].seed, variant.settings,
+        {.ticks = bench.ticks(variant), .keep_events = true, .check_invariants = true, .log = &log});
+    check_same(plain, logged);
+    REQUIRE(logged.events.size() == plain.events.size());
+    REQUIRE_FALSE(logged.events.empty());
+    REQUIRE(ring.dropped() == 0);
+    REQUIRE(ring.records().size() == logged.events.size());
+    for (std::size_t i = 0; i < logged.events.size(); ++i) {
+        const auto &record = ring.records()[i];
+        CAPTURE(i);
+        CHECK(record.category == i4sim::events_category);
+        CHECK(record.time.tick == logged.events[i].tick);
+        CHECK(record.message == name(logged.events[i].kind));
+    }
+    log.set_level(kinetra::LogLevel::off);
+    CHECK(bench.run(runs[0], std::nullopt, &log).ticks == logged.ticks);
+}
+
 TEST_CASE("the result columns follow the compared header and write the movement exactly") {
     const auto bench = adapter({"test-environment"}, {{"a", "{}"}});
     MotionRun result;
@@ -362,8 +367,6 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     bench.write_values(out, result);
     CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0");
     CHECK_FALSE(bench.violation(result));
-    // The new metrics after `ticks`, the rates to ten digits, and the invariants with the
-    // first violation's tick.
     result.safety_cuts = 9;
     result.negligible_cuts = 4;
     result.products_per_hour = 230.4;
@@ -372,7 +375,6 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.violations = {2, 0, 1};
     result.first_violation_tick = 812;
     result.first_violation = "overlap at tick 812: 1 pair touching with SAFETY STOP on";
-    // The causes of #245's baseline last.
     result.border_stop_ticks = 3;
     result.infeasible_stop_ticks = 2;
     result.border_contact_ticks = 1;
@@ -383,7 +385,6 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
-    // As many values as columns after the key: variant, scenario and seed.
     std::size_t columns = 1, values = 1;
     for (const char c : BenchAdapter::columns)
         columns += c == ',';
@@ -435,7 +436,6 @@ TEST_CASE("the summary adds up and bounds the runs of each variant") {
 }
 
 TEST_CASE("the summary gives the times in seconds at each variant's step, over every floor and per floor") {
-    // The same simulated seconds at 200 and 1600 steps per second are eight times the ticks.
     const auto bench = adapter({"test-environment", "1680x960+"},
                                {{"coarse", "{}"}, {"fine", R"({"stepsPerSecond": 1600})"}});
     const auto runs = kinetra::experiment_runs(matrix(bench, {1}));
@@ -443,7 +443,6 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
     std::vector<MotionRun> results(4);
     for (std::size_t i = 0; i < runs.size(); ++i) {
         const std::uint64_t scale = runs[i].variant == 0 ? 1 : 8;
-        // 0.5 s in SAFETY STOP on the first floor, 1 s on the second; contact alike.
         results[i].safety_stop_ticks = (runs[i].scenario + 1) * 100 * scale;
         results[i].contact_ticks = (runs[i].scenario + 1) * 20 * scale;
         results[i].completed = runs[i].scenario == 0 ? 2 : 6;
@@ -484,12 +483,6 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
 TEST_CASE("the comparison's metrics are read from a line of runs.csv at each variant's step") {
     const std::vector<std::string> variants{"default", "fine"};
     const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
-    // The compared columns, then elapsed_ms, ticks_per_second and replay: 18 products,
-    // 3 contacts and 2 stops, 100 contact ticks, 50 ticks in SAFETY STOP, in
-    // 72,000 ticks; 57 cuts, 7 of them negligible; after the warm-up 150 products per hour,
-    // 36 mover-seconds waiting of 720 with a goal, and one conservation violation; of the stop
-    // ticks 10 cut by a border and 20 after an infeasible solve, of the contact ticks 40 with a
-    // border, 400 infeasible solves and 60 with a pair outside the guarantee.
     const auto line = [](const std::string &variant) {
         return std::vector<std::string>{variant,
                                         "test-environment",
@@ -527,34 +520,23 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    // Tier 1 adds the cuts that are not negligible, 50, and the contact ticks, 150 mover- and
-    // pair-ticks, which at 200 steps per second are 0.75 seconds; 720 mover-seconds with a goal
-    // are a fifth of a mover-hour.
-    // The causes split the 50 stop ticks into 40 by a neighbor and 10 by a border, and the 100
-    // contact ticks into 60 between movers and 40 with a border.
     const std::vector<double> expected{0.75, 150, 180, 36,     1,   3,    57,  7,   2,   0.25, 0.5,
                                        6,    4,   2.5, 288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2,    0.3};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
     }
-    // At 800 steps per second the same ticks are a quarter of the time: a quarter of the
-    // seconds; counts, and the rates the run gave in its own time, stay.
     const auto fine = metrics.values(line("fine"));
     CHECK(fine[1] == 150);
     CHECK(fine[2] == 180);
     CHECK(fine[9] == doctest::Approx(0.0625));
-    // Tier 1 counts the same ticks, so in seconds it is a quarter.
     CHECK(fine[0] == doctest::Approx(0.1875));
-    // Negligible cuts alone leave tier 1 at the contact ticks, 100 of them half a second; they
-    // stay descriptive.
     auto flush = line("default");
     flush[16] = "7";
     const auto flush_values = metrics.values(flush);
     CHECK(flush_values[0] == doctest::Approx(0.5));
     CHECK(flush_values[6] == 7);
     CHECK(flush_values[7] == 7);
-    // Every tier names a metric, the first two in the design's order and margins.
     for (const auto &tier : BenchMetrics::objective)
         CHECK(std::any_of(BenchMetrics::metrics.begin(), BenchMetrics::metrics.end(),
                           [&](const BenchMetrics::Metric &metric) { return metric.name == tier.metric; }));
@@ -564,7 +546,6 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     CHECK(BenchMetrics::objective[0].metric == "steering_contact_s");
     CHECK(BenchMetrics::objective[1].metric == "products_per_hour");
     CHECK(BenchMetrics::objective[2].metric == "waiting_s_per_goal_h");
-    // Without time with a goal there is no waiting to share out.
     auto idle = line("default");
     idle[20] = "0";
     CHECK(metrics.values(idle)[2] == 0);
@@ -581,7 +562,6 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
 }
 
 TEST_CASE("a run measures throughput and waiting after its warm-up and checks every invariant") {
-    // Two seconds of warm-up of six: the measured time is four seconds, 800 ticks.
     const auto bench =
         adapter({"test-environment"}, {{"a", "{}"}, {"fine", R"({"stepsPerSecond": 800})"}}, 6, 2);
     CHECK(bench.warmup_seconds() == 2);
@@ -594,19 +574,16 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
         const auto &variant = bench.variants()[run.variant];
         CHECK(result.ticks == bench.ticks(variant));
         CHECK(result.measured_ticks == result.ticks - bench.warmup_ticks(variant));
-        // The run's own products per hour lie between those over the whole run and none.
         CHECK(result.products_per_hour >= 0);
         CHECK(result.products_per_hour <= double(result.completed) * 3600 / 4);
         CHECK(result.active_goal_seconds <= 4.0 * double(bench.floors()[0].blueprint.movers.size()));
         CHECK(result.waiting_seconds <= result.active_goal_seconds);
-        // A whole number of windows of 0.1 s.
         CHECK(result.waiting_seconds * 10 == doctest::Approx(std::round(result.waiting_seconds * 10)));
         CHECK(result.safety_cuts - result.negligible_cuts == result.safety_stop_ticks);
         CHECK(result.violations == std::array<std::uint64_t, 3>{});
         CHECK_FALSE(result.first_violation_tick);
         CHECK_FALSE(bench.violation(result));
     }
-    // Without a warm-up, products per hour are the completed products over the whole run.
     const auto whole = adapter({"test-environment"}, {{"a", "{}"}}, 60);
     const auto result = whole.run(kinetra::experiment_runs(matrix(whole, {1}))[0], std::nullopt);
     REQUIRE(result.completed > 0);
@@ -618,9 +595,6 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
 }
 
 TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers first touch") {
-    // The seeded violation of #243's step 7: the run was asked for SAFETY STOP, as the
-    // checker's settings say, but the simulation leaves it out of every move, as a mutation
-    // of the motion would.
     const auto asked = touching_settings();
     auto mutated = asked;
     mutated.safety_stop = false;
@@ -632,8 +606,6 @@ TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers fi
     CHECK(checker.first_tick() == touched);
     CHECK(checker.first_violation().rfind("overlap at tick 4290: ", 0) == 0);
     CHECK(checker.first_violation().find("with SAFETY STOP on") != std::string::npos);
-    // The same run asked without SAFETY STOP touches as a metric, not as a violation, and its
-    // contacts' impulses leave the motion within its limits.
     InvariantChecker unguarded(mutated, load_blueprint(fixture_blueprint("test-environment")).dimension);
     CHECK(run_checked(mutated, touching_seed, touching_ticks, unguarded) == touched);
     CHECK(unguarded.violations() == 0);
@@ -641,7 +613,6 @@ TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers fi
 }
 
 TEST_CASE("motion above the limits the run was asked for is a motion violation") {
-    // A run asked for half the top speed and acceleration, which the simulation does not keep.
     MotionSettings asked, given;
     asked.speed = 200;
     asked.acceleration_limit = 12000;
@@ -652,11 +623,34 @@ TEST_CASE("motion above the limits the run was asked for is a motion violation")
     CHECK(checker.violations(Invariant::conservation) == 0);
     CHECK(checker.first_violation().find("motion at tick ") == 0);
     CHECK(checker.first_violation().find(" times the ") != std::string::npos);
-    // The same run against its own settings keeps every invariant.
     InvariantChecker kept(given, load_blueprint(fixture_blueprint("test-environment")).dimension);
     run_checked(given, 1, 2000, kept);
     CHECK(kept.violations() == 0);
     CHECK_FALSE(kept.first_tick());
     CHECK_THROWS_AS(InvariantChecker(given, {0, 100}), std::invalid_argument);
     CHECK(invariant_name(Invariant::conservation) == "conservation");
+}
+
+TEST_CASE("a bench floor's scripted disruptions are applied in its runs, the same each time") {
+    const auto bench = adapter({"disruption-environment", "test-environment"},
+                               {{"original", R"({"profile": "original"})"}}, 55);
+    REQUIRE(bench.floors()[0].disruptions.size() == 4);
+    CHECK(bench.floors()[1].disruptions.empty());
+    const auto disrupted = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto again = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto calm = bench.run({.variant = 0, .scenario = 1, .seed = 1}, std::nullopt);
+    CHECK(disrupted.disruptions == 4);
+    CHECK(calm.disruptions == 0);
+    check_same(disrupted, again);
+    CHECK(disrupted.completed <= calm.completed);
+}
+
+TEST_CASE("a bench floor's scripted aisle and rush are applied in its runs, the same each time") {
+    const auto bench = adapter({"aisle-rush-environment", "test-environment"},
+                               {{"original", R"({"profile": "original"})"}}, 60);
+    REQUIRE(bench.floors()[0].disruptions.size() == 3);
+    const auto disrupted = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto again = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(disrupted.disruptions == 3);
+    check_same(disrupted, again);
 }

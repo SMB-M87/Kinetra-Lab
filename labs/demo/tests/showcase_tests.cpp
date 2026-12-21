@@ -1,9 +1,3 @@
-// Demo showcases: the scripts and their shared legs on their own, agents that hold on arrival
-// and the scripts that send them from stop to stop in a hand-built arena, and every showcase
-// scenario run for a while.
-//
-// The cases assert outcomes (who turns when, who arrives where, no deep overlaps), not
-// recorded lines, so they hold on every toolchain.
 #include "demo/application.h"
 #include "demo/testing/scenes.h"
 
@@ -35,10 +29,8 @@ using demo::testing::wall;
 using kinetra::Body;
 using kinetra::Vec2;
 
-/// Distance within which an agent counts as at a stop: the agent's own arrival threshold
-/// and the little that steering and neighbors move a holding agent.
 constexpr float at_stop = 0.7f;
-} // namespace
+}
 
 TEST_CASE("an agent that holds on arrival stays at its goal until it is commanded again") {
     auto scene = arena({{-10, 0}});
@@ -51,7 +43,6 @@ TEST_CASE("an agent that holds on arrival stays at its goal until it is commande
     REQUIRE(agent.holding());
     CHECK(agent.wandering());
     CHECK(agent.route().empty());
-    // The pause is long: the agent stays where it arrived instead of wandering home.
     for (int t = 0; t < 120 * 5; ++t)
         scene.update(tick, {});
     CHECK(agent.holding());
@@ -63,7 +54,6 @@ TEST_CASE("an agent that holds on arrival stays at its goal until it is commande
 }
 
 TEST_CASE("a holding agent whose leg runs out of time holds where it stands") {
-    // A wall closes the arena's right half, so the goal cannot be reached.
     auto scene = arena({{-10, 0}});
     scene.arrange({scene.bodies().world().body(0), scene.bodies().world().body(1)}, 0,
                   {wall({0, -14.5f}, {23, 0.5f}), wall({0, 14.5f}, {23, 0.5f}), wall({-22.5f, 0}, {0.5f, 14}),
@@ -79,7 +69,6 @@ TEST_CASE("a holding agent whose leg runs out of time holds where it stands") {
 }
 
 TEST_CASE("agents that turn together wait for the last one and turn in the same tick") {
-    // The first agent's leg is half as long as the second's.
     auto scene = arena({{-5, 4}, {-10, -4}});
     scene.set_showcase(Showcase::shuttle({{{-5, 4}, {5, 4}}, {{-10, -4}, {10, -4}}}, Turn::together, 2));
     const auto agents = scene.population().agents();
@@ -91,7 +80,6 @@ TEST_CASE("agents that turn together wait for the last one and turn in the same 
         if (second_held < 0 && agents[1].holding())
             second_held = t;
         if (second_held >= 0 && !agents[0].holding()) {
-            // The first agent left: the second must leave in the same tick.
             CHECK_FALSE(agents[1].holding());
             turned = t;
         }
@@ -99,7 +87,6 @@ TEST_CASE("agents that turn together wait for the last one and turn in the same 
     REQUIRE(first_held >= 0);
     REQUIRE(second_held > first_held + 120);
     REQUIRE(turned >= 0);
-    // Two seconds after the last one arrived, within the tick in which the pause ends.
     CHECK(std::abs(float(turned - second_held) * tick - 2) <= 2 * tick);
     CHECK(agents[0].goal() == Vec2{-5, 4});
     CHECK(agents[1].goal() == Vec2{-10, -4});
@@ -121,7 +108,6 @@ TEST_CASE("agents that turn alone each turn after their own pause") {
     }
     REQUIRE(left[0] >= 0);
     REQUIRE(left[1] >= 0);
-    // The short leg turns back before the long one has even arrived.
     CHECK(left[0] < held[1]);
     for (std::size_t i = 0; i < 2; ++i)
         CHECK(std::abs(float(left[i] - held[i]) * tick - 1) <= 2 * tick);
@@ -134,7 +120,6 @@ TEST_CASE("a group that turns together turns without the agent a user sent away,
     const auto agents = scene.population().agents();
     for (int t = 0; t < 120 * 2; ++t)
         scene.update(tick, {});
-    // Sent back across the field, the third agent is still travelling when the others turn.
     scene.command_agent(2, {-18, -12});
     int others_left = -1, released_held = -1;
     for (int t = 0; t < 120 * 20 && (others_left < 0 || released_held < 0); ++t) {
@@ -149,7 +134,6 @@ TEST_CASE("a group that turns together turns without the agent a user sent away,
     CHECK(others_left < released_held);
     CHECK(agents[1].goal() == Vec2{-10, 0});
     CHECK(agents[2].goal() == Vec2{-18, -12});
-    // Back in the script, it joins the next turn and heads for the same end as its group.
     for (int t = 0; t < 120 * 20 && agents[2].goal() == Vec2{-18, -12}; ++t)
         scene.update(tick, {});
     const auto stop = scene.showcase().showcase()->stop(2);
@@ -164,13 +148,11 @@ TEST_CASE("after CLICK SETS GOAL a shuttle takes its agents back as they hold, a
     scene.set_showcase(Showcase::shuttle({{{-10, 4}, {10, 4}}, {{-10, -4}, {10, -4}}}, Turn::together, 0.5f));
     const auto agents = scene.population().agents();
     scene.target_agents({0, -10});
-    // Every agent follows the click; none is sent to a stop while it travels.
     for (int t = 0; t < 120 * 3; ++t) {
         scene.update(tick, {});
         for (const auto &agent : agents)
             CHECK((agent.holding() || agent.goal() == Vec2{0, -10}));
     }
-    // Both back in the script, they head for the same end of their legs.
     for (int t = 0; t < 120 * 40 && (agents[0].goal() == Vec2{0, -10} || agents[1].goal() == Vec2{0, -10});
          ++t)
         scene.update(tick, {});
@@ -243,7 +225,6 @@ TEST_CASE("following agents keep near their slots, and a commanded one is left a
         }
     }
     CHECK(error / float(3 * samples) < 2);
-    // In 16 seconds the lure has travelled 32 units around the square.
     CHECK(kinetra::length(scene.showcase().showcase()->lure_position(0) - Vec2{4, 6}) < 0.05f);
 
     scene.command_agent(1, {-18, 10});
@@ -261,10 +242,6 @@ TEST_CASE("following agents keep near their slots, and a commanded one is left a
 }
 
 TEST_CASE("a showcase command ends the passing plan agreed for the old goal") {
-    // Two lures run back and forth along one line, half a lap apart. Each agent starts at
-    // one end and its slot lies ten units beyond its lure, past the other agent, so the two
-    // meet head-on on commanded travel and agree on lanes; every quarter second both get a
-    // new goal.
     const std::vector<Vec2> line{{-12, 0}, {12, 0}};
     auto showcase = Showcase::follow({{line, 2, 8}, {line, 2, 32}}, {{0, {10, 0}}, {1, {-10, 0}}}, false);
     auto scene = arena({{-15, 0}, {15, 0}});
@@ -282,7 +259,6 @@ TEST_CASE("a showcase command ends the passing plan agreed for the old goal") {
             return event.kind == kinetra::PassingEventKind::formed;
         });
         formed += formed_now;
-        // A plan that survives a new goal must have been agreed after it, in this tick.
         stale += commanded && !scene.passing().plans().empty() && !formed_now;
     }
     CHECK(formed > 0);
@@ -295,7 +271,6 @@ TEST_CASE("a scene in Terrain refuses a showcase, and a dormant agent waits for 
 
     auto showcase = Showcase::shuttle({{{-10, 0}, {10, 0}}}, Turn::together, 0);
     std::vector<Agent> agents{Agent({}, 0, {-10, 0})};
-    // The agent never saw the view, so it is dormant.
     agents.front().hold_on_arrival();
     CHECK(showcase.update(tick, agents).empty());
     CHECK(showcase.stop(0) == Vec2{-10, 0});
@@ -325,7 +300,6 @@ TEST_CASE("showcase scripts reject what they cannot run") {
     CHECK_FALSE(scene.showcase().showcase());
 }
 
-/// Awake agents that hold at `homes`, as a showcase's agents do between legs.
 std::vector<Agent> holding_agents(const std::vector<Vec2> &homes) {
     std::vector<Agent> agents;
     for (std::size_t i = 0; i < homes.size(); ++i) {
@@ -343,7 +317,6 @@ TEST_CASE("showcase legs count the time held, give a held agent back and skip a 
     legs.release(1);
     legs.begin(0.25f, agents);
     CHECK(legs.held(0) == 0.75f);
-    // Agent 1 holds, so the user's goal is reached and the script owns it again.
     CHECK_FALSE(legs.released(1));
 
     legs.send(0, agents[0], [] { return Vec2{3, 3}; });
@@ -352,7 +325,6 @@ TEST_CASE("showcase legs count the time held, give a held agent back and skip a 
     REQUIRE(legs.commanded().size() == 1);
     CHECK(legs.commanded()[0] == 0);
     legs.begin(0.25f, agents);
-    // A new update forgets the commanded agents; one on its way has held for no time.
     CHECK(legs.commanded().empty());
     CHECK(legs.held(0) == 0);
     CHECK(legs.held(1) == 1);
@@ -379,7 +351,6 @@ TEST_CASE("a shuttle script turns its owned agents together, or each one alone a
     demo::ShowcaseLegs legs(2, together.pause());
     CHECK(together.agent_count() == 2);
     CHECK(together.stop(1) == Vec2{-5, -4});
-    // Agent 1 is the user's: the group turns without it.
     legs.begin(0, agents);
     legs.release(1);
     together.update(0, agents, legs);
@@ -393,7 +364,6 @@ TEST_CASE("a shuttle script turns its owned agents together, or each one alone a
     demo::ShuttleScript alone(stops, Turn::alone, 1);
     demo::ShowcaseLegs own(2, 0);
     own.begin(1, agents);
-    // Agent 0 has held for the pause; agent 1 travels again, so it is not sent on.
     own.send(1, agents[1], [] { return Vec2{5, -4}; });
     own.begin(0, agents);
     alone.update(0, agents, own);
@@ -435,7 +405,6 @@ TEST_CASE("a follow script moves its lures and sends the owned agents to their s
     demo::FollowScript script({{line, 2, 1}}, {{0, {0, 1}}, {0, {0, -1}}}, false);
     CHECK(script.agent_count() == 2);
     CHECK(script.lure_position(0) == Vec2{1, 0});
-    // Half a second ahead of the lure, at 2 units per second.
     CHECK(script.slot_target(0) == Vec2{2, 1});
     auto agents = holding_agents({{1, 1}, {1, -1}});
     demo::ShowcaseLegs legs(2, 0);
@@ -459,7 +428,6 @@ TEST_CASE("a follow script moves its lures and sends the owned agents to their s
 
 TEST_CASE(
     "a follow script with slot assignment gives agents the nearest slots and swaps only for a clear gain") {
-    // A lure along x at 2 units per second, one slot above it and one below.
     const std::vector<Vec2> line{{0, 0}, {10, 0}};
     demo::FollowScript script({{line, 2, 1}}, {{0, {0, 1}}, {0, {0, -1}}}, false);
     auto agents = holding_agents({{1, -1}, {1, 1}});
@@ -469,37 +437,29 @@ TEST_CASE(
         legs.begin(dt, agents);
         script.update(dt, agents, legs, {.assign = true, .track = track, .positions = positions});
     };
-    // Each agent stands at the other's slot: the first command swaps them, and tracking
-    // agents get no leg.
     update(0, true);
     CHECK(script.slot_of(0) == 1);
     CHECK(script.slot_of(1) == 0);
     CHECK(legs.commanded().empty());
     CHECK(script.slot_position(0) == Vec2{1, -1});
     CHECK(script.slot_target(0) == Vec2{2, -1});
-    // On a straight leg the slot moves with its lure; an agent in its slot keeps that velocity.
     CHECK(script.tracking_velocity(0, {1, -1}, 5) == Vec2{2, 0});
-    // Behind its slot it closes the offset at the tracking gain, capped at the top speed.
     CHECK(script.tracking_velocity(0, {0.5f, -1}, 5) ==
           Vec2{2 + 0.5f * demo::FollowScript::tracking_gain, 0});
     CHECK(script.tracking_velocity(0, {-50, -1}, 5) == Vec2{5, 0});
-    // Swapping back would lower the total cost by less than a tenth (2.0808 to 1.9208): kept.
     positions = {{1.5f, 0.02f}, {1.5f, -0.02f}};
     update(0.25f, true);
     CHECK(script.slot_of(0) == 1);
-    // By far more: swapped.
     positions = {{1.5f, 0.5f}, {1.5f, -0.5f}};
     update(0.25f, true);
     CHECK(script.slot_of(0) == 0);
     CHECK(script.slot_of(1) == 1);
-    // Without tracking, each agent is sent to its assigned slot, half a second ahead.
     positions = {{2, -1}, {2, 1}};
     update(0.25f, false);
     CHECK(script.slot_of(0) == 1);
     REQUIRE(legs.commanded().size() == 2);
     CHECK(agents[0].goal() == script.slot_target(0));
     CHECK(agents[0].goal().y == -1);
-    // Assignment needs a finite position for every agent.
     positions = {{2, -1}};
     CHECK_THROWS_AS(update(0.25f, true), std::invalid_argument);
     positions = {{2, -1}, {NAN, 1}};
@@ -507,12 +467,10 @@ TEST_CASE(
 }
 
 TEST_CASE("slot assignment keeps each agent among its own lure's slots") {
-    // Two lures, the second 20 units above the first.
     const std::vector<Vec2> line{{0, 0}, {10, 0}};
     const std::vector<Vec2> high{{0, 20}, {10, 20}};
     demo::FollowScript script({{line, 1, 1}, {high, 1, 1}},
                               {{0, {0, 1}}, {0, {0, -1}}, {1, {0, 1}}, {1, {0, -1}}}, false);
-    // The first two stand at the other lure's slots, the last two at each other's.
     const std::vector<Vec2> positions{{1, 21}, {1, 19}, {1, 19}, {1, 21}};
     auto agents = holding_agents(positions);
     demo::ShowcaseLegs legs(4, 0);
@@ -529,17 +487,14 @@ TEST_CASE("a showcase gives a slot's velocity only to the awake, holding agents 
     auto showcase = Showcase::follow({{line, 2, 1}}, {{0, {0, 1}}, {0, {0, -1}}, {0, {-1, 0}}}, false);
     auto agents = holding_agents({{1, 1}, {1, -1}, {0, 0}});
     const std::vector<Vec2> positions{{1, 1}, {1, -1}, {0, 0}};
-    // Before an update that tracks, no agent has one.
     CHECK_FALSE(showcase.tracking_velocity(0, agents[0], positions[0], 5));
     showcase.release(1);
     agents[1].retarget({9, 9});
     showcase.update(0, agents, {.assign = true, .track = true, .positions = positions});
     CHECK(showcase.tracking_velocity(0, agents[0], positions[0], 5) == Vec2{2, 0});
-    // Released to a command of the user, and travelling: none.
     CHECK_FALSE(showcase.tracking_velocity(1, agents[1], positions[1], 5));
     CHECK(showcase.slot_position(2) == Vec2{0, 0});
     CHECK_THROWS_AS(showcase.tracking_velocity(3, agents[0], positions[0], 5), std::out_of_range);
-    // Legacy steering keeps the legs: none.
     showcase.update(0.25f, agents, {.assign = true, .track = false, .positions = positions});
     CHECK_FALSE(showcase.tracking_velocity(0, agents[0], positions[0], 5));
     const auto shuttle = Showcase::shuttle({{{-5, 4}, {5, 4}}}, Turn::alone, 1);
@@ -547,7 +502,7 @@ TEST_CASE("a showcase gives a slot's velocity only to the awake, holding agents 
     CHECK_THROWS_AS(shuttle.slot_position(0), std::out_of_range);
 }
 
-TEST_CASE("a holding agent moves its hold point to a tracked slot; any other agent keeps its goal") {
+TEST_CASE("a holding agent moves its hold point to a tracked slot, any other agent keeps its goal") {
     auto agents = holding_agents({{1, 1}});
     agents[0].hold_at({3, 4});
     CHECK(agents[0].goal() == Vec2{3, 4});
@@ -559,8 +514,6 @@ TEST_CASE("a holding agent moves its hold point to a tracked slot; any other age
 }
 
 TEST_CASE("Swarm with slot assignment holds its slots by velocity, closer than its legs do") {
-    // The mean distance of Swarm's agents to their slots now, from the fifth second to the
-    // fifteenth, with slot assignment off or on.
     const auto slot_error = [](bool assign) {
         Simulation scene(0, 42, Scenario::swarm);
         scene.tuning().paths.slot_assignment = assign;
@@ -579,7 +532,6 @@ TEST_CASE("Swarm with slot assignment holds its slots by velocity, closer than i
         }
         CHECK(deepest < max_penetration);
         if (assign)
-            // Every agent holds and steers by its slot, which it reports as its goal.
             for (std::size_t i = 0; i < scene.population().agents().size(); ++i) {
                 CHECK(scene.population().agents()[i].holding());
                 CHECK(scene.population().agents()[i].goal() == showcase.slot_position(i));
@@ -592,14 +544,12 @@ TEST_CASE("Swarm with slot assignment holds its slots by velocity, closer than i
 
 TEST_CASE("a follow script commands four times per second at every tick rate") {
     const std::vector<Vec2> line{{0, 0}, {10, 0}};
-    // The ticks of a minute at which the script commands its agent, from its first update.
     const auto command_ticks = [&](int ticks_per_second) {
         demo::FollowScript script({{line, 2, 1}}, {{0, {0, 1}}}, false);
         auto agents = holding_agents({{1, 1}});
         demo::ShowcaseLegs legs(1, 0);
         const float dt = float(1.0 / ticks_per_second);
         std::vector<int> ticks;
-        // The first update, as ShowcaseRunner::start() gives it: no time.
         legs.begin(0, agents);
         script.update(0, agents, legs);
         REQUIRE(legs.commanded().size() == 1);
@@ -611,11 +561,9 @@ TEST_CASE("a follow script commands four times per second at every tick rate") {
         }
         return ticks;
     };
-    // At 120 ticks per second every 30th tick.
     const auto reference = command_ticks(120);
     REQUIRE(reference.size() == 240);
     CHECK(reference.front() == 30);
-    // The remainder stays, so the interval does not round up to whole ticks.
     for (const auto rate : {60, 240, 480}) {
         CAPTURE(rate);
         const auto ticks = command_ticks(rate);
@@ -663,16 +611,9 @@ TEST_CASE("every showcase scenario repeats without contact") {
     struct Expectation {
         Scenario scenario;
         std::size_t agents;
-        /// Legs (holds after the start) every agent completes within the run.
         int legs;
-        /// For following agents: the largest mean distance to their slots after the first
-        /// five seconds, in world units; zero for the other scripts.
         float slot_distance{};
     };
-    // Shuttles that turn together complete a leg in 6 to 14 seconds, Maze's agents in up
-    // to 18, roaming agents in about 5; following agents hold whenever they catch up, and
-    // keep near their slots even where pillars split a formation or a swarm: Fleet's mean
-    // distance is about 1.3 units, Swarm's, packed more densely, about 2.
     for (const auto [scenario, agents, legs, slot_distance] :
          {Expectation{Scenario::maze, 6, 2}, Expectation{Scenario::doorway, 6, 3},
           Expectation{Scenario::corridor, 12, 2}, Expectation{Scenario::crossing, 12, 2},
@@ -695,7 +636,6 @@ TEST_CASE("every showcase scenario repeats without contact") {
                 active = active && agent.active();
                 if (agent.holding() && !holding[i]) {
                     ++holds[i];
-                    // A shuttle's leg ends at its stop, not where its time ran out.
                     if (const auto stop = scene.showcase().showcase()->stop(i))
                         farthest_from_stop =
                             std::max(farthest_from_stop, kinetra::length(position(scene, i) - *stop));

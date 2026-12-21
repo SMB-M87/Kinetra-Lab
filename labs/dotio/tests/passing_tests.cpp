@@ -1,11 +1,3 @@
-// Dotio enemies passing under pressure, with PASSING on.
-//
-// Each case wakes path-wandering enemies on a grid of walls with an open room or corridor
-// carved into it, gives each a route to its goal and runs the world update by update, as
-// the application does. It first checks that the situation the case is about occurs (a
-// plan forms, ends as obstructed, or cannot form), then requires the outcome: every enemy
-// reaches its goal, and where a plan holds, no two enemies touch. The cases assert outcomes, not a
-// recorded fingerprint, so they hold on every toolchain.
 #include "dotio/simulation.h"
 #include "dotio/testing/worlds.h"
 #include "kinetra_lab/testing/test_support.h"
@@ -25,20 +17,13 @@ using kinetra::PassingEventKind;
 using kinetra::PassingOutcome;
 using kinetra::Vec2;
 
-/// A route enemy's distance from its goal, in legacy pixels, within which it has arrived:
-/// a path wanderer passes a waypoint within two thirds of a cell and sways around it, so it
-/// may never come closer.
 constexpr float arrival = 70;
 
-/// One trip of an enemy: start and goal cells.
 struct Trip {
     int row, column, goal_row, goal_column;
 };
 
-/// What passing did, and whether every enemy arrived.
 struct Run : kinetra_lab::testing::PassingTally {
-    /// Updates after which two of the enemies touched. Contact resolution separates bodies
-    /// within the update, so enemies that ran into each other end it touching.
     std::size_t contact_updates{};
     std::vector<bool> arrived;
     bool all_arrived() const {
@@ -46,9 +31,6 @@ struct Run : kinetra_lab::testing::PassingTally {
     }
 };
 
-/// A Medium world whose grid is all wall except the cells a case opens, with the player
-/// sealed in a cell far away, so the enemies see no one and keep wandering along their
-/// routes. Enemy `i` takes pool slot `i`.
 struct Arena {
     std::unique_ptr<dotio::Simulation> world = walled_world();
     std::vector<Trip> trips;
@@ -58,12 +40,10 @@ struct Arena {
         world->set_passing(passing);
     }
 
-    /// Opens the cells from (row, column) through (last_row, last_column).
     void carve(int row, int column, int last_row, int last_column) {
         dotio::testing::carve(world->grid(), row, column, last_row, last_column);
     }
 
-    /// Wakes the enemies at their starts, at rest, each with a route to its goal.
     void wake() {
         for (std::size_t i = 0; i < trips.size(); ++i) {
             auto &enemy = dotio::testing::wake(*world, i, cell_center(trips[i].row, trips[i].column));
@@ -73,8 +53,6 @@ struct Arena {
         }
     }
 
-    /// Runs `updates` 60 Hz updates, with the 20 Hz decision tick before every third one;
-    /// `each` sees the world after every update.
     template <typename Each> Run run(int updates, Each each) {
         Run result;
         result.arrived.assign(trips.size(), false);
@@ -112,7 +90,7 @@ void report(const Run &run) {
                       << " obstructed=" << run.obstructed << " other=" << run.other_ends
                       << " contact_updates=" << run.contact_updates);
 }
-} // namespace
+}
 
 TEST_CASE("two enemies head-on in an open room pass in agreed lanes and both arrive without contact") {
     Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, true);
@@ -142,8 +120,6 @@ TEST_CASE("one enemy against two in a column plans to pass and every enemy arriv
     arena.wake();
     const auto run = arena.run(2400);
     report(run);
-    // The trailing enemy of the column drives into the lane of the first plan, which the
-    // guard may end as obstructed; the enemies then pass by contact alone.
     CHECK(run.formed >= 1);
     CHECK(run.all_arrived());
 }
@@ -157,8 +133,6 @@ TEST_CASE("a frozen enemy on a lane ends the plan as obstructed and both enemies
         const auto plans = world.passing_plans();
         if (placed || plans.empty())
             return;
-        // A third enemy stands on the first participant's exit, frozen as outside the
-        // activity window.
         auto &parked = world.get_enemies()[2];
         parked.body.position = plans.front().lanes[0].exit;
         parked.body.velocity = {};
@@ -183,8 +157,6 @@ TEST_CASE("in a corridor one cell wide no plan fits and both enemies still get t
 }
 
 TEST_CASE("PASSING runs at the debug menu's extreme movement tuning") {
-    // The slowest and fastest MOVE SPEED, with every route force at its smallest step and at
-    // its largest value: the speed and acceleration the coordinator is given span their range.
     for (const float movement : {0.25f, dotio::max_movement_multiplier})
         for (const float force : {0.05f, dotio::max_state_force}) {
             CAPTURE(movement);
@@ -203,9 +175,6 @@ TEST_CASE("a recovering enemy and a pursuer head-on pass in agreed lanes and bot
     Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, true);
     arena.carve(20, 10, 26, 50);
     arena.wake();
-    // Cooldowns that outlast the run keep both in their states: the recovering enemy does not
-    // finish reloading, and the pursuer counts no pursuit cycle. The sealed player is out of
-    // reach, so the pursuer's replanning fails and it keeps its route, as the original did.
     arena.world->settings().fire_interval_multiplier = 1000;
     auto &recovering = arena.world->get_enemies()[0];
     for (int arrow = 0; arrow < 9; ++arrow)
@@ -233,8 +202,6 @@ TEST_CASE("a slot refilled between two updates ends the plan of the enemy it hel
     for (int update = 0; update < 1200 && arena.world->passing_plans().empty(); ++update)
         enemy_update(*arena.world);
     REQUIRE(arena.world->passing_plans().size() == 1);
-    // A kill empties the first participant's slot after the passing step, and a spawn fills
-    // it again before the next one, as streaming does in the next frame.
     auto &slot = arena.world->get_enemies()[0];
     slot.is_active = false;
     slot.reset();
@@ -260,13 +227,11 @@ TEST_CASE("the passing events are those of the last update, or of switching pass
     for (int update = 0; update < 1200 && arena.world->passing_plans().empty(); ++update)
         enemy_update(*arena.world);
     REQUIRE(arena.world->passing_plans().size() == 1);
-    // The update in which the plan formed reports it, and the next one starts empty.
     const auto formed = arena.world->passing_events();
     REQUIRE(formed.size() == 1);
     CHECK(formed[0].kind == PassingEventKind::formed);
     enemy_update(*arena.world);
     CHECK(arena.world->passing_events().empty());
-    // Switching passing off between two updates reports the plan it ended, until the next.
     arena.world->set_passing(false);
     const auto ended = arena.world->passing_events();
     REQUIRE(ended.size() == 1);
@@ -278,8 +243,6 @@ TEST_CASE("the passing events are those of the last update, or of switching pass
 }
 
 TEST_CASE("an enemy records what changed its velocity: its state or the passing approach") {
-    // Head-on with PASSING: the pair never touches, so nothing but steering and friction
-    // changes a velocity, and the records must account for all of it.
     Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, true);
     arena.carve(20, 10, 26, 50);
     arena.wake();
@@ -289,14 +252,11 @@ TEST_CASE("an enemy records what changed its velocity: its state or the passing 
     const auto run = arena.run(2400, [&](dotio::Simulation &world, const Run &) {
         for (std::size_t i = 0; i < 2; ++i) {
             auto &enemy = world.get_enemies()[i];
-            // No neighbor pushed it, and its steering stays within the limit of its state.
             CHECK(enemy.separation() == Vec2{});
             CHECK(kinetra::length(enemy.steering()) <= enemy.steering_limit() * 1.001f);
-            // The update adds the steering and then friction takes its share of the speed.
             const Vec2 expected = (before[i] + enemy.steering()) * (1 - enemy.get_friction());
             CHECK(kinetra::length(enemy.body.velocity - expected) < 1e-3f);
             before[i] = enemy.body.velocity;
-            // The passing approach replaces the state's movement while a target is set.
             CHECK(enemy.steered_passing() == enemy.passing_target.has_value());
             (enemy.steered_passing() ? passing_updates : state_updates) +=
                 kinetra::length(enemy.steering()) > 0;
@@ -306,8 +266,6 @@ TEST_CASE("an enemy records what changed its velocity: its state or the passing 
     REQUIRE(run.contact_updates == 0);
     CHECK(state_updates > 0);
     CHECK(passing_updates > 0);
-    // The limit of a velocity arrow: the speed the steering limit settles at under friction,
-    // which a wandering enemy reaches on a straight stretch and never passes.
     auto &enemy = arena.world->get_enemies()[0];
     const float top_speed = enemy.settling_speed(enemy.steering_limit());
     CHECK(enemy.steering_limit() == doctest::Approx(arena.world->enemy_tuning().wander_force *
@@ -315,13 +273,11 @@ TEST_CASE("an enemy records what changed its velocity: its state or the passing 
     CHECK(top_speed == doctest::Approx(4 * enemy.steering_limit()));
     CHECK(fastest <= top_speed * 1.001f);
     CHECK(fastest > 0.9f * top_speed);
-    // MOVE SPEED scales the limit with the force it scales.
     arena.world->settings().movement_multiplier = 2.5f;
     CHECK(enemy.steering_limit() == doctest::Approx(2.5f * arena.world->enemy_tuning().wander_force));
 }
 
 TEST_CASE("an enemy records the push out of the neighbors it runs into") {
-    // The same pair without PASSING runs into each other.
     Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, false);
     arena.carve(20, 10, 26, 50);
     arena.wake();
@@ -337,15 +293,12 @@ TEST_CASE("an enemy records the push out of the neighbors it runs into") {
             if (enemy.separation() == Vec2{})
                 continue;
             ++pushed_updates;
-            // A push is a contact: the pair ends the update touching, and it points away
-            // from the neighbor.
             CHECK(touching);
             CHECK(kinetra::dot(enemy.separation(), enemy.body.position - other.body.position) > 0);
         }
     });
     REQUIRE(run.contact_updates > 0);
     CHECK(pushed_updates > 0);
-    // A new lifetime starts without the records of the old one.
     auto &enemy = arena.world->get_enemies()[0];
     enemy.reset();
     CHECK(enemy.steering() == Vec2{});
@@ -354,9 +307,6 @@ TEST_CASE("an enemy records the push out of the neighbors it runs into") {
 }
 
 TEST_CASE("every enemy records what it wanted, the cells it searched and the neighbors it touched") {
-    // The head-on pair, with and without PASSING, run twice: once aided and once not. Every
-    // enemy records its aids, aided or not, so a view can show them for any enemy it chooses
-    // later; being aided changes neither motion nor record, bit for bit.
     for (const bool passing : {false, true}) {
         CAPTURE(passing);
         Arena plain({{23, 14, 23, 46}, {23, 46, 23, 14}}, passing),
@@ -389,7 +339,6 @@ TEST_CASE("every enemy records what it wanted, the cells it searched and the nei
                 CHECK(enemy.wanted() == plain_enemy.wanted);
                 CHECK(enemy.sensed_cells().size() == plain_enemy.cells);
                 CHECK(enemy.contacts().size() == plain_enemy.contacts);
-                // The cells searched hold the one the enemy moved into, or lie next to it.
                 REQUIRE_FALSE(enemy.sensed_cells().empty());
                 for (const auto &cell : enemy.sensed_cells()) {
                     const Vec2 center{(float(cell.column) + 0.5f) * dotio::Grid::cell_size,
@@ -397,7 +346,6 @@ TEST_CASE("every enemy records what it wanted, the cells it searched and the nei
                     CHECK(std::abs(center.x - enemy.body.position.x) < 1.6f * dotio::Grid::cell_size);
                     CHECK(std::abs(center.y - enemy.body.position.y) < 1.6f * dotio::Grid::cell_size);
                 }
-                // A push comes from a neighbor it touched.
                 if (enemy.separation() != Vec2{}) {
                     CHECK_FALSE(enemy.contacts().empty());
                     ++touched;
@@ -406,11 +354,9 @@ TEST_CASE("every enemy records what it wanted, the cells it searched and the nei
                     continue;
                 ++wanting;
                 if (enemy.steered_passing())
-                    // The approach wants at most the speed its push settles at, toward the target.
                     CHECK(kinetra::length(enemy.wanted()) <=
                           enemy.settling_speed(enemy.steering_limit()) * 1.001f);
                 else
-                    // A state pushes toward where it wants to go, at the speed its push settles at.
                     CHECK(kinetra::length(enemy.wanted()) ==
                           doctest::Approx(enemy.settling_speed(enemy.steering_limit())));
             }

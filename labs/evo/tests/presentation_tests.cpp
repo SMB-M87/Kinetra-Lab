@@ -1,25 +1,30 @@
-// Tests for the Evo presentation, read back from a real OpenGL context: the meadow's parts
-// in their colors, and a click that selects a creature and opens its brain. The checks share
-// one Runtime, because only one may exist at a time. CTest labels the suite `graphics`.
 #include "evo/application.h"
+#include "evo/configuration.h"
+#include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
+#include "evo/presentation/theme.h"
+#include "kinetra_lab/guide.h"
 #include "test_worlds.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/overlay_style.h>
+#include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/view/synthetic_input.h>
 
+#include <SDL2/SDL.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -36,7 +41,6 @@ std::vector<evo::Founder> wanderers(std::uint8_t tribe) {
     return {{evo::Brain::random(random, 0.6f), tribe}};
 }
 
-/// The frame's pixel at the screen point of world point `at`.
 std::array<std::uint8_t, 4> pixel_at(const kinetra::Runtime &runtime, Vec2 at) {
     const auto &frame = runtime.reader().frame();
     const auto screen = runtime.camera.world_to_screen(at);
@@ -45,7 +49,6 @@ std::array<std::uint8_t, 4> pixel_at(const kinetra::Runtime &runtime, Vec2 at) {
                        static_cast<int>(std::lround(screen.y * scale)));
 }
 
-/// Whether `pixel` is `color` at brightness `share`, within a few steps of 255.
 bool is_color(const std::array<std::uint8_t, 4> &pixel, kinetra::Color color, float share = 1) {
     const auto near = [&](std::uint8_t value, float channel) {
         return std::abs(static_cast<float>(value) - channel * share * 255) <= 6;
@@ -53,7 +56,6 @@ bool is_color(const std::array<std::uint8_t, 4> &pixel, kinetra::Color color, fl
     return near(pixel[0], color.r) && near(pixel[1], color.g) && near(pixel[2], color.b);
 }
 
-/// Pixels of the frame inside the screen rectangle from `low` to `high` that are not black.
 int lit_pixels(const kinetra::Runtime &runtime, Vec2 low, Vec2 high) {
     const auto &frame = runtime.reader().frame();
     const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
@@ -65,7 +67,7 @@ int lit_pixels(const kinetra::Runtime &runtime, Vec2 low, Vec2 high) {
         }
     return lit;
 }
-} // namespace
+}
 
 TEST_CASE("a session draws the meadow, and a click on a creature opens its brain") {
     kinetra::Runtime runtime("Evo presentation", 1280, 800);
@@ -85,7 +87,6 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
     const auto &settings = world.settings();
 
     SUBCASE("every part shows in its color") {
-        // A founder holds half the energy that breeds: its tribe's color at 0.7.
         const auto &creature = world.creatures()[0];
         CHECK(is_color(
             pixel_at(runtime, creature.position - creature.facing * (settings.creature_radius * 0.6f)),
@@ -95,7 +96,6 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
             evo::tribe_color(0), 0.7f));
         const auto rock = world.rocks()[0];
         const auto stone = pixel_at(runtime, rock.position);
-        // A creature or food may lie on a rock's center; the rock itself is gray.
         bool clear = true;
         for (const auto &other : world.creatures())
             clear &= kinetra::distance(other.position, rock.position) > 1;
@@ -103,7 +103,6 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
             clear &= kinetra::distance(piece, rock.position) > 1;
         if (clear)
             CHECK(is_color(stone, {0.30f, 0.31f, 0.34f}));
-        // Outside the walls nothing is drawn but the background.
         const auto outside = pixel_at(runtime, {settings.half_extents.x + 1.5f, 0});
         CHECK(outside[0] < 12);
         CHECK(outside[1] < 12);
@@ -111,9 +110,7 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
 
     SUBCASE("a click selects a creature and shows its brain at the right edge") {
         const Vec2 panel_low{1280 - 250 - 12, 150}, panel_high{1280 - 12, 150 + 300};
-        // The panel's place lies over the meadow: count what the meadow alone lights there.
         const int before = lit_pixels(runtime, panel_low, panel_high);
-        // A creature left of the panel, so the click cannot land on what the panel will cover.
         const evo::Creature *target = nullptr;
         for (const auto &creature : world.creatures())
             if (runtime.camera.world_to_screen(creature.position).x < 900)
@@ -140,7 +137,6 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
 TEST_CASE("the brain panel marks a mind's slow unit with its time constant") {
     kinetra::Runtime runtime("Evo minds", 1280, 800);
     runtime.reader().read_back(true);
-    // A mind whose first unit holds what it felt for about seventeen decisions; the second is fast.
     auto genes = evo::Brain{}.as(evo::BrainKind::mind).genome();
     genes[evo::mind::times] = 0.5f;
     auto settings = evo::testing::bare(1, 0);
@@ -179,8 +175,6 @@ TEST_CASE("the brain panel marks a mind's slow unit with its time constant") {
 TEST_CASE("the brain panel draws a line to the object a mind attends to most, and lists its slots") {
     kinetra::Runtime runtime("Evo attention", 1280, 800);
     runtime.reader().read_back(true);
-    // A converted mind alone in a meadow full of food: the nearest food is its one object and
-    // has all its attention, so the line is seven pixels wide.
     auto settings = evo::testing::bare(1, 0);
     settings.brain_kind = evo::BrainKind::mind;
     settings.food_at_start = 300;
@@ -217,10 +211,8 @@ TEST_CASE("the brain panel draws a line to the object a mind attends to most, an
                 count += is_color(pixels.pixel(x, y), evo::attention_color);
         return count;
     };
-    // Halfway along the line, a square of eight pixels lies mostly on it.
     const auto middle = runtime.camera.world_to_screen((creature.position + *food) * 0.5f);
     CHECK(count_in(middle, 4) > 20);
-    // The list's first row, the food, is in the attention color; nothing else is.
     const auto box = evo::attention_panel(runtime.camera.viewport);
     CHECK(count_in({box.min.x + 190, box.min.y + 27}, 4) > 20);
     CHECK(count_in({box.min.x + 190, box.min.y + 27 + 13}, 4) == 0);
@@ -229,8 +221,6 @@ TEST_CASE("the brain panel draws a line to the object a mind attends to most, an
 TEST_CASE("the brain panel flashes a mind's surprise with reward on: green when better than expected") {
     kinetra::Runtime runtime("Evo reward", 1280, 800);
     runtime.reader().read_back(true);
-    // A converted mind alone in a meadow full of food, rewarded for what it eats: at its first
-    // decision after a meal it did better than its critic, still near zero, expected.
     auto settings = evo::testing::bare(1, 0);
     settings.brain_kind = evo::BrainKind::mind;
     settings.reward_rate = 0.05f;
@@ -259,7 +249,6 @@ TEST_CASE("the brain panel flashes a mind's surprise with reward on: green when 
     input.move_to(runtime.camera.world_to_screen(creature.position)).click();
     frame();
     REQUIRE(application.selected() != nullptr);
-    // The panel's left edge, below its header, is the flash's frame, as bright as the surprise.
     const auto panel = evo::brain_panel(runtime.camera.viewport).bounds;
     const auto &pixels = runtime.reader().frame();
     const float scale = static_cast<float>(pixels.width) / runtime.camera.viewport.x;
@@ -277,13 +266,11 @@ TEST_CASE("the brain panel flashes a mind's surprise with reward on: green when 
 }
 
 TEST_CASE("under calm mode a camp's fire burns steady and the surprise frame holds its full color") {
-    // With flashes, the flame takes two sizes in turn, a tenth of a second (six ticks) each.
     CHECK(evo::flame_flicker(0, true) == 1.f);
     CHECK(evo::flame_flicker(6, true) < 1.f);
     CHECK(evo::flame_flicker(12, true) == 1.f);
     for (std::uint64_t ticks = 0; ticks < 24; ++ticks)
         CHECK(evo::flame_flicker(ticks, false) == 1.f);
-    // With flashes, the frame is as bright as the error up to one; calm, it is the sign's color.
     const auto same = [](kinetra::Color a, kinetra::Color b) {
         return a.r == b.r && a.g == b.g && a.b == b.b;
     };
@@ -303,7 +290,6 @@ TEST_CASE("at speed a creature leaves a trail from where the frame found it (#62
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
-    // A frame at sixty times real time: a simulated second.
     application.ups = 60 * evo::Application::real_time_ups;
     REQUIRE(runtime.poll(false));
     session->advance(1.0 / 60, input.next_frame(), runtime.camera);
@@ -319,7 +305,6 @@ TEST_CASE("at speed a creature leaves a trail from where the frame found it (#62
         }
     REQUIRE(farthest);
     REQUIRE(length > 2);
-    // Along the trail, in the tribe's color dimmed; another creature or food may lie on a point.
     const auto start = *application.trail_start(farthest->id);
     int trailed = 0;
     for (const float along : {0.3f, 0.4f, 0.5f, 0.6f, 0.7f})
@@ -426,6 +411,70 @@ TEST_CASE("the brain panel names a followed creature and Escape cancels the draf
     CHECK(application.selected_name() == "Nova-8");
 }
 
+TEST_CASE("a chronicle line of one line is told of the line by the seed's name (#1050)") {
+    evo::Application application(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings());
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    application.advance(0, {}, camera);
+    CHECK(evo::feed_origin(application, 0) + " died out in the night" == "Yara's line died out in the night");
+    evo::Application meadow(1, evo::graduate_founders(evo::stored_schools()), evo::WorldSettings{});
+    meadow.advance(0, {}, camera);
+    CHECK(evo::feed_origin(meadow, 0) == evo::tribe_origin(meadow.world(), 0));
+}
+
+TEST_CASE("while one line is followed, the hidden brain panel's area belongs to the world") {
+    kinetra::Runtime runtime("Evo line", 1280, 800);
+    const auto open = [&] {
+        return evo::create_session(1, evo::graduate_founders(evo::stored_schools()),
+                                   evo::one_line_settings());
+    };
+    kinetra::SyntheticInput input;
+    const auto frame = [&](evo::Session &session) {
+        REQUIRE(runtime.poll(false));
+        session.advance(0, input.next_frame(), runtime.camera);
+        session.render(runtime);
+    };
+    const auto panel = evo::brain_panel(runtime.camera.viewport);
+
+    SUBCASE("the name button's place opens no name draft: the click hands the camera over") {
+        auto session = open();
+        auto &application = session->application();
+        frame(*session);
+        REQUIRE(application.following_line());
+        REQUIRE(application.chosen() == nullptr);
+        input.move_to(panel.name_button.center()).click();
+        frame(*session);
+        CHECK(session->close_on_escape());
+        CHECK_FALSE(application.time().paused());
+        CHECK_FALSE(application.following_line());
+        CHECK(application.selected() == nullptr);
+    }
+    SUBCASE("the camera button's place selects on the world instead of toggling the lock") {
+        auto session = open();
+        auto &application = session->application();
+        frame(*session);
+        REQUIRE(application.camera_locked());
+        input.move_to(panel.camera_button.center()).click();
+        frame(*session);
+        CHECK_FALSE(application.following_line());
+        CHECK(application.selected() == nullptr);
+        CHECK_FALSE(application.camera_locked());
+    }
+    SUBCASE("once a click chose the founder, its panel takes the pointer again") {
+        auto session = open();
+        auto &application = session->application();
+        frame(*session);
+        const auto ada = application.selected()->position;
+        input.move_to(runtime.camera.world_to_screen(ada)).click();
+        frame(*session);
+        REQUIRE(application.chosen() != nullptr);
+        input.move_to(panel.name_button.center()).click();
+        frame(*session);
+        CHECK_FALSE(session->close_on_escape());
+        CHECK(application.time().paused());
+    }
+}
+
 TEST_CASE("a session of a restored world draws that world where it stands") {
     kinetra::Runtime runtime("Evo presentation", 1280, 800);
     runtime.reader().read_back(true);
@@ -444,7 +493,6 @@ TEST_CASE("a session of a restored world draws that world where it stands") {
     session->render(runtime);
     CHECK(application.world().ticks() == 240);
     REQUIRE(application.world().creatures().size() == world.creatures().size());
-    // A creature is drawn where the stored world left it, in its tribe's color.
     const auto &creature = application.world().creatures()[0];
     CHECK(creature.position == world.creatures()[0].position);
     const auto body =
@@ -469,10 +517,13 @@ TEST_CASE("the open world paints new ground and its optional terrain debug layer
         session->render(runtime);
     };
     frame(0);
-    input.press(kinetra::Key::d);
-    for (int step = 0; step < 16; ++step)
-        session->advance(0.1, input.next_frame(), runtime.camera);
-    input.release(kinetra::Key::d);
+    const Vec2 grip = runtime.camera.viewport / 2;
+    input.move_to(grip).press_button(kinetra::MouseButton::left);
+    session->advance(0.1, input.next_frame(), runtime.camera);
+    for (int step = 1; step <= 16; ++step)
+        session->advance(0.1, input.move_to(grip - Vec2{40.f * static_cast<float>(step), 0}).next_frame(),
+                         runtime.camera);
+    input.release_button(kinetra::MouseButton::left);
     frame(0);
     const auto center = runtime.camera.position;
     CHECK(center.x > application.world().bounds().max.x);
@@ -587,8 +638,6 @@ TEST_CASE("a patch shows as richer ground under its food") {
     REQUIRE(patches.size() == 2);
     for (const auto &patch : patches) {
         CHECK(is_color(pixel_at(runtime, patch.center), {0.11f, 0.20f, 0.11f}));
-        // Toward the middle of the meadow: still the patch just inside its edge, and the
-        // floor again just outside it, unless the other patch lies there.
         const auto inward = kinetra::normalized(-patch.center) * settings.patch_radius;
         REQUIRE(inward != Vec2{});
         CHECK(is_color(pixel_at(runtime, patch.center + inward * 0.9f), {0.11f, 0.20f, 0.11f}));
@@ -608,7 +657,6 @@ TEST_CASE("under flow the plants show as a green layer that the night darkens (#
     settings.ecology = evo::Ecology::flow;
     settings.founders = settings.food_at_start = settings.rescue_below = settings.rocks = 0;
     settings.flow.fruit_rate = 0;
-    // A day of four seconds: noon at the first second, midnight at the third.
     settings.flow.day_seconds = 4;
     const auto drawn = [&](int ticks) {
         evo::World world(settings, 3, {});
@@ -621,15 +669,12 @@ TEST_CASE("under flow the plants show as a green layer that the night darkens (#
         REQUIRE(runtime.poll(false));
         session->advance(0, input.next_frame(), runtime.camera);
         session->render(runtime);
-        // A cell's center, where nothing lies on it.
         return pixel_at(runtime, {1, 1});
     };
     const auto noon = drawn(60), midnight = drawn(180);
-    // Plants at 14 of 20 units: green above the bare floor's {0.07, 0.11, 0.08}.
     CHECK(noon[1] > 0.2f * 255);
     CHECK(noon[1] > noon[0] + 20);
     CHECK(noon[1] > noon[2] + 20);
-    // At midnight the same ground at under half its brightness at noon, still green.
     CHECK(midnight[1] < 0.5f * noon[1]);
     CHECK(midnight[1] > midnight[0]);
     CHECK(midnight[1] > 0);
@@ -638,8 +683,6 @@ TEST_CASE("under flow the plants show as a green layer that the night darkens (#
 TEST_CASE("under flow the open world draws its plants, and a working kiln's smoke pales them (#653)") {
     kinetra::Runtime runtime("Evo open plants", 1280, 800);
     runtime.reader().read_back(true);
-    // One grazer that knows the ladder up to smelting, sees every loose piece and never tires
-    // or dies: its camp builds a kiln, which smokes while it has stone and wood.
     auto settings = evo::testing::bare(1, 0);
     settings.habitat = evo::Habitat::open;
     settings.ecology = evo::Ecology::flow;
@@ -662,13 +705,10 @@ TEST_CASE("under flow the open world draws its plants, and a working kiln's smok
     for (int tick = 0; tick < 60 * 900 && world.tally().smelted < 3; ++tick)
         world.tick();
     REQUIRE(world.tally().smelted >= 3);
-    // Five minutes of smoke, then on to noon, when the layer shows at its brightest.
     for (int tick = 0; tick < 60 * 300 || world.plants()->star().light < 0.95f; ++tick)
         world.tick();
     REQUIRE(world.camps()[0].kiln);
     const auto center = world.camps()[0].kiln->center;
-    // A cell of ground in the smoke and one beyond it, with nothing lying, walking or built on
-    // them, and outside the camp's trodden ground and its fire's light, which cover the plants.
     const auto free = [&](Vec2 at) {
         const auto near = [&](Vec2 point, float reach) { return kinetra::distance(point, at) < reach; };
         const bool loose =
@@ -713,8 +753,6 @@ TEST_CASE("under flow the open world draws its plants, and a working kiln's smok
     runtime.camera.pixels_per_unit = 20;
     session->render(runtime);
     const auto pale = pixel_at(runtime, *smoked), green = pixel_at(runtime, *clear);
-    // Beyond the smoke, plants: green over red and blue. In it, thinner plants on a poorer
-    // soil: less green and more of the pale soil's red.
     CHECK(green[1] > green[0] + 10);
     CHECK(pale[1] + 10 < green[1]);
     CHECK(pale[0] > green[0] + 5);
@@ -723,8 +761,6 @@ TEST_CASE("under flow the open world draws its plants, and a working kiln's smok
 TEST_CASE("a camp shows its trodden ground, its hearth and its fire, and the fire's light around it") {
     kinetra::Runtime runtime("Evo settling", 1280, 800);
     runtime.reader().read_back(true);
-    // Three grazers that know fire, see every loose piece and never tire; the fire, once
-    // lit, takes no more wood, so the pile fills and they drift off to the walls.
     auto settings = evo::testing::bare(3, 0);
     settings.settling = true;
     settings.rest_cost = settings.speed_cost = 0;
@@ -756,8 +792,6 @@ TEST_CASE("a camp shows its trodden ground, its hearth and its fire, and the fir
     const float unit = settings.creature_radius;
     CHECK(is_color(pixel_at(runtime, camp.center), {1.00f, 0.90f, 0.45f}));
     CHECK(is_color(pixel_at(runtime, camp.center + Vec2{1.1f * unit, 0}), {0.72f, 0.74f, 0.78f}));
-    // Around the camp: trodden ground inside it, warmer ground in the light of its fire, and
-    // the meadow's floor beyond. A loose piece or the pile may cover some of the points.
     constexpr std::array<Vec2, 8> around{{{1, 0},
                                           {.707f, .707f},
                                           {0, 1},
@@ -787,9 +821,6 @@ TEST_CASE("a camp shows its trodden ground, its hearth and its fire, and the fir
 TEST_CASE("a village shows its huts, its field and its waiting carts") {
     kinetra::Runtime runtime("Evo village", 1280, 800);
     runtime.reader().read_back(true);
-    // Three grazers that know every craft build all a camp has room for, and then die of
-    // age in the same tick, half a second before the camp would be left: nobody stands in
-    // the picture.
     auto settings = evo::testing::bare(3, 0);
     settings.settling = true;
     settings.rest_cost = settings.speed_cost = 0;
@@ -798,7 +829,6 @@ TEST_CASE("a village shows its huts, its field and its waiting carts") {
     settings.sense.radii = 64;
     settings.material_per_second = 4;
     settings.fire_wood_seconds = 1e6f;
-    // The ladder up to the wheel: a kiln's smoke would lie over the ground that is looked at.
     settings.crafts = 4;
     std::uint8_t all = 0;
     for (const auto craft : evo::ladder)
@@ -825,12 +855,10 @@ TEST_CASE("a village shows its huts, its field and its waiting carts") {
     const kinetra::Color wall{0.56f, 0.38f, 0.20f}, roof{0.36f, 0.22f, 0.11f}, soil{0.21f, 0.15f, 0.08f},
         wood{0.66f, 0.44f, 0.24f}, wheel{0.20f, 0.15f, 0.10f}, trodden{0.13f, 0.12f, 0.09f};
     for (const auto hut : camp.huts) {
-        // The roof over the upper part of the wall, and trodden ground in the hut's shelter.
         CHECK(is_color(pixel_at(runtime, hut + Vec2{0, 0.7f * unit}), roof));
         CHECK(is_color(pixel_at(runtime, hut + Vec2{0, -0.8f * unit}), wall));
         CHECK(is_color(pixel_at(runtime, hut + Vec2{0, -0.9f * settings.hut_shelter}), trodden));
     }
-    // Tilled soil; a piece of food or a sprout may cover some of the points.
     constexpr std::array<Vec2, 8> around{{{1, 0},
                                           {.707f, .707f},
                                           {0, 1},
@@ -844,7 +872,6 @@ TEST_CASE("a village shows its huts, its field and its waiting carts") {
         tilled += is_color(pixel_at(runtime, camp.field->center + direction * (settings.field_radius * 0.5f)),
                            soil);
     CHECK(tilled >= 5);
-    // The first waiting cart: its bed between its two wheels.
     const auto cart = camp.center + Vec2{settings.camp_radius * 0.6f, settings.camp_radius * 0.55f};
     CHECK(is_color(pixel_at(runtime, cart), wood));
     CHECK(is_color(pixel_at(runtime, cart + Vec2{0, 0.5f * unit}), wheel));
@@ -854,9 +881,6 @@ TEST_CASE("a village shows its huts, its field and its waiting carts") {
 TEST_CASE("a camp with industry shows its kiln, smoke, engine and mine") {
     kinetra::Runtime runtime("Evo industry", 1280, 800);
     runtime.reader().read_back(true);
-    // Three grazers that know every craft build a kiln and an engine. Their fire burns its
-    // wood, so deliveries, and with them the work, go on. The picture is taken while the kiln
-    // works and no grazer stands on the engine; a grazer may stand in the kiln.
     auto settings = evo::testing::bare(3, 0);
     settings.settling = true;
     settings.rest_cost = settings.speed_cost = 0;
@@ -901,8 +925,6 @@ TEST_CASE("a camp with industry shows its kiln, smoke, engine and mine") {
     CHECK(is_color(pixel_at(runtime, kiln + Vec2{0, 0.6f * unit}), brick));
     CHECK(is_color(pixel_at(runtime, kiln + Vec2{0.7f * unit, 0}), brick));
     CHECK(is_color(pixel_at(runtime, kiln + Vec2{0, -0.5f * unit}), flame));
-    // Its smoke lies as gray ground around it, outside the light of the fire; a loose piece
-    // may cover some of the points.
     constexpr std::array<Vec2, 8> around{{{1, 0},
                                           {.707f, .707f},
                                           {0, 1},
@@ -923,7 +945,6 @@ TEST_CASE("a camp with industry shows its kiln, smoke, engine and mine") {
     }
     REQUIRE(looked >= 2);
     CHECK(hazy >= looked - 1);
-    // The engine: its metal body, and its flywheel at the lower left.
     const auto engine = engine_of(camp);
     CHECK(is_color(pixel_at(runtime, engine + Vec2{0.5f, 0.3f} * unit), metal));
     CHECK(is_color(pixel_at(runtime, engine + Vec2{-0.4f, -0.55f} * unit), wheel));
@@ -958,8 +979,6 @@ TEST_CASE("a hunter shows as a ring in the census's hunter color around a dark c
     REQUIRE(hunter.role == evo::Role::hunter);
     const float radius = settings.creature_radius;
     const auto side = kinetra::perpendicular(hunter.facing);
-    // A founder holds half the energy that breeds: the census's hunter color at 0.7, not its
-    // tribe's (#846).
     const auto danger = runtime.theme().colors.danger;
     const auto rim = evo::rim_color(runtime.theme(), hunter);
     CHECK((rim.r == danger.r && rim.g == danger.g && rim.b == danger.b));
@@ -980,8 +999,6 @@ TEST_CASE("a recording films the session into a GIF of the window's picture, shr
     recording.shrink = 2;
     recording.brain = true;
     std::ostringstream out;
-    // Two simulated seconds at four per second of film, ten frames a second: five frames
-    // after the opening one.
     CHECK(evo::record(runtime, *session, recording, out) == 6);
     const auto file = out.str();
     REQUIRE(file.size() > 1000);
@@ -990,14 +1007,12 @@ TEST_CASE("a recording films the session into a GIF of the window's picture, shr
     const auto word = [&](std::size_t at) {
         return static_cast<unsigned char>(file[at]) | static_cast<unsigned char>(file[at + 1]) << 8;
     };
-    // Half the drawable, which is at least the window's logical size.
     CHECK(word(6) >= 320);
     CHECK(word(8) >= 200);
     auto &application = session->application();
     CHECK(application.world().ticks() == 120);
     CHECK(application.ups == 240);
     CHECK(session->runs_every_due_tick());
-    // A film with a brain keeps a creature selected.
     CHECK(application.selected() != nullptr);
     recording.speed = 0;
     CHECK_THROWS_AS(evo::record(runtime, *session, recording, out), std::invalid_argument);
@@ -1013,7 +1028,6 @@ TEST_CASE("a right click in the window scatters food under the pointer, and the 
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
     const auto before = application.world().food().size();
-    // The middle of the window lies over the meadow: food falls there, though the run is paused.
     const kinetra::Vec2 middle = runtime.camera.viewport / 2;
     const auto aimed = runtime.camera.screen_to_world(middle);
     input.move_to(middle).click(kinetra::MouseButton::right);
@@ -1033,6 +1047,7 @@ TEST_CASE("under the bitmap text fallback the hand's feedback ends at its right 
     REQUIRE_FALSE(runtime.renderer().text_available());
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
+    application.debug = true;
     application.time().set_paused(true);
     const auto &world = application.world();
     const auto cold =
@@ -1042,12 +1057,11 @@ TEST_CASE("under the bitmap text fallback the hand's feedback ends at its right 
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
     runtime.camera.position = cold->center;
-    session->advance(0, input.tap(kinetra::Key::two).next_frame(), runtime.camera);
+    session->advance(0, input.tap(kinetra::Key::four).next_frame(), runtime.camera);
     input.move_to(runtime.camera.world_to_screen(cold->center)).click(kinetra::MouseButton::right);
     session->advance(0, input.next_frame(), runtime.camera);
     REQUIRE(application.fire_feedback() == "FIRE LIT");
     session->render(runtime);
-    // The feedback is right-aligned 12 pixels before the window's edge, in the flame's core.
     const auto &frame = runtime.reader().frame();
     const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
     int rightmost = -1;
@@ -1064,6 +1078,7 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
     kinetra::Runtime runtime("Evo hand", 1280, 800);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
+    application.debug = true;
     application.time().set_paused(true);
     application.statistics = true;
     const auto &world = application.world();
@@ -1082,7 +1097,7 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
         session->render(runtime);
     };
 
-    session->advance(0, input.tap(kinetra::Key::two).next_frame(), runtime.camera);
+    session->advance(0, input.tap(kinetra::Key::four).next_frame(), runtime.camera);
     REQUIRE(application.hand_tool == evo::HandTool::fire);
     input.move_to(runtime.camera.world_to_screen(cold->center));
     session->advance(0, input.next_frame(), runtime.camera);
@@ -1097,7 +1112,6 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
     CHECK(world.tally().hand_fires == 1);
     CHECK(application.fire_feedback() == "FIND A COLD HEARTH");
 
-    // A click on FOOD's button picks it and selects no creature under the toolbar.
     const auto food_button = evo::HandToolbar::button(0);
     input.move_to((food_button.min + food_button.max) / 2).click();
     session->advance(0, input.next_frame(), runtime.camera);
@@ -1111,7 +1125,7 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
           "TOUCHED BY HAND: FOOD " + std::to_string(world.tally().scattered) + "  FIRE 1");
 }
 
-TEST_CASE("the hand's toolbar is drawn on the settings row right of the time controls and ?, none covering "
+TEST_CASE("the hand's toolbar is drawn on the settings row right of ? and DEBUG, none covering "
           "another (#628)") {
     kinetra::Runtime runtime("Evo toolbar", 1280, 800);
     runtime.reader().read_back(true);
@@ -1123,7 +1137,7 @@ TEST_CASE("the hand's toolbar is drawn on the settings row right of the time con
     REQUIRE(runtime.poll(false));
     input.move_to({640, 500});
     session->advance(0, input.next_frame(), runtime.camera);
-    session->advance(0, input.tap(kinetra::Key::two).next_frame(), runtime.camera);
+    session->advance(0, input.tap(kinetra::Key::four).next_frame(), runtime.camera);
     REQUIRE(application.hand_tool == evo::HandTool::fire);
     session->render(runtime);
     const auto &frame = runtime.reader().frame();
@@ -1132,25 +1146,35 @@ TEST_CASE("the hand's toolbar is drawn on the settings row right of the time con
         return frame.pixel(static_cast<int>(std::lround(point.x * scale)),
                            static_cast<int>(std::lround(point.y * scale)));
     };
-    // Inside each button, left of its text and below its outline.
     const auto inside = [](float left) { return Vec2{left + 3 + 2, 12}; };
-    // Kinetra draws SETTINGS and DEBUG in its button color up to where DEBUG ends. SETTINGS
-    // carries a gear left of its label (SMB-M87/Kinetra#346), so its probe sits above both,
-    // below the outline.
     CHECK(is_color(screen_pixel(Vec2{3 + 2, 3 + 2}), kinetra::overlay::button_color));
     CHECK(is_color(screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right - 3 - 2, 12}),
                    kinetra::overlay::button_color));
-    // The selected FIRE is filled orange and FOOD has the button color; drawn after the hand's
-    // row, a settings button that reached into it would cover these pixels.
-    const auto fire = screen_pixel(inside(evo::HandToolbar::button(1).min.x));
+    const auto fire = screen_pixel(inside(evo::HandToolbar::button(3).min.x));
     CHECK(fire[0] > 200);
     CHECK(fire[2] < 60);
     const auto food = screen_pixel(inside(evo::HandToolbar::button(0).min.x));
     CHECK(is_color(food, kinetra::overlay::button_color));
-    // Between the HAND label and FOOD the insets stay dark: a label drawn as a button, or a
-    // FOOD that started left of its cell, would fill them.
     for (const float x : {evo::HandToolbar::button(0).min.x - 1, evo::HandToolbar::button(0).min.x + 1})
         CHECK_FALSE(is_color(screen_pixel(Vec2{x, 12}), kinetra::overlay::button_color));
+    session->advance(0, input.tap(kinetra::Key::one).next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto cell = evo::HandToolbar::button(3);
+    bool orange = false;
+    for (float x = cell.min.x + 3; x < cell.max.x - 3; x += 1) {
+        const auto pixel = screen_pixel(Vec2{x, 12});
+        orange = orange || (pixel[0] > 200 && pixel[2] < 60);
+    }
+    CHECK(orange);
+    session->advance(0, input.tap(kinetra::Key::three).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::stone);
+    session->render(runtime);
+    const auto stone = screen_pixel(inside(evo::HandToolbar::button(2).min.x));
+    CHECK(stone[0] > 150);
+    CHECK(stone[2] > 150);
+    CHECK(std::abs(static_cast<int>(stone[0]) - static_cast<int>(stone[2])) < 30);
+    CHECK_FALSE(is_color(screen_pixel(Vec2{evo::HandToolbar::bounds(true).max.x + 2, 12}),
+                         kinetra::overlay::button_color));
 }
 
 TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (#650)") {
@@ -1174,16 +1198,13 @@ TEST_CASE("a creature is drawn in its hue with its pattern, its tribe as a rim (
     REQUIRE(creatures.size() == 2);
     const auto &grazer = creatures[0], &hunter = creatures[1];
     const float radius = application.world().settings().creature_radius;
-    // A newborn holds half the energy that breeds: its colors at 0.7.
     const auto grazer_color = evo::creature_color(1, striped);
     CHECK(grazer_color.r != doctest::Approx(evo::tribe_color(1).r));
     CHECK(
         is_color(pixel_at(runtime, grazer.position - grazer.facing * (0.65f * radius)), grazer_color, 0.7f));
     CHECK(is_color(pixel_at(runtime, grazer.position - grazer.facing * (0.92f * radius)), evo::tribe_color(1),
                    0.7f));
-    // Its pattern is a dark mark in the middle.
     CHECK(is_color(pixel_at(runtime, grazer.position), grazer_color, 0.7f * 0.35f));
-    // A hunter's ring is its own color inside the census's hunter color (#846).
     CHECK(is_color(pixel_at(runtime, hunter.position - hunter.facing * (1.0f * radius)),
                    evo::creature_color(2, turned), 0.7f));
     CHECK(is_color(pixel_at(runtime, hunter.position - hunter.facing * (1.3f * radius)),
@@ -1195,11 +1216,9 @@ TEST_CASE("a hue turns a tribe's color around the wheel and keeps it at zero (#6
     CHECK(evo::creature_color(0, {}).r == red.r);
     CHECK(evo::creature_color(0, {}).g == red.g);
     CHECK(evo::creature_color(0, {}).b == red.b);
-    // Half a turn is the opposite hue: the largest and smallest channel trade places.
     const auto opposite = evo::creature_color(0, {.hue = 0.5f});
     CHECK(opposite.r == doctest::Approx(std::min({red.r, red.g, red.b})));
     CHECK(opposite.b == doctest::Approx(std::max({red.r, red.g, red.b})));
-    // A full turn in three thirds comes back.
     const auto third = evo::creature_color(0, {.hue = 1.f / 3});
     CHECK(third.g == doctest::Approx(red.r));
     CHECK(third.b == doctest::Approx(red.g));
@@ -1212,7 +1231,6 @@ TEST_CASE("a body is drawn at its size and shape: large, small and elongated (#6
     const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = large},
                               evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = small},
                               evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = elongated}};
-    // The first seed that places the three well apart.
     const auto apart = [](const evo::World &world) {
         const auto creatures = world.creatures();
         for (std::size_t first = 0; first < creatures.size(); ++first)
@@ -1237,20 +1255,16 @@ TEST_CASE("a body is drawn at its size and shape: large, small and elongated (#6
     const auto creatures = application.world().creatures();
     REQUIRE(creatures.size() == 3);
     const float radius = application.world().settings().creature_radius;
-    // Each founder holds half the energy that breeds for its mass: its color at 0.7.
     const auto color = evo::creature_color(1, {});
     const auto filled = [&](const evo::Creature &creature, Vec2 offset) {
         return is_color(pixel_at(runtime, creature.position + offset * radius), color, 0.7f);
     };
     const auto &big = creatures[0], &little = creatures[1], &long_one = creatures[2];
     const auto side = [](const evo::Creature &creature) { return kinetra::perpendicular(creature.facing); };
-    // A body of size 2 is filled at one and a half plain radii from its center.
     CHECK(filled(big, side(big) * 1.5f));
     CHECK(filled(big, -big.facing * 1.5f));
-    // A body of size 0.5 is filled at its center and not at 0.7 plain radii, where a plain one is.
     CHECK(filled(little, {}));
     CHECK_FALSE(filled(little, side(little) * 0.7f));
-    // An elongated body reaches one and a half radii behind its center, but not 0.7 to its side.
     CHECK(filled(long_one, -long_one.facing * 1.5f));
     CHECK_FALSE(filled(long_one, side(long_one) * 0.7f));
     CHECK(filled(long_one, side(long_one) * 0.3f));
@@ -1259,11 +1273,9 @@ TEST_CASE("a body is drawn at its size and shape: large, small and elongated (#6
 TEST_CASE("legs swing by the gait, and a long body bends by it (#652)") {
     const evo::Pose pose{{1, 2}, {0, 1}};
     const auto side = kinetra::perpendicular(pose.facing);
-    // At phase zero a round body's legs stand in their middle place, and a long body is straight.
     const auto rest = evo::limbs(pose, 0, 1, 0), swung = evo::limbs(pose, 0, 1, 1.2f);
     REQUIRE(rest.count == 4);
     REQUIRE(swung.count == 4);
-    // Diagonal legs swing the same way, the legs of one side against each other.
     const auto along = [&](std::size_t leg) {
         return kinetra::dot(swung.at[leg] - rest.at[leg], pose.facing);
     };
@@ -1278,7 +1290,6 @@ TEST_CASE("legs swing by the gait, and a long body bends by it (#652)") {
     CHECK(kinetra::dot(bent.back() - straight.back(), side) > 0.3f);
     CHECK(evo::limbs(pose, 2, 1, 0).count == 2);
 
-    // In a frame: the legs of a walker are drawn where its gait swung them.
     kinetra::Runtime runtime("Evo gait", 1280, 800);
     runtime.reader().read_back(true);
     auto session = evo::create_session(evo::World(evo::testing::bare(1, 0), 3, wanderers(1)));
@@ -1306,7 +1317,6 @@ TEST_CASE("legs swing by the gait, and a long body bends by it (#652)") {
     const float radius = settings.creature_radius;
     const evo::Pose at{walker->position, walker->facing};
     const float share = std::clamp(walker->energy / settings.breed_energy, 0.f, 1.f);
-    // The legs are the rim's color at 0.55 of the body's brightness.
     const auto leg = evo::tribe_color(1);
     const float brightness = (0.4f + 0.6f * share) * 0.55f;
     const auto outside = [&](Vec2 limb) {
@@ -1324,25 +1334,21 @@ TEST_CASE("a body leans into its turn over its limbs, and a long one's tail swin
     const auto left = kinetra::perpendicular(pose.facing);
     auto leaning = pose;
     leaning.lean = 0.5f;
-    // A round body moves toward the inside of its turn, its legs stay where they are.
     const auto round = evo::body_spine(leaning, 0, 1, 0);
     CHECK(kinetra::dot(round.front() - pose.position, left) == doctest::Approx(0.15f));
     CHECK(kinetra::dot(round.front() - pose.position, pose.facing) == doctest::Approx(0).epsilon(1e-6));
     const auto legs = evo::limbs(pose, 0, 1, 0.4f), leaning_legs = evo::limbs(leaning, 0, 1, 0.4f);
     for (std::size_t leg = 0; leg < legs.count; ++leg)
         CHECK(legs.at[leg] == leaning_legs.at[leg]);
-    // Leaning the other way, the other way; straight, not at all.
     leaning.lean = -0.5f;
     CHECK(kinetra::dot(evo::body_spine(leaning, 0, 1, 0).front() - pose.position, left) ==
           doctest::Approx(-0.15f));
     CHECK(evo::body_spine(pose, 0, 1, 0).front() == pose.position);
-    // A long body's whole spine moves with its lean.
     leaning.lean = 1;
     const auto straight = evo::body_spine(pose, 2, 1, 0), shifted = evo::body_spine(leaning, 2, 1, 0);
     for (std::size_t bead = 0; bead < straight.size(); ++bead)
         CHECK(kinetra::dot(shifted[bead] - straight[bead], left) == doctest::Approx(0.3f));
 
-    // Its tail swings to the outside of its turn, more for a faster turn; its head stays.
     auto swinging = pose;
     swinging.swing = 0.5f;
     const auto half = evo::body_spine(swinging, 2, 1, 0);
@@ -1354,7 +1360,6 @@ TEST_CASE("a body leans into its turn over its limbs, and a long one's tail swin
     swinging.swing = -1;
     CHECK(kinetra::dot(evo::body_spine(swinging, 2, 1, 0).back() - straight.back(), left) ==
           doctest::Approx(0.8f));
-    // On top of the gait's sway.
     const auto swayed = evo::body_spine(pose, 2, 1, 1.2f), both = evo::body_spine(swinging, 2, 1, 1.2f);
     CHECK(kinetra::dot(both.back() - swayed.back(), left) == doctest::Approx(0.8f));
 }
@@ -1367,8 +1372,6 @@ TEST_CASE("a frame draws a turning body leaning and a long one with its tail swu
     settings.half_extents = {60, 60};
     settings.decision_ticks = 1;
     settings.breed_energy = settings.energy_limit = 1e9f;
-    // A round body turning left at full thrust, and a long one turning left slowly, which
-    // turns at its fastest; each in a hue of its own, so its fill is not its tribe's rim.
     const evo::Body round{.hue = 0.5f}, long_body{.elongation = 3, .hue = 0.5f};
     const std::vector<evo::Founder> founders{
         {.brain = evo::testing::steady(1, 1), .tribe = 0, .body = round},
@@ -1395,7 +1398,6 @@ TEST_CASE("a frame draws a turning body leaning and a long one with its tail swu
         session->render(runtime);
     };
 
-    // The round body: its middle beside its limbs, to the inside of its turn.
     const auto &turner = creatures[0];
     const auto pose = application.drawn(turner);
     REQUIRE(pose.lean > 0.5f);
@@ -1407,10 +1409,8 @@ TEST_CASE("a frame draws a turning body leaning and a long one with its tail swu
     const auto rim = evo::tribe_color(0);
     CHECK(is_color(pixel_at(runtime, middle + left * (0.9f * radius)), rim, brightness));
     CHECK(is_color(pixel_at(runtime, middle - left * (0.9f * radius)), rim, brightness));
-    // Where its rim would be on the outside if it stood upright, it is not.
     CHECK_FALSE(is_color(pixel_at(runtime, pose.position - left * (0.95f * radius)), rim, brightness));
 
-    // The long body: its tail where its swing bent it, not where the opposite swing would.
     const auto &swimmer = creatures[1];
     const auto bent = application.drawn(swimmer);
     REQUIRE(bent.swing > 0.5f);
@@ -1431,15 +1431,12 @@ TEST_CASE("a frame draws a turning body leaning and a long one with its tail swu
 TEST_CASE("under flow the statistics show the flows panel of the last whole minute (#653)") {
     kinetra::Runtime runtime("Evo flows", 1280, 800);
     runtime.reader().read_back(true);
-    // The panel keeps above what lies below it (the census panel), and hides in a window too
-    // low for it.
     CHECK_FALSE(evo::flows_panel(100));
     const float below = kinetra::hud::line_top(runtime.camera.viewport, 2) - 200;
     const auto placed = evo::flows_panel(below);
     REQUIRE(placed);
     CHECK(placed->bounds.max.y <= below);
     CHECK(placed->bounds.min.y >= evo::flows_panel_clear_top);
-    // Where render() draws the panel of `application`: above its census panel.
     const auto drawn = [&](const evo::Application &application) {
         const auto viewport = runtime.camera.viewport;
         const auto census = evo::census_layout(
@@ -1452,8 +1449,6 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         return *panel;
     };
     const auto band_rows = [&](const evo::FlowsPanel &panel, std::size_t box, kinetra::Color color) {
-        // The rows between box and the next with a pixel of `color`: the band, whose units are
-        // written on it.
         const auto &frame = runtime.reader().frame();
         const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
         int rows = 0;
@@ -1479,6 +1474,7 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         auto session = evo::create_session(2, founders, settings);
         auto &application = session->application();
         application.ups = 600;
+        application.statistics = true;
         kinetra::SyntheticInput input;
         const auto frame = [&](double elapsed) {
             REQUIRE(runtime.poll(false));
@@ -1487,7 +1483,6 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         };
         frame(0);
         CHECK_FALSE(application.minute_flows());
-        // Before its first whole minute the panel is its title only.
         CHECK(band_rows(drawn(application), 0, evo::light_flow_color) == 0);
         while (application.world().seconds() < 61)
             frame(0.1);
@@ -1500,7 +1495,6 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         REQUIRE(minute);
         CHECK(minute->minute == 1);
         CHECK(minute->flows.light > 0);
-        // Each band as tall as its energy says, on the scale of the minute's largest.
         const auto panel = drawn(application);
         const auto light = band_rows(panel, 0, evo::light_flow_color),
                    eaten = band_rows(panel, 1, evo::plants_flow_color);
@@ -1509,10 +1503,8 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         CHECK(eaten < light);
         CHECK(std::abs(static_cast<float>(eaten) -
                        evo::flows_band(minute->flows.intake[0], minute->flows.light)) <= 2);
-        // The litter's and the heat's bars, below the levels.
         CHECK(lit_pixels(runtime, panel.litter.min, panel.litter.max) > 0);
         CHECK(lit_pixels(runtime, panel.heat.min, panel.heat.max) > 0);
-        // A restart starts the minutes again.
         application.restart();
         frame(0);
         CHECK_FALSE(application.minute_flows());
@@ -1521,6 +1513,46 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
     CHECK(evo::flows_band(10, 10) == evo::flows_band_most);
     CHECK(evo::flows_band(1e-9, 10) == evo::flows_band_least);
     CHECK(evo::flows_band(2.5, 10) == doctest::Approx(evo::flows_band_most / 2));
+}
+
+TEST_CASE("the census bars follow a changed count over frames, and snap to it in calm") {
+    kinetra::Runtime runtime("Evo census motion", 1280, 800);
+    std::mt19937 random(5);
+    const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0, evo::Role::grazer},
+                                             {evo::Brain::random(random, 0.6f), 1, evo::Role::grazer}};
+    evo::Application application(3, founders, evo::WorldSettings{});
+    const auto moved = [&](const kinetra::ui::Theme &theme) {
+        runtime.set_theme(theme);
+        kinetra::ui::FrameState state;
+        const auto draw = [&] {
+            runtime.begin();
+            evo::draw_census(runtime, application, state);
+            runtime.end();
+        };
+        state.advance(1.0 / 60);
+        draw();
+        REQUIRE_FALSE(state.followed.empty());
+        std::vector<float> targets;
+        for (auto &followed : state.followed) {
+            targets.push_back(followed.follower.target());
+            followed.follower.snap(followed.follower.target() + 10);
+        }
+        state.advance(1.0 / 60);
+        draw();
+        REQUIRE(state.followed.size() == targets.size());
+        std::vector<float> offsets;
+        for (std::size_t value = 0; value < targets.size(); ++value) {
+            CHECK(state.followed[value].follower.target() == targets[value]);
+            offsets.push_back(state.followed[value].follower.value() - targets[value]);
+        }
+        return offsets;
+    };
+    for (const float offset : moved(evo::theme())) {
+        CHECK(offset > 0);
+        CHECK(offset < 10);
+    }
+    for (const float offset : moved(kinetra::ui::theme_for({.calm = true}, evo::theme())))
+        CHECK(offset == 0);
 }
 
 TEST_CASE(
@@ -1542,8 +1574,6 @@ TEST_CASE(
     const auto &world = application.world();
     const auto count = evo::census(world);
     const auto panel = evo::census_panel(application);
-    // A row per living tribe, in the order of their numbers, named by the lab whose school its
-    // founders went to; the hunters apart.
     std::size_t grazers = 0;
     for (std::size_t row = 0; row < panel.tribes.size(); ++row) {
         const auto &tribe = panel.tribes[row];
@@ -1568,7 +1598,6 @@ TEST_CASE(
     CHECK(evo::tribe_origin(world, 2) == "i4sim");
     CHECK(evo::tribe_origin(world, 9) == "Tribe 9");
 
-    // The rates of the history's last minute, as the tally counts them.
     const auto &history = application.history();
     REQUIRE(history.size() > 2);
     const auto span = std::min<std::size_t>(history.size() - 1, 60);
@@ -1587,7 +1616,6 @@ TEST_CASE(
     CHECK(rates[1].ends_with(" per minute"));
     CHECK(rates[2].starts_with("Deaths "));
 
-    // In the open world the tribes are the habitats' schools, and their rows show the ladder.
     evo::Application open(evo::stored_open_world());
     CHECK(evo::tribe_origin(open.world(), 0) == "Meadow");
     CHECK(evo::tribe_origin(open.world(), 1) == "Maze");
@@ -1597,8 +1625,6 @@ TEST_CASE(
     CHECK(settled.crafts == evo::craft_count);
     REQUIRE_FALSE(settled.tribes.empty());
 
-    // The layout: inside its bounds, its bottom where asked, its rows apart, the icons right of
-    // the bars, and clear of the hand's toolbar and the brain panel.
     const auto &theme = kinetra::ui::default_theme();
     const float scale = kinetra::DebugMenu::scale(camera.viewport);
     const auto layout = evo::census_layout(settled, theme, scale, 700);
@@ -1623,7 +1649,7 @@ TEST_CASE(
     const auto placed =
         evo::census_layout(settled, theme, scale,
                            kinetra::hud::line_top(camera.viewport, evo::statistics_lines(open.world())) - 6);
-    CHECK(placed.bounds.top() > evo::HandToolbar::bounds().max.y);
+    CHECK(placed.bounds.top() > evo::HandToolbar::bounds(false).max.y);
     CHECK(placed.bounds.right() < evo::brain_panel(camera.viewport).bounds.min.x);
 }
 
@@ -1657,7 +1683,6 @@ TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#
         CHECK(is_color(pixel(layout.swatches[row].center()),
                        theme.colors.categories[tribe % theme.colors.categories.size()]));
     }
-    // The panel's body, in the theme's surface, where the old lines of text were.
     CHECK(lit_pixels(runtime, layout.bounds.corner, layout.bounds.corner + layout.bounds.size) > 0);
 }
 
@@ -1677,8 +1702,6 @@ TEST_CASE("an overlay draws over the ground, and a press on its legend row hides
     frame();
     const auto &world = application.world();
     CHECK(evo::overlay_legend_rows(application, runtime.theme(), evo::camera_view(runtime.camera)).empty());
-    // Food dropped near a corner, and the middle of the square that holds the most of it, as the
-    // window draws it without overlays.
     application.advance(0, {.hand = world.bounds().max - Vec2{4, 4}}, runtime.camera);
     frame();
     const auto food = evo::food_grid(world, world.bounds(), evo::overlay_cell);
@@ -1686,7 +1709,6 @@ TEST_CASE("an overlay draws over the ground, and a press on its legend row hides
     const auto spot = food.center(food.cell(static_cast<std::size_t>(most)));
     const auto ground = pixel_at(runtime, spot);
 
-    // FOOD on: the square takes the food's color, and the legend shows its row.
     application.debug = true;
     application.overlays.food = true;
     frame();
@@ -1702,7 +1724,6 @@ TEST_CASE("an overlay draws over the ground, and a press on its legend row hides
     CHECK(legend.size.y > 0);
     CHECK(legend.corner.y >= evo::flows_panel_clear_top);
 
-    // A press on the row hides the food's color; another shows it again.
     const kinetra::ui::LegendState open{};
     kinetra::ui::FrameState state;
     const kinetra::Input none{};
@@ -1720,15 +1741,12 @@ TEST_CASE("an overlay draws over the ground, and a press on its legend row hides
     CHECK(application.legend_hidden.empty());
     CHECK(pixel_at(runtime, spot) != ground);
 
-    // A right click on the row changes nothing and drops no food under the legend.
     const auto scattered = world.tally().scattered;
     input.move_to(row.center()).click(kinetra::MouseButton::right);
     frame();
     CHECK(world.tally().scattered == scattered);
     CHECK(application.legend_hidden.empty());
 
-    // With a creature drawn under the row, a press on the row selects none; without the legend
-    // the same press selects it.
     const auto &creature = world.creatures().front();
     runtime.camera.position = runtime.camera.position + application.drawn(creature).position -
                               runtime.camera.screen_to_world(row.center());
@@ -1745,7 +1763,6 @@ TEST_CASE("an overlay draws over the ground, and a press on its legend row hides
     application.debug = true;
     application.legend_hidden.clear();
 
-    // A press on the title folds the legend.
     input.move_to({legend.corner.x + legend.size.x / 2, legend.corner.y + 2}).click();
     frame();
     CHECK_FALSE(application.legend_open);
@@ -1761,7 +1778,6 @@ TEST_CASE("the overlays' legend is wide enough for every row's note (#629)") {
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
-    // Every overlay on in a meadow without camps, food or calls yet: most rows have a note.
     application.debug = true;
     application.overlays = {true, true, true, true, true, true};
     session->render(runtime);
@@ -1772,7 +1788,6 @@ TEST_CASE("the overlays' legend is wide enough for every row's note (#629)") {
                                 [](const kinetra::ui::LegendRow &row) { return !row.nothing.empty(); }) >= 3);
     const auto legend = evo::overlay_legend_rect(application, theme, runtime.camera.viewport, rows);
     CHECK(legend.size.x > 200 * kinetra::DebugMenu::scale(runtime.camera.viewport));
-    // The notes are drawn in the theme's warning color: some inside the legend, none to its right.
     const auto warning = [&](int x, int y) {
         const auto &frame = runtime.reader().frame();
         const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
@@ -1792,6 +1807,26 @@ TEST_CASE("the overlays' legend is wide enough for every row's note (#629)") {
     }
     CHECK(inside > 0);
     CHECK(outside == 0);
+}
+
+TEST_CASE("the chronicle tells a night with a fire, one without, and a line that died in it (#1048)") {
+    const std::vector<evo::Event> chronicle{{2400, evo::EventKind::night_lit, 0},
+                                            {2400, evo::EventKind::night_dark, 1},
+                                            {2700, evo::EventKind::died_in_night, 1}};
+    const auto feed = evo::chronicle_feed(chronicle, 270, 0.1f, kinetra::ui::Motion{});
+    REQUIRE(feed.size() == 3);
+    CHECK(feed[0].words == "died out in the night: no fire kept the hunters off");
+    CHECK(feed[0].card == "evo.chronicle.died_in_night");
+    CHECK(feed[1].words == "had no fire as night fell: hunters come");
+    CHECK(feed[1].card == "evo.chronicle.night_dark");
+    CHECK(feed[2].words == "kept a fire as night fell");
+    CHECK(feed[2].card == "evo.chronicle.night_lit");
+}
+
+TEST_CASE("the night's clock counts down to dawn by night and to nightfall by day (#1048)") {
+    CHECK(evo::night_clock_text({.night = true, .count = 1, .seconds_left = 43}) == "NIGHT 1  DAWN IN 0:43");
+    CHECK(evo::night_clock_text({.night = false, .count = 2, .seconds_left = 200}) == "DAY 2  NIGHT IN 3:20");
+    CHECK(evo::night_clock_text({.night = false, .count = 1, .seconds_left = 240}) == "DAY 1  NIGHT IN 4:00");
 }
 
 TEST_CASE("the chronicle feed shows the last five events, newest first, with their times (#629)") {
@@ -1816,7 +1851,6 @@ TEST_CASE("the chronicle feed shows the last five events, newest first, with the
     CHECK(feed[4].seconds == doctest::Approx(2));
     CHECK(std::ranges::count_if(feed, &evo::FeedEntry::discovery) == 1);
     CHECK(evo::feed_time(feed[4].seconds) == "2 s");
-    // A short chronicle shows all of it.
     CHECK(evo::chronicle_feed(std::span(chronicle).first(2), 6, 0.1f, kinetra::ui::Motion{}).size() == 2);
     CHECK(evo::chronicle_feed({}, 6, 0.1f, kinetra::ui::Motion{}).empty());
 }
@@ -1832,7 +1866,6 @@ TEST_CASE("a feed entry fades with age, and not at all under calm motion (#629)"
     CHECK(evo::feed_alpha(1000, moving) == doctest::Approx(evo::feed_faintest));
     for (const float age : {0.f, half, 1000.f})
         CHECK(evo::feed_alpha(age, kinetra::ui::calm_motion) == 1);
-    // In the feed: the old entry faded, the new one whole; under calm motion both whole.
     const std::vector<evo::Event> chronicle{{0, evo::EventKind::camp_founded, 0},
                                             {9000, evo::EventKind::fire_lit, 0}};
     const auto feed = evo::chronicle_feed(chronicle, 900, 0.1f, moving);
@@ -1857,10 +1890,8 @@ TEST_CASE("the chronicle feed sits right above the population graph, clear of th
         if (row > 0)
             CHECK(layout->rows[row].top() > layout->rows[row - 1].top());
     }
-    // With a creature chosen it gives way where the brain and attention panels reach down to it.
     const auto beside = evo::feed_layout(5, theme, scale, viewport, true);
     CHECK_FALSE(beside);
-    // On a taller window it shows again, below them.
     const Vec2 tall{1280, 1400};
     const auto below = evo::feed_layout(5, theme, kinetra::DebugMenu::scale(tall), tall, true);
     REQUIRE(below);
@@ -1868,7 +1899,8 @@ TEST_CASE("the chronicle feed sits right above the population graph, clear of th
     CHECK_FALSE(evo::feed_layout(5, theme, scale, {1280, 200}, false));
 }
 
-TEST_CASE("Evo draws its touch controls only while touch is the device, with the statistics between them") {
+TEST_CASE("Evo draws its touch controls only while touch is the device, and its statistics sheet across the "
+          "bottom") {
     kinetra::Runtime runtime("Evo touch drawing", 844, 390);
     runtime.reader().read_back(true);
     auto session = evo::create_session(3, wanderers(1));
@@ -1877,7 +1909,7 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, with the
     input.move_to({422, 195});
     auto layout = evo::touch_controls();
     layout.read(kinetra::SyntheticInput{}.next_frame(), evo::bindings(), {}, runtime.camera.viewport);
-    const auto pause = layout.states()[1];
+    const auto pause = layout.states()[0];
     const auto frame_at = [&](const kinetra::Input &frame_input) {
         REQUIRE(runtime.poll(false));
         session->advance(0, frame_input, runtime.camera);
@@ -1891,23 +1923,325 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, with the
     const auto with = frame_at(input.next_frame());
     CHECK_MESSAGE(with != without, "the || button must show while touch is the device");
 
-    // The statistics' lines sit between the stick and the buttons, inside the window.
     auto shown = evo::touch_controls();
     kinetra::Actions<evo::PlayAction> touched;
     touched.device = kinetra::Device::touch;
     touched.read = true;
     shown.read(kinetra::SyntheticInput{}.next_frame(), evo::bindings(), touched, runtime.camera.viewport);
     REQUIRE(shown.shown());
-    const auto place = evo::statistics_place(session->application(), runtime.camera.viewport, &shown);
-    const auto stick = shown.states()[0];
-    CHECK(place.left >= stick.center.x + stick.radius);
-    CHECK(place.scale > 0);
-    CHECK(place.scale <= kinetra::hud::text_scale);
-    const auto keys = evo::statistics_place(session->application(), runtime.camera.viewport, &layout);
+    CHECK_FALSE(evo::statistics_sheet(session->application(), runtime.camera.viewport, &shown).has_value());
+    session->application().statistics = true;
+    const auto sheet = evo::statistics_sheet(session->application(), runtime.camera.viewport, &shown);
+    REQUIRE(sheet.has_value());
+    CHECK(sheet->bounds.left() == 0);
+    CHECK(sheet->bounds.right() == runtime.camera.viewport.x);
+    CHECK(sheet->bounds.bottom() == runtime.camera.viewport.y);
+    CHECK_FALSE(sheet->rows.empty());
+    CHECK(sheet->scale >= evo::statistics_smallest_scale);
+    CHECK(sheet->scale <= kinetra::hud::text_scale);
+    const auto desk = evo::statistics_sheet(session->application(), runtime.camera.viewport, &layout);
+    REQUIRE(desk.has_value());
+    CHECK_MESSAGE(desk->rows.empty(), "on a desktop the sheet draws the lines at the bottom left itself");
+    session->application().statistics = false;
+    const auto keys = evo::statistics_place();
     CHECK(keys.left == kinetra::hud::margin);
     CHECK(keys.line_top(runtime.camera.viewport, 2) == kinetra::hud::line_top(runtime.camera.viewport, 2));
 
-    // A mouse move hides them, and pans nothing under the button.
     frame_at(input.move_to({430, 195}).next_frame());
     CHECK_MESSAGE(frame_at(input.next_frame()) == without, "the mouse must hide the controls");
+}
+
+TEST_CASE("a drought started with 5 and a right click draws its countdown, its draining button and its "
+          "band along the window's edges (#694)") {
+    kinetra::Runtime runtime("Evo drought", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::stored_open_world());
+    auto &application = session->application();
+    application.debug = true;
+    application.time().set_paused(true);
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    input.move_to({640, 500});
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto drought = kinetra::Color{0.86f, 0.74f, 0.42f};
+    const auto drawn_in = [&](float y, float x0, float x1) {
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        for (float x = x0; x < x1; x += 1.f / scale)
+            if (is_color(frame.pixel(static_cast<int>(x * scale), static_cast<int>(y * scale)), drought))
+                return true;
+        return false;
+    };
+    const float right = runtime.camera.viewport.x;
+    session->render(runtime);
+    CHECK_FALSE(drawn_in(300, 0, 4));
+    CHECK_FALSE(drawn_in(15, right - 100, right));
+
+    session->advance(0, input.tap(kinetra::Key::five).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::drought);
+    input.click(kinetra::MouseButton::right);
+    session->advance(0, input.next_frame(), runtime.camera);
+    REQUIRE(application.world().drought_ticks() > 0);
+    session->advance(0, input.tap(kinetra::Key::one).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    session->render(runtime);
+    CHECK(drawn_in(15, right - 100, right - 12));
+    const auto button = evo::HandToolbar::button(4);
+    CHECK(drawn_in(button.max.y - evo::HandToolbar::inset - 2, button.min.x + 4, button.max.x - 4));
+    if (evo::drought_look == evo::DroughtLook::frame) {
+        CHECK(drawn_in(300, 0, 4));
+        CHECK(drawn_in(300, right - 4, right));
+    }
+}
+
+TEST_CASE("HUNTERS picked with 6 in debug mode fills its button in the hunters' red, and a right click "
+          "releases the pack "
+          "(#694)") {
+    kinetra::Runtime runtime("Evo hunters", 1280, 800);
+    runtime.reader().read_back(true);
+    std::mt19937 random(5);
+    const evo::Founder hunter{evo::Brain::random(random, 0.6f), 1, evo::Role::hunter};
+    auto session = evo::create_session(3, wanderers(0), {}, nullptr, hunter);
+    auto &application = session->application();
+    application.debug = true;
+    application.time().set_paused(true);
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    const kinetra::Vec2 pointer{640, 420};
+    input.move_to(pointer);
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto red = runtime.theme().colors.danger;
+    const auto drawn_in = [&](float y, float x0, float x1) {
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        for (float x = x0; x < x1; x += 1.f / scale)
+            if (is_color(frame.pixel(static_cast<int>(x * scale), static_cast<int>(y * scale)), red))
+                return true;
+        return false;
+    };
+    const auto button = evo::HandToolbar::button(5);
+    const float middle = (button.min.y + button.max.y) / 2;
+    session->render(runtime);
+    CHECK_FALSE(drawn_in(middle, button.min.x + 4, button.min.x + 8));
+
+    session->advance(0, input.tap(kinetra::Key::six).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::hunters);
+    session->render(runtime);
+    CHECK(drawn_in(middle, button.min.x + 4, button.min.x + 8));
+
+    const auto before = application.world().creatures().size();
+    input.click(kinetra::MouseButton::right);
+    session->advance(0, input.next_frame(), runtime.camera);
+    CHECK(application.world().creatures().size() == before + 3);
+    CHECK(application.world().tally().hand_hunters == 3);
+}
+
+TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the world") {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const kinetra::Vec2 settings{kinetra::SettingsOverlay::settings_button_right / 2,
+                                 kinetra::SettingsOverlay::toolbar_height / 2};
+    auto quiet_memory = std::make_shared<kinetra_lab::GuideMemory>();
+    quiet_memory->sound->ui = false;
+    auto quiet = evo::create_session(3, wanderers(1), {}, quiet_memory);
+    kinetra::SyntheticInput quiet_input;
+    quiet->advance(0, quiet_input.next_frame(), camera);
+    quiet->advance(0, quiet_input.move_to(settings).click().next_frame(), camera);
+    CHECK_MESSAGE(quiet->sounds().empty(), "UI sounds off play no UI click");
+
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    REQUIRE_MESSAGE(memory->sound->ui, "UI sounds are on by default");
+    auto session = evo::create_session(3, wanderers(1), {}, memory);
+    kinetra::SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    session->advance(0, input.move_to({900, 500}).click().next_frame(), camera);
+    CHECK_MESSAGE(session->sounds().empty(), "a click on the world plays nothing");
+    session->advance(0, input.move_to(settings).click().next_frame(), camera);
+    REQUIRE(session->sounds().size() == 1);
+    CHECK(session->sounds()[0].effect.count == kinetra::sounds::ui::click().count);
+    CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
+}
+
+namespace {
+
+void warp_on_desktop(SDL_Window *window, Vec2 point) {
+    REQUIRE(window != nullptr);
+    int left = 0;
+    int top = 0;
+    SDL_GetWindowPosition(window, &left, &top);
+    SDL_Rect desktop{};
+    REQUIRE(SDL_GetDisplayBounds(SDL_GetWindowDisplayIndex(window), &desktop) == 0);
+    const SDL_Point on_screen{left + static_cast<int>(point.x), top + static_cast<int>(point.y)};
+    INFO("warp target on screen: ", on_screen.x, ",", on_screen.y, " desktop: ", desktop.w, "x", desktop.h);
+    REQUIRE(SDL_PointInRect(&on_screen, &desktop));
+    SDL_WarpMouseInWindow(window, static_cast<int>(point.x), static_cast<int>(point.y));
+}
+
+}
+
+TEST_CASE(
+    "the hand's ring waits for a pointer: no green ring at the screen's corner before the mouse moves") {
+    kinetra::Runtime runtime("Evo presentation", 960, 600);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    warp_on_desktop(SDL_GL_GetCurrentWindow(), {0, 0});
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    REQUIRE(runtime.input().mouse.x == 0);
+    REQUIRE(runtime.input().mouse.y == 0);
+    const auto &frame = runtime.reader().frame();
+    const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+    const auto corner = runtime.camera.screen_to_world({0, 0});
+    const float radius =
+        runtime.camera.world_to_screen(corner + Vec2{application.world().settings().hand_radius, 0}).x *
+        scale;
+    const kinetra::Color ring{0.45f, 0.85f, 0.30f};
+    int green = 0;
+    for (int y = 0; y <= static_cast<int>(radius) + 2; ++y)
+        for (int x = 0; x <= static_cast<int>(radius) + 2; ++x)
+            if (std::abs(kinetra::distance(Vec2{static_cast<float>(x), static_cast<float>(y)}, Vec2{}) -
+                         radius) < 2)
+                green += is_color(frame.pixel(x, y), ring) ? 1 : 0;
+    CHECK(green == 0);
+}
+
+namespace {
+
+int hand_ring_pixels(kinetra::Runtime &runtime, const evo::Application &application, Vec2 pointer) {
+    const auto &frame = runtime.reader().frame();
+    const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+    const auto aimed = runtime.camera.screen_to_world(pointer);
+    const float radius =
+        (runtime.camera.world_to_screen(aimed + Vec2{application.world().settings().hand_radius, 0}).x -
+         pointer.x) *
+        scale;
+    const Vec2 center = pointer * scale;
+    const kinetra::Color ring{0.45f, 0.85f, 0.30f};
+    int green = 0;
+    for (int y = static_cast<int>(center.y - radius) - 2; y <= static_cast<int>(center.y + radius) + 2; ++y)
+        for (int x = static_cast<int>(center.x - radius) - 2; x <= static_cast<int>(center.x + radius) + 2;
+             ++x)
+            if (x >= 0 && y >= 0 && x < frame.width && y < frame.height &&
+                std::abs(kinetra::distance(Vec2{static_cast<float>(x), static_cast<float>(y)}, center) -
+                         radius) < 2)
+                green += is_color(frame.pixel(x, y), ring) ? 1 : 0;
+    return green;
+}
+
+}
+
+TEST_CASE(
+    "the hand's ring follows a mouse that has moved, and stays away once a finger has touched the screen") {
+    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    const Vec2 pointer = runtime.camera.viewport / 2;
+    SDL_Window *window = SDL_GL_GetCurrentWindow();
+    REQUIRE(window != nullptr);
+    warp_on_desktop(window, pointer);
+    REQUIRE(runtime.poll(false));
+    REQUIRE(runtime.input().mouse.x == doctest::Approx(pointer.x));
+    REQUIRE(runtime.input().mouse.y == doctest::Approx(pointer.y));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(hand_ring_pixels(runtime, application, pointer) > 0);
+    SDL_Event finger{};
+    finger.type = SDL_FINGERDOWN;
+    finger.tfinger.fingerId = 1;
+    finger.tfinger.x = 0.25f;
+    finger.tfinger.y = 0.25f;
+    REQUIRE(SDL_PushEvent(&finger) == 1);
+    REQUIRE(runtime.poll(false));
+    REQUIRE(runtime.input().touch_events > 0);
+    REQUIRE(runtime.input().mouse.x == doctest::Approx(pointer.x));
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(hand_ring_pixels(runtime, application, pointer) == 0);
+}
+
+TEST_CASE("on the desktop the hand's ring and the drought frame stay off the open statistics sheet, which "
+          "takes the click beneath them, and show there with the sheet closed (#1200)") {
+    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.debug = true;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    SDL_Window *window = SDL_GL_GetCurrentWindow();
+    const auto frame_at = [&](Vec2 pointer) {
+        warp_on_desktop(window, pointer);
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    const auto edge_at = [&](float y) {
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        std::vector<std::array<std::uint8_t, 4>> pixels;
+        for (int x = 0; x < static_cast<int>(4 * scale); ++x)
+            pixels.push_back(frame.pixel(x, static_cast<int>(y * scale)));
+        return pixels;
+    };
+    const auto viewport = runtime.camera.viewport;
+    application.statistics = true;
+    const auto sheet =
+        evo::statistics_sheet(application, viewport, nullptr, kinetra::ui::overlay_theme(runtime));
+    REQUIRE(sheet.has_value());
+    const Vec2 on_sheet{viewport.x * 0.75f, (sheet->bounds.top() + sheet->bounds.bottom()) / 2};
+    const Vec2 above{viewport.x / 2, (evo::HandToolbar::bounds(false).max.y + sheet->bounds.top()) / 2};
+    REQUIRE_FALSE(sheet->bounds.contains(above));
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    for (const bool open : {false, true}) {
+        INFO(open);
+        application.statistics = open;
+        frame_at(on_sheet);
+        CHECK((hand_ring_pixels(runtime, application, on_sheet) > 0) == !open);
+    }
+
+    session->advance(0, input.tap(kinetra::Key::five).next_frame(), runtime.camera);
+    REQUIRE(application.hand_tool == evo::HandTool::drought);
+    REQUIRE(application.world().drought_ticks() == 0);
+    if (evo::drought_look != evo::DroughtLook::quiet) {
+        frame_at(above);
+        const auto framed = edge_at(above.y);
+        frame_at(on_sheet);
+        CHECK(edge_at(above.y) != framed);
+        application.statistics = false;
+        frame_at(on_sheet);
+        CHECK(edge_at(above.y) == framed);
+    }
+    CHECK(application.world().drought_ticks() == 0);
+}
+
+TEST_CASE(
+    "on a phone a tap on ? turns Evo's explain mode on, and it stays on after the finger lifts (#1167)") {
+    kinetra::Runtime runtime("Evo phone", 412, 915);
+    auto session = evo::create_session(3, wanderers(1));
+    kinetra::SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.touch_tap(1, kinetra_lab::Guide::help_rect().center());
+    frame();
+    CHECK(session->explaining());
+    for (int i = 0; i < 10; ++i)
+        frame();
+    CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }

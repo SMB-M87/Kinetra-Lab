@@ -7,48 +7,39 @@
 #include "dotio/entities/player.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <array>
+#include <optional>
 
 namespace dotio {
 class Crates;
 class Grid;
 
-/// The enemies' arrows and the player's bolts in their pools, and what they hit: a wall, a
-/// crate, the player or an enemy, and the rewards of a kill. Positions in legacy pixels of
-/// the resident window. Not copyable: the pools' trackers point into this object.
 class Projectiles {
   public:
     Projectiles() = default;
     Projectiles(const Projectiles &) = delete;
     Projectiles &operator=(const Projectiles &) = delete;
 
-    /// The arrows' pool.
     Tracker<Arrow> &arrows() { return arrows_.get_tracker(); }
-    /// The bolts' pool.
     Tracker<Bolt> &bolts() { return bolts_.get_tracker(); }
-    /// Fills the next arrow slot (see Tracker::add_instance).
+    const TrackerData<Arrow, 666> &arrow_pool() const { return arrows_; }
+    const TrackerData<Bolt, 20> &bolt_pool() const { return bolts_; }
     void add_arrow(kinetra::Vec2 position, kinetra::Vec2 velocity);
-    /// Fills the next bolt slot.
     void add_bolt(kinetra::Vec2 position, kinetra::Vec2 velocity);
 
-    /// Records where every enemy of the pool stands before the enemies move, so the next
-    /// update_bolts() sweeps their motion too.
     void record_enemies(Tracker<Enemy> &enemies);
-    /// Moves every projectile by `-shift`, as the window moves by `shift`, and forgets the
-    /// recorded enemy positions.
     void shift(kinetra::Vec2 shift);
-    /// Deactivates every projectile and forgets the recorded enemy positions.
     void clear();
 
-    /// Moves the arrows over `delta` updates and stops each at the first wall, crate or player
-    /// hit; a player hit costs 10 health (none when `invulnerable`), a crate hit pushes it.
-    /// Returns true, at once, when a hit left the player without health: the caller resets.
-    bool update_arrows(float delta, bool invulnerable, Player &player, const Grid &grid, Crates &crates);
-    /// Moves the bolts over `delta` updates and stops each at the first wall, crate or enemy
-    /// hit, sweeping the enemies' own movement since record_enemies(); a lethal hit rewards the
-    /// player with health, mana for a recovering or kamikaze enemy, and a kill.
-    void update_bolts(float delta, Tracker<Enemy> &enemies, Player &player, const Grid &grid, Crates &crates);
+    std::optional<kinetra::Vec2> update_arrows(float delta, bool invulnerable, bool inert, Player &player,
+                                               const Grid &grid, Crates &crates);
+    int update_bolts(float delta, bool inert, Tracker<Enemy> &enemies, Player &player, const Grid &grid,
+                     Crates &crates);
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in);
 
   private:
     TrackerData<Arrow, 666> arrows_;
@@ -56,4 +47,4 @@ class Projectiles {
     std::array<kinetra::Vec2, 666> previous_enemy_positions_{};
     bool enemies_moved_{};
 };
-} // namespace dotio
+}

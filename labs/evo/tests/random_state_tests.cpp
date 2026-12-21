@@ -7,17 +7,15 @@
 #include <string>
 
 namespace {
-/// Whether `one` and `other` draw the same next `draws` numbers; both are copies.
 bool same_draws(std::mt19937 one, std::mt19937 other, int draws) {
     for (int draw = 0; draw < draws; ++draw)
         if (one() != other())
             return false;
     return true;
 }
-} // namespace
+}
 
 TEST_CASE("a stream's standard text gives the same stream back, wherever it stands in its batch") {
-    // Each position in a batch of 624 words, and around the batch's ends and its twist's shift.
     for (const int drawn :
          {0, 1, 2, 226, 227, 228, 396, 397, 398, 622, 623, 624, 625, 1000, 1247, 1248, 5000}) {
         CAPTURE(drawn);
@@ -32,11 +30,9 @@ TEST_CASE("a stream's standard text gives the same stream back, wherever it stan
 }
 
 TEST_CASE("a stream's standard text holds its last 624 words, oldest first") {
-    // A seeded stream that drew nothing has the words of its seed; the standard text is them.
     std::mt19937 fresh(4);
     const auto words = evo::random_state::words_of(fresh);
     CHECK(words[0] == 4);
-    // One draw later the oldest word has gone, the rest moved up, and one new word came last.
     std::mt19937 later(4);
     later.discard(1);
     const auto after = evo::random_state::words_of(later);

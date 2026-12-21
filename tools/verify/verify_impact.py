@@ -11,7 +11,7 @@ the level, the targets and CTest regex per preset, and the commands. A moved ext
 pointer is classified by its Kinetra range, with Kinetra's table in the same format at
 external/Kinetra/tools/verify/impact.md when it exists. A path that no row names is Full.
 
---run runs the commands: the docs and copies checks, then every build, and the tests of the
+--run runs the commands: the docs, copies and comments checks, then every build, and the tests of the
 dev rows (graphics tests only with --graphics; the fuzz rows, which need Clang with libFuzzer,
 only with --fuzz). Exit status: 0, or 1 when a check failed
 under --run (2 on a usage, table or Git error).
@@ -39,7 +39,7 @@ HEADER = ["Area", "Paths", "Level", "Preset", "Targets", "CTest regex", "Note"]
 
 
 class TableError(Exception):
-    """A table or pattern file that cannot be read."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -64,8 +64,6 @@ class Row:
 
 @dataclass
 class Entry:
-    """One changed path and what it calls for."""
-
     path: str
     level: str
     rows: list[Row] = field(default_factory=list)
@@ -101,7 +99,6 @@ def unique(items):
 
 
 def glob_regex(glob: str) -> re.Pattern[str]:
-    """`*` within a directory, `**` across directories, `?` one character."""
     out = []
     i = 0
     while i < len(glob):
@@ -131,7 +128,6 @@ CODE = re.compile(r"`([^`]*)`")
 
 
 def split_cells(line: str) -> list[str]:
-    """Split a Markdown table line on `|`, keeping `\\|` as a literal pipe."""
     body = line.strip()
     if not (body.startswith("|") and body.endswith("|")):
         raise TableError(f"not a table line: {line!r}")
@@ -140,7 +136,6 @@ def split_cells(line: str) -> list[str]:
 
 
 def parse_table(text: str, source: str = "table") -> list[Row]:
-    """Parse the one table whose header is HEADER."""
     lines = text.splitlines()
     for start, line in enumerate(lines):
         if line.strip().startswith("|") and split_cells(line) == HEADER:
@@ -182,7 +177,6 @@ def parse_table(text: str, source: str = "table") -> list[Row]:
 
 
 def read_patterns(text: str) -> dict[str, re.Pattern[str]]:
-    """The build-free regexes of needs_build.sh, as `name='(...)'` lines."""
     patterns = {}
     for name in PATTERN_NAMES:
         match = re.search(rf"^{name}='([^']*)'$", text, re.MULTILINE)
@@ -194,8 +188,6 @@ def read_patterns(text: str) -> dict[str, re.Pattern[str]]:
 
 @dataclass
 class Pointer:
-    """A moved Kinetra pointer: its range, or why it could not be read."""
-
     old: str
     new: str
     paths: list[str] | None
@@ -244,7 +236,6 @@ def classify_pointer(plan, pointer, rows, patterns, kinetra_rows) -> None:
         Entry(KINETRA, "Full", pointer_rows, f"Kinetra {pointer.old[:7]}..{pointer.new[:7]}")
     )
     for kpath in built:
-        # Lab's own rows can name Kinetra paths that a Lab test reads, such as its README.
         lab = [row for row in rows if row.applies(f"{KINETRA}/{kpath}")]
         if lab:
             plan.entries.append(Entry(f"{KINETRA}/{kpath}", "Full", lab))
@@ -266,7 +257,6 @@ class Command:
     argv: list[str]
     cwd: str = "."
     label: str = ""
-    # The option that runs an optional command, such as "--graphics"; empty when it always runs.
     optional: str = ""
 
     def text(self) -> str:
@@ -283,7 +273,6 @@ def joined_regex(rows: list[Row]) -> str:
 def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, fuzz: bool = False) -> list[Command]:
     commands = []
     for preset in PRESETS:
-        # A fuzz build needs Clang with libFuzzer, so the fuzz preset runs only when asked.
         skipped = "--fuzz" if preset == "fuzz" and not fuzz else ""
         group = [row for row in rows if row.preset == preset and row.level != "Docs"]
         name = dev_preset if preset == "dev" else preset
@@ -315,6 +304,7 @@ def commands_for(
     for term in terms:
         copies += ["--term", term]
     commands.append(Command(copies, label="copies"))
+    commands.append(Command(["python3", f"{KINETRA}/tools/check_comments.py", "--root", ".", "--base", base], label="comments"))
     if plan.level != "Docs":
         commands += build_and_test(plan.lab_rows(), ".", dev_preset, graphics, fuzz)
         commands += build_and_test(plan.kinetra_rows, KINETRA, dev_preset, graphics, fuzz)
@@ -336,7 +326,6 @@ def default_base() -> str:
 
 
 def changed_paths(merge_base: str) -> list[str]:
-    """Committed, uncommitted and untracked paths, both sides of a rename."""
     committed = git("diff", "--no-renames", "--name-only", merge_base, "HEAD")
     worktree = git("diff", "--no-renames", "--name-only", "--ignore-submodules=dirty", "HEAD")
     untracked = git("ls-files", "--others", "--exclude-standard")
@@ -395,7 +384,6 @@ def run(commands: list[Command]) -> int:
         if status != 0:
             failed.append(command)
             if command.label.startswith("configure") or command.label.startswith("build"):
-                # Tests of a build that failed would only repeat the failure.
                 break
     print("\n| Check | Result | Note |\n| --- | --- | --- |")
     for command, result, note in results:
@@ -450,5 +438,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except BrokenPipeError:
-        # The plan piped into head or less that closed early.
         sys.exit(0)

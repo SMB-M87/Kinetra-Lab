@@ -1,13 +1,6 @@
-# The smoke of `kinetra_bench tune` (#248, step 7): TUNING, one of Dotio's forces over two
-# generations of the smoke experiment, run twice, on two threads and on one, gives the same
-# tuning.csv, tuned variant, validation file and report; a candidate that fails the constraint
-# ranks after every one that passes; the report holds the validation on held-out seeds. Then a
-# tuning file with a metric the lab lacks is refused. CI runs only this smoke, never a full
-# tuning.
 cmake_minimum_required(VERSION 3.16)
 file(REMOVE_RECURSE "${TEST_DIR}")
 
-# Runs `kinetra_bench tune` with ARGN; requires an exit code in `allowed` and keeps the output.
 function(tune allowed)
     execute_process(COMMAND "${BENCH}" tune ${ARGN}
         RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
@@ -18,7 +11,6 @@ function(tune allowed)
     set(error "${error}" PARENT_SCOPE)
 endfunction()
 
-# 0: the tuned variant passes; 1: it does not, as two training seeds may well give; never 2.
 tune("0;1;3" "${TUNING}" --output "${TEST_DIR}/first" --jobs 2)
 tune("0;1;3" "${TUNING}" --output "${TEST_DIR}/second" --jobs 1)
 foreach(name tuning.csv tuned.json validation.json report.md)
@@ -34,12 +26,9 @@ endif()
 
 file(STRINGS "${TEST_DIR}/first/tuning.csv" lines)
 list(LENGTH lines count)
-# The header, the baseline, and two generations of four candidates.
 if(NOT count EQUAL 10)
     message(FATAL_ERROR "tuning.csv has ${count} lines, not 10:\n${lines}")
 endif()
-# Every candidate that fails the constraint ranks after every one that passes (1e7 per failure);
-# the smoke's constraint bites, so both kinds are there, and the best passes.
 set(failing 0)
 set(passing 0)
 foreach(line IN LISTS lines)
@@ -68,7 +57,6 @@ foreach(part "## Training" "and passes every constraint" "## Validation on held-
     endif()
 endforeach()
 
-# A tuned metric the lab lacks is refused before any run.
 file(READ "${TUNING}" text)
 string(REPLACE "\"pursuit_s\"" "\"pursuit_seconds\"" text "${text}")
 get_filename_component(tuning_dir "${TUNING}" DIRECTORY)

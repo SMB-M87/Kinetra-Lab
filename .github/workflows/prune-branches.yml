@@ -1,0 +1,60 @@
+name: Prune branches
+
+on:
+  schedule:
+    - cron: "47 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only say what would be deleted
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - .github/workflows/prune-branches.yml
+      - external/Kinetra
+
+permissions: {}
+
+concurrency:
+  group: prune-branches-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    permissions:
+      contents: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .gitmodules
+          persist-credentials: false
+
+      - name: Find the Kinetra commit Lab records
+        id: kinetra
+        run: echo "commit=$(git ls-tree HEAD external/Kinetra | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: SMB-M87/Kinetra
+          ref: ${{ steps.kinetra.outputs.commit }}
+          path: kinetra
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Prune empty branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "$DRY_RUN" = true ]; then flags+=(--dry-run); fi
+          status=0
+          python3 -B kinetra/tools/prune_branches.py --repo "$REPO" "${flags[@]}" 2>&1 | tee prune.log || status=$?
+          { echo '```'; cat prune.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

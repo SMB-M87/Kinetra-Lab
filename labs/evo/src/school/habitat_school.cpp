@@ -21,4 +21,4 @@ SchoolRecord hold_school(const Course &course, std::uint32_t first_seed, int cla
     return record;
 }
 
-} // namespace evo::school
+}

@@ -1,9 +1,3 @@
-"""Short 30, "Who backs out?": Corridor retreat twice, corridor traffic on and off.
-
-Short 07 explains the retreat; this one shows what it saves. The movers start inside the
-corridor, facing each other. With corridor traffic one backs out to its room; without it they
-stand nose to nose for the whole clip, and a counter runs.
-"""
 import showcases as sc
 
 CAPTURES = sc.i4sim_pair("corridor-recovery")
@@ -16,7 +10,6 @@ SCENES = sc.comparison(
     hook=["Two robots, nose to nose, in a corridor one robot wide.", 0.3, "Who backs out?"],
     beats=[
         ("setup", ["Top: the rule is on. Bottom: I deleted it."], []),
-        # The top pair parts about three seconds in, as this beat begins.
         ("watch", ["Top: one of them reverses to its room, and lets the other through.", "Bottom:", 0.8,
                    "nothing. For the rest of the clip."],
          [sc.seam_label(STACK_Y, "ONE BACKS OUT", "corridor retreat", "L0+0.3", at="upper")]),

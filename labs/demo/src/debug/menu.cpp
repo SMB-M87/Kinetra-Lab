@@ -17,10 +17,10 @@ using kinetra::DebugEntryKind;
 using kinetra_lab::name_cards;
 using kinetra_lab::RowCard;
 
-constexpr RowCard simulation_cards[]{{"RUNNING", "demo.menu.running"},
-                                     {"SINGLE TICK", "demo.menu.single_tick"},
-                                     {"UPS", "demo.menu.ups"},
-                                     {"FPS", "demo.menu.fps"}};
+constexpr RowCard simulation_cards[]{
+    {"RUNNING", "demo.menu.running"}, {"SINGLE TICK", "demo.menu.single_tick"},
+    {"UPS", "demo.menu.ups"},         {"FPS", "demo.menu.fps"},
+    {"ZOOM", "demo.menu.zoom"},       {"GHOST CAMERA", "demo.menu.ghost_camera"}};
 
 constexpr RowCard layer_cards[]{
     {"VELOCITY", "demo.layer.velocity"},
@@ -60,9 +60,7 @@ constexpr RowCard system_cards[]{{"SHOWCASE RUNNER", "demo.menu.showcase_runner"
                                  {"STEER PLAYER", "demo.menu.steer_player"},
                                  {"STEP WORLD", "demo.menu.step_world"}};
 
-constexpr RowCard bottom_cards[]{{"ZOOM", "demo.menu.zoom"},
-                                 {"GHOST CAMERA", "demo.menu.ghost_camera"},
-                                 {"RESET PARAMETERS", "demo.menu.reset_parameters"}};
+constexpr RowCard bottom_cards[]{{"RESET PARAMETERS", "demo.menu.reset_parameters"}};
 
 const char *avoidance_name(bool reciprocal) {
     return reciprocal ? "RECIPROCAL" : "LEGACY";
@@ -72,8 +70,6 @@ const char *wander_name(WanderMode mode) {
     return mode == WanderMode::route ? "ROUTE" : "STEERING";
 }
 
-/// The rows of LAYERS, one per layer in the order of Layer. FORCES and AIDS are drawn in the
-/// colors of their parts and ALL BODIES in none, so their rows show no swatch.
 constexpr kinetra::LayerRow<Layer> layer_rows[]{
     {"VELOCITY", Layer::velocity, layer_color::vectors},
     {"FORCES", Layer::forces},
@@ -107,12 +103,12 @@ void add_simulation_entries(Application &application, DebugChoices &choices,
                        .active = [&application] { return application.gravity(); },
                        .depth = 1,
                        .card = "demo.menu.gravity"});
+    entries.push_back(kinetra_lab::zoom_entry(choices.zoom));
+    entries.push_back(kinetra::debug_check("GHOST CAMERA", choices.ghost));
     name_cards(entries, first, simulation_cards);
 }
 
 void add_layer_entries(DebugChoices &choices, std::vector<DebugEntry> &entries) {
-    // As in i4sim and Dotio, a layer lists its parts only while it is on. Only legacy steering
-    // separates; reciprocal avoidance would draw nothing for SEPARATION, so its row is left out.
     const auto first = entries.size();
     std::vector<kinetra::LayerRow<Layer>> rows;
     for (const auto &row : layer_rows)
@@ -137,7 +133,6 @@ void add_motion_entries(Application &application, DebugChoices &choices, std::ve
         kinetra::debug_number("ACCELERATION", motion.max_acceleration, tuning_step::max_acceleration));
     entries.push_back(kinetra::debug_number("RESPONSE", motion.response_time, tuning_step::response_time));
     entries.push_back(kinetra::debug_number("CLEARANCE", motion.clearance, tuning_step::clearance));
-    // Each model reads its own values; the other model's rows would change nothing.
     if (choices.reciprocal_avoidance) {
         entries.push_back(kinetra::debug_number("HORIZON", motion.horizon, tuning_step::horizon));
         entries.push_back(
@@ -174,9 +169,9 @@ void add_agent_entries(Application &application, DebugChoices &choices, std::vec
 void reset_parameters(Application &application, DebugChoices &choices) {
     application.tuning() = Tuning{};
     choices.reset_parameters();
-    kinetra_lab::enable_systems(application.tick_pipeline(), tick_systems);
+    kinetra::enable_systems(application.tick_pipeline(), tick_systems);
 }
-} // namespace
+}
 
 std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choices) {
     std::vector<DebugEntry> entries;
@@ -190,20 +185,19 @@ std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choic
           "demo.menu.motion"},
          {"AGENTS", [&application, &choices](auto &rows) { add_agent_entries(application, choices, rows); },
           "demo.menu.agents"},
-         {std::string(kinetra_lab::systems_section),
+         {std::string(kinetra::systems_section),
           [&application](auto &rows) {
               const auto first = rows.size();
-              kinetra_lab::add_system_rows(rows, application.tick_pipeline(), tick_systems);
+              kinetra::add_system_rows(rows, application.tick_pipeline(), tick_systems, "demo.systems");
               name_cards(rows, first, system_cards);
           },
           "demo.menu.systems"}});
     const auto first = entries.size();
-    entries.push_back(kinetra_lab::zoom_entry(choices.zoom));
-    auto ghost = kinetra::debug_check("GHOST CAMERA", choices.ghost, 0);
-    entries.push_back(std::move(ghost));
     entries.push_back({.label = "RESET PARAMETERS",
-                       .action = [&application, &choices] { reset_parameters(application, choices); }});
+                       .action = [&application, &choices] { reset_parameters(application, choices); },
+                       .rule_above = true});
     name_cards(entries, first, bottom_cards);
+    kinetra_lab::name_rows(entries, "demo");
     return entries;
 }
-} // namespace demo
+}

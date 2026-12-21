@@ -6,6 +6,7 @@
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/body_view.h>
 #include <kinetra/runtime/debug_shapes.h>
+#include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
@@ -18,6 +19,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -27,16 +29,12 @@ namespace demo {
 using namespace kinetra;
 namespace {
 
-/// The bodies render() draws in one pass: the fixed terrain, or whatever moves.
 enum class Bodies { fixed, moving };
 
-/// The ring around the selected agent that shows where an arrow at its limit ends.
 constexpr Color limit_ring_color{1, 1, 1, 0.35f};
 
-/// Width of a trail and of the line to an encounter's neighbor, in screen pixels.
 constexpr float aid_line_pixels = 2;
 
-/// The player's route; agents' routes have the PATHS layer color.
 constexpr Color player_route_color{0.6f, 1, 0.3f};
 
 void draw_polyline(Runtime &runtime, std::span<const Vec2> points, Color color) {
@@ -44,7 +42,6 @@ void draw_polyline(Runtime &runtime, std::span<const Vec2> points, Color color) 
         kinetra_lab::draw_route(runtime, points.front(), points.subspan(1), color, std::identity{});
 }
 
-/// A closed loop through `points`, `width` world units wide: back and forth for two points.
 void draw_loop(Runtime &runtime, std::span<const Vec2> points, float width, Color color) {
     for (std::size_t i = 0; i + 1 < points.size(); ++i)
         runtime.renderer().line(points[i], points[i + 1], width, color);
@@ -52,10 +49,6 @@ void draw_loop(Runtime &runtime, std::span<const Vec2> points, float width, Colo
         runtime.renderer().line(points.back(), points.front(), width, color);
 }
 
-/// The SHOWCASE layer: what the script steers by. A shuttle: each agent's stops in the order
-/// it visits them, with a dot at each and a ring at the one it heads for or holds at. A follow
-/// script: each lure's loop with the lure on it, and each agent's slot where it is now, tied
-/// to the agent as drawn, so the formation shows and how loosely it is held.
 void draw_showcase(Runtime &runtime, const Application &application, const Showcase &showcase) {
     const float width = runtime.camera.world_length(1);
     const auto agents = application.simulation().population().agents();
@@ -99,7 +92,6 @@ void draw_collision_shape(Runtime &runtime, const Body &body) {
         draw_debug_box(runtime, body.position, body.half_extents, body.angle, layer_color::collisions);
 }
 
-/// The outline of `body`: a circle, a polygon or a box, at a two-pixel width.
 void draw_outline(Runtime &runtime, const Body &body, Color color) {
     if (body.shape == Shape::circle)
         draw_debug_circle(runtime, body.position, body.radius, color);
@@ -113,8 +105,6 @@ void draw_outline(Runtime &runtime, const Body &body, Color color) {
         draw_debug_box(runtime, body.position, body.half_extents, body.angle, color);
 }
 
-/// Draws `body` in the color of its motion, the player's own, with its heading over a body
-/// that moves.
 void draw_scene_body(Runtime &runtime, const Body &body, bool is_player) {
     Color color = body.motion == Motion::fixed        ? motion_color::fixed
                   : body.motion == Motion::controlled ? motion_color::controlled
@@ -144,7 +134,6 @@ std::string_view action_text(ActionResult result) {
     return "";
 }
 
-/// The statistics line of `overlays` for `application`.
 std::string statistics_text(const Application &application, const FrameOverlays &overlays) {
     const auto &simulation = application.simulation();
     const auto active =
@@ -152,13 +141,12 @@ std::string statistics_text(const Application &application, const FrameOverlays 
                       [](const auto &agent) { return agent.active(); });
     const auto layout = simulation.scenario() == Scenario::terrain
                             ? "CHUNKS " + std::to_string(simulation.streamer().terrain().chunks().size())
-                            : std::string(scenario_label(simulation.scenario()));
+                            : simulation.name();
     auto text =
         "FPS " + std::to_string(int(overlays.fps)) + " AGENTS " + std::to_string(active) + "/" +
         std::to_string(simulation.population().agents().size()) + " " + layout +
         (simulation.reciprocal_avoidance() ? " AVOID LIMIT " + std::to_string(simulation.avoidance_limited())
                                            : " AVOID LEGACY");
-    // What the time controls and the UPS row did to time is not visible in the simulation itself.
     if (application.paused())
         text += " PAUSED";
     if (application.time().speed() != 1)
@@ -169,16 +157,13 @@ std::string statistics_text(const Application &application, const FrameOverlays 
     return text;
 }
 
-/// The bodies in the order they are drawn: the movers in mover order, then the terrain in
-/// loaded order. Not the world's order, which removals shuffle, so that bodies that overlap on
-/// screen stack the same way whatever streaming did.
 std::vector<BodyHandle> drawing_order(const Simulation &simulation) {
     std::vector<BodyHandle> drawn(simulation.bodies().movers().begin(), simulation.bodies().movers().end());
     drawn.insert(drawn.end(), simulation.streamer().handles().begin(), simulation.streamer().handles().end());
     return drawn;
 }
 
-} // namespace
+}
 
 void render(Runtime &runtime, const Application &application, const Layers &layers,
             const FrameOverlays &overlays) {
@@ -186,7 +171,6 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     const auto &world = simulation.bodies().world();
     const auto player = simulation.bodies().player();
     const auto drawn = drawing_order(simulation);
-    // A moving body as drawn: its interpolated pose; fixed terrain never moves.
     const auto presented = [&](BodyHandle handle, const Body &body) {
         if (body.motion == Motion::fixed)
             return body;
@@ -197,20 +181,18 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         return shown;
     };
     const auto position = [&](BodyHandle handle) { return application.presented_pose(handle).position; };
-    // The camera follows the drawn player, or the drawn agent it is locked on, not the
-    // simulated one, or that body would jitter on screen. Only for this frame's drawing: the
-    // session keeps its camera.
     const bool streamed = simulation.scenario() == Scenario::terrain;
     const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, drawn_camera_shift(application));
     runtime.begin();
-    // Distant Ghost terrain is sampled for presentation only; it owns no physics or agents.
+    std::optional<kinetra::ScopedShake> shaken;
+    if (overlays.shake)
+        shaken.emplace(runtime, *overlays.shake);
     if (streamed && !simulation.following()) {
         const auto center = world.body(player).position;
         const auto half = runtime.camera.viewport * (1.25f / 10.f);
         const Aabb resident{center - half, center + half};
         if (simulation.view().min.x < resident.min.x || simulation.view().min.y < resident.min.y ||
             simulation.view().max.x > resident.max.x || simulation.view().max.y > resident.max.y) {
-            // The preview's chunks are in world coordinates; the view in the simulation's.
             for (const auto &[coordinate, bodies] : simulation.streamer().preview().chunks())
                 for (const auto &chunk_body : bodies) {
                     const auto body = simulation.streamer().local(chunk_body);
@@ -219,8 +201,6 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                 }
         }
     }
-    // Each route the PATHS layer shows, by the mover index of the body that follows it, which
-    // is its index in `drawn`.
     std::vector<std::span<const Vec2>> routes;
     if (layers.shows(Layer::paths)) {
         routes.resize(simulation.bodies().moving_count());
@@ -233,19 +213,14 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         return body == player ? player_route_color : layer_color::paths;
     };
     const auto &motion = application.tuning().motion;
-    // A body's velocity as its share of MAX SPEED.
     const auto velocity_arrow_of = [&](Vec2 velocity) {
         return kinetra::arrow_vector(velocity, motion.max_speed, arrow_reference);
     };
-    // One arrow of FORCES: a force as its share of ACCELERATION, its color and its style.
     struct ForceArrow {
         Vec2 vector;
         Color color;
         const kinetra::ArrowStyle *style;
     };
-    // The parts of FORCES that are on, for body `body`; none for a body that was not steered
-    // in the last tick. RESULT comes first and is the widest, so the parts are drawn inside it
-    // and a part that decides the result alone shows in its own color with a white edge.
     const auto forces_of = [&](BodyHandle body) {
         std::vector<ForceArrow> arrows;
         const auto *forces = layers.shows(Layer::forces) ? simulation.record().forces(body) : nullptr;
@@ -265,8 +240,6 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
             add(forces->separation, layer_color::separation_force, kinetra::force_arrow);
         return arrows;
     };
-    // The bodies whose motion aids show: what the simulation recorded in the last tick, or for a
-    // trail what the application kept.
     const auto aided = [&](BodyHandle body) {
         return layers.shows(Layer::aids) ? simulation.record().aids(body) : nullptr;
     };
@@ -283,9 +256,6 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
             draw_scene_body(runtime, body, handle == player);
             if (layers.shows(Layer::collision_shapes))
                 draw_collision_shape(runtime, body);
-            // The start of the body's own route, over this body only, up to its inner radius so
-            // it never reaches a neighbor: the bodies drawn after it cover it again where they
-            // overlap.
             if (id < routes.size() && !routes[id].empty())
                 draw_polyline(
                     runtime,
@@ -295,16 +265,10 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                     route_color(handle));
         }
     };
-    // Terrain first, then every route, then whatever moves, so no route hides a player or an
-    // agent: a route is long, and a piece of it under a body is no loss. The velocity vectors
-    // and the steering forces follow over the bodies: they are short, and one that ends under a
-    // neighbor would not say how it ends.
     draw_bodies(Bodies::fixed);
     for (std::size_t id = 0; id < routes.size(); ++id)
         if (!routes[id].empty())
             draw_route(runtime, position(drawn[id]), routes[id], route_color(drawn[id]));
-    // The aids under the bodies: what steering sensed, where the body was and the line to the
-    // neighbor it answers.
     const float aid_width = runtime.camera.world_length(aid_line_pixels);
     for (std::size_t id = 0; layers.shows(Layer::aids) && id < drawn.size(); ++id) {
         const auto handle = drawn[id];
@@ -327,8 +291,6 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
                                     layer_color::encounter);
     }
     draw_bodies(Bodies::moving);
-    // Over the bodies: each moving body's velocity, the parts of its steering and the velocity
-    // its steering wants.
     for (const auto handle : drawn) {
         const auto &simulated = world.body(handle);
         if (simulated.motion == Motion::fixed || !simulation.view().overlaps(bounds(simulated)))
@@ -343,7 +305,6 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
             kinetra::draw_debug_arrow(runtime, position(handle), wanted_arrow_of(*aids), arrow_reference,
                                       layer_color::wanted, kinetra::velocity_arrow);
     }
-    // Over the bodies: where the body and its neighbor are predicted to touch, and when.
     for (std::size_t id = 0; layers.shows(Layer::encounter) && id < drawn.size(); ++id)
         if (const auto *aids = aided(drawn[id]); aids && aids->encounter) {
             const auto &encounter = *aids->encounter;
@@ -351,15 +312,12 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
             agent.position = encounter.agent;
             draw_outline(runtime, agent, layer_color::encounter);
             draw_outline(runtime, encounter.other, layer_color::encounter);
-            // Beside the agent's outline, above and to the right of it, clear of the neighbor's.
             const float radius = runtime.camera.pixels_per_unit * bounding_radius(agent);
             kinetra::draw_debug_label(runtime, encounter.agent,
                                       kinetra::inspector_number(encounter.time, 2) + " S",
                                       layer_color::encounter, {radius + 3, -radius - 9});
         }
     if (layers.shows(Layer::home_range)) {
-        // Every awake agent is tied to its home; the range itself would clutter the view for
-        // a whole crowd, so only the selected agent shows it.
         const float width = runtime.camera.world_length(1);
         for (const auto &agent : simulation.population().agents()) {
             if (!agent.active())
@@ -378,7 +336,6 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         for (const auto &agent : simulation.population().agents())
             if (length(agent.home() - *simulation.selection().home()) < 0.001f) {
                 draw_debug_circle(runtime, position(agent.body()), 0.8f, {1, 1, 0});
-                // Where an arrow of the selected agent ends at its limit, while one shows.
                 if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) ||
                     layers.shows(Layer::wanted))
                     draw_debug_circle(runtime, position(agent.body()), arrow_reference, limit_ring_color);
@@ -387,6 +344,9 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         for (const auto &agent : simulation.population().agents())
             if (agent.active())
                 runtime.renderer().circle(position(agent.body()), 0.18f, layer_color::active_agents);
+    if (overlays.particles)
+        kinetra::draw_particles(runtime.renderer(), *overlays.particles);
+    shaken.reset();
 
     if (overlays.statistics) {
         const auto text = statistics_text(application, overlays);
@@ -425,7 +385,6 @@ StatisticsPlace statistics_place(Vec2 viewport, std::string_view text,
         return {{{0, viewport.y - 28}, {std::min(viewport.x, 2 * hud::margin + width * hud::text_scale), 26}},
                 {hud::margin, hud::line_top(viewport, 1)},
                 hud::text_scale};
-    // Between the inner edges of the left corner's controls and the right corner's.
     float left = 0, right = viewport.x;
     for (const auto &state : controls->states())
         if (state.center.x < viewport.x / 2)
@@ -436,8 +395,7 @@ StatisticsPlace statistics_place(Vec2 viewport, std::string_view text,
     const float scale =
         width > 0 ? std::clamp((room - 2 * hud::margin) / width, 0.f, hud::text_scale) : hud::text_scale;
     const float band_width = std::min(room, 2 * hud::margin + width * scale);
-    const ui::Rect band{{(left + right - band_width) / 2, viewport.y - 28}, {band_width, 26}};
-    // The glyphs are 7 pixels high at scale 1, centered in the band.
+    const ui::Rect band{{left, viewport.y - 28}, {band_width, 26}};
     return {band, {band.corner.x + hud::margin, band.center().y - 3.5f * scale}, scale};
 }
 
@@ -462,7 +420,6 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
     for (const auto &each : simulation.population().agents())
         agent[simulation.bodies().mover_index(each.body())] = true;
     const auto drawn = drawing_order(simulation);
-    // As render() draws them: the terrain, then whatever moves, so a mover lies on top.
     for (const bool moving : {false, true})
         for (std::size_t id = 0; id < drawn.size(); ++id) {
             const auto handle = drawn[id];
@@ -487,8 +444,6 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
         frame.explain(
             statistics_place(viewport, statistics_text(application, overlays), overlays.controls).band,
             "demo.hud.statistics");
-    // The touch controls, over the statistics and under the menu, as render() draws them: the
-    // move stick, then the turn buttons (touch_controls()).
     if (overlays.controls && overlays.controls->shown()) {
         constexpr std::array control_cards{"demo.hud.move_stick", "demo.hud.turn_right",
                                            "demo.hud.turn_left"};
@@ -500,7 +455,6 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
     }
     if (overlays.menu) {
         overlays.menu->explain(frame, viewport, overlays.entries, "demo.menu.panel");
-        // Where draw_inspector() puts the inspector and the frame-time graph.
         const float scale = kinetra::inspector_graph_scale(*overlays.menu, viewport);
         auto graph = kinetra::FrameTimeGraph::origin(viewport);
         graph.x += kinetra::FrameTimeGraph::width * (1 - scale);
@@ -523,36 +477,31 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
                 "demo.hud.frame_times");
     }
     if (overlays.settings)
-        overlays.settings->explain(
-            frame, viewport,
-            kinetra_lab::with_time_cards({.panel = "demo.settings.panel",
-                                          .settings_button = "demo.settings.settings_button",
-                                          .debug_button = "demo.settings.debug_button",
-                                          .leave = "demo.settings.scenarios",
-                                          .resume = "demo.settings.resume",
-                                          .exit = "demo.settings.exit"},
-                                         "demo"));
+        overlays.settings->explain(frame, viewport,
+                                   kinetra::SettingsCards{.panel = "demo.settings.panel",
+                                                          .settings_button = "demo.settings.settings_button",
+                                                          .debug_button = "demo.settings.debug_button",
+                                                          .leave = "demo.settings.scenarios",
+                                                          .resume = "demo.settings.resume",
+                                                          .exit = "demo.settings.exit"});
 }
 
 namespace {
-/// The speed part of the summary, with its separator: empty at the base rate, else the
-/// factor, such as ` 1/4x`.
 std::string speed_text(const Application &application) {
     const auto &time = application.time();
     return time.speed() == 1 ? std::string() : " " + std::string(time.speed_label());
 }
-/// The `systems off` part of the summary, with its separator; empty while every system runs.
 std::string systems_off_text(const Application &application) {
     const auto off = application.systems_off();
-    return off.empty() ? std::string() : " | " + kinetra_lab::systems_off_line(off);
+    return off.empty() ? std::string() : " | " + kinetra::systems_off_line(off);
 }
-} // namespace
+}
 
 std::string status_text(const Application &application, const Layers &layers) {
     const auto &simulation = application.simulation();
     const bool streamed = simulation.scenario() == Scenario::terrain;
     const auto layout = streamed ? std::to_string(simulation.streamer().terrain().chunks().size()) + " chunks"
-                                 : std::string(scenario_label(simulation.scenario()));
+                                 : simulation.name();
     const auto camera =
         simulation.following() ? (streamed ? "camera FOLLOW" : "camera FIXED") : "camera FREE";
     return std::to_string(simulation.population().agents().size()) + " agents | " +
@@ -562,4 +511,4 @@ std::string status_text(const Application &application, const Layers &layers) {
            std::string(action_text(application.last_action())) + systems_off_text(application);
 }
 
-} // namespace demo
+}

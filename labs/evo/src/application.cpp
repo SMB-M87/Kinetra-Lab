@@ -1,30 +1,28 @@
 #include "evo/application.h"
+#include "evo/configuration.h"
 
 #include "kinetra_lab/debug.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace evo {
 namespace {
-/// Logical pixels kept free around the meadow, and below it for the statistics and the graph.
 constexpr float fit_margin = 24, fit_footer = 96;
-/// The camera zooms out to half the fit and in to this many pixels per unit.
 constexpr float closest_zoom = 120;
-/// A click selects the nearest creature within this many body radii.
 constexpr float select_radii = 3;
-/// The gait's wheel, in body radii: a stride of 2 pi times this, near four radii.
 constexpr float gait_radii = 0.6f;
-} // namespace
+}
 
 float gait_radius(const Body &body, float creature_radius) {
     return gait_radii * creature_radius * body.size;
 }
 
 float gait_advance(float phase, float distance, float radius) {
-    // A body at rest keeps its phase, and a paused frame costs no wrap.
     if (distance == 0)
         return phase;
     return kinetra::wrapped_angle(phase + distance / radius);
@@ -42,7 +40,6 @@ Pose posed(const Creature &creature, const WorldSettings &settings, const Pose *
            kinetra::Vec2 velocity_before) {
     Pose pose{creature.position, creature.facing};
     const auto scale = scale_of(creature.body);
-    // Its largest push and its turn rate at rest, as World::move_body() takes them.
     const float push = settings.max_acceleration * scale.forward, rate = settings.turn_rate * scale.turn_rate;
     float lateral = 0, angular = 0;
     if (settings.movement == Movement::body) {
@@ -51,7 +48,6 @@ Pose posed(const Creature &creature, const WorldSettings &settings, const Pose *
     } else if (tick_before) {
         const auto left = kinetra::perpendicular(creature.facing);
         lateral = kinetra::dot(creature.velocity - velocity_before, left) / settings.tick_seconds;
-        // The sine of the angle it turned, which is the angle for the small turns of one tick.
         angular = kinetra::cross(tick_before->facing, creature.facing) / settings.tick_seconds;
     }
     pose.lean = lean_of(lateral, push);
@@ -134,6 +130,7 @@ void Application::rename_selected(std::string_view text) {
 }
 
 void Application::follow(std::uint32_t id) {
+    following_line_ = false;
     selected_.reset();
     for (const auto &creature : world_.creatures())
         if (creature.id == id)
@@ -141,7 +138,69 @@ void Application::follow(std::uint32_t id) {
     camera_locked_ = selected_.has_value();
 }
 
+namespace {
+constexpr std::array<std::string_view, 8> hand_over_names{"TOLA", "KAI", "MIRA", "ODE",
+                                                          "SAGE", "IVO", "LUMA", "REN"};
+}
+
+bool Application::one_line() const {
+    const auto configuration = configuration_of(world_.settings());
+    return configuration == Configuration::one_line || configuration == Configuration::river;
+}
+
+void Application::take_up_line(kinetra::Camera2D &camera) {
+    if (line_taken_ || !one_line() || world_.creatures().empty())
+        return;
+    line_taken_ = true;
+    const auto &founder = world_.creatures().front();
+    line_founder_ = founder.id;
+    follow(founder.id);
+    following_line_ = true;
+    line_name_ = evo::line_name(seed_);
+    names_.insert_or_assign(founder.id, std::string(line_name_));
+    camera.pixels_per_unit = line_zoom;
+    camera.position = founder.position;
+    zoom.observe(camera);
+}
+
+void Application::find_first_child() {
+    if (first_child_ || world_.tally().births == 0)
+        return;
+    for (const auto &creature : world_.creatures())
+        if (creature.parent == line_founder_ && creature.id != line_founder_) {
+            first_child_ = Birth{creature.id, creature.position, world_.ticks()};
+            names_.try_emplace(creature.id, "BO");
+            return;
+        }
+}
+
+void Application::follow_line() {
+    if (!line_taken_)
+        return;
+    if (!following_line_ || selected())
+        return;
+    const Creature *oldest = nullptr;
+    for (const auto &creature : world_.creatures())
+        if (creature.role == Role::grazer && (!oldest || creature.age > oldest->age))
+            oldest = &creature;
+    if (!oldest) {
+        following_line_ = false;
+        return;
+    }
+    selected_ = oldest->id;
+    camera_locked_ = true;
+    if (!names_.contains(oldest->id)) {
+        const auto round = hand_overs_ / hand_over_names.size();
+        std::string name(hand_over_names[hand_overs_ % hand_over_names.size()]);
+        if (round > 0)
+            name += " " + std::to_string(round + 1);
+        names_.emplace(oldest->id, std::move(name));
+        ++hand_overs_;
+    }
+}
+
 void Application::select(kinetra::Vec2 point) {
+    following_line_ = false;
     selected_.reset();
     float nearest = settings_.creature_radius * select_radii;
     for (const auto &creature : world_.creatures()) {
@@ -176,6 +235,12 @@ void Application::restart() {
     territory_.clear();
     return_to_overview_ = false;
     names_.clear();
+    ladder_.clear();
+    line_taken_ = false;
+    line_name_ = {};
+    following_line_ = false;
+    first_child_.reset();
+    hand_overs_ = 0;
     trail_starts_.clear();
     previous_.clear();
     older_.clear();
@@ -183,6 +248,7 @@ void Application::restart() {
     older_tick_.reset();
     gait_.clear();
     fire_lit_by_hand_.reset();
+    charges_ = {};
     history_.clear();
     minute_start_.reset();
     minute_flows_.reset();
@@ -195,13 +261,10 @@ void Application::restart() {
 }
 
 std::optional<kinetra::Vec2> Application::jump_target(const Commands &commands) {
-    // The map's point wins over a jump in the same frame: it is where the user pointed.
     if (commands.look_at)
         return commands.look_at;
     if (!commands.next_cluster || clusters_.empty())
         return std::nullopt;
-    // The place walks on through recomputations, so repeated jumps visit the groups in turn
-    // instead of returning to the largest whenever the groups are found again.
     const auto &cluster = clusters_[next_cluster_ % clusters_.size()];
     next_cluster_ = next_cluster_ % clusters_.size() + 1;
     return cluster.center;
@@ -223,7 +286,6 @@ void Application::turn_minute() {
 }
 
 std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
-    // Creatures are kept oldest first, and a newer one has a higher id.
     const auto found =
         std::ranges::lower_bound(trail_starts_, id, {}, [](const auto &start) { return start.first; });
     if (found == trail_starts_.end() || found->first != id)
@@ -232,30 +294,23 @@ std::optional<kinetra::Vec2> Application::trail_start(std::uint32_t id) const {
 }
 
 namespace {
-/// `creature` drawn between `before`, its pose a tick before the last if it had one, and `now`,
-/// its pose with its lean and swing (posed()), at `share` (Application::drawn()).
 Pose blend(const Pose &now, const Pose *before, float share) {
     if (!before || share >= 1)
         return now;
     const auto facing = kinetra::normalized(kinetra::lerp(before->facing, now.facing, share));
-    // Lean and swing blend together, as the two parts of one vector.
     const auto turning = kinetra::lerp({before->lean, before->swing}, {now.lean, now.swing}, share);
-    // A facing that turned half round in one tick blends through zero: it shows the new one.
     return {kinetra::lerp(before->position, now.position, share),
             facing == kinetra::Vec2{} ? now.facing : facing, turning.x, turning.y};
 }
 
-/// The entry of `id` in `list`, ordered by id, or none.
 template <typename List> auto *entry_of(List &list, std::uint32_t id) {
     const auto found = std::ranges::lower_bound(list, id, {}, [](const auto &earlier) { return earlier.id; });
     return found != list.end() && found->id == id ? &*found : nullptr;
 }
-} // namespace
+}
 
 Pose Application::drawn(const Creature &creature) const {
-    // Creatures are kept oldest first, and a newer one has a higher id.
     const auto *earlier = entry_of(previous_, creature.id);
-    // Glide's lean and swing need its pose exactly a tick before.
     const bool tick_before = earlier && previous_tick_ && *previous_tick_ + 1 == world_.ticks();
     const auto now = posed(creature, world_.settings(), tick_before ? &earlier->pose : nullptr,
                            tick_before ? earlier->velocity : kinetra::Vec2{});
@@ -278,14 +333,12 @@ void Application::remember_older() {
 
 void Application::remember_poses() {
     const auto now = world_.ticks();
-    // With one tick in this frame, the poses a tick before are the earlier poses of the last.
     if (!(older_tick_ && *older_tick_ + 1 == now)) {
         older_.swap(previous_);
         older_tick_ = previous_tick_;
     }
     const bool tick_before = older_tick_ && *older_tick_ + 1 == now;
     previous_.clear();
-    // Both are in the order of their ids: one walk pairs them all.
     auto older = older_.begin();
     for (const auto &creature : world_.creatures()) {
         while (older != older_.end() && older->id < creature.id)
@@ -301,7 +354,6 @@ void Application::remember_poses() {
 
 void Application::follow_gait() {
     gait_spare_.clear();
-    // Both lists and the living are in the order of their ids: one walk pairs them all.
     auto earlier = gait_.begin();
     auto before = previous_.begin();
     const float radius = settings_.creature_radius, share = interpolation();
@@ -319,14 +371,12 @@ void Application::follow_gait() {
                                  gait_radius(creature.body, radius));
         gait_spare_.push_back({creature.id, at, phase});
     }
-    // The dead are not carried over.
     gait_.swap(gait_spare_);
 }
 
 void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
     if (ups == 0)
         throw std::invalid_argument("UPS must be at least one");
-    // Before anything changes, so a bad frame leaves the camera and a queued tick alone.
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
     const auto overview_position = [&](float zoom_level) {
@@ -340,41 +390,45 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(),
                   {std::min(fit / 2, closest_zoom), std::max(fit, closest_zoom)});
     zoom.observe(camera);
-    // An enclosed habitat has an overview to return to; the open world has none.
+    take_up_line(camera);
     const bool from_overview =
         !world_.open_terrain() && camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool was_locked = camera_locked_;
-    if (commands.pan != kinetra::Vec2{}) {
+    if (commands.pan != kinetra::Vec2{} || commands.drag != kinetra::Vec2{}) {
         camera_locked_ = false;
+        following_line_ = false;
         return_to_overview_ = false;
     }
     camera.position +=
         kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
+    if (commands.drag != kinetra::Vec2{})
+        camera.position += camera.screen_to_world({}) - camera.screen_to_world(commands.drag);
     if (const auto target = jump_target(commands)) {
         camera_locked_ = false;
+        following_line_ = false;
         return_to_overview_ = false;
         camera.position = *target;
     }
     if (commands.select)
         select(*commands.select);
-    if (commands.pick && (*commands.pick != HandTool::fire || fire_available()))
+    if (commands.pick && tool_available(*commands.pick))
         hand_tool = *commands.pick;
+    if (!tool_available(hand_tool))
+        hand_tool = HandTool::food;
     if (hand_tool != HandTool::fire)
         fire_lit_by_hand_.reset();
-    if (commands.hand) {
-        if (hand_tool == HandTool::fire)
-            fire_lit_by_hand_ = world_.light_camp_fire(*commands.hand);
-        else
-            world_.scatter_food(*commands.hand);
-    }
-    if (commands.toggle_camera_lock && selected_)
+    if (commands.hand && charges_.left(hand_tool) > 0 && use_hand(*commands.hand))
+        charges_.spend(hand_tool);
+    if (commands.toggle_camera_lock && selected_) {
         camera_locked_ = !camera_locked_;
+        following_line_ = false;
+    }
     if (camera_locked_ && !was_locked)
         return_to_overview_ = from_overview;
-    // A queued single tick runs in a paused meadow: exactly one, whatever time has passed. Slow
-    // motion lowers the rate, not the length of a tick.
     run_.follow_rate(time_.rate(static_cast<double>(ups)));
-    const auto ticks = run_.advance(elapsed, tick_limit, time_.mode());
+    const auto ticks = run_.advance(elapsed, time_.limit(tick_limit), time_.mode());
+    time_.ran(ticks);
+    charges_.refill(static_cast<float>(ticks) * world_.settings().tick_seconds);
     const bool overview = camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool gate_was_closed = world_.rift_gate().has_value();
     if (ticks > 0) {
@@ -382,7 +436,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         for (const auto &creature : world_.creatures())
             trail_starts_.emplace_back(creature.id, creature.position);
     }
-    // A run that resumes blends from where it stands, not from before the pause.
     if (run_.resumed())
         remember_poses();
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
@@ -391,6 +444,10 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (tick + 1 == ticks)
             remember_poses();
         world_.tick();
+        if (line_taken_) {
+            ladder_.observe(world_);
+            find_first_child();
+        }
         territory_.observe(world_);
         if (world_.ticks() >= next_sample_tick_)
             sample();
@@ -413,6 +470,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position = overview_position(camera.pixels_per_unit);
         zoom.observe(camera);
     }
+    follow_line();
     follow_gait();
     if (const auto *creature = selected()) {
         if (camera_locked_)
@@ -420,7 +478,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     } else {
         clear_selection();
     }
-    // Unlocked in the brain panel, by a click beside every creature or by its death.
     if (!camera_locked_ && std::exchange(return_to_overview_, false)) {
         camera.pixels_per_unit = fit_zoom(camera.viewport);
         camera.position = overview_position(camera.pixels_per_unit);
@@ -435,7 +492,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
 }
 
 namespace {
-/// The cards of the debug menu's rows (labs/evo/README.md, "On screen"), by section.
 constexpr kinetra_lab::RowCard simulation_cards[]{
     {"RUNNING", "evo.menu.running"}, {"SINGLE TICK", "evo.menu.single_tick"}, {"UPS", "evo.menu.ups"},
     {"FPS", "evo.menu.fps"},         {"RESTART", "evo.menu.restart"},         {"ZOOM", "evo.menu.zoom"},
@@ -449,7 +505,7 @@ constexpr kinetra_lab::RowCard overlay_cards[]{
     {"FOOD", "evo.overlay.food"},        {"FIRE LIGHT", "evo.overlay.light"},
     {"KILN SMOKE", "evo.overlay.smoke"}, {"HEARING", "evo.overlay.hearing"},
     {"ENERGY", "evo.overlay.energy"}};
-} // namespace
+}
 
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
     std::vector<kinetra::DebugEntry> entries;
@@ -479,6 +535,7 @@ std::vector<kinetra::DebugEntry> Application::debug_entries() {
         entries.push_back(kinetra::debug_check("ENERGY", overlays.energy));
     }
     kinetra_lab::name_cards(entries, overlays_first, overlay_cards);
+    kinetra_lab::name_rows(entries, "evo");
     return entries;
 }
 
@@ -490,22 +547,111 @@ std::string Application::status() const {
            (world_.tally().scattered > 0 ? " scattered " + std::to_string(world_.tally().scattered) : "") +
            (world_.tally().hand_fires > 0 ? " fires by hand " + std::to_string(world_.tally().hand_fires)
                                           : "") +
+           (world_.tally().hand_stones > 0 ? " stones by hand " + std::to_string(world_.tally().hand_stones)
+                                           : "") +
+           (world_.tally().hand_wood > 0 ? " wood by hand " + std::to_string(world_.tally().hand_wood) : "") +
+           (world_.tally().droughts > 0 ? " droughts " + std::to_string(world_.tally().droughts) : "") +
+           (world_.tally().hand_hunters > 0
+                ? " hunters by hand " + std::to_string(world_.tally().hand_hunters)
+                : "") +
            (time_.paused() ? " paused" : "");
 }
 
+void Application::give_hunter_founder(Founder founder) {
+    if (founder.role != Role::hunter)
+        throw std::invalid_argument("The hand's hunter founder must be a hunter");
+    if (founder.brain.kind() == BrainKind::mind && world_.settings().brain_kind == BrainKind::reflex)
+        throw std::invalid_argument("A mind cannot found a world of reflex brains: pass --brain-kind mind");
+    hunter_founder_ = std::move(founder);
+}
+
+bool Application::use_hand(kinetra::Vec2 point) {
+    switch (hand_tool) {
+    case HandTool::food:
+        return world_.scatter_food(point) > 0;
+    case HandTool::wood:
+        return world_.give_wood(point);
+    case HandTool::stone:
+        return world_.give_stone(point);
+    case HandTool::fire:
+        fire_lit_by_hand_ = world_.light_camp_fire(point);
+        return *fire_lit_by_hand_;
+    case HandTool::drought:
+        return world_.start_drought();
+    case HandTool::hunters:
+        return hunter_founder_ && world_.release_hunters(point, *hunter_founder_) > 0;
+    }
+    return false;
+}
+
+bool Application::tool_available(HandTool tool) const {
+    if (!debug && !play_tool(tool))
+        return false;
+    switch (tool) {
+    case HandTool::food:
+    case HandTool::drought:
+        return true;
+    case HandTool::wood:
+    case HandTool::stone:
+        return world_.settings().settling && !world_.camps().empty();
+    case HandTool::fire:
+        return world_.settings().settling;
+    case HandTool::hunters:
+        return hunter_founder_.has_value();
+    }
+    return false;
+}
+
+HandToolFlags Application::available_tools() const {
+    HandToolFlags available{};
+    for (std::size_t index = 0; index < hand_tools.size(); ++index)
+        available[index] = tool_available(hand_tools[index]);
+    return available;
+}
+
 HandPreview Application::hand_preview(kinetra::Vec2 point) const {
-    if (hand_tool == HandTool::food)
-        return {point, world_.settings().hand_radius, true, {}};
-    if (const auto *camp = world_.hearth_to_light(point))
-        return {camp->center, world_.settings().camp_radius, true, "RIGHT CLICK: LIGHT FIRE"};
-    return {point, world_.settings().hand_radius / 2, false, "NO COLD HEARTH HERE"};
+    const auto &settings = world_.settings();
+    if (charges_.left(hand_tool) == 0)
+        return {point, settings.hand_radius / 2, false, "NO CHARGE LEFT: IT REFILLS"};
+    switch (hand_tool) {
+    case HandTool::food:
+        break;
+    case HandTool::wood:
+        if (const auto *camp = world_.camp_for_hand(point))
+            return {camp->center, settings.camp_radius, true, "RIGHT CLICK: GIVE WOOD"};
+        return {point, settings.hand_radius / 2, false, "NO CAMP HERE"};
+    case HandTool::fire:
+        if (const auto *camp = world_.hearth_to_light(point))
+            return {camp->center, settings.camp_radius, true, "RIGHT CLICK: LIGHT FIRE"};
+        return {point, settings.hand_radius / 2, false, "NO COLD HEARTH HERE"};
+    case HandTool::stone:
+        if (const auto *camp = world_.camp_for_hand(point))
+            return {camp->center, settings.camp_radius, true, "RIGHT CLICK: GIVE STONE"};
+        return {point, settings.hand_radius / 2, false, "NO CAMP HERE"};
+    case HandTool::drought:
+        if (world_.drought_ticks() > 0)
+            return {point, 0, false, "A DROUGHT RUNS"};
+        return {point, 0, true, "RIGHT CLICK: DROUGHT"};
+    case HandTool::hunters:
+        if (const int pack = hunter_founder_ ? world_.pack_size(point, *hunter_founder_) : 0; pack > 0)
+            return {point, settings.hand_radius, true, "RIGHT CLICK: HUNTERS", pack};
+        return {point, settings.hand_radius / 2, false, "NO ROOM HERE"};
+    }
+    return {point, settings.hand_radius, true, {}};
 }
 
 std::string Application::touched() const {
     const auto &tally = world_.tally();
+    if (!tally.touched())
+        return {};
     std::string text;
     for (const auto tool : hand_tools) {
-        const auto used = tool == HandTool::fire ? tally.hand_fires : tally.scattered;
+        const auto used = tool == HandTool::fire      ? tally.hand_fires
+                          : tool == HandTool::wood    ? tally.hand_wood
+                          : tool == HandTool::stone   ? tally.hand_stones
+                          : tool == HandTool::drought ? tally.droughts
+                          : tool == HandTool::hunters ? tally.hand_hunters
+                                                      : tally.scattered;
         if (used == 0)
             continue;
         text += text.empty() ? "TOUCHED BY HAND: " : "  ";
@@ -520,4 +666,14 @@ std::string_view Application::fire_feedback() const {
     return *fire_lit_by_hand_ ? "FIRE LIT" : "FIND A COLD HEARTH";
 }
 
-} // namespace evo
+std::string Application::drought_countdown() const {
+    const auto ticks = world_.drought_ticks();
+    if (ticks == 0)
+        return {};
+    const auto per_second = static_cast<std::uint64_t>(ticks_per_second(world_.settings()));
+    const auto seconds = per_second > 0 ? ticks / per_second + (ticks % per_second != 0 ? 1U : 0U)
+                                        : static_cast<std::uint64_t>(std::ceil(world_.drought_left()));
+    return "DROUGHT " + std::to_string(seconds) + " S";
+}
+
+}

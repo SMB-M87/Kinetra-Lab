@@ -1,6 +1,6 @@
 # UI study: what works in the other labs
 
-This study looked at what Demo, Dotio, i4sim and the launcher show on screen, and how, with each debug layer group on and off. Every frame was captured offscreen with the [capture tool](../../../tools/capture/README.md). The study chooses five things for Evo to adopt and lists what the UI kit should own. It feeds the UI kit ([#701](https://github.com/SMB-M87/Kinetra-Lab/issues/701)) and Evo's overlays ([#629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)), clusters ([#631](https://github.com/SMB-M87/Kinetra-Lab/issues/631)) and zoom ([#630](https://github.com/SMB-M87/Kinetra-Lab/issues/630)). Issue: [#646](https://github.com/SMB-M87/Kinetra-Lab/issues/646).
+This study looked at what Demo, Dotio, i4sim and the launcher show on screen, and how, with each debug layer group on and off. Every frame was captured offscreen with the [capture tool](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture). The study chooses five things for Evo to adopt and lists what the UI kit should own. It feeds the UI kit ([#701](https://github.com/SMB-M87/Kinetra-Lab/issues/701)) and Evo's overlays ([#629](https://github.com/SMB-M87/Kinetra-Lab/issues/629)), clusters ([#631](https://github.com/SMB-M87/Kinetra-Lab/issues/631)) and zoom ([#630](https://github.com/SMB-M87/Kinetra-Lab/issues/630)). Issue: [#646](https://github.com/SMB-M87/Kinetra-Lab/issues/646).
 
 It judges layout and information, not glyphs: the frames predate the UI font and show the 5 × 7 bitmap font, which Nunito has since replaced (#741) ([Text and the font](#text-and-the-font)).
 
@@ -11,7 +11,7 @@ It judges layout and information, not glyphs: the frames predate the UI font and
 - **The map** ([#631](https://github.com/SMB-M87/Kinetra-Lab/issues/631)) shows the open world's explored squares and its groups of creatures, with NEXT GROUP to jump between them.
 - **Still open:** the state word, the explanation for the selected creature and the inspector (picks 3 to 5) wait for the zoom of [#630](https://github.com/SMB-M87/Kinetra-Lab/issues/630) and the kit of [#701](https://github.com/SMB-M87/Kinetra-Lab/issues/701).
 
-What the window draws now is in [Evo's reference](../reference.md#what-the-window-draws).
+What the window draws now is in [Evo's reference](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-reference#what-the-window-draws).
 
 ## Table of contents
 
@@ -27,7 +27,7 @@ What the window draws now is in [Evo's reference](../reference.md#what-the-windo
 - [A newcomer's check](#a-newcomers-check)
 - [What goes where](#what-goes-where)
 
-[Evo](../README.md) · [Decisions](../decisions.md) · [Documentation index](../../../docs/README.md)
+[Evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo) · [Decisions](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-decisions) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
 
 ## How the frames are made
 
@@ -109,7 +109,7 @@ The frame every pick was measured against: the meadow with camps after 90 second
 | --- | --- | --- | --- | --- |
 | Application list | DEMO, DOTIO, I4SIM, EVO, EXIT | Wide rows; the selected one lighter | Yes | [launcher](../../../docs/media/launcher.png) |
 | Preview card | A still of the selected lab and one sentence about it | Picture over text in a card at the right | Yes: what it is and what it looks like before choosing | [launcher](../../../docs/media/launcher.png) |
-| Configuration pages | Demo's scenarios, Dotio's difficulty, Evo's HABITATS, SCHOOLS, OPEN WORLD | A list with a subtitle (`SELECT CONFIGURATION`) | Evo's page has no preview and no sentence, so HABITATS, SCHOOLS and OPEN WORLD say nothing to a newcomer (v0.2.1; #636 has since made it LEARN and PLAY with a card per world, which the links show) | [Evo](../../../docs/media/launcher-evo.png), [play](../../../docs/media/launcher-evo-play.png), [Demo](../../../docs/media/launcher-demo-scenarios.png) |
+| Configuration pages | Demo's scenarios, Dotio's difficulty, Evo's HABITATS, SCHOOLS, OPEN WORLD | A list with a subtitle (`SELECT CONFIGURATION`) | Evo's page has no preview and no sentence, so HABITATS, SCHOOLS and OPEN WORLD say nothing to a newcomer (v0.2.1; #636 made it LEARN and PLAY with a card per world, and #937 a page of picture cards per lab, which the links show) | [Evo](../../../docs/media/launcher-evo.png), [Demo](../../../docs/media/launcher-demo-scenarios.png) |
 
 ## Across the labs
 

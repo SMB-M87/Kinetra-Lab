@@ -1,0 +1,9 @@
+# The size budget of the mandatory reading, in bytes (SMB-M87/Kinetra#433).
+# Kinetra's tools/check_docs.py fails when a file here is missing or grows past its limit.
+# Each limit is the size on 2026-12-18 rounded up to 512 bytes; the first target for a kernel is 6 KB.
+# Lower a limit when a file shrinks; raise one only with its measurement.
+# A session in Lab also reads Kinetra's kernel and the skills its work runs: external/Kinetra/.agents/budget.txt keeps those.
+# <path from the repository root> <limit in bytes>
+
+# The rule kernel: every session in Lab reads it.
+AGENTS.md 6144

@@ -14,17 +14,12 @@
 #include <numeric>
 #include <vector>
 
-// The groups of creatures and the jump between them (#631), on the release's open world.
-
 namespace {
 
-/// Which group each creature of `world` is in, by its place in World::creatures(): the group
-/// whose box holds it and whose count it adds to, found again by brute force over the reach.
 std::vector<std::size_t> group_of(const evo::World &world,
                                   const std::vector<evo::CreatureCluster> &clusters) {
     const auto &creatures = world.creatures();
     const float reach = evo::cluster_reach(world.settings());
-    // A flood over every pair within the reach, labelled by its first creature.
     std::vector<std::size_t> flood(creatures.size(), creatures.size());
     for (std::size_t start = 0; start < creatures.size(); ++start) {
         if (flood[start] != creatures.size())
@@ -42,7 +37,6 @@ std::vector<std::size_t> group_of(const evo::World &world,
                 }
         }
     }
-    // The flood's groups by size, as the clusters come: largest first, ties by first creature.
     std::vector<std::size_t> sizes(creatures.size(), 0);
     for (const auto label : flood)
         ++sizes[label];
@@ -68,7 +62,7 @@ kinetra::Camera2D release_camera() {
     return camera;
 }
 
-} // namespace
+}
 
 TEST_CASE("the groups of the release world are its creatures within two sense reaches, by tribe") {
     const auto world = evo::stored_open_world();
@@ -108,7 +102,6 @@ TEST_CASE("the groups of the release world are its creatures within two sense re
         total += cluster.count;
     }
     CHECK(total == creatures.size());
-    // The release world's population lives in more than one group: the open world spreads it.
     CHECK(clusters.size() > 1);
 }
 
@@ -120,12 +113,10 @@ TEST_CASE("the application finds the groups once a simulated second, and on rest
     const auto first = application.clusters();
     REQUIRE_FALSE(first.empty());
     CHECK(first.front().center == evo::creature_clusters(application.world()).front().center);
-    // Half a second on: the creatures moved, the groups are still those of the start.
     application.advance(0.5, {}, camera);
     REQUIRE(application.ticks_run() > 0);
     CHECK(application.clusters().front().center == first.front().center);
     CHECK(evo::creature_clusters(application.world()).front().center != first.front().center);
-    // Past the second: found again.
     application.advance(0.6, {}, camera);
     CHECK(application.clusters().front().center ==
           evo::creature_clusters(application.world()).front().center);
@@ -133,7 +124,7 @@ TEST_CASE("the application finds the groups once a simulated second, and on rest
     CHECK(application.clusters().empty());
 }
 
-TEST_CASE("a jump ends a follow and centers on each group in turn, largest first; the map's point wins") {
+TEST_CASE("a jump ends a follow and centers on each group in turn, largest first, and the map's point wins") {
     evo::Application application(evo::stored_open_world());
     auto camera = release_camera();
     application.time().set_paused(true);
@@ -151,20 +142,16 @@ TEST_CASE("a jump ends a follow and centers on each group in turn, largest first
         CHECK_FALSE(application.camera_locked());
         CHECK(camera.position == clusters[round % clusters.size()].center);
     }
-    // The map's point, in the same frame as a jump.
     evo::Commands look;
     look.look_at = kinetra::Vec2{120, -40};
     look.next_cluster = true;
     application.advance(0, look, camera);
     CHECK(camera.position == kinetra::Vec2{120, -40});
-    // The jump after it goes on where the walk stood.
     application.advance(0, jump, camera);
     CHECK(camera.position == clusters[(clusters.size() + 1) % clusters.size()].center);
 }
 
 TEST_CASE("finding the groups once a second changes nothing in the world") {
-    // The application against a twin world that runs the same ticks and is explored by the same
-    // view in the same order, without an application and so without groups.
     evo::Application application(evo::stored_open_world());
     auto twin = evo::stored_open_world();
     auto camera = release_camera();
@@ -182,7 +169,6 @@ TEST_CASE("finding the groups once a second changes nothing in the world") {
             ++found;
         REQUIRE(evo::testing::pulse(application.world()) == evo::testing::pulse(twin));
     }
-    // Over three simulated seconds the groups were found again at least twice.
     CHECK(found >= 2);
     CHECK(evo::testing::stored(application.world()) == evo::testing::stored(twin));
 }

@@ -1,24 +1,3 @@
-// kinetra_bench: the harness of the optimization track. `run` reads an experiment file, runs
-// its variants × scenarios × seeds on every hardware thread through the lab's adapter, prints
-// the summary per variant, writes runs.csv, run.json and the lab's summaries with --output, and
-// with --events the event logs and recording.csv; it compares with an earlier output with
-// --compare or with a committed recording with --recorded, and repeats one run with --variant,
-// --scenario and --seed. When the experiment names a `baseline`, `run` compares every other
-// variant with it and writes comparison.csv and report.md. `compare` pairs two outputs of the
-// same experiment, each variant of the baseline output with the same variant of the candidate
-// output, for two builds. `tune` searches a variant's parameters by CMA-ES on an experiment's
-// training seeds, choosing the candidate with the best worst seed, writes tuning.csv and the
-// tuned variant, and validates it against the baseline on held-out seeds by `run` (#248). Outside
-// CTest: an experiment is too slow for every test run.
-//
-// A lab whose adapter checks invariants fails every run that violated one: `run` names each such
-// run, what it violated first and the command that repeats it, after writing every table.
-//
-// Exit codes: 0 done, every candidate better or equivalent (under the experiment's gates: every
-// gate passed, equivalent or, under the rule not_worse, not worse); 1 differences found by
-// --compare or --recorded, or a candidate worse (under gates, also better on an equivalence
-// gate); 3 a candidate inconclusive; 2 invalid input, a run that failed or a run that violated an
-// invariant.
 #include "bench/comparison.h"
 #include "bench/experiment_file.h"
 #include "bench/run_record.h"
@@ -32,6 +11,7 @@
 
 #include <kinetra/experiment/cma_es.h>
 #include <kinetra/experiment/runner.h>
+#include <kinetra/simulation/log.h>
 
 #include <algorithm>
 #include <chrono>
@@ -53,7 +33,7 @@ namespace {
 constexpr std::string_view program = "kinetra_bench";
 constexpr std::string_view usage =
     "Usage: kinetra_bench run EXPERIMENT.json [--jobs N] [--output DIR] [--events] [--compare DIR] "
-    "[--recorded FILE] [--variant NAME ...] [--scenario NAME ...] [--seed N ...]\n"
+    "[--recorded FILE] [--log DIR] [--variant NAME ...] [--scenario NAME ...] [--seed N ...]\n"
     "       kinetra_bench compare BASELINE_DIR CANDIDATE_DIR [--output DIR]\n"
     "       kinetra_bench tune TUNING.json --output DIR [--jobs N]";
 
@@ -61,7 +41,6 @@ constexpr std::string_view usage =
 #define KINETRA_BENCH_BUILD_TYPE "unknown"
 #endif
 
-/// The compiler and its version, for run.json.
 std::string compiler() {
 #if defined(__clang__)
     return std::string("Clang ") + __clang_version__;
@@ -74,15 +53,12 @@ std::string compiler() {
 #endif
 }
 
-/// Simulated seconds as the experiment file may write them (250, 1.5).
 std::string seconds_text(double seconds) {
     std::ostringstream out;
     out << seconds;
     return out.str();
 }
 
-/// How a lab's metric pools over scenarios: by its `pooling` (Demo's BenchMetrics), whose
-/// enumerators are named as bench::Pooling's, or by its `log_ratio` flag (i4sim's).
 template <class LabMetric> bench::Pooling pooling_of(const LabMetric &metric) {
     if constexpr (requires { metric.pooling; }) {
         using Lab = decltype(metric.pooling);
@@ -94,9 +70,6 @@ template <class LabMetric> bench::Pooling pooling_of(const LabMetric &metric) {
     }
 }
 
-/// A lab's objective, from its metrics type: `metrics` and `objective` (see i4sim's and Demo's
-/// BenchMetrics), with the experiment's gates in their order; `seconds`, the simulated seconds
-/// of each run, gives a metric's continuity when the lab has one (Demo's `continuity()`).
 template <class Metrics> bench::Objective objective_of(std::span<const bench::Gate> gates, double seconds) {
     bench::Objective objective;
     for (const auto &metric : Metrics::metrics) {
@@ -124,8 +97,6 @@ template <class Metrics> bench::Objective objective_of(std::span<const bench::Ga
     return objective;
 }
 
-/// The objective of `Metrics` with the experiment's gates, for `run`: built before the runs, so a
-/// gate that names no metric of the lab stops the tool at once, naming the experiment `file`.
 template <class Metrics>
 bench::Objective gated_objective(const bench::ExperimentFile &experiment, const std::filesystem::path &file) {
     try {
@@ -135,8 +106,6 @@ bench::Objective gated_objective(const bench::ExperimentFile &experiment, const 
     }
 }
 
-/// Every run of a runs.csv text under `columns`, with its metrics' values; `which` names the
-/// table in an error.
 template <class Metrics>
 std::vector<bench::RunValues> run_values(const Metrics &metrics, std::string_view columns,
                                          std::string_view runs_csv, const std::string &which) {
@@ -151,15 +120,13 @@ std::vector<bench::RunValues> run_values(const Metrics &metrics, std::string_vie
     return runs;
 }
 
-/// Writes report.md and comparison.csv to `output` when given, and the report to the standard
-/// output; returns verdict_status().
 int write_comparison(const bench::Objective &objective, std::span<const bench::Pairing> pairings,
                      const bench::ReportContext &context, const std::optional<std::filesystem::path> &output);
 
-/// What `run` was asked on the command line.
 struct RunOptions {
     std::filesystem::path file;
     std::optional<std::filesystem::path> output, compare, recorded;
+    std::optional<std::filesystem::path> log;
     unsigned jobs = kinetra::default_jobs();
     bool events = false;
     kinetra::ExperimentFilter filter;
@@ -196,6 +163,8 @@ RunOptions parse_run_options(int argc, char **argv) {
             options.compare = std::filesystem::path(value());
         } else if (option == "--recorded") {
             options.recorded = std::filesystem::path(value());
+        } else if (option == "--log") {
+            options.log = std::filesystem::path(value());
         } else if (option == "--variant") {
             options.filter.variants.emplace_back(value());
         } else if (option == "--scenario") {
@@ -225,14 +194,12 @@ void write_file(const std::filesystem::path &path, const std::string &text) {
         throw std::runtime_error("Cannot write " + path.string());
 }
 
-/// The command that repeats one run of the experiment `file` alone.
 std::string replay_command(const std::filesystem::path &file, const std::string &variant,
                            const std::string &scenario, std::uint32_t seed) {
     return std::string(program) + " run " + file.string() + " --variant " + variant + " --scenario " +
            scenario + " --seed " + std::to_string(seed);
 }
 
-/// runs.csv: the lab's columns of each run, its wall time and the command that repeats it alone.
 template <class Adapter>
 std::string runs_table(const Adapter &adapter, const bench::ExperimentFile &experiment,
                        std::span<const kinetra::ExperimentRun> runs,
@@ -261,7 +228,6 @@ std::string runs_table(const Adapter &adapter, const bench::ExperimentFile &expe
     return out.str();
 }
 
-/// Prints `differences` and the line that sums them up; true when there are any.
 bool report_differences(const std::vector<std::string> &differences, std::string_view equal,
                         std::string_view what) {
     for (const auto &difference : differences)
@@ -273,9 +239,6 @@ bool report_differences(const std::vector<std::string> &differences, std::string
     return !differences.empty();
 }
 
-/// Prints every run whose result violated an invariant of the lab, with what it violated and
-/// the command that repeats it; true when there is one. A lab whose adapter has no
-/// `violation()` checks none.
 template <class Adapter>
 bool report_violations(const Adapter &adapter, const bench::ExperimentFile &experiment,
                        std::span<const kinetra::ExperimentRun> runs,
@@ -300,8 +263,6 @@ bool report_violations(const Adapter &adapter, const bench::ExperimentFile &expe
     return false;
 }
 
-/// Names the lab's columns that an earlier table (`what`) does not have, which are therefore not
-/// compared with it.
 void report_unrecorded(std::string_view columns, std::string_view earlier, std::string_view what) {
     const auto missing = bench::unrecorded_columns(columns, earlier);
     if (missing.empty())
@@ -312,21 +273,15 @@ void report_unrecorded(std::string_view columns, std::string_view earlier, std::
     std::cout << '\n';
 }
 
-/// A lab without metrics for the comparison.
 struct NoMetrics {};
 
-/// `run` with a lab's adapter: the experiment's runs, its tables and its comparisons; with the
-/// lab's `metrics` and `objective`, the comparison with the experiment's baseline.
 template <class Adapter, class Metrics = NoMetrics>
 int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, const RunOptions &options,
              const Metrics *metrics = nullptr, const bench::Objective *objective = nullptr) {
     const auto text = bench::read_file(options.file);
-    // Read before the runs, so a missing recording stops them at once.
     std::optional<std::string> recorded;
     if (options.recorded)
         recorded = bench::read_file(*options.recorded);
-    // The earlier results are read before this run writes its own, and may not be the directory
-    // it writes: the comparison would then read what this run just wrote.
     std::optional<std::string> earlier;
     if (options.compare) {
         if (options.output && std::filesystem::exists(*options.output) &&
@@ -351,13 +306,35 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
     std::cout << (experiment.description.empty() ? options.file.string() : experiment.description) << ": "
               << runs.size() << " runs of " << experiment.seconds << " s on " << options.jobs << " threads"
               << '\n'
-              << std::flush; // shown before the runs start
+              << std::flush;
     const auto started_at = bench::utc_now();
     const auto started = std::chrono::steady_clock::now();
+    constexpr bool takes_log = requires(const kinetra::ExperimentRun &run, kinetra::Log *log) {
+        adapter.run(run, std::optional<std::filesystem::path>{}, log);
+    };
+    if (options.log) {
+        if (!takes_log)
+            throw std::invalid_argument("--log: " + experiment.lab + " writes no run log yet");
+        for (const auto &run : runs)
+            std::filesystem::create_directories((*options.log / adapter.event_file(run)).parent_path());
+    }
     const auto results = kinetra::run_experiment(runs, options.jobs, [&](const kinetra::ExperimentRun &run) {
         std::optional<std::filesystem::path> log;
         if (events)
             log = *events / adapter.event_file(run);
+        if constexpr (takes_log) {
+            if (options.log) {
+                const auto path = *options.log / adapter.event_file(run).replace_extension(".jsonl");
+                std::ofstream file(path, std::ios::binary);
+                if (!file)
+                    throw std::runtime_error("Cannot write the run log " + path.string());
+                kinetra::Log run_log;
+                run_log.add_sink<kinetra::JsonLinesLogSink>(file);
+                run_log.info("bench.run", "started",
+                             {{"variant", run.variant}, {"scenario", run.scenario}, {"seed", run.seed}});
+                return adapter.run(run, log, &run_log);
+            }
+        }
         return adapter.run(run, log);
     });
     const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
@@ -445,11 +422,8 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
     return violated ? 2 : differs ? 1 : verdict;
 }
 
-/// `run` of the experiment file `options.file`, whose lab reads files (i4sim's floors) relative
-/// to `base`; returns run_with()'s status.
 int run_experiment_file(const RunOptions &options, const std::filesystem::path &base) {
     const auto experiment = bench::load_experiment_file(options.file);
-    // What the lab finds wrong in the file names the file, as the file's own faults do.
     const auto in_file = [&](auto make) {
         try {
             return make();
@@ -474,7 +448,6 @@ int run_experiment_file(const RunOptions &options, const std::filesystem::path &
             return dotio::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
                                                 experiment.seconds);
         });
-        // Dotio has no tiers of its own: it compares only under an experiment's gates (#247).
         if (experiment.gates.empty())
             return run_with(adapter, experiment, options);
         const dotio::testing::BenchMetrics metrics;
@@ -516,7 +489,6 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
     for (const auto &result : results) {
         std::cout << result.candidate << " against " << result.baseline << ": "
                   << bench::verdict_name(result.verdict);
-        // Under gates, each gate that did not pass, the deciding one first.
         for (const auto t : result.failed_gates) {
             const auto &row = result.rows.at(objective.tiers[t].metric);
             std::cout << "; gate " << objective.metrics[objective.tiers[t].metric].name << ": "
@@ -532,7 +504,6 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
     return bench::verdict_status(results);
 }
 
-/// An output directory's run.json and runs.csv.
 struct Output {
     bench::RunRecord record;
     std::string runs;
@@ -547,7 +518,6 @@ Output read_output(const std::filesystem::path &directory) {
     }
 }
 
-/// A line of report.md on the build of one side.
 std::string build_fact(std::string_view side, const std::filesystem::path &directory,
                        const bench::RunRecord &record) {
     return std::string(side) + ": `" + directory.generic_string() + "`, Lab " + record.lab_commit +
@@ -555,9 +525,6 @@ std::string build_fact(std::string_view side, const std::filesystem::path &direc
            ", started " + record.started + ".";
 }
 
-/// The comparison of two outputs of `experiment` (`directories`: the baseline's, then the
-/// candidate's) by the metrics of the lab whose adapter is `Adapter`; returns
-/// write_comparison()'s status.
 template <class Adapter, class Metrics>
 int compare_outputs(const Metrics &metrics, const bench::ExperimentFile &experiment, const Output &baseline,
                     const Output &candidate, const std::vector<std::filesystem::path> &directories,
@@ -570,7 +537,6 @@ int compare_outputs(const Metrics &metrics, const bench::ExperimentFile &experim
                             output);
 }
 
-/// `compare`: two outputs of the same experiment, each variant against itself.
 int compare_command(int argc, char **argv) {
     std::vector<std::filesystem::path> directories;
     std::optional<std::filesystem::path> output;
@@ -618,7 +584,6 @@ int compare_command(int argc, char **argv) {
                              "and Dotio's under gates");
 }
 
-/// What `tune` was asked on the command line.
 struct TuneOptions {
     std::filesystem::path file, output;
     unsigned jobs = kinetra::default_jobs();
@@ -648,15 +613,11 @@ TuneOptions parse_tune_options(int argc, char **argv) {
     return options;
 }
 
-/// The runs of one evaluation, with their metrics' values, and per variant whether a run broke
-/// an invariant of the lab.
 struct Evaluation {
     std::vector<bench::RunValues> runs;
     std::vector<bool> violated;
 };
 
-/// Runs every run of `experiment` on `jobs` threads, without event logs, through the adapter
-/// `make_adapter` builds for it, and reads each run's metrics as `run` writes them to runs.csv.
 template <class Adapter, class MakeAdapter, class MakeMetrics>
 Evaluation evaluate(const bench::ExperimentFile &experiment, unsigned jobs, const std::filesystem::path &file,
                     const MakeAdapter &make_adapter, const MakeMetrics &make_metrics) {
@@ -679,7 +640,6 @@ Evaluation evaluate(const bench::ExperimentFile &experiment, unsigned jobs, cons
     return evaluation;
 }
 
-/// The runs of `variant` among `runs`, renamed `as`.
 std::vector<bench::RunValues> runs_of(std::span<const bench::RunValues> runs, std::string_view variant,
                                       std::string_view as) {
     std::vector<bench::RunValues> selected;
@@ -707,7 +667,6 @@ std::string_view stop_name(kinetra::CmaEsStop stop) {
     return "an unknown reason";
 }
 
-/// The index and definition of the tuned metric among the lab's `Metrics::metrics`.
 template <class Metrics> std::pair<std::size_t, bench::Metric> tuned_metric(const std::string &name) {
     std::string known;
     for (std::size_t i = 0; i < Metrics::metrics.size(); ++i) {
@@ -723,9 +682,6 @@ template <class Metrics> std::pair<std::size_t, bench::Metric> tuned_metric(cons
     throw std::runtime_error("The lab has no metric " + name + "; it has " + known);
 }
 
-/// `tune` with one lab: CMA-ES over the tuning's parameters, each candidate run on the training
-/// seeds and scored by its worst seed, then the best validated on the held-out seeds by `run`.
-/// `make_adapter` and `make_metrics` build the lab's adapter and metrics for an experiment.
 template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> class Tuner {
   public:
     Tuner(const TuneOptions &options, const bench::TuningFile &tuning, const bench::ExperimentFile &training,
@@ -742,7 +698,6 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
         }
     }
 
-    /// Runs the search, writes every output and returns the tuning's exit status.
     int tune() {
         const auto start = first_mean();
         std::filesystem::create_directories(options_.output);
@@ -809,9 +764,6 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
     const std::string &baseline_name() const { return training_.matrix.variants[0]; }
     const std::string &baseline_settings() const { return training_.variant_settings[0]; }
 
-    /// The first mean in the unit cube: each parameter's start, else the baseline's value at its
-    /// path, else the middle of its range. A variant there is built before any run, so a
-    /// parameter the lab does not read stops the tool at once.
     std::vector<double> first_mean() const {
         std::vector<double> start, values;
         for (const auto &parameter : tuning_.parameters) {
@@ -827,7 +779,6 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
         return start;
     }
 
-    /// The baseline's runs on the training seeds, kept for every candidate's score, and its row.
     bench::TuningRow baseline_row() {
         const auto baseline =
             evaluate<Adapter>(training_, options_.jobs, options_.file, make_adapter_, make_metrics_);
@@ -841,8 +792,6 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
         return row;
     }
 
-    /// Runs one generation's `candidates` (points of the unit cube) and returns their rows, with
-    /// what CMA-ES is told in each `ranking`.
     std::vector<bench::TuningRow> generation(const std::vector<std::vector<double>> &candidates,
                                              std::size_t number) {
         auto experiment = training_;
@@ -886,9 +835,6 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
         return rows;
     }
 
-    /// The constraints a candidate's `runs` fail against the baseline's, by their metric's name.
-    /// Each candidate is judged on its own, so that its verdict does not depend on how many
-    /// others its generation holds, as Holm's correction over candidates would make it.
     std::vector<std::string> failed_constraints(std::span<const bench::RunValues> runs) const {
         std::vector<std::string> failed;
         if (tuning_.constraints.empty())
@@ -901,9 +847,6 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
         return failed;
     }
 
-    /// The validation: `run` of the tuned variant against the baseline on the held-out seeds,
-    /// from a file of its own, so each run's replay command repeats it. Fills the report's
-    /// worst held-out seeds and the comparison's status; returns `run`'s status.
     int validate(bench::TuningReport &report) const {
         const auto file = options_.output / "validation.json";
         const auto output = options_.output / "validation";
@@ -934,15 +877,12 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
     std::filesystem::path experiment_path_;
     const MakeAdapter &make_adapter_;
     const MakeMetrics &make_metrics_;
-    /// The tuned metric's index among the lab's metrics, and its definition.
     std::size_t metric_{};
     bench::Metric tuned_;
-    /// The lab's objective with the tuning's constraints as its gates.
     bench::Objective constraints_;
     std::vector<bench::RunValues> baseline_runs_;
 };
 
-/// `tune` with a lab; see Tuner.
 template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics>
 int tune_with(const TuneOptions &options, const bench::TuningFile &tuning,
               const bench::ExperimentFile &training, const std::filesystem::path &experiment_path,
@@ -952,7 +892,6 @@ int tune_with(const TuneOptions &options, const bench::TuningFile &tuning,
         .tune();
 }
 
-/// `tune`: reads the tuning file and its experiment and dispatches on the lab.
 int tune_command(int argc, char **argv) {
     const auto options = parse_tune_options(argc, argv);
     const auto tuning = bench::load_tuning_file(options.file);
@@ -969,7 +908,6 @@ int tune_command(int argc, char **argv) {
         throw std::runtime_error(experiment_path.string() + ": " + experiment.lab +
                                  " measures no warm-up; leave out warmupSeconds");
     const auto base = experiment_path.parent_path();
-    // What the lab finds wrong in a candidate names the tuning file, as the file's own faults do.
     const auto in_file = [&](auto make) {
         try {
             return make();
@@ -1008,7 +946,7 @@ int tune_command(int argc, char **argv) {
     throw std::runtime_error(experiment_path.string() + ": Unknown lab " + experiment.lab +
                              "; kinetra_bench knows i4sim, dotio and demo");
 }
-} // namespace
+}
 
 int main(int argc, char **argv) {
     try {

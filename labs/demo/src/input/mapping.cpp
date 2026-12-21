@@ -24,12 +24,10 @@ FrameCommands read_commands(const Actions &actions) {
     commands.player.turn_left = actions[Action::turn_left].held;
     commands.player.turn_right = actions[Action::turn_right].held;
     const bool shift = actions[Action::shift].held;
-    // Shift turns the arrows into rotation, so only A and D still move sideways.
     if (shift)
         commands.player.direction.x =
             float(actions[Action::strafe_right].held) - float(actions[Action::strafe_left].held);
     commands.camera_pan = commands.player.direction;
-    // A default: the session's DebugChoices::apply() replaces it with what Debug Mode allows.
     commands.zoom_steps = actions.zoom;
 
     if (actions.point.started)
@@ -41,4 +39,4 @@ FrameCommands read_commands(const Actions &actions) {
 FrameCommands read_commands(const kinetra::Input &input) {
     return read_commands(kinetra::read_actions(input, bindings()));
 }
-} // namespace demo
+}

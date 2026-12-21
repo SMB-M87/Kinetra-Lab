@@ -21,15 +21,12 @@ float Simulation::get_tick_rate() const {
 }
 
 namespace {
-/// Second word of the seed sequence of RandomStreams::wander, so that stream differs from the
-/// population stream that the same seed starts.
-constexpr std::uint32_t wander_stream = 0x57414E44; // "WAND"
-/// Second words of the seed sequences of RandomStreams::behavior and RandomStreams::placement.
-constexpr std::uint32_t behavior_stream = 0x42485652;  // "BHVR"
-constexpr std::uint32_t placement_stream = 0x504C4345; // "PLCE"
-constexpr std::uint32_t search_stream = 0x53524348;    // "SRCH"
+constexpr std::uint32_t wander_stream = 0x57414E44;
+constexpr std::uint32_t behavior_stream = 0x42485652;
+constexpr std::uint32_t placement_stream = 0x504C4345;
+constexpr std::uint32_t search_stream = 0x53524348;
 
-} // namespace
+}
 
 void RandomStreams::seed(std::uint32_t seed) {
     population.seed(seed);
@@ -44,11 +41,14 @@ void RandomStreams::seed(std::uint32_t seed) {
 }
 
 void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
-    balance_ = Balance(difficulty); // Throws before anything else in the world changes.
+    balance_ = Balance(difficulty);
     passing_.stop(get_enemies(), grid_);
     seed_ = seed;
     spawn_credit_ = 0;
     survival_seconds_ = 0;
+    last_round_.reset();
+    waiting_ = false;
+    start_round();
     random_.seed(seed);
     pursuit_.forget(*this);
     offset_row_ = offset_column_ = 0;
@@ -64,7 +64,6 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
             kinetra::uniform_between(random_.behavior, Enemy::spawn_fear_min, Enemy::spawn_fear_max);
         add_enemy(grid_.generate_position(random_.placement), get_player().body.position, fear);
         enemies_[i].initialize();
-        // Slots start dormant; player-centered streaming alone chooses spawn density.
         enemies_[i].is_active = false;
         enemies_[i].frozen = true;
     }
@@ -82,8 +81,6 @@ kinetra::Vec2 Simulation::stream_around_player() {
                               static_cast<float>(rows) * Grid::cell_size};
     offset_column_ += columns;
     offset_row_ += rows;
-    // Every route is planned again after the shift, and the lanes would lie elsewhere; the
-    // pursuit goals and the search's window too.
     passing_.end(get_enemies(), grid_, false);
     pursuit_.shift(*this);
     grid_.generate(seed_, offset_row_, offset_column_);
@@ -114,15 +111,12 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
     const auto outside = [&](kinetra::Vec2 position, kinetra::Vec2 half) {
         return std::abs(position.x - center.x) > half.x || std::abs(position.y - center.y) > half.y;
     };
-    // Trim residency at cell boundaries, independently of camera pan/zoom.
     const auto first = kinetra::grid_cell(center - retained_half, Grid::cell_size, Grid::origin);
     const auto last = kinetra::grid_cell(center + retained_half, Grid::cell_size, Grid::origin);
     const std::array<int, 4> region{
         std::clamp(first.row, 0, Grid::rows - 1), std::clamp(first.column, 0, Grid::columns - 1),
         std::clamp(last.row, 0, Grid::rows - 1), std::clamp(last.column, 0, Grid::columns - 1)};
     if (region != resident_cells_) {
-        // Only the entering and leaving strips change occupancy; set_cell() keeps the route
-        // planner in step, and routes planned on the old cells are dropped.
         const auto inside = [](int row, int column, const std::array<int, 4> &bounds) {
             return row >= bounds[0] && column >= bounds[1] && row <= bounds[2] && column <= bounds[3];
         };
@@ -140,11 +134,9 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
             enemy.route.stop();
     }
     crates_.erase_if([&](const Crates::Crate &crate) { return outside(crate.body.position, retained_half); });
-    // Distance memberships count nearby threats smoothly, independent of player resources.
-    // An admission limit prevents new spawns when the near-player spawn area is already busy.
     const auto &settings = difficulty_settings();
-    // Survival expands placement, while admission and fuzzy pressure stay local.
-    survival_seconds_ += elapsed;
+    if (!waiting_)
+        survival_seconds_ += elapsed;
     const auto placement_half = spawn_half(normal_half, active_half);
     const auto admission_half = normal_half * 1.75f;
     int nearby_count = 0;
@@ -162,7 +154,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
     spawn_credit_ = spawn_rate > 0 ? std::min(1.f, spawn_credit_ + elapsed * spawn_rate) : 0;
     bool spawn_due = elapsed > 0 && spawn_credit_ >= 1;
     if (spawn_due)
-        spawn_credit_ = 0; // No catch-up burst after pauses, blocked attempts or crowded periods.
+        spawn_credit_ = 0;
     int attempts = 0;
     for (auto &enemy : get_enemies()) {
         if (enemy.is_active && outside(enemy.body.position, retained_half)) {
@@ -190,7 +182,6 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
                     return kinetra::length(crate.body.position - spawn) < 50;
                 });
             const auto delta = spawn - player_.body.position;
-            // Keep the complete body outside 1.1x maximum normal view, at every zoom.
             const auto excluded_half = normal_half * 1.1f;
             const bool offscreen = std::abs(delta.x) - enemy.body.radius > excluded_half.x ||
                                    std::abs(delta.y) - enemy.body.radius > excluded_half.y;
@@ -219,8 +210,72 @@ void Simulation::reset_tuning() {
     balance_.reset();
 }
 
+void Simulation::start_round() {
+    round_kills_ = 0;
+    highest_bolt_speed_ = 0;
+    round_ticks_ = 0;
+    trace_count_ = 0;
+    invulnerable_used_ = false;
+    balance_changed_ = false;
+}
+
+void Simulation::end_round(DeathCause cause, kinetra::Vec2 from) {
+    if (waiting_)
+        return;
+    balance_changed_ = balance_changed_ || balance_off_preset();
+    RoundEnd end;
+    end.numbers = {.difficulty = balance_.difficulty,
+                   .seconds_survived = float(survival_seconds_),
+                   .kills = round_kills_,
+                   .highest_bolt_speed = highest_bolt_speed_};
+    end.cause = cause;
+    end.from = kinetra::length(from) > 0 ? kinetra::normalized(from) : kinetra::Vec2{};
+    const std::size_t kept = std::min(trace_count_, trace_.size());
+    const std::size_t padding = trace_.size() - kept;
+    std::fill(end.health_trace.begin(), end.health_trace.begin() + std::ptrdiff_t(padding), 1.f);
+    for (std::size_t i = 0; i < kept; ++i)
+        end.health_trace[padding + i] = trace_[(trace_count_ - kept + i) % trace_.size()];
+    end.health_trace.back() = 0;
+    end.invulnerable_used = invulnerable_used_;
+    end.balance_changed = balance_changed_;
+    last_round_ = end;
+    if (after_death_ == AfterDeath::restart) {
+        reset();
+        return;
+    }
+    waiting_ = true;
+    player_.body.velocity = {};
+}
+
+bool Simulation::balance_off_preset() const {
+    return balance_.settings != settings_for(balance_.difficulty) || balance_.tuning != EnemyTuning{};
+}
+
+bool Simulation::round_counts() const {
+    return !invulnerable_used_ && !balance_changed_ && !balance_off_preset();
+}
+
+void Simulation::continue_round() {
+    if (!waiting_)
+        return;
+    waiting_ = false;
+    reset();
+}
+
+void Simulation::finish_tick(bool invulnerable) {
+    if (waiting_)
+        return;
+    invulnerable_used_ = invulnerable_used_ || invulnerable;
+    balance_changed_ = balance_changed_ || balance_off_preset();
+    if (++round_ticks_ % 6 == 0) {
+        trace_[trace_count_ % trace_.size()] = std::clamp(player_.health / player_.max_health, 0.f, 1.f);
+        ++trace_count_;
+    }
+}
+
 void Simulation::reset() {
     ++resets_;
+    start_round();
     passing_.end(get_enemies(), grid_, false);
     pursuit_.forget(*this);
     spawn_credit_ = 0;
@@ -233,8 +288,6 @@ void Simulation::reset() {
     get_player().health = get_player().max_health;
     get_player().mana = get_player().max_mana;
     get_player().kills = 1;
-    // Restart through the same offscreen population controller; resetting the
-    // whole fixed pool must not materialize hundreds of enemies near the player.
     for (auto &enemy : get_enemies()) {
         if (enemy.is_active)
             enemy.reset();
@@ -270,6 +323,8 @@ void Simulation::add_arrow(const kinetra::Vec2 position, const kinetra::Vec2 vel
 }
 
 void Simulation::add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
+    highest_bolt_speed_ = std::max(highest_bolt_speed_, kinetra::length(velocity));
+    ++bolts_shot_;
     projectiles_.add_bolt(position, velocity);
 }
 
@@ -284,8 +339,6 @@ void Simulation::pass_enemies() {
 }
 
 void Simulation::update_enemies(const float delta, const bool invulnerable) {
-    // The passing step before this moves no enemy, so the bolts' sweep starts from the same
-    // positions whether it ran or not.
     projectiles_.record_enemies(get_enemies());
     neighbors_.index(get_enemies());
     for (auto &enemy : get_enemies()) {
@@ -300,19 +353,19 @@ void Simulation::update_enemies(const float delta, const bool invulnerable) {
     }
 }
 
-// Sweep the actual movement segment, resolving only the earliest wall/body hit.
-// This prevents vertical shots tunneling and bolts damaging enemies behind walls.
 Tracker<Enemy> &Simulation::get_enemies() {
     return enemies_.get_tracker();
 }
 
 void Simulation::update_arrows(const float delta, const bool invulnerable) {
-    if (projectiles_.update_arrows(delta, invulnerable, player_, grid_, crates_))
-        reset();
+    invulnerable_used_ = invulnerable_used_ || (invulnerable && !waiting_);
+    if (const auto lethal =
+            projectiles_.update_arrows(delta, invulnerable, waiting_, player_, grid_, crates_))
+        end_round(DeathCause::arrow, -*lethal);
 }
 
 void Simulation::update_bolts(const float delta) {
-    projectiles_.update_bolts(delta, get_enemies(), player_, grid_, crates_);
+    round_kills_ += projectiles_.update_bolts(delta, waiting_, get_enemies(), player_, grid_, crates_);
 }
 
 Tracker<Arrow> &Simulation::get_arrows() {
@@ -323,4 +376,4 @@ Tracker<Bolt> &Simulation::get_bolts() {
     return projectiles_.bolts();
 }
 
-} // namespace dotio
+}

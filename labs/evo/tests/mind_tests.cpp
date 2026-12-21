@@ -1,6 +1,3 @@
-// The mind (#651, steps 1 to 3): a brain of continuous-time recurrent units with attention
-// to the objects near and reward learning in its life, its exact conversion from a reflex
-// brain, and the formats that keep it.
 #include "evo/archive.h"
 #include "evo/brain.h"
 #include "evo/code.h"
@@ -40,8 +37,6 @@ evo::Senses random_senses(std::mt19937 &random) {
     return senses;
 }
 
-/// A mind that has evolved: random weights, recurrent weights, time constants from 1 to 11
-/// (genes from 0 to 0.4) and attention weights.
 evo::Brain grown_mind(std::uint32_t seed) {
     std::mt19937 random(seed);
     auto genes = evo::Brain::random(random, 0.6f).as(BrainKind::mind).genome();
@@ -54,16 +49,13 @@ evo::Brain grown_mind(std::uint32_t seed) {
     return {BrainKind::mind, std::move(genes)};
 }
 
-/// The founders of the recorded meadow of world_tests.cpp, wanderers(seed).
 std::vector<evo::Founder> wanderers(std::uint32_t seed) {
     std::mt19937 random(seed);
     return {{evo::Brain::random(random, 0.6f), 3}};
 }
 
-/// What a world does, without its genes: where each creature is and goes, what it holds,
-/// sensed and decided, and the food.
 std::uint64_t lived(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     for (const auto &creature : world.creatures()) {
         hash.add(creature.position);
         hash.add(creature.velocity);
@@ -82,9 +74,8 @@ std::uint64_t lived(const evo::World &world) {
     return hash.value();
 }
 
-/// lived(), the genes of every brain, every mind's state and the objects it saw.
 std::uint64_t mind_fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     hash.add(lived(world));
     for (const auto &creature : world.creatures()) {
         for (const float gene : creature.brain.genome())
@@ -100,9 +91,8 @@ std::uint64_t mind_fingerprint(const evo::World &world) {
     return hash.value();
 }
 
-/// mind_fingerprint() and what reward made of every mind: critic, traces, reward and surprise.
 std::uint64_t rewarded_fingerprint(const evo::World &world) {
-    kinetra_lab::testing::Fingerprint hash;
+    kinetra::Fingerprint hash;
     hash.add(mind_fingerprint(world));
     for (const auto &creature : world.creatures()) {
         for (const float number : creature.mind.critic)
@@ -115,11 +105,9 @@ std::uint64_t rewarded_fingerprint(const evo::World &world) {
     return hash.value();
 }
 
-/// Where a brain's output weights start in its genome, and how many there are.
 constexpr std::size_t output_start = (evo::senses::count + 1) * evo::hidden_count,
                       output_end = output_start + evo::reward::trace_count;
 
-/// Objects with `filled` slots of random numbers and kinds, the rest empty.
 evo::Objects random_objects(std::mt19937 &random, std::size_t filled) {
     evo::Objects objects{};
     for (std::size_t slot = 0; slot < filled; ++slot) {
@@ -130,7 +118,6 @@ evo::Objects random_objects(std::mt19937 &random, std::size_t filled) {
     return objects;
 }
 
-/// The slot with the most attention.
 std::size_t most_attended(const evo::Brain::Thought &thought) {
     return static_cast<std::size_t>(std::ranges::max_element(thought.attention) - thought.attention.begin());
 }
@@ -145,7 +132,7 @@ evo::World restored(const std::string &text, const evo::WorldSettings &rules = {
     std::istringstream in(text);
     return evo::World::restored(in, rules);
 }
-} // namespace
+}
 
 TEST_CASE("a brain's kind has a name, and a mind has the genes its layout says") {
     CHECK(evo::brain_kind_name(BrainKind::reflex) == "reflex");
@@ -153,9 +140,6 @@ TEST_CASE("a brain's kind has a name, and a mind has the genes its layout says")
     CHECK(evo::brain_kind_named("mind") == BrainKind::mind);
     CHECK(evo::brain_kind_named("reflex") == BrainKind::reflex);
     CHECK_FALSE(evo::brain_kind_named("brain"));
-    // 12 x (32 + 1) sense weights and biases, 3 x 13 output weights, 12 x 4 temperament
-    // weights, 12 x 12 recurrent weights and 12 time constants; attention: 12 x 9 weights on
-    // the attended value, a query of 4 x (32 + 1) and keys of 4 x (9 + 1).
     CHECK(evo::gene_count_of(BrainKind::reflex) == 435);
     CHECK(evo::mind::first_count == 639);
     CHECK(evo::gene_count_of(BrainKind::mind) == 919);
@@ -178,13 +162,11 @@ TEST_CASE("a reflex brain converts to a mind that decides exactly as it does") {
             CHECK(mind.genome()[gene] == reflex.genome()[gene]);
         for (std::size_t unit = 0; unit < evo::hidden_count; ++unit)
             CHECK(mind.time_constant(unit) == 1);
-        // Senses after senses, its state carried along: every action the same, bit for bit.
         evo::MindState state;
         int same = 0;
         for (int decision = 0; decision < 500; ++decision) {
             const auto senses = random_senses(random);
             const auto want = reflex.decide(senses);
-            // Objects near or none: a converted mind's attention weighs them, and adds nothing.
             const auto objects = random_objects(random, static_cast<std::size_t>(decision % 5));
             const auto got = mind.decide(senses, state, {}, objects);
             same += want.forward == got.forward && want.left == got.left && want.call == got.call &&
@@ -196,8 +178,6 @@ TEST_CASE("a reflex brain converts to a mind that decides exactly as it does") {
 }
 
 TEST_CASE("teaching a converted mind is teaching its reflex brain") {
-    // The school teaches a mind at a = 1 with its recurrent weights zero, which is exactly
-    // what it teaches the reflex brain it came from: the school needs no mind of its own.
     std::mt19937 random(9);
     auto reflex = evo::Brain::random(random, 0.6f);
     auto mind = reflex.as(BrainKind::mind);
@@ -213,8 +193,6 @@ TEST_CASE("teaching a converted mind is teaching its reflex brain") {
 }
 
 TEST_CASE("a mind's unit leaks toward its input by its time constant") {
-    // One unit feels the attractor ahead through a weight of 1: y steps as
-    // (1 - a) * y + a * input with a = 1 / 64, its gene 1.
     auto genes = evo::Brain{}.as(BrainKind::mind).genome();
     genes[evo::senses::attractor_forward] = 1;
     genes[evo::mind::times] = 1;
@@ -223,15 +201,12 @@ TEST_CASE("a mind's unit leaks toward its input by its time constant") {
     genes[evo::mind::times + 3] = 200;
     genes[evo::mind::times + 4] = -1;
     const evo::Brain mind(BrainKind::mind, genes);
-    // 1 + 63 * min(g * g, 1): 1 at a gene of zero, as converted; 64 from |g| = 1 on, and the
-    // same for -g as for g.
     CHECK(mind.time_constant(0) == 64);
     CHECK(mind.time_constant(1) == 16.75f);
     CHECK(mind.time_constant(2) == 16.75f);
     CHECK(mind.time_constant(3) == 64);
     CHECK(mind.time_constant(4) == 64);
     CHECK(mind.time_constant(5) == 1);
-    // A step of the brain's mutation strength from zero already makes a unit about twice as slow.
     genes[evo::mind::times + 5] = 0.12f;
     CHECK(evo::Brain(BrainKind::mind, genes).time_constant(5) > 1.9f);
     evo::Senses senses{};
@@ -241,7 +216,6 @@ TEST_CASE("a mind's unit leaks toward its input by its time constant") {
     CHECK(state.units[0] == 1.f / 64);
     mind.decide(senses, state, {});
     CHECK(state.units[0] == 127.f / 4096);
-    // What is gone fades: the input is zero, the unit keeps 63 parts in 64.
     senses[evo::senses::attractor_forward] = 0;
     mind.decide(senses, state, {});
     CHECK(state.units[0] == 127.f / 4096 * (63.f / 64));
@@ -252,7 +226,6 @@ TEST_CASE("a mind's unit leaks toward its input by its time constant") {
 
 TEST_CASE("a mind feels its temperament and its own units") {
     auto genes = evo::Brain{}.as(BrainKind::mind).genome();
-    // Unit 0 feels boldness, unit 1 feels unit 0's state of the decision before.
     genes[evo::mind::temperament + 0] = 2;
     genes[evo::mind::recurrent + 1 * evo::hidden_count + 0] = 1;
     const evo::Brain mind(BrainKind::mind, genes);
@@ -267,7 +240,6 @@ TEST_CASE("a mind feels its temperament and its own units") {
     CHECK(state.units[0] == 1);
     CHECK(state.units[1] == 0);
     mind.decide({}, state, mood);
-    // squash(1) = 0.5
     CHECK(state.units[1] == 0.5f);
 }
 
@@ -283,7 +255,6 @@ TEST_CASE("a mind learns in its life from the state it holds, and leaves time an
     const evo::Action wanted{0.8f, -0.5f, 0};
     const float before = learning.learn(senses, wanted, 0.05f, held, mood);
     CHECK(learning.learn(senses, wanted, 0, held, mood) < before);
-    // Time constants, recurrent weights and attention are not learned in a life.
     for (std::size_t gene = evo::mind::recurrent; gene < evo::mind::count; ++gene)
         CHECK(learning.genome()[gene] == mind.genome()[gene]);
     bool moods_changed = false;
@@ -302,11 +273,8 @@ TEST_CASE("a mind mutates with one draw per gene in its order") {
 }
 
 TEST_CASE("food out of sight: a mind with a slow unit keeps heading there longer than a reflex brain") {
-    // A chaser (test_worlds.h) turns toward food on its left while it smells it. Then the
-    // food passes out of sight: its senses fall to zero.
     const auto reflex = evo::testing::chaser();
     auto genes = reflex.as(BrainKind::mind).genome();
-    // The mind's unit for the left keeps what it sensed for about ten decisions.
     genes[evo::mind::times + 1] = 0.375f;
     const evo::Brain mind(BrainKind::mind, genes);
     evo::Senses smelling{};
@@ -324,12 +292,10 @@ TEST_CASE("food out of sight: a mind with a slow unit keeps heading there longer
         mind_turning += mind.decide(lost, state, {}).left > 0.1f;
     }
     CHECK(reflex_turning == 0);
-    // A second and more at a decision every tenth of a second.
     CHECK(mind_turning >= 10);
 }
 
 TEST_CASE("a world of converted minds without births lives exactly as the reflex world") {
-    // Imitation and experience on, so that learning in a life with a mind's state is covered.
     auto settings = evo::testing::bare(24, 0);
     settings.half_extents = {32, 20};
     settings.food_at_start = 120;
@@ -358,9 +324,6 @@ TEST_CASE("a seeded world of minds is the recorded one on every platform") {
     evo::World world(settings, 42, wanderers(2));
     run(world, 900);
     CHECK(world.tally().births > 0);
-    // The reflex world of world_tests.cpp holds 104 here: a child's mind draws more genes,
-    // and its units grow slower, and with attention (#651 step 2) it decides with nine more
-    // inputs.
     CHECK(world.creatures().size() == 108);
     CHECK(mind_fingerprint(world) == 9400566369253318565u);
 }
@@ -384,7 +347,6 @@ TEST_CASE("a world of minds stored mid-life goes on tick for tick") {
     run(world, 600);
     const auto text = stored(world);
     CHECK(text.starts_with("evo-world 6\nbrain mind 32 12 3 4\n"));
-    // A world keeps its shape; the rules it lives under, such as imitation, are the caller's.
     auto again = restored(text, settings);
     CHECK(again.settings().brain_kind == BrainKind::mind);
     CHECK(stored(again) == text);
@@ -403,7 +365,6 @@ TEST_CASE("a stored mind's state that is shorter than today's is read at rest fo
     const auto held = world.creatures().front().mind;
     CHECK(held.units[0] != 0);
     auto text = stored(world);
-    // The first creature's line ends with its mind: keep only its first unit.
     const auto line = text.find("\nc ");
     const auto end = text.find('\n', line + 1);
     const auto word = text.rfind(' ', end);
@@ -412,8 +373,6 @@ TEST_CASE("a stored mind's state that is shorter than today's is read at rest fo
     CHECK(again.creatures().front().mind.units[0] == held.units[0]);
     for (std::size_t unit = 1; unit < evo::hidden_count; ++unit)
         CHECK(again.creatures().front().mind.units[unit] == 0);
-    // A state longer than today's is no mind's: today's holds 102 numbers (12 units, 36 for the
-    // objects seen, 13 for the critic, 39 traces, the reward and the surprise), this one 103.
     auto longer = stored(world);
     longer.insert(longer.find('\n', longer.find("\nc ") + 1),
                   std::string(std::size_t{8} * (102 - 48 + 1), '0'));
@@ -440,7 +399,6 @@ TEST_CASE("a stored world of reflex brains lives on as minds when the rules ask 
     run(world, 300);
     run(minds, 300);
     CHECK(lived(minds) == lived(world));
-    // Without the rule it stays as it was.
     CHECK(stored(restored(text, settings)) == text);
 }
 
@@ -472,8 +430,6 @@ TEST_CASE("a mind's code is EVO3- and decodes to nearly the same mind") {
     CHECK(decoded.brain.kind() == BrainKind::mind);
     CHECK(decoded.role == evo::Role::hunter);
     CHECK(evo::encode(decoded.brain, evo::Role::hunter) == code);
-    // Each group within half a step of its own scale: a time constant keeps its precision
-    // although the weights are smaller.
     const auto &genes = mind.genome();
     for (std::size_t gene = evo::mind::times; gene < evo::mind::first_count; ++gene)
         CHECK(std::abs(decoded.brain.genome()[gene] - genes[gene]) <= 0.4f / 127 * 0.5001f);
@@ -481,18 +437,15 @@ TEST_CASE("a mind's code is EVO3- and decodes to nearly the same mind") {
         CHECK(std::abs(decoded.brain.genome()[gene] - genes[gene]) <= 0.5f / 127 * 0.5001f);
     for (std::size_t gene = evo::mind::recurrent; gene < evo::mind::times; ++gene)
         CHECK(std::abs(decoded.brain.genome()[gene] - genes[gene]) <= 0.4f / 127 * 0.5001f);
-    // With its genes beside the brain.
     evo::Body body;
     body.size = 1.5f;
     const auto with_body = evo::encode(mind, evo::Role::grazer, body);
     CHECK(with_body.starts_with("EVO3-"));
     CHECK(evo::decode(with_body).body == body);
-    // A changed character is caught.
     auto changed = code;
     changed[40] = changed[40] == 'A' ? 'B' : 'A';
     CHECK_THROWS_WITH_AS(evo::decode(changed), doctest::Contains("Invalid creature code"),
                          std::invalid_argument);
-    // A reflex brain keeps its code.
     CHECK(evo::encode(evo::testing::chaser(), evo::Role::grazer).starts_with("EVO1-"));
 }
 
@@ -502,8 +455,6 @@ TEST_CASE("sense fills the nearest objects in the sensor's frame, nearest first"
     sensor.max_speed = 2;
     sensor.velocity = {1, 0};
     sensor.attractor = kinetra::Vec2{3, 0};
-    // Reach: 12 radii, 6 units. A kin to the left, a stranger beyond reach, a hunter behind
-    // that comes closer, a stranger right of it.
     const std::vector<evo::Neighbor> neighbors{
         {{0, 2}, 0.5f, false, 0, std::nullopt, {}, true},
         {{0, 20}, 0.5f, false, 0, std::nullopt, {}, false},
@@ -513,27 +464,21 @@ TEST_CASE("sense fills the nearest objects in the sensor's frame, nearest first"
     const std::vector<kinetra::Vec2> fires{{4.5f, 0}};
     evo::Objects objects;
     const auto felt = evo::sense(sensor, neighbors, {}, {}, nullptr, &objects, fires);
-    // The senses are as without objects.
     CHECK(felt == evo::sense(sensor, neighbors, {}));
-    // Gaps: the kin 1, the hunter 1.5, the stranger 3, the food 3, the fire 4.5: the fire is
-    // the fifth and left out; of the stranger and the food, the food came first.
     CHECK(objects[0][evo::objects::kin] == 1);
     CHECK(objects[0][evo::objects::left] == 1);
     CHECK(objects[0][evo::objects::forward] == 0);
     CHECK(objects[0][evo::objects::near] == doctest::Approx(1 - 1.f / 6));
     CHECK(objects[1][evo::objects::hunter] == 1);
     CHECK(objects[1][evo::objects::forward] == -1);
-    // It runs at 3 toward the sensor, which runs away at 1: the gap closes at 2, one top speed.
     CHECK(objects[1][evo::objects::closing] == 1);
     CHECK(objects[2][evo::objects::food] == 1);
     CHECK(objects[2][evo::objects::forward] == 1);
-    // Running toward it at half its top speed.
     CHECK(objects[2][evo::objects::closing] == 0.5f);
     CHECK(objects[3][evo::objects::stranger] == 1);
     CHECK(objects[3][evo::objects::left] == -1);
     for (const auto &object : objects)
         CHECK(evo::filled(object));
-    // Fewer objects than slots: the rest are empty; the fire alone is one.
     evo::Sensor alone;
     const auto by_fire = std::vector<kinetra::Vec2>{{1, 1}};
     evo::sense(alone, {}, {}, {}, nullptr, &objects, by_fire);
@@ -544,12 +489,8 @@ TEST_CASE("sense fills the nearest objects in the sensor's frame, nearest first"
 }
 
 TEST_CASE("a creature and a teacher in the same scene attend to the same objects") {
-    // A teacher passes sense() its scene's bodies (evo/school); a world its creatures. Both
-    // must give the same slots, and a decision through the index of places the same as
-    // senses_of() among all creatures.
     auto settings = evo::testing::bare(16, 3);
     settings.food_at_start = 30;
-    // Every tick decides, so that each is taken just before a decision.
     settings.decision_ticks = 1;
     settings.brain_kind = BrainKind::mind;
     const std::vector<evo::Founder> founders{{evo::testing::chaser(), 0},
@@ -558,12 +499,10 @@ TEST_CASE("a creature and a teacher in the same scene attend to the same objects
     evo::World world(settings, 4, founders);
     std::size_t compared = 0, kin = 0, strangers = 0, hunters = 0, food = 0;
     for (int decision = 0; decision < 8; ++decision) {
-        // By ID: the tick's births and deaths reorder the creatures.
         std::map<std::uint32_t, evo::Objects> expected;
         for (const auto &creature : world.creatures()) {
             evo::Objects objects;
             world.senses_of(creature, nullptr, &objects);
-            // The same scene as a teacher describes it.
             evo::Sensor sensor;
             sensor.position = creature.position;
             sensor.velocity = creature.velocity;
@@ -621,14 +560,12 @@ TEST_CASE(
             sum += thought.attention[slot];
         }
         if (filled == 0) {
-            // No division 0 / 0: the attended value is zero, and so are the weights.
             CHECK(sum == 0);
             CHECK(thought.attended == evo::Object{});
             CHECK(std::isfinite(thought.action.forward));
             CHECK(std::isfinite(thought.action.left));
         } else {
             CHECK(sum == doctest::Approx(1).epsilon(1e-6));
-            // The attended value is the weighted sum of the objects.
             for (std::size_t number = 0; number < evo::objects::count; ++number) {
                 float value = 0;
                 for (std::size_t slot = 0; slot < filled; ++slot)
@@ -637,7 +574,6 @@ TEST_CASE(
             }
         }
     }
-    // A converted mind attends to every object alike.
     const auto converted = evo::testing::chaser().as(BrainKind::mind);
     const auto even = converted.think({}, {}, {}, random_objects(random, 4));
     for (const float weight : even.attention)
@@ -647,7 +583,6 @@ TEST_CASE(
 TEST_CASE("a school teaches a mind's attention along its gradient, and a life does not") {
     std::mt19937 random(14);
     const auto mind = evo::Brain::random(random, 0.3f, BrainKind::mind);
-    // A school's pupil starts with its query and keys drawn: from zero they would not move.
     CHECK(mind.genome()[evo::mind::query] != 0);
     CHECK(mind.genome()[evo::mind::keys] != 0);
     for (std::size_t gene = evo::mind::temperament; gene < evo::mind::times; ++gene)
@@ -662,8 +597,6 @@ TEST_CASE("a school teaches a mind's attention along its gradient, and a life do
     lived_through.learn(senses, wanted, rate, {}, {}, objects);
     for (std::size_t gene = evo::mind::attended; gene < evo::mind::count; ++gene)
         CHECK(lived_through.genome()[gene] == mind.genome()[gene]);
-    // Each attention gene moved by rate / 2 times the slope of the squared error, as a
-    // difference of errors measures it.
     const auto error_with = [&](std::size_t gene, float value) {
         auto genes = mind.genome();
         genes[gene] = value;
@@ -671,7 +604,6 @@ TEST_CASE("a school teaches a mind's attention along its gradient, and a life do
         return static_cast<double>(changed.learn(senses, wanted, 0, {}, {}, objects));
     };
     int checked = 0;
-    // Genes on an object's direction, nearness and closing, which every object has.
     for (const std::size_t gene : {evo::mind::attended + 3, evo::mind::attended + 38, evo::mind::query + 2,
                                    evo::mind::query + evo::senses::count, evo::mind::keys + 2,
                                    evo::mind::keys + 2 * (evo::objects::count + 1) + evo::objects::count}) {
@@ -683,11 +615,9 @@ TEST_CASE("a school teaches a mind's attention along its gradient, and a life do
         ++checked;
     }
     CHECK(checked == 6);
-    // Taught over a school's lessons, the error falls.
     evo::Lessons lessons;
     for (int lesson = 0; lesson < 64; ++lesson) {
         const auto seen = random_objects(random, static_cast<std::size_t>(1 + lesson % 4));
-        // The wanted turn is the left of the hunter, wherever it lies among the objects.
         float left = 0;
         for (const auto &object : seen)
             if (object[evo::objects::hunter] > 0)
@@ -713,10 +643,8 @@ TEST_CASE("a school's second target moves only a mind's query and keys, along it
     plain.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school);
     auto targeted = mind;
     targeted.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school, &attend);
-    // Every gene but the query's and the keys' moves as without the target, bit for bit.
     for (std::size_t gene = 0; gene < evo::mind::query; ++gene)
         CHECK(targeted.genome()[gene] == plain.genome()[gene]);
-    // A weight of zero is no target at all; a life, a reflex brain and an empty slot take none.
     auto weightless = mind;
     const evo::Brain::AttentionTarget none{1, 0};
     weightless.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school, &none);
@@ -734,8 +662,6 @@ TEST_CASE("a school's second target moves only a mind's query and keys, along it
     empty.learn(senses, wanted, rate, {}, {}, objects, evo::Brain::Teaching::school, &beyond);
     CHECK(empty.genome() == plain.genome());
 
-    // The query and the keys move by rate / 2 times the slope of the action's squared error
-    // plus the weight times that of the attended value's distance to the target object.
     const auto error_with = [&](std::size_t gene, float value) {
         auto genes = mind.genome();
         genes[gene] = value;
@@ -759,7 +685,6 @@ TEST_CASE("a school's second target moves only a mind's query and keys, along it
         CHECK(moved == doctest::Approx(-rate / 2 * slope).epsilon(0.05).scale(1e-6));
     }
 
-    // Taught over lessons whose target is the hunter, a pupil attends to the hunter more.
     evo::Lessons lessons;
     for (int lesson = 0; lesson < 64; ++lesson) {
         const auto seen = random_objects(random, static_cast<std::size_t>(1 + lesson % 4));
@@ -781,7 +706,6 @@ TEST_CASE("a school's second target moves only a mind's query and keys, along it
     evo::teach(without, lessons, {.steps = 20000, .rate = 0.05f}, drawing);
     evo::teach(with, lessons, {.steps = 20000, .rate = 0.05f, .attention_weight = 0.5f}, again);
     CHECK(on_target(with) > on_target(without) * 1.2);
-    // Without a weight, lessons with a target teach as lessons without one, bit for bit.
     auto bare = lessons;
     for (auto &lesson : bare)
         lesson.encounter.reset();
@@ -793,13 +717,9 @@ TEST_CASE("a school's second target moves only a mind's query and keys, along it
 }
 
 TEST_CASE("a mind whose query favours hunters turns its attention from its food to a hunter behind it") {
-    // A creature runs toward food ahead; a hunter comes up behind it, faster. Its mind's query
-    // and keys meet on the hunter flag, so while the hunter is out of sense range its food has
-    // all its attention, and once the hunter is near, the hunter has the most.
     auto genes = evo::testing::chaser().as(BrainKind::mind).genome();
     genes[evo::mind::query + evo::senses::count] = 3;
     genes[evo::mind::keys + evo::objects::hunter] = 3;
-    // The attended direction turns the creature: it runs from what it attends to.
     genes[evo::mind::attended + 1 * evo::objects::count + evo::objects::left] = -4;
     const evo::Brain mind(BrainKind::mind, genes);
     evo::Sensor sensor;
@@ -811,7 +731,6 @@ TEST_CASE("a mind whose query favours hunters turns its attention from its food 
     std::vector<std::size_t> most;
     float hunter_weight = 0;
     for (int decision = 0; decision < 12; ++decision) {
-        // The hunter starts 12 units behind and gains a unit per decision, a little to the left.
         const kinetra::Vec2 hunter{-12.f + static_cast<float>(decision), 0.5f};
         const std::vector<evo::Neighbor> near{{hunter, 0.5f, true, 0, std::nullopt, {2, 0}, false}};
         evo::Objects objects;
@@ -823,22 +742,18 @@ TEST_CASE("a mind whose query favours hunters turns its attention from its food 
         if (objects[slot][evo::objects::hunter] > 0)
             hunter_weight = thought.attention[slot];
     }
-    // First the food alone, at the end the hunter, and once it turned, it stayed there.
     CHECK(most.front() == 0);
     CHECK(most.back() == 1);
     CHECK(std::ranges::is_sorted(most));
-    // (1 + squash(9))^2 = 3.61 against 1 for the food: about 0.78.
     CHECK(hunter_weight > 0.75f);
 }
 
 TEST_CASE("a mind stored before attention reads with its attention zero") {
-    // A code, a generation and a world of step 1's minds hold 639 genes and no slots.
     auto first = grown_mind(16).genome();
     first.resize(evo::mind::first_count);
     auto full = first;
     full.resize(evo::mind::count, 0.f);
     const evo::Brain expected(BrainKind::mind, full);
-    // A world: its layout says no slots, its minds' genes and states are shorter.
     auto settings = evo::testing::bare(3, 0);
     settings.brain_kind = BrainKind::mind;
     evo::World world(settings, 3, std::vector<evo::Founder>{{expected, 0}});
@@ -847,7 +762,6 @@ TEST_CASE("a mind stored before attention reads with its attention zero") {
     const auto layout = text.find("brain mind 32 12 3 4");
     REQUIRE(layout != std::string::npos);
     text[layout + std::string_view("brain mind 32 12 3 ").size()] = '0';
-    // Every brain's genes are written as one word of 8 characters each: cut the attention.
     const std::size_t full_word = evo::mind::count * 8, first_word = evo::mind::first_count * 8;
     std::size_t brains = 0;
     for (std::size_t at = 0; (at = text.find(' ', at)) != std::string::npos; ++at) {
@@ -858,7 +772,6 @@ TEST_CASE("a mind stored before attention reads with its attention zero") {
         }
     }
     CHECK(brains >= 4);
-    // And each creature's state down to its units, as step 1 wrote it.
     std::size_t states = 0;
     for (std::size_t line = text.find("\nc "); line != std::string::npos;
          line = text.find("\nc ", line + 1)) {
@@ -876,7 +789,6 @@ TEST_CASE("a mind stored before attention reads with its attention zero") {
         CHECK(again.creatures()[index].seen == evo::Objects{});
     }
     CHECK(stored(again).starts_with("evo-world 6\nbrain mind 32 12 3 4\n"));
-    // A generation.
     std::ostringstream out;
     evo::write(out, evo::snapshot(world, 3));
     auto generation = out.str();
@@ -891,16 +803,12 @@ TEST_CASE("a mind stored before attention reads with its attention zero") {
     REQUIRE_FALSE(read.creatures.empty());
     for (const auto &creature : read.creatures)
         CHECK(creature.brain.genome() == expected.genome());
-    // Three slots are no layout this program knows.
     auto three = stored(world);
     three.replace(three.find("brain mind 32 12 3 4"), 20, "brain mind 32 12 3 3");
     CHECK_THROWS_AS(restored(three), std::runtime_error);
 }
 
 TEST_CASE("reward moves the critic and the traced output weights by the temporal-difference error") {
-    // A converted chaser at rest with a zero critic, rewarded once: delta is the reward itself,
-    // the critic's bias takes rate * delta, its weights nothing (the earlier units were at
-    // rest), and no output weight moves, since every trace was zero.
     auto mind = evo::testing::chaser().as(BrainKind::mind);
     const auto born = mind.genome();
     evo::Senses smelling{};
@@ -918,13 +826,10 @@ TEST_CASE("reward moves the critic and the traced output weights by the temporal
     for (std::size_t unit = 0; unit < evo::hidden_count; ++unit)
         CHECK(state.critic[unit] == 0);
     CHECK(mind.genome() == born);
-    // Each trace is its output times its unit's hidden value, or the output for a bias.
     const auto hidden = evo::hidden_values(state);
     CHECK(state.traces[evo::hidden_count] == action.forward);
     CHECK(state.traces[(evo::hidden_count + 1) + 2] == action.left * hidden[2]);
     CHECK(state.traces[2 * (evo::hidden_count + 1) + evo::hidden_count] == action.call);
-    // The next decision, unrewarded: delta = 0.9 * V - V_prev, and every output weight moves
-    // by rate * delta times its trace, the rest of the genome not at all.
     const auto earlier = state;
     const auto traces = state.traces;
     mind.decide(smelling, state, {});
@@ -943,10 +848,8 @@ TEST_CASE("reward moves the critic and the traced output weights by the temporal
             CHECK(mind.genome()[gene] == weights[gene] + rate * delta * traces[gene - output_start]);
         else
             CHECK(mind.genome()[gene] == weights[gene]);
-    // A trace decays by 0.8 and adds what was done.
     CHECK(state.traces[evo::hidden_count] ==
           evo::reward::trace_decay * traces[evo::hidden_count] + action.forward);
-    // A reflex brain is left as it is.
     auto reflex = evo::testing::chaser();
     auto untouched = state;
     untouched.reward = 1;
@@ -957,10 +860,6 @@ TEST_CASE("reward moves the critic and the traced output weights by the temporal
 }
 
 TEST_CASE("a mind rewarded again and again for turning left at a patch turns left more") {
-    // A converted chaser at a patch straight ahead hardly turns. At each meal it turned left
-    // (as an exploring creature might) and is rewarded at its next decision; between meals it
-    // wanders away from the patch. Its learned brain turns left at the patch after a few meals;
-    // the same mind without reward stays as it was.
     evo::Senses patch{};
     patch[evo::senses::attractor_forward] = 1;
     patch[evo::senses::attractor_near] = 0.8f;
@@ -992,7 +891,6 @@ TEST_CASE("a mind rewarded again and again for turning left at a patch turns lef
     };
     const auto rewarded = lived(1, 6);
     CHECK(std::abs(rewarded.front()) < 0.05f);
-    // Every meal turns it further left, and after six it clearly turns.
     for (std::size_t meal = 1; meal < rewarded.size(); ++meal)
         CHECK(rewarded[meal] > rewarded[meal - 1]);
     CHECK(rewarded.back() > rewarded.front() + 0.3f);
@@ -1001,7 +899,6 @@ TEST_CASE("a mind rewarded again and again for turning left at a patch turns lef
 }
 
 TEST_CASE("a long life of reward at the highest rate stays finite and within its bounds") {
-    // A grown mind rewarded with large and random rewards for 20,000 decisions at rate 1.
     auto mind = grown_mind(3);
     std::mt19937 random(5);
     evo::MindState state;
@@ -1053,8 +950,6 @@ TEST_CASE("with reward a mind's learned output weights change, its born brain do
         for (const auto &child : world.creatures()) {
             if (before.contains(child.id))
                 continue;
-            // A child starts at rest with its born brain, and that brain is its parent's born
-            // brain mutated, not what its parent learned.
             CHECK(child.learned.genome() == child.brain.genome());
             CHECK(child.mind == evo::MindState{});
             const auto found = before.find(child.parent);
@@ -1076,8 +971,6 @@ TEST_CASE("with reward a mind's learned output weights change, its born brain do
         }
     }
     CHECK(child_checked);
-    // Every founder still alive kept its born brain; what it learned differs only in its
-    // output weights.
     int changed = 0;
     for (const auto &creature : world.creatures()) {
         if (creature.generation != 0)
@@ -1121,7 +1014,6 @@ TEST_CASE("a world of minds without reward stores no critic, and reads one of st
     evo::World world(settings, 3, std::vector<evo::Founder>{{grown_mind(2), 0}});
     run(world, 60);
     const auto text = stored(world);
-    // The first creature's mind is its line's last word: 48 numbers, as step 2 wrote them.
     const auto line = text.find("\nc ");
     const auto end = text.find('\n', line + 1);
     CHECK(end - (text.rfind(' ', end) + 1) == 48 * 8);
@@ -1137,7 +1029,6 @@ TEST_CASE("a seeded world of minds with reward is the recorded one on every plat
     evo::World world(settings, 42, wanderers(2));
     run(world, 900);
     CHECK(world.tally().births > 0);
-    // The world without reward holds 108 here.
     CHECK(world.creatures().size() == 107);
     CHECK(rewarded_fingerprint(world) == 5019951810547570903u);
 }

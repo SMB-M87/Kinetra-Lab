@@ -19,18 +19,14 @@
 #include <vector>
 
 namespace {
-/// `brain` as a grazer's creature code holds it.
 evo::Brain coded(const evo::Brain &brain) {
     return evo::decode(evo::encode(brain, evo::Role::grazer)).brain;
 }
 
-/// A short course in the maze: classes of a minute, duels of a quarter of one, foraging for ten
-/// seconds. A quarter of a minute is long enough for a walker to have children a sitter has not.
 evo::Course short_course() {
     return {evo::Habitat::maze, 60, 15, 10};
 }
 
-/// A record of two graduates with random brains and exams made up for the test.
 evo::SchoolRecord sample_record() {
     std::mt19937 random(3);
     evo::SchoolRecord record{{evo::Habitat::rift, 900, 600, 60}, {}};
@@ -46,7 +42,6 @@ std::string written(const evo::SchoolRecord &record) {
     return out.str();
 }
 
-/// `text` with its first `from` replaced by `to`.
 std::string changed(std::string text, const std::string &from, const std::string &to) {
     const auto at = text.find(from);
     REQUIRE(at != std::string::npos);
@@ -79,10 +74,9 @@ void check_same(const evo::SchoolRecord &read, const evo::SchoolRecord &kept) {
         CHECK(stored.brain.genome() == held.brain.genome());
     }
 }
-} // namespace
+}
 
 TEST_CASE("the graduate of a class is its living grazer with the most children, as its code holds it") {
-    // Walkers among food: within a minute several have had children.
     auto settings = evo::testing::bare(12, 0);
     settings.food_at_start = 60;
     settings.food_per_second = 6;
@@ -98,11 +92,9 @@ TEST_CASE("the graduate of a class is its living grazer with the most children, 
     CHECK(graduate->seed == 9);
     CHECK(graduate->tribe == 3);
     CHECK(graduate->children == most->children);
-    // The oldest of equals: the first in the world's order with that many children.
     const auto first = std::ranges::find(world.creatures(), most->children, &evo::Creature::children);
     CHECK(graduate->generation == first->generation);
     CHECK(graduate->brain.genome() == coded(first->brain).genome());
-    // Not examined yet.
     CHECK(graduate->won + graduate->level + graduate->lost == 0);
     CHECK(graduate->eaten + graduate->pupil_eaten == 0);
 }
@@ -124,7 +116,6 @@ TEST_CASE("an exam is six duels against the pupil, both ways round, and three fo
     CHECK(walker.level == 0);
     CHECK(walker.lost == 0);
     CHECK(walker.eaten > walker.pupil_eaten);
-    // The trials are the foraging trials of the exam's seeds, for each of the two.
     std::uint64_t walked = 0, sat = 0;
     for (const auto seed : evo::exam_seeds) {
         walked += evo::forage(walker.brain, course.habitat, seed, static_cast<double>(course.forage_seconds));
@@ -133,8 +124,6 @@ TEST_CASE("an exam is six duels against the pupil, both ways round, and three fo
     CHECK(walker.eaten == walked);
     CHECK(walker.pupil_eaten == sat);
 
-    // A graduate that sits loses every duel to a pupil that walks, and an exam taken again
-    // counts from zero: nothing of the walker's is left in it.
     evo::examine(walker, evo::testing::chaser(), course);
     CHECK(walker.won + walker.level + walker.lost == evo::exam_duels);
     CHECK(walker.eaten == walked);
@@ -148,7 +137,6 @@ TEST_CASE("an exam is six duels against the pupil, both ways round, and three fo
 
 TEST_CASE("a class lives in its habitat from its founders, and its graduate is examined against its line's") {
     const auto course = short_course();
-    // Two lines: walkers as tribe 3 and sitters as tribe 5, which starve within the minute.
     const std::vector<evo::Founder> founders{{evo::testing::chaser(), 3}, {evo::Brain(), 5}};
     const auto graduate = evo::hold_class(course, 4, founders);
     REQUIRE(graduate);
@@ -156,13 +144,11 @@ TEST_CASE("a class lives in its habitat from its founders, and its graduate is e
     CHECK(graduate->tribe == 3);
     CHECK(graduate->children > 0);
     CHECK(graduate->won + graduate->level + graduate->lost == evo::exam_duels);
-    // Its pupil is the founder of tribe 3: the walker's trials, not the sitter's.
     std::uint64_t pupil = 0;
     for (const auto seed : evo::exam_seeds)
         pupil += evo::forage(coded(evo::testing::chaser()), course.habitat, seed,
                              static_cast<double>(course.forage_seconds));
     CHECK(graduate->pupil_eaten == pupil);
-    // The same class again gives the same graduate.
     const auto again = evo::hold_class(course, 4, founders);
     REQUIRE(again);
     CHECK(again->brain.genome() == graduate->brain.genome());
@@ -177,16 +163,13 @@ TEST_CASE("a school's record reads back as it was written") {
                            "forage-seconds 60\ngraduates 2\ng 1 0 22 5 6 0 0 1155 222 EVO1-"));
     std::istringstream in(text);
     check_same(evo::read_school(in), record);
-    // What was read writes the same text again.
     std::istringstream second(text);
     CHECK(written(evo::read_school(second)) == text);
-    // A checkout on Windows may end its lines with a carriage return too.
     std::string windows;
     for (const char character : text)
         windows += character == '\n' ? std::string("\r\n") : std::string(1, character);
     std::istringstream crlf(windows);
     check_same(evo::read_school(crlf), record);
-    // A school without a graduate is a record too.
     std::istringstream empty("evo-school 1\nhabitat maze\nclass-seconds 1\nduel-seconds 1\n"
                              "forage-seconds 1\ngraduates 0\n");
     CHECK(evo::read_school(empty).graduates.empty());
@@ -212,7 +195,6 @@ TEST_CASE("read_school refuses what is no record of a school, and says why") {
     check_refused(changed(text, "g 1 0 22 5 6 0 0 1155 222 EVO1-", "g 1 0 22 5 6 0 0 1155 EVO1-"),
                   "graduate 1's pupil's food is missing or out of range");
     check_refused(changed(text, " EVO1-", " EVO9-"), "graduate 1's code: Invalid creature code");
-    // A hunter's code is a creature, and no graduate.
     std::mt19937 random(8);
     const auto hunter = evo::encode(evo::Brain::random(random, 0.5f), evo::Role::hunter);
     const auto first_code =
@@ -233,14 +215,12 @@ TEST_CASE("the exams of a school add up to its totals") {
 
 TEST_CASE("every habitat has a stored school: eight examined graduates of the classes 1 to 8") {
     const auto &schools = evo::stored_schools();
-    // A new habitat brings a school with it: one per habitat, in the habitats' order.
     REQUIRE(schools.size() == evo::habitats.size());
     for (std::size_t place = 0; place < schools.size(); ++place) {
         const auto &school = schools[place];
         CAPTURE(evo::habitat_name(evo::habitats[place]));
         CHECK(school.course.habitat == evo::habitats[place]);
         CHECK(&evo::stored_school(evo::habitats[place]) == &school);
-        // Held as the program holds a school unless told otherwise.
         CHECK(school.course.class_seconds == evo::Course{}.class_seconds);
         CHECK(school.course.duel_seconds == evo::Course{}.duel_seconds);
         CHECK(school.course.forage_seconds == evo::Course{}.forage_seconds);
@@ -252,15 +232,11 @@ TEST_CASE("every habitat has a stored school: eight examined graduates of the cl
             CHECK(graduate.won + graduate.level + graduate.lost == evo::exam_duels);
             CHECK(graduate.generation > 0);
         }
-        // What the release says of its schools: the graduates outlive the pupils they began as.
         const auto totals = evo::exam_totals(school);
         CHECK(totals.won * 2 > totals.duels());
         CHECK(totals.eaten > totals.pupil_eaten);
     }
-    // The same schools every time they are asked for.
     CHECK(&evo::stored_schools() == &schools);
-    // Held before bodies had genes (#650), each reads as held and is written as it was stored:
-    // its graduates' codes are still EVO1, of today's body.
     for (std::size_t place = 0; place < schools.size(); ++place) {
         std::ostringstream again;
         evo::write(again, schools[place]);
@@ -277,7 +253,6 @@ TEST_CASE("a world of graduates has a founder per graduate, a tribe per school, 
     one.graduates.erase(one.graduates.begin());
     const std::vector<evo::SchoolRecord> schools{two, one};
     const auto founders = evo::graduate_founders(schools);
-    // The first class of each school, then the second of the school that has one.
     REQUIRE(founders.size() == 3);
     CHECK(founders[0].tribe == 0);
     CHECK(founders[0].brain.genome() == two.graduates[0].brain.genome());
@@ -293,7 +268,6 @@ TEST_CASE("a world of graduates has a founder per graduate, a tribe per school, 
     CHECK(evo::graduate_founders({}).empty());
     CHECK_THROWS_AS(evo::graduate_founders(std::vector<evo::SchoolRecord>(257)), std::invalid_argument);
 
-    // The release's schools found a world in which every school has as many creatures.
     const auto release = evo::graduate_founders(evo::stored_schools());
     CHECK(release.size() == 32);
     const evo::World world(evo::WorldSettings{}, 1, release);
@@ -304,8 +278,6 @@ TEST_CASE("a world of graduates has a founder per graduate, a tribe per school, 
 }
 
 namespace {
-/// Lines `text` takes in the launcher's text panel: 41 columns, wrapped at a space where one is,
-/// a line break starting a new line, as kinetra's LaunchMenu wraps it.
 std::size_t panel_lines(std::string_view text) {
     constexpr std::size_t columns = 41;
     std::size_t lines = 0;
@@ -326,7 +298,7 @@ std::size_t panel_lines(std::string_view text) {
     }
     return lines;
 }
-} // namespace
+}
 
 TEST_CASE("the schools' reports name the labs' schools, then the habitats', and fit the launcher's panel") {
     const auto reports = evo::school_summaries();
@@ -349,7 +321,7 @@ TEST_CASE("a habitat's report counts its exam from the stored school") {
     CAPTURE(text);
     CHECK(text.find("won " + std::to_string(totals.won) + " of " + std::to_string(totals.duels())) !=
           std::string::npos);
-    CHECK(text.find("tribe 1, blue") != std::string::npos);
+    CHECK(text.find("tribe 1, sky blue") != std::string::npos);
     CHECK(text.find(std::to_string(maze.course.class_seconds / 60) + " simulated minutes") !=
           std::string::npos);
 }

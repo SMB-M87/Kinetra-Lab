@@ -2,10 +2,11 @@
 
 #include "capture/png.h"
 #include "demo/presentation/session.h"
+#include "dotio/application.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
+#include "evo/presentation/session.h"
 #include "i4sim/presentation/session.h"
-#include "launcher/school_wait.h"
 #include <algorithm>
 
 #include "kinetra_lab/session.h"
@@ -30,11 +31,14 @@ using kinetra::Input;
 using kinetra::Key;
 using kinetra::MouseButton;
 using kinetra::Vec2;
+}
 
 launcher::Options capture_options() {
-    return {demo::default_agent_count, capture_seed, dotio::default_difficulty};
+    return {.agents = demo::default_agent_count,
+            .seed = capture_seed,
+            .dotio_difficulty = dotio::default_difficulty,
+            .store = std::make_shared<kinetra_lab::MemoryStore>()};
 }
-} // namespace
 
 void run_every_due_tick(kinetra::Session *session) {
     if (auto *lab = dynamic_cast<kinetra_lab::Session *>(session))
@@ -42,48 +46,38 @@ void run_every_due_tick(kinetra::Session *session) {
 }
 
 std::vector<kinetra::LaunchChoice> launcher_choices() {
-    // Through the host, as kinetra::run_launcher builds its menu, so each lab's row takes the
-    // accent of its theme (SMB-M87/Kinetra-Lab#482).
     return kinetra::SessionHost(launcher::applications(capture_options())).choices();
 }
 
 Stage::Stage(kinetra::Runtime &runtime, std::filesystem::path output, std::string scene)
     : runtime_(runtime), output_(std::move(output)), scene_(std::move(scene)),
       pointer_(runtime.camera.viewport - Vec2{2, 2}) {
-    // save() takes each picture from the frame that end() read back.
     runtime_.reader().read_back(true);
 }
 
 void Stage::start(launcher::Variant variant, std::optional<std::size_t> configuration) {
-    // Release the old session first: Dotio's world is a singleton.
     session_.reset();
     dotio_ = nullptr;
-    auto options = capture_options();
-    if (variant == launcher::Variant::evo) {
-        // A capture shows the world, not the tour that starts by itself at Evo's first start
-        // with the launcher's memory; `?` still starts it.
-        options.guide = std::make_shared<kinetra_lab::GuideMemory>();
-        options.guide->tour_due = false;
-    }
+    settings_actions_ = variant == launcher::Variant::dotio ? dotio::settings_action_rows : 0;
+    const auto options = capture_options();
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
-    // Evo's founders go to school on a thread; the capture waits for their world, so its
-    // frames never depend on the thread's pace.
-    session_ =
-        launcher::schooled(registrations.at(selection.application)
-                               .create(runtime_.camera, configuration.value_or(selection.configuration)),
-                           runtime_.camera);
+    session_ = registrations.at(selection.application)
+                   .create(runtime_.camera, configuration.value_or(selection.configuration));
+    if (auto *played = dynamic_cast<dotio::Session *>(session_.get()))
+        played->application().simulation().set_after_death(dotio::AfterDeath::restart);
     run_every_due_tick(session_.get());
 }
 
 void Stage::start_dotio() {
     session_.reset();
     dotio_ = nullptr;
-    // What the launcher's Dotio entry does, but keeping the session's own type.
+    settings_actions_ = dotio::settings_action_rows;
     runtime_.camera.position = {};
     runtime_.camera.pixels_per_unit = dotio::initial_zoom;
     auto session = dotio::create_session(capture_seed, dotio::default_difficulty);
     dotio_ = &session->application();
+    dotio_->simulation().set_after_death(dotio::AfterDeath::restart);
     session_ = std::move(session);
     run_every_due_tick(session_.get());
 }
@@ -102,6 +96,20 @@ const kinetra::ui::ExplainRegistry &Stage::explained() const {
     return running->explained();
 }
 
+std::string Stage::status() {
+    auto *running = dynamic_cast<kinetra_lab::Session *>(session_.get());
+    if (!running)
+        throw std::logic_error("Scene " + scene_ + " asked for a Lab session's status while none runs");
+    return running->status();
+}
+
+evo::Application &Stage::evo() {
+    auto *running = dynamic_cast<evo::Session *>(session_.get());
+    if (!running)
+        throw std::logic_error("Scene " + scene_ + " asked for Evo's application while Evo does not run");
+    return running->application();
+}
+
 dotio::Application &Stage::dotio() {
     if (!dotio_)
         throw std::logic_error("Scene " + scene_ + " asked for Dotio's application without start_dotio()");
@@ -111,15 +119,12 @@ dotio::Application &Stage::dotio() {
 void Stage::start_i4sim(std::string_view blueprint) {
     session_.reset();
     dotio_ = nullptr;
+    settings_actions_ = 0;
     runtime_.camera.position = {};
     runtime_.camera.pixels_per_unit = i4sim::initial_zoom;
     const auto directory = i4sim::default_blueprint_directory();
-    // A capture shows the scene, not the tour that starts by itself once a blueprint runs; `?`
-    // still starts it (i4sim-explain-clip).
-    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
-    guide->tour_due = false;
     session_ = i4sim::create_session(capture_seed, directory, directory / std::string(blueprint), false,
-                                     i4sim_updates_per_second, std::move(guide));
+                                     i4sim_updates_per_second, std::make_shared<kinetra_lab::GuideMemory>());
     run_every_due_tick(session_.get());
 }
 
@@ -179,8 +184,6 @@ void Stage::wait(double seconds) {
 
 void Stage::advance_frame(const FrameScript &script, int frame) {
     script(frame);
-    // The device reports an edge (a press, a click) in the first step only; what is down
-    // stays down for the others.
     for (int i = 0; i < steps_per_frame; ++i)
         advance();
 }
@@ -224,24 +227,23 @@ void Stage::point_at(Vec2 point) {
 }
 
 Vec2 Stage::settings_point(std::string_view label) const {
-    // A panel with the same Lab rows has the same layout; the flags and help lines do not
-    // move collapsed rows.
+    const std::size_t actions = settings_actions_;
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
-    const kinetra::SettingsOverlay panel(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, {"LINE"}, {"LINE"}));
-    return panel.row_point(viewport(), kinetra_lab::settings_row(label));
+    kinetra::SoundSettings sound;
+    const kinetra::SettingsOverlay panel(kinetra_lab::settings_rows(
+        statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"},
+        std::vector<kinetra::ActionRow>(actions, kinetra::ActionRow{"ACTION", [] {}})));
+    return panel.row_point(viewport(), kinetra_lab::settings_row(label, actions));
 }
 
 void Stage::toggle_debug_menu() {
-    // Both keys in one frame and released: the shortcut acts on the press.
     release();
     input_.tap(Key::shift).tap(Key::control);
     advance();
 }
 
 void Stage::open_settings() {
-    // A tap: the panel acts when Ctrl is released, and a press that is not held is complete.
     release();
     input_.tap(Key::control);
     advance();
@@ -282,7 +284,6 @@ void Stage::shot() {
 void Stage::record(int frames, const FrameScript &script) {
     const auto directory = clip_directory();
     std::filesystem::create_directories(directory);
-    // The encoder reads the rate from here, so it cannot disagree with the steps.
     std::ofstream(directory / "framerate") << clip_fps << '\n';
     for (int frame = 0; frame < frames; ++frame) {
         advance_frame(script, frame);
@@ -298,8 +299,6 @@ void Stage::write_frame() const {
 }
 
 void Stage::save(const std::filesystem::path &path) const {
-    // The drawable size, which equals the logical size without display scaling; rows from
-    // the top, as PNG stores them. The window is opaque, so the PNG drops alpha.
     const auto &frame = runtime_.reader().frame();
     const auto width = static_cast<std::uint32_t>(frame.width),
                height = static_cast<std::uint32_t>(frame.height);
@@ -309,4 +308,4 @@ void Stage::save(const std::filesystem::path &path) const {
     simulate_vision(rgb, vision_);
     write_png(path, width, height, rgb);
 }
-} // namespace capture
+}

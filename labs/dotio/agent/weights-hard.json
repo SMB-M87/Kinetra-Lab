@@ -1,0 +1,18 @@
+{
+    "arrow_reach": 8.607413,
+    "arrow_push": 9.570273,
+    "arrow_closing": 16.810627,
+    "arrow_side": 0.8557429,
+    "enemy_reach": 15.907178,
+    "enemy_push": 1.5768886,
+    "kamikaze_push": 4.959384,
+    "crowd_reach": 4.3994565,
+    "crowd_push": 1.0692102,
+    "wall_reach": 5.0182157,
+    "wall_push": 1.388308,
+    "momentum": 0.25426996,
+    "urgency": 1.8651414,
+    "calm": 0.14059183,
+    "shot_range": 10.164157,
+    "aim_lead": 0.48216915
+}

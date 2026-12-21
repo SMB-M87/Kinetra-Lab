@@ -71,7 +71,6 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
     std::size_t i = 0;
     for (const auto point : enemy->route.route())
         route.rows.push_back({std::to_string(++i), location(point)});
-    // The pursuit group of the last decision tick (#248), and this enemy's goal in it.
     const auto &group = simulation_->pursuit_group();
     std::string members;
     for (const auto member : group ? group->slots : std::vector<std::size_t>{})
@@ -106,4 +105,4 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
          std::move(route),
          std::move(search)}};
 }
-} // namespace dotio
+}

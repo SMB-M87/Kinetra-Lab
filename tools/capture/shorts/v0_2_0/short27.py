@@ -1,11 +1,3 @@
-"""Short 27, "I deleted one rule: the crossing": Junction crossing twice, junction traffic on and off.
-
-The first of the series *I deleted one rule*: the showcase as it ships above, the same robots
-from the same start below with one traffic rule switched off. Without the gate both movers
-enter the one-cell crossing together and block each other, and they stay so: SAFETY STOP keeps
-them from touching, and nothing moves. A counter runs from the moment they stand stuck; the
-AIDS layer's pink frames show each one watching the other.
-"""
 import showcases as sc
 
 CAPTURES = sc.i4sim_pair("junction-crossing")

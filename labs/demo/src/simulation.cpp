@@ -9,20 +9,33 @@
 
 namespace demo {
 using namespace kinetra;
-Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale)
-    : length_scale_(length_scale), bodies_(length_scale), scenario_(scenario), streamer_(seed, length_scale),
-      walker_(length_scale), population_(length_scale) {
+namespace {
+void require_length_scale(float length_scale) {
     if (!std::isfinite(length_scale) || !(length_scale > 0))
         throw std::invalid_argument("The length scale must be finite and positive");
+}
+}
+
+Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale)
+    : length_scale_(length_scale), bodies_(length_scale), scenario_(scenario),
+      name_(scenario_label(scenario)), streamer_(seed, length_scale), walker_(length_scale),
+      population_(length_scale) {
+    require_length_scale(length_scale);
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
-    if (scenario_ != Scenario::terrain) {
-        arrange_scenario(seed);
+    if (scenario != Scenario::terrain) {
+        arrange_layout(builtin_layout(scenario), seed);
         return;
     }
     population_.populate_initial(count, seed, bodies_);
-    // No terrain yet: the first stream() loads it.
     add_player_and_props();
+}
+
+Simulation::Simulation(const SceneLayout &layout, std::uint32_t seed, std::string name, float length_scale)
+    : length_scale_(length_scale), bodies_(length_scale), name_(std::move(name)),
+      streamer_(seed, length_scale), walker_(length_scale), population_(length_scale) {
+    require_length_scale(length_scale);
+    arrange_layout(layout, seed);
 }
 
 void Simulation::add_player_and_props() {
@@ -52,7 +65,6 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
                          Aabb navigation_area) {
     if (player >= movers.size())
         throw std::invalid_argument("Arranged player must be one of the movers");
-    // Each agent keeps its body's mover index, which names its new body.
     std::vector<std::size_t> agent_movers;
     for (const auto &agent : population_.agents()) {
         const auto mover = bodies_.mover_index(agent.body());
@@ -60,11 +72,6 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
             throw std::invalid_argument("Every agent needs an arranged mover other than the player");
         agent_movers.push_back(mover);
     }
-    // The layout is simulated near the corner of the chunk that holds the
-    // center of its navigation area (#381). A layout moved by whole chunks, whose world
-    // coordinates hold it exactly, gives back the unmoved layout's coordinates bit for bit:
-    // each difference is a float, so the subtraction does not round. A nonfinite area keeps
-    // the world's origin and fails in the streamer below.
     const auto center = navigation_area.center();
     const Terrain::Coordinate arranged =
         finite(center) ? streamer_.terrain().chunk_of(center) : Terrain::Coordinate{};
@@ -76,24 +83,18 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
             body.position -= corner;
         navigation_area = {navigation_area.min - corner, navigation_area.max - corner};
     }
-    // The streamer validates the area before it changes anything, so a rejected area leaves
-    // the simulation as it was.
     streamer_.arrange(std::move(obstacles), navigation_area);
     if (arranged != streamer_.origin_chunk()) {
-        // What the simulation kept stays where it was in the world. Both corners are multiples
-        // of the chunk, so their difference is exact.
         translate_kept(origin() - corner);
         showcase_runner().stop();
         streamer_.set_origin(arranged);
     }
     passing_adapter().end(population_.agents());
     bodies_.arrange(movers, player);
-    // The obstacles follow the movers in the world.
     streamer_.place(bodies_);
     population_.rebind(agent_movers, bodies_);
     walker_.stop();
     population_.invalidate_routes();
-    // What the last tick recorded and read belongs to the movers before the arrangement.
     record_.forget();
     steering_inputs_ = {};
 }
@@ -104,8 +105,6 @@ void Simulation::stream(const Camera2D &camera) {
     view_ = {camera.position - half_view, camera.position + half_view};
     if (scenario_ != Scenario::terrain)
         return;
-    // A floating origin: the player's chunk becomes the origin before the player is far
-    // enough out for floats to round by more than the simulation's slops.
     bool rebased = false;
     const auto player = bodies_.body(bodies_.player()).position;
     const float limit = float(rebase_chunks) * Terrain::chunk_size;
@@ -117,7 +116,6 @@ void Simulation::stream(const Camera2D &camera) {
     }
     if (!following_)
         streamer_.sample_preview(view_);
-    // Lifecycle distances are player-centered and independent of Ghost and current zoom.
     const auto center = bodies_.body(bodies_.player()).position;
     const Vec2 active_half = camera.viewport * (1.75f / (2 * 17.f));
     const Aabb active_view{center - active_half, center + active_half};
@@ -128,7 +126,6 @@ void Simulation::stream(const Camera2D &camera) {
     const bool changed = streamer_.update(retained) || removed || rebased;
     const bool added = population_.populate_chunks(active_view, streamer_.terrain(), bodies_, origin());
     if (changed || added) {
-        // What the last tick recorded and read belongs to the movers before streaming.
         record_.forget();
         steering_inputs_ = {};
         load_terrain(retained, active_view);
@@ -143,10 +140,8 @@ bool Simulation::evict_distant(Aabb retained) {
             evicted.push_back(mover);
     if (evicted.empty())
         return false;
-    // The plans name movers by their mover index, which eviction changes.
     passing_adapter().end(population_.agents());
     bodies_.evict(evicted);
-    // What the last tick recorded and read belongs to the movers before eviction.
     record_.forget();
     steering_inputs_ = {};
     population_.evict(bodies_, selection_);
@@ -155,7 +150,6 @@ bool Simulation::evict_distant(Aabb retained) {
 
 void Simulation::translate_kept(Vec2 offset) {
     const auto move = [&](Vec2 point) {
-        // A zero component keeps its axis bit for bit, as the parts below do.
         if (offset.x != 0)
             point.x += offset.x;
         if (offset.y != 0)
@@ -167,14 +161,11 @@ void Simulation::translate_kept(Vec2 offset) {
     selection_.translate(offset);
     passing_adapter().translate(offset);
     view_ = {move(view_.min), move(view_.max)};
-    // What the last tick recorded and read lies in the frame before.
     record_.forget();
     steering_inputs_ = {};
 }
 
 void Simulation::rebase(Terrain::Coordinate origin) {
-    // Both corners are multiples of the chunk, so their difference is exact; a point near the
-    // new origin moves without rounding.
     const Vec2 offset = this->origin() - streamer_.terrain().area(origin).min;
     bodies_.translate_movers(offset);
     streamer_.rebase(origin, bodies_);
@@ -306,8 +297,6 @@ void Simulation::update(float dt, const PlayerControl &control) {
 
 void Simulation::refill_record() {
     record_.select(selected_body());
-    // The replay steers again on a tick's context that holds the kept inputs, and hands them
-    // back; a frame whose choice did not change only compares the record's choices.
     const PlayerControl no_input;
     TickContext context = tick_context(steering_inputs_.dt, no_input, steering_inputs_.reciprocal_avoidance);
     context.snapshot = std::move(steering_inputs_.snapshot);
@@ -316,4 +305,4 @@ void Simulation::refill_record() {
     steering_inputs_.snapshot = std::move(context.snapshot);
     steering_inputs_.steered = std::move(context.steered);
 }
-} // namespace demo
+}

@@ -1,0 +1,18 @@
+{
+    "arrow_reach": 9,
+    "arrow_push": 6,
+    "arrow_closing": 8,
+    "arrow_side": 0.7,
+    "enemy_reach": 7,
+    "enemy_push": 1.5,
+    "kamikaze_push": 4,
+    "crowd_reach": 14,
+    "crowd_push": 0.6,
+    "wall_reach": 3,
+    "wall_push": 2,
+    "momentum": 0.35,
+    "urgency": 3,
+    "calm": 0.05,
+    "shot_range": 16,
+    "aim_lead": 1
+}

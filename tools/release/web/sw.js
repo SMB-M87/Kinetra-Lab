@@ -1,13 +1,7 @@
-// The service worker of the published site (tools/release/package_web.sh): keeps the page's
-// files in a cache named after the version, so the page runs offline and installs to a home
-// screen. A new version brings a new sw.js, which fills its own cache and drops the old one;
-// an open page gets it at its next load.
 const cache_name = 'kinetra-lab-@VERSION@';
 const files = ['./', 'index.html', 'kinetra.js', 'kinetra.wasm', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (event) => {
-  // Around the browser's HTTP cache, which Pages fills for ten minutes: a version deployed
-  // within them would otherwise cache the previous version's script or WebAssembly.
   const requests = files.map((file) => new Request(file, { cache: 'reload' }));
   event.waitUntil(caches.open(cache_name).then((cache) => cache.addAll(requests)).then(() => self.skipWaiting()));
 });
@@ -21,10 +15,24 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Cache first: the files of one version never change. The query (?arg=...) selects a world,
-// not a file, so it is ignored.
+const page_files = new Set(files.map((file) => new URL(file, self.registration.scope).href));
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
-  event.respondWith(caches.match(request, { ignoreSearch: true }).then((cached) => cached ?? fetch(request)));
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  url.search = '';
+  if (!page_files.has(url.href)) return;
+  event.respondWith(
+    fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
+      .then((response) => {
+        if (response.redirected) return fetch(request);
+        if (response.ok) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(cache_name).then((cache) => cache.put(url.href, copy)));
+        }
+        return response;
+      })
+      .catch(() => caches.match(url.href).then((cached) => cached ?? Response.error())),
+  );
 });

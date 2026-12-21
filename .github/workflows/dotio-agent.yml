@@ -1,0 +1,108 @@
+name: Dotio agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      difficulty:
+        description: "Difficulty to train, or all four"
+        type: choice
+        options: [legendary, hard, medium, easy, all]
+        default: legendary
+      generations:
+        description: "CMA-ES generations"
+        required: true
+        default: "60"
+      seeds:
+        description: "Training seeds, A-B (the evaluation always plays 1001-1032)"
+        required: true
+        default: "1-16"
+      cap_seconds:
+        description: "Seconds a training episode runs at most (the evaluation runs to 1200)"
+        required: true
+        default: "300"
+      start:
+        description: "Weights the search starts from: hand-set, as the committed files were trained, or committed, to continue their tuning"
+        type: choice
+        options: [hand-set, committed]
+        default: hand-set
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dotio-agent-${{ github.ref }}-${{ inputs.difficulty }}
+  cancel-in-progress: true
+
+jobs:
+  train:
+    name: train (${{ matrix.difficulty }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        difficulty: ${{ fromJSON(inputs.difficulty == 'all' && '["easy", "medium", "hard", "legendary"]' || format('["{0}"]', inputs.difficulty)) }}
+    env:
+      DIFFICULTY: ${{ matrix.difficulty }}
+      GENERATIONS: ${{ inputs.generations }}
+      SEEDS: ${{ inputs.seeds }}
+      CAP_SECONDS: ${{ inputs.cap_seconds }}
+      START: ${{ inputs.start }}
+      OUT: dist/dotio-agent-${{ matrix.difficulty }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Install Ubuntu's packages
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ccache ninja-build nlohmann-json3-dev
+
+      - name: Build the agent, Release
+        run: |
+          cmake --preset headless
+          cmake --build --preset headless --target kinetra_dotio_agent kinetra_dotio_agent_train
+
+      - name: Train the rules player with CMA-ES
+        run: |
+          mkdir -p "$OUT"
+          start=$(date +%s)
+          build-headless/kinetra_dotio_agent_train --difficulty "$DIFFICULTY" --generations "$GENERATIONS" \
+            --seeds "$SEEDS" --cap-seconds "$CAP_SECONDS" --start "$START" --jobs "$(nproc)" --out "$OUT"
+          echo "TRAIN_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      - name: Evaluate the tuned weights against idle and flee on seeds 1001-1032
+        run: |
+          for policy in idle flee; do
+            build-headless/kinetra_dotio_agent --policy "$policy" --difficulty "$DIFFICULTY" --jobs "$(nproc)" \
+              --out "$OUT/evaluation" | tail -n 1
+          done
+          build-headless/kinetra_dotio_agent --policy rules --weights "$OUT/weights-$DIFFICULTY.json" \
+            --difficulty "$DIFFICULTY" --jobs "$(nproc)" --out "$OUT/evaluation" | tail -n 1
+
+      - name: Table
+        run: |
+          python3 - "$OUT" "$DIFFICULTY" "$TRAIN_SECONDS" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, sys
+          out, difficulty, seconds = sys.argv[1:4]
+          print(f"### Dotio agent, {difficulty}: trained in {seconds} s\n")
+          print("| Policy | Median s | 10th percentile s | Best s | Best seed | Capped |")
+          print("| --- | ---: | ---: | ---: | ---: | ---: |")
+          for policy in ("idle", "flee", "rules"):
+              with open(f"{out}/evaluation/{policy}-{difficulty}-summary.json") as file:
+                  s = json.load(file)
+              print(f"| {policy} | {s['median']:.1f} | {s['p10']:.1f} | {s['best']:.1f} | {s['best_seed']} | {s['capped']} of {s['episodes']} |")
+          EOF
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: dotio-agent-${{ matrix.difficulty }}
+          path: ${{ env.OUT }}
+          if-no-files-found: error
+          retention-days: 30

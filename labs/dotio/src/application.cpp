@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -25,6 +26,32 @@ std::vector<dotio::StaticObject *> Application::moving_objects() {
 
 std::vector<std::optional<kinetra::Vec2>> Application::moving_positions() {
     return dotio::moving_positions(*simulation_);
+}
+
+void Application::restart(std::uint32_t seed, const dotio::Balance &balance) noexcept {
+    const AfterDeath after_death = simulation_->after_death();
+    dotio::Simulation *world = simulation_.get();
+    std::destroy_at(world);
+    std::construct_at(world);
+    world->initialize(seed, balance.difficulty);
+    world->settings() = balance.settings;
+    world->enemy_tuning() = balance.tuning;
+    world->set_after_death(after_death);
+    run_ = kinetra::RunClock{double(real_time_ups)};
+    const GameTick before = tick_;
+    tick_ = {};
+    for (std::size_t system = 0; system < GameTick::size; ++system)
+        if (!before.enabled(system))
+            tick_.disable(system);
+    before_tick_.clear();
+    after_tick_.clear();
+    selected_enemy_.reset();
+    ticks_total_ = 0;
+    system_times_ = {};
+    slowest_decision_ = 0;
+    trails_ = AidTrails{trail_seconds};
+    explored_.clear();
+    explored_life_ = 0;
 }
 
 Application::AgentCounts Application::agent_counts() const {
@@ -83,8 +110,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
     if (!debug)
         ghost = false;
-    // The ZOOM row's steps are taken even outside debug mode, so none is left over for
-    // the frame that switches it on.
     kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(), debug ? debug_zoom_limits : zoom_limits);
     zoom.observe(camera);
     if (ghost) {
@@ -92,37 +117,53 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         simulation_->get_ghost().body.position +=
             from_world(pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second));
     }
-    const auto initial_shift = simulation_->stream_around_player();
-    const auto center = simulation_->get_player().body.position;
-    // Only the world runs at the UPS, slowed by the speed; the camera keeps real time. A new
-    // rate starts from the last tick, and no time passes while paused. A single tick runs in a
-    // paused world: exactly one, whatever time has passed. The tick's length stays, so slow
-    // motion shows the same ticks in more frames.
     const double rate = time_.rate(double(ups));
     const bool rate_changed = run_.rate() != rate;
     run_.follow_rate(rate);
-    const int steps = static_cast<int>(run_.advance(elapsed, tick_limit, time_.mode()));
-    // Lifecycle bounds do not shrink when the player zooms in, avoiding spawn churn.
-    // Legacy coordinates use 25 pixels per world unit: 0.9 * 25 / (2 * 2.5) = 4.5.
-    simulation_->stream_enemies(center, {camera.viewport.x * 0.5f, camera.viewport.y * 0.5f},
-                                {camera.viewport.x * 4.5f, camera.viewport.y * 4.5f},
-                                {camera.viewport.x * 6.25f, camera.viewport.y * 6.25f},
-                                float(steps * tick_seconds));
-    auto aim = from_world(commands.aim) - initial_shift;
+    const double factor = std::clamp(std::isfinite(run_factor) ? run_factor : 1.0, 0.0, 1.0);
+    const auto mode = factor > 0 ? time_.mode() : kinetra::RunMode::paused;
+    const auto ran = run_.advance(elapsed * factor, time_.limit(tick_limit), mode);
+    time_.ran(ran);
     frame_rate.count();
-    // Snapshots from before a pause would draw the first running frames behind the state
-    // shown while paused, and those from before a change of rate, which starts the blend from
-    // zero, a tick behind; start from the current state instead.
-    if (run_.resumed() || rate_changed)
+    last_frame_ = {.commands = commands,
+                   .viewport = camera.viewport,
+                   .steps = ran,
+                   .ghost = ghost,
+                   .invulnerable = debug && invulnerable};
+    run_frame(last_frame_, run_.resumed() || rate_changed);
+    frame_rate.advance(elapsed);
+    update_rate.advance(elapsed);
+    decision_rate.advance(elapsed);
+    const auto *followed = camera_target();
+    camera.position = to_world(ghost      ? simulation_->get_ghost().body.position
+                               : followed ? followed->body.position
+                                          : simulation_->get_player().body.position);
+    trails_.update(debug && layers.shows(Layer::trail), *simulation_,
+                   (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
+                   interpolation());
+    explore(camera.viewport);
+}
+
+void Application::run_frame(const FrameInput &frame, bool restart_motion) {
+    const auto initial_shift = simulation_->stream_around_player();
+    const auto center = simulation_->get_player().body.position;
+    const auto steps = frame.steps;
+    const kinetra::Vec2 viewport = frame.viewport;
+    simulation_->stream_enemies(
+        center, {viewport.x * 0.5f, viewport.y * 0.5f}, {viewport.x * 4.5f, viewport.y * 4.5f},
+        {viewport.x * 6.25f, viewport.y * 6.25f}, float(double(steps) * tick_seconds));
+    auto aim = from_world(frame.commands.aim) - initial_shift;
+    if (restart_motion)
         before_tick_ = after_tick_ = moving_positions();
     std::uint64_t resets_before_tick = 0;
     mark_aided();
-    const TickInput input{.heading = ghost ? kinetra::Vec2{} : kinetra::flip_y(commands.direction),
-                          .shoot = commands.shoot && !ghost,
-                          .invulnerable = debug && invulnerable};
-    for (int step = 0; step < steps; ++step) {
+    const TickInput input{.heading =
+                              frame.ghost ? kinetra::Vec2{} : kinetra::flip_y(frame.commands.direction),
+                          .shoot = frame.commands.shoot && !frame.ghost,
+                          .invulnerable = frame.invulnerable};
+    for (std::uint64_t step = 0; step < steps; ++step) {
         ++ticks_total_;
-        if (step == steps - 1) {
+        if (step + 1 == steps) {
             before_tick_ = moving_positions();
             resets_before_tick = simulation_->reset_count();
         }
@@ -138,24 +179,29 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         }
         if (tick.decided)
             decision_rate.count();
-        if (step == steps - 1) {
+        if (step + 1 == steps) {
             after_tick_ = moving_positions();
-            // A death respawned the player and cleared the projectiles: nothing to blend.
             if (simulation_->reset_count() != resets_before_tick)
                 before_tick_ = after_tick_;
         }
     }
-    frame_rate.advance(elapsed);
-    update_rate.advance(elapsed);
-    decision_rate.advance(elapsed);
-    const auto *followed = camera_target();
-    camera.position = to_world(ghost      ? simulation_->get_ghost().body.position
-                               : followed ? followed->body.position
-                                          : simulation_->get_player().body.position);
-    // Drawn between the last two ticks: one tick back and the share of the next, or the last
-    // tick itself while paused (interpolation() is one then).
-    trails_.update(debug && layers.shows(Layer::trail), *simulation_,
-                   (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
-                   interpolation());
 }
-} // namespace dotio
+
+void Application::explore(kinetra::Vec2 viewport) {
+    if (simulation_->reset_count() != explored_life_) {
+        explored_.clear();
+        explored_life_ = simulation_->reset_count();
+    }
+    math::GridEntry cell;
+    math::GridEntry::from_world(simulation_->get_player().body.position, {}, Grid::cell_size, Grid::grid_size,
+                                cell);
+    const auto corner = simulation_->window_corner();
+    const auto half = explored_half(viewport);
+    const int row = corner.row + cell.row, column = corner.column + cell.column;
+    explored_.mark({row - half.row, column - half.column, row + half.row, column + half.column},
+                   [this, corner](int absolute_row, int absolute_column) {
+                       return simulation_->terrain_cell(absolute_row - corner.row,
+                                                        absolute_column - corner.column) != 0;
+                   });
+}
+}

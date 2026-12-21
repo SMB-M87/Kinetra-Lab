@@ -10,16 +10,9 @@
 
 namespace evo {
 namespace {
-/// Draws for a free point of a piece of fruit in a cell that bears, before it gives up for
-/// this second.
 constexpr int bearing_tries = 8;
-/// Draws for a cell that can bear, for the food at the start.
 constexpr int cell_tries = 64;
 
-/// Each rate of a cell in one place, in double from the float settings, rounded down to whole
-/// quanta or grains by the caller: no rule reassociates them, so the three compilers agree.
-
-/// Gross growth of `plants` in a second (Liebig: the scarcer of light and soil limits it).
 double growth(const FlowSettings &flow, const Star &star, std::int64_t plants, std::int64_t capacity,
               std::int32_t soil) {
     const double crowding = 1.0 - static_cast<double>(plants) / static_cast<double>(capacity);
@@ -29,41 +22,35 @@ double growth(const FlowSettings &flow, const Star &star, std::int64_t plants, s
            static_cast<double>(plants) * crowding * limit;
 }
 
-/// What `plants` burn into heat in a second.
 double respiration(const FlowSettings &flow, const Star &star, std::int64_t plants) {
     return static_cast<double>(flow.respiration_rate) * static_cast<double>(star.rate) *
            static_cast<double>(plants);
 }
 
-/// What of `plants` dies into the litter in a second.
 double dieback(const FlowSettings &flow, std::int64_t plants) {
     return static_cast<double>(flow.dieback_rate) * static_cast<double>(plants);
 }
 
-/// What of `amount` of litter (quanta or grains) decays in a second.
 double decay(const FlowSettings &flow, const Star &star, std::int64_t amount) {
     return static_cast<double>(flow.decay_rate) * static_cast<double>(star.rate) *
            static_cast<double>(amount);
 }
 
-/// The chance that a cell of `plants` bears a piece of fruit in a second.
 double bearing(const FlowSettings &flow, std::int64_t plants, std::int64_t capacity) {
     return static_cast<double>(flow.fruit_rate) * static_cast<double>(plants) / static_cast<double>(capacity);
 }
 
-/// `amount` rounded down to a whole number, at least zero.
 std::int64_t whole(double amount) {
     return amount > 0 ? static_cast<std::int64_t>(amount) : 0;
 }
 
-/// `amount` rounded up to a whole number, at least zero and at most `limit`.
 std::int64_t whole_up(double amount, std::int64_t limit) {
     std::int64_t result = whole(amount);
     if (static_cast<double>(result) < amount)
         ++result;
     return std::min(result, limit);
 }
-} // namespace
+}
 
 std::string_view ecology_name(Ecology ecology) {
     return ecology == Ecology::flow ? "flow" : "pieces";
@@ -85,7 +72,6 @@ double Ledger::body_residual() const {
 }
 
 namespace {
-/// A quotient that holds only when the level below took in something.
 std::optional<double> share_of(double part, double whole) {
     if (whole <= 0)
         return std::nullopt;
@@ -95,7 +81,7 @@ std::optional<double> share_of(double part, double whole) {
 double units_of(std::int64_t quanta) {
     return static_cast<double>(quanta) / static_cast<double>(quanta_per_unit);
 }
-} // namespace
+}
 
 std::optional<double> Flows::grazer_efficiency() const {
     return share_of(intake[static_cast<std::size_t>(Level::grazers)], light);
@@ -129,13 +115,11 @@ Flows flows_between(const Ledger &before, const Ledger &after) {
 Star star_at(const FlowSettings &flow, std::uint64_t tick, int ticks_per_second) {
     const auto day =
         static_cast<std::uint64_t>(flow.day_seconds) * static_cast<std::uint64_t>(ticks_per_second);
-    // The temperature lags the light by an eighth of a day; whole ticks keep the phase exact.
     const auto lag = day / 8;
     const auto angle = [day](std::uint64_t phase) {
         return 2 * std::numbers::pi_v<float> * static_cast<float>(phase) / static_cast<float>(day);
     };
     Star star;
-    // Night is the second half of the day: dark there exactly, whatever the sine's last bit.
     const auto phase = tick % day;
     star.light = phase < day / 2 ? std::max(0.f, kinetra::sin(angle(phase))) : 0.f;
     star.temperature =
@@ -200,7 +184,6 @@ Plants::Plants(const FlowSettings &flow, float square_size, int ticks_per_second
     chances_ = state.chances;
     sleeps_ = state.sleeps;
     wakes_ = state.wakes;
-    // The star of the last update: tick `ticks - 1`, or the first before any.
     star_ = star_at(flow_, ticks > 0 ? ticks - 1 : 0, ticks_per_second_);
 }
 
@@ -294,6 +277,12 @@ void Plants::return_fruit(kinetra::Vec2 point) {
     ledger_.soil += fruit_grains_;
 }
 
+void Plants::set_wild_growth(double factor) {
+    if (!(factor >= 0 && factor <= 1))
+        throw std::invalid_argument("A wild growth factor lies within [0, 1]");
+    wild_growth_ = factor;
+}
+
 void Plants::set_marks(const std::vector<PlantMark> &marks) {
     if (marks == marks_)
         return;
@@ -361,7 +350,6 @@ Plants::Place Plants::place_of(kinetra::Vec2 point) const {
             throw std::logic_error("A point of the open world on a square with no plants");
         const auto &cells = blocks_[found->second].plants;
         const auto box = cells.bounds();
-        // grid_cell() puts a point on a square's far edge in the next square: clamp into this one.
         const kinetra::Vec2 inside{std::clamp(point.x, box.min.x, box.max.x),
                                    std::clamp(point.y, box.min.y, box.max.y)};
         return {found->second, cells.index(*cells.cell_of(inside))};
@@ -382,7 +370,6 @@ bool Plants::covers(kinetra::Vec2 point, float margin) const {
 }
 
 bool Plants::can_bear(const PlantBlock &block, std::size_t index) const {
-    // Smoke stops fruit, except on a field.
     const auto marks = block.marks.values()[index];
     const bool smothered = (marks & PlantMark::smoke) != 0 && (marks & PlantMark::field) == 0;
     return block.ground.values()[index] != 0 && !smothered &&
@@ -438,7 +425,6 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
     auto &soil = block.soil.values()[index];
     auto &litter = block.litter.values()[index];
     auto &litter_grains = block.litter_grains.values()[index];
-    // The litter decays into heat, and its grains into the soil.
     const auto decayed = whole_up(decay(flow_, star_, litter), litter);
     const auto freed = static_cast<std::int32_t>(whole_up(decay(flow_, star_, litter_grains), litter_grains));
     litter -= decayed;
@@ -449,7 +435,6 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
     ledger_.litter_grains -= freed;
     ledger_.soil += freed;
     if (block.ground.values()[index] == 0) {
-        // Plants that spread onto rock or wall die there.
         litter += plants;
         litter_grains += grains;
         ledger_.plants -= plants;
@@ -461,7 +446,6 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
         grains = 0;
         return;
     }
-    // The rock weathers into the soil; smoke and the rain on bare soil take it away.
     soil += weathering_;
     ledger_.soil += weathering_;
     ledger_.weathered += weathering_;
@@ -478,12 +462,9 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
     soil -= lost;
     ledger_.soil -= lost;
     ledger_.lost_grains += lost;
-    // A sown field grows faster, and faster again by its engine.
-    double tended = 1;
+    double tended = wild_growth_;
     if ((marks & PlantMark::sown) != 0)
         tended = static_cast<double>(flow_.field_growth) * ((marks & PlantMark::engine) != 0 ? 2.0 : 1.0);
-    // Growth takes no more grains than the soil holds: the plants after it make at most
-    // what their grains and the soil's make.
     const auto room = (static_cast<std::int64_t>(grains) + soil) * quanta_per_grain_ - plants;
     const auto grown = std::clamp(whole(tended * growth(flow_, star_, plants, capacity_, soil)),
                                   std::int64_t{0}, std::max(room, std::int64_t{0}));
@@ -499,8 +480,6 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
     ledger_.litter += died;
     ledger_.respired += burnt;
     ledger_.died += died;
-    // The plants keep a grain for every quanta_per_grain_ of them: taken from the soil as they
-    // grow, while it has them, and left in the litter as they shrink.
     const auto held = static_cast<std::int32_t>(plants / quanta_per_grain_) - grains;
     if (held > 0) {
         const auto taken = std::min(held, soil);
@@ -528,12 +507,10 @@ const std::vector<kinetra::Vec2> &Plants::update(std::uint64_t tick, const Fits 
     born_.clear();
     star_ = star_at(flow_, tick, ticks_per_second_);
     const auto parts = static_cast<std::size_t>(ticks_per_second_);
-    // The open world's budget of fruit holds from the chances of the second before.
     if (budget_ > 0 && tick % parts == 0) {
         fruit_share_ = chances_ > budget_ ? budget_ / chances_ : 1.0;
         chances_ = 0;
     }
-    // Every cell weathers in the second its update falls in, so the rate holds exactly over time.
     const std::uint64_t whole_seconds = tick / parts;
     const auto second = static_cast<double>(whole_seconds);
     const double rate = flow_.weathering;
@@ -546,8 +523,6 @@ const std::vector<kinetra::Vec2> &Plants::update(std::uint64_t tick, const Fits 
         kinetra::spread(block.plant_grains, share, slice, &grain_scratch_);
     };
     if (square_size_ > 0) {
-        // The open world's blocks take their second whole, each at its own tick: a block's
-        // cells cost the same, but its spread and its setup once a second instead of every tick.
         for (auto number = static_cast<std::size_t>(tick % parts); number < blocks_.size(); number += parts)
             if (blocks_[number].awake)
                 update_slice(blocks_[number], blocks_[number].plants.all());
@@ -618,7 +593,6 @@ void Plants::book_body(float before, float after, double source, bool imported, 
 }
 
 void Plants::book_death(float energy, std::int32_t grains, kinetra::Vec2 point, Level level) {
-    // A float times a power of two is exact in double; the litter takes the whole quanta.
     const auto quanta = whole(static_cast<double>(energy) * static_cast<double>(quanta_per_unit));
     const auto place = place_of(point);
     blocks_[place.block].litter.values()[place.index] += quanta;
@@ -659,4 +633,4 @@ Ledger Plants::audited(std::size_t food, const std::vector<float> &energies,
     return sums;
 }
 
-} // namespace evo
+}

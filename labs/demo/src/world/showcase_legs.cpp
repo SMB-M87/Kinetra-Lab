@@ -7,7 +7,6 @@ void ShowcaseLegs::begin(float dt, std::span<const Agent> agents) {
     for (std::size_t i = 0; i < agents.size(); ++i) {
         Leg &leg = legs_[i];
         if (agents[i].holding()) {
-            // The user's goal is reached: the script owns the agent again.
             leg.released = false;
             leg.held += dt;
         } else {
@@ -15,4 +14,4 @@ void ShowcaseLegs::begin(float dt, std::span<const Agent> agents) {
         }
     }
 }
-} // namespace demo
+}

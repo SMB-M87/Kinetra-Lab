@@ -13,16 +13,11 @@
 
 namespace i4sim::test {
 namespace {
-/// Whether `length` is a whole number of `cell`s; the floors and offsets of the bundled
-/// blueprints are integers of millimeters, so the division is exact.
 bool whole_cells(float length, float cell) {
     const float cells = length / cell;
     return std::isfinite(cells) && cells >= 0 && cells == std::floor(cells);
 }
 
-/// The top-left corner of a box of size `size` with top-left corner `corner` on a floor of
-/// height `height`, after one quarter turn: the box's other corner on the Y axis becomes its
-/// new left edge.
 Vec2 turned_corner(Vec2 corner, Vec2 size, float height) {
     return {height - corner.y - size.y, corner.x};
 }
@@ -35,7 +30,6 @@ Vec2 swapped(Vec2 v) {
     return {v.y, v.x};
 }
 
-/// `blueprint` turned clockwise by one quarter turn.
 Blueprint quarter_turn(Blueprint blueprint) {
     const float height = blueprint.dimension.y;
     const float extent = blueprint.mover_max_extent;
@@ -59,13 +53,10 @@ Blueprint quarter_turn(Blueprint blueprint) {
     return blueprint;
 }
 
-/// The top-left corner of a box of size `size` with top-left corner `corner` on a floor of
-/// size `dimension`, after a half turn.
 Vec2 half_turned_corner(Vec2 corner, Vec2 size, Vec2 dimension) {
     return dimension - corner - size;
 }
 
-/// `blueprint` turned by a half turn, which keeps every footprint's sides: any mover may turn so.
 Blueprint half_turn(Blueprint blueprint) {
     const auto dimension = blueprint.dimension;
     const float extent = blueprint.mover_max_extent;
@@ -81,13 +72,11 @@ Blueprint half_turn(Blueprint blueprint) {
     return blueprint;
 }
 
-/// `blueprint` moved by `offset`: the floor keeps its coordinates, and its origin moves.
 Blueprint moved(Blueprint blueprint, Vec2 offset) {
     blueprint.origin = blueprint.origin + offset;
     return blueprint;
 }
 
-/// Throws unless `order` holds every index below `count` once.
 void check_permutation(const std::vector<std::size_t> &order, std::size_t count) {
     if (order.size() != count)
         throw std::invalid_argument("A relabeling must name every mover once");
@@ -98,7 +87,7 @@ void check_permutation(const std::vector<std::size_t> &order, std::size_t count)
         seen[index] = true;
     }
 }
-} // namespace
+}
 
 Blueprint transformed(const Blueprint &blueprint, const FloorTransform &transform) {
     if (transform.quarter_turns < 0 || transform.quarter_turns > 3)
@@ -107,7 +96,6 @@ Blueprint transformed(const Blueprint &blueprint, const FloorTransform &transfor
                                              !whole_cells(blueprint.dimension.y, blueprint.cell_size.y)))
         throw std::invalid_argument("A quarter turn needs a floor of whole cells");
     auto result = blueprint;
-    // A half turn at once, not two quarter turns: it rounds once, and needs no square movers.
     if (transform.quarter_turns >= 2)
         result = half_turn(std::move(result));
     if (transform.quarter_turns % 2 != 0)
@@ -132,7 +120,6 @@ Vec2 transformed_point(Vec2 point, Vec2 dimension, const FloorTransform &transfo
         point = dimension - point;
     if (transform.quarter_turns % 2 != 0)
         point = turned_point(point, dimension.y);
-    // A move changes the floor's origin, not its coordinates.
     return point;
 }
 
@@ -145,7 +132,6 @@ std::vector<std::size_t> reversed_order(std::size_t movers) {
 std::vector<std::size_t> shuffled_order(std::size_t movers, std::uint32_t seed) {
     std::vector<std::size_t> order(movers);
     std::iota(order.begin(), order.end(), std::size_t{0});
-    // Fisher-Yates with Kinetra's draw: std::shuffle may differ between standard libraries.
     std::mt19937 random(seed ^ 0x52454C42u);
     for (std::size_t i = movers; i > 1; --i)
         std::swap(order[i - 1], order[std::size_t(kinetra::uniform_index(random, int(i)))]);
@@ -204,7 +190,6 @@ VariantTransform parse_variant_transform(const std::string &json, const std::str
 }
 
 VariantParts split_variant(const std::string &json) {
-    // Text that is no JSON object is left to parse_motion_settings(), which names its fault.
     const auto object_or_null = nlohmann::json::parse(json, nullptr, false);
     if (!object_or_null.is_object())
         return {json, "{}", "{}", "{}"};
@@ -225,4 +210,4 @@ VariantParts split_variant(const std::string &json) {
     parts.motion = object.dump();
     return parts;
 }
-} // namespace i4sim::test
+}

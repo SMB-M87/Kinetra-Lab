@@ -2,7 +2,7 @@
 """Writes the experiment history page, /bench/ of the Pages site: per experiment of charts.json
 a line chart of each charted column, one line per variant, the wall time, and the commit ranges in
 which a variant's results changed. One static HTML file with inline SVG, no scripts. See
-tools/bench/history/README.md.
+https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history.
 
 Usage: tools/bench/history/build_page.py --data results.jsonl --out <dir> [--root <Lab checkout>]
 
@@ -27,18 +27,14 @@ SHOWN = 100
 CHANGES_SHOWN = 40
 MERGE_SUBJECT = re.compile(r"^Merge pull request #(\d+) from ")
 SQUASH_SUBJECT = re.compile(r"\(#(\d+)\)$")
-# The wall time's chart.
 WIDTH, HEIGHT = 728, 180
 LEFT, RIGHT, TOP, BOTTOM = 64, 12, 12, 26
-# A sparkline per variant and column, each on its own scale, which spans at least 2 % of its
-# values: one variant far off the others hides no step of another.
 SPARK_W, SPARK_H = 112, 34
 MIN_SPAN = 0.02
 
 
 @dataclasses.dataclass
 class Sample:
-    """One point's entry for one experiment."""
     commit: str
     date: str
     compiler: str
@@ -46,7 +42,6 @@ class Sample:
 
     @property
     def key(self) -> tuple[str, str]:
-        """What must hold for two samples to compare: the experiment's text and the compiler."""
         return (self.entry["fingerprint"], self.compiler)
 
 
@@ -59,7 +54,6 @@ class Change:
 
 
 def load(data: Path) -> list[dict]:
-    """The points in commit order (date, then the order appended); a broken line is skipped."""
     points = []
     if data.exists():
         for index, line in enumerate(data.read_text(encoding="utf-8").splitlines()):
@@ -83,8 +77,6 @@ def samples(points: list[dict], file: str) -> list[Sample]:
 
 
 def pooled(entry: dict, variant: str, column: str) -> float | None:
-    """The mean over the scenarios that have the column of each scenario's mean, as
-    comparison.csv pools a baseline mean."""
     body = entry["variants"].get(variant)
     if body is None:
         return None
@@ -93,7 +85,6 @@ def pooled(entry: dict, variant: str, column: str) -> float | None:
 
 
 def pulls_between(root: Path | None, before: str, after: str) -> list[int] | None:
-    """The pull requests merged on main's first-parent line after `before` up to `after`."""
     if root is None:
         return None
     try:
@@ -110,7 +101,6 @@ def pulls_between(root: Path | None, before: str, after: str) -> list[int] | Non
 
 
 def number(value: float) -> str:
-    """Four significant digits, whole numbers from 10,000 on."""
     return f"{value:,.0f}" if abs(value) >= 10_000 else f"{value:.4g}"
 
 
@@ -121,7 +111,6 @@ def relative(before: float, after: float) -> str:
 
 
 def changes(series: list[Sample], charts: list[dict], root: Path | None) -> list[Change]:
-    """Every pair of neighbouring samples whose results differ, newest first."""
     labels = {chart["column"]: chart for chart in charts}
     found = []
     for before, after in zip(series, series[1:]):
@@ -167,8 +156,6 @@ def day(stamp: str) -> str:
 
 
 def scale(values: list[float], top: float, bottom: float):
-    """A y mapping over `values` that spans at least MIN_SPAN of their middle, so a change of a
-    fraction of a percent stays small while a lasting step of a few percent shows plainly."""
     low, high = min(values), max(values)
     middle = (low + high) / 2
     span = max(high - low, abs(middle) * MIN_SPAN, 1e-9)
@@ -177,8 +164,6 @@ def scale(values: list[float], top: float, bottom: float):
 
 
 def runs_of(shown: list[Sample], line: list[float | None]) -> list[list[int]]:
-    """The indices of each stretch of comparable values: a missing value or a new experiment
-    text or compiler starts a new stretch, so no line joins results that do not compare."""
     found: list[list[int]] = [[]]
     for i, value in enumerate(line):
         if value is None or (i > 0 and shown[i].key != shown[i - 1].key):
@@ -193,7 +178,6 @@ def tip(label: str, value: float, sample: Sample, unit: str = "") -> str:
 
 
 def sparkline(label: str, shown: list[Sample], line: list[float | None]) -> str:
-    """One variant's one column over the drawn samples, on its own scale."""
     e = html.escape
     values = [v for v in line if v is not None]
     if not values:
@@ -218,7 +202,6 @@ def sparkline(label: str, shown: list[Sample], line: list[float | None]) -> str:
 
 
 def wall_chart(shown: list[Sample]) -> str:
-    """The experiment's wall time, one line on a wide chart from zero."""
     e = html.escape
     line = [s.entry["wall_s"] for s in shown]
     high = max(line) * 1.1 or 1.0
@@ -343,7 +326,7 @@ def section(experiment: dict, series: list[Sample], root: Path | None) -> list[s
     found = changes(series, experiment["charts"], root)
     out.append(f"<h3>Where the results changed ({len(found)})</h3>")
     out.append('<p class="dim">A change lies somewhere in the range of commits between two measured '
-               "ones: CI measures only a push to main whose run was not cancelled by the next push.</p>")
+               "ones: CI measures every push to main whose build ran; a docs-only push is not measured.</p>")
     if not found:
         out.append('<p class="dim">Every measured commit gave the same results.</p>')
     out += [change_html(change) for change in found[:CHANGES_SHOWN]]
@@ -359,7 +342,7 @@ def render(points: list[dict], charts: dict, root: Path | None, now: dt.datetime
         f"<style>{STYLE}</style>", "</head>", "<body>", "<main>", "<header>",
         "<h1>Kinetra-Lab experiment results</h1>",
         '<p class="dim">The standard experiments of the <a href="https://github.com/'
-        f'{LAB_REPO}/blob/main/tools/bench/README.md">experiment harness</a>, run by CI after each push '
+        f'{LAB_REPO}/wiki/Tools-bench">experiment harness</a>, run by CI after each push '
         "to main. Seeded runs give the same results for the same code, so a line moves only where a "
         f'commit changed what the labs do. Updated <time datetime="{e(now.isoformat(timespec="minutes"))}">'
         f'{e(now.strftime("%Y-%m-%d %H:%M"))} UTC</time>.</p>',

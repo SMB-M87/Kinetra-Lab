@@ -12,17 +12,12 @@ namespace i4sim::detail {
 namespace {
 using namespace kinetra;
 
-/// Search a bounded neighborhood around the blocker for a refuge.
 constexpr int refuge_cell_radius = 2;
-/// The coordinator's tuning at the step of `motion`.
 MakeWaySettings settings(const PerTickSettings &motion) {
     return {
         .timeout_steps = motion.make_way_timeout,
         .retry_steps = motion.make_way_retry,
         .max_searches = 2,
-        // A model threshold, unlike the same_point() of two places: a mover whose snap onto its
-        // parking place was blocked stands up to arrival_distance_mm off it, and this decides
-        // whether it counts as home. It stays in millimeters with relative rounding guards.
         .home_tolerance = motion.scaled(same_point_mm),
     };
 }
@@ -32,21 +27,15 @@ bool coordinated(const Mover &m) {
     return c.corridor_retreating || c.corridor_waiting || c.passing || c.junction_waiting || c.exit_waiting;
 }
 
-/// Whether `m` stands idle on its parking place, within `same_point` (`same_point_mm` in world
-/// units, a model threshold as the coordinator's `home_tolerance` above).
 bool at_parking(const Mover &m, float same_point) {
     return m.goal_source == GoalKind::automatic && m.lifecycle == MoverLifecycle::idle &&
            distance(m.body.position, m.parking) < same_point;
 }
 
-/// Whether `m`'s footprint grown by `clearance` crosses `body` along `route`.
 bool crosses_route(const Mover &m, std::span<const Vec2> route, const Body &body, Vec2 clearance) {
     return swept_path_overlaps(m.body.position, route, m.body.half_extents + clearance, body);
 }
 
-/// A live policy change can enclose a mover. Allow it to leave by moving outward
-/// along one face of the expanded box, then keep off the reserved area. `clearance` grows the
-/// mover's footprint.
 bool can_leave_region(const Mover &m, std::span<const Vec2> route, const Body &region, Vec2 clearance) {
     const Vec2 extent = m.body.half_extents + clearance;
     const Vec2 from = m.body.position;
@@ -94,8 +83,6 @@ std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index)
     return blocker;
 }
 
-/// A proposed path clears the static floor and all current footprints. A hypothetical
-/// move substitutes the blocker's footprint at its proposed refuge.
 std::vector<Vec2> checked_route(const Goals &goals, std::size_t index, Vec2 target, MakeWayRoute purpose,
                                 std::optional<MakeWayRelocation> relocated) {
     const auto &movers = goals.fleet.movers;
@@ -115,8 +102,6 @@ std::vector<Vec2> checked_route(const Goals &goals, std::size_t index, Vec2 targ
     }
     auto route =
         clearance_route(goals.floor, movers[index], target, obstacles, goals.motion.settings.path_planning);
-    // The beneficiary still uses ordinary traffic admission. The yielding mover
-    // bypasses it, so only the yielding leg must steer clear of its reservations.
     if (purpose == MakeWayRoute::yielding &&
         !i4sim::detail::MakeWay::traffic_clear(goals, movers[index], route))
         return {};
@@ -126,7 +111,8 @@ std::vector<Vec2> checked_route(const Goals &goals, std::size_t index, Vec2 targ
 bool refuge_free(const Goals &goals, std::size_t index, int cell) {
     const auto &m = goals.fleet.movers[index];
     const auto &grid = goals.floor.grid();
-    if (grid.blocked(cell) || goals.floor.processing_cell(cell) || cell == grid.cell(m.parking))
+    if (grid.blocked(cell) || goals.floor.closed_cell(cell) || goals.floor.processing_cell(cell) ||
+        cell == grid.cell(m.parking))
         return false;
     const auto center = grid.center(cell);
     const auto extent = m.body.half_extents + goals.motion.clearance();
@@ -197,8 +183,6 @@ MakeWayEnd local_outcome(kinetra::MakeWayEnd outcome) {
     std::terminate();
 }
 
-// The engine decides when to request and return. Lab guards routes and retains the
-// mover's parking reservation, product and queue entry throughout a trip.
 class FactoryMakeWayWorld : public MakeWayWorld {
   public:
     FactoryMakeWayWorld(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
@@ -292,10 +276,9 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     const StallDetector &stalls_;
     std::vector<std::optional<std::uint64_t>> &ended_;
 };
-} // namespace
+}
 
 bool MakeWay::traffic_clear(const Goals &goals, const Mover &mover, std::span<const Vec2> route) {
-    // Leave enabled traffic zones and their exit pockets to the existing coordinator.
     for (std::size_t i = 0; i < goals.floor.zones().size(); ++i) {
         const auto &zone = goals.floor.zones()[i];
         if (!(zone.corridor ? goals.motion.settings.corridor_traffic
@@ -336,24 +319,17 @@ void MakeWay::release_stranded(Goals &goals) {
         }
         if (!ended_[i])
             continue;
-        // Standing still on its own counts from the tick the mover last drove or was held.
         if (m.operator_held) {
             ended_[i] = goals.tick;
             continue;
         }
         if (m.moving()) {
             ended_[i] = goals.tick;
-            // A mover that drives is stranded when its route brings it no nearer. Nothing else
-            // ends that: no stall is observed for a yielding mover, so no right of way reaches
-            // it or the mover it faces, and a temporary route has no recovery. Nose to nose
-            // with a mover bound for the place behind it, it stayed under MAKE WAY for good,
-            // and with it the product it carries.
             if (goals.fleet.progress[i].no_progress < goals.motion.stranded)
                 continue;
         } else if (goals.tick - *ended_[i] < goals.motion.stranded) {
             continue;
         }
-        // The lifecycle sees a mover that no longer yields and forgets its trip.
         ended_[i].reset();
         m.goal_source = GoalKind::automatic;
         if (!m.product)
@@ -368,4 +344,4 @@ void MakeWay::update(Goals &goals, std::span<const Product> products, const Shut
     lifecycle_.step(world, goals.fleet.movers.size(), goals.tick, goals.motion.settings.make_way,
                     settings(goals.motion));
 }
-} // namespace i4sim::detail
+}

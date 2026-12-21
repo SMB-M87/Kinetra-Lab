@@ -35,7 +35,7 @@ constexpr std::array entries{
     Entry{Scenario::swarm, "swarm", "SWARM", "A swarm flows along a figure eight."},
     Entry{Scenario::rally, "rally", "RALLY",
           "Forty agents cross between six pillars to a block of slots and back home."}};
-} // namespace
+}
 
 std::vector<std::string> scenario_labels() {
     std::vector<std::string> labels;
@@ -47,6 +47,10 @@ std::vector<std::string> scenario_labels() {
 
 std::string_view scenario_label(Scenario scenario) {
     return entries.at(static_cast<std::size_t>(scenario)).label;
+}
+
+std::string_view scenario_name(Scenario scenario) {
+    return entries.at(static_cast<std::size_t>(scenario)).name;
 }
 
 std::string_view scenario_summary(Scenario scenario) {
@@ -65,4 +69,4 @@ Scenario parse_scenario(std::string_view name) {
             "circle, bottleneck, chaos, fleet, swarm or rally");
     return entry->scenario;
 }
-} // namespace demo
+}

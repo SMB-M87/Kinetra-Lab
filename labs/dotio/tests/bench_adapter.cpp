@@ -29,10 +29,8 @@
 
 namespace dotio::testing {
 namespace {
-// --- Access to the world. The only part that follows changes of Dotio's interface. -----
-
 constexpr int rows = Grid::rows, columns = Grid::columns;
-constexpr float cell = 100; // Legacy pixels per grid cell.
+constexpr float cell = 100;
 
 bool wall(Application &application, int row, int column) {
     return application.simulation().grid().cell(row, column) != 0;
@@ -47,20 +45,12 @@ bool route_empty(const Enemy &enemy) {
     return !enemy.route.following();
 }
 
-// --- The cells as a graph (#248). ------------------------------------------------------
-
-/// The free cells of a rectangle of `rows` × `columns` cells as a graph, linked as plan_route
-/// links them: eight neighbors, a diagonal only where both cells beside it are free. Vertices
-/// are numbered row by row, so every link runs from the lower vertex.
 struct CellGraph {
     int rows{}, columns{};
-    /// The vertex of each cell, row by row; -1 for a blocked cell.
     std::vector<int> vertex;
-    /// The cell of each vertex, row and column.
     std::vector<std::pair<int, int>> cells;
     std::vector<kinetra::DirectedEdge> links;
 
-    /// The place of cell (row, column) in `vertex`, which must lie in the rectangle.
     std::size_t place(int row, int column) const {
         return std::size_t(row) * std::size_t(columns) + std::size_t(column);
     }
@@ -69,7 +59,6 @@ struct CellGraph {
     }
 };
 
-/// The graph of the cells of a `height` × `width` rectangle that `free(row, column)` takes.
 template <class Free> CellGraph cell_graph(int height, int width, Free free) {
     CellGraph graph{.rows = height, .columns = width, .vertex = {}, .cells = {}, .links = {}};
     graph.vertex.assign(std::size_t(height) * std::size_t(width), -1);
@@ -79,7 +68,6 @@ template <class Free> CellGraph cell_graph(int height, int width, Free free) {
                 graph.vertex[graph.place(row, column)] = int(graph.cells.size());
                 graph.cells.emplace_back(row, column);
             }
-    // East, then the three neighbors of the next row: each link once, from the lower vertex.
     constexpr std::array<std::pair<int, int>, 4> forward{{{0, 1}, {1, -1}, {1, 0}, {1, 1}}};
     for (const auto &[row, column] : graph.cells)
         for (const auto &[dr, dc] : forward) {
@@ -92,7 +80,6 @@ template <class Free> CellGraph cell_graph(int height, int width, Free free) {
     return graph;
 }
 
-/// The vertices of `graph` that `from` reaches over its links, `from` included.
 std::vector<std::uint8_t> reached(const CellGraph &graph, int from) {
     std::vector<std::vector<int>> next(graph.cells.size());
     for (const auto &link : graph.links) {
@@ -115,37 +102,17 @@ std::vector<std::uint8_t> reached(const CellGraph &graph, int from) {
     return seen;
 }
 
-// --- Scripted player. -----------------------------------------------------------------
-
-/// Ticks per simulated second; Dotio's fixed update rate.
 constexpr int ticks_per_second = static_cast<int>(Application::real_time_ups);
-/// Distance at which the player counts a waypoint as reached, in legacy pixels.
 constexpr float waypoint_reach = 35;
-/// Ticks without getting closer to the next waypoint before the player picks a new walk.
 constexpr int player_patience_ticks = 90;
-/// Farthest enemy the player shoots at, in legacy pixels: about the normal view.
 constexpr float shooting_range = 900;
 
-/// Ticks between two decisions of the evader and the kiter: the enemies' 20 Hz.
 constexpr std::uint64_t player_decision_ticks = 3;
-/// Ticks the evader remembers an enemy it saw: two simulated seconds.
 constexpr std::uint64_t evader_memory_ticks = std::uint64_t{2} * ticks_per_second;
-/// Cells from the player's cell to the edge of the evader's and the kiter's window: 25 × 25
-/// cells, as the pursuers' search (#248).
 constexpr int window_reach = 12;
-/// Distance at which the kiter keeps its enemy, in legacy pixels: the edge of its range.
 constexpr float kite_distance = 0.9f * shooting_range;
-/// Distance to its goal's center within which the evader or the kiter stands still.
 constexpr float goal_reach = 5;
 
-/// The scripted player (#248, D8). Every strategy is deterministic for a seed: its own
-/// generator, and the world's state. It only reads the world and answers with ordinary
-/// commands, and plans with kinetra::WeightedGrid and kinetra::PursuitGame, so it does not
-/// depend on the enemy route planning it measures.
-///
-/// The walker walks to random free cells 6 to 16 cells away and shoots at the nearest enemy in
-/// sight. The evader and the kiter decide every third tick, as the enemies do, on the 25 × 25
-/// cells around the player's cell, and walk as the walker while they have nothing to do.
 class Player {
   public:
     Player(std::uint32_t seed, PlayerStrategy strategy)
@@ -157,8 +124,7 @@ class Player {
         const auto position = world.get_player().body.position;
         const auto offset = world.world_offset();
         if (offset != offset_ || world.reset_count() != resets_) {
-            route_.clear(); // The window moved or the player respawned: the route is stale.
-            // What the evader saw and the goal move with the window; a respawn forgets them.
+            route_.clear();
             const auto shift = offset - offset_;
             for (auto &enemy : seen_)
                 if (enemy)
@@ -181,7 +147,6 @@ class Player {
         }
         Commands commands;
         if (goal_) {
-            // Evading or kiting: toward the goal cell's center; a later walk plans anew.
             route_.clear();
             const auto to = *goal_ - position;
             const float distance = kinetra::length(to);
@@ -199,8 +164,6 @@ class Player {
     }
 
   private:
-    /// The walker's step: toward the next waypoint of its walk, planning a new walk at the end
-    /// of one or when it stopped getting closer.
     void walk(Application &application, kinetra::Vec2 position, Commands &commands) {
         if (next_ >= route_.size() || ++waiting_ > player_patience_ticks)
             plan(application, position);
@@ -234,8 +197,6 @@ class Player {
         for (int attempt = 0; attempt < 40 && route_.empty(); ++attempt) {
             const int distance = 6 + int(random_() % 11);
             const float angle = float(random_() % 3600) * 0.1f * 3.14159265f / 180.f;
-            // Kinetra's cos and sin round alike on every C library, so a seed walks to the same
-            // goal cells, and plays the same game, on Linux and on Windows.
             const kinetra::Vec2 direction = kinetra::unit_vector(angle);
             const int goal_row = row + int(std::lround(direction.y * float(distance)));
             const int goal_column = column + int(std::lround(direction.x * float(distance)));
@@ -264,8 +225,6 @@ class Player {
         return nearest;
     }
 
-    /// The cells within window_reach of the player's cell as a graph, its border cells the exits
-    /// to the rest of the maze; the window's corner cell in `corner`.
     static CellGraph window(Application &application, kinetra::Vec2 position, std::pair<int, int> &corner) {
         const int row = int(position.y / cell), column = int(position.x / cell);
         corner = {std::max(0, row - window_reach), std::max(0, column - window_reach)};
@@ -281,7 +240,6 @@ class Player {
                 (float(corner.first + cell_in_window.first) + 0.5f) * cell};
     }
 
-    /// Remembers where the evader saw each enemy in sight and when, by pool slot.
     void remember(Application &application, kinetra::Vec2 position, std::uint64_t tick) {
         auto &enemies = application.simulation().get_enemies();
         seen_.resize(enemies.get_capacity());
@@ -295,9 +253,6 @@ class Player {
         }
     }
 
-    /// The evader's goal: the center of the linked cell, or its own, where it keeps the most
-    /// territory against the enemies seen in the last two seconds, one round of #248's game
-    /// without search, a cell in their sight last; none when it saw no enemy in the window.
     std::optional<kinetra::Vec2> evade(Application &application, kinetra::Vec2 position, std::uint64_t tick) {
         std::pair<int, int> corner;
         const auto graph = window(application, position, corner);
@@ -305,7 +260,6 @@ class Player {
             graph.at(int(position.y / cell) - corner.first, int(position.x / cell) - corner.second);
         if (self < 0)
             return std::nullopt;
-        // The nearest four enemies seen recently, by slot on a tie, on a cell of the window.
         std::vector<std::pair<float, std::size_t>> recent;
         for (std::size_t slot = 0; slot < seen_.size(); ++slot)
             if (seen_[slot] && tick - seen_[slot]->tick <= evader_memory_ticks)
@@ -336,7 +290,6 @@ class Player {
         const auto start = game.start(std::size_t(self), pursuers);
         std::vector<std::size_t> moves;
         game.moves(start, moves);
-        // In the game's order, farthest from the nearest pursuer first, so a tie runs away.
         std::size_t best = moves.front();
         long long best_score = std::numeric_limits<long long>::min();
         for (const auto move : moves) {
@@ -351,9 +304,6 @@ class Player {
         return center(corner, graph.cells[best]);
     }
 
-    /// The kiter's goal: the center of the linked cell, or its own, whose distance to the
-    /// nearest enemy in sight is nearest kite_distance, among those that keep it in sight if
-    /// any does; none when no enemy in the window is in sight.
     std::optional<kinetra::Vec2> kite(Application &application, kinetra::Vec2 position) {
         const auto *enemy = nearest_visible_enemy(application, position, float(window_reach) * cell);
         if (!enemy)
@@ -364,8 +314,6 @@ class Player {
                   column = int(position.x / cell) - corner.second;
         if (graph.at(row, column) < 0)
             return std::nullopt;
-        // Its own cell first, then the linked cells in the game's order of vertices: a tie
-        // keeps the first.
         const auto self = std::size_t(graph.at(row, column));
         std::vector<std::size_t> candidates{self};
         for (const auto &link : graph.links)
@@ -388,7 +336,6 @@ class Player {
         return best;
     }
 
-    /// Where and when the evader last saw an enemy.
     struct Seen {
         kinetra::Vec2 position;
         std::uint64_t tick;
@@ -407,41 +354,26 @@ class Player {
     std::optional<kinetra::Vec2> goal_;
 };
 
-// --- Observation. ---------------------------------------------------------------------
-
 using State = AiState;
 
-/// Ticks a moving enemy may stay within stuck_radius of one point before it counts as stuck.
 constexpr std::uint64_t stuck_ticks = std::uint64_t{2} * ticks_per_second;
-/// Distance an enemy must leave its anchor point by to count as moving, in legacy pixels.
 constexpr float stuck_radius = 25;
-/// Depth an enemy's body may reach into a wall cell before the tick counts as an overlap, in
-/// legacy pixels. Contact pushes a body out after each move, so a small depth is normal.
 constexpr float overlap_tolerance = 2;
-/// Distance between an enemy that left and the player within which it left by touching the
-/// player, beyond two enemy radii, in legacy pixels.
 constexpr float contact_margin = 12;
-/// Most ticks a run takes.
 constexpr std::uint64_t most_ticks = 100000000;
-/// The largest budget a variant may give one search (#248, step 9): nodes or iterations.
 constexpr long long most_budget = 1000000;
 
-/// What the observer remembers about one enemy slot between two ticks.
 struct Slot {
     bool active{};
     State state{State::wander};
     kinetra::Vec2 position{}, anchor{};
     std::uint64_t anchor_tick{}, pursuit_start{};
     bool stuck{};
-    /// The velocity after the last update, and, for the path length per leg (#247), where the
-    /// current pursuit began and the distance travelled since, in legacy pixels.
     kinetra::Vec2 velocity{}, pursuit_origin{};
     double pursuit_travelled{};
-    /// Whether the enemy followed a route after the last update (#247).
     bool on_route{};
 };
 
-/// Deepest overlap of `enemy`'s body with a wall cell, in legacy pixels; zero when clear.
 float wall_overlap(Application &application, const Enemy &enemy) {
     float deepest = 0;
     const int row = int(enemy.body.position.y / cell), column = int(enemy.body.position.x / cell);
@@ -458,13 +390,10 @@ float wall_overlap(Application &application, const Enemy &enemy) {
     return deepest;
 }
 
-/// Mixes `value`, rounded to a sixteenth of a legacy pixel, into an FNV-1a style `hash`.
 void mix(std::uint64_t &hash, float value) {
     hash = (hash ^ std::uint64_t(std::int64_t(std::lround(double(value) * 16)))) * 1099511628211ull;
 }
 
-/// Counts what the enemies of one game do, tick by tick, from what the world shows before and
-/// after each update; with an event stream, writes a line per counted event.
 class Observer {
   public:
     Observer(Simulation &world, std::ostream *events)
@@ -474,8 +403,6 @@ class Observer {
             *events_ << "tick,slot,event,detail\n";
     }
 
-    /// Remembers what an update changes: the player's health, kills, respawns and position, and
-    /// the window's offset.
     void before() {
         health_ = world_.get_player().health;
         kills_ = world_.get_player().kills;
@@ -484,7 +411,6 @@ class Observer {
         player_ = world_.get_player().body.position;
     }
 
-    /// Counts tick `tick` after its update.
     void after(Application &application, std::uint64_t tick, BehaviorRun &run) {
         const bool reset = world_.reset_count() != resets_;
         const auto shift = world_.world_offset() - offset_;
@@ -517,7 +443,6 @@ class Observer {
         }
     }
 
-    /// Writes the path columns of the whole run (#247) into `run`, after its last update.
     void finish(BehaviorRun &run) const {
         run.turning_per_cell = paths_.turning_per_length();
         run.peak_curvature = paths_.peak_curvature();
@@ -536,7 +461,6 @@ class Observer {
         *events_ << ',' << what << ',' << detail << '\n';
     }
 
-    /// Counts what enemy slot `index` did in tick `tick`.
     void observe(Application &application, const Enemy &enemy, Slot &slot, int index, std::uint64_t tick,
                  bool reset, kinetra::Vec2 shift, BehaviorRun &run) {
         if (!enemy.is_active) {
@@ -563,11 +487,7 @@ class Observer {
         }
         ++run.enemy_ticks;
         ++run.state_ticks[static_cast<std::size_t>(state)];
-        // The path's shape in grid cells, above a tenth of the top speed: the speed at which
-        // the fastest state's push settles under friction (#247).
         const auto moved = enemy.body.position - slot.position;
-        // How a path looks is measured where an enemy follows a route (as Demo's, settled with
-        // the user on 2026-12-04, #247).
         if (slot.on_route)
             paths_.tick(slot.velocity, enemy.body.velocity, moved / cell,
                         0.1f * enemy.settling_speed(top_push()));
@@ -605,7 +525,6 @@ class Observer {
         }
     }
 
-    /// Counts how an active enemy left: touching the player, killed by it, or otherwise.
     void left(const Enemy &enemy, const Slot &slot, int index, std::uint64_t tick, kinetra::Vec2 shift,
               BehaviorRun &run) {
         const float gap = kinetra::length(slot.position - (player_ - shift));
@@ -614,7 +533,6 @@ class Observer {
             run.kamikaze_contacts += slot.state == State::kamikaze;
             event(tick, index, "contact", name(slot.state));
         } else if (world_.get_player().kills > kills_) {
-            // Counted in kills by after().
             event(tick, index, "killed", name(slot.state));
         } else {
             ++run.retired;
@@ -622,7 +540,6 @@ class Observer {
         }
     }
 
-    /// Counts an enemy's change from its slot's state to `state`.
     void transition(const Enemy &enemy, Slot &slot, State state, int index, std::uint64_t tick,
                     BehaviorRun &run) {
         run.sightings += slot.state == State::wander && state == State::attack;
@@ -630,8 +547,6 @@ class Observer {
             run.pursuit_found += state == State::attack;
             run.pursuit_gave_up += state == State::wander;
             run.pursuit_ticks += tick - slot.pursuit_start;
-            // A pursuit that found the player or gave up at the end of its route is a
-            // completed leg, from where it began to where it ended.
             if (state == State::attack || state == State::wander)
                 paths_.leg(slot.pursuit_travelled / cell,
                            double(kinetra::length(enemy.body.position - slot.pursuit_origin)) / cell);
@@ -652,8 +567,6 @@ class Observer {
         event(tick, index, "state", std::string(name(slot.state)) + '>' + name(state));
     }
 
-    /// The largest push of any state in an update, in legacy pixels per update: the strongest
-    /// state force times the difficulty's movement multiplier.
     float top_push() {
         const auto &tuning = world_.enemy_tuning();
         return std::max({tuning.wander_force, tuning.attack_force, tuning.pursue_force, tuning.recover_force,
@@ -663,7 +576,6 @@ class Observer {
 
     Simulation &world_;
     std::ostream *events_;
-    /// The path shape of every enemy, in grid cells (#247).
     kinetra_lab::testing::PathMeasure paths_;
     std::vector<Slot> slots_;
     std::vector<bool> arrows_;
@@ -673,8 +585,6 @@ class Observer {
     kinetra::Vec2 offset_{}, player_{};
 };
 
-/// What a scenario's name asks: `capture-1`, `capture-2`, `capture-3`, or a difficulty with an
-/// optional player after a colon.
 BenchScenario scenario_of(const std::string &name) {
     if (name == "capture-1" || name == "capture-2" || name == "capture-3")
         return {.difficulty = Difficulty::medium,
@@ -689,10 +599,13 @@ BenchScenario scenario_of(const std::string &name) {
         scenario.difficulty = Difficulty::medium;
     else if (difficulty == "hard")
         scenario.difficulty = Difficulty::hard;
+    else if (difficulty == "legendary")
+        scenario.difficulty = Difficulty::legendary;
     else
-        throw std::runtime_error("Unknown scenario " + name +
-                                 "; Dotio knows easy, medium and hard, each with :mixed, :evader or :kiter, "
-                                 "and capture-1, capture-2 and capture-3");
+        throw std::runtime_error(
+            "Unknown scenario " + name +
+            "; Dotio knows easy, medium, hard and legendary, each with :mixed, :evader or :kiter, "
+            "and capture-1, capture-2 and capture-3");
     if (colon == std::string::npos)
         return scenario;
     const auto player = name.substr(colon + 1);
@@ -708,42 +621,28 @@ BenchScenario scenario_of(const std::string &name) {
     return scenario;
 }
 
-// --- The capture game (#248). ------------------------------------------------------------
-
-/// Cells on a side of a capture arena.
 constexpr int arena_size = 16;
-/// Fewest cells of an arena's largest connected part.
 constexpr std::size_t arena_least_cells = 64;
-/// Cells on a side of a district of Dotio's terrain, and the districts an arena is drawn from on
-/// a side.
 constexpr int district_size = 32, arena_districts = 8;
-/// Fewest rounds to capture under best play of a start.
 constexpr std::size_t capture_least_rounds = 4;
-/// Three pursuers (capture-3, #248's step 9): the fewest moves from the evader to each pursuer's
-/// start, the evader's search budget in nodes, and the rounds after which a game ends uncaptured.
 constexpr std::size_t three_least_distance = 6;
 constexpr std::uint64_t three_evader_budget = 20000;
 constexpr std::size_t three_cap_rounds = 60;
-/// The second words of the seed sequences of the arena's and the start's streams.
-constexpr std::uint32_t arena_stream = 0x41524E41;  // "ARNA"
-constexpr std::uint32_t start_stream = 0x53545254;  // "STRT"
-constexpr std::uint32_t player_stream = 0x504C5952; // "PLYR"
-constexpr std::uint32_t search_stream = 0x53524348; // "SRCH", the noise of the pursuers' search
+constexpr std::uint32_t arena_stream = 0x41524E41;
+constexpr std::uint32_t start_stream = 0x53545254;
+constexpr std::uint32_t player_stream = 0x504C5952;
+constexpr std::uint32_t search_stream = 0x53524348;
 
-/// Rounds that `moves` moves of a cycle of `cycle` moves per round take, the last begun one
-/// counted.
 std::size_t rounds_of(std::size_t moves, std::size_t cycle) {
     return (moves + cycle - 1) / cycle;
 }
 
-/// A variant's settings from its JSON object.
 BenchVariant parse_variant(const std::string &name, const std::string &text) {
     const std::string where = "variants." + name;
     const auto json = nlohmann::json::parse(text, nullptr, false);
     if (json.is_discarded() || !json.is_object())
         throw std::runtime_error(where + " must be a JSON object");
     BenchVariant variant{.name = name, .paths = {}, .forces = {}, .level = std::nullopt};
-    // The level's settings apply once the strength is known, whatever the keys' order.
     std::optional<std::string> search;
     std::optional<std::uint64_t> budget;
     for (const auto &[key, value] : json.items()) {
@@ -752,7 +651,6 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                 throw std::runtime_error(where + ".wander must be \"steering\" or \"path\"");
             variant.wander = value == "path" ? WanderMode::path : WanderMode::steering;
         } else if (key == "paths") {
-            // Each step of #247's plan adds its switch here, off by default, as in Demo.
             if (!value.is_object())
                 throw std::runtime_error(where + ".paths must be a JSON object");
             for (const auto &[switch_name, setting] : value.items()) {
@@ -775,13 +673,11 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                 }
             }
         } else if (key == "strength") {
-            // How well the enemies think (#248, D5).
             if (!value.is_number_integer() || value.get<long long>() < 0 ||
                 value.get<long long>() > max_strength)
                 throw std::runtime_error(where + ".strength must be a level from 0 to 4");
             variant.strength = value.get<int>();
         } else if (key == "search") {
-            // Step 9 of #248: alpha-beta against Monte Carlo tree search at one level.
             if (!value.is_string() || (value != "alpha-beta" && value != "monte-carlo"))
                 throw std::runtime_error(where + R"(.search must be "alpha-beta" or "monte-carlo")");
             search = value.get<std::string>();
@@ -792,7 +688,6 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                                          std::to_string(most_budget));
             budget = value.get<std::uint64_t>();
         } else if (key == "forces") {
-            // The state forces, the parameters kinetra_bench tune searches (#248, step 7).
             if (!value.is_object())
                 throw std::runtime_error(where + ".forces must be a JSON object");
             for (const auto &[state, force] : value.items()) {
@@ -838,21 +733,15 @@ double ratio(double part, double whole) {
     return whole > 0 ? part / whole : 0;
 }
 
-/// One statistic of the behavior benchmark's table: its label, its printf format and how it
-/// follows from a variant's runs on one difficulty.
 struct Statistic {
     std::string label;
-    /// Its column in statistics.csv.
     const char *column;
     const char *format;
     double (*value)(const BehaviorRun &);
 };
 
-/// Simulated ticks per minute, and per enemy-minute: one simulated enemy for 60 s.
 constexpr double ticks_per_minute = 60.0 * ticks_per_second;
 
-/// The statistics in the behavior benchmark's order; rates per minute of simulated time, or
-/// per enemy-minute. The times come last, so that what a machine changes stays apart.
 const std::vector<Statistic> &statistics() {
     using R = const BehaviorRun &;
     static const std::vector<Statistic> list = [] {
@@ -929,7 +818,6 @@ const std::vector<Statistic> &statistics() {
     return list;
 }
 
-/// `value` printed by `format`, as printf() would.
 std::string formatted(const char *format, double value) {
     char text[64];
     std::snprintf(text, sizeof text, format, value);
@@ -941,7 +829,7 @@ std::string hex(std::uint64_t value) {
     out << std::hex << std::setw(16) << std::setfill('0') << value;
     return out.str();
 }
-} // namespace
+}
 
 PlayerStrategy mixed_strategy(std::uint32_t seed) {
     std::seed_seq sequence{seed, player_stream};
@@ -953,8 +841,6 @@ PlayerStrategy mixed_strategy(std::uint32_t seed) {
 CaptureArena capture_arena(std::uint32_t seed) {
     std::seed_seq sequence{seed, arena_stream};
     std::mt19937 random(sequence);
-    // The arena sits in a grid of walls one cell from its corner, so the grid's own sight test
-    // stops at the arena's edge.
     Grid grid;
     for (int attempt = 0; attempt < 100; ++attempt) {
         const int row = int(kinetra::uniform_index(random, arena_districts)) * district_size +
@@ -967,7 +853,6 @@ CaptureArena capture_arena(std::uint32_t seed) {
                 grid.set_cell(1 + r, 1 + c, grid.terrain_cell(seed, row + r, column + c));
         const auto free =
             cell_graph(arena_size, arena_size, [&](int r, int c) { return grid.cell(1 + r, 1 + c) == 0; });
-        // The largest connected part, the first of equal ones.
         std::vector<std::uint8_t> part, largest;
         std::vector<std::uint8_t> assigned(free.cells.size(), 0);
         std::size_t largest_size = 0;
@@ -1007,13 +892,6 @@ CaptureArena capture_arena(std::uint32_t seed) {
 }
 
 namespace {
-/// The pursuers' policy in the capture game at a strength (#248). Level 0 steps along a shortest
-/// route to the evader, ties by vertex: the game's first move. Above, the pursuers play the line
-/// of best play of the level's PursuitSearch, as the game's group does but without a reaction
-/// time, which the abstract game has no clock for: a group as large as the level allows searches
-/// together from the first pursuer's move of each round and plays its line's moves to the
-/// round's end; a group of one, each pursuer alone in a game of its own. The noise draws from a
-/// stream of the seed's own.
 class CapturePolicy {
   public:
     CapturePolicy(const kinetra::PursuitGame &game, std::span<const kinetra::DirectedEdge> links,
@@ -1030,13 +908,11 @@ class CapturePolicy {
             alone_.emplace_back(game.vertex_count(), links, std::span<const std::size_t>{}, alone);
     }
 
-    /// The move of the pursuer to move in `state`, one of `moves` in the game's order.
     std::size_t move(const kinetra::PursuitState &state, const std::vector<std::size_t> &moves) {
         if (level_.group_size == 0)
             return moves.front();
         const std::size_t who = game_->mover(state.step) - 1;
         if (!alone_.empty()) {
-            // Its own game, the evader just moved: the evader to its vertex, then the pursuer.
             const auto &own = alone_[who];
             const std::array at{state.pursuers[who]};
             const auto root = own.apply(own.start(state.evader, at), state.evader);
@@ -1044,7 +920,6 @@ class CapturePolicy {
             return plan.line.empty() ? moves.front() : plan.line.front();
         }
         if (queued_.empty()) {
-            // The group's moves up to the evader's next move.
             const auto plan = search_.search(*game_, state, level_, noise_);
             auto at = state;
             for (const auto move : plan.line) {
@@ -1069,11 +944,9 @@ class CapturePolicy {
     std::mt19937 noise_;
     std::vector<std::size_t> queued_;
 };
-} // namespace
+}
 
 namespace {
-/// capture-3: three pursuers on the arena of `seed` against an evader that searches by alpha-beta
-/// (see play_capture()).
 BehaviorRun play_three(std::uint32_t seed, const StrengthLevel &level) {
     const auto started = std::chrono::steady_clock::now();
     const auto arena = capture_arena(seed);
@@ -1082,15 +955,12 @@ BehaviorRun play_three(std::uint32_t seed, const StrengthLevel &level) {
         std::vector<std::uint32_t>(3, kinetra::pursuit_equal_speed),
         [&](std::size_t pursuer, std::size_t evader) { return arena.sight[pursuer * n + evader] != 0; });
     const kinetra::PursuitGame game(n, arena.links, {}, rules);
-    // Route distances from the evader: a game of one pursuer whose evaluation is its distance.
     kinetra::PursuitRules apart_rules;
     apart_rules.weights = {.territory = 0, .exits = 0, .distance = 1};
     apart_rules.distance_cap = n;
     const auto apart = game.with_rules(std::move(apart_rules));
     std::seed_seq sequence{seed, start_stream};
     std::mt19937 random(sequence);
-    // The start: the evader on a cell of its own, each pursuer on a cell at least
-    // three_least_distance moves away and out of its sight.
     const std::size_t evader = std::size_t(kinetra::uniform_index(random, int(n)));
     std::vector<std::size_t> far;
     for (std::size_t v = 0; v < n; ++v) {
@@ -1127,14 +997,13 @@ BehaviorRun play_three(std::uint32_t seed, const StrengthLevel &level) {
     BehaviorRun run;
     run.ticks = state.moves;
     run.capture_starts = 1;
-    // No exact value: the gap is the rounds to capture.
     run.capture_gap = game.captured(state) ? rounds_of(state.moves, cycle) : three_cap_rounds;
     run.uncaptured = game.captured(state) ? 0 : 1;
     run.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     run.slowest_tick = run.seconds;
     return run;
 }
-} // namespace
+}
 
 BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength,
                          const std::optional<StrengthLevel> &level) {
@@ -1148,16 +1017,12 @@ BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength,
     const auto started = std::chrono::steady_clock::now();
     const auto arena = capture_arena(seed);
     const std::size_t n = arena.cells.size();
-    // The pursuers' evaluation of the game (pursuit_rules()); the table and level 0's moves do
-    // not depend on it.
     const auto rules = pursuit_rules(
         std::vector<std::uint32_t>(pursuers, kinetra::pursuit_equal_speed),
         [&](std::size_t pursuer, std::size_t evader) { return arena.sight[pursuer * n + evader] != 0; });
     const kinetra::PursuitGame game(n, arena.links, {}, rules);
     const auto value = kinetra::retrograde_analysis(game);
     const std::size_t cycle = game.cycle_length();
-    // The starts: the evader to move at a round's start (step 0, the fastest digit of an index),
-    // captured under best play in capture_least_rounds rounds or more.
     std::vector<std::size_t> starts;
     for (std::size_t index = 0; index < value.size(); index += cycle)
         if (value[index] != kinetra::retrograde_never &&
@@ -1182,8 +1047,6 @@ BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength,
         if (!game.maximizing(state)) {
             move = policy.move(state, moves);
         } else {
-            // The table's best move, the latest capture or none (retrograde_never, the largest
-            // value); a tie keeps the first in the game's order.
             std::optional<std::uint16_t> best;
             for (const auto candidate : moves) {
                 const auto after = value[game.index(game.apply(state, candidate))];
@@ -1265,8 +1128,6 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
     const double ticks = seconds * ticks_per_second;
     if (!(ticks > 0) || ticks > double(most_ticks))
         throw std::runtime_error("seconds must give 1 to 100000000 ticks");
-    // Rounded up, so a run lasts at least the seconds asked; the tolerance keeps 180 s at 10,800
-    // ticks.
     ticks_ = std::max<std::uint64_t>(1, std::uint64_t(std::ceil(ticks - 1e-9 * ticks)));
 }
 
@@ -1275,7 +1136,6 @@ BehaviorRun BenchAdapter::run(const kinetra::ExperimentRun &run,
     const auto &variant = variants_.at(run.variant);
     const auto &scenario = settings_.at(run.scenario);
     if (scenario.capture_pursuers > 0) {
-        // The abstract game alone: no simulation, so its event log has no events.
         if (event_log)
             write_file(*event_log, "tick,slot,event,detail\n");
         return play_capture(run.seed, scenario.capture_pursuers, variant.strength, variant.level);
@@ -1312,7 +1172,6 @@ std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run
 }
 
 namespace {
-/// The index of `name` among BenchAdapter::columns.
 std::size_t column_index(std::string_view name) {
     std::size_t index = 0, start = 0;
     const auto names = BenchAdapter::columns;
@@ -1327,12 +1186,10 @@ std::size_t column_index(std::string_view name) {
     }
 }
 
-/// Columns of runs.csv: the compared ones, then elapsed_ms, ticks_per_second and replay.
 const std::size_t compared_columns =
     std::size_t(std::count(BenchAdapter::columns.begin(), BenchAdapter::columns.end(), ',')) + 1;
 const std::size_t runs_columns = compared_columns + 3;
 
-/// The number in the field of column `name` of a runs.csv line.
 double number_field(std::span<const std::string> fields, std::string_view name) {
     const auto &field = fields[name == "ticks_per_second" ? compared_columns + 1 : column_index(name)];
     std::size_t used = 0;
@@ -1346,7 +1203,7 @@ double number_field(std::span<const std::string> fields, std::string_view name) 
         throw std::runtime_error("Column " + std::string(name) + " holds no number: " + field);
     return value;
 }
-} // namespace
+}
 
 std::vector<double> BenchMetrics::values(std::span<const std::string> fields) const {
     if (fields.size() != runs_columns)
@@ -1416,7 +1273,6 @@ std::vector<std::vector<BehaviorTotals>> total_runs(const BenchAdapter &adapter,
         sum.seconds += r.seconds;
         sum.slowest_tick = std::max(sum.slowest_tick, r.slowest_tick);
         sum.slowest_decision = std::max(sum.slowest_decision, r.slowest_decision);
-        // The behavior benchmark's combination of its seeds' fingerprints, in seed order.
         sum.fingerprint = sum.fingerprint * 31 + r.fingerprint;
     }
     return totals;
@@ -1466,4 +1322,4 @@ void BenchAdapter::report(std::ostream &out, const std::optional<std::filesystem
     if (output)
         write_file(*output / "statistics.csv", csv.str());
 }
-} // namespace dotio::testing
+}

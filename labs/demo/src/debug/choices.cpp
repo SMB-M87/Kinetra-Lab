@@ -2,7 +2,6 @@
 
 namespace demo {
 void DebugChoices::apply(FrameCommands &commands, bool debug_mode, bool pointer_captured, float wheel) {
-    // The ghost camera is a debug view; leaving debug mode returns the camera to the player.
     if (!debug_mode)
         ghost = false;
     const auto shown = drawn_layers(debug_mode);
@@ -16,8 +15,6 @@ void DebugChoices::apply(FrameCommands &commands, bool debug_mode, bool pointer_
     commands.reciprocal_avoidance = reciprocal_avoidance;
     commands.passing = passing;
     commands.ups = ups;
-    // The ZOOM row's steps are taken even outside debug mode, so none is left over for the
-    // frame that switches it on.
     commands.zoom_steps = (debug_mode && !pointer_captured ? wheel : 0) + zoom.take_steps();
     if (pointer_captured)
         commands.pointer.reset();
@@ -31,4 +28,4 @@ void DebugChoices::reset_parameters() {
     passing = false;
     ups = real_time_ups;
 }
-} // namespace demo
+}

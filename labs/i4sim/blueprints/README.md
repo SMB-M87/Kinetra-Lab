@@ -9,7 +9,7 @@ The floors i4sim loads: the five originals from the C# reference, the showcase s
 - [Showcase scenes](#showcase-scenes)
 - [Scenario section format](#scenario-section-format)
 
-[Parent guide](../README.md) · [Project overview](../../../README.md) · [Documentation index](../../../docs/README.md)
+[Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim) · [Project overview](../../../README.md) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
 
 ## Visual overview
 
@@ -31,7 +31,7 @@ flowchart LR
 
 ## Contents and use
 
-Five JSON files are copied from the C# reference, unchanged apart from their cap: `1680x960+`, `1680x960-`, `3840x2400`, `4320x2400` and `8640x4800`. The reference's `MAS-demonstrator` is not in the catalog; the tests keep it as the [fixture](../tests/README.md#suites) `test-environment` in `labs/i4sim/tests/`, unchanged apart from its file name, its `name` and its cap. The reference's `H` layout became the [h-crossing](#showcase-scenes) showcase scene, without its stations, and its seven city aliases of these layouts are not bundled. CMake copies these resources to `i4sim-blueprints/` beside the application and launcher executables. Keep that directory with a relocated executable. Pass `--blueprints DIR` for a custom catalog or `--blueprint FILE` for a direct load.
+Five JSON files are copied from the C# reference, unchanged apart from their cap: `1680x960+`, `1680x960-`, `3840x2400`, `4320x2400` and `8640x4800`. The reference's `MAS-demonstrator` is not in the catalog; the tests keep it as the [fixture](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim-tests#suites) `test-environment` in `labs/i4sim/tests/`, unchanged apart from its file name, its `name` and its cap. The reference's `H` layout became the [h-crossing](#showcase-scenes) showcase scene, without its stations, and its seven city aliases of these layouts are not bundled. CMake copies these resources to `i4sim-blueprints/` beside the application and launcher executables. Keep that directory with a relocated executable. Pass `--blueprints DIR` for a custom catalog or `--blueprint FILE` for a direct load.
 
 A blueprint's optional `timeCap` is the simulated time in seconds after which a run finishes: the tick whose step reaches it is the last. The reference's `tickCap` counted ticks; since the [physical time step](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-physical-time-step) the loader refuses it with a message that names `timeCap`, so an old file does not run without its cap. The bundled files carry the reference's caps converted at its 200 ticks per second: 18,000 seconds (3,600,000 ticks), and 50 seconds (10,000 ticks) for `1680x960-`.
 
@@ -75,6 +75,11 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
   "goals": [
     {"mover": "west", "position": {"x": 1100, "y": 700}},
     {"mover": "north", "position": {"x": 700, "y": 1100}}
+  ],
+  "disruptions": [
+    {"seconds": 20, "mover": "APM4220_west"},
+    {"seconds": 30, "producer": "Kuka_1"},
+    {"seconds": 40, "producer": "Kuka_1", "repair": true}
   ]
 }
 ```
@@ -93,6 +98,9 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
 | `repeat` | `none` (default), `shuttle`, `restart` | How the scene repeats once its movers have arrived; see [Showcase scenes](#showcase-scenes) |
 | `goals[].mover` | string | The mover's `id` from the `movers` array, without the model prefix the loader adds |
 | `goals[].position` | `{x, y}` in millimeters | Center of the goal, unlike blueprint positions, which are top-left corners |
+| `disruptions[].seconds` | number, 0 or more | Simulated time at which the disruption applies, at the first tick boundary at or after it |
+| `disruptions[].mover`, `disruptions[].producer` | string, exactly one of the two | The full `id` of the mover (with its model prefix, `APM4220_west`) or producer it breaks or stops, or its index in the blueprint |
+| `disruptions[].repair` | boolean, `false` | `true` repairs the mover or starts the producer again instead |
 
-A wrong type or an out-of-range number fails like an unknown property, with the file name. A goal that names no mover, names several (the same `id` under two models), or that `Simulation::move_to` (or `Simulation::shuttle`) rejects (a blocked cell, no room in the cell, no route) makes loading the scene fail with the file name and the cause; the blueprint screen shows the error and stays open.
+A wrong type or an out-of-range number fails like an unknown property, with the file name. A disruption that names neither or both of `mover` and `producer`, or a target the blueprint lacks, fails the same way. A goal that names no mover, names several (the same `id` under two models), or that `Simulation::move_to` (or `Simulation::shuttle`) rejects (a blocked cell, no room in the cell, no route) makes loading the scene fail with the file name and the cause; the blueprint screen shows the error and stays open.
 

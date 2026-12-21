@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns the outputs of `kinetra_bench run` into one point of the experiment history: per
 experiment, variant and scenario the mean of every result column of runs.csv, a digest of each
-variant's results, and the run's commit, compiler and wall time. See tools/bench/history/README.md.
+variant's results, and the run's commit, compiler and wall time. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history.
 
 Usage: tools/bench/history/record_point.py --out point.json [--root <Lab checkout>] [--run ID] DIR...
 
@@ -23,11 +23,7 @@ import sys
 from pathlib import Path
 
 FORMAT = 1
-# Not results: the seed and the replay command name a run, and first_violation_tick is a tick
-# or empty. The fingerprints are results, but a mean of them means nothing; the digest has them.
 NOT_AVERAGED = {"seed", "replay", "fingerprint", "first_violation_tick"}
-# Timings of a shared machine: in neither the means nor the digest, so a slower runner changes
-# no result. The experiment's wall time is kept on its own.
 TIMINGS = {"elapsed_ms", "ticks_per_second", "tick_us"}
 SIGNIFICANT = 9
 
@@ -37,7 +33,6 @@ class PointError(Exception):
 
 
 def rounded(value: float) -> float:
-    """`value` to SIGNIFICANT digits, so a point reads the same on every Python."""
     return float(f"{value:.{SIGNIFICANT}g}")
 
 
@@ -50,8 +45,6 @@ def number(text: str) -> float | None:
 
 
 def variants(rows: list[dict[str, str]], header: list[str]) -> dict[str, dict]:
-    """Per variant its digest and, per scenario, the run count and the column means. The first
-    two columns are the variant and the scenario (i4sim calls them mode and blueprint)."""
     variant_column, scenario_column = header[0], header[1]
     kept = [c for c in header[2:] if c not in TIMINGS]
     averaged = [c for c in kept if c not in NOT_AVERAGED]
@@ -77,7 +70,6 @@ def variants(rows: list[dict[str, str]], header: list[str]) -> dict[str, dict]:
 
 
 def experiment(directory: Path) -> tuple[dict, dict]:
-    """One experiment's entry of the point, and its run.json."""
     run = json.loads((directory / "run.json").read_text(encoding="utf-8"))
     with (directory / "runs.csv").open(newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
@@ -98,7 +90,6 @@ def experiment(directory: Path) -> tuple[dict, dict]:
 
 
 def commit_date(root: Path, commit: str) -> str:
-    """The commit's date in UTC, `2026-12-11T23:31:01Z`."""
     seconds = subprocess.run(["git", "-C", str(root), "log", "-1", "--format=%ct", commit],
                              check=True, capture_output=True, text=True).stdout.strip()
     return dt.datetime.fromtimestamp(int(seconds), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -115,7 +106,6 @@ def point(directories: list[Path], root: Path, run_id: int | None, any_build: bo
         raise PointError(f"a {first['buildType']} build; the history keeps Release results only")
     commit, kinetra = first["labCommit"], first["kinetraCommit"]
     if commit.endswith("-dirty") or kinetra.endswith("-dirty"):
-        # A build of a changed tree measured no commit; a test of this script may record it.
         if not any_build:
             raise PointError(f"a build of a changed tree ({commit}, Kinetra {kinetra}); "
                              "the history keeps commits only")

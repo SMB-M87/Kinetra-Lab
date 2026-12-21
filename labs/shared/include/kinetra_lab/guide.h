@@ -1,25 +1,23 @@
 #pragma once
 
-// The shared guide of every Lab session (labs/README.md, "Shared Lab code"): the `?` button,
-// the hint strip, the tour and explain mode of Kinetra's UI kit, run in the kit's frame order.
-// The kit is Kinetra's; what is Lab's here is where the button and the strip sit, which input
-// the world gets under them, and what the launcher remembers across a run's sessions.
-
 #include "kinetra_lab/input.h"
+#include "kinetra_lab/saved_settings.h"
+#include "kinetra_lab/storage.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/runtime/ui/frame.h>
-#include <kinetra/runtime/ui/hints.h>
-#include <kinetra/runtime/ui/tour.h>
 #include <kinetra/view/accessibility.h>
 #include <kinetra/view/actions.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/gestures.h>
 #include <kinetra/view/input.h>
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/layout.h>
 
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -30,148 +28,163 @@
 
 namespace kinetra_lab {
 
-/// What the guide remembers across the sessions of one launcher run, kept by the launcher per
-/// application and handed to each of its sessions: a skipped tour or a gone hint stays gone in
-/// every scene of that application. Kept for the run only, until SMB-M87/Kinetra-Lab#475 can
-/// store it.
+class RunSettings;
+
 struct GuideMemory {
-    /// Whether the tour still starts by itself where the application asks for it: until it has
-    /// started once, or ended (Skip or DONE) after `?` started it.
-    bool tour_due{true};
-    /// The hints that went this run: done, dismissed, or skipped with the tour.
-    kinetra::ui::HintState hints{};
-    /// The run's accessibility settings (CALM MODE in every settings panel). The launcher puts
-    /// one value in the memory of every lab, so a setting holds in each lab of the run; a
-    /// memory made alone has one of its own. Never null.
     std::shared_ptr<kinetra::Accessibility> accessibility{std::make_shared<kinetra::Accessibility>()};
+    std::shared_ptr<kinetra::SoundSettings> sound{std::make_shared<kinetra::SoundSettings>()};
+    std::shared_ptr<Store> store{std::make_shared<MemoryStore>()};
+    std::shared_ptr<RunSettings> settings{};
+    std::string lab{};
+    bool silent{};
+    std::function<std::vector<kinetra::ActionRow>()> data_rows{};
+    std::shared_ptr<PageFiles> files{};
 };
 
-/// The accessibility settings in `memory`, or a value of its own for a session started
-/// without a memory (a test). A session keeps the pointer: its CALM MODE row borrows the flag.
+class RunSettings {
+  public:
+    explicit RunSettings(std::shared_ptr<Store> store, SavedSet which = saved_settings)
+        : store_(store ? std::move(store) : std::make_shared<MemoryStore>()), which_(which) {
+        const kinetra::SoundSettings sound;
+        const Settings defaults{
+            .calm = kinetra::Accessibility{}.calm, .sound_on = sound.on, .volume = sound.volume};
+        auto loaded = load_settings(*store_, defaults, which_);
+        kept_ = loaded.settings;
+        status_ = loaded.status;
+        accessibility_->calm = kept_.calm;
+        *sound_ = kinetra::SoundSettings{.on = kept_.sound_on, .volume = kept_.volume};
+    }
+
+    const std::shared_ptr<kinetra::Accessibility> &accessibility() const { return accessibility_; }
+    const std::shared_ptr<kinetra::SoundSettings> &sound() const { return sound_; }
+    const std::shared_ptr<Store> &store() const { return store_; }
+    SavedSet which() const { return which_; }
+    Document::Read status() const { return status_; }
+    int writes() const { return writes_; }
+
+    bool keep() {
+        const bool changed = (which_.has(SavedSetting::calm_mode) && accessibility_->calm != kept_.calm) ||
+                             (which_.has(SavedSetting::sound) &&
+                              (sound_->on != kept_.sound_on || sound_->volume != kept_.volume));
+        if (!changed)
+            return false;
+        kept_.calm = accessibility_->calm;
+        kept_.sound_on = sound_->on;
+        kept_.volume = sound_->volume;
+        if (!save_settings(*store_, kept_, which_))
+            return false;
+        ++writes_;
+        return true;
+    }
+
+  private:
+    std::shared_ptr<Store> store_;
+    SavedSet which_;
+    std::shared_ptr<kinetra::Accessibility> accessibility_{std::make_shared<kinetra::Accessibility>()};
+    std::shared_ptr<kinetra::SoundSettings> sound_{std::make_shared<kinetra::SoundSettings>()};
+    Settings kept_{};
+    Document::Read status_{Document::Read::fresh};
+    int writes_{};
+};
+
+inline std::shared_ptr<GuideMemory> lab_memory(const std::shared_ptr<RunSettings> &settings,
+                                               std::string lab) {
+    auto memory = std::make_shared<GuideMemory>();
+    memory->accessibility = settings->accessibility();
+    memory->sound = settings->sound();
+    memory->store = settings->store();
+    memory->settings = settings;
+    memory->lab = std::move(lab);
+    return memory;
+}
+
 inline std::shared_ptr<kinetra::Accessibility> accessibility_of(const std::shared_ptr<GuideMemory> &memory) {
     return memory ? memory->accessibility : std::make_shared<kinetra::Accessibility>();
 }
 
-/// `input` without its presses and button holds: for the world under the `?` button and the
-/// hint strip, which take the press there. The wheel still zooms.
+inline std::shared_ptr<kinetra::SoundSettings> sound_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory ? memory->sound : std::make_shared<kinetra::SoundSettings>();
+}
+
+inline std::vector<kinetra::ActionRow> data_rows_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory && memory->data_rows ? memory->data_rows() : std::vector<kinetra::ActionRow>{};
+}
+
+inline bool silent_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory && memory->silent;
+}
+
+inline std::shared_ptr<GuideMemory> preview_memory(const std::shared_ptr<GuideMemory> &run) {
+    auto memory = std::make_shared<GuideMemory>();
+    if (run) {
+        memory->accessibility = run->accessibility;
+        memory->sound = std::make_shared<kinetra::SoundSettings>(*run->sound);
+    }
+    memory->silent = true;
+    return memory;
+}
+
+inline std::shared_ptr<Store> store_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory ? memory->store : std::make_shared<MemoryStore>();
+}
+
+inline std::shared_ptr<GuideMemory> guide_memory(std::shared_ptr<Store> store, std::string lab) {
+    return lab_memory(std::make_shared<RunSettings>(std::move(store)), std::move(lab));
+}
+
 inline kinetra::Input without_presses(kinetra::Input input) {
     input.clicked = input.mouse_down = input.right_clicked = input.right_mouse_down = false;
     return input;
 }
 
-/// The UI kit's helpers for one Lab session.
-///
-/// The session keeps one and calls frame() twice per frame: from advance() without a runtime,
-/// over the window's input, where the presses act; and from render() with the runtime, over
-/// shown_input(), where it draws without acting again. Tests and the capture tool call advance()
-/// several times per render(), so a press handled only in render() would be lost or counted
-/// twice. Everything the session shows is registered with the frame that frame() hands to its
-/// `screen` callback, in drawing order, so explain mode finds the top-most element.
 class Guide {
   public:
-    /// The card of a registry's entry, given its index and the entry, with live values, or
-    /// nothing (frame()).
     using LiveCard = std::function<std::optional<kinetra::ui::ExplainCard>(
         std::size_t index, const kinetra::ui::ExplainEntry &entry)>;
 
-    /// `catalog` holds the application's cards; `help_card` and `hints_card` are the card ids of
-    /// the `?` button and the hint strip; `memory` is the launcher's, or a fresh one when null.
-    Guide(kinetra::ui::CardCatalog catalog, std::shared_ptr<GuideMemory> memory, std::string help_card,
-          std::string hints_card)
+    Guide(kinetra::ui::CardCatalog catalog, std::shared_ptr<GuideMemory> memory, std::string help_card)
         : catalog_(std::move(catalog)), memory_(memory ? std::move(memory) : std::make_shared<GuideMemory>()),
-          help_card_(std::move(help_card)), hints_card_(std::move(hints_card)) {}
+          help_card_(std::move(help_card)) {}
     Guide(const Guide &) = delete;
     Guide &operator=(const Guide &) = delete;
 
-    /// The `?` button: right of the toolbar's time controls (whether they show or not), in the
-    /// toolbar's own size.
-    static constexpr kinetra::ui::Rect help_rect() {
-        using Overlay = kinetra::SettingsOverlay;
-        const float side = Overlay::toolbar_height - 2 * Overlay::toolbar_inset;
-        return {{Overlay::time_controls_right + Overlay::toolbar_inset, Overlay::toolbar_inset},
-                {side, side}};
-    }
-    /// How far the hint strip's bottom stays above the window's bottom by default, in logical
-    /// pixels: clear of one statistics line.
-    static constexpr float default_hint_lift = 34;
-    /// The hint strip: at the bottom left, its bottom `lift` pixels above the window's bottom,
-    /// just above the statistics, scaled as the debug menu.
-    static kinetra::ui::Rect hint_rect(kinetra::Vec2 viewport, float lift = default_hint_lift) {
-        const float scale = kinetra::DebugMenu::scale(viewport);
-        const kinetra::Vec2 size = kinetra::Vec2{300, 22} * scale;
-        return {{8, viewport.y - lift - size.y}, size};
-    }
-    /// Lifts the hint strip to `lift` pixels above the window's bottom, for a session whose
-    /// statistics take more than one line.
-    void set_hint_lift(float lift) { hint_lift_ = lift; }
+    static constexpr kinetra::ui::Rect help_rect() { return kinetra::SettingsOverlay::help_rect(); }
 
-    /// The tour's steps and the hints, in the order they show. Their callbacks may borrow the
-    /// session, which outlives its guide's use of them.
-    void set_steps(std::vector<kinetra::ui::TourStep> steps) { steps_ = std::move(steps); }
-    void set_hints(std::vector<kinetra::ui::Hint> hints) { hints_ = std::move(hints); }
-    /// Starts the tour when `here` and it is still due this run; it is then no longer due.
-    void start_tour_if_due(bool here) {
-        tour_.running = here && memory_->tour_due;
-        if (tour_.running)
-            memory_->tour_due = false;
+    static constexpr std::array<kinetra::ui::Rect, 2> help_rivals() {
+        const auto targets = kinetra::SettingsOverlay::toolbar_targets();
+        return {targets[0], targets[2]};
     }
 
-    /// `pointer` for everything under the guide. A press on `?`, or on the current hint while
-    /// not `modal` (an open settings panel hides the strip), is the guide's: the rest gets the
-    /// input without it, because the strip can lie over the debug menu's lowest rows, which a
-    /// press there must not reach unseen. Otherwise the tour's card of last frame keeps its
-    /// presses (ui::beside_tour). A finger that went down on any of the three is the guide's
-    /// too: the rest gets the input without it, so its tap reaches no Actions::point. The
-    /// wheel always passes.
-    kinetra::Input world_input(const kinetra::Input &pointer, kinetra::Vec2 viewport, bool modal) const {
-        const bool hint = !modal && kinetra::ui::current_hint(hints_, memory_->hints);
-        const auto guide_holds = [&](kinetra::Vec2 at) {
-            return help_rect().contains(at) || (hint && hint_rect(viewport, hint_lift_).contains(at)) ||
-                   (tour_.running && tour_.card.contains(at));
-        };
+    static bool on_help(kinetra::Vec2 point, kinetra::Device device, float density = 1) {
+        return kinetra::SettingsOverlay::toolbar_at(point, device, density) == kinetra::ToolbarButton::help;
+    }
+
+    kinetra::Input world_input(const kinetra::Input &pointer, bool panel = false) const {
+        if (panel)
+            return pointer;
         kinetra::Input input = pointer;
-        std::erase_if(input.fingers,
-                      [&](const kinetra::Finger &finger) { return guide_holds(finger.start); });
-        const bool guided = help_rect().contains(pointer.mouse) ||
-                            (hint && hint_rect(viewport, hint_lift_).contains(pointer.mouse));
-        return guided ? without_presses(input) : kinetra::ui::beside_tour(tour_, input);
+        const float density = pointer.density;
+        std::erase_if(input.fingers, [density](const kinetra::Finger &finger) {
+            const bool tap = finger.farthest <= kinetra::GestureThresholds{}.tap_slop_at(density);
+            return on_help(tap ? finger.position : finger.start, kinetra::Device::touch, density);
+        });
+        return on_help(pointer.mouse, kinetra::Device::mouse, density) ? without_presses(input) : input;
     }
 
-    /// One frame of the kit over `input`: covers last frame's tour card, lets `screen` register
-    /// what the session shows, then the `?` button, the hints (not while `modal`), the tour and
-    /// explain mode, in the kit's order. Draws with `runtime`, or nothing without one. A tour
-    /// that ends, by Skip or DONE, no longer starts by itself this run; Skip ends the whole
-    /// helper, so the hints go with it.
-    ///
-    /// `live`, when given, gives the card of a world object with what it holds now, such as a
-    /// creature's energy: called with the top-most entry under the pointer and its index, while
-    /// explain mode is on, it returns that card or nothing. Its id is a card of the catalog,
-    /// which it replaces for this frame only.
     void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
-               kinetra::Runtime *runtime, bool modal, const std::function<void(kinetra::ui::Frame &)> &screen,
+               kinetra::Runtime *runtime, bool panel, const std::function<void(kinetra::ui::Frame &)> &screen,
                const LiveCard &live = {}) {
         if (runtime)
             theme_ = runtime->theme();
         actions_ = actions(input, actions_);
         kinetra::ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), state_, runtime);
-        frame.cover(tour_.card);
         screen(frame);
-        kinetra::ui::help_button(frame, help_rect(), explain_, tour_, help_card_);
-        if (!modal)
-            kinetra::ui::hints(frame, hint_rect(camera.viewport, hint_lift_), hints_, memory_->hints,
-                               kinetra::ui::hint_device(actions_.device), hints_card_);
-        const auto action = kinetra::ui::tour(frame, steps_, tour_, catalog_, camera);
-        if (action == kinetra::ui::TourAction::skip || action == kinetra::ui::TourAction::finish)
-            memory_->tour_due = false;
-        if (action == kinetra::ui::TourAction::skip)
-            for (const auto &hint : hints_)
-                if (!kinetra::ui::hint_gone(memory_->hints, hint.id))
-                    memory_->hints.gone.push_back(hint.id);
+        if (!panel)
+            kinetra::ui::help_button(frame, help_rect(), explain_, help_card_, help_rivals());
         const kinetra::ui::CardCatalog *catalog = &catalog_;
         kinetra::ui::CardCatalog with_live;
         if (explain_.on && live) {
             const auto &entries = frame.explained().entries();
-            // The kit's own point, a finger's where one touches (ui::explain_mode does the same).
             const auto pointer = kinetra::ui_actions(input).point.position;
             if (const auto *hit = kinetra::ui::explained_at(frame.explained(), pointer, camera))
                 if (auto card = live(static_cast<std::size_t>(hit - entries.data()), *hit)) {
@@ -181,54 +194,44 @@ class Guide {
                     catalog = &with_live;
                 }
         }
-        const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, camera, elapsed);
+        const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, camera, elapsed, clear_);
         shown_ = shown.card ? std::optional{*shown.card} : std::nullopt;
         explained_ = frame.explained();
+        if (memory_->settings)
+            memory_->settings->keep();
     }
 
-    /// Remembers `pointer` without its presses, its buttons still held, for render()'s frame().
+    void keep_clear(std::vector<kinetra::ui::Rect> areas) { clear_ = std::move(areas); }
+    const kinetra::ui::Theme &theme() const { return theme_; }
+
     void remember_shown(const kinetra::Input &pointer) {
         shown_input_ = without_presses(pointer);
         shown_input_.mouse_down = pointer.mouse_down;
         shown_input_.right_mouse_down = pointer.right_mouse_down;
+        std::erase_if(shown_input_.fingers, [](const kinetra::Finger &finger) { return finger.ended; });
+        for (kinetra::Finger &finger : shown_input_.fingers)
+            finger.started = false;
     }
     const kinetra::Input &shown_input() const { return shown_input_; }
 
-    /// What the last frame registered, and the cards it is checked against (ui::unexplained).
     const kinetra::ui::ExplainRegistry &explained() const { return explained_; }
     const kinetra::ui::CardCatalog &cards() const { return catalog_; }
-    /// The card explain mode showed in the last frame, with its live values; nothing when it
-    /// showed none.
     const std::optional<kinetra::ui::ExplainCard> &shown() const { return shown_; }
-    /// Whether explain mode is on, for a hint's `done`.
     bool explaining() const { return explain_.on; }
-    /// The device the user acted with last, as of the latest frame(): a key, typed text, a
-    /// click, the wheel or a pointer move (kinetra::Actions::device).
     kinetra::Device device() const { return actions_.device; }
-    /// Whether the tour shows a step.
-    bool touring() const { return tour_.running; }
 
   private:
     kinetra::ui::CardCatalog catalog_;
     std::optional<kinetra::ui::ExplainCard> shown_;
     std::shared_ptr<GuideMemory> memory_;
-    std::string help_card_, hints_card_;
-    float hint_lift_{default_hint_lift};
-    // The actions of the latest frame(), kept for the next one so a pointer move counts as an
-    // event: their device chooses the hint's words (ui::hint_device()). render()'s frame() over
-    // shown_input() sees the same pointer, so it adds no move.
+    std::string help_card_;
     Actions actions_{};
-    // A Frame holds a reference to its theme, so the theme lives here: the runtime's theme
-    // (Runtime::theme()) as of the last frame with a runtime, so a frame without one lays out
-    // as the drawn ones did.
     kinetra::ui::Theme theme_{kinetra::ui::default_theme()};
     kinetra::ui::FrameState state_;
     kinetra::ui::ExplainModeState explain_;
-    kinetra::ui::TourState tour_;
-    std::vector<kinetra::ui::TourStep> steps_;
-    std::vector<kinetra::ui::Hint> hints_;
     kinetra::Input shown_input_;
     kinetra::ui::ExplainRegistry explained_;
+    std::vector<kinetra::ui::Rect> clear_;
 };
 
-} // namespace kinetra_lab
+}

@@ -9,12 +9,10 @@
 #include <vector>
 
 namespace {
-/// What a GIF shows, read back by a decoder written for this test, independent of the writer.
 struct Decoded {
     int width{}, height{};
     std::vector<int> delays;
     bool loops{};
-    /// Per frame the canvas after it: red, green, blue per pixel.
     std::vector<std::vector<std::uint8_t>> frames;
 };
 
@@ -67,7 +65,6 @@ Decoded decode(const std::string &file) {
         for (auto size = byte(); size != 0; size = byte())
             for (int i = 0; i < size; ++i)
                 data.push_back(byte());
-        // LZW: codes of growing width, lowest bit first.
         const int clear = 1 << symbol_bits, end = clear + 1;
         std::vector<std::vector<std::uint8_t>> strings;
         const auto reset = [&] {
@@ -129,8 +126,6 @@ Decoded decode(const std::string &file) {
     return gif;
 }
 
-/// A frame of `width` by `height` pixels whose pixel (x, y) is `color(x, y)`, packed as red,
-/// green, blue.
 template <class Color> std::vector<std::uint8_t> image(int width, int height, Color color) {
     std::vector<std::uint8_t> rgba;
     for (int y = 0; y < height; ++y)
@@ -151,12 +146,11 @@ void check_shows(const std::vector<std::uint8_t> &canvas, const std::vector<std:
             different += canvas[pixel * 3 + channel] != rgba[pixel * 4 + channel];
     CHECK(different == 0);
 }
-} // namespace
+}
 
 TEST_CASE("a GIF of frames with few colors reads back exactly, frame after frame") {
     std::ostringstream out;
     evo::film::GifWriter gif(out, 40, 25, 5);
-    // A dark field with a block that moves, and a second color that appears later.
     const auto scene = [](int step) {
         return image(40, 25, [step](int x, int y) -> std::uint32_t {
             if (x >= step && x < step + 6 && y >= 8 && y < 14)
@@ -200,7 +194,6 @@ TEST_CASE("a still frame costs little, and the writer gives the same file twice"
     };
     const auto one = write(1), three = write(3);
     CHECK(three == write(3));
-    // Two more frames of the same picture add their tables and little else.
     CHECK(three.size() < one.size() + 2200);
     const auto decoded = decode(three);
     REQUIRE(decoded.frames.size() == 3);
@@ -208,7 +201,6 @@ TEST_CASE("a still frame costs little, and the writer gives the same file twice"
 }
 
 TEST_CASE("a frame with more colors than a table holds shows each pixel in a color close to its own") {
-    // 4096 colors: every pixel its own.
     const auto many = image(64, 64, [](int x, int y) -> std::uint32_t {
         return static_cast<std::uint32_t>(x * 4) << 16 | static_cast<std::uint32_t>(y * 4) << 8 | 0x80;
     });
@@ -226,7 +218,6 @@ TEST_CASE("a frame with more colors than a table holds shows each pixel in a col
 }
 
 TEST_CASE("a long run of codes fills the dictionary and starts it again") {
-    // Noise that never repeats a string for long: more than 4096 codes in one frame.
     std::uint32_t state = 12345;
     const auto noise = image(200, 120, [&state](int, int) -> std::uint32_t {
         state = state * 1664525u + 1013904223u;
@@ -252,7 +243,6 @@ TEST_CASE("invalid sizes, delays and frames are refused") {
 }
 
 TEST_CASE("shrinking an image averages its blocks") {
-    // Two by two blocks of 0, 40, 80 and 120 average to 60; a third column and row are dropped.
     std::vector<std::uint8_t> rgba(100, 9);
     const auto set = [&](std::size_t x, std::size_t y, std::uint8_t value) {
         for (std::size_t channel = 0; channel < 4; ++channel)

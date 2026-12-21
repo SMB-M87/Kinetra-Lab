@@ -1,6 +1,6 @@
 # i4sim cards
 
-The explain cards of everything i4sim draws over a loaded blueprint, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). The debug menu's sections sit with their cards, and the colors at the end. How the guide behaves on screen is in [i4sim's guide](../README.md#on-screen).
+The explain cards of everything i4sim draws over a loaded blueprint, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs#explain-cards)). The debug menu's sections sit with their cards, and the colors at the end. How the guide behaves on screen is in [i4sim's guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#on-screen).
 
 ## Table of contents
 
@@ -10,10 +10,13 @@ The explain cards of everything i4sim draws over a loaded blueprint, as `card` b
 - [The debug menu](#the-debug-menu)
 - [The inspector](#the-inspector)
 - [The settings panel](#the-settings-panel)
+- [The end report](#the-end-report)
+- [Disruptions](#disruptions)
+- [Side by side](#side-by-side)
 - [The rest of the screen](#the-rest-of-the-screen)
 - [Colors](#colors)
 
-[i4sim](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
+[i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim) · [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
 
 ## The objects
 
@@ -66,6 +69,20 @@ why: A* searches the free cells only, so routes bend around these.
 try: Turn on GRID and PATHS and follow a route around a block.
 ```
 
+```card id=i4sim.object.closed_aisle
+title: Closed aisle
+what: A strip of floor closed by B: hatched, with a barrier at each end; no route enters it.
+why: A mover inside when it closed drives out by the nearer end, then the others go around.
+try: Select it and press B again to open it, and see the routes come back.
+```
+
+```card id=i4sim.object.mover_rush
+title: Rushed order
+what: A mover whose product was rushed with U: framed, with a double arrow; it goes first.
+why: A rushed product overtakes the queue at each station; the report shows its lead time.
+try: Rush an order early and compare its LEAD TIME with the USUAL one in the panel.
+```
+
 ```card id=i4sim.object.floor
 title: Floor
 what: The factory floor of the blueprint, in millimeters.
@@ -77,7 +94,7 @@ try: Press F to fit the floor, then zoom in on a junction.
 
 The two statistics lines at the bottom show the run's totals and its motion settings; a counter of a policy shows only while the policy is on.
 
-While the on-screen controls show, all the HUD's text moves from the bottom left to the bottom middle, between them, scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls), and the hint strip stays above them; a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, and a tap beside them plays as anywhere else. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
+While the on-screen controls show, all the HUD's text starts a margin past the control on the left and stays in the room between the controls (`hud_place`), scaled down where it would not fit (in a narrow portrait window the statistics get small: there is no lower bound, as the lines would otherwise run under the controls); a long message starts at the left of that room and wraps at its right. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, even once it slides off, and a tap beside them plays as anywhere else. A drag pans by where it began: one from the floor, by finger or mouse, keeps panning while it crosses a panel. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
 
 ```card id=i4sim.hud.time
 title: Time
@@ -209,7 +226,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Open BLUEPRINTS and pick another scene under SHOWCASE.
+try: Open BLUEPRINTS and pick another scene: the showcase scenes are the first cards.
 ```
 
 ```card id=i4sim.hud.run
@@ -393,16 +410,15 @@ try: Switch SAFETY STOP off and look for outlines that overlap.
 
 ## The debug menu
 
-The debug menu ([Controls](../README.md#controls)) has one section open at a time; each row has its own card. Shift+Ctrl or DEBUG opens it; its frame and the SYSTEMS section are every lab's ([debug menu](../../../docs/launcher-overlays.md#debug-menu)), and i4sim's rows are these ([controller_menu.cpp](../src/control/controller_menu.cpp)):
+The debug menu ([Controls](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#controls)) has one section open at a time; each row has its own card. Shift+Ctrl or DEBUG opens it; its frame and the SYSTEMS section are every lab's ([debug menu](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#debug-menu)), and i4sim's rows are these ([controller_menu.cpp](../src/control/controller_menu.cpp)):
 
 | Section | Rows |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD |
+| SIMULATION | RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE |
 | LAYERS | GRID, HEATMAP, PATHS, VELOCITY, FORCES, AIDS, BORDERS, DETECTION, CONTACT SHAPES, each with its parts below it while on; arrows are a share of SPEED or FORCE |
 | MOTION | PROFILE, PLANNER (HEAT A*, A*, OFF), RECOVERY, SAFETY STOP, SPEED, FORCE, HORIZON, STEP, RESET PARAMETERS |
 | TRAFFIC | CORRIDOR, JUNCTION and PARKING TRAFFIC, PREDICTIVE PASS, MAKE WAY, DEPARTURE CHECK, RIGHT OF WAY |
-| SYSTEMS | PREPARE ROUTES, RESOLVE CONTACTS: the [motion systems](../README.md#a-motion-tick) that may be switched off, a debug function |
-| Below the sections | ZOOM, FRAME SCENE |
+| SYSTEMS | PREPARE ROUTES, RESOLVE CONTACTS: the [motion systems](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#a-motion-tick) that may be switched off, a debug function |
 
 ```card id=i4sim.menu.panel
 title: Debug menu
@@ -413,7 +429,7 @@ try: Open TRAFFIC and switch one policy on at a time.
 
 ```card id=i4sim.menu.simulation
 title: Simulation
-what: The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and WORKLOAD.
+what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE.
 why: The simulation steps in fixed ticks, so slowing it down shows the same run.
 try: Pause, then press SINGLE TICK a few times.
 ```
@@ -648,7 +664,7 @@ try: Lock on a mover and ride along through a junction.
 
 ## The settings panel
 
-The panel and its rows are every lab's ([settings policy](../../../docs/launcher-overlays.md#settings-policy)); each row has its card.
+The panel and its rows are every lab's ([settings policy](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#settings-policy)); each row has its card.
 
 ```card id=i4sim.settings.panel
 title: Settings
@@ -669,27 +685,6 @@ title: Debug button
 what: Shows or hides the debug menu, as Shift + Ctrl does.
 why: The menu changes the view and the settings, never the blueprint.
 try: Open it and switch a layer on.
-```
-
-```card id=i4sim.settings.pause_button
-title: Pause and play
-what: Pauses the factory, or runs it on; Space does the same.
-why: A pause stops the ticks, not the drawing: you can still tap movers to inspect them.
-try: Pause, tap a mover, and read its state.
-```
-
-```card id=i4sim.settings.step_button
-title: One tick
-what: Runs exactly one tick and leaves the factory paused; T does the same.
-why: One tick shows what a single step of the traffic rules and the motion changes.
-try: Pause where two movers meet and step until one gives way.
-```
-
-```card id=i4sim.settings.speed_button
-title: Slow motion
-what: The factory's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
-why: Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.
-try: Slow to 1/4x and watch a mover give way at a junction.
 ```
 
 ```card id=i4sim.settings.statistics
@@ -720,6 +715,41 @@ why: Flashes and fast motion can cause discomfort or seizures; the movers still 
 try: Turn it on, then open another lab: it stays on for the run.
 ```
 
+```card id=i4sim.settings.sound
+title: Sound
+what: Plays short sound effects, at a low volume.
+why: Clicks sound when a button takes them; the movers run the same either way.
+try: Turn it off, then open another lab: it stays off for the run.
+```
+
+```card id=i4sim.settings.volume
+title: Volume
+what: Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.
+why: Softer clicks, the same clicks; the movers run the same at any volume.
+try: Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.
+```
+
+```card id=i4sim.settings.data_folder
+title: Data folder
+what: Names the folder where the launcher keeps your settings, Dotio's records and your scene files.
+why: They are plain files: copy the folder to the same place on another computer to take them along.
+try: Press it to read how to move or forget them.
+```
+
+```card id=i4sim.settings.export
+title: Export
+what: Downloads everything this browser keeps for Kinetra-Lab as one file.
+why: A browser keeps its data for itself; a file carries it to another browser or computer.
+try: Export, then choose IMPORT in another browser.
+```
+
+```card id=i4sim.settings.import
+title: Import
+what: Takes a file of EXPORT, or a scene file of Demo, from your computer.
+why: It replaces what this browser keeps under the same names, then the page starts again.
+try: Import the file you exported elsewhere.
+```
+
 ```card id=i4sim.settings.sim_controls
 title: Sim controls
 what: The keys and clicks that drive the simulation.
@@ -738,7 +768,7 @@ try: Press 3 to switch PATHS.
 title: Blueprints
 what: Back to the blueprint screen, to load another blueprint or scene.
 why: A blueprint is the whole factory, so another one starts a new simulation.
-try: Pick a scene under SHOWCASE.
+try: Pick a showcase scene, one of the first cards.
 ```
 
 ```card id=i4sim.settings.resume
@@ -755,14 +785,62 @@ why: Nothing is saved: a blueprint and a seed give the same run again.
 try: Restart with the same seed and see the same run.
 ```
 
-## The rest of the screen
+## The end report
 
-```card id=i4sim.hud.move_stick
-title: Move stick
-what: Pans the camera the way you push it, at the speed the keys give.
-why: It shows on a touch screen from your first touch, and hides when you use a key or the mouse.
-try: Push it toward a producer, then tap the producer.
+```card id=i4sim.report.button
+title: Report button
+what: Opens the run's report so far, as P does; the run waits under it.
+why: A run without a time cap never ends by itself, so the report is there on request too.
+try: Open the report after a few minutes, then again later, and compare.
 ```
+
+```card id=i4sim.report.screen
+title: End report
+what: Products finished, throughput, the busiest places, the longest waits and the stalls.
+why: It shows the same numbers that batch mode writes to summary.json.
+try: Run a blueprint to its time cap, or press P at any moment.
+```
+
+## Disruptions
+
+```card id=i4sim.disruption.chip
+title: Disrupt
+what: B breaks a mover, stops a producer, closes an aisle or undoes it. U rushes an order.
+why: A disruption is recorded at a tick boundary, so the same run with it repeats exactly.
+try: Tap free floor to pick an aisle, close it and watch the routes go around.
+```
+
+```card id=i4sim.disruption.recovery
+title: Recovery
+what: The last disruption, its throughput against the minute before, and when it was back.
+why: Back means nine tenths of the earlier throughput; the report and summary.json agree.
+try: Break a mover, repair it half a minute later, and wait until it says back.
+```
+
+## Side by side
+
+```card id=i4sim.compare.button
+title: Compare
+what: Opens the list of settings to compare this run with, as C does; while comparing it reads END.
+why: One seed, two runs: they differ only by the chosen setting and what it needs.
+try: Compare with GUARANTEED AVOIDANCE and watch the collisions between the halves.
+```
+
+```card id=i4sim.compare.chooser
+title: Compare with
+what: One setting that B turns the other way; START restarts both runs at tick 0 on the same seed.
+why: Only runs started together compare; the guarantee needs RECIPROCAL, so a tag may name two.
+try: Pick a row with a click or a tap, then START or Enter.
+```
+
+```card id=i4sim.compare.view
+title: Side by side
+what: A on one side, B on the other, and their numbers between them; the better value is bright.
+why: Both runs advance tick for tick, so at every moment they have run equally long.
+try: Drag or pinch in either half: both move together.
+```
+
+## The rest of the screen
 
 ```card id=i4sim.hud.restart_button
 title: Restart button
@@ -773,16 +851,9 @@ try: Restart after switching a traffic policy on, and compare the waits.
 
 ```card id=i4sim.hud.help
 title: Help
-what: Turns explain mode on or off, and starts the tour again.
+what: Turns explain mode on or off.
 why: Explain mode only reads the pointer, so the factory keeps running while it is on.
 try: Rest the pointer on a mover for a moment.
-```
-
-```card id=i4sim.hud.hints
-title: Hints
-what: One thing to try at a time; it goes once you did it.
-why: A hint reads what you did, so it never repeats what you already know.
-try: Do what it says and see the next one.
 ```
 
 ```card id=i4sim.hud.frame_times
@@ -797,13 +868,6 @@ title: Blueprint
 what: A factory layout: floor, grid, movers, producers and forbidden zones.
 why: It loads paused behind RUN, so you can set layers and policies first.
 try: Load 3840x2400 and press RUN.
-```
-
-```card id=i4sim.screen.showcase
-title: Showcase
-what: The page of showcase scenes: small blueprints with their own setup.
-why: A scene sets its policies and goals itself and repeats, to show one mechanism.
-try: Open it and pick corridor-passing.
 ```
 
 ```card id=i4sim.screen.scene

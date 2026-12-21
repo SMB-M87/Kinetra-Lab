@@ -13,10 +13,8 @@
 
 namespace capture {
 namespace {
-/// Longest cycle the measurement waits for, in seconds of steps; the showcase scenes take
-/// about a quarter of it.
 constexpr double longest_cycle_seconds = 120;
-} // namespace
+}
 
 int showcase_cycle_steps(const std::filesystem::path &blueprint) {
     const auto scenario = i4sim::load_scenario(blueprint);
@@ -28,17 +26,13 @@ int showcase_cycle_steps(const std::filesystem::path &blueprint) {
     if (!controller.load(blueprint))
         throw std::runtime_error(controller.message());
     kinetra::Camera2D camera;
-    // The session's frame without open panels, in debug mode as in the capture.
     const auto advance = [&](const kinetra::Input &input) {
         controller.run_frame(Stage::step_seconds, input, camera,
                              {.pointer_captured = false, .debug_mode = true});
     };
-    // A scene loads running: no Space. The first step matches the clip's step before it records.
     kinetra::SyntheticInput idle;
     advance(idle.next_frame());
 
-    // A restart builds a new simulation whose movers set off at once, so both repeat modes
-    // end a cycle with a departure after a standstill.
     bool standing = false;
     int departures = 0;
     const auto longest = static_cast<int>(longest_cycle_seconds / Stage::step_seconds);
@@ -54,4 +48,4 @@ int showcase_cycle_steps(const std::filesystem::path &blueprint) {
     throw std::runtime_error(blueprint.string() + " does not complete a cycle within " +
                              std::to_string(static_cast<int>(longest_cycle_seconds)) + " seconds");
 }
-} // namespace capture
+}

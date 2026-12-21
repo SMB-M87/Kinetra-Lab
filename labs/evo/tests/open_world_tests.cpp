@@ -1,5 +1,7 @@
+#include "evo/code.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/school/dotio_teacher.h"
 #include "test_worlds.h"
 
 #include <doctest/doctest.h>
@@ -19,10 +21,9 @@ std::string stored(const evo::World &world) {
     world.store(text);
     return text.str();
 }
-} // namespace
+}
 
 TEST_CASE("the stored open world is the settling world of the graduates, where each school's tribe lives") {
-    // Read under today's rules: a change that cannot read the release's world fails here.
     const auto world = evo::stored_open_world();
     CHECK(world.settings().habitat == evo::Habitat::open);
     CHECK(world.settings().settling);
@@ -40,15 +41,35 @@ TEST_CASE("the stored open world is the settling world of the graduates, where e
         CHECK(living > 0);
     CHECK(count.hunters == 0);
     CHECK_FALSE(world.camps().empty());
-    // Stored before bodies had genes (#650), every body is today's.
     const auto plain = [](const auto &holder) { return holder.body == evo::Body{}; };
     CHECK(std::ranges::all_of(world.creatures(), plain));
     CHECK(std::ranges::all_of(world.founders(), plain));
 
-    // The file is what a world writes: nothing in it was changed by hand.
     std::ostringstream again;
     world.store(again);
     CHECK(again.str() == std::string(evo::stored_open_world_text()));
+}
+
+TEST_CASE("the release's world keeps a hunter founder that its hand releases a pack of, and no rescue "
+          "starts from it (#910)") {
+    const auto hunter = evo::stored_open_world_hunter();
+    CHECK(hunter.role == evo::Role::hunter);
+    CHECK(hunter.tribe == evo::school::demo_tribe);
+    CHECK(evo::encode(hunter.brain, hunter.role, hunter.body, hunter.temperament, hunter.mutation) + '\n' ==
+          std::string(evo::stored_open_world_hunter_text()));
+
+    auto world = evo::stored_open_world();
+    const auto grazer = std::ranges::find(world.creatures(), evo::Role::grazer, &evo::Creature::role);
+    REQUIRE(grazer != world.creatures().end());
+    const auto point = grazer->position;
+    const auto pack = world.pack_size(point, hunter);
+    CHECK(pack == world.settings().hand_hunters);
+    const auto hunters = evo::census(world).hunters;
+    CHECK(world.release_hunters(point, hunter) == pack);
+    CHECK(evo::census(world).hunters == hunters + static_cast<std::size_t>(pack));
+    CHECK(world.tally().hand_hunters == static_cast<std::uint64_t>(pack));
+    CHECK(std::ranges::none_of(
+        world.founders(), [](const evo::Founder &founder) { return founder.role == evo::Role::hunter; }));
 }
 
 TEST_CASE("the hand lights a cold hearth and a saved world remembers the intervention") {
@@ -84,6 +105,90 @@ TEST_CASE("the hand lights a cold hearth and a saved world remembers the interve
     world.tick();
     restored.tick();
     CHECK(stored(restored) == stored(world));
+}
+
+TEST_CASE("the hand gives stone to a camp, and a stored world keeps it as version 9 (#694)") {
+    constexpr auto stone = static_cast<std::size_t>(evo::Material::stone);
+    auto world = evo::stored_open_world();
+    REQUIRE_FALSE(world.camps().empty());
+    const auto &camp = world.camps().front();
+    const auto center = camp.center;
+    const auto stones = camp.stock[stone];
+    const auto untouched = stored(world);
+    CHECK(untouched.starts_with("evo-world 7\n"));
+    CHECK_FALSE(world.tally().touched());
+
+    CHECK_FALSE(world.camp_for_hand({100'000, 100'000}));
+    CHECK_FALSE(world.give_stone({100'000, 100'000}));
+    CHECK_FALSE(world.give_stone({std::numeric_limits<float>::quiet_NaN(), 0}));
+    CHECK(stored(world) == untouched);
+    const auto aimed = center + kinetra::Vec2{world.settings().camp_radius / 2, 0};
+    CHECK(world.camp_for_hand(aimed) == &camp);
+    REQUIRE(world.give_stone(aimed));
+    CHECK(camp.stock[stone] == stones + world.settings().hand_stones);
+    CHECK(world.tally().hand_stones == 4);
+    CHECK(world.tally().touched());
+    REQUIRE(world.give_stone(center));
+    CHECK(camp.stock[stone] == stones + 2 * world.settings().hand_stones);
+    CHECK(world.tally().hand_stones == 8);
+
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 9\n"));
+    CHECK(text.find("\nkinds body pieces\n") != std::string::npos);
+    CHECK(text.find("\nhand stones 8\n") != std::string::npos);
+    std::istringstream input(text);
+    auto restored = evo::World::restored(input, {});
+    CHECK(restored.tally().hand_stones == 8);
+    CHECK(restored.settings().ecology == evo::Ecology::pieces);
+    CHECK(restored.settings().movement == evo::Movement::body);
+    CHECK(restored.camps().front().stock[stone] == camp.stock[stone]);
+    CHECK(stored(restored) == text);
+    world.tick();
+    restored.tick();
+    CHECK(stored(restored) == stored(world));
+
+    auto twin = evo::stored_open_world();
+    REQUIRE(twin.give_stone(aimed));
+    REQUIRE(twin.give_stone(center));
+    twin.tick();
+    CHECK(stored(twin) == stored(world));
+}
+
+TEST_CASE("the hand gives the camp under the pointer the wood its rules name, a miss changes nothing, and a "
+          "stored world keeps it (#1201)") {
+    constexpr auto wood = static_cast<std::size_t>(evo::Material::wood);
+    evo::WorldSettings rules;
+    rules.hand_wood = 7;
+    auto world = evo::stored_open_world(rules);
+    REQUIRE(world.settings().hand_wood == 7);
+    REQUIRE(world.camps().size() >= 2);
+    const auto untouched = stored(world);
+    CHECK_FALSE(world.give_wood({100'000, 100'000}));
+    CHECK_FALSE(world.give_wood({std::numeric_limits<float>::quiet_NaN(), 0}));
+    CHECK(stored(world) == untouched);
+    CHECK_FALSE(world.tally().touched());
+
+    for (std::size_t aimed = 0; aimed < world.camps().size(); ++aimed) {
+        std::vector<evo::Camp> before(world.camps().begin(), world.camps().end());
+        REQUIRE(world.give_wood(before[aimed].center));
+        for (std::size_t index = 0; index < before.size(); ++index) {
+            auto expected = before[index].stock;
+            if (index == aimed)
+                expected[wood] += 7;
+            CHECK(world.camps()[index].stock == expected);
+        }
+    }
+    const auto given = 7 * world.camps().size();
+    CHECK(world.tally().hand_wood == given);
+    CHECK(world.tally().touched());
+
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 9\n"));
+    CHECK(text.find("\nhand wood " + std::to_string(given) + "\n") != std::string::npos);
+    std::istringstream input(text);
+    auto restored = evo::World::restored(input, rules);
+    CHECK(restored.tally().hand_wood == given);
+    CHECK(stored(restored) == text);
 }
 
 TEST_CASE("the stored open world lives on, and takes the rules it is given") {
@@ -168,8 +273,6 @@ TEST_CASE("a release without room for all its graduates keeps the world as it wa
 }
 
 TEST_CASE("food from the hand far from every creature stays until one eats it (#627)") {
-    // The open world moves food that lies far from every creature to where it is wanted once
-    // the food is at its limit. Food from the hand is the user's, not the meadow's: it stays.
     auto world = evo::stored_open_world();
     const auto nearest = [&](kinetra::Vec2 point) {
         float distance = std::numeric_limits<float>::max();
@@ -177,8 +280,6 @@ TEST_CASE("food from the hand far from every creature stays until one eats it (#
             distance = std::min(distance, kinetra::distance(point, creature.position));
         return distance;
     };
-    // A point 400 units out from the middle of the world, the first of eight ways round that
-    // lies that far from every creature, so none reaches it in the ten seconds below.
     std::optional<kinetra::Vec2> far;
     for (const kinetra::Vec2 way :
          {kinetra::Vec2{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {.7f, .7f}, {-.7f, .7f}, {-.7f, -.7f}, {.7f, -.7f}})
@@ -192,7 +293,6 @@ TEST_CASE("food from the hand far from every creature stays until one eats it (#
         });
     };
     const auto before = pieces_near();
-    // Scattered until the food is above its limit, which is when food moves.
     std::ptrdiff_t scattered = 0;
     for (int hand = 0;
          hand < 10 && world.food().size() <= static_cast<std::size_t>(world.settings().food_limit); ++hand)
@@ -203,6 +303,5 @@ TEST_CASE("food from the hand far from every creature stays until one eats it (#
         world.tick();
     REQUIRE(nearest(*far) > 2 * world.settings().hand_radius);
     CHECK(pieces_near() >= before + scattered);
-    // The pieces that went elsewhere were the meadow's own; the meadow kept growing food.
     CHECK(world.tally().eaten > eaten);
 }

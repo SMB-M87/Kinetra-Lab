@@ -1,35 +1,3 @@
-# Builds a ready-to-run Windows zip (launcher, applications, SDL2.dll, i4sim blueprints,
-# licenses) and publishes it with a version, so trying Kinetra-Lab needs no compiler. Next to
-# it, the web page: the launcher built with Emscripten, attached to a version's release as
-# Kinetra-Lab-web.zip and published on GitHub Pages by site.yml, next to the progress page, once
-# the user switched Pages on (jobs web, web-asset and site). See tools/release/README.md.
-#
-# - A tag v* publishes the zip in the version's release, with its text and its discussion.
-#   Nothing else publishes: a release is a version, with its text and its zip (the user's
-#   decision of 2026-12-05; before it, every push to main refreshed a pre-release
-#   "main-build"). A tag whose patch number is not 0, a preview such as v0.2.1, is
-#   published as a pre-release (the user's decision of 2026-12-09). The version's videos go to its draft "Video vX.Y.Z" (tour.yml and
-#   shorts.yml), out of the public's sight until the user posts them.
-# - A push to main only proves that the zip still builds, so that a version's tag is not the
-#   first to find out. The "changes" job skips that build when nothing that goes into the
-#   zip changed in the push: tools/release/needs_build.sh, the decision CI uses too (only
-#   Markdown, docs/, .agents/ or the issue forms in Lab, apart from README.md, docs/media/ and the
-#   blueprints, and in a moved Kinetra range also .claude/, .codex/config.toml, .github/ or
-#   tools/, apart from its README.md and docs/media/).
-# - workflow_dispatch builds the zip of the chosen branch. Like a push to main it keeps the
-#   zip as an artifact of the run and publishes nothing; run on a tag v*, it publishes that
-#   version's zip again. Its input `tag` builds and publishes the web page of that version
-#   tag with this workflow, for a tag whose own workflow had no web job yet; the zip jobs
-#   ignore it. The tag must contain the web build (SMB-M87/Kinetra-Lab#483).
-#
-# - Every zip gets a build provenance attestation, which ties it to the commit and the run that
-#   built it; a version's release text ends with GitHub's list of its pull requests, grouped by
-#   label (../release.yml, labels by labeler.yml).
-#
-# Ubuntu 24.04 cross-builds the zip with MinGW-w64 (the "windows" preset). The build links
-# the GCC runtime statically and checks that the executables need only SDL2.dll and
-# Windows system DLLs. The pull request's CI tests the applications, including on Windows.
-#
 name: Release
 
 on:
@@ -46,9 +14,6 @@ on:
 permissions:
   contents: read
 
-# The runs of one tag wait for each other, because they write the same release. A run for a
-# branch publishes nothing and stands alone, by its commit: a run that waited behind another
-# would be dropped when a third arrives, and its push would never be built.
 concurrency:
   group: release-${{ startsWith(github.ref, 'refs/tags/') && github.ref || github.sha }}
   cancel-in-progress: false
@@ -58,9 +23,6 @@ env:
   PACKAGE_WEB: Kinetra-Lab-web
 
 jobs:
-  # Only for a push to main: compares the pushed commit with main as it was before the push.
-  # Any doubt (no commit before it, a failed decision) builds, because package runs unless
-  # this job succeeded and said "false".
   changes:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -70,7 +32,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The decision needs commits and trees, not the old tour videos' contents.
           fetch-depth: 0
           filter: blob:none
 
@@ -87,15 +48,10 @@ jobs:
 
   package:
     needs: changes
-    # changes is skipped for a tag or workflow_dispatch; that, or a failed decision, builds.
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.build != 'false') }}
     runs-on: ubuntu-24.04
-    # A run takes about two minutes; the limit leaves room for an install step that runs
-    # out its 15 minutes and for a slow runner.
     timeout-minutes: 30
     container: ubuntu:24.04
-    # The attestation of the zip: a signed statement, in the public Sigstore log, of the commit
-    # and the run that built it (tools/release/README.md#check-a-download).
     permissions:
       contents: read
       id-token: write
@@ -110,7 +66,6 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           packages="git ca-certificates cmake ninja-build ccache g++-mingw-w64-x86-64-posix"
-          # Use the same Azure mirror and fallback as the pull request build.
           sources=/etc/apt/sources.list.d/ubuntu.sources
           cp "$sources" /etc/apt/ubuntu.sources.image
           sed -i -E 's#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?$#URIs: http://azure.archive.ubuntu.com/ubuntu/#' "$sources"
@@ -119,8 +74,6 @@ jobs:
             echo "::warning title=Ubuntu mirror not used::A URI of the image's ubuntu.sources does not match this step's pattern, so this run installs from that source instead of the Azure mirror."
           fi
           apt_install() { apt-get install -y --no-install-recommends $packages; }
-          # Bound only the index update and the downloads, so the fallback has time to run and
-          # dpkg can finish.
           export packages
           if ! { timeout -k 10 90 bash -c 'apt-get update -o APT::Update::Error-Mode=any && apt-get install -y --no-install-recommends --download-only $packages' && apt_install; }; then
             echo "::warning title=Ubuntu mirror not used::The Azure mirror of the Ubuntu archive failed or did not deliver the indexes and packages within 90 seconds, so this run installs from the image's own sources."
@@ -155,15 +108,13 @@ jobs:
             case "$exe" in *_tests.exe) continue ;; esac
             imports="$(x86_64-w64-mingw32-objdump -p "$exe" | sed -n 's/^\s*DLL Name: //p' | tr 'A-Z' 'a-z' | sort -u)"
             echo "$exe: $(echo $imports)"
-            unexpected="$(echo "$imports" | grep -Ev '^(sdl2\.dll|kernel32\.dll|user32\.dll|gdi32\.dll|shell32\.dll|advapi32\.dll|ole32\.dll|opengl32\.dll|msvcrt\.dll|api-ms-win-.*\.dll)$' || true)"
+            unexpected="$(echo "$imports" | grep -Ev '^(sdl2\.dll|kernel32\.dll|user32\.dll|gdi32\.dll|shell32\.dll|advapi32\.dll|ole32\.dll|opengl32\.dll|msvcrt\.dll|ws2_32\.dll|api-ms-win-.*\.dll)$' || true)"
             if [ -n "$unexpected" ]; then echo "unexpected DLL imports in $exe: $unexpected"; exit 1; fi
           done
 
       - name: Package the zip
         run: tools/release/package_windows.sh build-windows "dist/${PACKAGE}.zip"
 
-      # Every zip, also a branch's, so that the artifact of a run can be checked as a version's
-      # can: `gh attestation verify <zip> --repo SMB-M87/Kinetra-Lab`.
       - name: Attest the zip's build provenance
         uses: actions/attest-build-provenance@v4
         with:
@@ -175,10 +126,6 @@ jobs:
           path: dist/${{ env.PACKAGE }}.zip
           if-no-files-found: error
 
-  # The web page (#483): the launcher built with Emscripten, packaged as the site GitHub Pages
-  # serves (tools/release/package_web.sh) and smoke-tested in headless Chromium, as CI's web
-  # job does; keep the SDK steps the same as there. On the triggers of the zip; only a version
-  # attaches it to its release (web-asset, below), so for a branch it stays an artifact of the run.
   web:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.build != 'false') }}
@@ -191,7 +138,6 @@ jobs:
       run:
         shell: bash
     steps:
-      # The tag of workflow_dispatch's input `tag`, otherwise the commit of the run.
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
@@ -213,7 +159,7 @@ jobs:
 
       - name: Restore the Emscripten SDK
         id: emsdk-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: emsdk
           key: emsdk-${{ env.EMSDK_VERSION }}-sdl2-v1
@@ -235,7 +181,6 @@ jobs:
           cmake --preset web
           cmake --build --preset web
 
-      # The site, with the version (a tag's name, else the commit) naming its cache.
       - name: Package the site
         env:
           TAG: ${{ inputs.tag }}
@@ -259,7 +204,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: tools/web/download_size.sh dist/web >> "$GITHUB_STEP_SUMMARY"
 
-      # The site as one zip: the version's release asset (web-asset), for a branch the site to try.
       - name: Zip the site
         run: (cd dist/web && zip -q -r "../$PACKAGE_WEB.zip" .)
 
@@ -270,10 +214,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # The version's web page as its release asset Kinetra-Lab-web.zip, which site.yml publishes
-  # on Pages and anyone can download (tools/progress/README.md). A tag attaches it once publish
-  # made the release; workflow_dispatch's input tag attaches it to that version's release, which
-  # must exist.
   web-asset:
     needs: [web, publish]
     if: ${{ !cancelled() && needs.web.result == 'success' && ((startsWith(github.ref, 'refs/tags/v') && needs.publish.result == 'success') || inputs.tag != '') }}
@@ -292,32 +232,24 @@ jobs:
       - name: Attach the web page to the version's release
         run: gh release upload "$TAG" "$PACKAGE_WEB.zip" --clobber --repo "$GITHUB_REPOSITORY"
 
-  # Every version publishes its web page (the user's decision of 2026-12-11), previews too: Pages
-  # holds one site, the newest version's game with the progress page, and site.yml is the only
-  # workflow that deploys it.
   site:
     needs: web-asset
     if: ${{ !cancelled() && needs.web-asset.result == 'success' }}
     permissions:
       contents: read
-      # site.yml reads main's coverage report from CI's artifacts.
       actions: read
       pages: write
       id-token: write
     uses: ./.github/workflows/site.yml
 
-  # Only a version publishes. For a branch the zip stays an artifact of the run.
   publish:
     needs: package
-    # Explicit: the default success() also looks at changes, which is skipped for a tag.
     if: ${{ !cancelled() && needs.package.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
       discussions: write
-    # The runs of one tag write the same release: one at a time, so that only one of them
-    # opens the version's discussion.
     concurrency:
       group: publish-${{ github.ref_name }}
       cancel-in-progress: false
@@ -325,7 +257,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      # Only what writes the release's text: the script and the versions' pages.
       - uses: actions/checkout@v7
         with:
           sparse-checkout: |
@@ -340,28 +271,17 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME}"
           page="docs/releases/$tag.md"
-          # A text written after the tag is read from main, so that workflow_dispatch on the
-          # tag publishes it (tools/release/README.md#making-a-version).
           if [[ ! -f $page ]] &&
               gh api "repos/$GH_REPO/contents/$page?ref=main" -H "Accept: application/vnd.github.raw" > main_text.md; then
             mv main_text.md "$page"
             echo "::notice title=Release text from main::$page is not in the tagged commit; the release gets main's copy."
           fi
-          # A failed call (no page on main, or a refusal, shown above) leaves no text behind.
           rm -f main_text.md
-          # The version's own text (tools/release/README.md#versions); without one, GitHub's
-          # list of pull requests.
           own_text=true
           if ! tools/release/release_text.sh --pull-requests "$tag" > notes.md; then
             own_text=false
             gh api -X POST "repos/$GH_REPO/releases/generate-notes" -f tag_name="$tag" --jq .body > notes.md
           fi
-          # A release that exists was made by an earlier run of this tag, by tour.yml before
-          # v0.3.0, or by hand with the tag on GitHub's page: it gets the version's zip and
-          # title, and the version's text. GitHub's list replaces only an empty text, so a text
-          # written on the release's page by hand stays.
-          # A patch number other than 0 is a preview: a pre-release, never the latest
-          # official version (tools/release/README.md#previews).
           kind=()
           if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
             kind=(--prerelease)
@@ -380,9 +300,6 @@ jobs:
             echo "::warning title=No release text::docs/releases/$tag.md is in neither the tagged commit nor main; the release gets GitHub's list of pull requests unless it has a text already."
           fi
 
-      # The version's discussion (tools/release/README.md#versions). The tool is Kinetra's, at
-      # the commit the tag records; it warns and exits 0 whatever goes wrong, and the step may
-      # fail besides, so no release waits for its discussion.
       - name: Find the Kinetra commit the tag records
         id: kinetra
         continue-on-error: true
@@ -401,8 +318,6 @@ jobs:
         continue-on-error: true
         run: |
           tag="${GITHUB_REF_NAME}"
-          # The discussion holds the release's text; one too long for it gets this text,
-          # without the list of pull requests, and a link to the release.
           tools/release/release_text.sh "$tag" > short.md || echo "The text of $tag is in its release." > short.md
           python3 -B kinetra/tools/discussion.py announce --repo "$GITHUB_REPOSITORY" --tag "$tag" \
             --category Announcements --short-body-file short.md

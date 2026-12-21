@@ -16,19 +16,16 @@
 
 namespace i4sim::test {
 namespace {
-/// Most ticks a run of an experiment takes, as for the motion benchmark.
 constexpr std::uint64_t most_ticks = 100000000;
 
-/// The blueprint file a floor's name names.
 std::filesystem::path floor_path(const std::string &name, const std::filesystem::path &base) {
     if (name.size() > 5 && name.ends_with(".json"))
         return base / name;
-    if (name == "test-environment")
+    if (name == "test-environment" || name == "disruption-environment" || name == "aisle-rush-environment")
         return fixture_blueprint(name);
     return default_blueprint_directory() / (name + ".json");
 }
 
-/// The index of `name` among the comma-separated `columns`.
 std::size_t column(std::string_view columns, std::string_view name) {
     std::size_t index = 0, start = 0;
     while (true) {
@@ -42,12 +39,10 @@ std::size_t column(std::string_view columns, std::string_view name) {
     }
 }
 
-/// Columns of runs.csv: the compared ones, then elapsed_ms, ticks_per_second and replay.
 const std::size_t compared_columns =
     std::size_t(std::count(BenchAdapter::columns.begin(), BenchAdapter::columns.end(), ',')) + 1;
 const std::size_t runs_columns = compared_columns + 3;
 
-/// The number in the field of column `name` of a runs.csv line.
 double number_field(std::span<const std::string> fields, std::string_view name) {
     const auto &field =
         fields[name == "ticks_per_second" ? compared_columns + 1 : column(BenchAdapter::columns, name)];
@@ -69,14 +64,12 @@ void write_file(const std::filesystem::path &path, const std::string &text) {
     if (!out)
         throw std::runtime_error("Cannot write " + path.string());
 }
-} // namespace
+}
 
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context) {
     const auto object = nlohmann::json::parse(json, nullptr, false);
     if (!object.is_object())
         throw std::runtime_error(context + " must be a JSON object");
-    // A behavior change under study adds its switch here, a boolean that defaults to off. None
-    // is open: the numerical foundation's were turned on and removed (#244, step 11).
     for (const auto &item : object.items())
         throw std::runtime_error("Unknown property in " + context + ": " + item.key());
     NumericsSettings settings;
@@ -111,7 +104,6 @@ GeometrySettings parse_geometry_settings(const std::string &json, const std::str
             throw std::runtime_error(context + "." + item.key() + " must be true or false");
         *flag = item.value().get<bool>();
     }
-    // A fault in a guarantee that is off would measure nothing it claims to.
     if (settings.guarantee_mutation != kinetra::GuaranteeMutation::none && !settings.guaranteed_avoidance)
         throw std::runtime_error(context + ".guaranteeMutation needs guaranteedAvoidance");
     return settings;
@@ -128,15 +120,16 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
     std::set<std::string> stems;
     for (const auto &name : experiment.scenarios) {
         const auto path = floor_path(name, base);
-        // Event logs are named by the floor's stem, so two floors may not share one, in any
-        // case: a file system that ignores case would make the two logs one file.
         std::string stem;
         for (const char c : path.stem().string())
             stem += char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
         if (!stems.insert(stem).second)
             throw std::runtime_error("Duplicate blueprint: " + name);
         try {
-            floors_.push_back({name, path, load_blueprint(path)});
+            auto blueprint = load_blueprint(path);
+            const auto scenario = load_scenario(path);
+            floors_.push_back({name, path, std::move(blueprint),
+                               scenario ? scenario->disruptions : std::vector<ScenarioDisruption>{}});
         } catch (const std::exception &e) {
             throw std::runtime_error("Blueprint " + name + ": " + e.what());
         }
@@ -152,8 +145,6 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
             {name, settings, parse_variant_transform(parts.transform, context + ".transform")});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))
             throw std::runtime_error("seconds give variant " + name + " more than 100000000 ticks");
-        // A transform that does not apply to a floor fails here, before any run: the order a
-        // shuffle draws is a permutation for every seed, so seed 0 stands for all.
         if (!variants_.back().transform.identity())
             for (const auto &floor : floors_)
                 try {
@@ -166,16 +157,13 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
 }
 
 namespace {
-/// Ticks of `seconds` at `steps_per_second`, rounded up; the tolerance keeps 250 s at 200 steps
-/// per second at 50,000 ticks.
 std::uint64_t ticks_of(double seconds, unsigned steps_per_second) {
     const double ticks = seconds * steps_per_second;
     return std::uint64_t(std::ceil(ticks - 1e-9 * ticks));
 }
-} // namespace
+}
 
 std::uint64_t BenchAdapter::ticks(const BenchVariant &variant) const {
-    // Rounded up, so a run lasts at least the seconds asked.
     return std::max<std::uint64_t>(1, ticks_of(seconds_, variant.settings.steps_per_second));
 }
 
@@ -184,7 +172,7 @@ std::uint64_t BenchAdapter::warmup_ticks(const BenchVariant &variant) const {
 }
 
 MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
-                            const std::optional<std::filesystem::path> &event_log) const {
+                            const std::optional<std::filesystem::path> &event_log, kinetra::Log *log) const {
     const auto &variant = variants_.at(run.variant);
     const auto &blueprint = floors_.at(run.scenario).blueprint;
     auto result =
@@ -195,7 +183,9 @@ MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
                    {.ticks = ticks(variant),
                     .warmup_ticks = warmup_ticks(variant),
                     .keep_events = event_log.has_value(),
-                    .check_invariants = true});
+                    .check_invariants = true,
+                    .log = log,
+                    .disruptions = floors_.at(run.scenario).disruptions});
     if (event_log) {
         write_events(*event_log, result.events);
         result.events = {};
@@ -209,11 +199,9 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
         << result.stuck_movers << ',' << result.stuck_at_end << ',' << result.passing_plans << ','
         << result.passing_cancelled << ',' << result.passing_contacts << ',' << result.contact_episodes << ','
         << result.safety_stops << ',' << result.safety_stop_ticks << ',' << result.ticks << ','
-        << result.safety_cuts << ',' << result.negligible_cuts
-        << ','
-        // Ten digits: the rates are deterministic to the bit, and the text stays readable.
-        << std::setprecision(10) << result.products_per_hour << ',' << result.waiting_seconds << ','
-        << result.active_goal_seconds << std::setprecision(6);
+        << result.safety_cuts << ',' << result.negligible_cuts << ',' << std::setprecision(10)
+        << result.products_per_hour << ',' << result.waiting_seconds << ',' << result.active_goal_seconds
+        << std::setprecision(6);
     for (const auto count : result.violations)
         out << ',' << count;
     out << ',';
@@ -275,10 +263,6 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
     const double rate = steps_per_second_[std::size_t(variant - variants_.begin())];
     const auto field = [&](std::string_view name) { return number_field(fields, name); };
     const double goal_hours = field("active_goal_mover_s") / 3600;
-    // Tier 1 leaves out the negligible cuts, a mover flush with a neighbor or border that
-    // rounding puts a hair inside the gap (settled with the user on 2026-12-03, against D6's
-    // every cut); they stay a descriptive metric. It counts in seconds at the variant's step
-    // (settled with the user on 2026-12-04).
     const double steering_contact_ticks =
         field("safety_cuts") - field("negligible_cuts") + field("contact_ticks");
     const std::array<double, metrics.size()> values{
@@ -315,12 +299,10 @@ std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,
     const auto &variants = adapter.variants();
     const auto &floors = adapter.floors();
     for (std::size_t v = 0; v < variants.size(); ++v) {
-        // Without `per_floor`, one summary takes the runs of every floor.
         const std::size_t floor_count = per_floor ? floors.size() : 1;
         for (std::size_t f = 0; f < floor_count; ++f) {
             ModeSummary summary{.mode = variants[v].name,
                                 .blueprint = per_floor ? floors[f].name : std::string{}};
-            // The counters in ticks become seconds at this variant's step.
             const double rate = variants[v].settings.steps_per_second;
             double completed = 0;
             for (std::size_t i = 0; i < runs.size(); ++i) {
@@ -399,4 +381,4 @@ void write_summary_table(std::ostream &out, std::span<const ModeSummary> summari
             << std::setw(12) << s.violations << '\n';
     }
 }
-} // namespace i4sim::test
+}

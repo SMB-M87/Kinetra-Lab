@@ -14,13 +14,13 @@ namespace {
 using kinetra_lab::name_cards;
 using kinetra_lab::RowCard;
 
-// The card of every row (labs/dotio/README.md, "On screen"), per section: a label is unique
-// only within its section.
 constexpr RowCard simulation_cards[]{{"RUNNING", "dotio.menu.running"},
                                      {"SINGLE TICK", "dotio.menu.single_tick"},
                                      {"UPS", "dotio.menu.ups"},
                                      {"FPS", "dotio.menu.fps"},
-                                     {"INVULNERABLE", "dotio.menu.invulnerable"}};
+                                     {"INVULNERABLE", "dotio.menu.invulnerable"},
+                                     {"ZOOM", "dotio.menu.zoom"},
+                                     {"GHOST CAMERA", "dotio.menu.ghost_camera"}};
 constexpr RowCard layer_cards[]{{"VELOCITY", "dotio.layer.velocity"},
                                 {"FORCES", "dotio.layer.forces"},
                                 {"STATE", "dotio.layer.state"},
@@ -69,9 +69,7 @@ constexpr RowCard system_cards[]{{"MOVE PLAYER", "dotio.menu.move_player"},
                                  {"MOVE BOLTS", "dotio.menu.move_bolts"},
                                  {"MOVE ARROWS", "dotio.menu.move_arrows"},
                                  {"CLAMP PLAYER", "dotio.menu.clamp_player"}};
-constexpr RowCard bottom_cards[]{{"ZOOM", "dotio.menu.zoom"},
-                                 {"GHOST CAMERA", "dotio.menu.ghost_camera"},
-                                 {"RESET PARAMETERS", "dotio.menu.reset_parameters"}};
+constexpr RowCard bottom_cards[]{{"RESET PARAMETERS", "dotio.menu.reset_parameters"}};
 
 void add_simulation_entries(Application &application, std::vector<kinetra::DebugEntry> &entries) {
     const auto first = entries.size();
@@ -79,13 +77,11 @@ void add_simulation_entries(Application &application, std::vector<kinetra::Debug
     entries.push_back(kinetra_lab::ups_entry(application.ups));
     entries.push_back(application.frame_rate_setting.entry());
     entries.push_back(kinetra::debug_check("INVULNERABLE", application.invulnerable));
+    entries.push_back(kinetra_lab::zoom_entry(application.zoom));
+    entries.push_back(kinetra::debug_check("GHOST CAMERA", application.ghost));
     name_cards(entries, first, simulation_cards);
 }
 
-/// The rows of LAYERS, in display order. As in i4sim and Demo, a layer lists its parts only
-/// while it is on. FORCES and AIDS are drawn in the colors of their parts and PATHS in the
-/// color of each enemy's AI state, so they show no swatch of their own; ALL BODIES is a part
-/// of AIDS like the others, and draws nothing itself.
 constexpr std::array<kinetra::LayerRow<Layer>, layer_count> layer_rows{{
     {"VELOCITY", Layer::velocity, layer_color::vectors},
     {"FORCES", Layer::forces},
@@ -140,7 +136,6 @@ void add_enemy_entries(Application &application, std::vector<kinetra::DebugEntry
     entries.push_back(debug_number("PURSUE FORCE", tuning.pursue_force, tuning_step::state_force));
     entries.push_back(debug_number("RECOVER FORCE", tuning.recover_force, tuning_step::state_force));
     entries.push_back(debug_number("KAMIKAZE FORCE", tuning.kamikaze_force, tuning_step::state_force));
-    // How well the enemies think (#248): the levels that run, 0 the original game's pursuit.
     entries.push_back(kinetra::debug_count("STRENGTH", tuning.strength, 0, max_strength));
     entries.push_back(
         {.label = "PASSING",
@@ -165,7 +160,7 @@ void add_spawning_entries(Application &application, std::vector<kinetra::DebugEn
     entries.push_back(kinetra::debug_number("SPACING", settings.spawn_spacing, tuning_step::spawn_spacing));
     name_cards(entries, first, spawning_cards);
 }
-} // namespace
+}
 
 std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
     std::vector<kinetra::DebugEntry> entries;
@@ -183,23 +178,25 @@ std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
                    "dotio.menu.enemies"},
                   {"SPAWNING", [&application](auto &rows) { add_spawning_entries(application, rows); },
                    "dotio.menu.spawning"},
-                  {std::string(kinetra_lab::systems_section),
+                  {std::string(kinetra::systems_section),
                    [&application](auto &rows) {
                        const auto first = rows.size();
-                       kinetra_lab::add_system_rows(rows, application.game_tick(), game_systems);
+                       kinetra::add_system_rows(rows, application.game_tick(), game_systems, "dotio.systems");
                        name_cards(rows, first, system_cards);
                    },
                    "dotio.menu.systems"}});
     const auto first = entries.size();
-    entries.push_back(kinetra_lab::zoom_entry(application.zoom));
-    entries.push_back(kinetra::debug_check("GHOST CAMERA", application.ghost, 0));
-    entries.push_back({.label = "RESET PARAMETERS", .action = [&application] {
-                           application.simulation().reset_tuning();
-                           application.simulation().set_passing(false);
-                           application.ups = Application::real_time_ups;
-                           kinetra_lab::enable_systems(application.game_tick(), game_systems);
-                       }});
+    entries.push_back({.label = "RESET PARAMETERS",
+                       .action =
+                           [&application] {
+                               application.simulation().reset_tuning();
+                               application.simulation().set_passing(false);
+                               application.ups = Application::real_time_ups;
+                               kinetra::enable_systems(application.game_tick(), game_systems);
+                           },
+                       .rule_above = true});
     name_cards(entries, first, bottom_cards);
+    kinetra_lab::name_rows(entries, "dotio");
     return entries;
 }
-} // namespace dotio
+}

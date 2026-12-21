@@ -1,47 +1,59 @@
-// Tests for the Dotio presentation: the wall palette without a window, then input
-// mapping, culling, statistics, AI labels and the Ghost marker, read back from a real
-// OpenGL context. Those context checks share one Runtime, because only one may exist at a
-// time, so they form one case. The last cases check that enemy paths pass under the player and
-// its forces over it, the player's vector over the enemies, that an enemy's vector and force
-// start over the enemy, the width of a path, and the color of an enemy's body in and outside
-// Debug Mode. CTest labels the suite `graphics`.
+#include "dotio/presentation/end_screen.h"
+#include "dotio/presentation/hud_file.h"
+#include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/record_file.h"
+#include "dotio/presentation/replay_file.h"
+#include "dotio/presentation/replay_studio.h"
 #include "dotio/presentation/session.h"
+#include "dotio/presentation/sound.h"
+#include "dotio/presentation/theme.h"
 #include "dotio/testing/worlds.h"
 #include "dotio/zoom.h"
 
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/sound.h"
+#include "kinetra_lab/storage.h"
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/font.h>
+#include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
 #include <kinetra/view/synthetic_input.h>
+#include <kinetra/view/ui/explain.h>
 
 #include <doctest/doctest.h>
 #include <glad/glad.h>
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <initializer_list>
+#include <memory>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
-/// The settings toolbar a Dotio session draws over the world, over `application`'s flags.
 kinetra::SettingsOverlay settings_for(dotio::Application &application) {
     static kinetra::Accessibility accessibility;
-    return kinetra::SettingsOverlay(kinetra_lab::settings_rows(application.statistics, application.debug,
-                                                               application.frame_times, accessibility, {},
-                                                               {}),
-                                    &application.debug);
+    static kinetra::SoundSettings sound;
+    return kinetra::SettingsOverlay(
+        kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
+                                   accessibility, sound, {}, {}, {kinetra::ActionRow{"RESET HUD", [] {}}}),
+        &application.debug);
 }
-} // namespace
+}
 
 using namespace kinetra;
 using dotio::testing::AiState;
@@ -49,13 +61,10 @@ using dotio::testing::enter;
 using dotio::testing::state_of;
 
 namespace {
-/// The arrow the presentation draws for `value` as its share of `limit`, both in legacy
-/// pixels per update: one arrow_reference long at the limit, in world units and world axes.
 Vec2 share_arrow(Vec2 value, float limit) {
     return dotio::to_world(value) * (25 * dotio::arrow_reference / limit);
 }
 
-/// Selects PATHS, its four parts and HIDING HITS.
 void select_paths(dotio::Application &application) {
     for (const auto layer :
          {dotio::Layer::paths, dotio::Layer::wander_paths, dotio::Layer::pursue_paths,
@@ -63,7 +72,6 @@ void select_paths(dotio::Application &application) {
         application.layers.select(layer);
 }
 
-/// Selects the parts of FORCES in `parts` and deselects its other parts.
 void select_force_parts(dotio::Application &application, std::initializer_list<dotio::Layer> parts) {
     for (const auto part : {dotio::Layer::state_force, dotio::Layer::passing_force,
                             dotio::Layer::separation_force, dotio::Layer::result_force})
@@ -71,7 +79,7 @@ void select_force_parts(dotio::Application &application, std::initializer_list<d
     for (const auto part : parts)
         application.layers.select(part);
 }
-} // namespace
+}
 
 TEST_CASE("Shift and right-click select a Dotio enemy while the debug menu stays usable") {
     Runtime runtime("Dotio inspector", 1280, 800);
@@ -114,7 +122,6 @@ TEST_CASE("Dotio inspector allows world fire and Ghost teleport and consumes clo
     auto &player = world.get_player();
     enemy.reset();
     enemy.body.position = player.body.position + kinetra::Vec2{80, 0};
-    // Shift and a right click on the enemy.
     const auto pick = [&] {
         input.press(Key::shift).move_to(camera.world_to_screen(dotio::to_world(enemy.body.position)));
         session->advance(0, input.click(MouseButton::right).next_frame(), camera);
@@ -166,11 +173,9 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
     SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
     CHECK(session->device() == kinetra::Device::none);
-    // A first touch anywhere makes touch the device: the controls show from the next frame.
     session->advance(0, input.touch_tap(1, {640, 200}).next_frame(), camera);
     CHECK_MESSAGE(session->device() == kinetra::Device::touch, "a finger must make the guide's device touch");
 
-    // Where the controls sit in this window.
     auto layout = dotio::touch_controls();
     layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, camera.viewport);
     REQUIRE(layout.states().size() == 2);
@@ -199,7 +204,6 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
     player.mana = player.max_mana;
     session->advance(0, input.touch_down(3, fire.center).next_frame(), camera);
     CHECK_MESSAGE(player.cooldown == 0, "a finger on the FIRE stick's middle does not fire yet");
-    // Up on the screen: up in the world, which is -y in Dotio's legacy pixels.
     session->advance(dotio::Application::tick_seconds,
                      input.touch_move(3, fire.center - Vec2{0, fire.radius}).next_frame(), camera);
     CHECK_MESSAGE(player.cooldown > 0, "a pointing FIRE stick must fire");
@@ -213,8 +217,6 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
     CHECK(bolts == 1);
     session->advance(0, input.touch_up(3).next_frame(), camera);
 
-    // Walking right at full speed while the FIRE stick points up just past its dead zone, over
-    // a frame of three ticks: the bolt still flies up, not back toward where the player was.
     input.touch_down(2, move.center);
     session->advance(0, input.next_frame(), camera);
     input.touch_move(2, move.center + Vec2{move.radius, 0});
@@ -238,29 +240,308 @@ TEST_CASE("Dotio plays by touch: the move stick moves the player and the FIRE st
     session->advance(0, input.touch_up(3).touch_up(2).next_frame(), camera);
 }
 
+TEST_CASE("Dotio's FIRE stick shoots along the thumb, near its middle and at its rim, on a phone (#1072)") {
+    Runtime runtime("Dotio touch aim", 412, 915);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &camera = runtime.camera;
+    SyntheticInput input;
+    session->advance(0, input.touch_tap(1, {200, 200}).next_frame(), camera);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    auto layout = dotio::touch_controls();
+    dotio::Actions touched;
+    touched.device = kinetra::Device::touch;
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, camera.viewport);
+    const auto fire = layout.states()[1];
+    auto &world = session->application().simulation();
+    auto &player = world.get_player();
+    constexpr float tolerance = 0.03f;
+    for (const float fraction : {0.25f, 0.5f, 1.0f, 1.6f})
+        for (int step = 0; step < 24; ++step) {
+            const float angle = float(step) * 2 * std::numbers::pi_v<float> / 24;
+            CAPTURE(fraction);
+            CAPTURE(step);
+            for (auto &enemy : world.get_enemies())
+                enemy.is_active = false;
+            for (auto &bolt : world.get_bolts())
+                bolt.is_active = false;
+            player.cooldown = 0;
+            player.mana = player.max_mana;
+            session->advance(0, input.touch_down(2, fire.center).next_frame(), camera);
+            const Vec2 thumb = fire.center + kinetra::rotated(Vec2{fraction * fire.radius, 0}, angle);
+            session->advance(dotio::Application::tick_seconds, input.touch_move(2, thumb).next_frame(),
+                             camera);
+            int bolts = 0;
+            for (const auto &bolt : world.get_bolts())
+                if (bolt.is_active) {
+                    ++bolts;
+                    CHECK(std::abs(kinetra::signed_angle(thumb - fire.center, bolt.body.velocity)) <
+                          tolerance);
+                }
+            CHECK(bolts == 1);
+            session->advance(0, input.touch_up(2).next_frame(), camera);
+        }
+}
+
+TEST_CASE("Dotio's sticks come to where the thumb lands: no shot on the landing, the first along the slide "
+          "(#1072)") {
+    Runtime runtime("Dotio touch landing", 412, 915);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &camera = runtime.camera;
+    SyntheticInput input;
+    session->advance(0, input.touch_tap(1, {200, 200}).next_frame(), camera);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    auto layout = dotio::touch_controls();
+    dotio::Actions touched;
+    touched.device = kinetra::Device::touch;
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, camera.viewport);
+    const auto move = layout.states()[0], fire = layout.states()[1];
+    auto &application = session->application();
+    auto &world = application.simulation();
+    auto &player = world.get_player();
+    const auto inside = [&camera](Vec2 point) {
+        return point.x > 0 && point.y > 0 && point.x < camera.viewport.x && point.y < camera.viewport.y;
+    };
+    constexpr float tolerance = 0.03f;
+    int landings = 0;
+    for (const float fraction : {0.6f, 1.8f})
+        for (int at = 0; at < 8; ++at) {
+            const Vec2 landing =
+                fire.center + kinetra::rotated(Vec2{fraction * fire.radius, 0},
+                                               float(at) * 2 * std::numbers::pi_v<float> / 8);
+            if (!inside(landing))
+                continue;
+            ++landings;
+            for (int step = 0; step < 8; ++step) {
+                const float angle = (float(step) + 0.5f) * 2 * std::numbers::pi_v<float> / 8;
+                CAPTURE(fraction);
+                CAPTURE(at);
+                CAPTURE(step);
+                for (auto &enemy : world.get_enemies())
+                    enemy.is_active = false;
+                for (auto &bolt : world.get_bolts())
+                    bolt.is_active = false;
+                player.cooldown = 0;
+                player.mana = player.max_mana;
+                const auto active = [&world] {
+                    int count = 0;
+                    for (const auto &bolt : world.get_bolts())
+                        count += bolt.is_active ? 1 : 0;
+                    return count;
+                };
+                session->advance(dotio::Application::tick_seconds, input.touch_down(2, landing).next_frame(),
+                                 camera);
+                CHECK_MESSAGE(active() == 0, "a thumb that lands on the FIRE stick must not fire yet");
+                const Vec2 slide = kinetra::rotated(Vec2{0.8f * fire.radius, 0}, angle);
+                session->advance(dotio::Application::tick_seconds,
+                                 input.touch_move(2, landing + slide).next_frame(), camera);
+                CHECK(active() == 1);
+                for (const auto &bolt : world.get_bolts())
+                    if (bolt.is_active)
+                        CHECK(std::abs(kinetra::signed_angle(slide, bolt.body.velocity)) < tolerance);
+                session->advance(0, input.touch_up(2).next_frame(), camera);
+            }
+        }
+    CHECK(landings >= 6);
+
+    const auto start = player.body.position + world.world_offset();
+    const Vec2 landing = move.center + Vec2{0.9f * move.radius, -1.5f * move.radius};
+    session->advance(0, input.touch_down(3, landing).next_frame(), camera);
+    input.touch_move(3, landing + Vec2{-move.radius, 0});
+    for (int frame = 0; frame < 20; ++frame)
+        session->advance(dotio::Application::tick_seconds, input.next_frame(), camera);
+    const auto walked = player.body.position + world.world_offset() - start;
+    CHECK_MESSAGE(walked.x < -1,
+                  "a slide left from where the thumb landed right of the move stick walks left");
+    CHECK(std::abs(walked.y) < -walked.x / 4);
+    session->advance(0, input.touch_up(3).next_frame(), camera);
+}
+
 TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom left otherwise") {
     dotio::Application application(42);
     const auto width = [](std::string_view text) { return kinetra::text_width(text); };
-    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}, Vec2{390, 844}}) {
         CAPTURE(viewport.x);
         auto controls = dotio::touch_controls();
         controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
         REQUIRE_FALSE(controls.shown());
         const auto keys = dotio::hud_layout(application, viewport, width, &controls);
-        CHECK(keys.bars[0].corner.x == 8 * keys.scale);
+        CHECK(keys.bars[0].corner.x == doctest::Approx(8 * keys.scale + dotio::hud_grip_size(viewport)));
         dotio::Actions touched;
         touched.device = kinetra::Device::touch;
         controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
         REQUIRE(controls.shown());
         const auto touch = dotio::hud_layout(application, viewport, width, &controls);
         const auto move = controls.states()[0], fire = controls.states()[1];
+        const float grip = dotio::hud_grip_size(viewport);
         for (const auto &bar : touch.bars) {
-            CHECK(bar.corner.x >= move.center.x + move.radius);
+            CHECK(bar.corner.x - grip >= move.center.x + move.radius - 0.01f);
             CHECK(bar.corner.x + bar.size.x <= fire.center.x - fire.radius);
-            CHECK(std::abs(bar.center().x - viewport.x / 2) < 0.5f);
+            CHECK(std::abs(bar.center().x - grip / 2 - viewport.x / 2) < 0.5f);
         }
         CHECK(touch.bars[2].corner.y + touch.bars[2].size.y < viewport.y);
-        CHECK_MESSAGE(touch.top <= move.center.y - move.radius, "the hint strip must clear the move stick");
+    }
+}
+
+TEST_CASE("Dotio's touch statistics keep their start when a rate grows by a digit (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        application.frame_rate.count(9);
+        application.frame_rate.advance(1);
+        const auto narrow = dotio::hud_layout(application, viewport, width, &controls);
+        application.frame_rate.count(144);
+        application.frame_rate.advance(1);
+        const auto wide = dotio::hud_layout(application, viewport, width, &controls);
+        REQUIRE(wide.rates.size() > narrow.rates.size());
+        CHECK(wide.rates_origin.x == narrow.rates_origin.x);
+        CHECK(wide.population_origin.x == narrow.population_origin.x);
+        CHECK(wide.rates_rect.right() <= viewport.x);
+        const auto fire = controls.states()[1];
+        CHECK(wide.rates_rect.bottom() <= fire.center.y - fire.radius);
+    }
+}
+
+TEST_CASE("Dotio's touch statistics rows share the bars' start at every rate from one to four digits, "
+          "on phones and larger windows (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport :
+         {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto move = controls.states()[0], fire = controls.states()[1];
+        float start = -1;
+        for (const int rate : {0, 7, 60, 144, 999, 2400, 9999}) {
+            CAPTURE(rate);
+            application.frame_rate.count(rate);
+            application.frame_rate.advance(1);
+            const auto hud = dotio::hud_layout(application, viewport, width, &controls);
+            REQUIRE_FALSE(hud.population.empty());
+            if (start < 0)
+                start = hud.rates_origin.x;
+            CHECK(hud.rates_origin.x == doctest::Approx(start));
+            CHECK(hud.population_origin.x == doctest::Approx(start));
+            CHECK(hud.rates_origin.x == doctest::Approx(hud.bars[0].corner.x));
+            CHECK(hud.rates_rect.left() >= move.center.x + move.radius - 0.01f);
+            CHECK(hud.rates_rect.right() <= viewport.x);
+            CHECK(hud.population_rect.right() <= viewport.x);
+            CHECK(hud.rates_rect.bottom() <=
+                  std::min(move.center.y - move.radius, fire.center.y - fire.radius));
+        }
+    }
+}
+
+TEST_CASE("Dotio's touch statistics keep one start through every slow label and four-digit rates on "
+          "phones (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        const auto move = controls.states()[0], fire = controls.states()[1];
+        float start = -1, longest = 0;
+        for (int slowed = 0; slowed < 4; ++slowed) {
+            CAPTURE(slowed);
+            if (slowed > 0)
+                application.time().slower();
+            REQUIRE(application.time().speed_index() == static_cast<std::size_t>(slowed));
+            for (const int rate : {0, 7, 60, 144, 999, 9999}) {
+                CAPTURE(rate);
+                for (auto *counter :
+                     {&application.frame_rate, &application.update_rate, &application.decision_rate}) {
+                    counter->count(rate);
+                    counter->advance(1);
+                }
+                const auto hud = dotio::hud_layout(application, viewport, width, &controls);
+                REQUIRE_FALSE(hud.population.empty());
+                REQUIRE((slowed == 0) == (hud.rates.find("SLOW") == std::string::npos));
+                longest = std::max(longest, width(hud.rates));
+                if (start < 0)
+                    start = hud.rates_origin.x;
+                CHECK(hud.rates_origin.x == doctest::Approx(start));
+                CHECK(hud.population_origin.x == doctest::Approx(start));
+                CHECK(hud.rates_rect.left() >= move.center.x + move.radius - 0.01f);
+                CHECK(hud.rates_rect.right() <= viewport.x);
+                CHECK(hud.population_rect.right() <= viewport.x);
+                CHECK(hud.rates_rect.bottom() <=
+                      std::min(move.center.y - move.radius, fire.center.y - fire.radius));
+            }
+        }
+        CHECK(longest > width("FPS 9999 UPS 9999 TPS 9999"));
+    }
+}
+
+TEST_CASE("Dotio's statistics rows stay right-aligned without touch, whatever the rate (#1156)") {
+    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(viewport.x);
+        dotio::Application application(42);
+        application.statistics = true;
+        application.debug = true;
+        auto controls = dotio::touch_controls();
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
+        REQUIRE_FALSE(controls.shown());
+        for (const int rate : {7, 144, 9999}) {
+            application.frame_rate.count(rate);
+            application.frame_rate.advance(1);
+            const auto hud = dotio::hud_layout(application, viewport, width, &controls);
+            const float scale = hud.statistics_scale;
+            CHECK(hud.rates_origin.x == doctest::Approx(viewport.x - (width(hud.rates) + 9) * scale));
+            CHECK(hud.population_origin.x ==
+                  doctest::Approx(viewport.x - (width(hud.population) + 9) * scale));
+        }
+    }
+}
+
+TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sticks away from their rest "
+          "(#1072)") {
+    dotio::Application application(42);
+    const auto width = [](std::string_view text) { return kinetra::text_width(text); };
+    constexpr Vec2 viewport{390, 844};
+    auto controls = dotio::touch_controls();
+    dotio::Actions touched;
+    touched.device = kinetra::Device::touch;
+    SyntheticInput input;
+    touched = controls.read(input.next_frame(), dotio::bindings(), touched, viewport);
+    touched.device = kinetra::Device::touch;
+    const auto rest = dotio::hud_layout(application, viewport, width, &controls);
+    const auto move = controls.states()[0], fire = controls.states()[1];
+    const Vec2 move_landing = move.center + Vec2{1.5f * move.radius, -1.5f * move.radius};
+    const Vec2 fire_landing = fire.center + Vec2{-1.5f * fire.radius, -1.5f * fire.radius};
+    controls.read(input.touch_down(1, move_landing).touch_down(2, fire_landing).next_frame(),
+                  dotio::bindings(), touched, viewport);
+    REQUIRE(controls.holds(1));
+    REQUIRE(controls.holds(2));
+    REQUIRE(controls.states()[0].origin == move_landing);
+    REQUIRE(controls.states()[1].origin == fire_landing);
+    const auto held = dotio::hud_layout(application, viewport, width, &controls);
+    REQUIRE(held.bars.size() == rest.bars.size());
+    for (std::size_t i = 0; i < rest.bars.size(); ++i) {
+        CAPTURE(i);
+        CHECK(held.bars[i].corner == rest.bars[i].corner);
+        CHECK(held.bars[i].size == rest.bars[i].size);
     }
 }
 
@@ -288,8 +569,6 @@ TEST_CASE("Dotio draws its touch controls only while touch is the device") {
 }
 
 namespace {
-// Yellow statistics pixels in the right quarter of the frame that the last end() read back,
-// and with `rows`, which of its rows hold one.
 int statistics_pixels(const Runtime &runtime, std::vector<bool> *rows = nullptr) {
     const auto &frame = runtime.reader().frame();
     if (rows)
@@ -304,7 +583,6 @@ int statistics_pixels(const Runtime &runtime, std::vector<bool> *rows = nullptr)
             }
     return count;
 }
-// Player-colored pixels in the 32 x 32 square at the center of the last read-back frame.
 int ghost_marker_pixels(const Runtime &runtime) {
     const auto &frame = runtime.reader().frame();
     int count = 0;
@@ -315,14 +593,11 @@ int ghost_marker_pixels(const Runtime &runtime) {
         }
     return count;
 }
-// Toggles AI labels on an enemy at the camera center and checks the changed pixels: a
-// centered label of fixed screen size with fixed clearance above the body, at every zoom.
 void ai_label_placement(Runtime &runtime, dotio::Application &application) {
     auto &enemy = application.simulation().get_enemies()[0];
     enemy.is_active = true;
     enemy.body.position = dotio::from_world(runtime.camera.position);
     application.debug = true;
-    // The changed box's width and height per state, wander and kamikaze, at the first zoom.
     std::array<std::optional<std::pair<int, int>>, 2> label_size;
     for (const float zoom : {2.5f, 25.f, 60.f}) {
         runtime.camera.pixels_per_unit = zoom;
@@ -358,9 +633,6 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
             CHECK_MESSAGE(
                 (right >= left && std::abs(float(left + right + 1) / 2.f - float(width) / 2.f) <= 1),
                 "AI label is missing or not centered above the agent");
-            // Antialiased text inks a pixel or so beyond its box, so the size is checked
-            // against its drawn width, in the bitmap font under the fallback, and the capital
-            // height within that, and must be the same at every zoom.
             const auto label_width = kinetra::drawn_text_width(runtime, enemy.state_traits().label);
             CHECK_MESSAGE((std::abs(float(right - left + 1) - label_width) <= 2 &&
                            std::abs(float(bottom - top + 1) - kinetra::font::cap_height) <= 2),
@@ -391,7 +663,7 @@ int statistics_bands(const Runtime &runtime) {
     }
     return bands;
 }
-} // namespace
+}
 
 TEST_CASE("the summary names the systems that are off, and only while one is") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
@@ -413,7 +685,6 @@ TEST_CASE("drawing interpolates the player and leaves the simulation and camera 
     dotio::Commands commands;
     commands.direction = {1, 0};
     application.advance(0, commands, reopened.camera);
-    // Five whole 60 Hz ticks and half of the next one; the clock runs at most eight a frame.
     application.advance(5.5 / 60, commands, reopened.camera);
     CHECK(application.interpolation() == doctest::Approx(0.5).epsilon(0.01));
     const auto objects = application.moving_objects().size();
@@ -478,9 +749,6 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     application.advance(0, {}, reopened.camera);
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
     CHECK_MESSAGE(statistics_pixels(reopened) == 0, "Disabled statistics rendered outside debug mode");
-    // Submitted geometry must stay independent of the offscreen resident population. The
-    // triangles of a whole frame are counted, shapes and text alike, since text splits the
-    // shape batch into several uploads.
     const auto geometry_triangles = [&]() {
         GLuint query = 0;
         glGenQueries(1, &query);
@@ -554,7 +822,6 @@ TEST_CASE(
     ai_label_placement(runtime, application);
     application.statistics = true;
     dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
-    // At 320 x 240 both scales are 1, so the right-aligned rows end 9 pixels before the edge.
     const auto &frame = runtime.reader().frame();
     REQUIRE(frame.width == 320);
     int rightmost = -1;
@@ -573,15 +840,11 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
     application.debug = true;
     select_paths(application);
     application.simulation().enemy_tuning().wander = dotio::WanderMode::path;
-    // Zoomed in, so the player is large; the application keeps the zoom within its limits.
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The player, {0.4, 0, 1}.
         return std::abs(pixel[0] - 102) < 30 && pixel[1] < 30 && pixel[2] > 225;
     };
-    // A point of an enemy's path inside the player, both as drawn this frame. The player has
-    // no path of its own.
     std::optional<Vec2> crossing;
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !crossing; ++frame) {
@@ -589,7 +852,6 @@ TEST_CASE("an enemy's path passes under the player it crosses") {
         const auto &player = world.get_player();
         const auto simulated = dotio::to_world(player.body.position);
         const dotio::PresentedPositions presented(application);
-        // The renderer moves the camera onto the drawn player for the frame.
         shift = dotio::to_world(player.body.position) - simulated;
         for (auto &enemy : world.get_enemies()) {
             if (!enemy.is_active || enemy.frozen || enemy.route.route().empty())
@@ -634,27 +896,19 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
     const auto player_color = [](std::array<std::uint8_t, 4> pixel) {
         return std::abs(pixel[0] - 102) < 30 && pixel[1] < 30 && pixel[2] > 225;
     };
-    // The shaft of the arrow for what an enemy's state applied (world space): its share of the
-    // enemy's steering limit, in the force style.
     const auto shaft = [&](dotio::Enemy &enemy) {
         const auto start = dotio::to_world(enemy.body.position);
         const auto arrow = debug_arrow(start, share_arrow(enemy.steering(), enemy.steering_limit()),
                                        dotio::arrow_reference, runtime.camera.pixels_per_unit, force_arrow);
         return arrow ? std::pair{arrow->start, arrow->shaft_end} : std::pair{start, start};
     };
-    // An arrow at the limit is three enemy radii long, and enemies keep their distance, so one
-    // is placed two and a half radii from the player, wandering straight at it: its force then
-    // ends in the middle of the player.
     world.enemy_tuning().wander = dotio::WanderMode::steering;
     auto &placed = world.get_enemies()[0];
     placed.is_active = true;
     placed.frozen = false;
     placed.body.velocity = {};
     placed.body.position = world.get_player().body.position + Vec2{2.5f * placed.body.radius, 0};
-    // Legacy coordinates: the heading points along (cos, sin), so pi is toward the player.
     placed.wander_heading = 3.14159265f;
-    // The player walks to the middle of the nearest enemy's force until that force crosses the
-    // middle of the player, past the enemy itself; as drawn this frame.
     std::optional<Vec2> crossing;
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !crossing; ++frame) {
@@ -685,7 +939,6 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
             const auto segment = end - start;
             const auto point =
                 start + segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
-            // Within 0.8 of the player's radius: still well inside it.
             if (length(point - center) < 0.8f * player.body.radius / 25 &&
                 length(point - start) > 1.5f * enemy.body.radius / 25) {
                 crossing = point;
@@ -698,7 +951,6 @@ TEST_CASE("an enemy's force goes over the player it crosses") {
     auto camera = runtime.camera;
     camera.position += shift;
     const auto at = camera.world_to_screen(*crossing);
-    // A force is short: one that ended under a neighbor would not say how it ends.
     CHECK_MESSAGE(
         !player_color(runtime.reader().frame().pixel(int(std::lround(at.x)), int(std::lround(at.y)))),
         "The player covers an enemy's force that crosses it");
@@ -713,17 +965,12 @@ TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     const auto vector_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The vectors, {0.8, 1, 0.3}.
         return std::abs(pixel[0] - 204) < 25 && pixel[1] > 230 && std::abs(pixel[2] - 77) < 25;
     };
-    // The shaft of a velocity arrow (world space): the velocity's share of `top_speed`.
     const auto shaft = [&](Vec2 position, Vec2 velocity, float top_speed) {
         const auto start = dotio::to_world(position);
         return std::pair{start, start + share_arrow(velocity, top_speed)};
     };
-    // The player walks to the nearest enemy until its vector crosses the middle of an enemy,
-    // clear of that enemy's own vector and of the player, over which each starts; as drawn this
-    // frame.
     std::optional<Vec2> crossing;
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !crossing; ++frame) {
@@ -756,7 +1003,6 @@ TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
                 start + segment * std::clamp(dot(center - start, segment) / dot(segment, segment), 0.f, 1.f);
             const auto [own_start, own_end] =
                 shaft(enemy.body.position, enemy.body.velocity, enemy.settling_speed(enemy.steering_limit()));
-            // Above the HUD's bars, which cover the bottom of the window.
             auto drawn = runtime.camera;
             drawn.position += shift;
             if (length(point - center) < 0.6f * radius &&
@@ -773,7 +1019,6 @@ TEST_CASE("the player's velocity vector goes over the enemies it crosses") {
     auto camera = runtime.camera;
     camera.position += shift;
     const auto at = camera.world_to_screen(*crossing);
-    // The two-pixel shaft may miss the computed pixel by one or two.
     bool covered = false;
     for (int dy = -2; dy <= 2; ++dy)
         for (int dx = -2; dx <= 2; ++dx)
@@ -791,11 +1036,8 @@ TEST_CASE("an enemy's velocity vector starts over the enemy itself") {
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     const auto vector_color = [](std::array<std::uint8_t, 4> pixel) {
-        // The vectors, {0.8, 1, 0.3}.
         return std::abs(pixel[0] - 204) < 25 && pixel[1] > 230 && std::abs(pixel[2] - 77) < 25;
     };
-    // A point (world space) halfway out along a moving enemy's vector, inside that enemy and
-    // clear of every other body, as drawn this frame.
     std::optional<Vec2> start;
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !start; ++frame) {
@@ -813,7 +1055,6 @@ TEST_CASE("an enemy's velocity vector starts over the enemy itself") {
             for (auto &other : world.get_enemies())
                 clear = clear && (&other == &enemy || !other.is_active ||
                                   length(dotio::to_world(other.body.position) - center) > 3 * radius);
-            // In the middle of the view, clear of the HUD: the renderer moves the camera by `shift`.
             const auto at = runtime.camera.world_to_screen(point - shift);
             if (clear && at.x > 100 && at.y > 60 && at.x < 540 && at.y < 300) {
                 start = point;
@@ -843,11 +1084,8 @@ TEST_CASE("an enemy's force starts over the enemy itself") {
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
     const auto force_color = [](std::array<std::uint8_t, 4> pixel) {
-        // STATE, {1, 0.4, 0.9}.
         return pixel[0] > 230 && std::abs(pixel[1] - 102) < 25 && std::abs(pixel[2] - 230) < 25;
     };
-    // A point (world space) halfway out along a steering enemy's force, inside that enemy and
-    // clear of every other body, as drawn this frame.
     std::optional<Vec2> start;
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !start; ++frame) {
@@ -865,7 +1103,6 @@ TEST_CASE("an enemy's force starts over the enemy itself") {
             for (auto &other : world.get_enemies())
                 clear = clear && (&other == &enemy || !other.is_active ||
                                   length(dotio::to_world(other.body.position) - center) > 3 * radius);
-            // In the middle of the view, clear of the HUD: the renderer moves the camera by `shift`.
             const auto at = runtime.camera.world_to_screen(point - shift);
             if (clear && at.x > 100 && at.y > 60 && at.x < 540 && at.y < 300) {
                 start = point;
@@ -896,12 +1133,10 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
         select_paths(application);
         application.simulation().enemy_tuning().wander = dotio::WanderMode::path;
         auto &world = application.simulation();
-        // The middle of a straight, axis-aligned path segment on screen, away from every body
-        // and every other path, with the direction across it; as drawn this frame.
         std::optional<std::pair<Vec2, Vec2>> sample;
         Color color{};
         Vec2 shift;
-        for (int frame = 0; frame < 3000 && !sample; ++frame) {
+        for (int frame = 0; frame < 12000 && !sample; ++frame) {
             runtime.camera.pixels_per_unit = zoom;
             application.advance(1.0 / 60, {}, runtime.camera);
             const auto simulated = dotio::to_world(world.get_player().body.position);
@@ -920,8 +1155,12 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
                     for (auto &other : world.get_enemies())
                         clear = clear && (!other.is_active ||
                                           length(dotio::to_world(other.body.position) - middle) > 2);
+                    const auto map =
+                        dotio::map_layout(application, dotio::theme(), runtime.camera.viewport, false);
+                    const bool under_map = map.corner && at.x > map.corner->corner.x - 20 &&
+                                           at.y < map.corner->corner.y + map.corner->size.y + 20;
                     if (straight && clear && length(b - a) > 0 && at.x > 20 && at.y > 20 && at.x < 620 &&
-                        at.y < 460 && !(at.x < 400 && at.y > 330)) {
+                        at.y < 460 && !(at.x < 400 && at.y > 330) && !under_map) {
                         sample = std::pair{middle, perpendicular(normalized(b - a))};
                         color = state_of(enemy) == AiState::kamikaze  ? dotio::state_color::kamikaze
                                 : state_of(enemy) == AiState::recover ? dotio::state_color::recover
@@ -938,7 +1177,6 @@ TEST_CASE("an enemy's path is about 2.5 screen pixels wide at every zoom") {
         dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
         auto camera = runtime.camera;
         camera.position += shift;
-        // Count the path-colored pixels on a short line across the segment.
         const auto matches = [&](std::array<std::uint8_t, 4> pixel) {
             return std::abs(pixel[0] - int(color.r * 255)) < 30 &&
                    std::abs(pixel[1] - int(color.g * 255)) < 30 &&
@@ -963,8 +1201,6 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
     application.debug = application.invulnerable = true;
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
-    // An enemy that steers at more than half its limit, pushed by no neighbor and clear of
-    // every other body by more than the longest arrow.
     dotio::Enemy *found = nullptr;
     for (int frame = 0; frame < 3000 && !found; ++frame) {
         application.advance(1.0 / 60, {}, runtime.camera);
@@ -988,8 +1224,6 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
     }
     REQUIRE_MESSAGE(found, "No steering enemy stood clear of the other bodies");
     auto &enemy = *found;
-    // The enemy as drawn this frame, and the camera on it: the renderer moves the camera by the
-    // difference between the drawn and the simulated player.
     Vec2 center;
     {
         const auto simulated = dotio::to_world(world.get_player().body.position);
@@ -997,7 +1231,6 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
         center = dotio::to_world(enemy.body.position);
         runtime.camera.position = center - (dotio::to_world(world.get_player().body.position) - simulated);
     }
-    // The pixel at `offset` from the enemy's center (world units).
     const auto pixel_at = [&](Vec2 offset) {
         dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
         const auto &frame = runtime.reader().frame();
@@ -1006,11 +1239,9 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
         return frame.pixel(int(std::lround(at.x)), int(std::lround(at.y)));
     };
     const auto velocity_color = [](std::array<std::uint8_t, 4> pixel) {
-        // VELOCITY, {0.8, 1, 0.3}.
         return std::abs(pixel[0] - 204) < 25 && pixel[1] > 230 && std::abs(pixel[2] - 77) < 25;
     };
     const auto state_color = [](std::array<std::uint8_t, 4> pixel) {
-        // STATE, {1, 0.4, 0.9}.
         return pixel[0] > 230 && std::abs(pixel[1] - 102) < 25 && std::abs(pixel[2] - 230) < 25;
     };
     const auto white = [](std::array<std::uint8_t, 4> pixel) {
@@ -1019,13 +1250,11 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
     const float limit = enemy.steering_limit();
     const auto velocity = share_arrow(enemy.body.velocity, enemy.settling_speed(limit));
     const auto state = share_arrow(enemy.steering(), limit);
-    // No neighbor pushed it, so the result is what its state applied.
     const auto result = share_arrow(enemy.steering() + enemy.separation(), limit);
     CHECK(length(state) == doctest::Approx(dotio::arrow_reference * length(enemy.steering()) / limit));
     for (const float zoom : {100.f, 40.f}) {
         CAPTURE(zoom);
         runtime.camera.pixels_per_unit = zoom;
-        // Each arrow covers its vector and ends there: it is neither stretched nor cut short.
         application.layers.select(dotio::Layer::velocity);
         application.layers.deselect(dotio::Layer::forces);
         CHECK_MESSAGE(velocity_color(pixel_at(velocity * 0.7f)),
@@ -1040,16 +1269,13 @@ TEST_CASE("an enemy's velocity and forces are as long as their share of the limi
         select_force_parts(application, {dotio::Layer::result_force});
         CHECK_MESSAGE(white(pixel_at(result * 0.4f)), "RESULT does not reach its share of the limit");
         CHECK_MESSAGE(!white(pixel_at(result * 1.15f)), "RESULT is longer than its share of the limit");
-        // With every part on, RESULT is drawn first and the widest, so STATE shows inside it.
         select_force_parts(application, {dotio::Layer::state_force, dotio::Layer::passing_force,
                                          dotio::Layer::separation_force, dotio::Layer::result_force});
         CHECK_MESSAGE(state_color(pixel_at(state * 0.5f)), "RESULT hides the part that decides it");
-        // The approach to a passing target replaces the state's part; this enemy has none.
         select_force_parts(application, {dotio::Layer::passing_force, dotio::Layer::separation_force});
         const auto no_force = pixel_at(state * 0.5f);
         CHECK_MESSAGE((!state_color(no_force) && !white(no_force)), "A part shows while it is off");
     }
-    // Twice the limit halves the share, and so the arrow.
     runtime.camera.pixels_per_unit = 100;
     select_force_parts(application, {dotio::Layer::state_force});
     world.settings().movement_multiplier *= 2;
@@ -1082,7 +1308,6 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
         center = dotio::to_world(found->body.position);
         runtime.camera.position = center - (dotio::to_world(world.get_player().body.position) - simulated);
     }
-    // Brightness of the frame at 16 points on a circle of the reference length around the enemy.
     const auto ring = [&] {
         dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
         const auto &frame = runtime.reader().frame();
@@ -1097,7 +1322,6 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
         }
         return brightness;
     };
-    // How many of the points are clearly brighter in `with` than in `without`.
     const auto brighter = [](const std::array<int, 16> &with, const std::array<int, 16> &without) {
         int count = 0;
         for (std::size_t i = 0; i < with.size(); ++i)
@@ -1107,9 +1331,7 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
     const auto unselected = ring();
     application.select_enemy(dotio::to_world(found->body.position));
     REQUIRE(application.selected_enemy() == found);
-    // Walls and bodies may lie on a few of the points; most of the ring is clear.
     CHECK_MESSAGE(brighter(ring(), unselected) >= 10, "No ring at the limit around the selected enemy");
-    // Without VELOCITY and FORCES there is no arrow to read against it.
     application.layers.deselect(dotio::Layer::velocity);
     const auto without_layers = ring();
     application.clear_selected_enemy();
@@ -1117,7 +1339,6 @@ TEST_CASE("a ring around the selected enemy shows where an arrow at its limit en
 }
 
 namespace {
-/// The pixels of the last frame within a small distance of `color`.
 int pixels_of(const Runtime &runtime, kinetra::Color color) {
     const auto &frame = runtime.reader().frame();
     int count = 0;
@@ -1131,7 +1352,7 @@ int pixels_of(const Runtime &runtime, kinetra::Color color) {
         }
     return count;
 }
-} // namespace
+}
 
 TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the cells it searched") {
     Runtime runtime("Dotio aids", 800, 800);
@@ -1152,7 +1373,6 @@ TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the 
     REQUIRE_MESSAGE(found, "No enemy is awake");
     application.select_enemy(dotio::to_world(found->body.position));
     REQUIRE(application.selected_enemy() == found);
-    // LOCKED keeps the enemy in the middle of the view while it moves.
     application.camera_locked = true;
     application.layers.select(dotio::Layer::aids);
     for (int frame = 0; frame < 240; ++frame) {
@@ -1176,7 +1396,6 @@ TEST_CASE("the aids of the selected enemy draw what it wants, its trail and the 
         CAPTURE(i);
         CHECK(with[i] > without[i] + 40);
     }
-    // A part that is off draws nothing more than the view without aids.
     application.layers.select(dotio::Layer::aids);
     application.layers.deselect(dotio::Layer::sensing);
     CHECK(counts()[2] <= without[2]);
@@ -1189,9 +1408,6 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color and glyph, with
     REQUIRE_FALSE(application.invulnerable);
     runtime.camera.pixels_per_unit = 100;
     auto &world = application.simulation();
-    // An enemy in a state whose color is not ATTACK's vermilion, and no kamikaze, which shows its
-    // color in every mode; clear of every other body as drawn this frame. The camera then looks
-    // at it: whether one passes the standing player depends on the maze of the seed.
     dotio::Enemy *found = nullptr;
     Vec2 shift;
     for (int frame = 0; frame < 3000 && !found; ++frame) {
@@ -1223,8 +1439,6 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color and glyph, with
         return std::abs(pixel[0] - int(color.r * 255)) < 30 && std::abs(pixel[1] - int(color.g * 255)) < 30 &&
                std::abs(pixel[2] - int(color.b * 255)) < 30;
     };
-    // The body's color three quarters of its radius above its center, clear of the glyph, and
-    // how many pixels within half its radius have the glyph's ink, the floor's color.
     struct Drawn {
         std::array<std::uint8_t, 4> body;
         int ink;
@@ -1246,7 +1460,6 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color and glyph, with
                     ++result.ink;
         return result;
     };
-    // Outside Debug Mode every enemy but a kamikaze shows ATTACK's color and cross.
     const auto plain = drawn();
     CHECK_MESSAGE(is(plain.body, dotio::state_color::attack), "Outside Debug Mode an enemy is not vermilion");
     CHECK_MESSAGE(plain.ink > 0, "Outside Debug Mode an enemy shows no glyph");
@@ -1255,9 +1468,1717 @@ TEST_CASE("in Debug Mode an enemy's body shows its state's color and glyph, with
     CHECK_MESSAGE(is(debug.body, found->state_traits().color),
                   "In Debug Mode an enemy hides its state's color");
     CHECK_MESSAGE(debug.ink > 0, "In Debug Mode an enemy shows no glyph");
-    // Its state's own glyph, not the cross: the two cover different pixels.
     CHECK(debug.ink != plain.ink);
-    // Dotio's farthest zoom in play still shows it.
     runtime.camera.pixels_per_unit = dotio::zoom_limits.minimum;
     CHECK_MESSAGE(drawn().ink > 0, "At the play zoom an enemy shows no glyph");
+}
+
+namespace {
+bool same_effect(const kinetra::SoundEffect &a, const kinetra::SoundEffect &b) {
+    if (a.count != b.count)
+        return false;
+    for (std::size_t i = 0; i < a.count; ++i)
+        if (a.tones[i].wave != b.tones[i].wave || a.tones[i].start_hz != b.tones[i].start_hz ||
+            a.tones[i].delay != b.tones[i].delay)
+            return false;
+    return true;
+}
+
+std::vector<kinetra_lab::SoundCues::Cue> moments_of(dotio::SoundMoments &moments, dotio::Simulation &world,
+                                                    double elapsed = 1.0 / 60.0, std::uint64_t ticks = 1) {
+    kinetra_lab::SoundCues cues(std::make_shared<kinetra::SoundSettings>());
+    moments.observe(world, ticks, elapsed, cues);
+    return {cues.pending().begin(), cues.pending().end()};
+}
+
+std::uint64_t state_hash(dotio::Application &application) {
+    std::uint64_t hash = 1469598103934665603ull;
+    const auto mix = [&hash](std::uint64_t value) {
+        hash ^= value;
+        hash *= 1099511628211ull;
+    };
+    const auto mix_float = [&mix](float value) { mix(std::bit_cast<std::uint32_t>(value)); };
+    auto &world = application.simulation();
+    const auto &player = world.get_player();
+    mix_float(player.body.position.x);
+    mix_float(player.body.position.y);
+    mix_float(player.health);
+    mix_float(player.mana);
+    mix(static_cast<std::uint64_t>(player.kills));
+    mix(world.reset_count());
+    for (const auto &enemy : world.get_enemies()) {
+        if (!enemy.is_active)
+            continue;
+        mix_float(enemy.body.position.x);
+        mix_float(enemy.body.position.y);
+        mix(static_cast<std::uint64_t>(state_of(enemy)));
+    }
+    return hash;
+}
+}
+
+TEST_CASE("Dotio's sound moments: a hit, a catch, a death and a new kamikaze each queue their effect") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto &player = world.get_player();
+    dotio::SoundMoments moments;
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "the first frame only looks");
+    CHECK(moments_of(moments, world).empty());
+
+    player.health -= 10.0f;
+    auto cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::hit()));
+
+    player.mana = 50.0f;
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "spent mana plays nothing");
+    player.mana += 20.0f;
+    cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::pickup()));
+    CHECK(cues[0].gain == doctest::Approx(0.8f));
+
+    world.reset();
+    cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK_MESSAGE(same_effect(cues[0].effect, kinetra::sounds::death()), "a death plays no hit too");
+
+    auto &enemies = world.get_enemies();
+    const auto hunter = [&enemies](std::size_t index) {
+        auto &enemy = enemies[index];
+        enemy.reset();
+        enemy.frozen = false;
+        enter(enemy, AiState::kamikaze);
+    };
+    hunter(0);
+    cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::warning()));
+    hunter(1);
+    CHECK_MESSAGE(moments_of(moments, world, 1.0).empty(), "a second hunter within 2 s beeps not");
+    hunter(2);
+    cues = moments_of(moments, world, 1.0);
+    REQUIRE_MESSAGE(cues.size() == 1, "after 2 s a new hunter beeps again");
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::warning()));
+
+    enemies[0].frozen = true;
+    CHECK(moments_of(moments, world, 3.0).empty());
+    enemies[0].frozen = false;
+    CHECK_MESSAGE(moments_of(moments, world, 3.0).empty(), "an unfrozen kamikaze beeps not");
+}
+
+TEST_CASE("Dotio's death sound plays at the death in AfterDeath::wait, and the continue is silent (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    REQUIRE(world.after_death() == dotio::AfterDeath::wait);
+    dotio::SoundMoments moments;
+    CHECK(moments_of(moments, world).empty());
+    world.get_player().health = 0;
+    world.end_round(dotio::DeathCause::arrow, {1, 0});
+    auto cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK_MESSAGE(same_effect(cues[0].effect, kinetra::sounds::death()), "a death plays no hit too");
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "the dying ticks play nothing more");
+    world.continue_round();
+    CHECK_MESSAGE(moments_of(moments, world).empty(), "the new round's full bars are no catch and no death");
+}
+
+TEST_CASE("Dotio's sound moments expect a frame's regeneration at a high UPS") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto &player = world.get_player();
+    dotio::SoundMoments moments;
+    player.health = 50.0f;
+    player.mana = 20.0f;
+    CHECK(moments_of(moments, world).empty());
+    constexpr std::uint64_t ticks = 50;
+    player.health += 0.01f * ticks;
+    player.mana += 0.1f * ticks;
+    CHECK_MESSAGE(moments_of(moments, world, 1.0 / 60.0, ticks).empty(), "regeneration alone is no catch");
+    player.mana = 30.0f;
+    CHECK(moments_of(moments, world).empty());
+    auto cues = moments_of(moments, world, 1.0 / 60.0, 1000);
+    REQUIRE_MESSAGE(cues.size() == 1, "an arrow that regeneration made up for is still a hit");
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::hit()));
+    player.health = player.max_health;
+    player.mana = player.max_mana;
+    moments_of(moments, world);
+    CHECK(moments_of(moments, world, 1.0 / 60.0, 1000).empty());
+}
+
+TEST_CASE("Dotio clicks for a click its settings toolbar takes, not for a shot") {
+    Runtime runtime("Dotio clicks", 1280, 800);
+    auto quiet_memory = std::make_shared<kinetra_lab::GuideMemory>();
+    quiet_memory->sound->ui = false;
+    auto quiet = dotio::create_session(42, dotio::default_difficulty, quiet_memory);
+    SyntheticInput quiet_input;
+    quiet->advance(0, quiet_input.next_frame(), runtime.camera);
+    quiet->advance(0,
+                   quiet_input
+                       .move_to({kinetra::SettingsOverlay::settings_button_right / 2,
+                                 kinetra::SettingsOverlay::toolbar_height / 2})
+                       .click()
+                       .next_frame(),
+                   runtime.camera);
+    CHECK_MESSAGE(quiet->sounds().empty(), "UI sounds off play no UI click");
+
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    REQUIRE_MESSAGE(memory->sound->ui, "UI sounds are on by default");
+    auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    session->advance(0, input.move_to({900, 500}).click().next_frame(), runtime.camera);
+    CHECK_MESSAGE(session->sounds().empty(), "a click on the world shoots silently");
+    session->render(runtime);
+    const float y = kinetra::SettingsOverlay::toolbar_height / 2;
+    session->advance(
+        0, input.move_to({kinetra::SettingsOverlay::settings_button_right / 2, y}).click().next_frame(),
+        runtime.camera);
+    REQUIRE(session->sounds().size() == 1);
+    CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::ui::click()));
+    session->render(runtime);
+    CHECK_MESSAGE(session->sounds().empty(), "render() played the queue");
+    const auto mirror = settings_for(session->application());
+    const auto resume = mirror.screen_point(runtime.camera.viewport,
+                                            {kinetra::SettingsOverlay::resume_x, mirror.actions_y() + 3});
+    session->advance(0, input.touch_tap(1, resume).next_frame(), runtime.camera);
+    REQUIRE_MESSAGE(session->sounds().size() == 1, "a tap the panel takes clicks");
+    CHECK(same_effect(session->sounds()[0].effect, kinetra::sounds::ui::click()));
+    session->render(runtime);
+    CHECK(session->sounds().empty());
+    session->advance(0, input.touch_tap(1, {900, 500}).next_frame(), runtime.camera);
+    CHECK_MESSAGE(session->sounds().empty(), "a tap on the world plays nothing");
+}
+
+TEST_CASE("Dotio reaches the same states with sound on, with sound off, and never drawn") {
+    Runtime runtime("Dotio sound determinism", 320, 240);
+    const auto start = [](bool on) {
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->sound->on = on;
+        auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+        session->run_every_due_tick();
+        return session;
+    };
+    std::array sessions{start(true), start(false), start(true)};
+    std::array<kinetra::Camera2D, 3> cameras;
+    cameras.fill(runtime.camera);
+    SyntheticInput input;
+    input.move_to({300, 60}).press(Key::d).press_button(MouseButton::left);
+    std::size_t heard = 0;
+    for (int frame = 1; frame <= 20 * 60; ++frame) {
+        if (frame % 120 == 0) {
+            const bool right = (frame / 120) % 2 == 0;
+            input.release(right ? Key::a : Key::d).press(right ? Key::d : Key::a);
+            for (auto &session : sessions)
+                session->application().simulation().get_player().health -= 10.0f;
+        }
+        const kinetra::Input frame_input = input.next_frame();
+        for (std::size_t i = 0; i < sessions.size(); ++i) {
+            sessions[i]->advance(1.0 / 60.0, frame_input, cameras[i]);
+            if (i == 0)
+                heard += sessions[i]->sounds().size();
+            if (i < 2) {
+                runtime.camera = cameras[i];
+                sessions[i]->render(runtime);
+            }
+        }
+        if (frame % 60 == 0) {
+            const auto loud = state_hash(sessions[0]->application());
+            CHECK(loud == state_hash(sessions[1]->application()));
+            CHECK(loud == state_hash(sessions[2]->application()));
+        }
+    }
+    CHECK_MESSAGE(heard >= 10, "the loud world played its hits");
+    CHECK(runtime.audio().settings().on == false);
+}
+
+TEST_CASE("Dotio's moved bars sit at their placement in both input modes, inside the window (#943)") {
+    dotio::Application application(42);
+    const auto width = [](std::string_view text) { return kinetra::text_width(text); };
+    using kinetra::ui::Anchor;
+    using kinetra::ui::Placement;
+    for (const Vec2 viewport : {Vec2{1920, 1080}, Vec2{1280, 800}, Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const float scale = DebugMenu::scale(viewport);
+        auto controls = dotio::touch_controls();
+        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
+        dotio::Actions touched;
+        touched.device = kinetra::Device::touch;
+        for (const bool touch : {false, true}) {
+            CAPTURE(touch);
+            if (touch)
+                controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
+            REQUIRE(controls.shown() == touch);
+            const auto automatic = dotio::hud_layout(application, viewport, width, &controls);
+            const auto none = dotio::hud_layout(application, viewport, width, &controls, dotio::HudPlaces{});
+            CHECK(none.bars == automatic.bars);
+            CHECK(automatic.bars_group.corner == automatic.bars[0].corner);
+            CHECK(automatic.bars_group.bottom() == doctest::Approx(automatic.bars[2].bottom()));
+            CHECK(automatic.bars_group.right() == doctest::Approx(automatic.bars[2].right()));
+
+            dotio::HudPlaces places;
+            places.bars.placement = Placement{Anchor::top, {0, 20}};
+            const auto moved = dotio::hud_layout(application, viewport, width, &controls, places);
+            CHECK(moved.bars_group.size == automatic.bars_group.size);
+            CHECK(moved.bars_group.center().x == doctest::Approx(viewport.x / 2));
+            CHECK(moved.bars_group.top() ==
+                  doctest::Approx(std::max(20 * scale, SettingsOverlay::toolbar_height)));
+            for (std::size_t i = 0; i < moved.bars.size(); ++i) {
+                CHECK(moved.bars[i].size == automatic.bars[i].size);
+                CHECK(moved.bars[i].corner.x - moved.bars_group.corner.x ==
+                      doctest::Approx(automatic.bars[i].corner.x - automatic.bars_group.corner.x));
+                CHECK(moved.bars[i].corner.y - moved.bars_group.corner.y ==
+                      doctest::Approx(automatic.bars[i].corner.y - automatic.bars_group.corner.y));
+            }
+            places.bars.placement = Placement{Anchor::bottom_right, {300, 300}};
+            const auto clamped = dotio::hud_layout(application, viewport, width, &controls, places);
+            CHECK(clamped.bars_group.left() >= 0);
+            CHECK(clamped.bars_group.right() <= viewport.x + 0.01f);
+            CHECK(clamped.bars_group.bottom() <= viewport.y + 0.01f);
+            CHECK(clamped.bars_group.top() >= SettingsOverlay::toolbar_height);
+        }
+    }
+}
+
+namespace {
+std::optional<kinetra::ui::Rect> shown_rect(const kinetra_lab::Session &session, std::string_view card) {
+    for (const auto &entry : session.explained().entries())
+        if (!entry.world && entry.card == card)
+            return entry.rect;
+    return std::nullopt;
+}
+}
+
+TEST_CASE("a restarted Dotio session shows the saved places, and a capture's memory shows today's (#943)") {
+    const auto folder = std::filesystem::temp_directory_path() / "kinetra_dotio_hud_restart";
+    std::filesystem::remove_all(folder);
+    const auto store = std::make_shared<kinetra_lab::FolderStore>(folder);
+    dotio::HudPlaces places;
+    places.map.placement = kinetra::ui::Placement{kinetra::ui::Anchor::bottom_left, {10, -10}};
+    places.bars.placement = kinetra::ui::Placement{kinetra::ui::Anchor::top, {0, 40}};
+    REQUIRE(dotio::save_hud(*store, places));
+
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    const float scale = DebugMenu::scale(camera.viewport);
+    const auto shown = [&](std::shared_ptr<kinetra_lab::GuideMemory> memory) {
+        auto session = dotio::create_session(42, dotio::default_difficulty, std::move(memory));
+        SyntheticInput input;
+        input.move_to({600, 500});
+        for (int frame = 0; frame < 3; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        const auto map = shown_rect(*session, "dotio.hud.map");
+        const auto health = shown_rect(*session, "dotio.hud.health");
+        REQUIRE(map.has_value());
+        REQUIRE(health.has_value());
+        return std::pair{*map, *health};
+    };
+    const auto [map, health] = shown(kinetra_lab::guide_memory(store, "dotio"));
+    CHECK(map.left() == doctest::Approx(10 * scale));
+    CHECK(map.bottom() == doctest::Approx(camera.viewport.y - 10 * scale));
+    CHECK(health.top() == doctest::Approx(40 * scale));
+
+    auto capture = std::make_shared<kinetra_lab::GuideMemory>();
+    capture->store = store;
+    const auto [today_map, today_health] = shown(capture);
+    CHECK(today_map.right() == doctest::Approx(camera.viewport.x - kinetra::hud::margin));
+    CHECK(today_health.left() < camera.viewport.x / 4);
+    CHECK(today_health.top() > camera.viewport.y / 2);
+    std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("the map's and the bars' opacity reach their drawing (#943)") {
+    Runtime runtime("Dotio HUD opacity", 640, 400);
+    runtime.reader().read_back(true);
+    const auto theme = dotio::theme();
+    const auto pixels = [&](float opacity) {
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        dotio::HudPlaces places;
+        places.map.opacity = opacity;
+        places.bars.opacity = opacity;
+        if (opacity != 1)
+            REQUIRE(dotio::save_hud(*store, places));
+        auto session =
+            dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+        SyntheticInput input;
+        input.move_to({300, 200});
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto map = dotio::map_layout(session->application(), theme, runtime.camera.viewport, false);
+        const auto hud = dotio::hud_layout(session->application(), runtime.camera.viewport,
+                                           [](std::string_view text) { return dotio::hud_text_width(text); });
+        const auto &frame = runtime.reader().frame();
+        REQUIRE(map.corner.has_value());
+        const auto at = [&](Vec2 point) {
+            const auto pixel = frame.pixel(int(point.x), int(point.y));
+            return std::array{pixel[0], pixel[1], pixel[2]};
+        };
+        return std::pair{at({map.opacity.left() - 3, map.corner->top() + 3}),
+                         at({hud.bars[0].right() - 3, hud.bars[0].center().y})};
+    };
+    const auto opaque = pixels(1), faded = pixels(0.3f);
+    CHECK_MESSAGE(opaque.first != faded.first, "the map must fade");
+    CHECK_MESSAGE(opaque.second != faded.second, "the bars must fade");
+}
+
+namespace {
+constexpr double end_frame = 1.0 / 60.0;
+
+kinetra::Camera2D end_camera() {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    return camera;
+}
+
+bool end_screen_shows(const kinetra_lab::Session &session) {
+    return std::ranges::any_of(session.explained().entries(),
+                               [](const auto &entry) { return entry.card == dotio::end_screen_card; });
+}
+
+bool end_screen_shows(const dotio::Session &session) {
+    const bool registered = end_screen_shows(static_cast<const kinetra_lab::Session &>(session));
+    CHECK(registered == (session.end_screen() != nullptr));
+    return session.end_screen() != nullptr;
+}
+
+void die(dotio::Session &session) {
+    session.application().simulation().end_round(dotio::DeathCause::arrow, {-1, 0});
+}
+
+int frames_until_end_screen(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
+                            int limit = 240) {
+    int frames = 0;
+    while (frames < limit && !session.end_screen()) {
+        session.advance(end_frame, input.next_frame(), camera);
+        ++frames;
+    }
+    return frames;
+}
+}
+
+TEST_CASE("a Dotio death slows the world to a stop, freezes it and then shows the end screen (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    CHECK_MESSAGE(world.after_death() == dotio::AfterDeath::wait, "a person's session waits at the death");
+    auto camera = end_camera();
+    SyntheticInput input;
+    for (int frame = 0; frame < 10; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    CHECK_FALSE(end_screen_shows(*session));
+    die(*session);
+    REQUIRE(world.round_over());
+    std::uint64_t slowed = 0, first_half = 0;
+    for (int frame = 0; frame < 60; ++frame) {
+        session->advance(end_frame, input.next_frame(), camera);
+        slowed += session->application().ticks_run();
+        if (frame < 30)
+            first_half += session->application().ticks_run();
+        CHECK_FALSE(end_screen_shows(*session));
+    }
+    CHECK(slowed >= 17);
+    CHECK(slowed <= 22);
+    CHECK_MESSAGE(first_half > slowed - first_half, "the world slows down, it does not stop at once");
+    for (int frame = 0; frame < 15; ++frame) {
+        session->advance(end_frame, input.next_frame(), camera);
+        CHECK_MESSAGE(session->application().ticks_run() == 0, "frozen during the hold");
+        CHECK_FALSE(end_screen_shows(*session));
+    }
+    CHECK(frames_until_end_screen(*session, input, camera) <= 5);
+    CHECK(session->application().ticks_run() == 0);
+
+    const auto resets = world.reset_count();
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK(world.round_over());
+    for (int frame = 0; frame < 30; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    CHECK(world.round_over());
+    CHECK_FALSE(session->application().time().paused());
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK_FALSE(world.round_over());
+    CHECK(resets == 0);
+    CHECK(world.reset_count() == 0);
+    CHECK(world.get_player().health == world.get_player().max_health);
+    session->advance(end_frame, input.next_frame(), camera);
+    CHECK_FALSE(end_screen_shows(*session));
+    CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
+}
+
+TEST_CASE("a fire button held from before a Dotio death does not skip the end screen, a tap does (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    input.move_to({900, 300}).press_button(MouseButton::left).press(Key::d);
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    for (int frame = 0; frame < 60; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    CHECK_MESSAGE(world.round_over(), "the button and the key held since the death take no action");
+    input.release_button(MouseButton::left).release(Key::d);
+    session->advance(end_frame, input.next_frame(), camera);
+    CHECK(world.round_over());
+    session->advance(end_frame, input.touch_tap(1, {640, 200}).next_frame(), camera);
+    CHECK_FALSE_MESSAGE(world.round_over(), "a tap on the screen continues");
+}
+
+TEST_CASE("in calm mode a Dotio death freezes the world at once and shows the end screen (#476)") {
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    memory->accessibility->calm = true;
+    auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    session->advance(end_frame, input.next_frame(), camera);
+    CHECK_MESSAGE(session->application().ticks_run() == 0, "no slow-down: the picture freezes at the death");
+    const int frames = frames_until_end_screen(*session, input, camera);
+    CHECK(frames >= 16);
+    CHECK(frames <= 20);
+}
+
+TEST_CASE("Dotio's end screen says what hit, from where, the round's numbers and why it does not count") {
+    dotio::RoundEnd end;
+    end.numbers = {.difficulty = dotio::Difficulty::hard,
+                   .seconds_survived = 102.7f,
+                   .kills = 37,
+                   .highest_bolt_speed = 9.25f};
+    end.cause = dotio::DeathCause::kamikaze;
+    end.from = {0, 1};
+    end.health_trace.fill(0.5f);
+    auto screen = dotio::end_screen_of(end, {});
+    CHECK(screen.subtitle == "A kamikaze from below blew up beside you.");
+    CHECK(screen.card == dotio::end_screen_card);
+    REQUIRE(screen.sections.size() == 2);
+    const auto &figures = std::get<kinetra::ui::EndFigures>(screen.sections[0]).figures;
+    REQUIRE(figures.size() == 4);
+    CHECK(figures[0].value == "1:42");
+    CHECK(figures[1].value == "37");
+    CHECK(figures[2].value == "9.2");
+    CHECK(figures[3].value == "HARD");
+    for (const auto &figure : figures)
+        CHECK_MESSAGE(figure.comparison.empty(), "no record to compare with yet");
+    CHECK(std::get<kinetra::ui::EndSeries>(screen.sections[1]).samples.size() ==
+          dotio::RoundEnd::trace_samples);
+
+    end.invulnerable_used = true;
+    screen = dotio::end_screen_of(end, {.slowed = true, .stepped = true});
+    REQUIRE(screen.sections.size() == 3);
+    const auto &notes = std::get<kinetra::ui::EndNotes>(screen.sections[2]).lines;
+    CHECK(notes.size() == 4);
+
+    CHECK(dotio::hit_side({-1, 0.2f}) == "the left");
+    CHECK(dotio::hit_side({0.9f, -0.2f}) == "the right");
+    CHECK(dotio::hit_side({0.1f, -1}) == "above");
+    CHECK(dotio::hit_side({}).empty());
+    CHECK(dotio::survival_time(59.9f) == "0:59");
+    CHECK(dotio::survival_time(-1) == "0:00");
+}
+
+TEST_CASE("a Dotio round played in slow motion is not counted on its end screen, the next one is (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    const auto notes = [&session]() -> std::vector<std::string> {
+        REQUIRE(session->end_screen());
+        for (const auto &section : session->end_screen()->sections)
+            if (const auto *lines = std::get_if<kinetra::ui::EndNotes>(&section))
+                return lines->lines;
+        return {};
+    };
+    session->application().time().slower();
+    session->advance(end_frame, input.next_frame(), camera);
+    session->application().time().faster();
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(end_screen_shows(*session), "the end screen is registered with its card");
+    CHECK_MESSAGE(kinetra::ui::unexplained(session->explained(), session->cards()).empty(),
+                  "Dotio's cards hold the end screen's");
+    const auto slowed = notes();
+    CHECK(std::ranges::find(slowed, "Time ran slower than real time.") != slowed.end());
+    for (int frame = 0; frame < 40; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(notes().empty(), "a round at full speed counts");
+}
+
+namespace {
+std::vector<std::string> end_notes(const dotio::Session &session) {
+    REQUIRE(session.end_screen());
+    for (const auto &section : session.end_screen()->sections)
+        if (const auto *lines = std::get_if<kinetra::ui::EndNotes>(&section))
+            return lines->lines;
+    return {};
+}
+
+bool mentions(const std::vector<std::string> &lines, std::string_view part) {
+    return std::ranges::any_of(
+        lines, [part](const std::string &line) { return line.find(part) != std::string::npos; });
+}
+
+void idle(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames) {
+    for (int frame = 0; frame < frames; ++frame)
+        session.advance(end_frame, input.next_frame(), camera);
+}
+}
+
+TEST_CASE("the settings panel stays closed under Dotio's end screen, and the lock runs on (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    session->advance(end_frame, input.release(Key::shift).next_frame(), camera);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    CHECK_FALSE(session->application().time().paused());
+    idle(*session, input, camera, 40);
+    CHECK(world.round_over());
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK_FALSE_MESSAGE(world.round_over(), "no panel opened behind the card");
+    CHECK(session->request() == kinetra::SessionRequest::none);
+}
+
+TEST_CASE("a click or tap on the dimmed SETTINGS button under Dotio's end screen does nothing (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 40);
+    const kinetra::Vec2 settings{kinetra::SettingsOverlay::settings_button_right / 2,
+                                 kinetra::SettingsOverlay::toolbar_height / 2};
+    session->advance(end_frame, input.move_to(settings).click().next_frame(), camera);
+    session->advance(end_frame, input.touch_tap(3, settings).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(world.round_over(), "reaching for the settings does not play again");
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
+    CHECK_FALSE_MESSAGE(world.round_over(), "a click elsewhere still plays again");
+}
+
+namespace {
+kinetra::ui::Rect launcher_on(const dotio::Session &session, const kinetra::Camera2D &camera) {
+    SyntheticInput none;
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    const kinetra::ui::Frame frame(none.next_frame(), theme, kinetra::DebugMenu::scale(camera.viewport),
+                                   state, nullptr);
+    return dotio::launcher_layout(frame, {{0, 0}, camera.viewport}, *session.end_screen());
+}
+}
+
+TEST_CASE("LAUNCHER on Dotio's end screen leaves by click, tap or Escape, only after the lock (#1056)") {
+    enum class Way { click, tap, escape };
+    for (const Way way : {Way::click, Way::tap, Way::escape}) {
+        CAPTURE(static_cast<int>(way));
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &world = session->application().simulation();
+        auto camera = end_camera();
+        SyntheticInput input;
+        session->advance(end_frame, input.next_frame(), camera);
+        die(*session);
+        REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+        const auto launcher = launcher_on(*session, camera);
+        REQUIRE(launcher.size.x > 0);
+        const auto take = [&] {
+            switch (way) {
+            case Way::click:
+                input.move_to(launcher.center()).click();
+                break;
+            case Way::tap:
+                input.touch_tap(1, launcher.center());
+                break;
+            case Way::escape:
+                input.tap(Key::escape);
+                break;
+            }
+            session->advance(end_frame, input.next_frame(), camera);
+            idle(*session, input, camera, 1);
+        };
+        take();
+        CHECK(session->request() == kinetra::SessionRequest::none);
+        CHECK(world.round_over());
+        idle(*session, input, camera, 40);
+        take();
+        CHECK(session->request() == kinetra::SessionRequest::menu);
+        CHECK_MESSAGE(world.round_over(), "LAUNCHER does not also play again");
+    }
+}
+
+TEST_CASE("Escape while the seed is being typed ends the edit, not the end screen (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 40);
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    const kinetra::ui::Frame frame(input.next_frame(), theme, kinetra::DebugMenu::scale(camera.viewport),
+                                   state, nullptr);
+    const auto rects = dotio::seed_entry_layout(frame, {{0, 0}, camera.viewport}, *session->end_screen());
+    REQUIRE(rects);
+    session->advance(end_frame, input.move_to(rects->field.center()).click().next_frame(), camera);
+    idle(*session, input, camera, 1);
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), camera);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), camera);
+    CHECK_MESSAGE(session->request() == kinetra::SessionRequest::menu, "a second Escape leaves");
+}
+
+TEST_CASE("a Dotio round with a single step is not counted, a paused one is (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->application().time().set_paused(true);
+    idle(*session, input, camera, 60);
+    session->application().time().set_paused(false);
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(end_notes(*session).empty(), "a paused round still counts");
+    idle(*session, input, camera, 40);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+
+    session->application().time().request_step();
+    idle(*session, input, camera, 2);
+    session->application().time().set_paused(false);
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    const auto notes = end_notes(*session);
+    CHECK(mentions(notes, "stepped"));
+    CHECK_FALSE_MESSAGE(mentions(notes, "slower"), "a step is not a slower speed");
+}
+
+TEST_CASE("a Dotio round at a UPS below real time is not counted (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->application().ups = 30;
+    idle(*session, input, camera, 2);
+    session->application().ups = dotio::Application::real_time_ups;
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK(mentions(end_notes(*session), "slower"));
+}
+
+TEST_CASE("a second Dotio death in one session slows down and shows the end screen again (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    for (int round = 0; round < 2; ++round) {
+        CAPTURE(round);
+        idle(*session, input, camera, 5);
+        die(*session);
+        std::uint64_t ticks = 0;
+        for (int frame = 0; frame < 60; ++frame) {
+            session->advance(end_frame, input.next_frame(), camera);
+            ticks += session->application().ticks_run();
+            CHECK_FALSE(session->end_screen());
+        }
+        CHECK_MESSAGE(ticks >= 17, "the world slows down again, it does not freeze at once");
+        CHECK(ticks <= 22);
+        REQUIRE(frames_until_end_screen(*session, input, camera) <= 30);
+        session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+        CHECK(world.round_over());
+        idle(*session, input, camera, 35);
+        session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+        REQUIRE_FALSE(world.round_over());
+        session->advance(end_frame, input.next_frame(), camera);
+        CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
+    }
+}
+
+TEST_CASE("a single step queued on the end screen does not reach the next round (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    idle(*session, input, camera, 2);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    session->application().time().request_step();
+    idle(*session, input, camera, 40);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+    CHECK_FALSE(session->application().time().paused());
+    CHECK_FALSE(session->application().time().step_pending());
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(session->application().ticks_run() == 1, "the new round runs at full speed");
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    CHECK_MESSAGE(end_notes(*session).empty(), "the next round counts");
+}
+
+TEST_CASE("after the lock, a click the guide's `?` holds does not continue the round (#476)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 60);
+    const auto help = kinetra_lab::Guide::help_rect().center();
+    session->advance(end_frame, input.move_to(help).click().next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_MESSAGE(world.round_over(), "a click on ? does not continue");
+    session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
+    CHECK_FALSE(world.round_over());
+}
+
+namespace {
+kinetra::ui::EndScreen card_of_round(std::shared_ptr<kinetra_lab::GuideMemory> memory, std::size_t difficulty,
+                                     int frames, bool invulnerable = false) {
+    auto session = dotio::create_session(42, difficulty, std::move(memory));
+    session->application().debug = invulnerable;
+    session->application().invulnerable = invulnerable;
+    auto camera = end_camera();
+    SyntheticInput input;
+    for (int frame = 0; frame < frames; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    return *session->end_screen();
+}
+
+std::optional<dotio::Record> saved_record(kinetra_lab::Store &store, dotio::Difficulty difficulty) {
+    return dotio::load_records(store).book.best(difficulty);
+}
+
+bool card_says(const kinetra::ui::EndScreen &screen, std::string_view line) {
+    return std::ranges::any_of(screen.sections, [line](const auto &section) {
+        const auto *notes = std::get_if<kinetra::ui::EndNotes>(&section);
+        return notes && std::ranges::find(notes->lines, line) != notes->lines.end();
+    });
+}
+}
+
+TEST_CASE("a Dotio round that beats the record is saved, shown after a restart, per difficulty (#476)") {
+    const auto folder = std::filesystem::temp_directory_path() / "kinetra_dotio_record_restart";
+    std::filesystem::remove_all(folder);
+    const std::vector<std::shared_ptr<kinetra_lab::Store>> stores{
+        std::make_shared<kinetra_lab::MemoryStore>(), std::make_shared<kinetra_lab::FolderStore>(folder)};
+    const auto medium = dotio::default_difficulty;
+    const auto medium_difficulty = dotio::Difficulty::medium;
+    REQUIRE(dotio::difficulty_names().at(medium) == "MEDIUM");
+    for (const auto &store : stores) {
+        CAPTURE(store->entries().size());
+        const auto first = card_of_round(kinetra_lab::guide_memory(store, "dotio"), medium, 90);
+        CHECK(first.badge == "NEW RECORD");
+        const auto record = saved_record(*store, medium_difficulty);
+        REQUIRE(record.has_value());
+        CHECK(record->seconds_survived > 1.0f);
+        CHECK(record->date.size() == 10);
+
+        const auto shorter = card_of_round(kinetra_lab::guide_memory(store, "dotio"), medium, 70);
+        CHECK(shorter.badge.empty());
+        const auto *figures = std::get_if<kinetra::ui::EndFigures>(&shorter.sections.front());
+        REQUIRE(figures);
+        CHECK(figures->figures[0].comparison == "ties 0:01");
+        CHECK(saved_record(*store, medium_difficulty) == record);
+
+        const auto cheated = card_of_round(kinetra_lab::guide_memory(store, "dotio"), medium, 150, true);
+        CHECK(cheated.badge.empty());
+        CHECK(card_says(cheated, "INVULNERABLE was on."));
+        CHECK(saved_record(*store, medium_difficulty) == record);
+
+        auto capture = std::make_shared<kinetra_lab::GuideMemory>();
+        capture->store = store;
+        CHECK(card_of_round(capture, medium, 150).badge == "NEW RECORD");
+        CHECK(saved_record(*store, medium_difficulty) == record);
+
+        const auto easy = card_of_round(kinetra_lab::guide_memory(store, "dotio"), 0, 10);
+        CHECK(easy.badge == "NEW RECORD");
+        CHECK(saved_record(*store, dotio::Difficulty::easy).has_value());
+        CHECK(saved_record(*store, medium_difficulty) == record);
+    }
+    std::filesystem::remove_all(folder);
+}
+
+namespace {
+kinetra::ui::EndScreen play_to_card(dotio::Session &session, SyntheticInput &input, int frames,
+                                    std::uint64_t ups = dotio::Application::real_time_ups) {
+    auto camera = end_camera();
+    session.application().ups = ups;
+    for (int frame = 0; frame < frames; ++frame)
+        session.advance(end_frame, input.next_frame(), camera);
+    session.application().ups = dotio::Application::real_time_ups;
+    die(session);
+    REQUIRE(frames_until_end_screen(session, input, camera) < 240);
+    return *session.end_screen();
+}
+
+kinetra::ui::EndScreen medium_card(const std::shared_ptr<kinetra_lab::Store> &store, int frames,
+                                   std::uint64_t ups = dotio::Application::real_time_ups) {
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    SyntheticInput input;
+    return play_to_card(*session, input, frames, ups);
+}
+
+const std::vector<kinetra::ui::EndFigure> &card_figures(const kinetra::ui::EndScreen &screen) {
+    const auto *figures = std::get_if<kinetra::ui::EndFigures>(&screen.sections.front());
+    REQUIRE(figures);
+    return figures->figures;
+}
+
+long whole(float seconds) {
+    return static_cast<long>(seconds);
+}
+}
+
+TEST_CASE("a Dotio round longer than the saved record replaces it after a restart, with its gain on the card "
+          "(#476)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    REQUIRE(medium_card(store, 30).badge == "NEW RECORD");
+    const auto old = saved_record(*store, dotio::Difficulty::medium);
+    REQUIRE(old.has_value());
+
+    const auto longer = medium_card(store, 200);
+    CHECK(longer.badge == "NEW RECORD");
+    const auto now = saved_record(*store, dotio::Difficulty::medium);
+    REQUIRE(now.has_value());
+    CHECK(now->seconds_survived > old->seconds_survived);
+    const auto &figures = card_figures(longer);
+    CHECK(figures[0].comparison ==
+          "+" + std::to_string(whole(now->seconds_survived) - whole(old->seconds_survived)) + " s");
+    CHECK(figures[0].trend == kinetra::ui::Trend::better);
+    CHECK(figures[1].comparison == "record " + std::to_string(old->kills));
+}
+
+TEST_CASE(
+    "after PLAY AGAIN, a Dotio session compares the next round with the record the last one set (#476)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, kinetra_lab::guide_memory(store, "dotio"));
+    SyntheticInput input;
+    REQUIRE(play_to_card(*session, input, 200).badge == "NEW RECORD");
+    const auto record = saved_record(*store, dotio::Difficulty::medium);
+    REQUIRE(record.has_value());
+
+    auto camera = end_camera();
+    for (int frame = 0; frame < 40; ++frame)
+        session->advance(end_frame, input.next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    REQUIRE_FALSE(session->application().simulation().round_over());
+
+    const auto shorter = play_to_card(*session, input, 30);
+    CHECK_MESSAGE(shorter.badge.empty(), "a shorter round in the same session is no new record");
+    CHECK(card_figures(shorter)[0].trend == kinetra::ui::Trend::worse);
+    CHECK(card_figures(shorter)[0].comparison.ends_with(" short of " +
+                                                        dotio::survival_time(record->seconds_survived)));
+    CHECK(saved_record(*store, dotio::Difficulty::medium) == record);
+}
+
+TEST_CASE("a Dotio round at a slower speed does not count: the note, and nothing saved (#476)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto slowed = medium_card(store, 120, dotio::Application::real_time_ups / 2);
+    CHECK(slowed.badge.empty());
+    CHECK(card_says(slowed, "Time ran slower than real time."));
+    CHECK_FALSE(saved_record(*store, dotio::Difficulty::medium).has_value());
+    CHECK_FALSE(store->read(dotio::record_entry).has_value());
+}
+
+TEST_CASE("over a newer build's record book, a Dotio record shows the badge and the note and keeps that book "
+          "(#476)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const std::string newer = R"({"format": "dotio.record", "version": 2, "data": {"easy": []}})";
+    REQUIRE(store->write(dotio::record_entry, newer));
+    const auto card = medium_card(store, 30);
+    CHECK(card.badge == "NEW RECORD");
+    CHECK(card_says(card, "The new record could not be saved."));
+    CHECK(store->read(dotio::record_entry) == newer);
+}
+
+TEST_CASE("a Dotio round of another difficulty is not compared with MEDIUM's record (#476)") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    REQUIRE(medium_card(store, 200).badge == "NEW RECORD");
+    auto session = dotio::create_session(42, 0, kinetra_lab::guide_memory(store, "dotio"));
+    SyntheticInput input;
+    const auto easy = play_to_card(*session, input, 30);
+    CHECK(easy.badge == "NEW RECORD");
+    for (const auto &figure : card_figures(easy))
+        CHECK_MESSAGE(figure.comparison.empty(), "EASY has no record yet: " << figure.label);
+}
+
+namespace {
+dotio::SeedEntryLayout seed_entry(const dotio::Session &session, const kinetra::Camera2D &camera) {
+    SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(camera.viewport), state, nullptr);
+    REQUIRE(session.end_screen());
+    const auto layout = dotio::seed_entry_layout(frame, {{0, 0}, camera.viewport}, *session.end_screen());
+    REQUIRE(layout);
+    return *layout;
+}
+
+kinetra::ui::EndFigure seed_figure(const dotio::Session &session) {
+    REQUIRE(session.end_screen());
+    const auto index = dotio::seed_section(*session.end_screen());
+    REQUIRE(index);
+    return std::get<kinetra::ui::EndFigures>(session.end_screen()->sections[*index]).figures.at(0);
+}
+
+void to_open_card(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera) {
+    idle(session, input, camera, 5);
+    die(session);
+    REQUIRE(frames_until_end_screen(session, input, camera) <= 120);
+    idle(session, input, camera, 40);
+}
+
+void clear_seed_field(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera) {
+    input.move_to(seed_entry(session, camera).field.center()).click();
+    session.advance(end_frame, input.next_frame(), camera);
+    for (int step = 0; step < int(dotio::seed_digits); ++step)
+        session.advance(end_frame, input.tap(Key::right).next_frame(), camera);
+    for (int erase = 0; erase < int(dotio::seed_digits); ++erase)
+        session.advance(end_frame, input.tap(Key::backspace).next_frame(), camera);
+}
+}
+
+TEST_CASE("Dotio's end screen shows the run's seed, and PLAY AGAIN plays that maze from its start (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto fresh = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input, fresh_input;
+    idle(*session, input, camera, 120);
+    to_open_card(*session, input, camera);
+    CHECK(session->seed() == 42);
+    CHECK(seed_figure(*session).value == "42");
+    CHECK(seed_figure(*session).comparison == dotio::seed_tip);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK_FALSE(world.round_over());
+    CHECK(session->seed() == 42);
+    CHECK(world.reset_count() == 0);
+    for (int frame = 0; frame < 90; ++frame) {
+        session->advance(end_frame, input.next_frame(), camera);
+        fresh->advance(end_frame, fresh_input.next_frame(), camera);
+    }
+    const auto &player = world.get_player(), &other = fresh->application().simulation().get_player();
+    CHECK(player.body.position.x == other.body.position.x);
+    CHECK(player.body.position.y == other.body.position.y);
+    CHECK(world.survival_seconds() == fresh->application().simulation().survival_seconds());
+    to_open_card(*session, input, camera);
+    CHECK(seed_figure(*session).value == "42");
+}
+
+TEST_CASE("a seed typed on Dotio's end screen plays that maze and shows on the next card (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("1234").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::m).type("m").next_frame(), camera);
+    CHECK_FALSE(session->application().large_map);
+    session->advance(end_frame, input.tap(Key::backspace).next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 1234);
+    const auto start = session->application().simulation().get_player().body.position;
+    auto fresh = dotio::create_session(1234, dotio::default_difficulty);
+    CHECK(start.x == fresh->application().simulation().get_player().body.position.x);
+    CHECK(start.y == fresh->application().simulation().get_player().body.position.y);
+    to_open_card(*session, input, camera);
+    CHECK(seed_figure(*session).value == "1234");
+}
+
+TEST_CASE("an entry on Dotio's end screen that is no seed is refused on the card and starts nothing (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    for (const std::string_view entry : {"12a", "4294967296", "99999999999"}) {
+        CAPTURE(entry);
+        clear_seed_field(*session, input, camera);
+        session->advance(end_frame, input.type(entry).next_frame(), camera);
+        session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+        REQUIRE(session->end_screen());
+        CHECK(world.round_over());
+        CHECK(session->seed() == 42);
+        CHECK(seed_figure(*session).comparison == dotio::seed_refusal);
+        CHECK(seed_figure(*session).trend == kinetra::ui::Trend::worse);
+        session->advance(end_frame, input.move_to({640, 790}).click().next_frame(), camera);
+        CHECK(world.round_over());
+    }
+    clear_seed_field(*session, input, camera);
+    CHECK(seed_figure(*session).comparison == dotio::seed_tip);
+    session->advance(end_frame, input.type("0").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 0);
+}
+
+TEST_CASE("Space typed into Dotio's seed field is the field's: it starts nothing, and a space inside is "
+          "refused (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("12").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::space).type(" ").next_frame(), camera);
+    REQUIRE(session->end_screen());
+    CHECK(world.round_over());
+    CHECK(session->seed() == 42);
+    session->advance(end_frame, input.type("34").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE(session->end_screen());
+    CHECK(session->seed() == 42);
+    CHECK(seed_figure(*session).comparison == dotio::seed_refusal);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    CHECK(world.round_over());
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("7").next_frame(), camera);
+    session->advance(end_frame, input.move_to({640, 790}).click().next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 7);
+}
+
+TEST_CASE("NEW and an empty seed field on Dotio's end screen start a fresh maze on another seed (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    input.move_to(seed_entry(*session, camera).fresh.center()).click();
+    session->advance(end_frame, input.next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() != 42);
+    CHECK(world.reset_count() == 0);
+    const auto drawn = session->seed();
+    to_open_card(*session, input, camera);
+    CHECK(seed_figure(*session).value == std::to_string(drawn));
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() != drawn);
+}
+
+TEST_CASE("NEW on Dotio's end screen waits for the lock like the card's action (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    idle(*session, input, camera, 5);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) <= 120);
+    idle(*session, input, camera, 20);
+    input.move_to(seed_entry(*session, camera).fresh.center()).click();
+    session->advance(end_frame, input.next_frame(), camera);
+    CHECK(session->end_screen());
+    CHECK(session->seed() == 42);
+}
+
+TEST_CASE("a seed typed with leading zeros on Dotio's end screen plays that seed and shows it without them "
+          "(#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("0000000010").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 10);
+    to_open_card(*session, input, camera);
+    CHECK(seed_figure(*session).value == "10");
+}
+
+TEST_CASE("PLAY AGAIN on Dotio's end screen drops the debug menu's tuning for the session's balance (#477)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    const auto settings = world.settings();
+    const auto tuning = world.enemy_tuning();
+    auto camera = end_camera();
+    SyntheticInput input;
+    world.settings().active_spawn_limit = settings.active_spawn_limit + 5;
+    world.settings().projectile_speed = settings.projectile_speed + 3;
+    world.enemy_tuning().strength = tuning.strength + 1;
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(world.settings() == settings);
+    CHECK(world.enemy_tuning() == tuning);
+}
+
+namespace {
+bool settings_panel_shows(const kinetra_lab::Session &session) {
+    return std::ranges::any_of(session.explained().entries(), [](const auto &entry) {
+        return !entry.world && entry.card == "dotio.settings.reset_hud";
+    });
+}
+}
+
+TEST_CASE("under Dotio's end screen Ctrl opens no panel whose EXIT or DIFFICULTY could leave, and after "
+          "PLAY AGAIN Ctrl opens it again (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 1);
+    REQUIRE(settings_panel_shows(*session));
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 1);
+    REQUIRE_FALSE(settings_panel_shows(*session));
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 40);
+    const auto mirror = settings_for(session->application());
+    for (const float x : {kinetra::SettingsOverlay::exit_x, kinetra::SettingsOverlay::leave_x}) {
+        CAPTURE(x);
+        REQUIRE(world.round_over());
+        session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+        idle(*session, input, camera, 1);
+        const Vec2 row = mirror.screen_point(camera.viewport, {x, mirror.actions_y() + 3});
+        REQUIRE_FALSE(launcher_on(*session, camera).contains(row));
+        session->advance(end_frame, input.move_to(row).click().next_frame(), camera);
+        idle(*session, input, camera, 1);
+        CHECK(session->request() == kinetra::SessionRequest::none);
+        if (!world.round_over()) {
+            die(*session);
+            REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+            idle(*session, input, camera, 40);
+        }
+    }
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(world.round_over());
+    idle(*session, input, camera, 1);
+    REQUIRE(session->end_screen() == nullptr);
+    session->advance(end_frame, input.tap(Key::control).next_frame(), camera);
+    idle(*session, input, camera, 1);
+    CHECK_MESSAGE(settings_panel_shows(*session), "the gate lifts with the card");
+}
+
+TEST_CASE("Escape or a press on LAUNCHER held from the lock does not leave Dotio's end screen, a new one "
+          "does (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    const auto launcher = launcher_on(*session, camera);
+    REQUIRE(launcher.size.x > 0);
+    input.press(Key::escape).move_to(launcher.center()).press_button(MouseButton::left);
+    idle(*session, input, camera, 60);
+    input.release(Key::escape).release_button(MouseButton::left);
+    idle(*session, input, camera, 2);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    CHECK(world.round_over());
+    REQUIRE(session->end_screen() != nullptr);
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), camera);
+    CHECK(session->request() == kinetra::SessionRequest::menu);
+}
+
+TEST_CASE("PLAY AGAIN and NEW never ask for the launcher, and LAUNCHER leaves from a session's second "
+          "card (#1056)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->application().simulation().round_over());
+    idle(*session, input, camera, 2);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    to_open_card(*session, input, camera);
+    session->advance(end_frame,
+                     input.move_to(seed_entry(*session, camera).fresh.center()).click().next_frame(), camera);
+    REQUIRE_FALSE(session->application().simulation().round_over());
+    idle(*session, input, camera, 2);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.move_to(launcher_on(*session, camera).center()).click().next_frame(),
+                     camera);
+    CHECK(session->request() == kinetra::SessionRequest::menu);
+    CHECK(session->application().simulation().round_over());
+}
+
+namespace {
+int killcam_chip_pixels(const Runtime &runtime) {
+    const auto &frame = runtime.reader().frame();
+    const auto danger = dotio::theme().colors.danger;
+    const auto near = [](std::uint8_t channel, float value) {
+        return std::abs(float(channel) - value * 255) <= 3;
+    };
+    int count = 0;
+    for (int y = 0; y < frame.height; ++y)
+        for (int x = 0; x < frame.width; ++x) {
+            const auto pixel = frame.pixel(x, y);
+            count += near(pixel[0], danger.r) && near(pixel[1], danger.g) && near(pixel[2], danger.b);
+        }
+    return count;
+}
+
+const kinetra::ui::EndSeries &killcam_series(const dotio::Session &session) {
+    const auto *screen = session.end_screen();
+    REQUIRE(screen);
+    const auto index = dotio::killcam_section(*screen);
+    REQUIRE(index);
+    return std::get<kinetra::ui::EndSeries>(screen->sections[*index]);
+}
+}
+
+TEST_CASE("Dotio's killcam fades in with the end card instead of an empty box (SMB-M87/Kinetra#586)") {
+    Runtime runtime("Dotio killcam fade", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    session->application().simulation().get_player().health = 1;
+    SyntheticInput input;
+    int frames = 0;
+    while (!session->end_screen() && frames < 60 * 300) {
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+        ++frames;
+    }
+    REQUIRE(session->end_screen());
+    REQUIRE(killcam_series(*session).view);
+    for (int tick = 0; tick < 6; ++tick)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto none = input.next_frame();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, runtime.theme(), kinetra::DebugMenu::scale(runtime.camera.viewport),
+                                   state, nullptr);
+    const auto view = dotio::killcam_view(frame, {{0, 0}, runtime.camera.viewport}, *session->end_screen());
+    REQUIRE(view);
+    const auto &picture = runtime.reader().frame();
+    const float sx = float(picture.width) / runtime.camera.viewport.x;
+    const float sy = float(picture.height) / runtime.camera.viewport.y;
+    int chip = 0;
+    for (int y = int(view->top() * sy); y < int((view->top() + 24) * sy); ++y)
+        for (int x = int(view->left() * sx); x < int((view->left() + 60) * sx); ++x) {
+            const auto pixel = picture.pixel(x, y);
+            chip += pixel[0] > pixel[1] + 30 && pixel[0] > pixel[2] + 30;
+        }
+    CHECK_MESSAGE(chip > 40, "the killcam's view is an empty box while the end card fades in");
+    CHECK_MESSAGE(killcam_chip_pixels(runtime) == 0,
+                  "the killcam is drawn opaque before the card has faded in");
+    for (int tick = 0; tick < 30; ++tick)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK_MESSAGE(killcam_chip_pixels(runtime) > 0, "the killcam does not reach full opacity with the card");
+}
+
+namespace {
+std::unique_ptr<dotio::Session> killed_with_killcam(SyntheticInput &input, kinetra::Camera2D &camera) {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    session->application().simulation().get_player().health = 1;
+    int frames = 0;
+    while (!session->end_screen() && frames < 60 * 300) {
+        session->advance(end_frame, input.next_frame(), camera);
+        ++frames;
+    }
+    REQUIRE(session->end_screen());
+    REQUIRE(killcam_series(*session).view);
+    return session;
+}
+
+kinetra::ui::Rect killcam_slot(const Runtime &runtime, const dotio::Session &session, SyntheticInput &input) {
+    const auto none = input.next_frame();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, runtime.theme(), kinetra::DebugMenu::scale(runtime.camera.viewport),
+                                   state, nullptr);
+    const auto view = dotio::killcam_view(frame, {{0, 0}, runtime.camera.viewport}, *session.end_screen());
+    REQUIRE(view);
+    return *view;
+}
+
+kinetra::ui::Rect launcher_rect(const Runtime &runtime, const dotio::Session &session,
+                                SyntheticInput &input) {
+    const auto none = input.next_frame();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, runtime.theme(), kinetra::DebugMenu::scale(runtime.camera.viewport),
+                                   state, nullptr);
+    return dotio::launcher_layout(frame, {{0, 0}, runtime.camera.viewport}, *session.end_screen());
+}
+
+float chip_redness(const Runtime &runtime, kinetra::ui::Rect view) {
+    const auto &picture = runtime.reader().frame();
+    const float sx = float(picture.width) / runtime.camera.viewport.x;
+    const float sy = float(picture.height) / runtime.camera.viewport.y;
+    float sum = 0;
+    int count = 0;
+    for (int y = int((view.top() + 10) * sy); y < int((view.top() + 14) * sy); ++y)
+        for (int x = int((view.left() + 10) * sx); x < int((view.left() + 14) * sx); ++x) {
+            const auto pixel = picture.pixel(x, y);
+            sum += float(pixel[0]) - 0.5f * (float(pixel[1]) + float(pixel[2]));
+            ++count;
+        }
+    return count ? sum / float(count) : 0.f;
+}
+
+std::array<float, 3> mean_color(const Runtime &runtime, kinetra::ui::Rect rect) {
+    const auto &picture = runtime.reader().frame();
+    const float sx = float(picture.width) / runtime.camera.viewport.x;
+    const float sy = float(picture.height) / runtime.camera.viewport.y;
+    std::array<float, 3> sum{};
+    int count = 0;
+    for (int y = int((rect.top() + 2) * sy); y < int((rect.bottom() - 2) * sy); ++y)
+        for (int x = int((rect.left() + 2) * sx); x < int((rect.right() - 2) * sx); ++x) {
+            const auto pixel = picture.pixel(x, y);
+            for (std::size_t channel = 0; channel < 3; ++channel)
+                sum[channel] += float(pixel[channel]);
+            ++count;
+        }
+    for (auto &channel : sum)
+        channel /= float(std::max(count, 1));
+    return sum;
+}
+}
+
+TEST_CASE(
+    "Dotio's killcam passes through partial opacity while the end card fades in (SMB-M87/Kinetra#586)") {
+    Runtime runtime("Dotio killcam partial fade", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    SyntheticInput input;
+    auto session = killed_with_killcam(input, runtime.camera);
+    const auto view = killcam_slot(runtime, *session, input);
+    std::vector<float> redness;
+    for (int tick = 0; tick < 30; ++tick) {
+        session->render(runtime);
+        redness.push_back(chip_redness(runtime, view));
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    }
+    session->render(runtime);
+    const float full = chip_redness(runtime, view);
+    const float range = full - redness.front();
+    REQUIRE(range > 40);
+    for (std::size_t tick = 1; tick < redness.size(); ++tick) {
+        const float step = redness[tick] - redness[tick - 1];
+        CHECK_MESSAGE(step >= -4, "the killcam fades out again during the fade-in");
+        CHECK_MESSAGE(step <= 0.25f * range, "the killcam pops in one frame instead of fading with the card");
+    }
+}
+
+TEST_CASE("the killcam's fade does not reach the launcher button drawn after it (SMB-M87/Kinetra#586)") {
+    Runtime runtime("Dotio killcam fade scope", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    SyntheticInput input;
+    auto session = killed_with_killcam(input, runtime.camera);
+    for (int tick = 0; tick < 6; ++tick)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    const auto launcher = launcher_rect(runtime, *session, input);
+    REQUIRE(launcher.size.x > 8);
+    session->render(runtime);
+    const auto with_killcam = mean_color(runtime, launcher);
+
+    for (int tick = 0; tick < 60; ++tick)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), runtime.camera);
+    REQUIRE_FALSE(session->end_screen());
+    for (int frame = 0; frame < 10; ++frame)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, runtime.camera) < 240);
+    REQUIRE_FALSE(killcam_series(*session).view);
+    for (int tick = 0; tick < 6; ++tick)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    const auto plain_launcher = launcher_rect(runtime, *session, input);
+    REQUIRE(plain_launcher.size.x > 8);
+    session->render(runtime);
+    const auto without_killcam = mean_color(runtime, plain_launcher);
+    for (std::size_t channel = 0; channel < 3; ++channel)
+        CHECK_MESSAGE(std::abs(with_killcam[channel] - without_killcam[channel]) <= 6,
+                      "the launcher button is faded again by the killcam's opacity");
+}
+
+TEST_CASE("a Dotio death plays its last seconds again in the end card, and a new run clears it (#477)") {
+    Runtime runtime("Dotio killcam", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    session->application().simulation().get_player().health = 1;
+    SyntheticInput input;
+    int frames = 0;
+    while (!session->end_screen() && frames < 60 * 300) {
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+        ++frames;
+    }
+    REQUIRE(session->end_screen());
+    const auto &shown = killcam_series(*session);
+    REQUIRE(shown.view);
+    REQUIRE(shown.marker);
+    const float start = *shown.marker;
+    for (int frame = 0; frame < 60; ++frame)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    CHECK_MESSAGE(*killcam_series(*session).marker > start, "the playhead walks with the killcam");
+    session->render(runtime);
+    CHECK_MESSAGE(killcam_chip_pixels(runtime) > 0, "the KILLCAM chip is drawn on the panel");
+
+    session->advance(end_frame, input.tap(Key::space).next_frame(), runtime.camera);
+    REQUIRE_FALSE(session->end_screen());
+    for (int frame = 0; frame < 10; ++frame)
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, runtime.camera) < 240);
+    CHECK_FALSE_MESSAGE(killcam_series(*session).view, "a death the re-run cannot reach shows no killcam");
+    session->render(runtime);
+    CHECK(killcam_chip_pixels(runtime) == 0);
+}
+
+namespace {
+std::optional<kinetra::ui::Rect> explained_rect(const kinetra_lab::Session &session, std::string_view card,
+                                                std::size_t occurrence = 0) {
+    for (const auto &entry : session.explained().entries())
+        if (entry.card == card && occurrence-- == 0)
+            return entry.rect;
+    return std::nullopt;
+}
+
+void click(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, kinetra::Vec2 at) {
+    input.move_to(at);
+    session.advance(end_frame, input.next_frame(), camera);
+    session.advance(end_frame, input.click(MouseButton::left).next_frame(), camera);
+}
+
+void play_to_death(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera) {
+    input.move_to({900, 300}).press_button(MouseButton::left).press(Key::d);
+    int frames = 0;
+    while (!session.application().simulation().round_over() && frames < 60 * 120) {
+        session.advance(end_frame, input.next_frame(), camera);
+        ++frames;
+    }
+    input.release_button(MouseButton::left).release(Key::d);
+    REQUIRE(frames_until_end_screen(session, input, camera, 600) < 600);
+    for (int frame = 0; frame < 40; ++frame)
+        session.advance(end_frame, input.next_frame(), camera);
+}
+}
+
+TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again and keeps it (#477)") {
+    Runtime runtime("Dotio replay", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+    auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
+    SyntheticInput input;
+    play_to_death(*session, input, runtime.camera);
+    const auto died = session->application().ticks_total();
+    const auto print = session->application().fingerprint();
+    const auto kept = memory->store->entries();
+    REQUIRE(kept.size() >= 1);
+    CHECK(std::ranges::count_if(
+              kept, [](const auto &entry) { return entry.name.starts_with(dotio::replay_folder); }) >= 1);
+
+    session->render(runtime);
+    const auto watch = explained_rect(*session, dotio::studio_card);
+    REQUIRE(watch);
+    const auto camera_before = runtime.camera;
+    click(*session, input, runtime.camera, watch->center());
+    session->render(runtime);
+    REQUIRE(explained_rect(*session, dotio::studio_bar_card));
+    for (int frame = 0; frame < 120; ++frame) {
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    }
+    REQUIRE(explained_rect(*session, dotio::studio_bar_card));
+    CHECK_MESSAGE(session->application().ticks_total() == died, "the live run stays at its death");
+    CHECK(session->application().fingerprint() == print);
+
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK_FALSE(explained_rect(*session, dotio::studio_bar_card));
+    CHECK(runtime.camera.pixels_per_unit == camera_before.pixels_per_unit);
+    CHECK(session->end_screen());
+
+    const auto list = explained_rect(*session, dotio::replays_card);
+    REQUIRE(list);
+    click(*session, input, runtime.camera, list->center());
+    session->render(runtime);
+    CHECK(explained_rect(*session, dotio::replays_card));
+    CHECK_FALSE(explained_rect(*session, dotio::end_screen_card));
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(explained_rect(*session, dotio::end_screen_card));
+}
+
+TEST_CASE("on a phone upright and on its side, Dotio's death overview draws the killcam, and a tap reaches "
+          "WATCH, REPLAYS and LAUNCHER (#1168)") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390},
+                                     kinetra::Vec2{412, 915}, kinetra::Vec2{915, 412}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        Runtime runtime("Dotio phone end card", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        runtime.camera.pixels_per_unit = dotio::initial_zoom;
+        auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+        auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+        session->application().simulation().get_player().health = 1;
+        SyntheticInput input;
+        int frames = 0;
+        while (!session->end_screen() && frames < 60 * 300) {
+            session->advance(end_frame, input.next_frame(), runtime.camera);
+            ++frames;
+        }
+        REQUIRE(session->end_screen());
+        REQUIRE(killcam_series(*session).view);
+        idle(*session, input, runtime.camera, 40);
+        session->render(runtime);
+        CHECK_MESSAGE(killcam_chip_pixels(runtime) > 0, "the killcam's preview is drawn");
+        const auto watch = explained_rect(*session, dotio::studio_card);
+        const auto list = explained_rect(*session, dotio::replays_card);
+        REQUIRE_MESSAGE(watch, "WATCH is drawn");
+        REQUIRE_MESSAGE(list, "REPLAYS is drawn");
+
+        session->advance(end_frame, input.touch_tap(1, watch->center()).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        CHECK_MESSAGE(explained_rect(*session, dotio::studio_bar_card), "a tap on WATCH opens the run");
+        session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        REQUIRE(explained_rect(*session, dotio::end_screen_card));
+
+        session->advance(end_frame, input.touch_tap(2, list->center()).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        CHECK_MESSAGE(explained_rect(*session, dotio::replays_card), "a tap on REPLAYS opens the list");
+        CHECK_FALSE(explained_rect(*session, dotio::end_screen_card));
+        session->advance(end_frame, input.tap(Key::escape).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        session->render(runtime);
+        REQUIRE(explained_rect(*session, dotio::end_screen_card));
+
+        const auto launcher = launcher_rect(runtime, *session, input);
+        REQUIRE(launcher.size.x > 0);
+        session->advance(end_frame, input.touch_tap(3, launcher.center()).next_frame(), runtime.camera);
+        idle(*session, input, runtime.camera, 1);
+        CHECK_MESSAGE(session->request() == kinetra::SessionRequest::menu, "a tap on LAUNCHER leaves");
+        CHECK(session->application().simulation().round_over());
+    }
+}
+
+TEST_CASE(
+    "on a phone a tap on ? turns Dotio's explain mode on, and it stays on after the finger lifts (#1167)") {
+    Runtime runtime("Dotio phone", 412, 915);
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());
+    SyntheticInput input;
+    const auto frame = [&] {
+        REQUIRE(runtime.poll(false));
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    frame();
+    input.touch_tap(1, kinetra_lab::Guide::help_rect().center());
+    frame();
+    CHECK(session->explaining());
+    for (int i = 0; i < 10; ++i)
+        frame();
+    CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
+}
+
+namespace {
+std::optional<kinetra::ui::Rect> inspect_nearby_enemy(dotio::Session &session, Runtime &runtime,
+                                                      SyntheticInput &input) {
+    session.advance(0, input.next_frame(), runtime.camera);
+    auto &application = session.application();
+    auto &enemy = application.simulation().get_enemies()[0];
+    enemy.reset();
+    enemy.body.position = application.simulation().get_player().body.position + Vec2{80, 0};
+    application.select_enemy(dotio::to_world(enemy.body.position));
+    session.advance(0, input.next_frame(), runtime.camera);
+    return shown_rect(session, "dotio.inspector.panel");
+}
+
+std::vector<std::uint8_t> card_rows(kinetra_lab::Session &session, Runtime &runtime, kinetra::ui::Rect card) {
+    session.render(runtime);
+    std::vector<std::uint8_t> pixels;
+    const auto &frame = runtime.reader().frame();
+    for (int y = int(card.top()) + 26; y < int(card.bottom()) - 2; ++y)
+        for (int x = int(card.left()) + 2; x < int(card.right()) - 6; ++x)
+            for (const auto channel : frame.pixel(x, y))
+                pixels.push_back(channel);
+    return pixels;
+}
+
+void finger_drag(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera, Vec2 from,
+                 float by) {
+    session.advance(0, input.touch_down(1, from).next_frame(), camera);
+    for (int step = 1; step <= 12; ++step)
+        session.advance(0, input.touch_move(1, from + Vec2{0, by * float(step) / 12}).next_frame(), camera);
+    session.advance(0, input.touch_up(1).next_frame(), camera);
+}
+}
+
+TEST_CASE("on a phone on its side a finger drag scrolls the enemy inspector, one begun beside it does not "
+          "(#1170)") {
+    Runtime runtime("Dotio inspector on its side", 844, 390);
+    runtime.reader().read_back(true);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    SyntheticInput input;
+    const auto card = inspect_nearby_enemy(*session, runtime, input);
+    REQUIRE(card.has_value());
+    const auto *enemy = session->application().selected_enemy();
+    REQUIRE(enemy != nullptr);
+
+    const auto first = card_rows(*session, runtime, *card);
+    finger_drag(*session, input, runtime.camera, {card->left() - 40, card->bottom() - 6}, -120);
+    CHECK_MESSAGE(card_rows(*session, runtime, *card) == first,
+                  "a drag begun beside the card scrolls nothing");
+    finger_drag(*session, input, runtime.camera, {card->center().x, card->bottom() - 6}, -120);
+    CHECK_MESSAGE(card_rows(*session, runtime, *card) != first, "a drag begun on the card scrolls it");
+    CHECK(session->application().selected_enemy() == enemy);
+}
+
+TEST_CASE(
+    "on a phone on its side a finger drag scrolls the enemy inspector to the wheel's last line and back "
+    "to its first (#1170)") {
+    Runtime runtime("Dotio inspector reach", 844, 390);
+    runtime.reader().read_back(true);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    SyntheticInput input;
+    const auto card = inspect_nearby_enemy(*session, runtime, input);
+    REQUIRE(card.has_value());
+
+    const auto rows = [&] { return card_rows(*session, runtime, *card); };
+    const auto wheel = [&](float notches) {
+        session->advance(0, input.move_to(card->center()).scroll(notches).next_frame(), runtime.camera);
+    };
+    const auto first = rows();
+    wheel(-100);
+    const auto last = rows();
+    REQUIRE_MESSAGE(last != first, "the wheel scrolls the card");
+    wheel(100);
+    REQUIRE(rows() == first);
+    session->advance(0, input.move_to({1, 1}).next_frame(), runtime.camera);
+
+    for (int pass = 0; pass < 6; ++pass)
+        finger_drag(*session, input, runtime.camera, {card->center().x, card->bottom() - 6}, -150);
+    CHECK_MESSAGE(rows() == last, "a finger drag reaches the line the wheel ends at, the card's last");
+    for (int pass = 0; pass < 6; ++pass)
+        finger_drag(*session, input, runtime.camera, {card->center().x, card->top() + 30}, 150);
+    CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
 }

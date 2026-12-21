@@ -1,9 +1,3 @@
-"""Short 16, "Guess which one is my old code: the crossing": Crossing twice, from the same step.
-
-Two groups of six cross at right angles. Under legacy steering, here the lower clip, one agent
-is pushed onto the corner of a block and left behind while the others go on; under reciprocal
-avoidance both groups cross and arrive together. The AIDS layer's grey trails show the detour.
-"""
 import showcases as sc
 
 CAPTURES = sc.pair("demo", "crossing", sc.DEMO_CROP)

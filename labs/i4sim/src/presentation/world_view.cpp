@@ -17,9 +17,7 @@ using namespace kinetra;
 constexpr Color floor_color{0.13f, 0.15f, 0.18f};
 constexpr Color blocked_cell_color{0.065f, 0.075f, 0.09f};
 constexpr Color grid_line_color{0.3f, 0.35f, 0.4f};
-/// Heatmap weight that tints a cell fully; a large mover adds 16 per corner.
 constexpr float full_heat_weight = 16;
-/// Held movers and movers in contact.
 constexpr Color mover_alert_color = mover_color::alert;
 constexpr Color selection_color = mover_color::selection;
 constexpr Color blocked_producer_color = producer_color::blocked;
@@ -32,14 +30,11 @@ constexpr Color detection_color{0.25f, 0.4f, 0.6f};
 constexpr Color seek_force_color = force_color::seek, collision_force_color = force_color::collision,
                 border_force_color = force_color::border, predictive_force_color = force_color::predictive,
                 result_force_color = force_color::result, velocity_color = force_color::velocity;
-/// The ring around the selected mover that shows where an arrow at its limit ends.
 constexpr Color limit_ring_color{1, 1, 1, 0.35f};
 constexpr Color encounter_color = aid_color::encounter, wanted_color = aid_color::wanted,
                 trail_color = aid_color::trail, sensing_color = aid_color::sensing;
-/// The HEATMAP's color at the full weight.
 constexpr Color heat_color = force_color::categories[0];
 
-/// Color of a producer by model (producer_color).
 Color model_color(Model model) {
     switch (model) {
     case Model::kuka:
@@ -53,7 +48,6 @@ Color model_color(Model model) {
     }
 }
 
-/// Half the larger cell side: the radius of a producer's symbol.
 float producer_radius(const Blueprint &blueprint) {
     return std::max(blueprint.cell_size.x, blueprint.cell_size.y) / 2;
 }
@@ -72,8 +66,6 @@ void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers
             runtime.renderer().box(center, blueprint.cell_size / 2, 0, heatmap_color(weight));
         }
         if (layers.shows(Layer::grid)) {
-            // The top and left edge of every cell make the grid; the floor's far edges
-            // stay open.
             const auto corner = grid.center(id) - blueprint.cell_size / 2,
                        opposite = corner + blueprint.cell_size;
             runtime.renderer().line(flip_y(corner), flip_y({opposite.x, corner.y}), line_width,
@@ -81,6 +73,63 @@ void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers
             runtime.renderer().line(flip_y(corner), flip_y({corner.x, opposite.y}), line_width,
                                     grid_line_color);
         }
+    }
+}
+
+constexpr float barrier_pixels = 10;
+constexpr int barrier_stripes = 5;
+constexpr float hatch_pixels = 2;
+constexpr float rush_frame_pixels = 4;
+constexpr float chevron_pixels = 7;
+
+void draw_barrier(Runtime &runtime, Vec2 from, Vec2 to) {
+    const float width = runtime.camera.world_length(barrier_pixels);
+    runtime.renderer().line(flip_y(from), flip_y(to), width, world_background);
+    const Vec2 stripe = (to - from) / float(barrier_stripes);
+    for (int i = 0; i < barrier_stripes; i += 2)
+        runtime.renderer().line(flip_y(from + stripe * float(i)), flip_y(from + stripe * float(i + 1)), width,
+                                disruption_color::barrier);
+}
+
+void draw_closed_aisles(Runtime &runtime, const Simulation &simulation) {
+    const auto &floor = simulation.floor_plan();
+    const auto &grid = floor.grid();
+    const Vec2 half = simulation.blueprint().cell_size / 2;
+    const float hatch = runtime.camera.world_length(hatch_pixels);
+    for (const int origin : floor.closed_aisles()) {
+        for (const int cell : floor.aisle_cells(origin)) {
+            const Vec2 center = grid.center(cell);
+            runtime.renderer().box(flip_y(center), half, 0, blocked_cell_color);
+            runtime.renderer().line(flip_y(center - half), flip_y(center + half), hatch,
+                                    disruption_color::closed);
+            runtime.renderer().line(flip_y({center.x - half.x, center.y}),
+                                    flip_y({center.x, center.y + half.y}), hatch, disruption_color::closed);
+            runtime.renderer().line(flip_y({center.x, center.y - half.y}),
+                                    flip_y({center.x + half.x, center.y}), hatch, disruption_color::closed);
+        }
+        const auto bounds = floor.aisle_bounds(origin);
+        const Vec2 low = bounds.min, high = bounds.max;
+        if (high.x - low.x >= high.y - low.y) {
+            draw_barrier(runtime, low, {low.x, high.y});
+            draw_barrier(runtime, {high.x, low.y}, high);
+        } else {
+            draw_barrier(runtime, low, {high.x, low.y});
+            draw_barrier(runtime, {low.x, high.y}, high);
+        }
+    }
+}
+
+void draw_rush(Runtime &runtime, Vec2 position, Vec2 half_extents) {
+    const float frame = runtime.camera.world_length(rush_frame_pixels);
+    const Vec2 outer = half_extents + Vec2{frame, frame} * 1.5f;
+    draw_debug_box(runtime, flip_y(position), outer, 0, disruption_color::rush);
+    draw_debug_box(runtime, flip_y(position), outer - Vec2{frame, frame} / 2, 0, disruption_color::rush);
+    const float size = runtime.camera.world_length(chevron_pixels);
+    for (const float step : {0.f, 1.f}) {
+        const Vec2 tip{position.x, position.y - outer.y - size * (1 + step)};
+        const std::array chevron{flip_y(tip), flip_y(tip + Vec2{-size, size}),
+                                 flip_y(tip + Vec2{size, size})};
+        runtime.renderer().polygon(chevron, disruption_color::rush);
     }
 }
 
@@ -95,7 +144,6 @@ void draw_producers(Runtime &runtime, const Simulation &simulation) {
             runtime.renderer().box(flip_y(definition.position), {radius, radius}, 0, color);
         else
             runtime.renderer().circle(flip_y(definition.position), radius, color);
-        // The processing place, darker, with a dot while a product is being processed.
         const auto processing = flip_y(definition.processing_position + extent / 2);
         runtime.renderer().box(processing, extent / 2, 0, {color.r * 0.4f, color.g * 0.4f, color.b * 0.4f});
         if (producer.product)
@@ -103,16 +151,8 @@ void draw_producers(Runtime &runtime, const Simulation &simulation) {
     }
 }
 
-/// Which arrows of a mover draw_mover_arrows() draws: the target arrows of PATHS, which go
-/// under the movers as routes do, or the arrows of its motion, which go over them.
 enum class MoverArrows { targets, motion };
 
-/// The arrows of one mover's debug layers, from `position` (factory space). The targets: the
-/// arrows of PATHS, which end at their target. The motion: the velocity as its share of SPEED,
-/// the parts of FORCES as their shares of FORCE, the result widest and first, so its parts are
-/// drawn inside it, and the velocity AIDS says it wants. With `start` set, only the part of
-/// each that lies within `start` of the mover's center, which draw_movers() draws again over
-/// the mover.
 void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size_t index, Vec2 position,
                        const ViewLayers &layers, std::optional<float> start, MoverArrows which) {
     const auto &mover = simulation.fleet().movers[index];
@@ -125,7 +165,6 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
         else
             kinetra::draw_debug_arrow(runtime, center, vector, reference, color, style);
     };
-    // A target arrow shows a place, not a share of a limit: it is as long as the way there.
     if (which == MoverArrows::targets) {
         if (const auto target = simulation.traffic().retreat_target(index);
             target && layers.shows(Layer::retreat_targets))
@@ -161,19 +200,14 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
               kinetra::velocity_arrow);
 }
 
-/// Where a mover is drawn: between its last two ticks, so motion stays even when a frame
-/// runs three ticks and the next one four.
 Vec2 shown_position(const Mover &mover, float blend) {
     return lerp(mover.previous_position, mover.body.position, blend);
 }
 
-/// Lines from `start` through `route` (factory space) in the route color.
 void draw_route(Runtime &runtime, Vec2 start, std::span<const Vec2> route) {
     kinetra_lab::draw_route(runtime, start, route, route_color, [](Vec2 point) { return flip_y(point); });
 }
 
-/// What AIDS draws under the movers for every aided mover: its trail, what its steering
-/// took, and the line to the neighbor its steering answers.
 void draw_aids_under(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                      const MoverTrails &trails, float blend) {
     if (!layers.selected(Layer::aids))
@@ -206,8 +240,6 @@ void draw_aids_under(Runtime &runtime, const Simulation &simulation, const ViewL
     }
 }
 
-/// What AIDS draws over the movers: both movers of each encounter where they are predicted
-/// to touch, and the seconds until then beside the aided one.
 void draw_aids_over(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers) {
     if (!layers.shows(Layer::encounter))
         return;
@@ -222,7 +254,6 @@ void draw_aids_over(Runtime &runtime, const Simulation &simulation, const ViewLa
         draw_debug_box(runtime, flip_y(encounter.mover), half, 0, encounter_color);
         draw_debug_box(runtime, flip_y(encounter.other), movers[encounter.neighbor].body.half_extents, 0,
                        encounter_color);
-        // Beside the aided mover's outline, above and to the right of it.
         const auto corner = half * runtime.camera.pixels_per_unit;
         kinetra::draw_debug_label(runtime, flip_y(encounter.mover),
                                   kinetra::inspector_number(encounter.steps / steps_per_second, 2) + " S",
@@ -232,9 +263,6 @@ void draw_aids_over(Runtime &runtime, const Simulation &simulation, const ViewLa
 
 void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                  std::optional<std::size_t> selected, float blend, const MoverTrails &trails) {
-    // The detection ranges, every route and the target arrows go under the movers, so none hides
-    // a mover; the start of a mover's own route and target arrows is drawn over that mover
-    // alone, right after it, so the movers drawn later cover it again where they overlap.
     if (layers.shows(Layer::detection)) {
         const auto &motion = simulation.motion_settings();
         for (const auto &mover : simulation.fleet().movers)
@@ -259,7 +287,6 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
                                                                          : mover_color::normal);
         const float inner = std::min(mover.body.half_extents.x, mover.body.half_extents.y);
         if (routes) {
-            // Less half the line's width, so the line's edge stays on the mover.
             const auto start = kinetra::polyline_within(
                 position, mover.route.route(),
                 inner - runtime.camera.world_length(kinetra_lab::route_line_pixels / 2));
@@ -268,15 +295,14 @@ void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayer
         draw_mover_arrows(runtime, simulation, i, position, layers, inner, MoverArrows::targets);
         if (selected == i) {
             runtime.renderer().circle(flip_y(position), runtime.camera.world_length(6), selection_color);
-            // Where an arrow of the selected mover ends at its limit, while one shows.
             if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) || layers.shows(Layer::wanted))
                 draw_debug_circle(runtime, flip_y(position), arrow_reference(simulation), limit_ring_color);
         }
+        if (mover.product && simulation.production().rushed(*mover.product))
+            draw_rush(runtime, position, mover.body.half_extents);
         if (layers.shows(Layer::contact_shapes))
             draw_debug_box(runtime, flip_y(position), mover.body.half_extents, 0, mover_alert_color);
     }
-    // The arrows of the motion go over every mover: they are short, and one that ends under a
-    // neighbor would not say how it ends. Routes and target arrows stay under.
     for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
         draw_mover_arrows(runtime, simulation, i, shown_position(simulation.fleet().movers[i], blend), layers,
                           std::nullopt, MoverArrows::motion);
@@ -287,7 +313,6 @@ void draw_zone(Runtime &runtime, const Aabb &area, Color color) {
     draw_debug_box(runtime, flip_y(area.center()), area.half_extents(), 0, color);
 }
 
-/// Junctions and corridors under traffic control, each with the exit space it reserved.
 void draw_traffic_zones(Runtime &runtime, const Simulation &simulation) {
     const auto &motion = simulation.motion_settings();
     if (motion.junction_traffic)
@@ -304,7 +329,14 @@ void draw_traffic_zones(Runtime &runtime, const Simulation &simulation) {
                 draw_zone(runtime, *exit, exit_reservation_color);
         }
 }
-} // namespace
+}
+
+void draw_selected_aisle(Runtime &runtime, const Simulation &simulation, int origin) {
+    const auto bounds = simulation.floor_plan().aisle_bounds(origin);
+    const float ring = runtime.camera.world_length(3);
+    draw_debug_box(runtime, flip_y(bounds.center()), bounds.half_extents() + Vec2{ring, ring}, 0,
+                   selection_color);
+}
 
 Color heatmap_color(float share) {
     return kinetra::mix_perceptual(floor_color, heat_color, share);
@@ -347,20 +379,17 @@ std::optional<Color> layer_color(Layer layer) {
     case Layer::sensing:
         return sensing_color;
     default:
-        // A tint, or several colors: the heatmap, the layers with parts and the traffic zones.
         return std::nullopt;
     }
 }
 
 namespace {
-/// Registers the box around `center` (camera space) with half extents `half` as a world object.
 void explain_box(kinetra::ui::Frame &frame, Vec2 center, Vec2 half, std::string_view card) {
     const std::array corners{center - half, Vec2{center.x + half.x, center.y - half.y}, center + half,
                              Vec2{center.x - half.x, center.y + half.y}};
     frame.explain_world(corners, 0, card);
 }
 
-/// The card of a mover by who chose its goal (labs/i4sim/README.md, "The objects").
 std::string_view mover_card(const Mover &mover) {
     switch (mover.goal_source) {
     case GoalKind::manual:
@@ -374,7 +403,7 @@ std::string_view mover_card(const Mover &mover) {
     }
     return "i4sim.object.mover";
 }
-} // namespace
+}
 
 void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
     const auto &blueprint = simulation.blueprint();
@@ -383,11 +412,14 @@ void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
     for (int id = 0; id < grid.width() * grid.height(); ++id)
         if (grid.blocked(id))
             explain_box(frame, flip_y(grid.center(id)), blueprint.cell_size / 2, "i4sim.object.blocked_cell");
+    for (const int origin : simulation.floor_plan().closed_aisles()) {
+        const auto bounds = simulation.floor_plan().aisle_bounds(origin);
+        explain_box(frame, flip_y(bounds.center()), bounds.half_extents(), "i4sim.object.closed_aisle");
+    }
     const float radius = producer_radius(blueprint);
     const Vec2 extent{blueprint.mover_max_extent, blueprint.mover_max_extent};
     for (const auto &producer : simulation.production().producers()) {
         const auto &definition = producer.definition;
-        // Drawn after the symbol, so it lies on top where they overlap.
         if (definition.rectangular)
             explain_box(frame, flip_y(definition.position), {radius, radius}, "i4sim.object.producer");
         else {
@@ -399,13 +431,21 @@ void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
     }
     const float blend = float(simulation.interpolation());
     for (const auto &mover : simulation.fleet().movers)
-        explain_box(frame, flip_y(shown_position(mover, blend)), mover.body.half_extents, mover_card(mover));
+        explain_box(frame, flip_y(shown_position(mover, blend)), mover.body.half_extents,
+                    mover.product && simulation.production().rushed(*mover.product)
+                        ? "i4sim.object.mover_rush"
+                        : mover_card(mover));
 }
 
 void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                 std::optional<std::size_t> selected_mover, const MoverTrails &trails) {
-    const float blend = float(simulation.interpolation());
+    draw_world(runtime, simulation, layers, selected_mover, float(simulation.interpolation()), trails);
+}
+
+void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
+                std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails) {
     draw_floor(runtime, simulation, layers);
+    draw_closed_aisles(runtime, simulation);
     draw_producers(runtime, simulation);
     draw_movers(runtime, simulation, layers, selected_mover, blend, trails);
     if (layers.shows(Layer::traffic_zones))
@@ -414,12 +454,10 @@ void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers
         for (const auto &segment : simulation.floor_plan().borders())
             runtime.renderer().line(flip_y(segment.start), flip_y(segment.end),
                                     runtime.camera.world_length(2), border_color);
-    // Names in screen space above their bodies, each moved up until it is clear of the
-    // earlier ones, so dense parking rows stay readable. Kinetra's defaults are i4sim's look.
     DebugLabels labels(runtime);
     for (const auto &mover : simulation.fleet().movers)
         labels.add(mover.definition.id, flip_y(shown_position(mover, blend)));
     for (const auto &producer : simulation.production().producers())
         labels.add(producer.definition.id, flip_y(producer.definition.position));
 }
-} // namespace i4sim
+}

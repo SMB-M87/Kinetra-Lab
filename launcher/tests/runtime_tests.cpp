@@ -1,20 +1,17 @@
-// Graphics integration tests for the bundled launcher: the real Lab sessions, created
-// through launcher::applications(), with an OpenGL context. They need
-// KINETRA_TEST_GRAPHICS; only one Runtime exists at a time, so every case owns its own.
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
-#include "evo/school/founders.h"
+#include "i4sim/blueprint/blueprint.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
-#include "launcher/school_wait.h"
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
 #include <kinetra/runtime/debug_menu.h>
@@ -30,7 +27,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -39,7 +35,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -47,18 +42,29 @@ using namespace kinetra;
 namespace {
 using launcher::Variant;
 
-/// Creates the session of `variant` exactly as the launcher does, including the camera reset.
+std::size_t showcase_scenes() {
+    const auto cards = i4sim::catalog_cards(i4sim::default_blueprint_directory());
+    return static_cast<std::size_t>(
+        std::count_if(cards.begin(), cards.end(), [](const auto &card) { return card.showcase; }));
+}
+
+Input first_blueprint(Session &session, SyntheticInput &input, Camera2D &camera) {
+    constexpr std::size_t page = MenuLayout::page_size;
+    const MenuLayout shelf(camera.viewport, 2 * page);
+    const std::size_t card = showcase_scenes();
+    for (std::size_t turned = 0; turned < card / page; ++turned)
+        session.advance(0, input.move_to(shelf.next_page.center()).click().next_frame(), camera);
+    return input.move_to(shelf.card(card % page).center()).next_frame();
+}
+
 std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
                                std::size_t difficulty = dotio::default_difficulty) {
     const launcher::Options options{0, 42, difficulty};
     auto registrations = launcher::applications(options);
     const auto selection = launcher::selection(variant, options);
-    // Evo's first start sends the founders to school; the test takes the world they found.
-    return launcher::schooled(registrations.at(selection.application).create(camera, selection.configuration),
-                              camera);
+    return registrations.at(selection.application).create(camera, selection.configuration);
 }
 
-/// The state summary of a Lab session; every launcher registration creates one.
 std::string status(Session &session) {
     return dynamic_cast<kinetra_lab::Session &>(session).status();
 }
@@ -67,16 +73,12 @@ bool paused(Session &session) {
     return status(session).find("PAUSED") != std::string::npos;
 }
 
-/// One pixel at a logical window position of the frame the last end() read back; the case
-/// must have called reader().read_back(true).
 std::array<std::uint8_t, 4> pixel(const Runtime &runtime, Vec2 point) {
     const auto &frame = runtime.reader().frame();
     return frame.pixel(int(point.x * float(frame.width) / runtime.camera.viewport.x),
                        int(point.y * float(frame.height) / runtime.camera.viewport.y));
 }
 
-/// The color channels of the frame the last end() read back in `box` (logical pixels), row by
-/// row; the case must have called reader().read_back(true).
 std::vector<std::uint8_t> pixels(const Runtime &runtime, Aabb box) {
     const auto &frame = runtime.reader().frame();
     const float sx = float(frame.width) / runtime.camera.viewport.x,
@@ -92,9 +94,6 @@ std::vector<std::uint8_t> pixels(const Runtime &runtime, Aabb box) {
     return channels;
 }
 
-/// The pixels of the frame in `box` (logical pixels) within `tolerance` of `color` on every
-/// channel. Text is antialiased, so tests look for its ink in the area a text covers
-/// instead of at one pixel (as Kinetra's runtime tests do).
 int inked(const Runtime &runtime, Aabb box, Color color, int tolerance = 48) {
     const auto channels = pixels(runtime, box);
     int count = 0;
@@ -107,85 +106,74 @@ int inked(const Runtime &runtime, Aabb box, Color color, int tolerance = 48) {
     return count;
 }
 
-/// The frame of a click at `point` from `input`: the pointer moves there and the left button
-/// goes down and up.
 Input click_at(SyntheticInput &input, Vec2 point) {
     return input.move_to(point).click().next_frame();
 }
 
-/// A panel with the same rows as a Lab session's, used to find its rows and buttons and to
-/// mirror which help sections are open.
+std::size_t actions_of(Variant variant) {
+    return variant == Variant::dotio ? dotio::settings_action_rows : 0;
+}
+
 struct PanelLayout {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
     SettingsOverlay overlay;
     Camera2D camera;
-    /// The mirror's own input, which takes the clicks the session's panel gets.
     SyntheticInput mirror_input;
-    explicit PanelLayout(std::size_t sim_lines, Vec2 viewport)
-        : overlay(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility,
-                                             std::vector<std::string>(sim_lines, "LINE"), {"LINE"})) {
+    std::size_t actions;
+    explicit PanelLayout(std::size_t sim_lines, Vec2 viewport, std::size_t action_rows = 0)
+        : overlay(
+              kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
+                                         std::vector<std::string>(sim_lines, "LINE"), {"LINE"},
+                                         std::vector<kinetra::ActionRow>(action_rows, {"ACTION", [] {}}))),
+          actions(action_rows) {
         camera.viewport = viewport;
         overlay.update(mirror_input.tap(Key::control).next_frame(), camera);
     }
     PanelLayout(const PanelLayout &) = delete;
     PanelLayout &operator=(const PanelLayout &) = delete;
-    /// The click at `point` from `input`, as the session's panel receives it; the mirror
-    /// applies it too.
     Input click(SyntheticInput &input, Vec2 point) {
         overlay.update(click_at(mirror_input, point), camera);
         return click_at(input, point);
     }
-    /// A click on the row labelled `label` (kinetra_lab::settings_row).
     Input click_row(SyntheticInput &input, std::string_view label) {
-        return click(input, overlay.row_point(camera.viewport, kinetra_lab::settings_row(label)));
+        return click(input, overlay.row_point(camera.viewport, kinetra_lab::settings_row(label, actions)));
     }
-    /// A click on the action button whose center is at panel x `x`.
     Input click_action(SyntheticInput &input, float x) {
         return click(input, overlay.screen_point(camera.viewport, {x, overlay.actions_y() + 3}));
     }
 };
 
-/// A tap of Ctrl, which opens or closes the settings panel.
 Input settings_key(SyntheticInput &input) {
     return input.tap(Key::control).next_frame();
 }
 
-/// Shift+Ctrl, which shows or hides the debug menu and switches Debug Mode on.
 Input debug_keys(SyntheticInput &input) {
     return input.tap(Key::shift).tap(Key::control).next_frame();
 }
 
-/// The debug menu where sessions place it (SettingsOverlay::update_debug); its row points do
-/// not depend on its rows.
 DebugMenu placed_menu() {
     DebugMenu menu;
     menu.screen_origin = SettingsOverlay::debug_menu_origin;
     return menu;
 }
 
-/// The rows of the debug menu of `session`, a Lab session, as it lists them now.
 std::vector<DebugRowLabel> menu_rows(Session &session) {
     return dynamic_cast<kinetra_lab::Session &>(session).debug_rows();
 }
 
-/// A click on the debug-menu row labelled `label` of `session`, where a click runs its
-/// action: on its label, or at panel x `x`, such as a stepper button. Throws, naming the
-/// rows, when no row has the label or it lies below the window.
 Input menu_click(SyntheticInput &input, const Runtime &runtime, Session &session, std::string_view label,
                  std::optional<float> x = std::nullopt) {
     return click_at(input,
                     kinetra_lab::debug_row_point(runtime.camera.viewport, menu_rows(session), label, x));
 }
 
-/// A row of a debug menu with its index, counted from 0 below the menu's heading.
 struct IndexedRow {
     std::size_t index;
     DebugRowLabel row;
 };
 
-/// The rows of the open section `heading` of `session`'s debug menu: those after its heading
-/// up to the next row at depth 0. Fails the test when no row has the label.
 std::vector<IndexedRow> section_rows(Session &session, std::string_view heading) {
     const auto rows = menu_rows(session);
     std::vector<IndexedRow> section;
@@ -195,8 +183,6 @@ std::vector<IndexedRow> section_rows(Session &session, std::string_view heading)
     return section;
 }
 
-/// Whether the check box of debug-menu row `row` at nesting level `depth` is drawn as on:
-/// a filled box in the "on" color; a box that is off shows the panel through its middle.
 bool checked(const Runtime &runtime, std::size_t row, int depth) {
     const auto point = placed_menu().screen_point(
         runtime.camera.viewport, {DebugMenu::label_left(depth) - DebugMenu::mark_width + 2.5f,
@@ -206,13 +192,12 @@ bool checked(const Runtime &runtime, std::size_t row, int depth) {
     return color[1] > 180 && color[0] < 140;
 }
 
-/// Whether the check box of the debug-menu row labelled `label` of `session` is drawn as on.
 bool checked(const Runtime &runtime, Session &session, std::string_view label) {
     const auto rows = menu_rows(session);
     const auto row = kinetra_lab::debug_row(rows, label);
     return checked(runtime, row, rows[row].depth);
 }
-} // namespace
+}
 
 TEST_CASE("the debug toolbar button shows beside settings only in debug mode") {
     Runtime runtime("Debug toolbar", 160, 120);
@@ -220,7 +205,6 @@ TEST_CASE("the debug toolbar button shows beside settings only in debug mode") {
     runtime.poll(false);
     bool debug = true;
     SettingsOverlay overlay({}, &debug);
-    // The buttons are drawn three pixels inside their cells: SETTINGS to x 64, DEBUG to 112.
     const auto button = [&](float x) {
         runtime.begin({0, 0, 0});
         overlay.draw(runtime);
@@ -236,7 +220,6 @@ TEST_CASE("the debug toolbar button shows beside settings only in debug mode") {
 }
 
 TEST_CASE("demo and i4sim start with their default debug layers on") {
-    // Tall enough for i4sim's LAYERS section with every part listed but those of AIDS (27 menu rows).
     Runtime runtime("Default debug views", 640, 800);
     runtime.reader().read_back(true);
     runtime.poll(false);
@@ -245,8 +228,7 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
         auto session = start(variant, runtime.camera);
         SyntheticInput input;
         if (variant == Variant::i4sim) {
-            // The first row is SHOWCASE; the first blueprint is the next one.
-            session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+            session->advance(0, first_blueprint(*session, input, runtime.camera), runtime.camera);
             session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
         }
         session->advance(0, debug_keys(input), runtime.camera);
@@ -255,9 +237,6 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
         session->render(runtime);
         const auto layers = section_rows(*session, "LAYERS");
         if (variant == Variant::demo) {
-            // VELOCITY, FORCES and AIDS (their parts show only while they are on), PATHS,
-            // COLLISION SHAPES, ACTIVE AGENTS, HOME RANGE and SHOWCASE, of which only VELOCITY
-            // and PATHS start on.
             REQUIRE(layers.size() == 8);
             for (const auto &[index, row] : layers) {
                 CAPTURE(row.label);
@@ -265,16 +244,14 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
                                   (row.label == "VELOCITY" || row.label == "PATHS"),
                               "a debug layer did not start as the Demo's defaults say");
             }
+            session->advance(0, menu_click(input, runtime, *session, "SIMULATION"), runtime.camera);
+            session->render(runtime);
             CHECK_MESSAGE(!checked(runtime, *session, "GHOST CAMERA"), "Demo started with the ghost camera");
-            // The statistics line's start, on HUD line 1.
             const Vec2 statistics{hud::margin, hud::line_top(runtime.camera.viewport, 1)};
             CHECK_MESSAGE(inked(runtime, {statistics, statistics + Vec2{60, 7} * hud::text_scale},
                                 hud::statistics_color) > 20,
                           "Demo statistics did not start enabled");
         } else {
-            // The nine layers (depth 1) with their parts (depth 2): PATHS has three, FORCES five,
-            // BORDERS two, and AIDS shows its parts only while it is on. Every one starts on but
-            // HEATMAP, AIDS and CONTACT SHAPES.
             REQUIRE(layers.size() == 19);
             for (const auto &[index, row] : layers) {
                 CAPTURE(row.label);
@@ -306,10 +283,10 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         auto session = start(variant, runtime.camera);
         const float initial_zoom = runtime.camera.pixels_per_unit;
         SyntheticInput input;
-        // Space is the shared pause key (#728): both labs hold their time with it.
         session->advance(0, input.tap(Key::space).next_frame(), runtime.camera);
-        CHECK_MESSAGE(paused(*session), "Space did not pause");
-        session->advance(0, input.tap(Key::space).next_frame(), runtime.camera);
+        CHECK_MESSAGE(paused(*session) == (variant == Variant::demo), "Space acts in debug mode only");
+        if (paused(*session))
+            session->advance(0, input.tap(Key::space).next_frame(), runtime.camera);
         CHECK_MESSAGE(!paused(*session), "Space did not play again");
         session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE((variant == Variant::demo ? runtime.camera.pixels_per_unit > initial_zoom
@@ -318,7 +295,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, settings_key(input), runtime.camera);
         CHECK_MESSAGE(paused(*session), "settings did not pause");
         session->render(runtime);
-        PanelLayout layout(variant == Variant::dotio ? 6 : 8, runtime.camera.viewport);
+        PanelLayout layout(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, actions_of(variant));
         const float zoom_in_panel = runtime.camera.pixels_per_unit;
         session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit == zoom_in_panel, "the wheel zoomed behind the panel");
@@ -336,12 +313,12 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         const float zoom = runtime.camera.pixels_per_unit;
         session->advance(0, input.scroll(1).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit > zoom, "debug wheel unavailable");
-        session->advance(0, click_at(input, {80, 12}), runtime.camera);
+        session->advance(0, click_at(input, {110, 12}), runtime.camera);
         session->render(runtime);
         session->advance(0, input.tap(Key::m).next_frame(), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::none, "M returns to the menu");
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout reopened(variant == Variant::dotio ? 6 : 8, runtime.camera.viewport);
+        PanelLayout reopened(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, actions_of(variant));
         session->advance(0, reopened.click_action(input, SettingsOverlay::exit_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::exit, "settings EXIT did not ask for exit");
         session->advance(0, reopened.click_action(input, SettingsOverlay::leave_x), runtime.camera);
@@ -359,8 +336,6 @@ TEST_CASE("the FPS row follows the window and switches its pacing") {
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
     const auto before = runtime.pacer().pacing();
-    // A click on FPS's label moves from VSYNC to the limit and from the limit to UNCAPPED; the
-    // session passes the choice on when it draws.
     session->advance(0, debug_keys(input), runtime.camera);
     session->advance(0, menu_click(input, runtime, *session, "FPS"), runtime.camera);
     session->render(runtime);
@@ -369,7 +344,6 @@ TEST_CASE("the FPS row follows the window and switches its pacing") {
         CHECK_MESSAGE(after != FramePacing::uncapped, "one click skipped the limit");
     else
         CHECK_MESSAGE(after == FramePacing::uncapped, "the limit stayed on");
-    // The choice belongs to the window: the next session starts from it.
     session.reset();
     session = start(Variant::dotio, runtime.camera);
     session->advance(0, input.next_frame(), runtime.camera);
@@ -412,117 +386,105 @@ TEST_CASE("every launch creates a clean session with its own camera") {
     session->render(runtime);
     CHECK_MESSAGE(status(*session).find("Loadscreen") != std::string::npos,
                   "i4sim skipped its blueprint screen");
-    // Past SHOWCASE to the first blueprint, and choose it.
-    session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+    session->advance(0, first_blueprint(*session, input, runtime.camera), runtime.camera);
     session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(paused(*session), "the factory blueprint did not start paused");
     session.reset();
+    {
+        const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+        const auto &i4sim_lab = registrations.at(std::size_t(Variant::i4sim));
+        REQUIRE(i4sim_lab.choice.entries.size() > 1);
+        session = i4sim_lab.create(runtime.camera, *i4sim_lab.choice.entries.front().configuration);
+        session->advance(0, input.next_frame(), runtime.camera);
+        CHECK_MESSAGE(status(*session).find("RUNNING") != std::string::npos,
+                      "the card of i4sim's first scene did not load it running");
+        session.reset();
+    }
     session = start(Variant::demo, runtime.camera);
     CHECK_MESSAGE((runtime.camera.pixels_per_unit == 17 && !paused(*session)),
                   "factory state leaked into Demo");
 }
 
 namespace {
-/// The world of an Evo `session`: the session itself, or once its founders left school the
-/// world a launcher::SchoolWait hands over to, waited for frame by frame without time passing.
-Session &evo_world(Session &session, Camera2D &camera) {
-    auto *wait = dynamic_cast<launcher::SchoolWait *>(&session);
-    if (!wait)
-        return session;
-    SyntheticInput input;
-    while (!wait->world()) {
-        REQUIRE(wait->request() == kinetra::SessionRequest::none);
-        wait->advance(0, input.next_frame(), camera);
-    }
-    return *wait->world();
-}
-
-/// The status of Evo's `session` once it lived `seconds`.
 std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Camera2D &camera) {
-    auto &world = evo_world(*session, camera);
-    // Every tick a second owes, whatever the machine's pace.
-    dynamic_cast<kinetra_lab::Session &>(world).run_every_due_tick();
+    dynamic_cast<kinetra_lab::Session &>(*session).run_every_due_tick();
     SyntheticInput input;
     for (int second = 0; second < seconds; ++second)
-        world.advance(1, input.next_frame(), camera);
-    return status(world);
+        session->advance(1, input.next_frame(), camera);
+    return status(*session);
 }
-} // namespace
+}
 
-TEST_CASE("Evo starts each launcher configuration with its schooled tribes and its selected settings") {
+TEST_CASE("Evo starts one line at once, from a stored graduate, as the world the program measures") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
-    // One list of registrations, as one run of the launcher holds: the founders go to school
-    // at the first start, and every later start takes them from the registration.
+    constexpr std::uint32_t seed = 42;
+    const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
+    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+    auto session = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::one_line));
+    const auto &application = dynamic_cast<evo::Session &>(*session).application();
+    CHECK(application.seed() == seed);
+    CHECK(application.one_line());
+    CHECK(evo::configuration_of(application.world().settings()) == evo::Configuration::one_line);
+    CHECK_FALSE(application.hunter_founder());
+    const evo::World measured(evo::one_line_settings(), seed, evo::graduate_founders(evo::stored_schools()));
+    const auto &world = application.world();
+    REQUIRE(world.creatures().size() == 1);
+    REQUIRE(measured.creatures().size() == 1);
+    CHECK(world.creatures().front().position == measured.creatures().front().position);
+    CHECK(world.creatures().front().brain.genome() == measured.creatures().front().brain.genome());
+    CHECK(world.food().size() == measured.food().size());
+    CHECK(world.settings().food_per_second == measured.settings().food_per_second);
+}
+
+TEST_CASE("Evo starts every card's world at once, with compiled-in founders and no school") {
+    using launcher::EvoHabitat;
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
     constexpr std::uint32_t seed = 42;
     const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
     const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
     struct Row {
         EvoHabitat row;
+        evo::Configuration configuration;
         evo::Habitat habitat;
-        bool hunters;
-        bool tools{};
-        bool settling{};
     };
-    for (const auto &[row, habitat, hunters, tools, settling] :
-         {Row{EvoHabitat::meadow, evo::Habitat::meadow, false},
-          Row{EvoHabitat::meadow_with_hunters, evo::Habitat::meadow, true},
-          Row{EvoHabitat::maze, evo::Habitat::maze, false},
-          Row{EvoHabitat::maze_with_hunters, evo::Habitat::maze, true},
-          Row{EvoHabitat::rift, evo::Habitat::rift, false},
-          Row{EvoHabitat::rift_with_tools, evo::Habitat::rift, false, true},
-          Row{EvoHabitat::meadow_with_camps, evo::Habitat::meadow, true, false, true},
-          Row{EvoHabitat::open_world, evo::Habitat::open, false, false, true},
-          Row{EvoHabitat::settlers, evo::Habitat::meadow, false, false, true}}) {
+    for (const auto &[row, configuration, habitat] :
+         {Row{EvoHabitat::one_line, evo::Configuration::one_line, evo::Habitat::meadow},
+          Row{EvoHabitat::open_world, evo::Configuration::open_world, evo::Habitat::open},
+          Row{EvoHabitat::river, evo::Configuration::river, evo::Habitat::river}}) {
         CAPTURE(static_cast<int>(row));
         runtime.camera.position = {40, -7};
         auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
         CHECK(session->title() == "Evo");
         CHECK_MESSAGE((runtime.camera.position.x == 0 && runtime.camera.position.y == 0),
                       "the start kept the camera of what ran before");
-        // The first start of a seed shows the founders at school, then their world.
-        const bool schooled = dynamic_cast<launcher::SchoolWait *>(session.get()) != nullptr;
-        CHECK(schooled == (row == EvoHabitat::meadow || row == EvoHabitat::meadow_with_hunters ||
-                           row == EvoHabitat::settlers));
-        if (schooled)
-            session->render(runtime);
-        auto &world = evo_world(*session, runtime.camera);
-        const auto &application = dynamic_cast<evo::Session &>(world).application();
-        // The open world is the world of the release: its own seed, whatever the launcher's,
-        // and it goes on from where the release stored it.
-        // The settlers are the release film's run, on its seed.
+        auto *started = dynamic_cast<evo::Session *>(session.get());
+        REQUIRE_MESSAGE(started, "the card did not start Evo's world at once");
+        const auto &application = started->application();
         const bool release = row == EvoHabitat::open_world;
-        CHECK(application.seed() == (release                       ? evo::open_world_seed
-                                     : row == EvoHabitat::settlers ? launcher::evo_settlers_seed
-                                                                   : seed));
-        CHECK(evo::configuration_of(application.world().settings()) == static_cast<evo::Configuration>(row));
+        CHECK(application.seed() == (release ? evo::open_world_seed : seed));
+        CHECK(evo::configuration_of(application.world().settings()) == configuration);
         CHECK((application.world().ticks() > 0) == release);
         CHECK(application.world().settings().habitat == habitat);
-        CHECK(application.world().settings().tools == tools);
-        CHECK(application.world().settings().settling == settling);
-        CHECK(application.world().settings().experience_rate ==
-              (tools ? evo::experience_learning_rate : 0.f));
-        CHECK(application.world().rift_gate().has_value() == (habitat == evo::Habitat::rift));
-        CHECK((application.world().open_terrain() != nullptr) == (habitat == evo::Habitat::open));
-        CHECK(application.world().work_sites().has_value() == tools);
-        CHECK(application.world().stones().empty() == !tools);
-        const auto count = evo::census(application.world());
-        // A pupil of Demo's, of Dotio's and of i4sim's AI each founded a tribe; in the world
-        // of the release the graduates of each habitat's school did, and each still lives.
-        REQUIRE(count.tribes.size() == (release ? evo::habitats.size() : 3));
-        for (const auto living : count.tribes)
-            CHECK(living > 0);
-        CHECK(count.hunters == (hunters ? static_cast<std::size_t>(evo::school::default_hunters) : 0));
+        CHECK(application.world().settings().settling);
+        CHECK_FALSE(application.world().settings().tools);
+        CHECK(application.world().settings().experience_rate == 0.f);
+        CHECK((application.world().open_terrain() != nullptr) == release);
+        CHECK(application.hunter_founder().has_value() == release);
+        if (release)
+            CHECK(application.hunter_founder()->brain.genome() ==
+                  evo::stored_open_world_hunter().brain.genome());
+        else
+            CHECK(application.world().creatures().size() == 1);
         SyntheticInput input;
         session->advance(0, input.next_frame(), runtime.camera);
         session->render(runtime);
     }
     CHECK_THROWS_AS(registration.create(runtime.camera, launcher::evo_habitat_count), std::out_of_range);
 
-    // The world of the release is the stored open world, which settles and has the founders
-    // of the stored schools' graduates.
     const auto stored = evo::stored_open_world();
     CHECK(stored.settings().settling);
     CHECK(std::ranges::equal(stored.founders(), evo::graduate_founders(evo::stored_schools()),
@@ -534,92 +496,54 @@ TEST_CASE("Evo starts each launcher configuration with its schooled tribes and i
     CHECK(evo_status_after(
               registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::open_world)), 5,
               runtime.camera) == released);
-
-    // The row's meadow is the one of the same seed with every school and Demo's pupil as the
-    // hunters' founder, also when the founders come from an earlier start.
-    const auto hunted_maze = static_cast<std::size_t>(EvoHabitat::maze_with_hunters);
-    evo::WorldSettings settings;
-    settings.habitat = evo::Habitat::maze;
-    settings.hunters = evo::school::default_hunters;
-    settings.movement = evo::default_movement;
-    const auto by_hand = evo_status_after(
-        evo::create_session(
-            seed, evo::school::founders(seed, evo::school::Schools::all, evo::school::HunterSchool::demo),
-            settings),
-        5, runtime.camera);
-    CHECK(by_hand.find("tick 0 ") == std::string::npos);
-    for (int start = 0; start < 2; ++start)
-        CHECK(evo_status_after(registration.create(runtime.camera, hunted_maze), 5, runtime.camera) ==
-              by_hand);
-
-    // The settlers are `kinetra_evo --seed 1 --settle`: seed 1's founders of every school, no
-    // hunters, settling, whatever the launcher's seed.
-    evo::WorldSettings film;
-    film.settling = true;
-    film.movement = evo::default_movement;
-    const auto film_seed = launcher::evo_settlers_seed;
-    CHECK(
-        evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::settlers)),
-                         5, runtime.camera) ==
-        evo_status_after(
-            evo::create_session(film_seed, evo::school::grazer_founders(film_seed, evo::school::Schools::all),
-                                film),
-            5, runtime.camera));
+    CHECK(evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river)),
+                           5, runtime.camera) ==
+          evo_status_after(evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
+                                               evo::river_settings(), nullptr, std::nullopt),
+                           5, runtime.camera));
 }
 
-TEST_CASE("the founders' school wait draws while they learn, and Escape goes back to the page") {
-    using launcher::SchoolWait;
+TEST_CASE("Evo's one line and river grow from any launcher seed, the open world from its own") {
+    using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
-    std::atomic<bool> released{false};
-    bool founded = false;
-    // A school that waits for the test, so the wait is seen before and after its pupil leaves.
-    SchoolWait wait(
-        [&](const evo::school::Graduated &graduated) {
-            while (!released.load())
-                std::this_thread::yield();
-            graduated({"Demo", false, 0, {}});
-            return std::vector<evo::Founder>{};
-        },
-        1, "Demo teaches them.",
-        [&](const std::vector<evo::Founder> &) {
-            founded = true;
-            return std::unique_ptr<Session>{};
-        });
-    SyntheticInput input;
-    wait.advance(0.5, input.next_frame(), runtime.camera);
-    wait.render(runtime);
-    CHECK(wait.title() == "Evo");
-    CHECK_FALSE(wait.close_on_escape());
-    CHECK(wait.world() == nullptr);
-    wait.advance(0, input.tap(Key::escape).next_frame(), runtime.camera);
-    CHECK(wait.request() == kinetra::SessionRequest::configurations);
-    released = true;
-    CHECK_FALSE(founded);
+    const auto founders = evo::graduate_founders(evo::stored_schools());
+    for (const std::uint32_t seed : {0U, 1U, 7U, 4294967295U}) {
+        CAPTURE(seed);
+        const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
+        const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+        for (const auto &[row, settings] : {std::pair{EvoHabitat::one_line, evo::one_line_settings()},
+                                            std::pair{EvoHabitat::river, evo::river_settings()}}) {
+            CAPTURE(static_cast<int>(row));
+            auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
+            const auto &application = dynamic_cast<evo::Session &>(*session).application();
+            CHECK(application.seed() == seed);
+            const evo::World measured(settings, seed, founders);
+            const evo::World other(settings, seed + 1, founders);
+            REQUIRE_MESSAGE(!std::ranges::equal(measured.food(), other.food()),
+                            "two seeds grow the same food: this check cannot see the seed");
+            CHECK(std::ranges::equal(application.world().food(), measured.food()));
+        }
+        auto open = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::open_world));
+        CHECK(dynamic_cast<evo::Session &>(*open).application().seed() == evo::open_world_seed);
+    }
+}
 
-    // Before a pupil leaves school the bound of the build shows; then the pace of those so far.
-    CHECK(SchoolWait::seconds_left(0, 0, 3) >= 5);
-    CHECK(SchoolWait::seconds_left(2, 1, 3) == 4);
-    CHECK(SchoolWait::seconds_left(3, 3, 3) == 0);
-    // A bound the first pupil outlasts grows instead of promising a second.
-    CHECK(SchoolWait::seconds_left(130, 0, 3) > 1);
-
-    // A program that films frames waits for the world instead of drawing the wait.
-    auto schooling = std::make_unique<SchoolWait>(
-        [](const evo::school::Graduated &graduated) {
-            graduated({"Demo", false, 0, {}});
-            return std::vector<evo::Founder>{};
-        },
-        1, "Demo teaches them.",
-        [&](const std::vector<evo::Founder> &) { return start(Variant::demo, runtime.camera); });
-    CHECK(launcher::shown(schooling.get()) == schooling.get());
-    schooling->finish(runtime.camera);
-    REQUIRE(schooling->world() != nullptr);
-    CHECK(launcher::shown(schooling.get()) == schooling->world());
-    auto *world = schooling->world();
-    const auto demo = launcher::schooled(std::move(schooling), runtime.camera);
-    CHECK(demo.get() == world);
-    CHECK(dynamic_cast<demo::Session *>(demo.get()) != nullptr);
+TEST_CASE("an Evo card started again, after the others, starts the world it started the first time") {
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+    const auto run = [&](std::size_t card) {
+        return evo_status_after(registration.create(runtime.camera, card), 3, runtime.camera);
+    };
+    std::vector<std::string> first;
+    for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card)
+        first.push_back(run(card));
+    for (std::size_t card = launcher::evo_habitat_count; card-- > 0;) {
+        CAPTURE(card);
+        CHECK(run(card) == first[card]);
+    }
 }
 
 TEST_CASE("the i4sim blueprint screen asks for the menu on escape") {
@@ -641,19 +565,14 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
         auto session = start(Variant::dotio, runtime.camera);
         session->advance(0, input.next_frame(), runtime.camera);
         CHECK_MESSAGE(status(*session).find("DEBUG") == std::string::npos, "Dotio debug must be opt-in");
-        // Shift+Ctrl switches Debug Mode on and shows the menu, without the settings panel.
         session->advance(0, debug_keys(input), runtime.camera);
         CHECK_MESSAGE(status(*session).find("DEBUG") != std::string::npos,
                       "the debug shortcut did not switch Debug Mode on");
         CHECK_MESSAGE(!paused(*session), "the debug shortcut opened the settings panel");
-        // RUNNING pauses and resumes.
         session->advance(0, menu_click(input, runtime, *session, "RUNNING"), runtime.camera);
         CHECK_MESSAGE(paused(*session), "RUNNING did not pause Dotio");
         session->advance(0, menu_click(input, runtime, *session, "RUNNING"), runtime.camera);
         CHECK_MESSAGE(!paused(*session), "RUNNING did not resume Dotio");
-        // LAYERS opens the layers; click each but AIDS. FORCES adds its four parts, which start
-        // on and are left so; PATHS adds its four, which start off. The panel consumes the
-        // click, so none of these clicks shoots.
         session->advance(0, menu_click(input, runtime, *session, "LAYERS"), runtime.camera);
         for (const auto label : {"VELOCITY", "FORCES", "PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY",
                                  "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"})
@@ -666,7 +585,7 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
             CHECK_MESSAGE(checked(runtime, index, row.depth) == (row.label != "AIDS"),
                           "a Dotio layer row is not as clicked");
         }
-        // Below the sections, ZOOM with its [-] button.
+        session->advance(0, menu_click(input, runtime, *session, "SIMULATION"), runtime.camera);
         const float zoom = runtime.camera.pixels_per_unit;
         session->advance(0,
                          menu_click(input, runtime, *session, "ZOOM",
@@ -675,7 +594,6 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
         CHECK_MESSAGE(runtime.camera.pixels_per_unit < zoom, "the ZOOM row did not zoom out");
         session->advance(0, menu_click(input, runtime, *session, "GHOST CAMERA"), runtime.camera);
         CHECK_MESSAGE(status(*session).find("GHOST") != std::string::npos, "GHOST CAMERA did not detach");
-        // SYSTEMS opens its rows and closes LAYERS.
         CHECK(status(*session).find("systems off") == std::string::npos);
         session->advance(0, menu_click(input, runtime, *session, "SYSTEMS"), runtime.camera);
         session->advance(0, menu_click(input, runtime, *session, "MOVE ENEMIES"), runtime.camera);
@@ -703,7 +621,6 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
         (runtime.camera.position.x > 0 && status(*session).find("camera FREE") != std::string::npos),
         "Demo debug Ghost did not route arrow input to the camera");
     input.release(Key::right);
-    // SYSTEMS opens its rows and closes SIMULATION.
     CHECK(status(*session).find("systems off") == std::string::npos);
     session->advance(0, menu_click(input, runtime, *session, "SYSTEMS"), runtime.camera);
     session->advance(0, menu_click(input, runtime, *session, "STEER AGENTS"), runtime.camera);
@@ -725,12 +642,11 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
     struct Button {
         Variant variant;
         std::string_view label;
-        /// Help lines of the application's SIM CONTROLS section.
         std::size_t sim_lines;
     };
     for (const auto &[variant, label, sim_lines] :
-         {Button{Variant::demo, "SCENARIOS", 8}, Button{Variant::dotio, "DIFFICULTY", 3},
-          Button{Variant::evo, "HABITATS", 8}}) {
+         {Button{Variant::demo, "SCENARIOS", 5}, Button{Variant::dotio, "DIFFICULTY", 4},
+          Button{Variant::evo, "HABITATS", 5}}) {
         CAPTURE(label);
         auto session = start(variant, runtime.camera);
         SyntheticInput input;
@@ -738,16 +654,11 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
         const auto rows = dynamic_cast<kinetra_lab::Session &>(*session).debug_rows();
         CHECK_MESSAGE(std::ranges::find(rows, label, &kinetra::DebugRowLabel::label) == rows.end(),
                       "the button is still a row of the debug menu");
-        // The button is the settings panel's, so it works with the debug mode off; Demo
-        // starts with it on.
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout layout(sim_lines, runtime.camera.viewport);
+        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
         if (variant == Variant::demo)
             session->advance(0, layout.click_row(input, "DEBUG MODE"), runtime.camera);
         session->render(runtime);
-        // The label is drawn on the button: ink where its text goes, and not the default
-        // LAUNCHER, which the layout's own panel draws for comparison. Antialiased text is
-        // compared by area, not by one pixel.
         const auto text_area = [&](float width) {
             const Vec2 top_left{SettingsOverlay::leave_x - width / 2, layout.overlay.actions_y()};
             return Aabb{layout.overlay.screen_point(runtime.camera.viewport, top_left),
@@ -783,17 +694,16 @@ TEST_CASE("every session reports the rows of its debug menu") {
         session->advance(0, input.next_frame(), runtime.camera);
         if (variant == Variant::i4sim) {
             CHECK_MESSAGE(lab_session.debug_rows().empty(), "the blueprint screen has no debug menu");
-            session->advance(0, input.tap(Key::down).next_frame(), runtime.camera);
+            session->advance(0, first_blueprint(*session, input, runtime.camera), runtime.camera);
             session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
         }
-        // The rows are there whether the menu shows or not, with SIMULATION open at the start.
         auto rows = lab_session.debug_rows();
-        REQUIRE(rows.size() > 6);
+        REQUIRE(rows.size() > 8);
         CHECK((rows[0].label == "SIMULATION" && rows[0].depth == 0));
         CHECK((rows[1].label == "RUNNING" && rows[1].depth == 1));
         CHECK((rows[3].label == "UPS" && rows[4].label == "FPS"));
-        CHECK(rows[6].label == "LAYERS");
-        // A click on a heading changes them: LAYERS opens and SIMULATION closes.
+        CHECK((rows[6].label == "ZOOM" && rows[6].depth == 1));
+        CHECK(rows[8].label == "LAYERS");
         session->advance(0, debug_keys(input), runtime.camera);
         session->advance(0, menu_click(input, runtime, *session, "LAYERS"), runtime.camera);
         rows = lab_session.debug_rows();
@@ -801,6 +711,50 @@ TEST_CASE("every session reports the rows of its debug menu") {
         CHECK(rows[1].label == "LAYERS");
         CHECK_MESSAGE(rows[2].depth == 1, "the rows of the open section follow its heading");
     }
+}
+
+TEST_CASE("SAVE AS FILE, then Demo's page: the saved scene is there and runs (#919)") {
+    Runtime runtime("Saved scene", 640, 480);
+    runtime.poll(false);
+    launcher::Options options{12, 42, dotio::default_difficulty};
+    options.scene_files = true;
+    constexpr auto demo = std::size_t(Variant::demo);
+    SessionHost host(launcher::applications(options));
+    LaunchMenu menu(host.choices());
+    const auto my_scene = [&](const std::string &name) -> std::optional<std::size_t> {
+        const auto choice = host.choices()[demo];
+        const auto mine =
+            std::ranges::find(choice.entries, std::string(launcher::my_scenes_row), &LaunchEntry::name);
+        REQUIRE(mine != choice.entries.end());
+        for (const auto &card : mine->entries)
+            if (card.configuration && choice.configurations.at(*card.configuration) == name)
+                return card.configuration;
+        return std::nullopt;
+    };
+    REQUIRE_FALSE(my_scene("CROSSING"));
+    const auto configurations = host.choices()[demo].configurations;
+    const auto save =
+        std::ranges::find(configurations, std::string(launcher::save_as_file_row) + " CROSSING");
+    REQUIRE(save != configurations.end());
+    const auto save_index = std::size_t(save - configurations.begin());
+
+    SyntheticInput input;
+    host.start({demo, save_index}, runtime.camera);
+    CHECK(host.step(0, input.next_frame(), runtime.camera, menu) == SessionStep::running);
+    host.session()->render(runtime);
+    CHECK(host.step(0, input.tap(Key::enter).next_frame(), runtime.camera, menu) == SessionStep::menu);
+    menu.update(input.next_frame(), runtime.camera.viewport);
+    runtime.begin();
+    menu.draw(runtime);
+    runtime.end();
+    const auto saved = my_scene("CROSSING");
+    REQUIRE(saved);
+    host.start({demo, *saved}, runtime.camera);
+    for (int frame = 0; frame < 10; ++frame) {
+        CHECK(host.step(1.0 / 60, input.next_frame(), runtime.camera, menu) == SessionStep::running);
+        host.session()->render(runtime);
+    }
+    CHECK(host.session()->title().find("CROSSING") != std::string::npos);
 }
 
 TEST_CASE("lab bindings keep m and escape inside the running session") {
@@ -841,12 +795,47 @@ TEST_CASE("lab bindings keep m and escape inside the running session") {
     CHECK(destroyed == 1);
 }
 
+TEST_CASE("calm set inside a lab reaches the launcher and the lab's theme on the next frame") {
+    Runtime runtime("Launcher calm", 160, 120);
+    launcher::Options options;
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    struct CalmSession final : kinetra_lab::Session {
+        std::shared_ptr<Accessibility> accessibility;
+        std::vector<ui::Motion> &seen;
+        int frame{};
+        CalmSession(std::shared_ptr<Accessibility> a, std::vector<ui::Motion> &s)
+            : accessibility(std::move(a)), seen(s) {}
+        void advance(double, const Input &, Camera2D &) override {
+            if (++frame == 2)
+                accessibility->calm = true;
+        }
+        void render(Runtime &r) override {
+            seen.push_back(r.theme().motion);
+            r.begin();
+            r.end();
+        }
+        std::string title() override { return "CALM TEST"; }
+        std::string status() override { return {}; }
+    };
+    std::vector<ui::Motion> seen;
+    const int frames =
+        run_launcher(runtime,
+                     {{{"REGISTERED", "TEST", {}, 0},
+                       [&](Camera2D &, std::size_t) {
+                           return std::make_unique<CalmSession>(options.settings->accessibility(), seen);
+                       }}},
+                     LaunchSelection{}, 3, launcher::launcher_bindings(options));
+    CHECK(frames == 3);
+    REQUIRE(seen.size() == 3);
+    CHECK(seen[0].transition_scale > 0);
+    CHECK(seen[1].transition_scale > 0);
+    CHECK(seen[2].transition_scale == ui::calm_motion.transition_scale);
+    CHECK(seen[2].shake_scale == ui::calm_motion.shake_scale);
+    CHECK(seen[2].particle_scale == ui::calm_motion.particle_scale);
+    CHECK(seen[2].flashes == ui::calm_motion.flashes);
+}
+
 namespace {
-/// A lab's first session as its direct executable builds it, played by a script instead of the
-/// window: it opens the settings panel and presses the panel's first button (SCENARIOS,
-/// DIFFICULTY or HABITATS), or presses Escape on i4sim's blueprint screen, the way a user
-/// opens the lab's menu. `asked` is set when the lab asks its host for its menu or its
-/// configurations.
 class OpensItsMenu final : public Session {
     std::unique_ptr<Session> lab_;
     Variant variant_;
@@ -858,7 +847,8 @@ class OpensItsMenu final : public Session {
   public:
     OpensItsMenu(std::unique_ptr<Session> lab, Variant variant, std::size_t sim_lines, Vec2 viewport,
                  bool &asked)
-        : lab_(std::move(lab)), variant_(variant), asked_(asked), layout_(sim_lines, viewport) {}
+        : lab_(std::move(lab)), variant_(variant), asked_(asked),
+          layout_(sim_lines, viewport, actions_of(variant)) {}
     OpensItsMenu(const OpensItsMenu &) = delete;
     OpensItsMenu &operator=(const OpensItsMenu &) = delete;
     void advance(double, const Input &, Camera2D &camera) override {
@@ -879,16 +869,13 @@ class OpensItsMenu final : public Session {
     SessionRequest request() const override { return lab_->request(); }
     bool close_on_escape() const override { return lab_->close_on_escape(); }
 };
-} // namespace
+}
 
 TEST_CASE("each lab started alone opens its own menu instead of ending the program") {
-    // SMB-M87/Kinetra-Lab#777: a direct executable ran its session with run_session, which ends
-    // on the first button of the settings panel; the window closed as if it had crashed.
     Runtime runtime("Alone", 640, 480);
     runtime.poll(false);
     struct Lab {
         Variant variant;
-        /// Help lines of the lab's SIM CONTROLS section.
         std::size_t sim_lines;
     };
     constexpr int frame_limit = 12;
@@ -908,6 +895,203 @@ TEST_CASE("each lab started alone opens its own menu instead of ending the progr
     }
 }
 
+namespace {
+struct LeftLab {
+    SessionHost host;
+    LaunchMenu menu;
+    SyntheticInput input;
+    LeftLab(Variant variant, Camera2D &camera, bool exits, std::unique_ptr<Session> first,
+            std::size_t configuration)
+        : host(launcher::alone(variant, {0, 42, dotio::default_difficulty}, std::move(first)), exits),
+          menu(host.choices()) {
+        host.start({0, configuration}, camera);
+    }
+    LeftLab(Variant variant, Camera2D &camera, bool exits)
+        : LeftLab(variant, camera, exits, start(variant, camera),
+                  launcher::selection(variant, {0, 42, dotio::default_difficulty}).configuration) {}
+    SessionStep step(const Input &frame, Camera2D &camera) { return host.step(0, frame, camera, menu); }
+};
+int unlike_its_corner(const Runtime &runtime, ui::Rect rect) {
+    const auto channels = pixels(runtime, Aabb{rect.corner, rect.corner + rect.size});
+    int count = 0;
+    for (std::size_t i = 0; i + 2 < channels.size(); i += 3)
+        count += !std::equal(channels.begin() + std::ptrdiff_t(i), channels.begin() + std::ptrdiff_t(i) + 3,
+                             channels.begin());
+    return count;
+}
+}
+
+TEST_CASE("on a page that cannot end the program, the launcher menu shows no EXIT") {
+    Runtime runtime("Web launcher", 640, 480);
+    runtime.reader().read_back(true);
+    CHECK_MESSAGE(launcher::bindings.exits == program_exits, "the launcher leaves EXIT to the platform");
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto layout = MenuLayout(runtime.camera.viewport, launcher::applications(options).size());
+    for (const bool exits : {true, false}) {
+        CAPTURE(exits);
+        auto bindings = launcher::bindings;
+        bindings.exits = exits;
+        CHECK(run_launcher(runtime, launcher::applications(options), std::nullopt, 1, bindings) == 1);
+        CHECK_MESSAGE((unlike_its_corner(runtime, layout.exit_button) > 0) == exits,
+                      "EXIT is drawn on the desktop only");
+        CHECK_MESSAGE(unlike_its_corner(runtime, layout.top_bar) > 0, "the heading and the title stay");
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, a lab's settings EXIT lands in the launcher menu") {
+    Runtime runtime("Web settings exit", 640, 480);
+    runtime.poll(false);
+    struct Lab {
+        Variant variant;
+        std::size_t sim_lines;
+    };
+    for (const auto &[variant, sim_lines] :
+         {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
+        CAPTURE(static_cast<int>(variant));
+        LeftLab lab(variant, runtime.camera, false);
+        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+        CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
+        auto step = SessionStep::running;
+        for (int frame = 0; frame < 4 && step == SessionStep::running; ++frame)
+            step = lab.step(layout.click_action(lab.input, SettingsOverlay::exit_x), runtime.camera);
+        CHECK(step == SessionStep::menu);
+        CHECK_FALSE(lab.host.session());
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, i4sim's own EXIT lands in the launcher menu") {
+    Runtime runtime("Web i4sim exit", 640, 480);
+    runtime.poll(false);
+    const auto exit_button =
+        MenuLayout(runtime.camera.viewport, i4sim::catalog_cards(i4sim::default_blueprint_directory()).size())
+            .exit_button.center();
+    for (const bool exits : {true, false}) {
+        CAPTURE(exits);
+        const launcher::Options options{0, 42, dotio::default_difficulty};
+        constexpr auto i4sim = std::size_t(Variant::i4sim);
+        LeftLab lab(Variant::i4sim, runtime.camera, exits,
+                    launcher::applications(options).at(i4sim).create(runtime.camera, 0), 0);
+        CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+        REQUIRE(status(*lab.host.session()) == "Loadscreen");
+        lab.host.session()->render(runtime);
+        CHECK(lab.step(click_at(lab.input, exit_button), runtime.camera) ==
+              (exits ? SessionStep::exit : SessionStep::menu));
+        CHECK(static_cast<bool>(lab.host.session()) == exits);
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, Escape in Evo lands in the launcher menu") {
+    Runtime runtime("Web Evo escape", 640, 480);
+    runtime.poll(false);
+    for (const bool exits : {true, false}) {
+        CAPTURE(exits);
+        LeftLab lab(Variant::evo, runtime.camera, exits);
+        for (int frame = 0; frame < 3; ++frame)
+            CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+        REQUIRE(lab.host.session()->close_on_escape());
+        CHECK_MESSAGE(lab.step(lab.input.tap(Key::escape).next_frame(), runtime.camera) ==
+                          (exits ? SessionStep::running : SessionStep::menu),
+                      "on the desktop Escape is the window's, which closes before the step");
+        CHECK(static_cast<bool>(lab.host.session()) == exits);
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, Escape that cancels Evo's name draft keeps Evo running") {
+    Runtime runtime("Web Evo name draft", 1280, 800);
+    runtime.poll(false);
+    evo::WorldSettings settings;
+    settings.half_extents = {12, 10};
+    settings.rocks = 0;
+    settings.food_at_start = 0;
+    settings.food_per_second = 0;
+    settings.founders = 1;
+    settings.hunters = 0;
+    settings.mutate_founders = false;
+    settings.rescue_below = settings.hunter_rescue_below = 0;
+    auto first = evo::create_session(4, {{evo::Brain{}, 0}}, settings);
+    auto &application = first->application();
+    application.statistics = false;
+    LeftLab lab(Variant::evo, runtime.camera, false, std::move(first),
+                launcher::selection(Variant::evo, {0, 42, dotio::default_difficulty}).configuration);
+    const auto frame = [&](const Input &input) {
+        const auto step = lab.step(input, runtime.camera);
+        if (lab.host.session())
+            lab.host.session()->render(runtime);
+        return step;
+    };
+    REQUIRE(frame(lab.input.next_frame()) == SessionStep::running);
+    const auto target = application.world().creatures().front().position;
+    REQUIRE(frame(click_at(lab.input, runtime.camera.world_to_screen(target))) == SessionStep::running);
+    REQUIRE(application.selected() != nullptr);
+    REQUIRE(frame(click_at(lab.input, evo::brain_panel(runtime.camera.viewport).name_button.center())) ==
+            SessionStep::running);
+    REQUIRE_FALSE(lab.host.session()->close_on_escape());
+    CHECK_MESSAGE(frame(lab.input.tap(Key::escape).next_frame()) == SessionStep::running,
+                  "on the desktop this Escape only closes the draft, so on the web it must too");
+    REQUIRE(lab.host.session());
+    CHECK(lab.host.session()->close_on_escape());
+    CHECK_MESSAGE(frame(lab.input.tap(Key::escape).next_frame()) == SessionStep::menu,
+                  "the next Escape, with no draft open, leaves Evo");
+}
+
+TEST_CASE(
+    "on a page that cannot end the program, a finger's tap on a lab's settings EXIT lands in the menu") {
+    Runtime runtime("Web settings tap", 640, 480);
+    runtime.poll(false);
+    struct Lab {
+        Variant variant;
+        std::size_t sim_lines;
+    };
+    for (const auto &[variant, sim_lines] :
+         {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
+        CAPTURE(static_cast<int>(variant));
+        LeftLab lab(variant, runtime.camera, false);
+        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+        CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
+        const auto exit = layout.overlay.screen_point(
+            runtime.camera.viewport, {SettingsOverlay::exit_x, layout.overlay.actions_y() + 3});
+        auto step = SessionStep::running;
+        for (std::int64_t finger = 1; finger < 5 && step == SessionStep::running; ++finger) {
+            layout.overlay.update(layout.mirror_input.touch_tap(finger, exit).next_frame(), layout.camera);
+            step = lab.step(lab.input.touch_tap(finger, exit).next_frame(), runtime.camera);
+        }
+        CHECK(step == SessionStep::menu);
+        CHECK_FALSE(lab.host.session());
+    }
+}
+
+TEST_CASE("on a page that cannot end the program, a lab left through EXIT starts again from the menu") {
+    Runtime runtime("Web exit again", 640, 480);
+    runtime.poll(false);
+    struct Lab {
+        Variant variant;
+        std::size_t sim_lines;
+    };
+    for (const auto &[variant, sim_lines] :
+         {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
+        CAPTURE(static_cast<int>(variant));
+        LeftLab lab(variant, runtime.camera, false);
+        const auto selection = launcher::selection(variant, {0, 42, dotio::default_difficulty});
+        for (int round = 0; round < 2; ++round) {
+            CAPTURE(round);
+            if (round > 0)
+                lab.host.start({0, selection.configuration}, runtime.camera);
+            REQUIRE(lab.host.session());
+            PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+            CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
+            CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
+            auto step = SessionStep::running;
+            for (int frame = 0; frame < 4 && step == SessionStep::running; ++frame)
+                step = lab.step(layout.click_action(lab.input, SettingsOverlay::exit_x), runtime.camera);
+            CHECK(step == SessionStep::menu);
+            CHECK_FALSE(lab.host.session());
+            CHECK_FALSE_MESSAGE(lab.menu.exit_requested(), "the menu never asks to end the program");
+        }
+    }
+}
+
 TEST_CASE("a lab started alone is the only entry of its menu, and starts fresh from it") {
     Runtime runtime("Alone registration", 160, 120);
     for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo}) {
@@ -920,29 +1104,51 @@ TEST_CASE("a lab started alone is the only entry of its menu, and starts fresh f
         auto alone = launcher::alone(variant, options, std::move(first));
         REQUIRE(alone.size() == 1);
         CHECK(alone[0].choice.name == all.at(static_cast<std::size_t>(variant)).choice.name);
-        // The first start returns the executable's own session; a later one a new session.
         CHECK(alone[0].create(camera, 0).get() == handed);
-        if (variant != Variant::evo) // Evo's next start sends its founders to school again.
+        if (variant != Variant::evo)
             CHECK(alone[0].create(camera, 0).get() != nullptr);
     }
     CHECK_THROWS_AS(launcher::alone(Variant::demo, {}, nullptr), std::invalid_argument);
 }
 
 TEST_CASE("every start of a lab started alone shares the executable's helper memory") {
-    // The first session is the executable's, built with the memory it puts in the options; a
-    // later start from the lab's menu must use the same one, or a skipped tour comes back.
     Runtime runtime("Alone guide", 160, 120);
     const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     const launcher::Options options{.seed = 42,
                                     .dotio_difficulty = dotio::default_difficulty,
                                     .demo_scenario = static_cast<std::size_t>(demo::Scenario::terrain),
                                     .guide = guide};
-    // Terrain starts no tour, so the tour is still due when the lab leaves for its menu.
     auto alone =
         launcher::alone(Variant::demo, options, demo::create_session(0, 42, demo::Scenario::terrain, guide));
-    alone[0].create(runtime.camera, options.demo_scenario);
-    REQUIRE(guide->tour_due);
-    // Gravity starts Demo's tour when it is due, which it then no longer is.
-    alone[0].create(runtime.camera, static_cast<std::size_t>(demo::Scenario::gravity));
-    CHECK_MESSAGE(!guide->tour_due, "a later start has a helper memory of its own");
+    const auto first = alone[0].create(runtime.camera, options.demo_scenario);
+    REQUIRE(first);
+    const auto held = guide.use_count();
+    const auto later = alone[0].create(runtime.camera, static_cast<std::size_t>(demo::Scenario::gravity));
+    REQUIRE(later);
+    CHECK_MESSAGE(guide.use_count() == held + 1, "a later start has a helper memory of its own");
+}
+
+TEST_CASE("a preview renders without touching the run's audio") {
+    Runtime runtime("Launcher preview", 320, 180);
+    runtime.poll(false);
+    runtime.audio().apply({.on = true, .volume = 0.5f});
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    SyntheticInput input;
+    for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim}) {
+        CAPTURE(static_cast<int>(variant));
+        const auto &registration = registrations.at(static_cast<std::size_t>(variant));
+        auto preview = registration.preview(runtime.camera, 1);
+        REQUIRE(preview);
+        for (int frame = 0; frame < 3; ++frame) {
+            preview->advance(1.0 / 60.0, input.next_frame(), runtime.camera);
+            preview->render(runtime);
+        }
+        CHECK(runtime.audio().settings().volume == 0.5f);
+        CHECK(runtime.audio().error().empty());
+        CHECK_FALSE(runtime.audio().available());
+    }
+    auto session = registrations.at(static_cast<std::size_t>(Variant::demo)).create(runtime.camera, 1);
+    session->advance(1.0 / 60.0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(runtime.audio().settings().volume == 0.3f);
 }

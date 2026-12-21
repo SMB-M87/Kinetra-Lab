@@ -11,17 +11,9 @@
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
-/// How far beyond touching a stationary mover, in millimeters per axis, a refined route
-/// passes its corners.
 constexpr float corner_margin_mm = 3;
-/// The most nodes a refined route's search may hold: dense blueprints fail the refinement
-/// instead of creating an unbounded graph.
 constexpr std::size_t refine_node_budget = 256;
 
-/// `route` of mover `m`, refined around the rectangular footprints `obstacles` through their
-/// corners where one is in the way (kinetra::route_around_boxes), or an empty route. Grid
-/// waypoints keep the route's topology; the corners allow tight aisle entries that a cell
-/// center or a conservative circular recovery envelope cannot fit.
 std::vector<Vec2> refine_route(const FloorPlan &floor, const Mover &m, std::span<const Vec2> route,
                                std::span<const Body *const> obstacles) {
     return route_around_boxes(
@@ -32,7 +24,6 @@ std::vector<Vec2> refine_route(const FloorPlan &floor, const Mover &m, std::span
          .max_nodes = refine_node_budget});
 }
 
-/// The grid route of plan_route, refined around stationary movers where needed.
 std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
     const auto obstruction_steps = motion.obstruction;
@@ -52,20 +43,28 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const P
     auto refined = refine_route(floor, m, route, obstacles);
     if (refined.empty() && !require_departure)
         return route;
+    if (floor.any_closed()) {
+        const auto inside = floor.closed_aisles_at(m.body.position);
+        if (floor.crosses_closed(m.body.position, refined, inside) &&
+            !floor.crosses_closed(m.body.position, route, inside))
+            return route;
+    }
     return refined;
 }
-} // namespace
+}
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
     auto route = grid_route(floor, fleet, motion, mover, target, require_departure);
-    // Without path planning the grid still decides reachability and, for a departure,
-    // whether stationary movers leave a way out; only the route followed is direct.
     if (!motion.settings.path_planning && !route.empty())
-        return {target};
+        route = {target};
+    const auto &position = fleet.movers[mover].body.position;
+    if (floor.crosses_closed(position, route, floor.closed_aisles_at(position)))
+        return {};
     return route;
 }
-std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &m, Vec2 target,
-                                  std::span<const Body *const> obstacles, bool planning) {
+namespace {
+std::vector<Vec2> unchecked_clearance_route(const FloorPlan &floor, const Mover &m, Vec2 target,
+                                            std::span<const Body *const> obstacles, bool planning) {
     const auto &grid = floor.grid();
     if (grid.clear(m.body.position, target, m.body.half_extents)) {
         const std::vector<Vec2> direct{target};
@@ -81,6 +80,14 @@ std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &m, Vec2 t
     if (route.empty())
         return {};
     return refine_route(floor, m, route, obstacles);
+}
+}
+std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &m, Vec2 target,
+                                  std::span<const Body *const> obstacles, bool planning) {
+    auto route = unchecked_clearance_route(floor, m, target, obstacles, planning);
+    if (floor.crosses_closed(m.body.position, route, floor.closed_aisles_at(m.body.position)))
+        return {};
+    return route;
 }
 bool enclosed(const FloorPlan &floor, const Fleet &fleet, std::size_t mover, std::span<const Vec2> goals) {
     std::vector<const Body *> obstacles;
@@ -104,6 +111,16 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
         b.half_extents = floor.cell_size() / 2;
         obstacles.push_back(b);
     }
+    const auto inside = floor.closed_aisles_at(m.body.position);
+    for (int id = 0; id < floor.grid().width() * floor.grid().height(); ++id)
+        if (floor.closed_for(id, inside)) {
+            Body b;
+            b.shape = Shape::box;
+            b.motion = Motion::fixed;
+            b.position = floor.grid().center(id);
+            b.half_extents = floor.cell_size() / 2;
+            obstacles.push_back(b);
+        }
     for (const auto &other : fleet.movers)
         if (&other != &m) {
             auto b = other.body;
@@ -111,7 +128,6 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
             obstacles.push_back(b);
         }
     const float radius = std::max(m.body.half_extents.x, m.body.half_extents.y) + 3 * floor.length_scale();
-    // Plan on a grid of a quarter of the smaller cell dimension.
     Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius,
                           motion.settings.geometry.exact_predicates ? Predicates::exact
                                                                     : Predicates::filtered);
@@ -125,4 +141,4 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
     fleet.progress[mover].no_progress = 0;
     fleet.progress[mover].best_remaining = polyline_length(m.body.position, m.route.route());
 }
-} // namespace i4sim::detail
+}

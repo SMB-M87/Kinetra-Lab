@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Renders vertical shorts for X and YouTube Shorts from source: the directed Evo build films the
-# footage, Kokoro speaks the lines, and cut.py edits picture, labels, captions, voice and music.
-# See README.md.
-#
-# Usage: film.sh BUILD-DIRECTORY OUTPUT-DIRECTORY VERSION SHORT...
-#   VERSION, such as v0.2.0, names the folder of its shorts (v0_2_0/); SHORT is a number of a
-#   shortNN.py there, or "all". Writes NN-slug.mp4 and NN-slug-cover.png per short (captions burned in, no .srt),
-#   and the shorts' section of the version's draft release (shorts-release.md), into
-#   OUTPUT-DIRECTORY.
-#   KINETRA_FILM_VOICE: the voice of setup_voice.sh (default .docs/voice in the repository).
-#   KINETRA_FILM_WORK, when set, keeps the footage, measurements and voice between runs.
 set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$script" rev-parse --show-toplevel)
@@ -44,7 +33,6 @@ for short in "$@"; do
 done
 python3 "$script/release.py" "$output/shorts-release.md"
 
-# The director of the v0.2.0 video, and the shorts' additions, on Evo for this build only.
 undo() {
     git -C "$repo" apply -R "$script/shorts.patch"
     git -C "$repo" apply -R "$script/../releases/v0_2_0/director.patch"

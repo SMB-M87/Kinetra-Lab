@@ -1,4 +1,5 @@
 #include "i4sim/testing/motion_run.h"
+#include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/invariants.h"
@@ -17,6 +18,12 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     const auto floor = blueprint.dimension;
     Simulation simulation(std::move(blueprint), seed);
     simulation.configure_motion(settings);
+    std::vector<ScheduledDisruption> schedule;
+    for (const auto &entry : options.disruptions)
+        schedule.push_back(
+            {resolve_disruption(simulation, entry.kind, entry.target, entry.repair), entry.seconds});
+    if (!schedule.empty())
+        simulation.schedule(std::move(schedule));
     simulation.record_events(true);
     simulation.run();
     FlowMetrics flow;
@@ -24,12 +31,11 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     if (options.check_invariants)
         checker.emplace(settings, floor);
     MotionRun result;
-    // What the warm-up's last tick left: throughput and waiting count from there.
     std::uint64_t warm_completed = 0, warm_active = 0;
     double warm_waiting = 0;
     const auto started = std::chrono::steady_clock::now();
     std::vector<kinetra::Vec2> previous(simulation.fleet().movers.size());
-    // Counted, because a simulation that stops running ends the loop early.
+    std::size_t events_logged = 0;
     for (; result.ticks < options.ticks && simulation.running(); ++result.ticks) {
         if (result.ticks == options.warmup_ticks) {
             warm_completed = simulation.production().completed();
@@ -37,6 +43,13 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             warm_waiting = flow.waiting_by_displacement();
         }
         simulation.tick();
+        if (options.log) {
+            options.log->set_time({simulation.ticks(), 0});
+            const auto events = simulation.event_log().events();
+            kinetra::write_events(*options.log, kinetra::LogLevel::info, events_category,
+                                  events.subspan(events_logged), log_entry);
+            events_logged = events.size();
+        }
         flow.observe(simulation);
         if (checker)
             checker->observe(simulation);
@@ -83,6 +96,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.unguarded_solves = simulation.motion().unguarded_solves();
     if (options.keep_events)
         result.events.assign(events.begin(), events.end());
+    result.disruptions = simulation.disruptions().size();
     return result;
 }
 
@@ -128,4 +142,4 @@ void write_events(const std::filesystem::path &file, std::span<const SimulationE
     if (!out)
         throw std::runtime_error("Cannot write event log: " + file.string());
 }
-} // namespace i4sim::test
+}

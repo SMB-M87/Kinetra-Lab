@@ -11,27 +11,17 @@
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
-/// Extra clearance in millimeters between a retreating mover and the corridor mouth.
 constexpr float refuge_margin_mm = 4;
-/// Extra length in millimeters of the exit pocket kept free at each corridor mouth.
 constexpr float pocket_margin_mm = 6;
-/// Retreat costs within this many millimeters count as equal.
 constexpr float cost_tolerance_mm = 0.01f;
-/// True when the body of `mover` overlaps `corridor` (already grown by the clearance).
 bool inside(const Mover &mover, const Body &corridor) {
     return swept_box_overlaps(mover.body.position, mover.body.position, mover.body.half_extents, corridor);
 }
-/// Depth in millimeters by which a mover must reach into an exit pocket to count as in it. A
-/// mover that brakes before a pocket comes to rest flush against its stop line, the pocket's
-/// edge, where the rounding of a position on the largest floor leaves it a thousandth of a
-/// millimeter to either side: it waits outside and is no occupant.
 constexpr float pocket_depth_mm = 0.01f;
-/// Whether the box `body` reaches into `pocket` by more than `depth` (`pocket_depth_mm` in
-/// world units) on both axes.
 bool in_pocket(Aabb body, Aabb pocket, float depth) {
     return body.overlaps(pocket.expanded({-depth, -depth}));
 }
-} // namespace
+}
 
 Traffic::Traffic(const FloorPlan &floor)
     : zones_(floor.zones().size()), junction_count_(floor.junction_count()) {
@@ -54,7 +44,6 @@ void Traffic::configure(const FloorPlan &floor, const PerTickSettings &motion) {
 void Traffic::begin_tick(Fleet &fleet) {
     fleet.stops.assign(fleet.movers.size(), {});
     fleet.controls.assign(fleet.movers.size(), std::nullopt);
-    // Coordination is an output of this tick; passing coordination sets its part too.
     for (auto &m : fleet.movers)
         m.coordination = {};
 }
@@ -129,7 +118,6 @@ void Traffic::release_corridor_recovery(std::size_t j, Fleet &fleet, std::uint64
     if (fleet.movers[recovery.yielding].moving() && fleet.movers[recovery.passing].moving() &&
         !(recovery.yielded && !inside(fleet.movers[recovery.passing], corridor)))
         return;
-    // Both movers start a fresh progress measurement on their own routes.
     for (auto id : {recovery.yielding, recovery.passing}) {
         fleet.progress[id].no_progress = fleet.progress[id].replan = 0;
         fleet.progress[id].best_remaining =
@@ -152,7 +140,6 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
         return;
     auto axis = [&](Vec2 value) { return shape.vertical ? value.y : value.x; };
     const auto &a = fleet.movers[occupants[0]], &b = fleet.movers[occupants[1]];
-    // Only two stalled movers that stand still and want to pass each other.
     if (a.goal_source == GoalKind::making_way || b.goal_source == GoalKind::making_way || a.operator_held ||
         b.operator_held || !a.moving() || !b.moving() ||
         fleet.progress[occupants[0]].no_progress < stall_steps_ ||
@@ -172,7 +159,6 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
             continue;
         const auto &m = fleet.movers[id];
         const float backwards = axis(m.destination - m.body.position) > 0 ? -1.f : 1.f;
-        // The refuge lies just behind the corridor mouth, one cell to either side.
         for (float side : {-1.f, 1.f}) {
             Vec2 refuge = shape.center;
             if (shape.vertical) {
@@ -186,14 +172,16 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
                                                   m.body.half_extents.x + refuge_margin_mm * length_scale_));
                 refuge.y += side * floor.cell_size().y;
             }
+            if (floor.closed_cell(floor.grid().cell(refuge)))
+                continue;
             auto route = floor.grid().path(m.body.position, refuge, m.body.half_extents + floor.clearance());
-            if (route.empty())
+            if (route.empty() ||
+                floor.crosses_closed(m.body.position, route, floor.closed_aisles_at(m.body.position)))
                 continue;
             const auto partner = id == occupants[0] ? occupants[1] : occupants[0];
             const bool clear = refuge_clear(j, id, partner, route, fleet, index);
             const float cost = polyline_length(m.body.position, route);
             const float cost_tolerance = cost_tolerance_mm * length_scale_;
-            // The shorter retreat yields; on a tie the higher mover index does.
             if (clear && (cost < best - cost_tolerance || (std::abs(cost - best) <= cost_tolerance &&
                                                            zone.recovery && id > zone.recovery->yielding))) {
                 const auto passing = id == occupants[0] ? occupants[1] : occupants[0];
@@ -217,14 +205,10 @@ bool Traffic::refuge_clear(std::size_t j, std::size_t mover, std::size_t partner
                            const SpatialGrid &index) const {
     const auto &m = fleet.movers[mover];
     const auto extent = m.body.half_extents + Vec2{clearance_mm, clearance_mm} * length_scale_;
-    // The exit pockets reserved at the other corridors' mouths.
     for (std::size_t k = 0; k < zones_.size(); ++k)
         if (k != j && zones_[k].exit &&
             swept_path_overlaps(m.body.position, route, extent, box_body(zones_[k].exit->area)))
             return false;
-    // The other movers, leg by leg: the index finds those near each leg. The partner is left
-    // out: the retreat backs away from it, and a standoff that ends flush keeps it within the
-    // clearance of the route's start, which would rule out every refuge (#244).
     Vec2 from = m.body.position;
     for (const auto to : route) {
         for (const auto other : index.query(swept_box_bounds(from, to, extent)))
@@ -239,7 +223,6 @@ bool Traffic::refuge_clear(std::size_t j, std::size_t mover, std::size_t partner
 void Traffic::steer_corridor_recovery(const FloorPlan &floor, std::size_t j, Fleet &fleet) {
     auto &recovery = *zones_[j].recovery;
     auto &yielding = fleet.movers[recovery.yielding];
-    // At a position that is not finite no waypoint is within reach, and advance() would throw.
     if (finite(yielding.body.position))
         recovery.route.advance(yielding.body.position, 1,
                                PassWithinReach<>{floor.grid(), yielding.body.half_extents,
@@ -265,8 +248,6 @@ void Traffic::admit(const FloorPlan &floor, Fleet &fleet, const PerTickSettings 
     const float reach = 2 * std::max(floor.cell_size().x, floor.cell_size().y) +
                         braking_distance(motion.speed, motion.acceleration_limit);
     const auto requests = find_requests(floor, fleet, motion, reach);
-    // Release stale reservations before considering any new grant. Existing grants
-    // keep their exit even after a goal change, until request and occupancy clear.
     for (std::size_t j = 0; j < zones_.size(); ++j) {
         auto &exit = zones_[j].exit;
         const auto &waiting = requests.requests[j], &present = requests.occupants[j];
@@ -298,16 +279,12 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
             const auto extent = m.body.half_extents + half;
             if (std::abs(offset.x) < extent.x && std::abs(offset.y) < extent.y)
                 result.occupants[j].push_back(i);
-            // A temporary parking trip can leave a zone enabled around it, but
-            // cannot request entry or reserve the exit it is already avoiding.
             if (m.goal_source == GoalKind::making_way || m.operator_held || !m.moving() ||
                 m.route.route().empty())
                 continue;
             Body zone;
             zone.position = shape.center;
             zone.half_extents = half;
-            // A new goal may cancel a route while the mover is still coasting
-            // toward the zone. Retain the request until braking can clear it.
             const float braking_time = length(m.body.velocity) / motion.acceleration_limit + motion.reaction;
             if (swept_box_overlaps(m.body.position, m.body.position + m.body.velocity * braking_time,
                                    m.body.half_extents, zone)) {
@@ -323,7 +300,6 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
                 const float segment = distance(from, to);
                 to = from + limited(to - from, std::max(0.f, reach - travelled));
                 if (swept_box_overlaps(from, to, m.body.half_extents, zone)) {
-                    // Junctions have disjoint cells; route distance orders requests.
                     const float along =
                         travelled +
                         std::clamp(dot(zone.position - from, normalized(to - from)), 0.f, distance(from, to));
@@ -370,7 +346,6 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
         zone.exit.reset();
     for (std::size_t n = 0; n < waiting.size(); ++n) {
         const auto id = waiting[n];
-        // Ids are indices: 64-bit, while std::size_t has 32 bits on WebAssembly.
         const auto slot = static_cast<std::size_t>(id);
         if (admission.agent == id && !zone.exit && exits[n] &&
             std::find(blocked.begin(), blocked.end(), id) == blocked.end())
@@ -380,8 +355,6 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
             continue;
         auto half = shape.half_extents + floor.clearance();
         if (shape.corridor) {
-            // Leave a body-length exit pocket free at either mouth, even
-            // when a parked occupant has no route indicating its exit yet.
             const float braking =
                 braking_distance(motion.speed, motion.acceleration_limit) + motion.scaled(pocket_margin_mm);
             if (!shape.vertical)
@@ -406,7 +379,6 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
     const float stopping = motion.speed * (motion.speed / motion.acceleration_limit + motion.reaction);
     const Vec2 padding{stopping, stopping};
     bool available = true;
-    // No other mover may stand in the pocket or coast into it while braking.
     for (auto other : index.query(exit.expanded(padding))) {
         if (other == mover)
             continue;
@@ -427,8 +399,6 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
 void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const PerTickSettings &motion,
                             const SpatialGrid &index, std::span<const Aabb> bodies, float reach,
                             const FloorPlan &floor) const {
-    // Keep approaching traffic out of an admitted mover's exit pocket. Agents
-    // already inside a pocket or junction may always leave; never trap an occupant.
     for (std::size_t j = 0; j < zones_.size(); ++j) {
         if (!zones_[j].exit)
             continue;
@@ -471,8 +441,6 @@ std::optional<Aabb> Traffic::exit_space(const FloorPlan &floor, const Mover &m, 
         entered = entered || swept_box_overlaps(from, to, m.body.half_extents, zone);
         const bool outside = to.x < low.x || to.x > high.x || to.y < low.y || to.y > high.y;
         if (entered && outside) {
-            // Find where the whole body first clears the Minkowski-expanded zone,
-            // then reserve enough space to brake outside, capped by the route goal.
             const auto travel = to - from;
             float leave = 1;
             if (travel.x > 0)
@@ -497,4 +465,4 @@ std::optional<Aabb> Traffic::exit_space(const FloorPlan &floor, const Mover &m, 
     }
     return std::nullopt;
 }
-} // namespace i4sim::detail
+}

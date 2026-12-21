@@ -2,7 +2,7 @@
 """Checks one point of the experiment history and appends it to results.jsonl in the folder of
 the data branch. The point comes from another job's artifact, so it is data: every field is
 checked, and the line appended is written anew from the checked values, never copied. See
-tools/bench/history/README.md.
+https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history.
 
 Usage: tools/bench/history/append_point.py --point point.json --commit SHA --data <folder>
 
@@ -35,7 +35,7 @@ README = """# Experiment history
 The data of [`/bench/`](https://smb-m87.github.io/Kinetra-Lab/bench/): one line of
 `results.jsonl` per commit of `main` that CI measured. The Site workflow's `bench-data` job
 appends it; nothing else writes this branch. The format and the rules are in
-[tools/bench/history](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/bench/history/README.md).
+[Tools-bench-history](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-bench-history).
 """
 
 
@@ -79,7 +79,6 @@ def names(value: object, what: str) -> dict:
 
 
 def checked(raw: object, commit: str) -> dict:
-    """The point rebuilt from its checked fields."""
     point = keys(raw, {"format", "commit", "kinetra", "date", "run", "compiler", "experiments"},
                  "point")
     need(point["format"] == FORMAT, f"format {point['format']!r}, wanted {FORMAT}")
@@ -140,7 +139,6 @@ def commits(results: Path) -> set[str]:
 
 
 def append(point_file: Path, commit: str, data: Path) -> bool:
-    """Appends the point; False when the commit already has one. Raises Refused."""
     text(commit, SHA, "the run's commit")
     need(point_file.is_file() and not point_file.is_symlink(), f"{point_file}: not a file")
     size = point_file.stat().st_size

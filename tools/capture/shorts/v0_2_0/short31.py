@@ -1,9 +1,3 @@
-"""Short 31, "Agreeing on sides": i4sim's Predictive passing.
-
-One idea: two movers on a head-on course across an open floor are paired early and each given a
-lane on its own side, checked against walls and every other mover; they move into their lanes,
-pass, and go on to their goals. The picture is i4sim's own showcase clip from the gallery.
-"""
 import showcases as sc
 
 CAPTURES = [sc.i4sim_capture("clip", "predictive-passing")]

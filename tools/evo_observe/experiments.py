@@ -33,7 +33,6 @@ KEYS = {"name", "world", "seeds", "seconds", "control", "sweep"}
 
 @dataclass(frozen=True)
 class Setup:
-    """What makes a run: identical setups are the same runs, since a run is deterministic."""
     world: tuple[str, ...]
     seeds: tuple[int, ...]
     seconds: int
@@ -44,16 +43,11 @@ class Experiment:
     name: str
     setup: Setup
     control: tuple[str, Setup] | None = None
-    # A sweep: the quantity it ranks by, and per variant its label and setup.
     measure: str | None = None
     variants: list[tuple[str, Setup]] = field(default_factory=list)
 
 
 def vary(world: list[str], option: str, value: str | bool) -> list[str]:
-    """The world with one option set: a text sets `option value`, true adds the bare option, false removes it.
-
-    An option's value is the token after it that does not start with `--`.
-    """
     result: list[str] = []
     index = 0
     while index < len(world):
@@ -86,7 +80,6 @@ def world_of(data: object, where: str) -> list[str]:
 
 
 def load(path: Path) -> Experiment:
-    """An experiment from its file; a control file lends only its world (and name), never its seeds."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
@@ -141,7 +134,6 @@ def slug(text: str) -> str:
 
 
 def directories(experiments: list[Experiment]) -> dict[Setup, str]:
-    """A directory name per distinct setup, after the first experiment that names it."""
     names: dict[Setup, str] = {}
 
     def add(setup: Setup, name: str) -> None:

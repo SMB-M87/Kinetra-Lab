@@ -34,4 +34,4 @@ const SchoolRecord &stored_school(Habitat habitat) {
     return *school;
 }
 
-} // namespace evo
+}

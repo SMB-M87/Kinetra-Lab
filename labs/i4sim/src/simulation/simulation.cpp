@@ -2,6 +2,7 @@
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/flow_metrics.h"
+#include "i4sim/simulation/run_report.h"
 
 #include <kinetra/simulation/box_route.h>
 #include <nlohmann/json.hpp>
@@ -29,7 +30,6 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
       waiting_(kinetra::ProgressWindowSettings{FlowLimits{}.waiting_window,
                                                FlowLimits{}.waiting_distance * blueprint_.length_scale}),
       seed_(seed) {
-    // Recording is opt-in (record_events); Kinetra's log records from the start.
     log_.stop();
     step_ = per_tick_settings(motion_, blueprint_.length_scale);
     for (const auto &definition : blueprint_.movers) {
@@ -48,8 +48,6 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
     }
     fleet_.progress.resize(fleet_.movers.size());
     traffic_.configure(floor_, step_);
-    // Every mover stands at its parking place now: one that can reach no processing goal
-    // past the others has an enclosed parking place.
     std::vector<Vec2> goals;
     for (const auto &p : blueprint_.producers)
         goals.push_back(floor_.processing_goal(p.processing_position));
@@ -65,21 +63,31 @@ Simulation::MoverWait Simulation::waiting(std::size_t index) const {
             double(waiting_.waiting_windows(index)) * window};
 }
 double Simulation::time() const {
-    return time_at_step_change_ + double(ticks_ - ticks_at_step_change_) / motion_.steps_per_second;
+    return time_at(ticks_);
+}
+double Simulation::time_at(std::uint64_t tick) const {
+    std::uint64_t from = 0;
+    double time = 0;
+    for (const auto &change : step_changes_) {
+        if (tick <= change.ticks)
+            return time + double(tick - from) / change.steps_before;
+        from = change.ticks;
+        time = change.time;
+    }
+    return time + double(tick - from) / motion_.steps_per_second;
 }
 std::uint64_t Simulation::finishing_tick() const {
     if (!std::isfinite(blueprint_.time_cap))
         return std::numeric_limits<std::uint64_t>::max();
-    // The first tick whose end reaches the cap. Without a change of step the product is exact
-    // for the bundled caps (50 s * 200 = 10,000); the tolerance keeps a cap that a change of
-    // step left a rounding error short of a whole step from costing one more tick.
-    const double remaining = (blueprint_.time_cap - time_at_step_change_) * motion_.steps_per_second;
+    const std::uint64_t from = step_changes_.empty() ? 0 : step_changes_.back().ticks;
+    const double since = step_changes_.empty() ? 0 : step_changes_.back().time;
+    const double remaining = (blueprint_.time_cap - since) * motion_.steps_per_second;
     if (remaining <= 0)
-        return ticks_at_step_change_;
+        return from;
     const double steps = std::ceil(remaining - 1e-9 * std::max(1.0, remaining));
-    if (steps >= double(std::numeric_limits<std::uint64_t>::max() - ticks_at_step_change_))
+    if (steps >= double(std::numeric_limits<std::uint64_t>::max() - from))
         return std::numeric_limits<std::uint64_t>::max();
-    return ticks_at_step_change_ + std::uint64_t(steps);
+    return from + std::uint64_t(steps);
 }
 void Simulation::configure_motion(MotionSettings settings) {
     if (int(settings.profile) < int(SteeringProfile::improved) ||
@@ -91,13 +99,9 @@ void Simulation::configure_motion(MotionSettings settings) {
         horizon_steps(settings) > float(longest_horizon_steps))
         throw std::invalid_argument("Invalid motion settings");
     const auto step = per_tick_settings(settings, blueprint_.length_scale);
-    // A speed per step this small or large is no factory; it also keeps the conversions finite.
     if (!(step.speed > 0) || !(step.acceleration_limit > 0) || !std::isfinite(step.speed) ||
         !std::isfinite(step.acceleration_limit))
         throw std::invalid_argument("Invalid motion settings");
-    // Only these two settings change what a route is. Replanning for any other change sent
-    // movers onto routes planned from mid-aisle with the heatmap of that moment, sometimes
-    // head-on into others, and reset the progress that lets a stuck mover replan.
     const bool heatmap_changes = settings.heatmap != motion_.heatmap;
     const bool routes_change = heatmap_changes || settings.path_planning != motion_.path_planning;
     const bool passing_ends = PredictivePassing::enabled(motion_) && !PredictivePassing::enabled(settings);
@@ -117,23 +121,17 @@ void Simulation::configure_motion(MotionSettings settings) {
     }
     fleet_.stops.clear();
     if (settings.steps_per_second != motion_.steps_per_second) {
-        // Each mover keeps its velocity in millimeters per second: per step it scales with the
-        // step's length, its acceleration with the square. The time run so far stays, and
-        // counts of steps go on counting (see Simulation::configure_motion).
-        time_at_step_change_ = time();
-        ticks_at_step_change_ = ticks_;
+        if (ticks_ > (step_changes_.empty() ? 0 : step_changes_.back().ticks))
+            step_changes_.push_back({ticks_, time(), motion_.steps_per_second});
         const float ratio = float(double(motion_.steps_per_second) / settings.steps_per_second);
         for (auto &m : fleet_.movers) {
             m.body.velocity = m.body.velocity * ratio;
             m.body.acceleration = m.body.acceleration * (ratio * ratio);
         }
-        // Drawing blends from the start of the last tick, which the change does not move.
         settle_previous_positions();
     }
     motion_ = settings;
     step_ = step;
-    // The tick refreshes the heatmap every `heatmap_period_seconds`; only switching it on or off
-    // needs the new weights now.
     if (heatmap_changes)
         floor_.update_heatmap(fleet_.movers, motion_.heatmap);
     if (passing_ends)
@@ -146,9 +144,6 @@ void Simulation::configure_motion(MotionSettings settings) {
             goals().set(m, m.parking);
         else if (m.moving() && m.goal_source != GoalKind::making_way &&
                  (routes_change || (m.detour && !settings.route_recovery))) {
-            // Setting the same goal again replans the route but keeps its origin. A recovery
-            // detour ends with recovery: a mover keeping one would skip its own obstruction
-            // replanning, and nothing else would free it.
             const auto goal = m.goal_source;
             goals().set(m, m.destination);
             m.goal_source = goal;
@@ -176,8 +171,6 @@ void Simulation::updates_per_second(unsigned rate) {
         throw std::invalid_argument("UPS must be in 1.." + std::to_string(most_updates_per_second));
     ups_ = rate;
     run_.rate(rate);
-    // The new clock starts with no accumulated time; blending from the last tick's start
-    // would draw the movers a tick back.
     settle_previous_positions();
 }
 void Simulation::settle_previous_positions() {
@@ -192,23 +185,17 @@ void Simulation::advance(double elapsed, kinetra::RunMode mode, double speed, st
         throw std::invalid_argument("Invalid elapsed time");
     if (!(speed > 0 && speed <= 1))
         throw std::invalid_argument("Speed must be in (0, 1]");
-    // Only the mode the run state allows: a single tick steps a paused run, and the running
-    // mode runs a running one.
     const bool allowed = mode == kinetra::RunMode::single_tick ? state_ == RunState::paused
                          : mode == kinetra::RunMode::running   ? running()
                                                                : true;
     if (!allowed)
         mode = kinetra::RunMode::paused;
-    // A slower speed is a lower rate with the same tick length. The rate starts its blend
-    // anew, so drawing starts from the current positions, as a new UPS does.
     const double rate = double(ups_) * speed;
     if (run_.rate() != rate) {
         run_.rate(rate);
         settle_previous_positions();
     }
     const auto count = run_.advance(elapsed, tick_limit, mode);
-    // The first running frame after a pause aligns previous positions with the current ones,
-    // so drawing does not step back behind the state shown.
     if (run_.resumed())
         settle_previous_positions();
     if (mode == kinetra::RunMode::single_tick)
@@ -216,21 +203,10 @@ void Simulation::advance(double elapsed, kinetra::RunMode mode, double speed, st
     else
         for (std::uint64_t i = 0; i < count && running(); ++i)
             tick();
-    // A frame without a tick, above all a paused one, may have chosen another mover or a
-    // layer: the forces and aids then follow from the last tick's steering.
     motion_step_.refill_steering(fleet_.movers);
 }
 std::uint64_t Simulation::add_product(ProductKind kind) {
     return production_.add_product(kind, fleet_.movers.size(), ticks_);
-}
-void Simulation::toggle_mover(std::size_t index) {
-    auto &m = fleet_.movers.at(index);
-    m.operator_held = !m.operator_held;
-    if (m.operator_held)
-        m.body.velocity = {};
-}
-void Simulation::toggle_producer(std::size_t index) {
-    production_.toggle_producer(index);
 }
 GoalResult Simulation::move_to(std::size_t index, Vec2 target) {
     const auto result = send_manual(index, target);
@@ -260,11 +236,15 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     const int cell = grid.cell(target);
     if (grid.blocked(cell))
         return {GoalRejection::blocked};
+    if (floor_.closed_cell(cell))
+        return {GoalRejection::aisle_closed};
     const auto goal = fitting_point(grid, target, m.body.half_extents);
     if (!goal)
         return {GoalRejection::no_room};
     if (grid.path(m.body.position, *goal, m.body.half_extents).empty())
         return {GoalRejection::unreachable};
+    if (floor_.closed_cell(grid.cell(*goal)))
+        return {GoalRejection::aisle_closed};
     goals().set(m, *goal);
     m.goal_source = GoalKind::manual;
     return {};
@@ -276,10 +256,10 @@ void Simulation::tick() {
         state_ = RunState::finished;
         return;
     }
+    apply_scheduled();
     ++ticks_;
     for (auto &m : fleet_.movers)
         m.previous_position = m.body.position;
-    // One product at most per `generation_seconds`, on the first step of each such period.
     if (workload_ && (ticks_ - 1) % step_.generation == 0)
         production_.generate(fleet_.movers.size(), ticks_);
     if ((ticks_ - 1) % step_.heatmap_period == 0)
@@ -289,11 +269,9 @@ void Simulation::tick() {
     motion_step_.run(goals_now, production_);
     production_.update(goals_now);
     turn_shuttle();
-    // Observe the completed tick, at the same point as the batch benchmark.
     stalls_.observe(fleet_, step_, ticks_, log_);
+    floor_.count_presence(fleet_.movers);
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
-    // Waiting by displacement, as FlowMetrics measures it: a mover with an active goal outside
-    // its final approach expects progress.
     const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;
     waiting_samples_.resize(fleet_.movers.size());
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
@@ -309,25 +287,74 @@ void Simulation::tick() {
 void Simulation::dump(const std::filesystem::path &directory) const {
     using Json = nlohmann::json;
     std::filesystem::create_directories(directory);
-    Json data{{"blueprint", blueprint_.name},
-              {"ticks", ticks_},
-              {"seconds", time()},
-              {"stepsPerSecond", motion_.steps_per_second},
-              {"completed", production_.completed()},
-              {"contactTicks", motion_step_.contact_ticks()},
-              {"collisions", motion_step_.collisions()},
-              {"safetyStops", motion_step_.safety_stops()},
-              {"safetyStopTicks", motion_step_.safety_stop_ticks()},
+    const auto report = run_report(*this);
+    Json data{{"blueprint", report.blueprint},
+              {"ticks", report.ticks},
+              {"seconds", report.seconds},
+              {"stepsPerSecond", report.steps_per_second},
+              {"finished", report.finished},
+              {"completed", report.completed},
+              {"contactTicks", report.contact_ticks},
+              {"collisions", report.collisions},
+              {"safetyStops", report.safety_stops},
+              {"safetyStopTicks", report.safety_stop_ticks},
+              {"waitingShare", report.waiting_share},
+              {"throughput",
+               {{"binSeconds", report.throughput.bin_seconds}, {"finished", report.throughput.finished}}},
+              {"presence",
+               {{"width", report.presence.width},
+                {"height", report.presence.height},
+                {"cellSize", {report.presence.cell_size.x, report.presence.cell_size.y}},
+                {"ticks", report.presence.ticks}}},
+              {"stallCount", report.stall_count},
+              {"stalls", Json::array()},
               {"movers", Json::array()},
               {"producers", Json::array()},
               {"products", Json::array()}};
-    for (const auto &m : fleet_.movers)
+    for (const auto &stall : report.stalls) {
+        Json entry{{"mover", report.movers[stall.mover].id},
+                   {"started", stall.started},
+                   {"ticks", stall.ticks},
+                   {"startedSeconds", stall.started_seconds},
+                   {"seconds", stall.seconds},
+                   {"ongoing", stall.ongoing},
+                   {"reason", name(stall.reason)},
+                   {"position", {stall.position.x, stall.position.y}},
+                   {"near", stall.near}};
+        entry["blocker"] = stall.blocker && *stall.blocker < report.movers.size()
+                               ? Json(report.movers[*stall.blocker].id)
+                               : Json(nullptr);
+        data["stalls"].push_back(std::move(entry));
+    }
+    if (!report.disruptions.empty())
+        data["disruptions"] = Json::array();
+    const auto optional_number = [](const std::optional<double> &value) {
+        return value ? Json(*value) : Json(nullptr);
+    };
+    for (const auto &recovery : report.disruptions)
+        data["disruptions"].push_back({{"kind", name(recovery.start.disruption.kind)},
+                                       {"target", recovery.target},
+                                       {"tick", recovery.start.tick},
+                                       {"seconds", recovery.start_seconds},
+                                       {"endedSeconds", optional_number(recovery.ended_seconds)},
+                                       {"delayed", recovery.start.delayed},
+                                       {"windowSeconds", recovery.window_seconds},
+                                       {"beforePerMinute", optional_number(recovery.before_per_minute)},
+                                       {"nowPerMinute", optional_number(recovery.now_per_minute)},
+                                       {"backAfterSeconds", optional_number(recovery.back_after)},
+                                       {"leadSeconds", optional_number(recovery.lead_seconds)},
+                                       {"usualLeadSeconds", optional_number(recovery.usual_lead_seconds)}});
+    for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
+        const auto &m = fleet_.movers[i];
         data["movers"].push_back({{"id", m.definition.id},
                                   {"distance", m.distance},
                                   {"idleTicks", m.idle_ticks},
                                   {"transportTicks", m.transport_ticks},
                                   {"interactions", m.interactions},
-                                  {"blocked", m.operator_held}});
+                                  {"blocked", m.operator_held},
+                                  {"waitingSeconds", report.movers[i].waiting_seconds},
+                                  {"contactTicks", report.movers[i].contact_ticks}});
+    }
     for (const auto &p : production_.producers())
         data["producers"].push_back({{"id", p.definition.id},
                                      {"interactions", p.interactions},
@@ -382,11 +409,8 @@ void Simulation::switch_system(std::size_t index, bool on) {
     motion_step_.switch_system(index, on);
     if (on)
         return;
-    // As turning the setting off does: the grants end now, logged, instead of standing
-    // unseen until the system runs again.
     if (index == motion_system::right_of_way)
         motion_step_.end_right_of_way(fleet_, ticks_, log_);
-    // Only contact resolution updates `contacting`; off, a mover would show a contact forever.
     if (index == motion_system::contacts)
         for (auto &m : fleet_.movers)
             m.contacting = false;
@@ -427,4 +451,4 @@ void Simulation::set_workload(bool enabled) {
 unsigned Simulation::updates_per_second() const {
     return ups_;
 }
-} // namespace i4sim
+}

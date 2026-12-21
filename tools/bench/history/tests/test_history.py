@@ -1,5 +1,3 @@
-"""Unit tests of the experiment history: record_point.py, append_point.py and build_page.py."""
-
 from __future__ import annotations
 
 import copy
@@ -36,7 +34,6 @@ def commit(repo: Path, subject: str, when: str) -> str:
 
 def output(directory: Path, lab: str, sha: str, header: str, rows: list[str],
            fingerprint: str = "00112233aabbccdd", compiler: str = "GCC 13.3.0") -> Path:
-    """A kinetra_bench output: run.json and runs.csv."""
     directory.mkdir(parents=True)
     (directory / "runs.csv").write_text(header + "\n" + "\n".join(rows) + "\n", encoding="utf-8")
     run = {"experiment": {"file": f"labs/{lab}/experiments/standard.json", "fingerprint": fingerprint,
@@ -206,7 +203,6 @@ CHARTS = {"experiments": [
 
 class BuildPage(Repo):
     def history(self, specs: list[tuple[str, dict]]) -> Path:
-        """Appends one point per (commit, i4sim keyword arguments)."""
         data = self.root / "data"
         for index, (sha, kwargs) in enumerate(specs):
             point = r.point([self.i4sim(f"o{index}", sha, **kwargs)], self.repo, index + 1)
@@ -241,7 +237,7 @@ class BuildPage(Repo):
         self.assertIn("/pull/12\">#12</a>, <a href=\"https://github.com/SMB-M87/Kinetra-Lab/pull/13\">#13</a>", text)
         self.assertNotIn("/pull/11\"", text)
         self.assertIn("improved: Products per hour 150 → 145 (-3.3 %) worse.", text)
-        self.assertIn("No results yet", text)  # Demo's section
+        self.assertIn("No results yet", text)
         self.assertNotIn("<script", text)
 
     def test_a_new_experiment_text_breaks_the_line(self):
@@ -250,7 +246,6 @@ class BuildPage(Repo):
         data = self.history([(self.first, {}), (b, {}), (c, {"fingerprint": "ffffffff00000000"})])
         text = self.build(data)
         self.assertIn("The experiment&#x27;s file changed: a new line starts.", text)
-        # Two samples joined, the third alone: one polyline per sparkline, not one through all three.
         improved = text.split('<td class="variant">improved</td>')[1].split("</td>")[0]
         self.assertEqual(improved.count("<polyline"), 1)
         self.assertEqual(improved.count('points="'), 1)

@@ -1,9 +1,3 @@
-"""Short 23, "Guess which one is my old code: the swarm": Swarm twice, from the same step.
-
-Thirty agents swarm around a lure on a figure eight with a pillar at its crossing. Under legacy
-steering, here the lower clip, they seek points along their legs instead of tracking their
-places, and the swarm strings out behind the lure.
-"""
 import showcases as sc
 
 CAPTURES = sc.pair("demo", "swarm", sc.DEMO_CROP)

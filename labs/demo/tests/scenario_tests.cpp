@@ -1,6 +1,7 @@
 #include "demo/application.h"
 #include "demo/debug/choices.h"
 #include "demo/testing/scenes.h"
+#include "demo/world/scene_layout.h"
 
 #include <doctest/doctest.h>
 
@@ -8,11 +9,12 @@
 #include <cctype>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 constexpr double tick = demo::testing::frame_seconds;
-} // namespace
+}
 
 TEST_CASE("the catalog lists twelve scenarios in launcher order with their CLI names") {
     const std::vector<std::string> names{"terrain", "gravity",    "maze",  "doorway", "corridor", "crossing",
@@ -30,6 +32,60 @@ TEST_CASE("the catalog lists twelve scenarios in launcher order with their CLI n
     }
     CHECK_THROWS_AS(demo::scenario_at(names.size()), std::out_of_range);
     CHECK_THROWS_AS(demo::parse_scenario("MAZE"), std::invalid_argument);
+}
+
+TEST_CASE("each built-in layout builds its scene's bodies: frame, walls, player, props and agents") {
+    const std::vector<std::pair<demo::Scenario, std::pair<std::size_t, std::size_t>>> scenes{
+        {demo::Scenario::gravity, {0, 0}},     {demo::Scenario::maze, {43, 6}},
+        {demo::Scenario::doorway, {2, 6}},     {demo::Scenario::corridor, {2, 12}},
+        {demo::Scenario::crossing, {4, 12}},   {demo::Scenario::circle, {0, 16}},
+        {demo::Scenario::bottleneck, {2, 16}}, {demo::Scenario::chaos, {5, 40}},
+        {demo::Scenario::fleet, {2, 12}},      {demo::Scenario::swarm, {1, 30}},
+        {demo::Scenario::rally, {6, 40}}};
+    for (const auto &[scenario, counts] : scenes) {
+        CAPTURE(demo::scenario_label(scenario));
+        const auto layout = demo::builtin_layout(scenario);
+        CHECK(layout.walls.size() == counts.first);
+        CHECK(layout.homes.size() == counts.second);
+        CHECK(layout.props == (scenario == demo::Scenario::gravity));
+        CHECK(layout.script.has_value() == (scenario != demo::Scenario::gravity));
+        const demo::Simulation scene(48, 42, scenario);
+        const auto &world = scene.bodies().world();
+        const auto walls = scene.streamer().handles();
+        REQUIRE(walls.size() == 4 + layout.walls.size() + (layout.props ? 2 : 0));
+        for (std::size_t index = 0; index < layout.walls.size(); ++index) {
+            const auto &wall = layout.walls[index];
+            const auto &body = world.body(walls[4 + index]);
+            CHECK(body.motion == kinetra::Motion::fixed);
+            CHECK(body.position.x == wall.center.x);
+            CHECK(body.position.y == wall.center.y);
+            if (wall.shape == demo::Wall::Shape::box) {
+                CHECK(body.shape == kinetra::Shape::box);
+                CHECK(body.half_extents.x == wall.half_size.x);
+                CHECK(body.half_extents.y == wall.half_size.y);
+            } else {
+                CHECK(body.shape == kinetra::Shape::circle);
+                CHECK(body.radius == wall.radius);
+            }
+        }
+        CHECK(scene.bodies().moving_count() == 1 + (layout.props ? 6 : 0) + layout.homes.size());
+        const auto &player = world.body(scene.bodies().player());
+        CHECK(player.position.x == layout.player.x);
+        CHECK(player.position.y == layout.player.y);
+        const auto agents = scene.population().agents();
+        REQUIRE(agents.size() == layout.homes.size());
+        for (std::size_t index = 0; index < agents.size(); ++index) {
+            CHECK(agents[index].home().x == layout.homes[index].x);
+            CHECK(agents[index].home().y == layout.homes[index].y);
+            CHECK(world.body(agents[index].body()).radius == layout.radius);
+        }
+        CHECK(scene.showcase().showcase().has_value() == layout.script.has_value());
+    }
+    CHECK_THROWS_AS(demo::builtin_layout(demo::Scenario::terrain), std::invalid_argument);
+    const auto rally = demo::builtin_layout(demo::Scenario::rally);
+    CHECK_THROWS_AS(demo::build_showcase(*rally.script, rally.homes.size() - 1, 1), std::invalid_argument);
+    const auto swarm = demo::builtin_layout(demo::Scenario::swarm);
+    CHECK_THROWS_AS(demo::build_showcase(*swarm.script, swarm.homes.size() + 1, 1), std::invalid_argument);
 }
 
 TEST_CASE("Gravity drops the authored bodies with Debug Mode off") {
@@ -94,8 +150,6 @@ TEST_CASE("Maze keeps its walls and route through resize and Ghost movement") {
     CHECK(scene.streamer().preview().chunks().empty());
     CHECK(scene.streamer().terrain().chunks().empty());
 
-    // The route winds through the labyrinth: about 75 units, 23 seconds alone, and the
-    // shuttling agents in its corridors slow the player down.
     for (int frame = 0; frame < 120 * 45 && scene.walker().goal(); ++frame)
         scene.update(static_cast<float>(tick), {});
     CHECK(kinetra::length(scene.bodies().world().body(scene.bodies().player()).position - goal) < 1);
@@ -125,7 +179,6 @@ TEST_CASE("Doorway starts opposing agents, brings them back and applies both avo
     for (int frame = 0; frame < 1200 && !crossed(); ++frame)
         application.advance(tick, {}, camera);
     CHECK(crossed());
-    // After both groups arrived and paused, they turn and every agent comes home.
     const auto home = [&] {
         return std::ranges::all_of(scene.population().agents(), [&](const demo::Agent &agent) {
             return agent.holding() &&

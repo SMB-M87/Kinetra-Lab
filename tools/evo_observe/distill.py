@@ -1,11 +1,3 @@
-"""Distills observed Evo runs into numbers with their uncertainty, with the standard library only.
-
-Per measured quantity: the mean over seeds, a 95% confidence interval from Student's t, and
-Hedges' g against a control. A sensitivity sweep ranks its settings by the absolute g of one
-quantity. `experiments.py` runs the experiments; this module only reads and computes, so a
-finished output can be distilled again.
-"""
-
 from __future__ import annotations
 
 import json
@@ -13,7 +5,6 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# The quantities taken from each seed, in the order of the tables, with what they mean.
 QUANTITIES = {
     "tribes_alive": "grazer tribes with anybody living at the last observation",
     "grazers": "grazers living at the last observation, all tribes",
@@ -43,12 +34,6 @@ def read_jsonl(path: Path) -> list[dict]:
 
 
 def seed_quantities(runs: list[dict], rows: list[dict], flows: list[dict] | None = None) -> dict[str, list[float]]:
-    """Per quantity a value per finished seed, in seed order, from runs.jsonl, summary.jsonl and flows.jsonl.
-
-    A seed that failed or ran out of time is left out: it has no last observation to measure. The
-    efficiencies come from flows.jsonl, which only runs of --ecology flow write; a seed without one, or
-    whose level below took in nothing, has none.
-    """
     by_seed = {row["seed"]: row for row in flows or []}
     done = sorted(run["seed"] for run in runs if run["status"] == "done")
     values: dict[str, list[float]] = {name: [] for name in QUANTITIES}
@@ -76,16 +61,11 @@ def seed_quantities(runs: list[dict], rows: list[dict], flows: list[dict] | None
 
 
 def read_observation(directory: Path) -> dict[str, list[float]]:
-    """seed_quantities of an output directory of observe_seeds."""
     return seed_quantities(read_jsonl(directory / "runs.jsonl"), read_jsonl(directory / "summary.jsonl"),
                            read_jsonl(directory / "flows.jsonl"))
 
 
 def t_two_sided(t: float, df: int) -> float:
-    """P(|T| < t) for Student's t with df degrees of freedom (Abramowitz and Stegun 26.7.3 and 26.7.4).
-
-    Exact finite sums for whole df, so no incomplete beta function is needed.
-    """
     theta = math.atan(t / math.sqrt(df))
     sine, cosine = math.sin(theta), math.cos(theta)
     if df % 2 == 1:
@@ -104,7 +84,6 @@ def t_two_sided(t: float, df: int) -> float:
 
 
 def t_quantile(df: int, level: float = LEVEL) -> float:
-    """The t with P(|T| < t) = level, found by bisection: 12.706 for df 1 and 95%."""
     if df < 1:
         raise ValueError("t needs at least one degree of freedom")
     low, high = 0.0, 1.0
@@ -124,13 +103,11 @@ def mean(values: list[float]) -> float:
 
 
 def variance(values: list[float]) -> float:
-    """The sample variance, over n - 1."""
     centre = mean(values)
     return sum((value - centre) ** 2 for value in values) / (len(values) - 1)
 
 
 def mean_ci(values: list[float], level: float = LEVEL) -> tuple[float | None, float | None, float | None]:
-    """Mean and its confidence interval; no interval from a single seed, nothing from none."""
     if not values:
         return None, None, None
     centre = mean(values)
@@ -141,11 +118,6 @@ def mean_ci(values: list[float], level: float = LEVEL) -> tuple[float | None, fl
 
 
 def hedges_g(values: list[float], control: list[float]) -> float | None:
-    """Hedges' g: Cohen's d with the pooled standard deviation, times 1 - 3 / (4 (n1 + n2) - 9).
-
-    None when it is undefined: fewer than three seeds in all, or no spread in either group
-    (then the difference of the means says all there is).
-    """
     if len(values) < 1 or len(control) < 1 or len(values) + len(control) < 3:
         return None
     df = len(values) + len(control) - 2
@@ -160,7 +132,6 @@ def hedges_g(values: list[float], control: list[float]) -> float | None:
 
 @dataclass
 class Finding:
-    """One quantity of one experiment, against its control if it has one."""
     experiment: str
     quantity: str
     values: list[float]
@@ -185,8 +156,6 @@ class Finding:
 
 
 def effect_key(finding: Finding) -> tuple[float, float]:
-    """How far a setting moves its quantity: |g| first, and an undefined g with a difference of the means
-    (no spread in either group, but apart) counts as infinitely far; then the absolute difference."""
     row = finding.row()
     difference = abs(row["difference"] or 0.0)
     g = row["hedges_g"]
@@ -196,7 +165,6 @@ def effect_key(finding: Finding) -> tuple[float, float]:
 
 
 def rank_sweep(findings: list[Finding], quantity: str) -> list[Finding]:
-    """The sweep's findings of one quantity, farthest first, each with its rank (ties keep the file's order)."""
     of = [finding for finding in findings if finding.quantity == quantity]
     ranked = sorted(of, key=effect_key, reverse=True)
     for rank, finding in enumerate(ranked, start=1):
@@ -221,10 +189,6 @@ def interval(centre: float | None, low: float | None, high: float | None) -> str
 
 
 def write_findings(output: Path, findings: list[Finding], sweeps: dict[str, str]) -> None:
-    """findings.jsonl, a line per finding, and findings.md, a table per experiment and a ranking per sweep.
-
-    sweeps maps a sweep's name to the quantity it ranks by.
-    """
     with open(output / "findings.jsonl", "w", encoding="utf-8") as file:
         for finding in findings:
             file.write(json.dumps(finding.row()) + "\n")

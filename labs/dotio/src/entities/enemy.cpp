@@ -40,9 +40,6 @@ void Enemy::update(const float delta) {
     else
         states_.visit([&](const auto &state) { state.execute(*this, delta); });
     steering_ = body.velocity - initial_velocity;
-    // A state pushes toward where it wants to go; at its force the enemy settles at one speed.
-    // The aids of every enemy are recorded, as cheap as they are, so a view can show them for
-    // any enemy it chooses later, also while the world stands still.
     if (!steered_passing_)
         wanted_ = kinetra::normalized(steering_) * settling_speed(steering_limit());
     separate_from_neighbors(delta);
@@ -63,9 +60,6 @@ void Enemy::steer_passing(const float delta) {
                                         : tuning.wander_force) *
                         simulation_->difficulty_settings().movement_multiplier * delta;
     const kinetra::Vec2 offset = *passing_target - body.position;
-    // Friction takes a fifth of the speed every update, so a constant push settles at four
-    // times its size. Within that reach the wanted speed shrinks with the distance, a fifth
-    // of it per update, so the enemy comes to rest at the target instead of circling it.
     const float wanted = std::min(4 * force, kinetra::length(offset) / 5);
     wanted_ = kinetra::normalized(offset) * wanted;
     const kinetra::Vec2 change = kinetra::normalized(offset) * wanted - body.velocity;
@@ -83,12 +77,12 @@ void Enemy::tick() {
     if (!is_active || frozen)
         return;
     line_of_sight = is_in_line_of_sight();
-    // A decision may enter another state; the machine keeps the deciding one alive to its end.
     states_.visit([&](auto &state) { state.decide(*this); });
 }
 
 void Enemy::player_bumped_into_enemy() {
-    if (sqrt(pow(body.position.x - simulation_->get_player().body.position.x, 2) +
+    if (!simulation_->round_over() &&
+        sqrt(pow(body.position.x - simulation_->get_player().body.position.x, 2) +
              pow(body.position.y - simulation_->get_player().body.position.y, 2)) < (body.radius * 2)) {
         if (is<Kamikaze>()) {
             if (!invulnerable)
@@ -96,7 +90,8 @@ void Enemy::player_bumped_into_enemy() {
             if (invulnerable && simulation_->get_player().health <= 0.0f)
                 simulation_->get_player().health = 0.1f;
             else if (simulation_->get_player().health <= 0.0f)
-                simulation_->reset();
+                simulation_->end_round(DeathCause::kamikaze,
+                                       body.position - simulation_->get_player().body.position);
         } else {
             if (simulation_->get_player().mana < simulation_->get_player().max_mana)
                 simulation_->get_player().mana += is<Recover>() ? 40.0f : 20.0f;
@@ -107,7 +102,6 @@ void Enemy::player_bumped_into_enemy() {
     }
 
     if (!is_active) {
-        // All replacements go through timed offscreen spawning, including contact kills.
         frozen = true;
         route.stop();
         body.velocity = {};
@@ -115,8 +109,6 @@ void Enemy::player_bumped_into_enemy() {
 }
 
 void Enemy::separate_from_neighbors(const float delta) {
-    // Friction, then the move of this update: the held body stands where it would end
-    // without its neighbors.
     const kinetra::Vec2 start = body.position;
     kinetra::integrate(body, delta, friction_);
     const kinetra::Vec2 unpushed = body.position;
@@ -126,7 +118,6 @@ void Enemy::separate_from_neighbors(const float delta) {
 
     auto &neighbors = simulation_->neighbors();
     auto &enemies = simulation_->get_enemies();
-    // Each push moves the enemy before it tests the next neighbor, in pool order.
     for (const auto slot : neighbors.query(searched)) {
         dotio::Enemy &other = enemies[slot];
         if (!other.is_active || other.frozen || &other == this)
@@ -134,8 +125,6 @@ void Enemy::separate_from_neighbors(const float delta) {
 
         if (const auto contact = kinetra::collide(body, other.body)) {
             kinetra::resolve_contact(body, other.body, *contact);
-            // Every neighbor meets the enemy at the velocity of its own move; what the pushes
-            // do to it is its displacement, which becomes its velocity below.
             body.velocity = moving;
             neighbors.moved(other);
             contacts_.push_back({other.body.position, other.body.radius});
@@ -214,4 +203,4 @@ void Enemy::reset() {
     pursuit_goal.reset();
     route_via.reset();
 }
-} // namespace dotio
+}

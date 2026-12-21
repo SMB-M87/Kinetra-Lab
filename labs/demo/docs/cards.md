@@ -1,6 +1,6 @@
 # Demo cards
 
-The explain cards of everything Demo draws, as `card` blocks: Kinetra's [make_cards.py](../../../external/Kinetra/tools/README.md#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](../../README.md#explain-cards)). The debug menu's rows and tuning sit with their cards. How the guide behaves on screen is in [Demo's guide](../README.md#on-screen).
+The explain cards of everything Demo draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs#explain-cards)). The debug menu's rows and tuning sit with their cards. How the guide behaves on screen is in [Demo's guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo#on-screen).
 
 ## Table of contents
 
@@ -10,7 +10,7 @@ The explain cards of everything Demo draws, as `card` blocks: Kinetra's [make_ca
 - [The settings panel](#the-settings-panel)
 - [The rest of the screen](#the-rest-of-the-screen)
 
-[Demo](../README.md) · [Parent guide](../../README.md) · [Documentation index](../../../docs/README.md)
+[Demo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo) · [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
 
 ## The objects
 
@@ -169,20 +169,20 @@ try: Turn it on in Fleet and watch the agents trail their slots behind the lures
 
 ## The debug menu
 
-The debug menu ([`debug_menu`](../include/demo/debug/menu.h), over [`DebugChoices`](../include/demo/debug/choices.h), tested without a window) has one section open at a time; each row has its own card. The parts every Lab menu shares are in [the launcher and overlays guide](../../../docs/launcher-overlays.md#debug-menu):
+The debug menu ([`debug_menu`](../include/demo/debug/menu.h), over [`DebugChoices`](../include/demo/debug/choices.h), tested without a window) has one section open at a time; each row has its own card. The parts every Lab menu shares are in [the launcher and overlays guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#debug-menu):
 
 | Section | Rows |
 | --- | --- |
-| SIMULATION | RUNNING, SINGLE TICK, UPS (120 is real time), FPS, GRAVITY |
+| SIMULATION | RUNNING, SINGLE TICK, UPS (120 is real time), FPS, GRAVITY, ZOOM, GHOST CAMERA |
 | LAYERS | VELOCITY, FORCES (SEEK, AVOIDANCE, SEPARATION, RESULT), AIDS (ENCOUNTER, WANTED, TRAIL, SENSING, ALL BODIES), PATHS, COLLISION SHAPES, ACTIVE AGENTS, HOME RANGE, SHOWCASE |
 | MOTION | AVOIDANCE (RECIPROCAL or LEGACY), MAX SPEED, ACCELERATION, RESPONSE, CLEARANCE, then HORIZON and PASSING BIAS, or LOOKAHEAD, SEPARATION and SEP WEIGHT |
 | AGENTS | WANDER (STEERING or ROUTE), HOME RANGE, WANDER REACH, WANDER JITTER, CLICK SETS GOAL, PASSING |
 | SYSTEMS | SHOWCASE RUNNER, STEER AGENTS, STEER PLAYER, STEP WORLD; all start on |
-| Below the rule | ZOOM, GHOST CAMERA, RESET PARAMETERS |
+| Below the rule | RESET PARAMETERS |
 
-MOTION and AGENTS change the simulation's [`Tuning`](../include/demo/world/tuning.h) between ticks, within `tuning_step`. Arrows are a share of MAX SPEED or ACCELERATION and scale with the world ([debug arrows](../../../docs/architecture.md#debug-arrows)). FORCES and AIDS are recorded only while shown, change no motion, and show at once when chosen while paused: the simulation keeps what the last tick's steering read (`SteeringInputs`), and Kinetra's [`RefillDiagnostics`](../../../external/Kinetra/src/simulation/README.md#diagnostics-of-a-paused-simulation) with Demo's `ReplaySteering` refills them bit for bit ([screenshot](../../../docs/media/demo-aids.png)).
+MOTION and AGENTS change the simulation's [`Tuning`](../include/demo/world/tuning.h) between ticks, within `tuning_step`. Arrows are a share of MAX SPEED or ACCELERATION and scale with the world ([debug arrows](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-architecture#debug-arrows)). FORCES and AIDS are recorded only while shown, change no motion, and show at once when chosen while paused: the simulation keeps what the last tick's steering read (`SteeringInputs`), and Kinetra's [`RefillDiagnostics`](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation#diagnostics-of-a-paused-simulation) with Demo's `ReplaySteering` refills them bit for bit ([screenshot](../../../docs/media/demo-aids.png)).
 
-SYSTEMS switches systems of a tick off and on again ([switching systems off](../../../docs/launcher-overlays.md#switching-systems-off) has what a run then reports and how RESET PARAMETERS ends it). Each with a row may be off because no later system needs its output unguarded: without SHOWCASE RUNNER the script pauses, and `PassingAdapter` forgets the last tick's events itself while PASSING is off; `PrepareTick` takes the last tick's acceleration and turn off the awake agents and the player, so without STEER AGENTS or STEER PLAYER they coast; without STEP WORLD nothing moves. `PrepareTick` (its snapshot) and `NavigateAgents` (the targets per agent, and which agents sleep in the world) have no row, as passing, the steering and physics index what they fill; `PassingAdapter` has none because PASSING is its switch (`demo::tick_systems` in [simulation.h](../include/demo/simulation.h)).
+SYSTEMS switches systems of a tick off and on again ([switching systems off](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#switching-systems-off) has what a run then reports and how RESET PARAMETERS ends it). Each with a row may be off because no later system needs its output unguarded: without SHOWCASE RUNNER the script pauses, and `PassingAdapter` forgets the last tick's events itself while PASSING is off; `PrepareTick` takes the last tick's acceleration and turn off the awake agents and the player, so without STEER AGENTS or STEER PLAYER they coast; without STEP WORLD nothing moves. `PrepareTick` (its snapshot) and `NavigateAgents` (the targets per agent, and which agents sleep in the world) have no row, as passing, the steering and physics index what they fill; `PassingAdapter` has none because PASSING is its switch (`demo::tick_systems` in [simulation.h](../include/demo/simulation.h)).
 
 
 ```card id=demo.menu.panel
@@ -194,7 +194,7 @@ try: Open LAYERS and switch one layer on at a time.
 
 ```card id=demo.menu.simulation
 title: Simulation
-what: The rows that run time: RUNNING, SINGLE TICK, UPS, FPS and GRAVITY.
+what: Time and view rows: RUNNING, SINGLE TICK, UPS, FPS, GRAVITY, ZOOM, GHOST CAMERA.
 why: The simulation steps in fixed ticks, so slowing it down shows the same motion.
 try: Pause, then press SINGLE TICK a few times.
 ```
@@ -448,27 +448,6 @@ why: The menu belongs to debug mode, which also draws the layers.
 try: Hide the menu and see that the layers stay on.
 ```
 
-```card id=demo.settings.pause_button
-title: Pause and play
-what: Pauses the scene, or plays it on; Space does the same.
-why: A pause stops the ticks, not the drawing: pan, zoom and the inspector keep working.
-try: Pause, select an agent and read its inspector at rest.
-```
-
-```card id=demo.settings.step_button
-title: One tick
-what: Runs exactly one tick and leaves the scene paused; T does the same.
-why: One tick shows what a single step of the steering and the physics changes.
-try: Pause with the AIDS layer on and step a few ticks.
-```
-
-```card id=demo.settings.speed_button
-title: Slow motion
-what: The scene's speed: 1, 1/2, 1/4 and 1/8 of the UPS, and from 1/8 back to 1; V does the same.
-why: Each tick stays as long, so a slowed run reaches exactly the states of a run at full speed.
-try: Slow to 1/4x and watch two agents pass each other.
-```
-
 ```card id=demo.settings.statistics
 title: Statistics
 what: Shows or hides the statistics line at the bottom.
@@ -497,6 +476,41 @@ why: Flashes and fast motion can cause discomfort or seizures; the agents still 
 try: Turn it on, then open another lab: it stays on for the run.
 ```
 
+```card id=demo.settings.sound
+title: Sound
+what: Plays short sound effects, at a low volume.
+why: Clicks sound when a button takes them; the agents and their physics run the same either way.
+try: Turn it off, then open another lab: it stays off for the run.
+```
+
+```card id=demo.settings.volume
+title: Volume
+what: Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.
+why: Softer clicks, the same clicks; the agents and their physics run the same at any volume.
+try: Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.
+```
+
+```card id=demo.settings.data_folder
+title: Data folder
+what: Names the folder where the launcher keeps your settings, Dotio's records and your scene files.
+why: They are plain files: copy the folder to the same place on another computer to take them along.
+try: Press it to read how to move or forget them.
+```
+
+```card id=demo.settings.export
+title: Export
+what: Downloads everything this browser keeps for Kinetra-Lab as one file.
+why: A browser keeps its data for itself; a file carries it to another browser or computer.
+try: Export, then choose IMPORT in another browser.
+```
+
+```card id=demo.settings.import
+title: Import
+what: Takes a file of EXPORT, or a scene file of Demo, from your computer.
+why: It replaces what this browser keeps under the same names, then the page starts again.
+try: Import the file you exported elsewhere.
+```
+
 ```card id=demo.settings.sim_controls
 title: Sim controls
 what: The keys and clicks that move the player and command agents.
@@ -513,9 +527,9 @@ try: Open it and try the ghost camera.
 
 ```card id=demo.settings.scenarios
 title: Scenarios
-what: Back to the launcher's page of scenes, in this scene's section.
-why: Each scene is built around one mechanism; the list says which.
-try: Pick the next scene in LEARN.
+what: Back to the launcher's page of scenes, at this scene's card.
+why: Each scene is built around one mechanism; its card says which.
+try: Pick the next scene's card.
 ```
 
 ```card id=demo.settings.resume
@@ -534,7 +548,7 @@ try: Start the same scene with the same seed and see it repeat.
 
 ## The rest of the screen
 
-The statistics line, the touch controls, the frame-time graph, the inspector, the `?` button and the hint strip.
+The statistics line, the touch controls, the frame-time graph, the inspector and the `?` button.
 
 ```card id=demo.hud.statistics
 title: Statistics line
@@ -573,16 +587,9 @@ try: Zoom far out in Terrain and look for spikes.
 
 ```card id=demo.hud.help
 title: Help
-what: Turns explain mode on or off, and starts the tour again.
+what: Turns explain mode on or off.
 why: Explain mode only reads the pointer, so the scene keeps running while it is on.
 try: Rest the pointer on an agent for a moment.
-```
-
-```card id=demo.hud.hints
-title: Hints
-what: One thing to try at a time; it goes once you did it.
-why: A hint reads what you did, so it never repeats what you already know.
-try: Do what it says and see the next one.
 ```
 
 ```card id=demo.inspector.panel

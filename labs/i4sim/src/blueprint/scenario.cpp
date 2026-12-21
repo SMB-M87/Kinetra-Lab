@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <initializer_list>
 #include <limits>
+#include <optional>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace i4sim {
@@ -14,14 +18,11 @@ namespace {
 using json_fields::Json;
 using json_fields::lower;
 
-/// Profile names as written in a scenario, in SteeringProfile order.
 constexpr std::array<std::string_view, 4> profile_names{"improved", "original", "experimentalrvo",
                                                         "reciprocal"};
 
-/// Repeat modes as written in a scenario, in ScenarioRepeat order.
 constexpr std::array<std::string_view, 3> repeat_names{"none", "shuttle", "restart"};
 
-/// Rejects keys of `object` that are not in `allowed` (lower case), naming `where`.
 void only_keys(const Json &object, std::initializer_list<std::string_view> allowed, std::string_view where) {
     if (!object.is_object())
         throw std::runtime_error(std::string(where) + " must be an object");
@@ -40,8 +41,6 @@ bool flag(const Json &object, const char *key, bool fallback) {
         throw std::runtime_error(std::string(key) + " must be true or false");
     return object.at(key).get<bool>();
 }
-/// The motion parameter `key` of `object`, or `fallback` when it is absent. Checked here, with
-/// the limits `Simulation::configure_motion` enforces, so the error names the file.
 double parameter(const Json &object, const char *key, double fallback) {
     if (!object.contains(key))
         return fallback;
@@ -51,7 +50,6 @@ double parameter(const Json &object, const char *key, double fallback) {
         throw std::runtime_error(std::string(key) + " must be a positive number");
     return result;
 }
-/// The step of `object`'s `stepsPerSecond`, or `fallback` when it is absent.
 unsigned steps_per_second(const Json &object, unsigned fallback) {
     if (!object.contains("stepspersecond"))
         return fallback;
@@ -66,7 +64,6 @@ unsigned steps_per_second(const Json &object, unsigned fallback) {
 SteeringProfile profile(const Json &value) {
     if (!value.is_string())
         throw std::runtime_error("profile must be a string");
-    // "experimentalRvo" and "experimental_rvo" both name the RVO profile.
     std::string name;
     for (const char c : lower(value.get<std::string>()))
         if (c != '_')
@@ -125,7 +122,125 @@ ScenarioGoal goal(const Json &object) {
     only_keys(object.at("position"), {"x", "y"}, "scenario.goals[].position");
     return {object.at("mover").get<std::string>(), json_fields::vector(object.at("position"))};
 }
-} // namespace
+
+std::string number_text(double value) {
+    std::ostringstream text;
+    text << value;
+    return text.str();
+}
+
+ScenarioDisruption disruption(const Json &object) {
+    only_keys(object, {"seconds", "mover", "producer", "aisle", "product", "repair"}, "scenario.disruptions");
+    const int named = int(object.contains("mover")) + int(object.contains("producer")) +
+                      int(object.contains("aisle")) + int(object.contains("product"));
+    if (named != 1)
+        throw std::runtime_error("A disruption names one of a mover, a producer, an aisle or a product");
+    if (!object.contains("seconds") || !object.at("seconds").is_number() ||
+        !std::isfinite(object.at("seconds").get<double>()) || object.at("seconds").get<double>() < 0)
+        throw std::runtime_error("A disruption needs seconds of zero or more");
+    const double seconds = object.at("seconds").get<double>();
+    const bool repair = flag(object, "repair", false);
+    if (object.contains("aisle")) {
+        const auto &aisle = object.at("aisle");
+        if (aisle.is_number_unsigned())
+            return {seconds, DisruptionKind::aisle_block, std::to_string(aisle.get<std::uint64_t>()), repair};
+        if (!aisle.is_object())
+            throw std::runtime_error("A disruption's aisle is a cell number or a position {x, y}");
+        only_keys(aisle, {"x", "y"}, "scenario.disruptions[].aisle");
+        const auto point = json_fields::vector(aisle);
+        return {seconds, DisruptionKind::aisle_block, number_text(point.x) + "," + number_text(point.y),
+                repair};
+    }
+    if (object.contains("product")) {
+        if (!object.at("product").is_number_unsigned())
+            throw std::runtime_error("A disruption's product is a product number");
+        if (repair)
+            throw std::runtime_error("A rush order cannot be repaired");
+        return {seconds, DisruptionKind::rush_order,
+                std::to_string(object.at("product").get<std::uint64_t>()), false};
+    }
+    const char *key = object.contains("mover") ? "mover" : "producer";
+    if (!object.at(key).is_string() || object.at(key).get<std::string>().empty())
+        throw std::runtime_error(std::string("A disruption's ") + key + " must be an ID");
+    return {seconds, object.contains("mover") ? DisruptionKind::mover_failure : DisruptionKind::producer_stop,
+            object.at(key).get<std::string>(), repair};
+}
+}
+
+namespace {
+std::optional<std::uint64_t> whole_number(std::string_view text) {
+    if (text.empty() || text.size() >= 19 ||
+        !std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; }))
+        return std::nullopt;
+    return std::stoull(std::string(text));
+}
+
+std::optional<std::size_t> aisle_cell(const Simulation &simulation, std::string_view target) {
+    const auto &floor = simulation.floor_plan();
+    int cell = -1;
+    if (const auto comma = target.find(','); comma != std::string_view::npos) {
+        try {
+            std::size_t used = 0;
+            const std::string x(target.substr(0, comma)), y(target.substr(comma + 1));
+            const float px = std::stof(x, &used);
+            if (used != x.size())
+                return std::nullopt;
+            const float py = std::stof(y, &used);
+            if (used != y.size())
+                return std::nullopt;
+            cell = floor.grid().cell({px, py});
+        } catch (const std::logic_error &) {
+            return std::nullopt;
+        }
+    } else if (const auto number = whole_number(target);
+               number &&
+               *number < std::uint64_t(floor.grid().width()) * std::uint64_t(floor.grid().height())) {
+        cell = int(*number);
+    }
+    if (!floor.aisle_origin(cell))
+        return std::nullopt;
+    return std::size_t(cell);
+}
+}
+
+Disruption resolve_disruption(const Simulation &simulation, DisruptionKind kind, std::string_view target,
+                              bool repair) {
+    if (kind == DisruptionKind::aisle_block) {
+        const auto cell = aisle_cell(simulation, target);
+        if (!cell)
+            throw std::runtime_error("A disruption names no aisle on free floor: " + std::string(target));
+        return {kind, *cell, !repair};
+    }
+    if (kind == DisruptionKind::rush_order) {
+        const auto product = whole_number(target);
+        if (!product)
+            throw std::runtime_error("A rush order names a product number: " + std::string(target));
+        if (repair)
+            throw std::runtime_error("A rush order cannot be repaired");
+        return {kind, std::size_t(*product), true};
+    }
+    std::optional<std::size_t> index;
+    const auto find = [&](const auto &items) {
+        for (std::size_t i = 0; i < items.size(); ++i)
+            if (items[i].definition.id == target)
+                index = i;
+        if (!index && !target.empty() &&
+            std::ranges::all_of(target, [](char c) { return c >= '0' && c <= '9'; }) && target.size() < 10) {
+            const auto number = std::stoull(std::string(target));
+            if (number < items.size())
+                index = std::size_t(number);
+        }
+    };
+    if (kind == DisruptionKind::mover_failure)
+        find(simulation.fleet().movers);
+    else
+        find(simulation.production().producers());
+    if (!index)
+        throw std::runtime_error(std::string("A disruption names no ") +
+                                 (kind == DisruptionKind::mover_failure ? "mover" : "producer") + ": " +
+                                 std::string(target));
+    return {kind, *index, !repair};
+}
 
 MotionSettings parse_motion_settings(std::string_view text, std::string_view where) {
     Json object;
@@ -146,7 +261,8 @@ std::optional<Scenario> load_scenario(const std::filesystem::path &path) {
         if (!root.contains("scenario"))
             return std::nullopt;
         const auto &section = root.at("scenario");
-        only_keys(section, {"description", "motion", "workload", "goals", "repeat"}, "scenario");
+        only_keys(section, {"description", "motion", "workload", "goals", "repeat", "disruptions"},
+                  "scenario");
         Scenario scenario;
         if (section.contains("description")) {
             if (!section.at("description").is_string())
@@ -164,6 +280,12 @@ std::optional<Scenario> load_scenario(const std::filesystem::path &path) {
             for (const auto &entry : section.at("goals"))
                 scenario.goals.push_back(goal(entry));
         }
+        if (section.contains("disruptions")) {
+            if (!section.at("disruptions").is_array())
+                throw std::runtime_error("scenario.disruptions must be an array");
+            for (const auto &entry : section.at("disruptions"))
+                scenario.disruptions.push_back(disruption(entry));
+        }
         return scenario;
     } catch (const std::exception &e) {
         throw std::runtime_error(path.string() + ": " + e.what());
@@ -175,7 +297,6 @@ void apply_scenario(const Scenario &scenario, Simulation &simulation) {
     simulation.set_workload(scenario.workload);
     const auto &movers = simulation.blueprint().movers;
     for (const auto &target : scenario.goals) {
-        // load_blueprint prefixes IDs with the model, so match the blueprint's own form.
         std::optional<std::size_t> index;
         for (std::size_t i = 0; i < movers.size(); ++i) {
             if (movers[i].id != model_name(movers[i].model) + "_" + target.mover)
@@ -192,6 +313,12 @@ void apply_scenario(const Scenario &scenario, Simulation &simulation) {
         if (!sent)
             throw std::runtime_error("Scenario goal rejected for mover " + target.mover);
     }
+    std::vector<ScheduledDisruption> schedule;
+    for (const auto &entry : scenario.disruptions)
+        schedule.push_back(
+            {resolve_disruption(simulation, entry.kind, entry.target, entry.repair), entry.seconds});
+    if (!schedule.empty())
+        simulation.schedule(std::move(schedule));
 }
 
 bool RestartTimer::due(const Simulation &simulation) {
@@ -206,4 +333,4 @@ bool RestartTimer::due(const Simulation &simulation) {
         settled_ = simulation.ticks();
     return simulation.ticks() - *settled_ >= steps_in(shuttle_pause_seconds, simulation.motion_settings());
 }
-} // namespace i4sim
+}

@@ -4,16 +4,18 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace i4sim::detail {
 using namespace kinetra;
 
 FloorPlan::FloorPlan(const Blueprint &blueprint)
-    : grid_(blueprint.dimension, blueprint.cell_size),
+    : grid_(blueprint.dimension, blueprint.cell_size), closed_grid_(blueprint.dimension, blueprint.cell_size),
       zone_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y)),
       border_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y)), cell_size_(blueprint.cell_size),
       dimension_(blueprint.dimension), mover_max_extent_(blueprint.mover_max_extent),
       length_scale_(blueprint.length_scale) {
+    presence_.assign(std::size_t(grid_.width()) * std::size_t(grid_.height()), 0);
     auto block_area = [&](Vec2 p, Vec2 size) {
         for (float y = p.y; y < p.y + size.y; y += cell_size_.y)
             for (float x = p.x; x < p.x + size.x; x += cell_size_.x) {
@@ -26,7 +28,6 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         block_area(z.position, z.dimension);
     const float radius = std::max(cell_size_.x, cell_size_.y) / 2;
     for (const auto &definition : blueprint.producers)
-        // A producer already in a forbidden cell does not add another footprint.
         if (!grid_.blocked(grid_.cell(definition.position)))
             block_area(definition.position - Vec2{radius, radius}, {radius * 2, radius * 2});
     borders_ = grid_.borders();
@@ -39,8 +40,6 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         wall.shape = Shape::box;
         wall.motion = Motion::fixed;
         wall.position = (edge.start + edge.end) / 2;
-        // A border of no width becomes a wall 0.001 mm thick on each side, the skin that the
-        // contact resolver discounts: a model threshold, in millimeters in every tolerance mode.
         const float thinnest = 0.001f * length_scale_;
         wall.half_extents = {std::max(thinnest, std::abs(edge.end.x - edge.start.x) / 2),
                              std::max(thinnest, std::abs(edge.end.y - edge.start.y) / 2)};
@@ -55,6 +54,7 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         boxes.push_back({zone.center - extent, zone.center + extent});
     }
     zone_index_.rebuild(boxes);
+    closed_cells_.assign(std::size_t(grid_.width()) * std::size_t(grid_.height()), 0);
     processing_cells_.assign(std::size_t(grid_.width()) * std::size_t(grid_.height()), false);
     const Vec2 processing_size{mover_max_extent_, mover_max_extent_};
     for (const auto &definition : blueprint.producers) {
@@ -76,6 +76,149 @@ Aabb FloorPlan::corridor_bounds(std::size_t index) const {
         throw std::out_of_range("Corridor index");
     const auto &zone = zones_[junction_count_ + index];
     return {zone.center - zone.half_extents, zone.center + zone.half_extents};
+}
+
+bool FloorPlan::aisle_origin(int cell) const {
+    return cell >= 0 && cell < grid_.width() * grid_.height() && !grid_.blocked(cell);
+}
+
+std::vector<int> FloorPlan::aisle_cells(int origin) const {
+    if (!aisle_origin(origin))
+        throw std::out_of_range("No aisle at this cell");
+    const int x = origin % grid_.width(), y = origin / grid_.width();
+    const auto free = [this](int cx, int cy) {
+        return cx >= 0 && cy >= 0 && cx < grid_.width() && cy < grid_.height() &&
+               !grid_.blocked(cy * grid_.width() + cx);
+    };
+    const auto run = [&](int dx, int dy) {
+        int length = 0;
+        while (free(x + (length + 1) * dx, y + (length + 1) * dy))
+            ++length;
+        return length;
+    };
+    const int across = run(0, 1) + run(0, -1);
+    const int along = run(1, 0) + run(-1, 0);
+    const int dx = along >= across ? 1 : 0, dy = 1 - dx;
+    std::vector<int> cells{origin};
+    for (const int sign : {-1, 1})
+        for (int k = 1; k <= aisle_reach && free(x + sign * k * dx, y + sign * k * dy); ++k)
+            cells.push_back((y + sign * k * dy) * grid_.width() + x + sign * k * dx);
+    std::ranges::sort(cells);
+    return cells;
+}
+
+Aabb FloorPlan::aisle_bounds(int origin) const {
+    const auto cells = aisle_cells(origin);
+    Aabb box{grid_.center(cells.front()) - cell_size_ / 2, grid_.center(cells.front()) + cell_size_ / 2};
+    for (const int cell : cells) {
+        const Vec2 center = grid_.center(cell);
+        box.min = {std::min(box.min.x, center.x - cell_size_.x / 2),
+                   std::min(box.min.y, center.y - cell_size_.y / 2)};
+        box.max = {std::max(box.max.x, center.x + cell_size_.x / 2),
+                   std::max(box.max.y, center.y + cell_size_.y / 2)};
+    }
+    return box;
+}
+
+bool FloorPlan::aisle_closed(int origin) const {
+    return std::ranges::any_of(closed_,
+                               [origin](const ClosedAisle &aisle) { return aisle.origin == origin; });
+}
+
+void FloorPlan::mark_closed(int origin, bool closed) {
+    if (closed) {
+        auto cells = aisle_cells(origin);
+        for (const int cell : cells) {
+            ++closed_cells_[std::size_t(cell)];
+            closed_grid_.block(cell);
+        }
+        closed_.push_back({origin, std::move(cells)});
+        return;
+    }
+    const auto at = std::ranges::find(closed_, origin, &ClosedAisle::origin);
+    for (const int cell : at->cells)
+        if (--closed_cells_[std::size_t(cell)] == 0)
+            closed_grid_.block(cell, false);
+    closed_.erase(at);
+}
+
+void FloorPlan::close_aisle(int origin, bool closed) {
+    if (!aisle_origin(origin))
+        throw std::out_of_range("No aisle at this cell");
+    if (aisle_closed(origin) == closed)
+        return;
+    std::vector<std::uint16_t> before = closed_cells_;
+    mark_closed(origin, closed);
+    std::vector<float> weights(closed_cells_.size());
+    for (std::size_t id = 0; id < weights.size(); ++id) {
+        weights[id] = grid_.weight(int(id));
+        if (before[id] == 0 && closed_cells_[id] > 0)
+            weights[id] += closed_weight;
+        else if (before[id] > 0 && closed_cells_[id] == 0)
+            weights[id] = std::max(0.f, weights[id] - closed_weight);
+    }
+    grid_.weights(weights);
+}
+
+void FloorPlan::restore_closed(std::span<const int> origins) {
+    for (const auto &aisle : closed_)
+        for (const int cell : aisle.cells)
+            closed_grid_.block(cell, false);
+    closed_.clear();
+    std::ranges::fill(closed_cells_, std::uint16_t{0});
+    for (const int origin : origins)
+        mark_closed(origin, true);
+}
+
+std::vector<int> FloorPlan::closed_aisles() const {
+    std::vector<int> origins;
+    for (const auto &aisle : closed_)
+        origins.push_back(aisle.origin);
+    return origins;
+}
+
+bool FloorPlan::closed_cell(int cell) const {
+    return cell >= 0 && std::size_t(cell) < closed_cells_.size() && closed_cells_[std::size_t(cell)] > 0;
+}
+
+std::vector<int> FloorPlan::closed_aisles_at(Vec2 position) const {
+    std::vector<int> origins;
+    const int cell = grid_.cell(position);
+    if (!closed_cell(cell))
+        return origins;
+    for (const auto &aisle : closed_)
+        if (std::ranges::find(aisle.cells, cell) != aisle.cells.end())
+            origins.push_back(aisle.origin);
+    return origins;
+}
+
+bool FloorPlan::closed_for(int cell, std::span<const int> allowed) const {
+    if (!closed_cell(cell))
+        return false;
+    for (const auto &aisle : closed_)
+        if (std::ranges::find(allowed, aisle.origin) == allowed.end() &&
+            std::ranges::find(aisle.cells, cell) != aisle.cells.end())
+            return true;
+    return false;
+}
+
+bool FloorPlan::crosses_closed(Vec2 from, std::span<const Vec2> route, std::span<const int> allowed) const {
+    if (closed_.empty())
+        return false;
+    std::optional<WeightedGrid> local;
+    if (!allowed.empty()) {
+        local = closed_grid_;
+        for (int cell = 0; cell < grid_.width() * grid_.height(); ++cell)
+            if (closed_cell(cell) && !closed_for(cell, allowed))
+                local->block(cell, false);
+    }
+    const auto &closed = local ? *local : closed_grid_;
+    for (const Vec2 to : route) {
+        if (!closed.clear(from, to))
+            return true;
+        from = to;
+    }
+    return false;
 }
 
 bool FloorPlan::processing_clear(Aabb footprint) const {
@@ -102,8 +245,6 @@ void FloorPlan::find_junctions() {
     auto degree = [&](int x, int y) {
         return int(open(x - 1, y)) + int(open(x + 1, y)) + int(open(x, y - 1)) + int(open(x, y + 1));
     };
-    // Only isolated T/+ junctions with one-cell corridor arms. Adjacent junctions
-    // and open factory floors need a richer zone/exit reservation policy.
     for (int y = 0; y < grid_.height(); ++y)
         for (int x = 0; x < grid_.width(); ++x) {
             if (!open(x, y) || degree(x, y) < 3)
@@ -124,8 +265,6 @@ void FloorPlan::find_corridors() {
         return x >= 0 && y >= 0 && x < grid_.width() && y < grid_.height() &&
                !grid_.blocked(y * grid_.width() + x);
     };
-    // Straight one-cell corridors are exclusive zones only when both ends open
-    // into a two-cell-deep, three-cell-wide room. Dead ends and bends are excluded.
     for (bool vertical : {false, true}) {
         const int along_limit = vertical ? grid_.height() : grid_.width();
         const int across_limit = vertical ? grid_.width() : grid_.height();
@@ -151,7 +290,6 @@ void FloorPlan::find_corridors() {
                 while (along + 1 < along_limit && narrow(along + 1, across))
                     ++along;
                 const int last = along;
-                // Bound zone indexing work for unusually large custom layouts.
                 if (last - first + 1 > 256 || !room(first - 1, -1, across) || !room(last + 1, 1, across))
                     continue;
                 const Vec2 cell_start =
@@ -181,6 +319,17 @@ void FloorPlan::update_heatmap(std::span<const Mover> movers, bool enabled) {
     }
     if (!enabled)
         std::fill(weights.begin(), weights.end(), 0.f);
+    for (std::size_t id = 0; id < weights.size(); ++id)
+        if (closed_cells_[id] > 0)
+            weights[id] += closed_weight;
     grid_.weights(weights);
 }
-} // namespace i4sim::detail
+
+void FloorPlan::count_presence(std::span<const Mover> movers) {
+    for (const auto &m : movers) {
+        const int id = grid_.cell(m.body.position);
+        if (id >= 0)
+            ++presence_[std::size_t(id)];
+    }
+}
+}

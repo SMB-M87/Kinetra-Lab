@@ -1,18 +1,3 @@
-// The browser smoke test of Lab's web page (tools/web/README.md): serves a directory with the
-// launcher's page, opens it in headless Chromium once for the launcher and once for each lab,
-// each with a frame limit, and fails unless each draws its frames and ends its loop without a
-// console error. On the web the launcher's loop never returns to main() (Kinetra's
-// detail::run_frames), so main() prints no frames line: the script counts the frames the
-// page asks the browser for (requestAnimationFrame), and a loop that ended asks for no more.
-// It also reports the longest frame, which for Evo is its school on the page's one thread.
-// With --site it also checks what makes the published page installable: the manifest, the
-// service worker, and a second load that draws with the network off.
-//
-//   node tools/web/web_smoke.mjs build-web            # the build: kinetra.html
-//   node tools/web/web_smoke.mjs dist/web --site      # the packaged site: index.html
-//
-// Needs the `playwright` package and its Chromium; WebGL 2 runs on SwiftShader. Writes a
-// Markdown table of the runs to the file in $GITHUB_STEP_SUMMARY when that is set.
 import { createServer } from 'node:http';
 import { appendFile, readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
@@ -32,7 +17,6 @@ const server = createServer(async (request, response) => {
   let pathname = decodeURIComponent(new URL(request.url, 'http://x').pathname);
   if (pathname.endsWith('/')) pathname += 'index.html';
   const path = join(root, pathname);
-  // Only files inside the served directory.
   if (path !== root && !path.startsWith(root + sep)) {
     response.writeHead(404).end();
     return;
@@ -49,24 +33,21 @@ await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}/${site ? '' : page_name}`;
 
 const frames = 120;
-// The launcher alone, then each lab as the launcher starts it, with the seeds of the native
-// smoke tests (launcher/CMakeLists.txt).
 const runs = [
   { name: 'launcher', args: [] },
   { name: 'demo', args: ['--variant', 'demo', '--agents', '12', '--seed', '42'] },
   { name: 'dotio', args: ['--variant', 'dotio', '--difficulty', 'medium', '--seed', '42'] },
   { name: 'i4sim', args: ['--variant', 'i4sim', '--seed', '42'] },
   { name: 'evo', args: ['--variant', 'evo', '--seed', '42'] },
+  { name: 'evo-open-world', args: ['--habitat', 'open-world', '--seed', '42'] },
 ];
 const query = (args) =>
   [...args, '--frames', String(frames)].map((arg) => `arg=${encodeURIComponent(arg)}`).join('&');
-// How long a loop asks for no frame before it counts as ended, in milliseconds.
 const quiet = 1500;
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const context = await browser.newContext();
-// Counts the page's frames and times the longest, before the page's own scripts run.
-await context.addInitScript(() => {
+const count_frames = () => {
   const request = window.requestAnimationFrame.bind(window);
   window.__smoke = { frames: 0, last: 0, longest: 0 };
   window.requestAnimationFrame = (callback) =>
@@ -81,11 +62,11 @@ await context.addInitScript(() => {
         smoke.longest = Math.max(smoke.longest, smoke.last - start);
       }
     });
-});
+};
+await context.addInitScript(count_frames);
 let failed = false;
 const rows = [];
 
-// Opens `url` and waits until its loop drew its frames and ended, an error, or the deadline.
 async function run_page(url, timeout = 180000) {
   const page = await context.newPage();
   const lines = [];
@@ -119,11 +100,6 @@ for (const run of runs) {
   await result.page.close();
 }
 
-// The time keys (SMB-M87/Kinetra-Lab#728) on a page that keeps running: Demo's Crossing, whose
-// camera stands still while its agents walk through the middle of the view. Space must pause
-// the drawn scene and play it again, so the keys reach the application. The page cannot scroll
-// because the shell's html and body hide their overflow (resources/web/shell.html); the scroll
-// check guards that style, not a handler of the key.
 async function key_check() {
   const page = await context.newPage();
   const errors = [];
@@ -137,7 +113,6 @@ async function key_check() {
     const deadline = Date.now() + 60000;
     while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
   };
-  // The middle of the view, clear of the toolbar, the statistics, the hints and the touch controls.
   const view = page.viewportSize();
   const clip = { x: view.width / 4, y: view.height / 4, width: view.width / 2, height: view.height / 2 };
   const pair = async () => {
@@ -168,14 +143,289 @@ async function key_check() {
   return checks;
 }
 
+async function card_check() {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${base}?${['--seed', '42', '--frames', '100000'].map((arg) => `arg=${encodeURIComponent(arg)}`).join('&')}`);
+  const drawn = () => page.evaluate(() => window.__smoke.frames);
+  const after_frames = async (count) => {
+    const target = (await drawn()) + count;
+    const deadline = Date.now() + 60000;
+    while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
+  };
+  const colors = async (clip) => {
+    const png = (await page.screenshot({ clip })).toString('base64');
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context2d = canvas.getContext('2d');
+      context2d.drawImage(image, 0, 0);
+      const pixels = new Uint32Array(context2d.getImageData(0, 0, image.width, image.height).data.buffer);
+      return new Set(pixels).size;
+    }, png);
+  };
+  const pictures = [130, 568, 1006, 1444].map((x) => ({ x: x + 40, y: 440, width: 260, height: 160 }));
+  const checks = {};
+  await after_frames(30);
+  const counts = [];
+  for (const clip of pictures) counts.push(await colors(clip));
+  checks['cards: every still drawn'] = counts.every((count) => count >= 8) ? 'ok' : `colors per picture ${counts.join(', ')}`;
+  await page.mouse.move(303, 560);
+  await after_frames(5);
+  await page.mouse.click(303, 560);
+  await after_frames(10);
+  await page.mouse.move(303, 1);
+  await page.mouse.move(303, 560);
+  await after_frames(60);
+  const overlay = { x: 100, y: 360, width: 440, height: 260 };
+  const first = await page.screenshot({ clip: overlay });
+  await after_frames(10);
+  checks['cards: the overlay plays'] = first.equals(await page.screenshot({ clip: overlay }))
+    ? 'two frames 10 apart were the same in the overlay'
+    : 'ok';
+  checks['cards: no error'] = errors.length === 0 ? 'ok' : errors.join('; ');
+  await page.close();
+  return checks;
+}
+
+async function exit_check() {
+  const page = await context.newPage();
+  const view = { width: 1280, height: 800 };
+  await page.setViewportSize(view);
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  const args = ['--variant', 'demo', '--seed', '42', '--frames', '100000'];
+  await page.goto(`${base}?${args.map((arg) => `arg=${encodeURIComponent(arg)}`).join('&')}`);
+  const drawn = () => page.evaluate(() => window.__smoke.frames);
+  const after_frames = async (count) => {
+    const target = (await drawn()) + count;
+    const deadline = Date.now() + 60000;
+    while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
+    return (await drawn()) >= target;
+  };
+  const pixels = async (clip) => {
+    const png = (await page.screenshot({ clip })).toString('base64');
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context2d = canvas.getContext('2d');
+      context2d.drawImage(image, 0, 0);
+      return [...new Uint32Array(context2d.getImageData(0, 0, image.width, image.height).data.buffer)];
+    }, png);
+  };
+  const colors = async (clip) => new Set(await pixels(clip)).size;
+  const near = (a, b) => [0, 8, 16].every((shift) => Math.abs(((a >>> shift) & 255) - ((b >>> shift) & 255)) <= 16);
+  const until = async (test, count) => {
+    for (let frame = 0; frame < count && errors.length === 0; frame += 2) {
+      if (await test()) return true;
+      if (!(await after_frames(2))) return false;
+    }
+    return test();
+  };
+  const checks = {};
+  await after_frames(30);
+  const lab_title = await page.title();
+  await page.mouse.move(view.width - 1, view.height - 1);
+  await page.focus('#canvas');
+  await page.keyboard.press('Control');
+  const scale = Math.min(2, view.width / 228, view.height / 440);
+  const panel_left = view.width / 2 - (208 / 2) * scale;
+  const middle = Math.round(view.height / 2);
+  const panel_bottom = async () => {
+    const line = await pixels({ x: Math.round(panel_left + 4 * scale), y: 0, width: 1, height: view.height });
+    let bottom = middle;
+    while (bottom + 1 < line.length && near(line[bottom + 1], line[middle])) bottom += 1;
+    return bottom;
+  };
+  let bottom = -1;
+  const settled = await until(async () => {
+    const seen = await panel_bottom();
+    const same = seen === bottom && seen > middle && seen + 1 < view.height;
+    bottom = seen;
+    return same;
+  }, 60);
+  const exit = { x: view.width / 2 + (176 - 208 / 2) * scale, y: bottom + 1 - (22 - 3) * scale };
+  const button = {
+    x: Math.round(exit.x - 8 * scale),
+    y: Math.round(exit.y - 4 * scale),
+    width: Math.round(16 * scale),
+    height: Math.round(8 * scale),
+  };
+  const unlit = (await pixels(button)).join();
+  await page.mouse.move(exit.x, exit.y);
+  const lit = settled && (await until(async () => (await pixels(button)).join() !== unlit, 30));
+  if (lit) await page.mouse.click(exit.x, exit.y);
+  const in_menu = lit && (await until(async () => (await page.title()) === 'Launcher', 60));
+  const running = await after_frames(10);
+  const menu_title = await page.title();
+  const menu_scale = Math.min(2, view.width / 480, view.height / 360);
+  const menu_button = { y: 12 * menu_scale, width: 110 * menu_scale, height: 24 * menu_scale };
+  const exit_colors = await colors({ ...menu_button, x: view.width - (12 + 110) * menu_scale });
+  const launcher_colors = await colors({ ...menu_button, x: 12 * menu_scale });
+  const leave_failure = !settled
+    ? 'the settings panel did not settle after Control'
+    : !lit
+      ? `no button lit under the pointer at ${Math.round(exit.x)}, ${Math.round(exit.y)}`
+      : `title ${menu_title}, ${running ? 'running' : 'the loop stopped'}`;
+  checks['exit: the lab ran'] = lab_title !== 'Launcher' ? 'ok' : 'the page opened on the menu';
+  checks['exit: EXIT lands in the menu'] = in_menu && running && menu_title === 'Launcher' ? 'ok' : leave_failure;
+  checks['exit: the menu shows no EXIT'] = !in_menu
+    ? 'not in the menu'
+    : launcher_colors <= 4
+      ? `${launcher_colors} colors on the menu's left button, so the spot proves nothing`
+      : exit_colors <= 4
+        ? 'ok'
+        : `${exit_colors} colors where EXIT would be`;
+  checks['exit: no error'] = errors.length === 0 ? 'ok' : errors.join('; ');
+  await page.close();
+  return checks;
+}
+
+
+async function compare_check(view) {
+  const phone = await browser.newContext({ viewport: view, hasTouch: true, deviceScaleFactor: 1 });
+  await phone.addInitScript(count_frames);
+  const page = await phone.newPage();
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  const args = ['--variant', 'i4sim', '--seed', '42', '--frames', '100000'];
+  await page.goto(`${base}?${args.map((arg) => `arg=${encodeURIComponent(arg)}`).join('&')}`);
+  const drawn = () => page.evaluate(() => window.__smoke.frames);
+  const after_frames = async (count) => {
+    const target = (await drawn()) + count;
+    const deadline = Date.now() + 60000;
+    while ((await drawn()) < target && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
+    return (await drawn()) >= target;
+  };
+  const shot = (rect) => page.screenshot({ clip: rect });
+  const until_changed = async (rect, before, count) => {
+    for (let frame = 0; frame < count && errors.length === 0; frame += 2) {
+      if (!before.equals(await shot(rect))) return true;
+      if (!(await after_frames(2))) return false;
+    }
+    return !before.equals(await shot(rect));
+  };
+  const seen = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('#canvas').getBoundingClientRect();
+      const visual = window.visualViewport;
+      return {
+        left: Math.max(canvas.left, visual ? visual.offsetLeft : 0),
+        top: Math.max(canvas.top, visual ? visual.offsetTop : 0),
+        right: Math.min(canvas.right, visual ? visual.offsetLeft + visual.width : window.innerWidth),
+        bottom: Math.min(canvas.bottom, visual ? visual.offsetTop + visual.height : window.innerHeight),
+      };
+    });
+  const inside = (rect, area) =>
+    rect.x >= area.left &&
+    rect.y >= area.top &&
+    rect.x + rect.width <= area.right &&
+    rect.y + rect.height <= area.bottom;
+  const steady = async (rect) => {
+    const first = await shot(rect);
+    await after_frames(5);
+    return first.equals(await shot(rect));
+  };
+  const center = (rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  const toolbar_cell = { x: 195, y: 3, width: 70, height: 18 };
+  const width = Math.min(320, view.width - 16);
+  const left = Math.min(toolbar_cell.x, Math.max(8, view.width - 8 - width));
+  const pitch = Math.min(Math.max((view.height - 134) / 7, 26), 38);
+  const row = (index) => ({ x: left + 12, y: 74 + pitch * index, width: width - 24, height: pitch - 4 });
+  const start_row = { x: left + 12, y: 74 + pitch * 7 + 4, width: width - 24, height: 36 };
+  const size = `${view.width}x${view.height}`;
+  const checks = {};
+  await after_frames(30);
+  await page.focus('#canvas');
+  await page.keyboard.press('Enter');
+  await after_frames(60);
+  const visible = await seen();
+  const cell_unlit = await shot(toolbar_cell);
+  const start_closed = await shot(start_row);
+  const tap = async (rect) => {
+    const point = center(rect);
+    await page.touchscreen.tap(point.x, point.y);
+  };
+  await tap(toolbar_cell);
+  const chooser = (await until_changed(start_row, start_closed, 60)) && (await steady(start_row));
+  const start_open = await shot(start_row);
+  await tap(row(1));
+  await after_frames(6);
+  await tap(start_row);
+  const split = chooser && (await until_changed(start_row, start_open, 60));
+  await after_frames(10);
+  const end_steady = await steady(toolbar_cell);
+  const cell_end = await shot(toolbar_cell);
+  const middle = { x: view.width / 2 - 20, y: view.height / 2 - 20, width: 40, height: 40 };
+  const between = await shot(middle);
+  await tap(toolbar_cell);
+  const ended =
+    split &&
+    end_steady &&
+    (await until_changed(toolbar_cell, cell_end, 60)) &&
+    (await until_changed(middle, between, 60));
+  checks[`compare ${size}: START inside the window`] = inside(start_row, visible)
+    ? 'ok'
+    : `START ${JSON.stringify(start_row)} outside ${JSON.stringify(visible)}`;
+  checks[`compare ${size}: END inside the window`] = inside(toolbar_cell, visible)
+    ? 'ok'
+    : `END ${JSON.stringify(toolbar_cell)} outside ${JSON.stringify(visible)}`;
+  checks[`compare ${size}: a tap on COMPARE opens the chooser`] = chooser ? 'ok' : 'nothing changed at START';
+  checks[`compare ${size}: a tap on START splits the window`] = split ? 'ok' : 'the chooser stayed at START';
+  checks[`compare ${size}: the cell shows END`] = !end_steady
+    ? 'the cell changed from frame to frame'
+    : cell_end.equals(cell_unlit)
+      ? 'the cell kept its look'
+      : 'ok';
+  checks[`compare ${size}: a tap on END closes the split`] = ended ? 'ok' : 'the cell or the measures between the halves stayed';
+  checks[`compare ${size}: no error`] = errors.length === 0 ? 'ok' : errors.join('; ');
+  await phone.close();
+  return checks;
+}
+
 for (const [name, state] of Object.entries(await key_check())) {
   console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
   rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
   failed ||= state !== 'ok';
 }
 
+for (const [name, state] of Object.entries(await card_check())) {
+  console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+  rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+  failed ||= state !== 'ok';
+}
+
+for (const [name, state] of Object.entries(await exit_check())) {
+  console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+  rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+  failed ||= state !== 'ok';
+}
+
+for (const view of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  for (const [name, state] of Object.entries(await compare_check(view))) {
+    console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+    rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+    failed ||= state !== 'ok';
+  }
+}
+
 if (site) {
-  // Installable: the manifest the page links, and a service worker that controls a reload.
   const result = await run_page(`${base}?${query(runs[2].args)}`);
   const manifest = await result.page.evaluate(async () => {
     const link = document.querySelector('link[rel="manifest"]');
@@ -190,7 +440,6 @@ if (site) {
     return registration.active ? 'ok' : 'no active worker';
   });
   await result.page.close();
-  // Offline: everything the page needs comes from the worker's cache.
   await context.setOffline(true);
   const offline = await run_page(`${base}?${query(runs[2].args)}`);
   await context.setOffline(false);

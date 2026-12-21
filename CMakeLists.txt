@@ -4,8 +4,6 @@ include(CTest)
 option(KINETRA_LAB_BUILD_RUNTIME "Build graphical applications and launcher" ON)
 option(KINETRA_TEST_GRAPHICS "Enable tests requiring an OpenGL context" OFF)
 option(KINETRA_LAB_WARNINGS "Compile Lab targets with the extended warning set" OFF)
-# Every Lab target is warning-free; the name is older than that and stays, so a build
-# directory keeps its cached choice.
 option(KINETRA_LAB_WARNING_FREE_AS_ERRORS "Treat Lab warnings as errors (requires KINETRA_LAB_WARNINGS)" ON)
 option(KINETRA_LAB_FUZZ "Build the libFuzzer targets (Clang only; the fuzz preset)" OFF)
 set(KINETRA_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/Kinetra" CACHE PATH "Kinetra source checkout")
@@ -15,16 +13,10 @@ endif()
 if(CMAKE_CROSSCOMPILING AND WIN32)
     include(cmake/WindowsDependencies.cmake)
 endif()
-# The web build (the `web` preset): SDL2 and WebGL come from Emscripten's ports through
-# Kinetra (cmake/KinetraWeb.cmake there); nlohmann_json is fetched, as for Windows.
 if(EMSCRIPTEN)
     include(cmake/FetchJson.cmake)
 endif()
 set(KINETRA_BUILD_RUNTIME ${KINETRA_LAB_BUILD_RUNTIME} CACHE BOOL "" FORCE)
-# Fuzz targets need libFuzzer, which only Clang ships. Without it the option only warns, so a
-# compiler without libFuzzer skips the targets and their smoke tests instead of failing.
-# Everything, Kinetra included, gets libFuzzer's coverage instrumentation; the sanitizers come
-# from the preset's flags.
 set(KINETRA_LAB_FUZZ_TARGETS OFF)
 if(KINETRA_LAB_FUZZ)
     include(CheckCXXSourceCompiles)
@@ -43,26 +35,27 @@ if(KINETRA_LAB_FUZZ)
             "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} has none, so the fuzz targets are skipped")
     endif()
 endif()
-# Core tests run independently of Lab's CTest suites.
 set(lab_testing ${BUILD_TESTING})
 set(BUILD_TESTING OFF)
 add_subdirectory("${KINETRA_SOURCE_DIR}" kinetra-core)
 set(BUILD_TESTING ${lab_testing})
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-# Registers a bounded run of a graphical executable, `<target> <args> --frames 120`, as the
-# CTest entry `kinetra_smoke:<name>` with the label `graphics`. It passes when the program
-# starts, draws 120 frames and exits with 0, so the graphics preset and CI start every
-# executable once. A no-op unless graphics tests are on.
+function(kinetra_lab_smoke_log name variable)
+    set(log)
+    if(NOT "$ENV{KINETRA_ARTIFACTS}" STREQUAL "")
+        set(log --log "$ENV{KINETRA_ARTIFACTS}/kinetra_smoke.${name}")
+    endif()
+    set(${variable} ${log} PARENT_SCOPE)
+endfunction()
 function(kinetra_lab_add_smoke name target)
     if(BUILD_TESTING AND KINETRA_LAB_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
-        add_test(NAME kinetra_smoke:${name} COMMAND $<TARGET_FILE:${target}> ${ARGN} --frames 120)
+        kinetra_lab_smoke_log(${name} log)
+        add_test(NAME kinetra_smoke:${name}
+            COMMAND $<TARGET_FILE:${target}> ${ARGN} --data memory --frames 120 ${log})
         set_tests_properties(kinetra_smoke:${name} PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
     endif()
 endfunction()
-# Registers `<target> <args>` as the CTest entry `<name>`, which passes when the output holds
-# `expected`: a check of an executable's command line. The arguments must be ones the program
-# refuses before it opens a window, so the check runs without one.
 function(kinetra_lab_add_argument_check name target expected)
     if(BUILD_TESTING)
         add_test(NAME ${name} COMMAND $<TARGET_FILE:${target}> ${ARGN})
@@ -70,7 +63,32 @@ function(kinetra_lab_add_argument_check name target expected)
             LABELS unit TIMEOUT 30 PASS_REGULAR_EXPRESSION "${expected}")
     endif()
 endfunction()
-# Application CMake uses this local switch for its existing presentation targets.
+function(kinetra_lab_add_non_ascii_file name target option file code expected)
+    if(BUILD_TESTING)
+        string(MAKE_C_IDENTIFIER "${name}" work)
+        add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${target}>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/non-ascii/${work}" "-DOPTION=${option}" "-DFILE=${file}"
+            "-DCODE=${code}" "-DEXPECTED=${expected}" "-DARGS=${ARGN}"
+            -P "${KinetraLab_SOURCE_DIR}/labs/shared/tests/non_ascii_arguments.cmake")
+        set_tests_properties(${name} PROPERTIES LABELS unit TIMEOUT 60)
+    endif()
+endfunction()
+function(kinetra_lab_add_non_ascii_folder name target option kept window)
+    if(window AND NOT (KINETRA_LAB_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS))
+        return()
+    endif()
+    if(BUILD_TESTING)
+        string(MAKE_C_IDENTIFIER "${name}" work)
+        add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${target}>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/non-ascii/${work}" "-DOPTION=${option}" "-DKEPT=${kept}"
+            "-DARGS=${ARGN}" -P "${KinetraLab_SOURCE_DIR}/labs/shared/tests/non_ascii_arguments.cmake")
+        if(window)
+            set_tests_properties(${name} PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
+        else()
+            set_tests_properties(${name} PROPERTIES LABELS unit TIMEOUT 120)
+        endif()
+    endif()
+endfunction()
 set(KINETRA_BUILD_RUNTIME ${KINETRA_LAB_BUILD_RUNTIME})
 add_subdirectory(labs)
 if(KINETRA_LAB_BUILD_RUNTIME AND NOT TARGET Kinetra::Launcher)
@@ -81,7 +99,6 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     add_subdirectory(tools/capture)
 endif()
 if(BUILD_TESTING)
-    # kinetra_bench runs the labs' adapters, which live in their test helpers.
     add_subdirectory(tools/bench)
     add_subdirectory(tools/verify)
     add_subdirectory(tools/math_check)
@@ -90,7 +107,6 @@ if(BUILD_TESTING)
     add_subdirectory(tools/progress)
     add_subdirectory(tools/ci)
     add_subdirectory(tools/evo_observe)
-    # tools/cloud_setup.sh in a scratch copy: bash, so not on Windows.
     if(NOT WIN32)
         add_test(NAME kinetra_lab_cloud_setup
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/check_cloud_setup.sh)
@@ -98,10 +114,6 @@ if(BUILD_TESTING)
     endif()
 endif()
 
-# Lab warnings use Kinetra's warning set (cmake/KinetraWarnings.cmake). Every compiled Lab
-# target is warning-free, so they are errors unless KINETRA_LAB_WARNING_FREE_AS_ERRORS is off:
-# labs/ holds the applications and the suite of labs/shared (kinetra_lab_tests; the shared
-# headers compile in every application and the launcher), launcher/ the bundled launcher.
 if(KINETRA_LAB_WARNINGS)
     set(lab_warning_mode)
     if(KINETRA_LAB_WARNING_FREE_AS_ERRORS)

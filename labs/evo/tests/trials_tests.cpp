@@ -8,9 +8,8 @@
 #include <stdexcept>
 
 namespace {
-/// A grazer that walks to its food, and one that never moves.
 const evo::Decoded walker{evo::testing::chaser(), evo::Role::grazer}, sitter{evo::Brain(), evo::Role::grazer};
-} // namespace
+}
 
 TEST_CASE("a duel starts with exact copies of its two creatures as tribes 0 and 1, without rescue") {
     const auto duel = evo::duel_between({walker, sitter});
@@ -35,7 +34,6 @@ TEST_CASE("a duel starts with exact copies of its two creatures as tribes 0 and 
 }
 
 TEST_CASE("a duel goes to the side with more living for each creature it started with") {
-    // Half of 24 grazers against half of 8 hunters is level.
     CHECK(evo::DuelResult{{12, 4}, {24, 8}}.outcome() == evo::DuelOutcome::draw);
     CHECK(evo::DuelResult{{13, 4}, {24, 8}}.outcome() == evo::DuelOutcome::first);
     CHECK(evo::DuelResult{{12, 5}, {24, 8}}.outcome() == evo::DuelOutcome::second);
@@ -44,8 +42,6 @@ TEST_CASE("a duel goes to the side with more living for each creature it started
 }
 
 TEST_CASE("in a duel the grazer that walks to its food outlives the one that sits, whichever side it is") {
-    // A sitter starts with two units of energy and uses 0.06 a second: by two minutes its
-    // line is gone, and with no rescue it stays gone.
     constexpr double seconds = 120;
     for (const auto habitat : {evo::Habitat::meadow, evo::Habitat::maze}) {
         CAPTURE(static_cast<int>(habitat));
@@ -56,7 +52,6 @@ TEST_CASE("in a duel the grazer that walks to its food outlives the one that sit
         CHECK(result.living[0] > 0);
         CHECK(result.living[1] == 0);
         CHECK(result.outcome() == evo::DuelOutcome::first);
-        // The same duel again is the same duel.
         CHECK(evo::fight(duel, 3, seconds).living == result.living);
 
         auto swapped = evo::duel_between({sitter, walker});
@@ -73,10 +68,8 @@ TEST_CASE("a foraging trial counts what copies of a brain eat of the food a minu
         const auto sat = evo::forage(evo::Brain(), habitat, 1);
         CHECK(walked <= offered);
         CHECK(walked > offered / 2);
-        // Thirty sitters eat only what grows under them.
         CHECK(sat < offered / 10);
         CHECK(evo::forage(evo::testing::chaser(), habitat, 1) == walked);
-        // Twice the time offers more, and a walker eats more of it.
         CHECK(evo::forage(evo::testing::chaser(), habitat, 1, 120) > walked);
     }
 }

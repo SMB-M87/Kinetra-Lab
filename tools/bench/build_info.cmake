@@ -1,7 +1,3 @@
-# Writes OUTPUT, a header with the commits of Lab (SOURCE_DIR) and Kinetra (its external/Kinetra)
-# the build comes from, for run.json. Run at every build; the file is rewritten only when a commit
-# changed, so only kinetra_bench's main.cpp recompiles then. Without Git, or outside a checkout,
-# a commit is `unknown`; local changes add `-dirty`.
 function(commit_of dir variable)
     execute_process(COMMAND git -C "${dir}" rev-parse HEAD
         RESULT_VARIABLE code OUTPUT_VARIABLE commit ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)

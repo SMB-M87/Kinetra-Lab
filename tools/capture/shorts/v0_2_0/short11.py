@@ -1,9 +1,3 @@
-"""Short 11, "I broke my own maze": Demo's Maze, and why its six agents keep meeting.
-
-One idea: the maze is made to have loops. A depth-first maze links every cell by one path; five
-openings add loops, so agents meet from both sides and a blocked corridor has a way around. The
-picture is Demo's own Maze clip from the gallery.
-"""
 import showcases as sc
 
 CAPTURES = [("clip", "demo-maze-clip", sc.DEMO_CROP)]

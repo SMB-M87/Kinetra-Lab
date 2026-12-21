@@ -4,6 +4,7 @@
 #include "i4sim/simulation/detail/per_tick_settings.h"
 
 #include <kinetra/simulation/stall_detector.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -11,29 +12,38 @@
 #include <vector>
 
 namespace i4sim::detail {
-/// The factory's tuning of stall observation, in millimeters and ticks; RIGHT OF WAY uses it
-/// too, so a push means the same to both.
 kinetra::StallObservation stall_observation(const PerTickSettings &motion);
 
-/// Observes route stalls after each completed tick with Kinetra's `StallDetector`: it tells
-/// the detector what each mover is in the factory and how long it went without route
-/// progress, and records the episodes in the event log. Never writes to fleet or traffic
-/// state.
+struct StallRecord {
+    std::size_t mover{};
+    std::uint64_t started{};
+    std::optional<std::uint64_t> ended{};
+    kinetra::StallReason reason{kinetra::StallReason::unknown};
+    std::optional<std::size_t> blocker{};
+    kinetra::Vec2 position{};
+    std::uint64_t length(std::uint64_t now) const { return ended.value_or(now) - started; }
+};
+
+inline constexpr std::size_t kept_stall_records = 64;
+
 class StallDetector {
   public:
-    /// Observes a fleet of `movers` movers.
     explicit StallDetector(std::size_t movers) : movers_(movers) {}
-    /// Observes the same fleet, in the same order, once after each tick.
     void observe(const Fleet &fleet, const PerTickSettings &motion, std::uint64_t tick, EventLog &log);
-    /// Current episode's onset diagnosis. Throws std::out_of_range for an unknown mover.
     std::optional<StallDetails> details(std::size_t mover) const;
+    const std::vector<StallRecord> &records() const { return records_; }
+    std::uint64_t stall_count() const { return stall_count_; }
+
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in, std::size_t movers);
 
   private:
     std::size_t movers_;
     kinetra::StallDetector detector_;
-    /// What the detector reads of each mover every tick, refilled without allocating.
     std::vector<kinetra::StallProgress> progress_;
-    /// The movers in full, refilled only in a tick in which the detector asks for them.
     std::vector<kinetra::StallMover> observed_;
+    std::vector<StallRecord> records_;
+    std::uint64_t stall_count_{};
+    void keep(const kinetra::StallEvent &event, Vec2 position, std::uint64_t tick);
 };
-} // namespace i4sim::detail
+}

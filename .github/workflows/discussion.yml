@@ -1,14 +1,3 @@
-# Writes in this repository's Discussions for an agent: an agent's cloud session reads
-# discussions but cannot write them, and may start this workflow. Kinetra's tools/discussion.py,
-# at the commit Lab records, does
-# the work with the workflow's own token, so a post appears as github-actions[bot] and never
-# under a person's name. The run's log and summary name who started it and link the post.
-# See external/Kinetra/tools/README.md#discussionpy and Kinetra's docs/github.md.
-#
-# Start it from a session, with the text in a file:
-#   gh api -X POST repos/<owner>/<repo>/actions/workflows/discussion.yml/dispatches \
-#     -f ref=main -f inputs[action]=comment -f inputs[target]=v0.2.0 -F inputs[text]=@review.md
-# Kinetra has the same file; keep the two the same, apart from where the tool comes from.
 name: Discussion
 
 on:
@@ -40,12 +29,13 @@ on:
         required: false
         default: ""
 
-permissions:
-  contents: read
-  discussions: write
+permissions: {}
 
 jobs:
   post:
+    permissions:
+      contents: read
+      discussions: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -66,8 +56,6 @@ jobs:
           sparse-checkout: tools
           persist-credentials: false
 
-      # The inputs reach the tool as environment variables and a file, never as part of a
-      # command, so a text cannot run as code.
       - name: Post
         env:
           GH_TOKEN: ${{ github.token }}
