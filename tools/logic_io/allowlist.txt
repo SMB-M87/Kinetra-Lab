@@ -1,0 +1,9 @@
+# The file access that an application's logic still holds: what check_logic_io.py may find, per
+# file and rule. Format and rules: https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-logic_io.
+#
+#   <path> <rule> <count> <reason>
+#
+# The lines only shrink: CI fails when a count here grows or a line is added against the base,
+# and when a count here is higher than the file's.
+labs/i4sim/src/blueprint/blueprint.cpp stream 2 reads a bundled or named blueprint file; a person's blueprint becomes text with issue 492
+labs/i4sim/src/blueprint/scenario.cpp stream 2 reads a scenario file named on the command line or bundled; to become text with issue 492

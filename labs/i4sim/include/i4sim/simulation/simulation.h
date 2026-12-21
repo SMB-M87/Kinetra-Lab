@@ -25,7 +25,7 @@
 #include <ostream>
 
 #include <cstdint>
-#include <filesystem>
+#include <string>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -56,7 +56,7 @@ class Simulation {
     bool running() const;
     bool workload() const;
     unsigned updates_per_second() const;
-    void dump(const std::filesystem::path &directory) const;
+    [[nodiscard]] std::string summary() const;
 
     const detail::Fleet &fleet() const { return fleet_; }
     const detail::FloorPlan &floor_plan() const { return floor_; }

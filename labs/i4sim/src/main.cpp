@@ -20,6 +20,8 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
+#include <string>
 
 namespace {
 std::uint64_t argument(const std::string &text, std::uint64_t maximum) {
@@ -28,6 +30,15 @@ std::uint64_t argument(const std::string &text, std::uint64_t maximum) {
         throw std::invalid_argument("Argument outside supported range");
     return value;
 }
+void write_summary(const std::filesystem::path &folder, const std::string &text) {
+    try {
+        if (kinetra_lab::FolderStore(folder).write("summary.json", text))
+            return;
+    } catch (const std::exception &) {
+    }
+    throw std::runtime_error("Cannot write simulation summary: " + kinetra_lab::utf8_text(folder.u8string()));
+}
+
 std::optional<std::filesystem::path> record_path(const std::optional<std::string> &path) {
     if (!path)
         return std::nullopt;
@@ -203,7 +214,7 @@ int main(int argc, char **argv) {
             const auto ran = simulation.ticks() - first_tick;
             const auto rate = seconds.count() > 0 ? std::llround(double(ran) / seconds.count()) : 0;
             if (output)
-                simulation.dump(*output);
+                write_summary(*output, simulation.summary());
             log.info("i4sim.run", "ended",
                      {{"ticks", simulation.ticks()},
                       {"completed", static_cast<std::uint64_t>(simulation.production().completed())},

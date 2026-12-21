@@ -1,5 +1,6 @@
 #include "evo/observatory.h"
 #include "evo/open_world.h"
+#include "evo/saves.h"
 
 #include "test_worlds.h"
 
@@ -12,6 +13,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -59,7 +61,8 @@ std::uint64_t field(const std::string &line, std::string_view key) {
 
 evo::World observed(const std::filesystem::path &directory, double seconds, kinetra::Log *log = nullptr) {
     auto world = evo::stored_open_world();
-    evo::Observatory observatory(directory, world, schools, log);
+    evo::saves::ObservationFolder folder(directory);
+    evo::Observatory observatory(folder, world, schools, log);
     const double end = world.seconds() + seconds;
     while (world.seconds() < end) {
         if (log)
@@ -77,6 +80,60 @@ double real_after(const std::string &line, std::string_view prefix) {
     return std::stod(line.substr(at + prefix.size()));
 }
 
+class MemorySink final : public evo::ObservationSink {
+  public:
+    void open(std::string_view file) override {
+        opened.emplace_back(file);
+        texts[std::string(file)];
+    }
+    void line(std::string_view file, std::string_view text) override {
+        const auto found = texts.find(std::string(file));
+        REQUIRE(found != texts.end());
+        found->second.append(text).push_back('\n');
+    }
+    void flush() override { ++flushes; }
+    void close() override { ++closes; }
+
+    std::vector<std::string> opened;
+    std::map<std::string, std::string> texts;
+    int flushes{}, closes{};
+};
+
+}
+
+TEST_CASE("an observatory hands its lines to its sink, which a folder writes as files byte for byte (#475)") {
+    const auto directory = empty_directory("sink");
+    auto world = evo::stored_open_world();
+    auto copy = world;
+    MemorySink memory;
+    {
+        evo::saves::ObservationFolder folder(directory);
+        evo::Observatory to_files(folder, world, schools);
+        evo::Observatory to_memory(memory, copy, schools);
+        const double end = world.seconds() + 130;
+        while (world.seconds() < end) {
+            world.tick();
+            copy.tick();
+            to_files.observe(world);
+            to_memory.observe(copy);
+        }
+        to_files.close(world);
+        to_memory.close(copy);
+    }
+    CHECK(memory.opened == std::vector<std::string>{"run.json", "tribes.jsonl", "camps.jsonl", "events.jsonl",
+                                                    "lineage.jsonl", "trips.jsonl"});
+    CHECK(memory.closes == 1);
+    CHECK(memory.flushes >= 3);
+    std::size_t files = 0;
+    for (const auto &entry : std::filesystem::directory_iterator(directory)) {
+        ++files;
+        const auto name = entry.path().filename().string();
+        REQUIRE(memory.texts.contains(name));
+        CHECK(text_of(entry.path()) == memory.texts.at(name));
+    }
+    CHECK(files == memory.texts.size());
+    CHECK_FALSE(memory.texts.at("tribes.jsonl").empty());
+    std::filesystem::remove_all(directory);
 }
 
 TEST_CASE("an observatory writes every birth, death and event, and the tribes and camps once a minute") {
@@ -202,7 +259,7 @@ TEST_CASE("an observatory refuses a directory it cannot write") {
     const auto file = directory / "file";
     std::ofstream(file) << "not a directory";
     const auto world = evo::stored_open_world();
-    CHECK_THROWS_AS(evo::Observatory(file / "inside", world, schools), std::runtime_error);
+    CHECK_THROWS_AS(evo::saves::ObservationFolder{file / "inside"}, std::runtime_error);
     std::filesystem::remove_all(directory);
 }
 
@@ -217,7 +274,8 @@ TEST_CASE("under flow an observatory writes the ledger once a minute: stocks, fl
     evo::World world(settings, 2, founders);
     const auto start = world.plants()->ledger();
     {
-        evo::Observatory observatory(directory, world, schools);
+        evo::saves::ObservationFolder folder(directory);
+        evo::Observatory observatory(folder, world, schools);
         while (world.seconds() < 130) {
             world.tick();
             observatory.observe(world);

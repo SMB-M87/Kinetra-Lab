@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <fstream>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -284,9 +283,8 @@ void Simulation::tick() {
     if (ticks_ >= finishing_tick())
         state_ = RunState::finished;
 }
-void Simulation::dump(const std::filesystem::path &directory) const {
+std::string Simulation::summary() const {
     using Json = nlohmann::json;
-    std::filesystem::create_directories(directory);
     const auto report = run_report(*this);
     Json data{{"blueprint", report.blueprint},
               {"ticks", report.ticks},
@@ -378,10 +376,7 @@ void Simulation::dump(const std::filesystem::path &directory) const {
         record(p);
     for (const auto &p : production_.products())
         record(p);
-    std::ofstream out(directory / "summary.json");
-    out << data.dump(2) << '\n';
-    if (!out)
-        throw std::runtime_error("Cannot write simulation summary: " + directory.string());
+    return data.dump(2) + '\n';
 }
 Simulation::Simulation(const Simulation &other) = default;
 Simulation &Simulation::operator=(const Simulation &other) = default;

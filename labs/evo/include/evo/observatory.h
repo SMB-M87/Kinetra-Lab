@@ -5,8 +5,6 @@
 #include <kinetra/simulation/log.h>
 
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <map>
 #include <optional>
 #include <span>
@@ -19,10 +17,23 @@ inline constexpr double observation_seconds = 60;
 inline constexpr float territory_cell = 8;
 inline constexpr int observatory_format = 1;
 
+class ObservationSink {
+  public:
+    ObservationSink() = default;
+    ObservationSink(const ObservationSink &) = delete;
+    ObservationSink &operator=(const ObservationSink &) = delete;
+    virtual ~ObservationSink() = default;
+
+    virtual void open(std::string_view file) = 0;
+    virtual void line(std::string_view file, std::string_view text) = 0;
+    virtual void flush() = 0;
+    virtual void close() = 0;
+};
+
 class Observatory {
   public:
-    Observatory(const std::filesystem::path &directory, const World &world,
-                std::span<const std::string_view> tribes, kinetra::Log *log = nullptr);
+    Observatory(ObservationSink &sink, const World &world, std::span<const std::string_view> tribes,
+                kinetra::Log *log = nullptr);
 
     void observe(const World &world);
     void close(const World &world);
@@ -40,9 +51,8 @@ class Observatory {
     void observation(const World &world);
     std::string_view tribe_name(std::uint8_t tribe) const;
 
-    std::filesystem::path directory_;
+    ObservationSink *sink_;
     std::span<const std::string_view> tribes_;
-    std::ofstream run_, tribe_lines_, camps_, events_, lineage_, ledger_lines_, trip_lines_;
     std::optional<Ledger> ledger_at_;
     std::uint32_t last_id_{};
     std::size_t events_written_{}, trips_written_{};

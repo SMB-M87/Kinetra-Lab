@@ -196,15 +196,12 @@ class Line {
     std::string text_{"{"};
 };
 
-std::ofstream opened(const std::filesystem::path &path) {
-    std::ofstream file(path, std::ios::binary);
-    if (!file)
-        throw std::runtime_error("Cannot write " + path.string());
-    return file;
-}
+constexpr std::string_view run_file = "run.json", tribes_file = "tribes.jsonl", camps_file = "camps.jsonl",
+                           events_file = "events.jsonl", lineage_file = "lineage.jsonl",
+                           ledger_file = "ledger.jsonl", trips_file = "trips.jsonl";
 
-void write(std::ofstream &file, const Line &line) {
-    file << line.done() << '\n';
+void write(ObservationSink &sink, std::string_view file, const Line &line) {
+    sink.line(file, line.done());
 }
 
 double units(std::int64_t quanta) {
@@ -265,19 +262,11 @@ Line ledger_line(const World &world, const Ledger &before) {
 
 }
 
-Observatory::Observatory(const std::filesystem::path &directory, const World &world,
-                         std::span<const std::string_view> tribes, kinetra::Log *log)
-    : directory_(directory), tribes_(tribes), observed_at_(world.seconds()), log_(log) {
-    std::error_code error;
-    std::filesystem::create_directories(directory, error);
-    if (error)
-        throw std::runtime_error("Cannot make " + directory.string() + ": " + error.message());
-    run_ = opened(directory / "run.json");
-    tribe_lines_ = opened(directory / "tribes.jsonl");
-    camps_ = opened(directory / "camps.jsonl");
-    events_ = opened(directory / "events.jsonl");
-    lineage_ = opened(directory / "lineage.jsonl");
-    trip_lines_ = opened(directory / "trips.jsonl");
+Observatory::Observatory(ObservationSink &sink, const World &world, std::span<const std::string_view> tribes,
+                         kinetra::Log *log)
+    : sink_(&sink), tribes_(tribes), observed_at_(world.seconds()), log_(log) {
+    for (const auto file : {run_file, tribes_file, camps_file, events_file, lineage_file, trips_file})
+        sink.open(file);
 
     const auto &settings = world.settings();
     std::vector<std::string> names;
@@ -319,14 +308,14 @@ Observatory::Observatory(const std::filesystem::path &directory, const World &wo
         .texts("tribes", names);
     if (world.plants()) {
         run.text("ecology", ecology_name(settings.ecology));
-        ledger_lines_ = opened(directory / "ledger.jsonl");
+        sink.open(ledger_file);
         ledger_at_ = world.plants()->ledger();
     }
-    write(run_, run);
-    run_.flush();
+    write(sink, run_file, run);
+    sink.flush();
 
     for (const auto &creature : world.creatures()) {
-        write(lineage_, Line()
+        write(*sink_, lineage_file, Line()
                             .whole("tick", world.ticks())
                             .text("event", "present")
                             .whole("id", creature.id)
@@ -367,13 +356,7 @@ void Observatory::close(const World &world) {
     if (world.seconds() > observed_at_ || observations_ == 0)
         observation(world);
     trips(world);
-    for (auto *file : {&run_, &tribe_lines_, &camps_, &events_, &lineage_, &ledger_lines_, &trip_lines_}) {
-        if (file == &ledger_lines_ && !ledger_at_)
-            continue;
-        file->flush();
-        if (!*file)
-            throw std::runtime_error("Cannot write the observatory in " + directory_.string());
-    }
+    sink_->close();
 }
 
 void Observatory::lineage(const World &world) {
@@ -384,7 +367,7 @@ void Observatory::lineage(const World &world) {
             ++(death.cause == Cause::starved ? changes.starved
                : death.cause == Cause::aged  ? changes.aged
                                              : changes.caught);
-        write(lineage_, Line()
+        write(*sink_, lineage_file, Line()
                             .whole("tick", world.ticks())
                             .text("event", "died")
                             .whole("id", death.id)
@@ -402,7 +385,7 @@ void Observatory::lineage(const World &world) {
         const bool founded = creature.id == creature.parent;
         auto &changes = changes_[{creature.tribe, creature.role}];
         ++(founded ? changes.founded : changes.births);
-        write(lineage_, Line()
+        write(*sink_, lineage_file, Line()
                             .whole("tick", world.ticks())
                             .text("event", founded ? "founded" : "born")
                             .whole("id", creature.id)
@@ -431,7 +414,7 @@ void Observatory::trips(const World &world) {
             .flag("knew", trip.knew);
         if (!trip.path.empty())
             line.points("path", trip.path);
-        write(trip_lines_, line);
+        write(*sink_, trips_file, line);
     }
 }
 
@@ -446,7 +429,7 @@ void Observatory::chronicle(const World &world) {
             .text("school", tribe_name(event.tribe));
         if (event.kind == EventKind::craft_found || event.kind == EventKind::built)
             line.text("craft", craft_name(event.craft));
-        write(events_, line);
+        write(*sink_, events_file, line);
         if (log_)
             log_->write_from(kinetra::LogLevel::info, "evo.observatory", [&] {
                 kinetra::LogEntry entry{std::string(event_name(event.kind)),
@@ -545,12 +528,12 @@ void Observatory::observation(const World &world) {
                         static_cast<double>(tribe.cells.size()) * territory_cell * territory_cell)
                 .whole("camps", tribe.camps)
                 .whole("fires", tribe.fires);
-        write(tribe_lines_, line);
+        write(*sink_, tribes_file, line);
         changes = {};
     }
     for (std::size_t index = 0; index < world.camps().size(); ++index) {
         const auto &camp = world.camps()[index];
-        write(camps_, Line()
+        write(*sink_, camps_file, Line()
                           .whole("tick", world.ticks())
                           .number("seconds", world.seconds())
                           .whole("camp", index)
@@ -570,15 +553,10 @@ void Observatory::observation(const World &world) {
                           .table("stock", material_names, camp.stock));
     }
     if (ledger_at_) {
-        write(ledger_lines_, ledger_line(world, *ledger_at_));
+        write(*sink_, ledger_file, ledger_line(world, *ledger_at_));
         ledger_at_ = world.plants()->ledger();
-        ledger_lines_.flush();
     }
-    tribe_lines_.flush();
-    camps_.flush();
-    events_.flush();
-    lineage_.flush();
-    trip_lines_.flush();
+    sink_->flush();
 }
 
 }

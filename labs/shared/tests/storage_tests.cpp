@@ -183,6 +183,41 @@ TEST_CASE("a folder store's failed write keeps the old entry and leaves no .tmp"
     CHECK(!fs::exists(folder.path / "record.json.tmp"));
 }
 
+TEST_CASE("line files make their folder, start each file empty and append one line per call") {
+    const TemporaryFolder folder("kinetra_lab_storage_line_files");
+    {
+        kinetra_lab::LineFiles files(folder.path / "run");
+        CHECK(files.folder() == folder.path / "run");
+        files.open("run.json");
+        files.open("logs/events.jsonl");
+        files.open("empty.jsonl");
+        files.line("run.json", "{\"format\":1}");
+        files.line("logs/events.jsonl", "a");
+        files.line("logs/events.jsonl", "b");
+        files.flush();
+        CHECK(files.written());
+        CHECK(file_text(folder.path / "run" / "run.json") == "{\"format\":1}\n");
+        CHECK(file_text(folder.path / "run" / "logs" / "events.jsonl") == "a\nb\n");
+        CHECK(fs::exists(folder.path / "run" / "empty.jsonl"));
+        CHECK(file_text(folder.path / "run" / "empty.jsonl").empty());
+        CHECK_THROWS_AS(files.line("other.jsonl", "c"), std::invalid_argument);
+        CHECK_THROWS_AS(files.open("../outside.jsonl"), std::invalid_argument);
+        files.open("run.json");
+        files.flush();
+        CHECK(file_text(folder.path / "run" / "run.json").empty());
+    }
+    CHECK(!fs::exists(folder.path / "outside.jsonl"));
+}
+
+TEST_CASE("line files refuse a folder or a file they cannot make") {
+    const TemporaryFolder folder("kinetra_lab_storage_line_files_refused");
+    put_file(folder.path / "file", "not a folder");
+    CHECK_THROWS_AS(kinetra_lab::LineFiles{folder.path / "file" / "inside"}, std::runtime_error);
+    kinetra_lab::LineFiles files(folder.path / "run");
+    fs::create_directories(folder.path / "run" / "taken.jsonl");
+    CHECK_THROWS_AS(files.open("taken.jsonl"), std::runtime_error);
+}
+
 TEST_CASE("a folder store reads a missing entry as none, and an entry it cannot examine as an error") {
     const TemporaryFolder folder("kinetra_lab_storage_read_errors");
     FolderStore store(folder.path);

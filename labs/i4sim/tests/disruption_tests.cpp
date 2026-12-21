@@ -367,17 +367,13 @@ TEST_CASE("the report names a closed aisle and measures a rushed product's lead 
     REQUIRE(all[1].lead_seconds);
     CHECK(*all[1].lead_seconds > 0);
     CHECK(all[1].ended);
-    const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-aisle-rush-summary";
-    std::filesystem::create_directories(dir);
-    s.dump(dir);
-    const auto summary = nlohmann::json::parse(std::ifstream(dir / "summary.json"));
+    const auto summary = nlohmann::json::parse(s.summary());
     REQUIRE(summary["disruptions"].size() == 2);
     CHECK(summary["disruptions"][0]["kind"] == "aisle_block");
     CHECK(summary["disruptions"][0]["target"] == all[0].target);
     CHECK(summary["disruptions"][0]["leadSeconds"].is_null());
     CHECK(summary["disruptions"][1]["kind"] == "rush_order");
     CHECK(summary["disruptions"][1]["leadSeconds"].get<double>() == doctest::Approx(*all[1].lead_seconds));
-    std::filesystem::remove_all(dir);
 }
 
 TEST_CASE("a scenario closes an aisle by position or cell and rushes a product by its number") {
