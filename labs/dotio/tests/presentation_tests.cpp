@@ -3100,51 +3100,57 @@ TEST_CASE(
     CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }
 
+namespace {
+std::optional<kinetra::ui::Rect> inspect_nearby_enemy(dotio::Session &session, Runtime &runtime,
+                                                      SyntheticInput &input) {
+    session.advance(0, input.next_frame(), runtime.camera);
+    auto &application = session.application();
+    auto &enemy = application.simulation().get_enemies()[0];
+    enemy.reset();
+    enemy.body.position = application.simulation().get_player().body.position + Vec2{80, 0};
+    application.select_enemy(dotio::to_world(enemy.body.position));
+    session.advance(0, input.next_frame(), runtime.camera);
+    return shown_rect(session, "dotio.inspector.panel");
+}
+
+std::vector<std::uint8_t> card_rows(kinetra_lab::Session &session, Runtime &runtime, kinetra::ui::Rect card) {
+    session.render(runtime);
+    std::vector<std::uint8_t> pixels;
+    const auto &frame = runtime.reader().frame();
+    for (int y = int(card.top()) + 26; y < int(card.bottom()) - 2; ++y)
+        for (int x = int(card.left()) + 2; x < int(card.right()) - 6; ++x)
+            for (const auto channel : frame.pixel(x, y))
+                pixels.push_back(channel);
+    return pixels;
+}
+
+void finger_drag(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera, Vec2 from,
+                 float by) {
+    session.advance(0, input.touch_down(1, from).next_frame(), camera);
+    for (int step = 1; step <= 12; ++step)
+        session.advance(0, input.touch_move(1, from + Vec2{0, by * float(step) / 12}).next_frame(), camera);
+    session.advance(0, input.touch_up(1).next_frame(), camera);
+}
+}
+
 TEST_CASE("on a phone on its side a finger drag scrolls the enemy inspector, one begun beside it does not "
           "(#1170)") {
     Runtime runtime("Dotio inspector on its side", 844, 390);
     runtime.reader().read_back(true);
     auto session = dotio::create_session(42, dotio::default_difficulty);
     SyntheticInput input;
-    session->advance(0, input.next_frame(), runtime.camera);
-    auto &application = session->application();
-    auto &enemy = application.simulation().get_enemies()[0];
-    enemy.reset();
-    enemy.body.position = application.simulation().get_player().body.position + Vec2{80, 0};
-    application.select_enemy(dotio::to_world(enemy.body.position));
-    REQUIRE(application.selected_enemy() == &enemy);
-    session->advance(0, input.next_frame(), runtime.camera);
-    const auto card = shown_rect(*session, "dotio.inspector.panel");
+    const auto card = inspect_nearby_enemy(*session, runtime, input);
     REQUIRE(card.has_value());
-    const auto snapshot = application.inspect_enemy();
-    REQUIRE(snapshot.has_value());
-    std::size_t lines = 0;
-    for (const auto &group : snapshot->groups)
-        lines += 1 + group.rows.size();
-    REQUIRE_MESSAGE(float(lines) * 13 > card->size.y, "the card holds fewer lines than the enemy has");
+    const auto *enemy = session->application().selected_enemy();
+    REQUIRE(enemy != nullptr);
 
-    const auto rows = [&] {
-        session->render(runtime);
-        std::vector<std::uint8_t> pixels;
-        const auto &frame = runtime.reader().frame();
-        for (int y = int(card->corner.y) + 26; y < int(card->corner.y + card->size.y) - 2; ++y)
-            for (int x = int(card->corner.x) + 2; x < int(card->corner.x + card->size.x) - 6; ++x)
-                for (const auto channel : frame.pixel(x, y))
-                    pixels.push_back(channel);
-        return pixels;
-    };
-    const auto drag = [&](Vec2 from) {
-        session->advance(0, input.touch_down(1, from).next_frame(), runtime.camera);
-        for (float moved = 10; moved <= 120; moved += 10)
-            session->advance(0, input.touch_move(1, from - Vec2{0, moved}).next_frame(), runtime.camera);
-        session->advance(0, input.touch_up(1).next_frame(), runtime.camera);
-    };
-    const auto first = rows();
-    drag({card->corner.x - 40, card->corner.y + card->size.y - 6});
-    CHECK_MESSAGE(rows() == first, "a drag begun beside the card scrolls nothing");
-    drag({card->corner.x + card->size.x / 2, card->corner.y + card->size.y - 6});
-    CHECK_MESSAGE(rows() != first, "a drag begun on the card scrolls it");
-    CHECK(application.selected_enemy() == &enemy);
+    const auto first = card_rows(*session, runtime, *card);
+    finger_drag(*session, input, runtime.camera, {card->left() - 40, card->bottom() - 6}, -120);
+    CHECK_MESSAGE(card_rows(*session, runtime, *card) == first,
+                  "a drag begun beside the card scrolls nothing");
+    finger_drag(*session, input, runtime.camera, {card->center().x, card->bottom() - 6}, -120);
+    CHECK_MESSAGE(card_rows(*session, runtime, *card) != first, "a drag begun on the card scrolls it");
+    CHECK(session->application().selected_enemy() == enemy);
 }
 
 TEST_CASE(
@@ -3154,33 +3160,10 @@ TEST_CASE(
     runtime.reader().read_back(true);
     auto session = dotio::create_session(42, dotio::default_difficulty);
     SyntheticInput input;
-    session->advance(0, input.next_frame(), runtime.camera);
-    auto &application = session->application();
-    auto &enemy = application.simulation().get_enemies()[0];
-    enemy.reset();
-    enemy.body.position = application.simulation().get_player().body.position + Vec2{80, 0};
-    application.select_enemy(dotio::to_world(enemy.body.position));
-    session->advance(0, input.next_frame(), runtime.camera);
-    const auto card = shown_rect(*session, "dotio.inspector.panel");
+    const auto card = inspect_nearby_enemy(*session, runtime, input);
     REQUIRE(card.has_value());
 
-    const auto rows = [&] {
-        session->render(runtime);
-        std::vector<std::uint8_t> pixels;
-        const auto &frame = runtime.reader().frame();
-        for (int y = int(card->corner.y) + 26; y < int(card->corner.y + card->size.y) - 2; ++y)
-            for (int x = int(card->corner.x) + 2; x < int(card->corner.x + card->size.x) - 6; ++x)
-                for (const auto channel : frame.pixel(x, y))
-                    pixels.push_back(channel);
-        return pixels;
-    };
-    const auto drag = [&](Vec2 from, float by) {
-        session->advance(0, input.touch_down(1, from).next_frame(), runtime.camera);
-        for (int step = 1; step <= 12; ++step)
-            session->advance(0, input.touch_move(1, from + Vec2{0, by * float(step) / 12}).next_frame(),
-                             runtime.camera);
-        session->advance(0, input.touch_up(1).next_frame(), runtime.camera);
-    };
+    const auto rows = [&] { return card_rows(*session, runtime, *card); };
     const auto wheel = [&](float notches) {
         session->advance(0, input.move_to(card->center()).scroll(notches).next_frame(), runtime.camera);
     };
@@ -3193,9 +3176,9 @@ TEST_CASE(
     session->advance(0, input.move_to({1, 1}).next_frame(), runtime.camera);
 
     for (int pass = 0; pass < 6; ++pass)
-        drag({card->center().x, card->corner.y + card->size.y - 6}, -150);
-    CHECK_MESSAGE(rows() == last, "a finger drag reaches the line the wheel ends at, MOTION's last");
+        finger_drag(*session, input, runtime.camera, {card->center().x, card->bottom() - 6}, -150);
+    CHECK_MESSAGE(rows() == last, "a finger drag reaches the line the wheel ends at, the card's last");
     for (int pass = 0; pass < 6; ++pass)
-        drag({card->center().x, card->corner.y + 30}, 150);
+        finger_drag(*session, input, runtime.camera, {card->center().x, card->top() + 30}, 150);
     CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
 }

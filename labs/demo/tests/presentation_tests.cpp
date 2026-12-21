@@ -697,6 +697,27 @@ TEST_CASE("on a phone a second tap on ? turns explain mode off, and it stays off
     CHECK_FALSE_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }
 
+namespace {
+std::vector<std::uint8_t> card_rows(kinetra_lab::Session &session, Runtime &runtime, kinetra::ui::Rect card) {
+    session.render(runtime);
+    std::vector<std::uint8_t> pixels;
+    const auto &frame = runtime.reader().frame();
+    for (int y = int(card.top()) + 26; y < int(card.bottom()) - 2; ++y)
+        for (int x = int(card.left()) + 2; x < int(card.right()) - 6; ++x)
+            for (const auto channel : frame.pixel(x, y))
+                pixels.push_back(channel);
+    return pixels;
+}
+
+void finger_drag(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera, Vec2 from,
+                 float by) {
+    session.advance(0, input.touch_down(2, from).next_frame(), camera);
+    for (int step = 1; step <= 12; ++step)
+        session.advance(0, input.touch_move(2, from + Vec2{0, by * float(step) / 12}).next_frame(), camera);
+    session.advance(0, input.touch_up(2).next_frame(), camera);
+}
+}
+
 TEST_CASE(
     "on a phone on its side a finger drag scrolls the agent inspector to its lower groups and back (#1170)") {
     Runtime runtime("Demo inspector on its side", 844, 390);
@@ -724,28 +745,12 @@ TEST_CASE(
             card = entry.rect;
     REQUIRE(card.has_value());
 
-    const auto rows = [&] {
-        session->render(runtime);
-        std::vector<std::uint8_t> pixels;
-        const auto &frame = runtime.reader().frame();
-        for (int y = int(card->corner.y) + 26; y < int(card->corner.y + card->size.y) - 2; ++y)
-            for (int x = int(card->corner.x) + 2; x < int(card->corner.x + card->size.x) - 6; ++x)
-                for (const auto channel : frame.pixel(x, y))
-                    pixels.push_back(channel);
-        return pixels;
-    };
-    const auto drag = [&](Vec2 from, float by) {
-        session->advance(0, input.touch_down(2, from).next_frame(), camera);
-        for (int step = 1; step <= 12; ++step)
-            session->advance(0, input.touch_move(2, from + Vec2{0, by * float(step) / 12}).next_frame(),
-                             camera);
-        session->advance(0, input.touch_up(2).next_frame(), camera);
-    };
+    const auto rows = [&] { return card_rows(*session, runtime, *card); };
     const auto first = rows();
     for (int pass = 0; pass < 3; ++pass)
-        drag({card->center().x, card->corner.y + card->size.y - 6}, -150);
+        finger_drag(*session, input, camera, {card->center().x, card->bottom() - 6}, -150);
     CHECK_MESSAGE(rows() != first, "a drag begun on the card scrolls it to its lower groups");
     for (int pass = 0; pass < 3; ++pass)
-        drag({card->center().x, card->corner.y + 30}, 150);
+        finger_drag(*session, input, camera, {card->center().x, card->top() + 30}, 150);
     CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
 }

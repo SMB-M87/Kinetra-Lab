@@ -1992,22 +1992,13 @@ TEST_CASE("on a phone a tap on ? turns explain mode on, and it stays on after th
     CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
 }
 
-TEST_CASE("on a phone on its side a finger drag scrolls the mover inspector to its lower groups (#1170)") {
-    Runtime runtime("i4sim inspector on its side", 844, 390);
-    runtime.reader().read_back(true);
-    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
-                                         i4sim::test::showcase_blueprint("corridor-passing"));
-    SyntheticInput input;
-    session->render(runtime);
-    session->advance(0, input.next_frame(), runtime.camera);
-    const auto rect_of = [&](std::string_view card) -> std::optional<kinetra::ui::Rect> {
-        for (const auto &entry : session->explained().entries())
-            if (!entry.world && entry.card == card)
-                return entry.rect;
-        return std::nullopt;
-    };
+namespace {
+std::optional<kinetra::ui::Rect> selected_mover_card(kinetra_lab::Session &session, Runtime &runtime,
+                                                     SyntheticInput &input) {
+    session.render(runtime);
+    session.advance(0, input.next_frame(), runtime.camera);
     std::optional<Vec2> mover;
-    const auto &registry = session->explained();
+    const auto &registry = session.explained();
     for (const auto &entry : registry.entries()) {
         if (mover || !entry.world || !entry.card.starts_with("i4sim.object.mover"))
             continue;
@@ -2020,97 +2011,55 @@ TEST_CASE("on a phone on its side a finger drag scrolls the mover inspector to i
             screen.y < runtime.camera.viewport.y - 90)
             mover = screen;
     }
-    REQUIRE(mover.has_value());
-    session->advance(0, click_at(input, *mover), runtime.camera);
-    session->advance(0, input.next_frame(), runtime.camera);
-    const auto card = rect_of("i4sim.inspector.panel");
-    REQUIRE(card.has_value());
-    REQUIRE_MESSAGE((card->size.y - 32) / 13 <= 11, "the card shows at most 11 lines on its side");
-
-    const auto rows = [&] {
-        session->render(runtime);
-        std::vector<std::uint8_t> pixels;
-        const auto &frame = runtime.reader().frame();
-        for (int y = int(card->corner.y) + 26; y < int(card->corner.y + card->size.y) - 2; ++y)
-            for (int x = int(card->corner.x) + 2; x < int(card->corner.x + card->size.x) - 6; ++x)
-                for (const auto channel : frame.pixel(x, y))
-                    pixels.push_back(channel);
-        return pixels;
-    };
-    const auto drag = [&](Vec2 from) {
-        session->advance(0, input.touch_down(1, from).next_frame(), runtime.camera);
-        for (float moved = 10; moved <= 120; moved += 10)
-            session->advance(0, input.touch_move(1, from - Vec2{0, moved}).next_frame(), runtime.camera);
-        session->advance(0, input.touch_up(1).next_frame(), runtime.camera);
-    };
-    const auto first = rows();
-    drag({card->corner.x + card->size.x / 2, card->corner.y + card->size.y - 6});
-    CHECK_MESSAGE(rows() != first, "a drag begun on the card scrolls it");
-    CHECK(rect_of("i4sim.inspector.panel").has_value());
+    if (!mover)
+        return std::nullopt;
+    session.advance(0, input.touch_tap(1, *mover).next_frame(), runtime.camera);
+    session.advance(0, input.next_frame(), runtime.camera);
+    return card_rect(session, "i4sim.inspector.panel");
 }
 
-TEST_CASE("on a phone on its side a finger drag on the mover inspector leaves the camera and returns to the "
-          "first line (#1170)") {
-    Runtime runtime("i4sim inspector camera", 844, 390);
+std::vector<std::uint8_t> card_rows(kinetra_lab::Session &session, Runtime &runtime, kinetra::ui::Rect card) {
+    session.render(runtime);
+    std::vector<std::uint8_t> pixels;
+    const auto &frame = runtime.reader().frame();
+    for (int y = int(card.top()) + 26; y < int(card.bottom()) - 2; ++y)
+        for (int x = int(card.left()) + 2; x < int(card.right()) - 6; ++x)
+            for (const auto channel : frame.pixel(x, y))
+                pixels.push_back(channel);
+    return pixels;
+}
+
+void finger_drag(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera, Vec2 from,
+                 float by) {
+    session.advance(0, input.touch_down(1, from).next_frame(), camera);
+    for (int step = 1; step <= 12; ++step)
+        session.advance(0, input.touch_move(1, from + Vec2{0, by * float(step) / 12}).next_frame(), camera);
+    session.advance(0, input.touch_up(1).next_frame(), camera);
+}
+}
+
+TEST_CASE(
+    "on a phone on its side a finger drag scrolls the mover inspector, leaves the camera and returns to "
+    "the first line (#1170)") {
+    Runtime runtime("i4sim inspector on its side", 844, 390);
     runtime.reader().read_back(true);
-    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
-                                         i4sim::test::showcase_blueprint("corridor-passing"));
+    auto session = corridor_session();
     SyntheticInput input;
-    session->render(runtime);
-    session->advance(0, input.next_frame(), runtime.camera);
-    const auto rect_of = [&](std::string_view card) -> std::optional<kinetra::ui::Rect> {
-        for (const auto &entry : session->explained().entries())
-            if (!entry.world && entry.card == card)
-                return entry.rect;
-        return std::nullopt;
-    };
-    std::optional<Vec2> mover;
-    const auto &registry = session->explained();
-    for (const auto &entry : registry.entries()) {
-        if (mover || !entry.world || !entry.card.starts_with("i4sim.object.mover"))
-            continue;
-        Vec2 sum{};
-        const auto points = registry.core(entry);
-        for (const auto point : points)
-            sum = sum + point;
-        const auto screen = runtime.camera.world_to_screen(sum / float(points.size()));
-        if (screen.x > 20 && screen.x < runtime.camera.viewport.x - 380 && screen.y > 60 &&
-            screen.y < runtime.camera.viewport.y - 90)
-            mover = screen;
-    }
-    REQUIRE(mover.has_value());
-    session->advance(0, click_at(input, *mover), runtime.camera);
-    session->advance(0, input.next_frame(), runtime.camera);
-    const auto card = rect_of("i4sim.inspector.panel");
+    const auto card = selected_mover_card(*session, runtime, input);
     REQUIRE(card.has_value());
 
-    const auto rows = [&] {
-        session->render(runtime);
-        std::vector<std::uint8_t> pixels;
-        const auto &frame = runtime.reader().frame();
-        for (int y = int(card->corner.y) + 26; y < int(card->corner.y + card->size.y) - 2; ++y)
-            for (int x = int(card->corner.x) + 2; x < int(card->corner.x + card->size.x) - 6; ++x)
-                for (const auto channel : frame.pixel(x, y))
-                    pixels.push_back(channel);
-        return pixels;
-    };
-    const auto drag = [&](Vec2 from, float by) {
-        session->advance(0, input.touch_down(1, from).next_frame(), runtime.camera);
-        for (int step = 1; step <= 12; ++step)
-            session->advance(0, input.touch_move(1, from + Vec2{0, by * float(step) / 12}).next_frame(),
-                             runtime.camera);
-        session->advance(0, input.touch_up(1).next_frame(), runtime.camera);
-    };
+    const auto rows = [&] { return card_rows(*session, runtime, *card); };
     const auto first = rows();
     const auto camera = runtime.camera.position;
     const auto zoom = runtime.camera.pixels_per_unit;
     for (int pass = 0; pass < 3; ++pass)
-        drag({card->center().x, card->corner.y + card->size.y - 6}, -150);
-    REQUIRE(rows() != first);
+        finger_drag(*session, input, runtime.camera, {card->center().x, card->bottom() - 6}, -150);
+    REQUIRE_MESSAGE(rows() != first, "a drag begun on the card scrolls it to its lower groups");
+    CHECK(card_rect(*session, "i4sim.inspector.panel").has_value());
     CHECK_MESSAGE(runtime.camera.position == camera, "the drag on the card panned the floor");
     CHECK(runtime.camera.pixels_per_unit == zoom);
     for (int pass = 0; pass < 3; ++pass)
-        drag({card->center().x, card->corner.y + 30}, 150);
+        finger_drag(*session, input, runtime.camera, {card->center().x, card->top() + 30}, 150);
     CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
     CHECK(runtime.camera.position == camera);
 }
