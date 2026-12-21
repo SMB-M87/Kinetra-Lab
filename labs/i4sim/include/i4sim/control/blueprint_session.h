@@ -40,6 +40,7 @@ class BlueprintSession {
     }
 
     const std::string &message() const { return message_; }
+    std::uint64_t message_revision() const { return message_revision_; }
     void report_error(const std::string &message);
     void clear_message();
     void show_for_a_while(std::string message);
@@ -79,6 +80,7 @@ class BlueprintSession {
     std::optional<Scenario> scenario_;
     RestartTimer restart_timer_;
     std::string message_;
+    std::uint64_t message_revision_{};
     double message_remaining_{};
     bool close_requested_{};
     kinetra::TimeControl time_;

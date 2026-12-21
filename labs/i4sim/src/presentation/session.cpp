@@ -322,8 +322,8 @@ class FactorySession final : public kinetra_lab::Session {
                 message_age_};
     }
     void follow_message(double elapsed) {
-        if (controller_.message() != seen_message_) {
-            seen_message_ = controller_.message();
+        if (controller_.message_revision() != seen_message_) {
+            seen_message_ = controller_.message_revision();
             message_age_ = 0;
         } else if (std::isfinite(elapsed) && elapsed > 0) {
             message_age_ += elapsed;
@@ -654,7 +654,7 @@ class FactorySession final : public kinetra_lab::Session {
     std::vector<DisruptionChip> chips_;
     std::optional<RecoveryPanel> recovery_panel_;
     std::optional<std::size_t> chip_lit_;
-    std::string seen_message_;
+    std::uint64_t seen_message_{};
     double message_age_{};
     float density_{1};
     BlueprintScreen screen_;

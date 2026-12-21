@@ -45,6 +45,7 @@ std::string_view BlueprintSession::description() const {
 
 void BlueprintSession::report_error(const std::string &message) {
     message_ = message;
+    ++message_revision_;
     message_remaining_ = 0;
     std::cerr << "i4sim: " << message_ << '\n';
 }
@@ -56,6 +57,7 @@ void BlueprintSession::clear_message() {
 
 void BlueprintSession::show_for_a_while(std::string message) {
     message_ = std::move(message);
+    ++message_revision_;
     message_remaining_ = message_seconds;
 }
 
