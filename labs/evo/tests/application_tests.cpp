@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <optional>
 #include <random>
@@ -845,6 +846,112 @@ TEST_CASE(
     meadow.advance(0, drop, camera);
     CHECK(tally.scattered > scattered);
     CHECK(meadow.charges().left(evo::HandTool::food) == 0);
+}
+
+TEST_CASE("charges refill by the world's time: one charge per ten seconds with the rest kept for the next, "
+          "each tool apart, and no time banked while a tool is full (#1201)") {
+    evo::HandCharges charges;
+    charges.refill(9);
+    REQUIRE(charges.spend(evo::HandTool::food));
+    charges.refill(1);
+    CHECK(charges.left(evo::HandTool::food) == 2);
+    CHECK(charges.filled(evo::HandTool::food) == doctest::Approx(0.1));
+    charges.refill(9);
+    CHECK(charges.left(evo::HandTool::food) == 3);
+    CHECK(charges.filled(evo::HandTool::food) == 0);
+
+    for (int use = 0; use < evo::HandCharges::full; ++use)
+        REQUIRE(charges.spend(evo::HandTool::food));
+    REQUIRE(charges.spend(evo::HandTool::wood));
+    CHECK(charges.left(evo::HandTool::wood) == 2);
+    CHECK(charges.left(evo::HandTool::stone) == 3);
+    charges.refill(25);
+    CHECK(charges.left(evo::HandTool::food) == 2);
+    CHECK(charges.filled(evo::HandTool::food) == doctest::Approx(0.5));
+    CHECK(charges.left(evo::HandTool::wood) == 3);
+    CHECK(charges.filled(evo::HandTool::wood) == 0);
+    REQUIRE(charges.spend(evo::HandTool::food));
+    CHECK(charges.left(evo::HandTool::food) == 1);
+    CHECK(charges.filled(evo::HandTool::food) == doctest::Approx(0.5));
+    charges.refill(5);
+    CHECK(charges.left(evo::HandTool::food) == 2);
+    charges.refill(std::numeric_limits<float>::quiet_NaN());
+    CHECK(charges.left(evo::HandTool::food) == 2);
+    CHECK(charges.filled(evo::HandTool::food) == 0);
+    REQUIRE(charges.spend(evo::HandTool::wood));
+    CHECK(charges.filled(evo::HandTool::wood) == 0);
+    charges.refill(9);
+    CHECK(charges.left(evo::HandTool::wood) == 2);
+}
+
+TEST_CASE("a charge refills in ten seconds of the world's time whatever the speed, and a step while paused "
+          "refills by one tick (#1201)") {
+    auto camera = window();
+    evo::Application meadow(1, wanderers());
+    meadow.advance(0, {}, camera);
+    meadow.time().set_paused(true);
+    evo::Commands drop;
+    drop.hand = kinetra::Vec2{2, 1};
+    meadow.advance(0, drop, camera);
+    REQUIRE(meadow.charges().left(evo::HandTool::food) == 2);
+
+    meadow.ups = 240;
+    meadow.time().set_paused(false);
+    meadow.advance(0, {}, camera);
+    const auto start = meadow.world().ticks();
+    for (int frame = 0; frame < 9; ++frame)
+        meadow.advance(0.25, {}, camera);
+    REQUIRE(meadow.world().ticks() - start == 540);
+    CHECK(meadow.charges().left(evo::HandTool::food) == 2);
+    CHECK(meadow.charges().filled(evo::HandTool::food) == doctest::Approx(0.9));
+    meadow.advance(0.25, {}, camera);
+    REQUIRE(meadow.world().ticks() - start == 600);
+    CHECK(meadow.charges().left(evo::HandTool::food) == 3);
+
+    meadow.time().set_paused(true);
+    meadow.advance(0, drop, camera);
+    REQUIRE(meadow.charges().left(evo::HandTool::food) == 2);
+    meadow.time().request_step();
+    meadow.advance(1, {}, camera);
+    REQUIRE(meadow.world().ticks() - start == 601);
+    CHECK(meadow.charges().filled(evo::HandTool::food) ==
+          doctest::Approx(meadow.world().settings().tick_seconds / evo::HandCharges::refill_seconds));
+}
+
+TEST_CASE("WOOD spends its own charges and not those of FOOD or STONE, and an empty WOOD gives no wood and "
+          "says so (#1201)") {
+    constexpr auto wood = static_cast<std::size_t>(evo::Material::wood);
+    auto camera = window();
+    evo::Application settling(evo::stored_open_world());
+    settling.advance(0, {}, camera);
+    settling.time().set_paused(true);
+    const auto &world = settling.world();
+    REQUIRE_FALSE(world.camps().empty());
+    const auto &camp = world.camps().front();
+    const auto pile = camp.stock[wood];
+    evo::Commands pick;
+    pick.pick = evo::HandTool::wood;
+    settling.advance(0, pick, camera);
+    REQUIRE(settling.hand_tool == evo::HandTool::wood);
+    evo::Commands give;
+    give.hand = camp.center;
+    for (int use = 0; use < evo::HandCharges::full + 1; ++use)
+        settling.advance(0, give, camera);
+    CHECK(camp.stock[wood] == pile + evo::HandCharges::full * world.settings().hand_wood);
+    CHECK(world.tally().hand_wood == 15);
+    CHECK(settling.charges().left(evo::HandTool::wood) == 0);
+    CHECK(settling.charges().left(evo::HandTool::food) == evo::HandCharges::full);
+    CHECK(settling.charges().left(evo::HandTool::stone) == evo::HandCharges::full);
+    const auto empty = settling.hand_preview(camp.center);
+    CHECK_FALSE(empty.ready);
+    CHECK(empty.hint == "NO CHARGE LEFT: IT REFILLS");
+
+    evo::Commands stone;
+    stone.pick = evo::HandTool::stone;
+    stone.hand = camp.center;
+    settling.advance(0, stone, camera);
+    CHECK(world.tally().hand_stones == 4);
+    CHECK(settling.charges().left(evo::HandTool::stone) == evo::HandCharges::full - 1);
 }
 
 TEST_CASE("the hand gives stone where the preview says ready, and the counter names it (#694)") {

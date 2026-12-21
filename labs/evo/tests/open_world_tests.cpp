@@ -154,6 +154,43 @@ TEST_CASE("the hand gives stone to a camp, and a stored world keeps it as versio
     CHECK(stored(twin) == stored(world));
 }
 
+TEST_CASE("the hand gives the camp under the pointer the wood its rules name, a miss changes nothing, and a "
+          "stored world keeps it (#1201)") {
+    constexpr auto wood = static_cast<std::size_t>(evo::Material::wood);
+    evo::WorldSettings rules;
+    rules.hand_wood = 7;
+    auto world = evo::stored_open_world(rules);
+    REQUIRE(world.settings().hand_wood == 7);
+    REQUIRE(world.camps().size() >= 2);
+    const auto untouched = stored(world);
+    CHECK_FALSE(world.give_wood({100'000, 100'000}));
+    CHECK_FALSE(world.give_wood({std::numeric_limits<float>::quiet_NaN(), 0}));
+    CHECK(stored(world) == untouched);
+    CHECK_FALSE(world.tally().touched());
+
+    for (std::size_t aimed = 0; aimed < world.camps().size(); ++aimed) {
+        std::vector<evo::Camp> before(world.camps().begin(), world.camps().end());
+        REQUIRE(world.give_wood(before[aimed].center));
+        for (std::size_t index = 0; index < before.size(); ++index) {
+            auto expected = before[index].stock;
+            if (index == aimed)
+                expected[wood] += 7;
+            CHECK(world.camps()[index].stock == expected);
+        }
+    }
+    const auto given = 7 * world.camps().size();
+    CHECK(world.tally().hand_wood == given);
+    CHECK(world.tally().touched());
+
+    const auto text = stored(world);
+    CHECK(text.starts_with("evo-world 9\n"));
+    CHECK(text.find("\nhand wood " + std::to_string(given) + "\n") != std::string::npos);
+    std::istringstream input(text);
+    auto restored = evo::World::restored(input, rules);
+    CHECK(restored.tally().hand_wood == given);
+    CHECK(stored(restored) == text);
+}
+
 TEST_CASE("the stored open world lives on, and takes the rules it is given") {
     evo::WorldSettings rules;
     rules.habitat = evo::Habitat::maze;
