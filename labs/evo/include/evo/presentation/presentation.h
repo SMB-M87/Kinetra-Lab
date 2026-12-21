@@ -144,24 +144,25 @@ struct StatisticsRow {
     kinetra::Color color{};
     std::string_view card;
 };
-struct StatisticsBand {
-    kinetra::ui::Rect bounds, fold;
+struct StatisticsSheet {
+    kinetra::ui::Rect bounds, close;
     float scale{};
     std::vector<StatisticsRow> rows;
-    bool yields_map{};
 };
-inline constexpr float statistics_smallest_scale = 1, statistics_band_room = 300;
-inline constexpr int statistics_folded_lines = 2;
-std::optional<StatisticsBand> statistics_band(const Application &application, kinetra::Vec2 viewport,
-                                              const kinetra::ui::TouchControls<PlayAction> *controls,
-                                              const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
+inline constexpr float statistics_smallest_scale = 1, statistics_sheet_share = 1.f / 3;
+std::optional<StatisticsSheet>
+statistics_sheet(const Application &application, kinetra::Vec2 viewport,
+                 const kinetra::ui::TouchControls<PlayAction> *controls,
+                 const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
+inline constexpr float stats_button_width = 48;
+kinetra::ui::Rect stats_button(bool debug);
 struct StatisticsPress {
-    bool taken{}, fold{};
+    bool taken{}, toggle{};
 };
 StatisticsPress press_statistics(const Application &application, const kinetra::Input &input,
                                  kinetra::Vec2 viewport,
                                  const kinetra::ui::TouchControls<PlayAction> *controls,
-                                 const kinetra::ui::Theme &theme, kinetra::ui::FrameState &state);
+                                 const kinetra::ui::Theme &theme);
 
 inline constexpr std::size_t feed_length = 5;
 inline constexpr float feed_hold_seconds = 20, feed_fade_seconds = 40, feed_faintest = 0.35f;
@@ -202,19 +203,13 @@ bool press_overlay_legend(Application &application, const kinetra::Input &input,
 
 struct MapLayout {
     kinetra::ui::Rect bounds, map, button, fold;
-    bool folded{}, yielded{};
+    bool folded{};
 };
 inline constexpr float map_width = 200, map_height = 140;
 float map_scale(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
 std::optional<MapLayout> map_layout(const Application &application, const kinetra::ui::Theme &theme,
-                                    kinetra::Vec2 viewport,
-                                    const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
-float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
-                    const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
-std::optional<float> folded_map_clear_top(const Application &application, const kinetra::ui::Theme &theme,
-                                          kinetra::Vec2 viewport);
-std::optional<float> open_map_clear_top(const Application &application, const kinetra::ui::Theme &theme,
-                                        kinetra::Vec2 viewport);
+                                    kinetra::Vec2 viewport);
+float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
 
 struct MapContent {
     kinetra::Aabb world{}, camera{};
@@ -223,20 +218,17 @@ struct MapContent {
     kinetra::ui::MinimapView view() const { return {world, areas, marks, camera}; }
 };
 MapContent map_content(const Application &application, const kinetra::ui::Theme &theme, kinetra::Aabb view);
-void draw_map(kinetra::Runtime &runtime, const Application &application,
-              const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+void draw_map(kinetra::Runtime &runtime, const Application &application);
 
 struct MapPress {
     bool taken{};
     std::optional<kinetra::Vec2> look_at;
     bool next_cluster{};
     bool fold{};
-    bool yielded{};
 };
 MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
-                   kinetra::ui::FrameState &state,
-                   const kinetra::ui::TouchControls<PlayAction> *controls = nullptr);
+                   kinetra::ui::FrameState &state);
 
 std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
                                                       kinetra::Accessibility &accessibility,

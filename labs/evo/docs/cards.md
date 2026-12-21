@@ -403,7 +403,7 @@ try: Watch MINES and STONE MINED in the statistics.
 
 ## The statistics
 
-The statistics are at the bottom left while STATISTICS is on in SETTINGS; the population graph is at the bottom right.
+The statistics stay off the play screen: STATS in the top row, or STATISTICS in SETTINGS, opens them as a sheet from the bottom, the counts at its bottom left and the population graph at its bottom right.
 
 ```card id=evo.hud.census
 title: Census
@@ -461,18 +461,25 @@ why: Generations show how far the lines have come from their founders.
 try: Raise UPS and watch the highest generation climb.
 ```
 
-```card id=evo.hud.statistics
-title: Statistics on a phone
-what: The world's counts on a panel above the touch controls, two lines while folded.
-why: On a small screen the counts need a backdrop and room to be read at all.
-try: Open it with + to see every count, and fold it with - to give the meadow back.
+```card id=evo.hud.stats
+title: Statistics button
+what: STATS opens the statistics as a sheet from the bottom and closes it again.
+why: The play screen holds the ladder, the world and the hand; the counts come on request.
+try: Press STATS, read the counts, and press it again to give the world back.
 ```
 
-```card id=evo.hud.statistics_fold
-title: Fold the statistics
-what: Shows two lines of the statistics, or all of them; + opens, - folds.
-why: Time and generations say most; the rest is there when you ask for it.
-try: Open the statistics in a settling world to count its camps and fires.
+```card id=evo.hud.statistics
+title: Statistics
+what: The world's counts on a sheet from the bottom; the world stays in view above it.
+why: Numbers beside the world draw the eye from it, so they wait on a sheet until you ask.
+try: Open it in a settling world to count its camps and fires.
+```
+
+```card id=evo.hud.statistics_close
+title: Close the statistics
+what: Closes the statistics sheet, as STATS does.
+why: The sheet covers the bottom of the world and, on a phone, the touch controls.
+try: Close the sheet and play on.
 ```
 
 ```card id=evo.hud.time
