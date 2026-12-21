@@ -1,11 +1,28 @@
 **[Home](Home)** · [Repository](https://github.com/SMB-M87/Kinetra-Lab) · [Issues](https://github.com/SMB-M87/Kinetra-Lab/issues)
 
 <details>
-<summary><b>Demo</b> (3)</summary>
+<summary><b>Demo</b> (13)</summary>
 
 - [Overview](Demo)
+- [Playing Demo](Demo-playing)
+- [A world that follows the player](Demo-streaming)
+- [What the agents do](Demo-agents)
+- [One tick of Demo](Demo-tick)
+- [How Demo is built](Demo-architecture)
+- [Changing Demo](Demo-changing)
+
+<details>
+<summary>Tests (5)</summary>
+
+- [Overview](Demo-tests)
+- [Scenes turned, moved and reordered](Demo-tests-metamorphic)
+- [Running Demo's experiments](Demo-tests-experiments)
+- [Convergence, the guarantee and tuning](Demo-tests-checks)
+- [Smoother paths and shared routes](Demo-tests-paths)
+
+</details>
+
 - [Your own scenes](Demo-scenes)
-- [Tests](Demo-tests)
 
 </details>
 
@@ -37,28 +54,117 @@
 </details>
 
 <details>
-<summary><b>Evo</b> (11)</summary>
+<summary><b>Evo</b> (47)</summary>
 
 - [Overview](Evo)
-- [Reference](Evo-reference)
-- [Decisions](Evo-decisions)
-- [Findings](Evo-findings)
-- [Tests](Evo-tests)
-- [Redesign: one line, from a creature to a village](Evo-redesign)
+- [Playing Evo](Evo-playing)
+- [The hand](Evo-hand)
+- [Reading the world](Evo-window)
+- [Statistics and map](Evo-panels)
+- [The life of a creature](Evo-creature)
+- [How the code is laid out](Evo-structure)
+- [What must stay true](Evo-contracts)
+- [Changing Evo](Evo-changing)
+
+<details>
+<summary>Overview (5)</summary>
+
+- [Overview](Evo-reference)
+- [Options for a world](Evo-reference-world)
+- [Options for a run](Evo-reference-runs)
+- [Stored generations and worlds](Evo-reference-files)
+- [Observed runs](Evo-reference-observed)
+
+</details>
+
 - [Bodies and ecology](Evo-bodies-and-ecology)
-- [Habitats](Evo-habitats)
-- [Minds](Evo-minds)
-- [Schools and duels](Evo-schools-and-duels)
+  - [A star and plants](Evo-bodies-and-ecology-plants)
+- [Redesign: one line, from a creature to a village](Evo-redesign)
 - [Settling](Evo-settling)
+  - [The crafts](Evo-settling-crafts)
+- [Habitats](Evo-habitats)
+  - [Hunters, night and calls](Evo-habitats-night)
+  - [The river](Evo-habitats-river)
+- [Schools and duels](Evo-schools-and-duels)
+  - [Learning from the labs](Evo-schools-and-duels-teachers)
+  - [The world of the release](Evo-schools-and-duels-world)
+- [Minds](Evo-minds)
+
+<details>
+<summary>Overview (6)</summary>
+
+- [Overview](Evo-decisions)
+- [Why brains and schools work this way](Evo-decisions-minds)
+- [Why the world and its bodies work this way](Evo-decisions-world)
+- [Why camps, crafts and the river work this way](Evo-decisions-settling)
+- [Why files and codes look as they do](Evo-decisions-formats)
+- [Why the screen and the hand work this way](Evo-decisions-window)
 
 </details>
 
 <details>
-<summary><b>i4sim</b> (3)</summary>
+<summary>Overview (8)</summary>
+
+- [Overview](Evo-findings)
+- [Is school worth it?](Evo-findings-schools)
+- [Hunters, calls and food in patches](Evo-findings-calls)
+- [What fire, fields and engines are worth](Evo-findings-crafts)
+- [How fast one line grows](Evo-findings-line)
+- [What the night does to one line](Evo-findings-night)
+- [Do creatures learn the ford?](Evo-findings-river)
+- [Which v0.3.0 options became the default](Evo-findings-options)
+
+</details>
+
+<details>
+<summary>Overview (6)</summary>
+
+- [Overview](Evo-tests)
+- [Testing brains and schools](Evo-tests-minds)
+- [Testing the world, bodies and ecology](Evo-tests-world)
+- [Testing camps, one line, night and river](Evo-tests-settling)
+- [Testing files, replays and the program](Evo-tests-storage)
+- [Testing the window and the hand](Evo-tests-window)
+
+</details>
+
+- [What is still open in Evo](Evo-open)
+
+</details>
+
+<details>
+<summary><b>i4sim</b> (24)</summary>
 
 - [Overview](I4sim)
+- [Playing i4sim](I4sim-playing)
+- [Running i4sim from the command line](I4sim-command-line)
+- [The run report](I4sim-run-report)
+- [Breaking things on purpose](I4sim-disruptions)
+- [Two runs side by side](I4sim-comparison)
+- [How a mover moves](I4sim-motion)
+- [Keeping movers apart](I4sim-safety)
 - [Factory simulation architecture](I4sim-architecture)
-- [Tests](I4sim-tests)
+- [From order to product](I4sim-production)
+- [Traffic policies](I4sim-traffic)
+- [Parking and leaving](I4sim-parking)
+- [When a mover gets stuck](I4sim-stalls)
+- [Passing head-on](I4sim-passing)
+- [Changing i4sim](I4sim-changing)
+- [Differences and open points](I4sim-differences)
+
+<details>
+<summary>Tests (8)</summary>
+
+- [Overview](I4sim-tests)
+- [What i4sim's suites cover](I4sim-tests-suites)
+- [Runs pinned to one line](I4sim-tests-golden)
+- [A factory turned, moved and relabeled](I4sim-tests-metamorphic)
+- [Running i4sim's experiments](I4sim-tests-experiments)
+- [What a run measures](I4sim-tests-metrics)
+- [The standing checks](I4sim-tests-checks)
+- [Fuzzing blueprints](I4sim-tests-fuzzing)
+
+</details>
 
 </details>
 
@@ -84,24 +190,51 @@
 </details>
 
 <details>
-<summary><b>Tools</b> (18)</summary>
+<summary><b>Tools</b> (33)</summary>
 
 - [Overview](Tools)
-- [Experiment harness](Tools-bench)
+
+<details>
+<summary>Overview (8)</summary>
+
+- [Overview](Tools-bench)
+- [Running an experiment](Tools-bench-run)
+- [Comparing and the verdict](Tools-bench-compare)
+- [Gates](Tools-bench-gates)
+- [Metamorphic relations](Tools-bench-relations)
+- [Tuning a variant](Tools-bench-tuning)
+- [Changing the harness](Tools-bench-change)
 - [Experiment history](Tools-bench-history)
-- [Media capture](Tools-capture)
+
+</details>
+
+<details>
+<summary>Overview (9)</summary>
+
+- [Overview](Tools-capture)
+- [How a scene is filmed](Tools-capture-scenes)
+- [A version's video](Tools-capture-video)
+- [Changing the captures](Tools-capture-change)
+- [Shorts](Tools-capture-shorts)
+- [Writing a short](Tools-capture-shorts-script)
 - [The v0.2.0 video](Tools-capture-releases-v0_2_0)
 - [The v0.3.0 video](Tools-capture-releases-v0_3_0)
-- [Shorts](Tools-capture-shorts)
 - [Shorts of v0.2.0](Tools-capture-shorts-v0_2_0)
+
+</details>
+
 - [CI tools](Tools-ci)
 - [Coverage report](Tools-coverage)
 - [Observing Evo on many seeds](Tools-evo_observe)
-- [The v0.3.0 measurement batch](Tools-evo_observe-examples-v0_3_0)
+  - [Evo experiments as files](Tools-evo_observe-experiments)
+  - [Three studies of one family](Tools-evo_observe-studies)
 - [Mathematics check](Tools-math_check)
 - [Logic file access check](Tools-logic_io)
 - [Progress page](Tools-progress)
 - [Windows release and web page](Tools-release)
+  - [Building the zip](Tools-release-zip)
+  - [The web page](Tools-release-web)
+  - [What a version publishes](Tools-release-versions)
 - [clang-tidy on changed files](Tools-tidy)
 - [Verification by impact](Tools-verify)
 - [Web page tests](Tools-web)
@@ -117,13 +250,24 @@
 </details>
 
 <details>
-<summary><b>Way of working</b> (5)</summary>
+<summary><b>Way of working</b> (10)</summary>
 
 - [Overview](Work)
 - [Contributing](Work-contributing)
 - [Agent guide for Kinetra-Lab](Work-agent-guide)
 - [How agents work in Lab](Work-agents)
-- [Continuous integration](Work-ci)
+
+<details>
+<summary>Overview (6)</summary>
+
+- [Overview](Work-ci)
+- [What a pull request must pass](Work-ci-gate)
+- [The build jobs](Work-ci-jobs)
+- [After a merge](Work-ci-site)
+- [Release and video workflows](Work-ci-release)
+- [Housekeeping workflows](Work-ci-housekeeping)
+
+</details>
 
 </details>
 

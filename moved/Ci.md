@@ -12,31 +12,31 @@ Now at [Work-ci: ci.yml](Work-ci#ciyml).
 
 ## Triggers and settings
 
-Now at [Work-ci: Triggers and settings](Work-ci#triggers-and-settings).
+Now at [Work-ci: Triggers and settings](Work-ci-gate).
 
 ## changes
 
-Now at [Work-ci: changes](Work-ci#changes).
+Now at [Work-ci: changes](Work-ci-gate#the-quick-inspections).
 
 ## linux
 
-Now at [Work-ci: linux](Work-ci#linux).
+Now at [Work-ci: linux](Work-ci-jobs#linux).
 
 ## bench
 
-Now at [Work-ci: bench](Work-ci#bench).
+Now at [Work-ci: bench](Work-ci-jobs#bench).
 
 ## checks
 
-Now at [Work-ci: checks](Work-ci#checks).
+Now at [Work-ci: checks](Work-ci-gate#one-light).
 
 ## windows
 
-Now at [Work-ci: windows](Work-ci#windows).
+Now at [Work-ci: windows](Work-ci-jobs#windows).
 
 ## web
 
-Now at [Work-ci: web](Work-ci#web).
+Now at [Work-ci: web](Work-ci-jobs#web).
 
 ## after-ci.yml
 
@@ -52,32 +52,32 @@ Now at [Work-ci: release.yml](Work-ci#releaseyml).
 
 ## tour.yml
 
-Now at [Work-ci: tour.yml](Work-ci#touryml).
+Now at [Work-ci: tour.yml](Work-ci-release#touryml-the-video).
 
 ## shorts.yml
 
-Now at [Work-ci: shorts.yml](Work-ci#shortsyml).
+Now at [Work-ci: shorts.yml](Work-ci-release#shortsyml-the-short-films).
 
 ## record.yml
 
-Now at [Work-ci: record.yml](Work-ci#recordyml).
+Now at [Work-ci: record.yml](Work-ci-housekeeping#the-record).
 
 ## labeler.yml
 
-Now at [Work-ci: labeler.yml](Work-ci#labeleryml).
+Now at [Work-ci: labeler.yml](Work-ci-housekeeping#labels).
 
 ## alert-mirror.yml
 
-Now at [Work-ci: alert-mirror.yml](Work-ci#alert-mirroryml).
+Now at [Work-ci: alert-mirror.yml](Work-ci-housekeeping#security-warnings-as-issues).
 
 ## discussion.yml
 
-Now at [Work-ci: discussion.yml](Work-ci#discussionyml).
+Now at [Work-ci: discussion.yml](Work-ci-housekeeping#posting-in-discussions).
 
 ## prune-branches.yml
 
-Now at [Work-ci: prune-branches.yml](Work-ci#prune-branchesyml).
+Now at [Work-ci: prune-branches.yml](Work-ci-housekeeping#empty-branches).
 
 ## wiki-history.yml
 
-Now at [Work-ci: wiki-history.yml](Work-ci#wiki-historyyml).
+Now at [Work-ci: wiki-history.yml](Work-ci-housekeeping#keeping-the-wiki-current).
