@@ -315,16 +315,17 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
     sink.flush();
 
     for (const auto &creature : world.creatures()) {
-        write(*sink_, lineage_file, Line()
-                            .whole("tick", world.ticks())
-                            .text("event", "present")
-                            .whole("id", creature.id)
-                            .whole("parent", creature.parent)
-                            .whole("tribe", creature.tribe)
-                            .text("role", role_name(creature.role))
-                            .whole("generation", creature.generation)
-                            .number("age", creature.age)
-                            .crafts("know_how", creature.know_how));
+        write(*sink_, lineage_file,
+              Line()
+                  .whole("tick", world.ticks())
+                  .text("event", "present")
+                  .whole("id", creature.id)
+                  .whole("parent", creature.parent)
+                  .whole("tribe", creature.tribe)
+                  .text("role", role_name(creature.role))
+                  .whole("generation", creature.generation)
+                  .number("age", creature.age)
+                  .crafts("know_how", creature.know_how));
         last_id_ = std::max(last_id_, creature.id);
         changes_.try_emplace({creature.tribe, creature.role});
     }
@@ -367,15 +368,16 @@ void Observatory::lineage(const World &world) {
             ++(death.cause == Cause::starved ? changes.starved
                : death.cause == Cause::aged  ? changes.aged
                                              : changes.caught);
-        write(*sink_, lineage_file, Line()
-                            .whole("tick", world.ticks())
-                            .text("event", "died")
-                            .whole("id", death.id)
-                            .text("cause", cause_name(death.cause))
-                            .number("age", death.age)
-                            .whole("eaten", death.eaten)
-                            .whole("children", death.children)
-                            .crafts("know_how", death.know_how));
+        write(*sink_, lineage_file,
+              Line()
+                  .whole("tick", world.ticks())
+                  .text("event", "died")
+                  .whole("id", death.id)
+                  .text("cause", cause_name(death.cause))
+                  .number("age", death.age)
+                  .whole("eaten", death.eaten)
+                  .whole("children", death.children)
+                  .crafts("know_how", death.know_how));
     }
     const auto creatures = world.creatures();
     auto first = creatures.size();
@@ -385,15 +387,16 @@ void Observatory::lineage(const World &world) {
         const bool founded = creature.id == creature.parent;
         auto &changes = changes_[{creature.tribe, creature.role}];
         ++(founded ? changes.founded : changes.births);
-        write(*sink_, lineage_file, Line()
-                            .whole("tick", world.ticks())
-                            .text("event", founded ? "founded" : "born")
-                            .whole("id", creature.id)
-                            .whole("parent", creature.parent)
-                            .whole("tribe", creature.tribe)
-                            .text("role", role_name(creature.role))
-                            .whole("generation", creature.generation)
-                            .crafts("know_how", creature.know_how));
+        write(*sink_, lineage_file,
+              Line()
+                  .whole("tick", world.ticks())
+                  .text("event", founded ? "founded" : "born")
+                  .whole("id", creature.id)
+                  .whole("parent", creature.parent)
+                  .whole("tribe", creature.tribe)
+                  .text("role", role_name(creature.role))
+                  .whole("generation", creature.generation)
+                  .crafts("know_how", creature.know_how));
         last_id_ = creature.id;
     }
 }
@@ -533,24 +536,25 @@ void Observatory::observation(const World &world) {
     }
     for (std::size_t index = 0; index < world.camps().size(); ++index) {
         const auto &camp = world.camps()[index];
-        write(*sink_, camps_file, Line()
-                          .whole("tick", world.ticks())
-                          .number("seconds", world.seconds())
-                          .whole("camp", index)
-                          .whole("tribe", camp.tribe)
-                          .text("school", tribe_name(camp.tribe))
-                          .number("x", camp.center.x)
-                          .number("y", camp.center.y)
-                          .flag("hearth", camp.hearth)
-                          .flag("fire", camp.fire)
-                          .whole("huts", camp.hut_count)
-                          .flag("field", camp.field.has_value())
-                          .whole("carts", static_cast<std::uint64_t>(camp.carts))
-                          .flag("kiln", camp.kiln.has_value())
-                          .flag("engine", camp.engine)
-                          .flag("mine", camp.mine.has_value())
-                          .whole("metal", static_cast<std::uint64_t>(camp.metal))
-                          .table("stock", material_names, camp.stock));
+        write(*sink_, camps_file,
+              Line()
+                  .whole("tick", world.ticks())
+                  .number("seconds", world.seconds())
+                  .whole("camp", index)
+                  .whole("tribe", camp.tribe)
+                  .text("school", tribe_name(camp.tribe))
+                  .number("x", camp.center.x)
+                  .number("y", camp.center.y)
+                  .flag("hearth", camp.hearth)
+                  .flag("fire", camp.fire)
+                  .whole("huts", camp.hut_count)
+                  .flag("field", camp.field.has_value())
+                  .whole("carts", static_cast<std::uint64_t>(camp.carts))
+                  .flag("kiln", camp.kiln.has_value())
+                  .flag("engine", camp.engine)
+                  .flag("mine", camp.mine.has_value())
+                  .whole("metal", static_cast<std::uint64_t>(camp.metal))
+                  .table("stock", material_names, camp.stock));
     }
     if (ledger_at_) {
         write(*sink_, ledger_file, ledger_line(world, *ledger_at_));

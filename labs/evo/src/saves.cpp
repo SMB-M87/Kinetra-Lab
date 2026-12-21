@@ -58,7 +58,8 @@ void ObservationFolder::flush() {
 void ObservationFolder::close() {
     files_.flush();
     if (!files_.written())
-        throw std::runtime_error("Cannot write the observatory in " + kinetra_lab::utf8_text(files_.folder().u8string()));
+        throw std::runtime_error("Cannot write the observatory in " +
+                                 kinetra_lab::utf8_text(files_.folder().u8string()));
 }
 
 }

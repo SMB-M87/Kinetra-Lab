@@ -188,7 +188,8 @@ void LineFiles::open(std::string_view name) {
 void LineFiles::line(std::string_view name, std::string_view text) {
     const auto found = files_.find(name);
     if (found == files_.end())
-        throw std::invalid_argument("No open file " + std::string(name) + " in " + utf8_text(folder_.u8string()));
+        throw std::invalid_argument("No open file " + std::string(name) + " in " +
+                                    utf8_text(folder_.u8string()));
     *found->second << text << '\n';
 }
 
