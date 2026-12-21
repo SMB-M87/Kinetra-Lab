@@ -1,86 +1,75 @@
-# Evo: bodies and ecology
+# Bodies and genes
 
-A creature's body and the genes beside its brain, movement with momentum, where food comes from under a star, and the index that finds what is near. It is a page of [Evo's guide](Evo#options-at-a-glance), which gives each option one line; a creature's life and the core terms are there.
+A creature in Evo is more than its brain. It has a body with weight that cannot stop on the spot, and a character that makes one bold and another shy. Both can be inherited with small changes. This page explains how bodies move, what it costs to be big, and which traits evolution can shape beside the brain.
 
 ## Table of contents
 
-- [Concepts](#concepts)
-- [Genes beside the brain](#genes-beside-the-brain)
 - [Movement: bodies](#movement-bodies)
+- [What size costs](#what-size-costs)
+- [Genes beside the brain](#genes-beside-the-brain)
+- [How fast a line changes](#how-fast-a-line-changes)
 - [Ecology: a star and plants](#ecology-a-star-and-plants)
-- [The index of places](#the-index-of-places)
-- [Invariants](#invariants)
-- [Changing bodies and ecology](#changing-bodies-and-ecology)
+- [What always holds](#what-always-holds)
 
 [Evo](Evo) · [Parent guide](Labs) · [Documentation index](Home)
 
-## Concepts
-
-| Term | Meaning |
-| --- | --- |
-| Body, temperament, mutation | The genes beside the brain (`genes.h`): a body's size, elongation, hue and pattern, a temperament's boldness, curiosity, sociability and diligence, and a line's mutation chance and strength. Each starts at the value that gives the world as it was before it existed; the body's drift with `--body-drift`, boldness, curiosity and sociability with `--temperament-drift`, and the mutation factors with `--evolve-mutation` ([issue 650](https://github.com/SMB-M87/Kinetra-Lab/issues/650)) |
-| Movement | How a creature carries out its two movement outputs, which mean the same under both kinds (`--movement`, [issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)): a *glider* pushes in its own frame up to a hard top speed and faces where it travels; a *body* thrusts along a heading of its own against drag and turns that heading within a turn rate, so it coasts and slows, slips in a turn, and a long one carves. A world that the program or the launcher founds moves as bodies from v0.3.0 (`evo::default_movement`, [issue 713](https://github.com/SMB-M87/Kinetra-Lab/issues/713)); a school's classes, its exams, `--tournament` and a stored world of gliders keep gliding |
-| Ecology | Where food comes from (`--ecology`, [issue 653](https://github.com/SMB-M87/Kinetra-Lab/issues/653)): under *pieces* (the default) it appears from nothing; under *flow* a star lights a layer of plants that grow by light, soil grains and temperature, bear the pieces as fruit, and keep books of energy and grains that balance every tick |
-| Size, elongation | A body's mass grows with the square of its size. It burns energy by Kleiber's law, mass^(3/4): more in all, less per unit of mass. It stores energy and pays for a child in proportion to its mass, lives mass^(1/4) times as long, and accelerates and runs mass^(1/4) times as slowly. Elongation speeds it up straight ahead and slows its turns, each by the fourth root of its length over its width. It touches, eats, hunts and senses with its own radius, size times the settings' (`BodyScale`, `genes.h`) |
-
-## Genes beside the brain
-
-**Temperament.** Two grazers with one brain can still act differently: the fixed jobs read a grazer's temperament, after the boldness-shyness axis that animal behaviour research measures ([issue 650](https://github.com/SMB-M87/Kinetra-Lab/issues/650)). *Boldness* (0.5 to 1.5, 1 by default) sets how near a hunter may come before the grazer counts it as a threat: within `2 - boldness` times its sight of two body radii beyond its senses, so a bold grazer goes on fetching wood where a shy one walks to its fire. *Sociability* (0.5 to 2, 1 by default) sets how far from its camp a grazer still counts as home, as a share of the 16 units between camps: from within it, a grazer walks to the fire or a hut when a hunter shows, comes for a cart or sows the field; beyond it, it works alone and, with full hands, founds a camp of its own where one fits. *Curiosity* (0 to 1, 0.25 by default) is how often a creature tries a move beside its brain's in experience mode. A founder passes its temperament to its line, and with `--temperament-drift X` a child's boldness, curiosity and sociability differ from its parent's by a normal step of standard deviation `X` each. *Diligence* (below) belongs to the temperament too, but a founder takes it from the world's settings.
-
-**A mutation rate that evolves.** How fast a line changes is itself inherited ([issue 650](https://github.com/SMB-M87/Kinetra-Lab/issues/650)). Each line carries two factors of the world's mutation chance and strength, from 1/8 to 8 and 1 by default. With `--evolve-mutation` a child's factors are its parent's, each times a random step of the self-adaptation of evolution strategies, `exp(0.2 N(0, 1))`; its brain then mutates with the world's chance and strength times its own factors, and its body and temperament drift by steps times its strength factor. A line that changes fast finds new ways in a world that changed and loses what works in one that did not, so selection, not a rule, sets the rate: the census shows the mean factors of the living (`mut rate`, `mut step`).
+Subpages: [A star and plants](Evo-bodies-and-ecology-plants)
 
 ## Movement: bodies
 
-**A body with momentum.** With `--movement body` ([issue 652](https://github.com/SMB-M87/Kinetra-Lab/issues/652)) a creature no longer glides: it has a heading of its own, its facing, and Kinetra's `step_heading_body()` ([heading_body.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/simulation/heading_body.h)) moves it each tick. Its brain's two outputs keep their meaning, an acceleration in its own frame as shares of its largest push `P` (the glider's push forward, `max_acceleration` scaled by `BodyScale`): forward is a thrust `forward * P` along the heading, and left asks for a centripetal acceleration `left * P`, a turn of `left * P / speed`. Drag ends full thrust at the glider's top speed `V`: forward drag `k = P / V` (3 per second for every body today), sideways `k` times the elongation, a keel, so a long body slips less in a turn. Its turn follows the asked one with a time constant of 0.1 s times size times elongation, and is at most 6 rad/s over its elongation at rest, half that at its top speed. Below the speed `P / rate at rest` (2 units per second for the round body) a body turns at `left` times its rate at rest instead, so it turns on the spot as far as it is asked, and a still one with no ask stays still. So a body coasts and slows, a fast one curves wide, a long one swings round slowly and carves, a small one darts. Senses still read the facing; the schools' teachers keep facing their velocity, which is the heading of a body that does not slip, so their lessons keep their frame. Only `+ - * /` and square roots: a world of bodies is the same on every compiler.
+Picture an ice skater and a shopping trolley. Neither goes where you point the moment you point. They keep going, and turning at speed takes room. A creature with a *body* moves like that. It has a direction it faces, its brain pushes it forward along that direction and asks for a turn, and drag slows it down. So it coasts when it stops pushing, swings wide at speed, and can turn on the spot only when it is slow.
+
+The other, simpler way of moving is called *gliding*: the creature is pushed in any direction at once and always faces where it travels. Both understand the same two answers from the brain, so a brain that learned to glide can steer a body.
+
+Which one a world uses:
+
+- A world that you found, from the launcher or the lab's program, has bodies.
+- Schools, exams and tournaments glide, because only whole worlds were measured with bodies.
+- A stored world keeps the movement it was stored with. You can turn a stored world of gliders into one of bodies, not the other way round.
+
+The option is `--movement body` or `--movement glide`. Note that the settings struct itself, `WorldSettings`, still defaults to gliding; the program and the launcher choose bodies on top of it.
+
+The motion itself is Kinetra's `step_heading_body()` ([heading_body.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/simulation/heading_body.h)). Forward drag is set so that a full push ends at the same top speed as a glider's, 4 units per second. Sideways drag is that times the body's length over its width, like a keel, so a long body slips less in a curve. A round body turns at most 6 radians per second at rest and half that at top speed. A longer one turns more slowly.
+
+## What size costs
+
+A body has a *size* (0.5 to 2, normally 1) and an *elongation*, its length over its width (1 to 3). Neither is free. The rules follow what biologists measure in animals:
+
+| Trait | Changes with size `s` | At size 2 |
+| --- | --- | --- |
+| Mass, energy it can store, price of a child | `s²` | 4 times |
+| Energy burned | mass to the power 3/4 | 2.8 times |
+| Lifetime | mass to the power 1/4 | 1.4 times |
+| Speed and acceleration | divided by mass to the power 1/4 | 0.7 times |
+
+So a large creature burns more in all but less for each unit of its weight, lives longer, and is slower. It touches, eats, hunts and senses with its own radius. Elongation makes a body faster straight ahead and slower to turn, each by the fourth root of the ratio. At size 1 and elongation 1 every factor is exactly 1. The factors are computed by `scale_of()` in [genes.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/genes.h).
+
+Two more genes, *hue* and *pattern*, only change how a creature looks. They exist so that you can see a family drift apart from its cousins.
+
+## Genes beside the brain
+
+Two grazers with the same brain can still behave differently, because the fixed jobs of a creature, such as fleeing to a fire, look at its *temperament*:
+
+- **Boldness** (0.5 to 1.5, normally 1) is how near a hunter may come before the grazer treats it as a threat. A shy one is already on its way to the fire while a bold one goes on fetching wood.
+- **Sociability** (0.5 to 2, normally 1) is how far from its camp a grazer still counts as being at home, as a share of 16 units. Within that distance it runs to the camp's fire or hut, comes for a cart and sows the field. Beyond it, it works alone and founds a camp of its own when its hands are full.
+- **Curiosity** (0 to 1, normally 0.25) is how often a creature tries a different move from the one its brain chose, in a world with [learning from experience](Evo-minds#learning-within-a-lifetime).
+- **Diligence** is how hungry a grazer may get before it stops working ([settling](Evo-settling#diligence)).
+
+By default nobody's body or temperament changes: each child has exactly what its founder had, except for diligence in a settling world. Two options switch the drift on. `--body-drift X` changes a child's size, elongation, hue and pattern by a random step with standard deviation `X`; `--temperament-drift X` does the same for boldness, curiosity and sociability. They are off because measurements showed bodies shrinking to the smallest size and the population tripling: nothing in this world yet pays for being big.
+
+## How fast a line changes
+
+A family that changes quickly finds new ways when the world changes, and loses what works when it does not. So how fast should it change? With `--evolve-mutation` that is inherited too. Each line carries two factors, one for how often a gene changes and one for how much, both starting at 1 and kept between 1/8 and 8. A child gets its parent's factors, each multiplied by a small random step.
+
+The factors scale how its brain changes and how its body and temperament drift. No rule says what they should be; lines with a good rate simply have more descendants. The census prints the average of the living as `mut rate` and `mut step`.
 
 ## Ecology: a star and plants
 
-```mermaid
-flowchart LR
-    Star[Star: light by day] -->|light taken| Plants
-    Soil[Soil grains] -->|grains as they grow| Plants
-    Plants -->|bear| Fruit
-    Fruit -->|eaten| Grazers
-    Grazers -->|caught, a quarter| Hunters
-    Plants -->|die back| Litter
-    Grazers -->|dead bodies| Litter
-    Hunters -->|dead bodies| Litter
-    Litter -->|decays, its grains| Soil
-    Plants -->|burn| Heat
-    Litter -->|decays| Heat
-```
+Normally food in Evo appears from nothing at a steady rate. With `--ecology flow` it does not. A star shines, plants grow in its light and bear the food as fruit, and everything that dies returns to the soil. This is off by default. [A star and plants](Evo-bodies-and-ecology-plants) explains how it works and why its energy always adds up.
 
-*Takeaway:* under `flow` the energy comes only from the star and ends as heat, and the grains go round from soil to plants, bodies, litter and soil again; `Ledger` books every arrow where it happens, so the books balance every tick ([ecology.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/ecology.h)). Creatures also burn into heat, dung goes to the soil, and smoke and erosion take grains out.
+## What always holds
 
-With `--ecology flow` ([issue 653](https://github.com/SMB-M87/Kinetra-Lab/issues/653), [decisions](Evo-decisions)) food no longer appears from nothing. A star gives light over a day of 240 simulated seconds: `max(0, sin)` of the day's phase, dark for the second half; the temperature follows it around 293 K, ±6 K, an eighth of a day later, and scales every rate by Arrhenius' law `exp(6000 K (1/293 - 1/T))`, about twice per 10 K. These are one `kinetra::sin` for each and one `kinetra::exp` a tick for the whole world.
-
-The plants are a layer of square cells of 2 units over the walls (`Plants`, a block of `kinetra::CellGrid`s, one per compartment, `PlantBlock`): plants and litter in quanta of 2^-16 units, and whole grains of nutrient in the plants, the soil and the litter. A cell under a rock or a wall is not ground: what spreads there dies into its litter. Each tick updates one slice of the cells, as many slices as a second has ticks (`ticks_per_second()`, refused unless whole), so each cell lives through one second at a time:
-
-- the litter decays into heat and its grains into the soil, rounded up so it ends;
-- the plants grow `0.14 P (1 - P/20) min(light, soil / (soil + 8))` units (logistic, and Liebig: the scarcer of light and nutrient limits), at most what the soil's grains make; they burn 0.4% into heat and 0.2% die into the litter; they keep 4 grains a unit, from the soil as they grow and into the litter as they shrink;
-- a cell with plants and room bears a piece of fruit, of today's radius and energy, with chance `0.035 P/20`, at a free point drawn from the plants' own stream; at most one lies on a cell;
-- then `kinetra::spread()` moves a sixteenth of the slice's plants and their grains to the four neighbors, exactly.
-
-Every cell of ground also weathers 0.01 grains a second from rock; a bare cell (plants below 2 units) loses 2% of its soil a second, rounded up, to "lost".
-
-The food is the fruit, so smell, the attractor, a mind's attention and `eat()` keep their meaning, and no sense, lesson or gene changes. A creature that eats a piece takes its energy and keeps its grains up to what its body holds (12 grains per unit of mass); the rest drops as dung into the soil of the piece's cell. A birth needs grains as well as energy: the parent must hold the child's 8 grains per unit of mass and gives them to it, and waits until it does; founders and rescues bring theirs from outside. A hunter takes a quarter (`catch_share`) of a caught grazer's own energy and grains, up to its limits; a death, caught or not, puts what the body still holds into the litter of its cell, energy in whole quanta and every grain, where it decays back into the soil, so the green comes back stronger where many died. The hand's food stays an import. `Ledger` books every change where it happens: the start, light taken, imports (the hand's food), plants, fruit, litter, heat, what was eaten and what dead bodies returned, in exact integers; the creatures' float energy as the difference of the two floats in double, with what a receiver did not take, metabolism and less than a quantum of a death booked to heat, and founders and rescues booked as imports; the grains exactly, the living's among them. Nothing sums the grid in a tick; `Plants::audited()` does, for the tests. At the defaults the meadow bears about 13 units of fruit a second over a day, against the 14 that appear under pieces, and feeds about as many creatures (see the pull request of step 1). Patches are refused under flow. The window shows the cells, paler where the soil is poor and greener with plants, and dims the floor to 45% at night.
-
-Settling and the open world under flow (#653 step 2b): sowing puts the sower's `sow_cost` into the plants of its field's cells (`sown`), a seed ripens into those plants instead of a piece, and a field that holds seeds grows twice as fast, four times with a running engine; mining's work goes to heat. A working kiln's smoke stops fruit in its reach except on a field, takes 2 soil grains a second from each cell there and kills 3% of its plants a second into the litter, so the ground under a busy camp pales and its plants thin. The open world holds one block of 16 by 16 cells per revealed square, made as the square is revealed and booked as `explored`; plants spread within a block. A square sleeps while no creature sees into it (checked at the first tick of each second): it is not updated, and the fruit lying on it goes back into its plants, up to their capacity, the rest into the litter, its grains into the soil; it wakes as it stood. Each of the open world's blocks takes its second whole at a tick of its own. The open world's plants bear at most 19 pieces a second in all (`open_fruit_budget`, scaled with the population by `crowd_settings()`), as pieces grows 14: each second the bearing chance is scaled by the budget over the chances of the second before. The removal of far food does not run under flow, and the window draws the open world's plants in its view.
-
-Seen, measured and stored (#653 step 3): the ledger also keeps what the plants burnt (`respired`) and what of the plants and fruit died into the litter (`died`), and per level, grazers and hunters, what its creatures took in from fruit or a catch (`intake`), burnt into heat and passed to the litter when they died; the totals stay as they were, so the books hold as before. `flows_between()` turns two ledgers into the `Flows` between them, with the trophic efficiency of each level: what the grazers took in over the light the plants took, and what the hunters took in over what the grazers took in, none at night when the plants took no light. The observatory writes them once a simulated minute to `ledger.jsonl` ([observed runs](Evo-reference#observed-runs)), and `tools/evo_observe` sums them per seed. A world of flow is stored as version 8 with its blocks, cells, ledger, budget and plants' stream ([stored worlds](Evo-reference#stored-worlds)), and goes on tick for tick. With the statistics on, the window shows the flows of the last whole minute in a panel at the bottom left, above the statistics' lines: light, plants, grazers and hunters as boxes with bands between them as tall as the energy that passed, the litter and the heat below, and each level's efficiency ([what the window draws](Evo-reference#what-the-window-draws)). On seed 1 of the release's world under flow (graduates, open, settling, Demo's hunters), ten minutes take 1.53 million units of light, the grazers 8,250 and the hunters 65: 0.54% and 0.79%; eight seeds wait for [#644](https://github.com/SMB-M87/Kinetra-Lab/issues/644).
-
-## The index of places
-
-The points (creatures and food) are indexed by Kinetra's `PointIndex` ([point_index.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/simulation/point_index.h)), which returns what its `SpatialGrid` returns for boxes of zero size, in the same order, for less; the rocks and walls stay in a `SpatialGrid`. Two lookups that every creature makes are listed for all creatures at once instead ([#649](https://github.com/SMB-M87/Kinetra-Lab/issues/649)): the creatures each one senses, at each decision, and the creatures that may touch each one, at each tick, for `part()`. A list holds a superset of what the lookup would find, in index order, and the same test the lookup makes picks from it, so the result is the same; when the pushes of `part()` carry a creature too far for its list, it looks up as before.
-
-## Invariants
-
-- **With a body drift of zero, every creature has its founder's body** and the world takes no draw for it: every recorded fingerprint stands, and a world, generation or code whose bodies are all today's is written as it was before bodies had genes. A body of size 1 and elongation 1 scales every rule by exactly 1 (`scale_of()`), so a founder's plain body changes nothing either. With drift, size and elongation act, so the meadow is the one recorded with drift.
-- **With a temperament drift of zero, every creature has its founder's temperament**, and the world takes no draw for it; with drift, a child's temperament is drawn from the body's stream after its body. A temperament of today's genes (boldness 1, curiosity 0.25, sociability 1) gives every threshold exactly as before, and is written in no file or code, so a file of today's temperaments is written as it was.
-- **A world of pieces stays as it was.** Under `--ecology pieces`, the default, a world has no plant layer, takes no draw of the plants' stream and books nothing: every recorded fingerprint and the stored open world stand. A world of pieces is stored exactly as before, and its observatory writes no ledger; a world of flow is stored as version 8 and keeps its ecology.
-- **The books of flow balance every tick.** Energy outside the creatures and every grain are integers and equal their start, light and imports exactly; the creatures' energy within 1e-9 of what flowed through them.
-- **A world of gliders stays as it was.** Under `--movement glide`, the rule of `WorldSettings` and of the schools, `move()` and `travel()` do what they did before movement had a kind, no angular velocity is written and a file keeps its version and bytes; every fingerprint recorded before #652 stands.
-
-## Changing bodies and ecology
-
-- **A new count of the `Ledger` or a new member of `PlantsState` or `PlantBlock`** needs a place in `world_state.cpp` too (`each_number()`, `put_plants()`, `plants_of()`, `each_grid()`); the ledger is taken apart by name, so a count without a place does not compile. A world of flow is version 8; a change to what it holds raises the version and still reads 8. The marks of settling are not stored: `Plants` must keep getting them from `set_marks()` before every update, or a restored world would bear on smoked cells for a tick.
+- **No drift means no change.** With a drift of zero the world draws no random number for it, so a run is identical to one from before the option existed, and files are written as they were.
+- **An ordinary body changes nothing.** Every rule is scaled by exactly 1.
+- **Only simple arithmetic.** Bodies move with plus, minus, times, divide and square roots, so a world of bodies is the same with every compiler.
+- **The largest body sets the reach.** Lookups for sensing, touching and hunting search as far as the largest living body requires, so a size-2 creature is never overlooked.
