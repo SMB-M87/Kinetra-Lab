@@ -217,8 +217,8 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.hud.ups",
             "Ticks per second",
-            "The ticks per second the clock reached, then the ones asked for.",
-            "The first number drops when the processor cannot keep up or the run is paused.",
+            "The ticks per second reached, then the ones asked for, over a bar filled to the share reached.",
+            "The first number and the bar drop when the processor cannot keep up or the run is paused.",
             "Press E a few times and see where the first number stops following.",
             "labs/i4sim/docs/cards.md#the-hud",
         },
