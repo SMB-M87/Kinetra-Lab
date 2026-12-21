@@ -1713,7 +1713,8 @@ TEST_CASE("a moment's ring is drawn at its mover, grows in motion and stands sti
                 float nearest = 1000, farthest = 0;
                 for (std::size_t i = 0; i < shown.size(); ++i)
                     if (shown[i] != without[i]) {
-                        const Vec2 at{float(i % 640) + 0.5f, float(i / 640) + 0.5f};
+                        const std::size_t column = i % 640, row = i / 640;
+                        const Vec2 at{float(column) + 0.5f, float(row) + 0.5f};
                         const float distance = length(at - Vec2{320, 240});
                         nearest = std::min(nearest, distance);
                         farthest = std::max(farthest, distance);
