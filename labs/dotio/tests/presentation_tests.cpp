@@ -3146,3 +3146,56 @@ TEST_CASE("on a phone on its side a finger drag scrolls the enemy inspector, one
     CHECK_MESSAGE(rows() != first, "a drag begun on the card scrolls it");
     CHECK(application.selected_enemy() == &enemy);
 }
+
+TEST_CASE(
+    "on a phone on its side a finger drag scrolls the enemy inspector to the wheel's last line and back "
+    "to its first (#1170)") {
+    Runtime runtime("Dotio inspector reach", 844, 390);
+    runtime.reader().read_back(true);
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), runtime.camera);
+    auto &application = session->application();
+    auto &enemy = application.simulation().get_enemies()[0];
+    enemy.reset();
+    enemy.body.position = application.simulation().get_player().body.position + Vec2{80, 0};
+    application.select_enemy(dotio::to_world(enemy.body.position));
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto card = shown_rect(*session, "dotio.inspector.panel");
+    REQUIRE(card.has_value());
+
+    const auto rows = [&] {
+        session->render(runtime);
+        std::vector<std::uint8_t> pixels;
+        const auto &frame = runtime.reader().frame();
+        for (int y = int(card->corner.y) + 26; y < int(card->corner.y + card->size.y) - 2; ++y)
+            for (int x = int(card->corner.x) + 2; x < int(card->corner.x + card->size.x) - 6; ++x)
+                for (const auto channel : frame.pixel(x, y))
+                    pixels.push_back(channel);
+        return pixels;
+    };
+    const auto drag = [&](Vec2 from, float by) {
+        session->advance(0, input.touch_down(1, from).next_frame(), runtime.camera);
+        for (int step = 1; step <= 12; ++step)
+            session->advance(0, input.touch_move(1, from + Vec2{0, by * float(step) / 12}).next_frame(),
+                             runtime.camera);
+        session->advance(0, input.touch_up(1).next_frame(), runtime.camera);
+    };
+    const auto wheel = [&](float notches) {
+        session->advance(0, input.move_to(card->center()).scroll(notches).next_frame(), runtime.camera);
+    };
+    const auto first = rows();
+    wheel(-100);
+    const auto last = rows();
+    REQUIRE_MESSAGE(last != first, "the wheel scrolls the card");
+    wheel(100);
+    REQUIRE(rows() == first);
+    session->advance(0, input.move_to({1, 1}).next_frame(), runtime.camera);
+
+    for (int pass = 0; pass < 6; ++pass)
+        drag({card->center().x, card->corner.y + card->size.y - 6}, -150);
+    CHECK_MESSAGE(rows() == last, "a finger drag reaches the line the wheel ends at, MOTION's last");
+    for (int pass = 0; pass < 6; ++pass)
+        drag({card->center().x, card->corner.y + 30}, 150);
+    CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
+}
