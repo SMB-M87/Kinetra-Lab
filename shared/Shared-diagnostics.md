@@ -39,7 +39,7 @@ flowchart LR
 
 All four rest on the same promise: [a lab with the same seed and the same commands does exactly the same](Labs#determinism). For Evo the channel and the record are still to come.
 
-The step-by-step way to track down a fault is in Kinetra's [troubleshooting as an agent](kw:Work-workbench).
+The step-by-step way to track down a fault is in Kinetra's [troubleshooting as an agent](https://github.com/SMB-M87/Kinetra/wiki/Work-workbench).
 
 ## Run log
 
@@ -79,4 +79,4 @@ Each line is a JSON record with the groups of the inspector. How you name the ob
 
 When the object is not there at some tick, its groups are `null`, so the lines keep counting. If you have [switched a system off](Launcher-overlays-debug#switching-systems-off), every record says which. A trace with everything on has no such field.
 
-`--inspect` needs a positive `--ticks`, and Dotio also asks for a `--seed`. A test per lab compares the trace with what the simulation itself reports. The code is `write_inspector_tick` in [inspector_trace.h](lab:labs/shared/include/kinetra_lab/inspector_trace.h).
+`--inspect` needs a positive `--ticks`, and Dotio also asks for a `--seed`. A test per lab compares the trace with what the simulation itself reports. The code is `write_inspector_tick` in [inspector_trace.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/inspector_trace.h).

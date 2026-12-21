@@ -59,7 +59,7 @@ flowchart LR
 
 *Takeaway:* the lab shows rows it does not understand, and the launcher answers them.
 
-It puts the rows in the memory it gives each lab (`GuideMemory::data_rows`), and wraps each session in another one that watches for a press (`WithMyData` in [my_data.h](lab:launcher/include/launcher/my_data.h)). The notice then runs in the lab's place. When it closes, the lab goes on with its panel still open.
+It puts the rows in the memory it gives each lab (`GuideMemory::data_rows`), and wraps each session in another one that watches for a press (`WithMyData` in [my_data.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/include/launcher/my_data.h)). The notice then runs in the lab's place. When it closes, the lab goes on with its panel still open.
 
 That wrapper has a consequence. Code that gets a session from the launcher and wants the lab's own class must look inside the wrapper, with `WithMyData::lab()`. To keep tools simple, only the `kinetra` program switches the rows on (`Options::my_data`). Captures, tests and a lab started on its own have no rows and no wrapper.
 

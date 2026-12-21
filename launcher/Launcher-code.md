@@ -30,7 +30,7 @@ flowchart LR
 
 *Takeaway:* the launcher decides which labs there are and in which order; each lab owns its session, and the engine owns the loop.
 
-A *registration* holds everything the menu needs to know about a lab: its name and texts, its cards, its [theme](Labs-look), and two functions, one that makes a session and one that makes a preview.
+A *registration* holds everything the menu needs to know about a lab: its name and texts, its cards, its [theme](Shared-look), and two functions, one that makes a session and one that makes a preview.
 
 ## Starting a lab
 
@@ -54,7 +54,7 @@ In Evo a world you pick from that page takes the seed of the command line, also 
 
 ## Where to find it
 
-All of it is in [launcher/](labt:launcher). The names below are both headers in `include/launcher/` and sources in `src/`:
+All of it is in [launcher/](https://github.com/SMB-M87/Kinetra-Lab/tree/main/launcher). The names below are both headers in `include/launcher/` and sources in `src/`:
 
 - `applications`: the registrations, the cards of every lab, and the scene files;
 - `alone`: a lab started on its own;
@@ -67,7 +67,7 @@ Everything except `main.cpp` and the pictures is the library `kinetra_sessions`,
 ## Adding a lab
 
 1. Add its value to `Variant`. The order there is the order in the menu.
-2. Add its registration in `applications()`, and its presentation library to `kinetra_sessions` in [CMakeLists.txt](lab:launcher/CMakeLists.txt).
+2. Add its registration in `applications()`, and its presentation library to `kinetra_sessions` in [CMakeLists.txt](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/CMakeLists.txt).
 3. Let its session derive from `kinetra_lab::Session`, return the request of its settings panel, set the title of the window to the lab's name, and describe itself in `status()`.
 4. If it has a page of choices, pass `kinetra::LeaveAction` with a label and `SessionRequest::configurations` to its settings panel, as Demo does with SCENARIOS. The first button then leads to that page.
 5. Extend `kinetra_menu` with the new name, and add its scenes to the [capture tool](Tools-capture).
@@ -78,7 +78,7 @@ Add it to `Options`, read it in `main.cpp`, and use it in the function that make
 
 ## Cards and their pictures
 
-Each card that starts something has a picture in [launcher/previews](labt:launcher/previews), named after the lab and the card's label: `evo-one-line.png`. They are built into the program, so there is nothing to install beside it. A picture is unpacked when it is first shown and then kept.
+Each card that starts something has a picture in [launcher/previews](https://github.com/SMB-M87/Kinetra-Lab/tree/main/launcher/previews), named after the lab and the card's label: `evo-one-line.png`. They are built into the program, so there is nothing to install beside it. A picture is unpacked when it is first shown and then kept.
 
 After adding or changing a card, make its picture with [capture_stills.sh](Tools-capture), giving it the names you want refreshed. `kinetra_menu` fails until every card has one, and also when a picture has no card. Then capture `launcher` and `ui-launcher` again.
 

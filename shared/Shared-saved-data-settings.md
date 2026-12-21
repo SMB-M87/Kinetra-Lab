@@ -43,7 +43,7 @@ Dotio keeps its two files itself, because no other lab has any use for them: [th
 
 ## When it is written
 
-The file is read once, when the program starts. After that, one object holds the values for the whole run, and every lab you start shares it (`kinetra_lab::RunSettings` in [guide.h](lab:labs/shared/include/kinetra_lab/guide.h)). That is why a switch in one lab also counts in the next.
+The file is read once, when the program starts. After that, one object holds the values for the whole run, and every lab you start shares it (`kinetra_lab::RunSettings` in [guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)). That is why a switch in one lab also counts in the next.
 
 After every frame the object compares its values with what is on disk and writes only when one has changed. So it does not matter which row, key or button changed it, and nobody has to remember to save. A crash costs you nothing but the last frame.
 
@@ -57,6 +57,6 @@ A store can also refuse a write, because a browser is full or the file is from a
 
 ## Adding a setting
 
-What is saved stands in one list, `kinetra_lab::saved_settings` in [saved_settings.h](lab:labs/shared/include/kinetra_lab/saved_settings.h). Every function that reads or writes a setting looks at it. A setting that is not on the list is neither read nor written, and a test leaves out each one in turn to prove that.
+What is saved stands in one list, `kinetra_lab::saved_settings` in [saved_settings.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/saved_settings.h). Every function that reads or writes a setting looks at it. A setting that is not on the list is neither read nor written, and a test leaves out each one in turn to prove that.
 
 Before you add one, ask whether a person would be surprised to find it back tomorrow. For a preference the answer is no. For anything that changes what the simulation does, it is yes.

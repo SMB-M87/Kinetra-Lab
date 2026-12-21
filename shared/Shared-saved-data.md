@@ -56,7 +56,7 @@ When there is no data folder, or a browser refuses its storage, the run gets a s
 
 ## Stores
 
-A store holds named pieces of text. There are three kinds, behind one interface (`Store` in [storage.h](lab:labs/shared/include/kinetra_lab/storage.h)):
+A store holds named pieces of text. There are three kinds, behind one interface (`Store` in [storage.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/storage.h)):
 
 - **In memory** (`MemoryStore`), for tools and tests.
 - **In a folder** (`FolderStore`). The entry `dotio/record.json` is that file in the folder.

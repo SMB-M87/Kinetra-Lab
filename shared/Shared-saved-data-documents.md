@@ -38,7 +38,7 @@ flowchart LR
 
 A write checks for a broken file first as well. A program that writes without having read thus cannot destroy the evidence.
 
-The code is `Document` in [storage.h](lab:labs/shared/include/kinetra_lab/storage.h). `Document::read` returns the data together with the way it ended.
+The code is `Document` in [storage.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/storage.h). `Document::read` returns the data together with the way it ended.
 
 ## Large entries
 

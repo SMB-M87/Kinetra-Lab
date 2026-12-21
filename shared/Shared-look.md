@@ -47,6 +47,6 @@ Every lab plays a click when its interface takes a click or a tap: on the settin
 
 Dotio has sounds of its own for a hit, a pickup, a death and a warning; [playing Dotio](Dotio-playing) tells when.
 
-A session does not play an effect right away. It puts it in a short queue (`kinetra_lab::SoundCues` in [sound.h](lab:labs/shared/include/kinetra_lab/sound.h)) and hands the queue over when it draws. The preview that plays on a card in the launcher has a queue that is always silent, so it cannot disturb the menu.
+A session does not play an effect right away. It puts it in a short queue (`kinetra_lab::SoundCues` in [sound.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/sound.h)) and hands the queue over when it draws. The preview that plays on a card in the launcher has a queue that is always silent, so it cannot disturb the menu.
 
 Screenshots, videos and graphics tests run with an audio driver that does nothing. They make no noise on a machine with speakers, and the captured clips carry no sound.

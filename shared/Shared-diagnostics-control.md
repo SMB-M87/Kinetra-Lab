@@ -37,7 +37,7 @@ In words: compute sixty ticks. Show me everything about mover 3. Which rows does
 {"ok":true,"tick":3,"command":"step","ticks":3}
 ```
 
-An answer always tells whether it worked and at which tick the run stands. A `step` answers only once its ticks have run, and what you send behind it waits. All commands and answers are in Kinetra's [control](kw:Engine-control), which this is built on.
+An answer always tells whether it worked and at which tick the run stands. A `step` answers only once its ticks have run, and what you send behind it waits. All commands and answers are in Kinetra's [control](https://github.com/SMB-M87/Kinetra/wiki/Engine-control), which this is built on.
 
 ## Standing still by default
 

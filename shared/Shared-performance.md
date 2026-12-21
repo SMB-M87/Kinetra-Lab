@@ -82,6 +82,7 @@ Not every large share is a hotspot. The loose things in Dotio take 41% of a tick
 
 ## Open points
 
-- **Drawing is not measured.** All runs here are without a window. How even Demo looks at 480 ticks per second has to be judged by playing it, with the frame-time graph on.
-- **i4sim's next candidates**, from the last profile: on the middle floor, looking around each mover takes 20% including the search, resolving contacts 15%, and planning products 8.5%. On the largest floor making the index has become 19%. The engine's check for movers that are stuck takes 5%, because it still reads every mover on every tick.
-- **Dotio's failed search** could be capped by a limit on the cells it looks at. The price is that an enemy in an open area would miss cover that is far away.
+- **Drawing is not measured.** All runs here are without a window, on a cloud machine. Neither drawing nor the desktop computer the labs are made for (Artix Linux) is in the numbers. How even Demo looks at 480 ticks per second has to be judged by playing it, with the graph of frame times on.
+- **i4sim's next candidates**, from the last profile on the 3840 by 2400 floor: looking around each mover takes 20% including the search for neighbors, resolving contacts 15%, steering 13%, and planning products 8.5%, half of it for finding routes. On the largest floor making the index has become 19%.
+- **Watching for stuck movers** takes i4sim 7%, most of it in the engine, which still reads every mover on every tick. The ideas for that are in the [design of the stall detector](https://github.com/SMB-M87/Kinetra/wiki/2026-11-29-stall-progress#open-points).
+- **Dotio's failed search** still costs about 8 ms, once for each new cell of a cornered enemy or the player. A limit on the cells it looks at would cap that. The price is that an enemy in an open area would miss cover that is far away ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-28-dotio-shelter-search#open-points)).

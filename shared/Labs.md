@@ -14,7 +14,7 @@ A lab is a small program built on the Kinetra engine to try something out: a cro
 
 [Parent guide](Project-overview) · [Documentation index](Home)
 
-Subpages: [Explain cards](Labs-cards) · [Touch and pointer](Labs-controls) · [Look and sound](Labs-look) · [Shared code](Labs-code)
+Subpages: [Explain cards](Shared-cards) · [Touch and pointer](Shared-controls) · [Look and sound](Shared-look) · [Shared code](Shared-code)
 
 The labs: [Demo](Demo) · [Dotio](Dotio) · [i4sim](I4sim) · [Evo](Evo)
 
@@ -47,8 +47,8 @@ Learn these once and they work everywhere:
 - **Settings.** The SETTINGS button or Ctrl opens a panel, and the lab stands still while it is open. Its rows are the same in every lab ([panels in every lab](Launcher-overlays)).
 - **Debug mode.** Shift+Ctrl opens a menu that shows what the lab is thinking and lets you change its values while it runs ([debug menu](Launcher-overlays-debug)). In debug mode Space pauses, T takes one step and V slows time down ([time and speed](Launcher-overlays-time)).
 - **Help on request.** The `?` button explains whatever you point at ([below](#explain-cards)).
-- **Touch.** Every lab can be played with fingers. In Demo and Dotio you steer someone; in Evo and i4sim you only move the camera ([touch and pointer](Labs-controls)).
-- **A look of its own.** All four use one calm style, each with its own accent, and share one switch for flashes and one for sound ([look and sound](Labs-look)).
+- **Touch.** Every lab can be played with fingers. In Demo and Dotio you steer someone; in Evo and i4sim you only move the camera ([touch and pointer](Shared-controls)).
+- **A look of its own.** All four use one calm style, each with its own accent, and share one switch for flashes and one for sound ([look and sound](Shared-look)).
 - **A memory.** A few settings and records survive a restart ([saved data](Shared-saved-data)).
 
 For whoever wants to look inside a run from outside, with a log, a recording or a program that plays, there is [diagnostics](Shared-diagnostics).
@@ -57,11 +57,11 @@ For whoever wants to look inside a run from outside, with a log, a recording or 
 
 Turn on `?`, rest the pointer on anything on the screen, and a card tells what it is, why it behaves as it does, and what you could try. Nothing ever pops up by itself: no tour, no tips. Help appears only when you ask for it.
 
-The texts are part of each lab's documentation and are compiled into the program, and a test fails when something on the screen has no card. [Explain cards](Labs-cards) tells how they behave and how to write one.
+The texts are part of each lab's documentation and are compiled into the program, and a test fails when something on the screen has no card. [Explain cards](Shared-cards) tells how they behave and how to write one.
 
 ## Shared Lab code
 
-The shared layer is a set of small headers in [labs/shared](labt:labs/shared/include/kinetra_lab), included as `"kinetra_lab/input.h"` and so on. Most of them hold a decision rather than an invention: which keys, which rows, in which order. [Shared code](Labs-code) lists what is there by the task you would reach for it.
+The shared layer is a set of small headers in [labs/shared](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/shared/include/kinetra_lab), included as `"kinetra_lab/input.h"` and so on. Most of them hold a decision rather than an invention: which keys, which rows, in which order. [Shared code](Shared-code) lists what is there by the task you would reach for it.
 
 ## Determinism
 

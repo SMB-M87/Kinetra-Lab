@@ -88,4 +88,4 @@ A new difficulty in Dotio is no row, but a new session, so you find it as a `sta
 
 ## Writing to it from code
 
-There is no global log. The program owns one (`kinetra_lab::RunLog` in [run_log.h](lab:labs/shared/include/kinetra_lab/run_log.h)) and passes it on by reference: to the window, to the launcher, and through that to each session. Two runs in one program can thus never write into each other's diary, and a test can give a log of its own and read what was written. The log itself, its levels and the form of a line are Kinetra's (`kinetra::Log`).
+There is no global log. The program owns one (`kinetra_lab::RunLog` in [run_log.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/run_log.h)) and passes it on by reference: to the window, to the launcher, and through that to each session. Two runs in one program can thus never write into each other's diary, and a test can give a log of its own and read what was written. The log itself, its levels and the form of a line are Kinetra's (`kinetra::Log`).

@@ -36,7 +36,7 @@ flowchart TD
 
 `kinetra_lab` is a folder of headers, and that leaves a gap the compiler does not guard. Some of those headers, such as `guide.h`, `route.h` and `sound.h`, need the window and are for presentations only. Which ones logic may include is a rule you keep yourself: [lab boundaries](Work-agent-guide#lab-boundaries) names them.
 
-A second oddity is the order of the folders. `labs/` is added to the build before `launcher/`, so a lab's own build file cannot name `kinetra_sessions` yet. The launcher's [CMakeLists.txt](lab:launcher/CMakeLists.txt) therefore links it into the four programs afterwards.
+A second oddity is the order of the folders. `labs/` is added to the build before `launcher/`, so a lab's own build file cannot name `kinetra_sessions` yet. The launcher's [CMakeLists.txt](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/CMakeLists.txt) therefore links it into the four programs afterwards.
 
 ## Where a lab differs
 

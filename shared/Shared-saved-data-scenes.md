@@ -74,7 +74,7 @@ You can also start one from anywhere with `--scene FILE`.
 
 ## Reading fields in a new lab
 
-The code is in [scene_file.h](lab:labs/shared/include/kinetra_lab/scene_file.h). `decode_scene` takes text and returns the envelope, the data and the problems. It opens no file, so it is easy to test. The lab then reads its fields through `SceneFields`, which has a function for each kind: a number, a whole number, a yes or no, a text, one of a list, a point in an area, a nested object, a list. You give each its range and the value to use when the field is absent.
+The code is in [scene_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/scene_file.h). `decode_scene` takes text and returns the envelope, the data and the problems. It opens no file, so it is easy to test. The lab then reads its fields through `SceneFields`, which has a function for each kind: a number, a whole number, a yes or no, a text, one of a list, a point in an area, a nested object, a list. You give each its range and the value to use when the field is absent.
 
 End with `finish()`. That is the call that reports the fields nobody asked for. Leave it out and spelling mistakes pass in silence again.
 

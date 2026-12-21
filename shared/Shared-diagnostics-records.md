@@ -94,4 +94,4 @@ i4sim has two particulars. The blueprint is kept as the path you gave, so replay
 
 Evo has no such options yet, because its `--record` makes a film. Its recorded run is a test in C++ (`kinetra_evo_record`).
 
-To give a lab records, let its controlled run offer what [record.h](lab:labs/shared/include/kinetra_lab/record.h) asks for (`RecordedRun`): its target, its clock, a function for one frame, its count of ticks and its fingerprint. The options, the checks and the output are shared. `kinetra_lab_record` tests that shared part, and `kinetra_<lab>_control_record_session` starts the real program, records a session and replays it, on Linux and macOS.
+To give a lab records, let its controlled run offer what [record.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/record.h) asks for (`RecordedRun`): its target, its clock, a function for one frame, its count of ticks and its fingerprint. The options, the checks and the output are shared. `kinetra_lab_record` tests that shared part, and `kinetra_<lab>_control_record_session` starts the real program, records a session and replays it, on Linux and macOS.

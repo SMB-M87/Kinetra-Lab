@@ -1,13 +1,16 @@
 # Kinetra-Lab documentation
 
-Kinetra-Lab is where the [Kinetra](https://github.com/SMB-M87/Kinetra) engine is put to work: four labs (Demo, Dotio, i4sim and Evo) and the launcher `kinetra` that starts them. New here? Read the [project overview](Project-overview) first, with its videos and quick start, then pick one lab and read its page. How to play a lab and where its parts come from live on the lab's own page; the pages below the map explain what the labs share, the tools that look inside them, and how the work is done.
+Kinetra-Lab is a collection of small worlds you can play with and look inside: a crowd that finds its way, a survival game in an endless maze, a factory floor full of moving machines, and creatures that evolve. They are called labs. All four run on the same engine, [Kinetra](https://github.com/SMB-M87/Kinetra), and one launcher starts them.
 
-All of it can be read in Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki), where this page is the home page. Explaining pages are written on the `wiki` branch; the pages that stay with the code are published from `main` after each merge ([where a page lives](https://github.com/SMB-M87/Kinetra/wiki/Work-documentation#where-a-page-lives-and-how-it-changes)).
+![The launcher with the four labs](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png)
+
+You need no knowledge of the engine to start here. To play, take the [quick start](Project-overview#quick-start) or the ready-made build for Windows from the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases). To get an impression first, watch one of the [videos](Releases#videos).
 
 ## Table of contents
 
-- [The map](#the-map)
 - [The labs](#the-labs)
+- [Where to go next](#where-to-go-next)
+- [The map](#the-map)
 - [Shared code and launcher](#shared-code-and-launcher)
 - [Tools](#tools)
 - [History](#history)
@@ -16,74 +19,88 @@ All of it can be read in Lab's [wiki](https://github.com/SMB-M87/Kinetra-Lab/wik
 
 [Project overview](Project-overview) · [Agent rules](Work-agent-guide) · [Kinetra's wiki](https://github.com/SMB-M87/Kinetra/wiki)
 
+## The labs
+
+### Demo
+
+Some fifty agents live among rocks, walls and narrow doors, each with its own place to go. How do they get through a doorway without a jam? Demo shows it, scene by scene, and lets you walk among them.
+
+![Demo: agents finding their way](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/demo-clip.gif)
+
+[Demo](Demo) tells what each scene shows. You can also write [a scene of your own](Demo-scenes).
+
+### Dotio
+
+You are alone in a maze without end, and the enemies in it think: they chase you, run out of arrows, hide to reload, and sometimes throw themselves at you. How long do you last?
+
+![Dotio: a fight in the maze](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/dotio-clip.gif)
+
+[Dotio](Dotio) is the place to start, and [how an enemy decides](Dotio-enemies) is a good first look inside.
+
+### i4sim
+
+A factory seen from above. Machines make products, and movers carry them from one to the next without colliding and without blocking each other, more than a hundred of them on the largest floor.
+
+![i4sim: movers on a factory floor](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/i4sim-clip.gif)
+
+[i4sim](I4sim) explains the factory and how to try a floor of your own.
+
+### Evo
+
+Creatures with small brains learn from watching the other labs, and then evolution takes over. They gather, make fire, build huts and teach each other, and what they know can be lost again.
+
+![Evo: camps in the meadow](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/evo-camps-clip.gif)
+
+[Evo](Evo) tells what you see and what you can do to that world yourself.
+
+## Where to go next
+
+- **You want to play.** Read about [the launcher](Launcher), then the page of one lab. In every lab the `?` button explains what you point at.
+- **You are curious how it works.** Pick one lab and follow the links on its page. Then [what the labs share](Labs), and Kinetra's [architecture](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture) for the engine below.
+- **You want to change something.** Start with [system architecture](Shared-architecture) and [way of working](Work).
+
 ## The map
 
 ```mermaid
 flowchart TD
-    Overview["Project overview"] --> Labs["Labs: the shared lab code"]
+    Overview["Project overview"] --> Labs["What the labs share"]
     Labs --> Demo
     Labs --> Dotio
     Labs --> I4sim["i4sim"]
     Labs --> Evo
     Overview --> Launcher["Launcher"]
     Labs --> Tools["Tools that look inside"]
-    Tools --> History["History: measurements and logs"]
+    Tools --> History["History: measurements"]
     Overview --> Work["Way of working"]
     Work --> Releases["Releases and videos"]
-    Labs --> Core["Kinetra's engine wiki"]
+    Labs --> Core["Kinetra's own wiki"]
 ```
 
-*Takeaway:* every lab page stands on its own; the shared pages explain what the labs have in common, and each theme below has one entry page that a new page of that theme is listed under.
-
-## The labs
-
-Each lab's entry page says what it shows, how to play it and how it is built; its sub-pages hold the reference, the tests and the deeper designs.
-
-- [Demo](Demo): scenarios on the engine; [your own scenes](Demo-scenes) to change and run with `--scene`; [tests](Demo-tests).
-- [Dotio](Dotio): the port that isolates legacy coordinates and game rules, and its enemies' navigation; [tests](Dotio-tests).
-- [i4sim](I4sim): the factory simulation; [its architecture](I4sim-architecture), how engine and application divide the work; [tests](I4sim-tests).
-- [Evo](Evo): artificial life that builds; its [reference](Evo-reference), [decisions](Evo-decisions), [findings](Evo-findings), [tests](Evo-tests) and the designs listed on its page.
+*Takeaway:* every lab's page stands on its own. Each theme has one page that tells the whole story in short and leads to the rest.
 
 ## Shared code and launcher
 
-- [Labs](Labs): the code every lab shares, from the key binding to the run's store.
-- [System architecture](Shared-architecture): how a lab's layers, the composition roots and the engine's targets fit together, how a session runs, and what the debug layers draw. Why the boundaries are as they are: Kinetra's [architecture](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture#system-context) and [conventions](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions#engine-or-application); the why of a change is in its pull request's *Decisions*, older ones in the [decision index](https://github.com/SMB-M87/Kinetra/wiki/2026-12-01-decision-index) (0002 to 0007 are Demo and Dotio's).
-- [Saved data](Shared-saved-data): the run's store and data folder, versioned documents, the saved settings and the scene files a person edits.
-- [Diagnostics](Shared-diagnostics): the run log, snapshots, the agent channel and the inspector trace.
-- [External dependencies](Shared-external): changing Kinetra from Lab, the submodule pointer and its detached HEAD.
-- [Performance](Shared-performance): where the applications spend their time, and how to measure a change.
-- [Windows](Shared-windows): the cross build from WSL, the native MSYS2 build, tests and CI.
-- [Launcher](Launcher): the `kinetra` executable; [launcher and overlays](Launcher-overlays): registration, session transitions and overlay capture.
-- [Build and verification](Project-overview#tests-and-resources), and [screenshots, clips and videos](Media) used by the project overview.
+- [Labs](Labs): what all four have in common, from the keys to the explain cards.
+- [Launcher](Launcher) and [panels in every lab](Launcher-overlays): the menu, the settings, time and the debug menu.
+- [System architecture](Shared-architecture): the layers of a lab, what starts it, and how to read the lines it draws in debug mode.
+- [Saved data](Shared-saved-data): what is kept between two runs, and where.
+- [Diagnostics](Shared-diagnostics): logs, recordings, and a program that drives a lab.
+- [Performance](Shared-performance), [Windows](Shared-windows) and [using the engine](Shared-external).
 
 ## Tools
 
-[Tools](Tools) lists every tool. The ones a newcomer meets first:
-
-- [Experiment harness](Tools-bench): `kinetra_bench` runs a lab's variants × scenarios × seeds and judges a candidate against a baseline on paired seeds; its [history](Tools-bench-history) per commit of `main`.
-- [Media capture](Tools-capture): the screenshots, clips, shorts and the version's video.
-- [Observing Evo on many seeds](Tools-evo_observe): how each tribe fared over many seeds.
-- [Verification by impact](Tools-verify): the checks a branch's changed paths call for.
-- [Windows release and web page](Tools-release): the ready-to-run zip, [the web page](Tools-release#the-web-page) and [its tests](Tools-web).
-- The checks and pages of CI: [mathematics check](Tools-math_check), [logic file access check](Tools-logic_io), [clang-tidy](Tools-tidy), [coverage](Tools-coverage), [progress page](Tools-progress), [CI runs of `main`](Tools-ci).
+[Tools](Tools) lists them all. You will meet these first: the [experiment harness](Tools-bench), which plays a lab hundreds of times to find out whether a change is really better; the [capture tool](Tools-capture), which makes the pictures and videos; and the [choice of checks](Tools-verify), which tells what to test after a change.
 
 ## History
 
-[History](History): the measurement histories of each lab, the Evo decision log and the performance log, kept as the record of how the numbers moved.
+[History](History) keeps how the numbers of each lab moved over time, and Evo's log of decisions. It is a record to look something up in, not to read through. Older designs are under [design documents](https://github.com/SMB-M87/Kinetra-Lab/wiki/Design-documents).
 
 ## Releases
 
-- [Releases and videos](Releases): every version with its text, every published video, and [how a version is made](Releases#the-version-process) in Lab.
-- [The newcomer test](Releases-newcomer-test): the fixed questions about Evo a fresh session answers before every tag.
+[Releases and videos](Releases) lists every version with what it added, every video, and how a version is made.
 
 ## Way of working
 
-How changes get in, and how agents and the user share the work. A newcomer who only wants to read the code can skip this.
+The labs are made by a user and AI agents together. [Way of working](Work) tells how a change gets in, and how you can contribute. What is being worked on now are the [issues](https://github.com/SMB-M87/Kinetra-Lab/issues) labelled `now`; what is planned stands on the [roadmap board](https://github.com/users/SMB-M87/projects/8).
 
-- [Way of working](Work): Lab's pages, and Kinetra's pages that hold everything both repositories share.
-- [Contributing](Work-contributing), the [security policy](SECURITY), and the [agent rules](Work-agent-guide) with Kinetra's [workflow](https://github.com/SMB-M87/Kinetra/wiki/Work-workflow), [conventions](https://github.com/SMB-M87/Kinetra/wiki/Work-conventions), [testing](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing) and [documentation guide](https://github.com/SMB-M87/Kinetra/wiki/Work-documentation).
-- [How agents work in Lab](Work-agents) and [continuous integration](Work-ci): what is Lab's own.
-- What is changing now: the open pull requests and the issues labelled `now`; earlier changes under [Design documents](https://github.com/SMB-M87/Kinetra-Lab/wiki/Design-documents).
-- What is planned: Lab's [issues](https://github.com/SMB-M87/Kinetra-Lab/issues) and [Kinetra's](https://github.com/SMB-M87/Kinetra/issues) by label (`next`, `later`, `idea`; `with-kinetra` or `with-lab` for both), milestones per version, and the [roadmap board](https://github.com/users/SMB-M87/projects/8) ([where what lives](https://github.com/SMB-M87/Kinetra/wiki/Work-github)).
-- Mistakes reviews found before: the [review checklist](https://github.com/SMB-M87/Kinetra/blob/main/.agents/skills/pr-review/checklist.md), with its history in Lab's [review lessons](https://github.com/SMB-M87/Kinetra-Lab/wiki/Review-lessons) and [Kinetra's](https://github.com/SMB-M87/Kinetra/wiki/Review-lessons).
-- Which file holds a name or a capability: the agent maps `docs/agent-map.md` and `external/Kinetra/docs/agent-map.md`, written by [agent_map.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#agent_mappy).
+These pages are written on the `wiki` branch of the repository and published from there; please do not edit the wiki directly ([where a page lives](https://github.com/SMB-M87/Kinetra/wiki/Work-documentation#where-a-page-lives-and-how-it-changes)).

@@ -37,7 +37,7 @@ try: Open it, turn STATISTICS on and close it again.
 ```
 ````
 
-The id is always the lab, a kind and a name. Kinetra's [make_cards.py](kw:Tools) turns all blocks of a lab into its `src/cards.h`, which is compiled in. After you change a card, make that file again from the root of the repository:
+The id is always the lab, a kind and a name. Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools) turns all blocks of a lab into its `src/cards.h`, which is compiled in. After you change a card, make that file again from the root of the repository:
 
 ```sh
 python3 external/Kinetra/tools/make_cards.py --root . --out labs/<lab>/src/cards.h \
@@ -68,7 +68,7 @@ The guide judges a finger where a tap would count: at the finger while it has ha
 
 ## What a session has to do
 
-The guide is one object per session (`Guide` in [guide.h](lab:labs/shared/include/kinetra_lab/guide.h)). The order in which you call it matters:
+The guide is one object per session (`Guide` in [guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)). The order in which you call it matters:
 
 1. **Tell it what to stay clear of.** Call `guide_.keep_clear(controls_.areas(guide_.theme()))` right before `Guide::frame`. The areas are empty while no touch controls show.
 2. **Call `Guide::frame` when time advances.** Presses act here.

@@ -78,4 +78,4 @@ If you add a layer, keep this order, from bottom to top:
 
 Why do routes go under and arrows over? An arrow is short. If its tip vanished under a neighbor, you could not see how long it is, and the length is the message. A route is long and loses little when a body covers part of it. A detection range reaches far past its body anyway, so it needs no visible start.
 
-The drawing itself is shared: `kinetra_lab::draw_route` in [route.h](lab:labs/shared/include/kinetra_lab/route.h) for routes, and Kinetra's `debug_shapes.h` for arrows. Dotio counts in old pixels and i4sim has its vertical axis pointing down, so `draw_route` takes a function that turns a lab's own coordinates into the engine's.
+The drawing itself is shared: `kinetra_lab::draw_route` in [route.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/route.h) for routes, and Kinetra's `debug_shapes.h` for arrows. Dotio counts in old pixels and i4sim has its vertical axis pointing down, so `draw_route` takes a function that turns a lab's own coordinates into the engine's.

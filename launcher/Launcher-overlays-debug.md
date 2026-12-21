@@ -51,7 +51,7 @@ If the settings panel opens, it goes first and the others wait.
 
 ## Zoom
 
-You zoom with the wheel, or with the ZOOM row. The wheel works only in debug mode and not over a panel. Outside debug mode each lab keeps you within a range that suits playing; in debug mode you can go much further out. Leave debug mode and the zoom comes back within the normal range.
+You zoom with the wheel, or with the ZOOM row, but not while the pointer is over a panel. In Evo the wheel always works; in the other three only in debug mode. Demo and Dotio keep you within a range that suits playing and let you go much further out in debug mode. Leave debug mode and the zoom comes back within the normal range.
 
 | Lab | Pixels per unit | In debug mode |
 | --- | --- | --- |
@@ -81,9 +81,9 @@ In the code, a lab lists its systems once, as `kinetra::SystemSwitch` values, an
 
 A row is a plain value, `kinetra::DebugEntry`, made in the logic of a lab. No window is involved, so a test can build the menu, press a row and look at what changed.
 
-- Rows that every lab has come from [debug.h](lab:labs/shared/include/kinetra_lab/debug.h): `add_run_rows`, `ups_entry`, `zoom_entry`. Do not write your own version.
+- Rows that every lab has come from [debug.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/debug.h): `add_run_rows`, `ups_entry`, `zoom_entry`. Do not write your own version.
 - Give the section its names (`name_rows`). A row then has a fixed name such as `dotio.systems.move_enemies`, by which the [log](Shared-diagnostics-log#changes-made-by-hand) reports it and [a program](Shared-diagnostics-control) can press it.
-- Write a [card](Labs-cards) for it. A test fails as long as there is none.
+- Write a [card](Shared-cards) for it. A test fails as long as there is none.
 - Let RESET PARAMETERS put it back, if it changes a value.
 
 A session must also take the menu's clicks away from the world before it reads its own input. Look at how an existing lab does it; a held mouse button and the wheel are easy to forget.
