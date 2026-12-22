@@ -1451,6 +1451,164 @@ TEST_CASE("i4sim's keyboard HUD keeps its margin, scale and width whatever the s
     }
 }
 
+namespace {
+struct Showcase {
+    explicit Showcase(std::string_view name)
+        : simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint(name)), 42) {
+        const auto scenario = i4sim::load_scenario(i4sim::test::showcase_blueprint(name));
+        REQUIRE(scenario);
+        description = scenario->description;
+    }
+    i4sim::HudContent content() const {
+        i4sim::HudContent shown;
+        shown.description = description;
+        return shown;
+    }
+    i4sim::Simulation simulation;
+    std::string description;
+};
+}
+
+TEST_CASE("a showcase's description wraps inside a narrow window and stays on one line in a wide one "
+          "(#1292)") {
+    const Showcase showcase("h-crossing");
+    const auto &simulation = showcase.simulation;
+    const auto content = showcase.content();
+    for (const auto &[viewport, wraps] :
+         {std::pair{Vec2{360, 640}, true}, std::pair{Vec2{390, 844}, true}, std::pair{Vec2{1280, 720}, false},
+          std::pair{Vec2{1920, 1080}, false}})
+        for (const bool statistics : {true, false}) {
+            CAPTURE(viewport.x);
+            CAPTURE(statistics);
+            auto shown = content;
+            shown.statistics = statistics;
+            const auto place = i4sim::hud_place(viewport, simulation, shown);
+            CHECK(place.scale == hud::text_scale);
+            const auto lines = i4sim::description_lines(viewport, place, shown, i4sim::hud_lines(0));
+            CHECK((lines.size() > 1) == wraps);
+            std::string read;
+            float widest = 0;
+            for (const auto &line : lines) {
+                read += (read.empty() ? "" : " ") + line;
+                widest = std::max(widest, kinetra::text_width(line) * place.scale);
+            }
+            CHECK(read == shown.description);
+            CHECK(place.left + widest <= viewport.x - hud::margin);
+
+            const auto cards = explained(viewport, simulation, shown, "i4sim.hud.description");
+            REQUIRE(cards.size() == 1);
+            const auto card = cards.front();
+            CHECK(card.left() == place.left);
+            CHECK(card.size.x == doctest::Approx(widest));
+            CHECK(card.size.y == doctest::Approx(float(lines.size()) * hud::line_height));
+            CHECK(card.top() >= SettingsOverlay::toolbar_height);
+            for (const auto &below : explained(viewport, simulation, shown, "i4sim.hud."))
+                if (below.top() != card.top())
+                    CHECK(below.top() >= card.bottom());
+        }
+}
+
+TEST_CASE("the wrapped description stays above the selected producer's line (#1292)") {
+    const i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    i4sim::HudContent content;
+    content.description = "H crossing: four movers swap diagonal corners without path planning.";
+    content.selected_producer = 0;
+    const Vec2 viewport{390, 844};
+    const auto description = explained(viewport, simulation, content, "i4sim.hud.description");
+    const auto producer = explained(viewport, simulation, content, "i4sim.hud.producer");
+    REQUIRE(description.size() == 1);
+    REQUIRE(producer.size() == 1);
+    CHECK(description.front().size.y > hud::line_height);
+    CHECK(description.front().bottom() <= producer.front().top());
+}
+
+TEST_CASE("a description too long for the window ends in a mark under the toolbar (#1292)") {
+    const Showcase showcase("h-crossing");
+    const auto &simulation = showcase.simulation;
+    std::string text;
+    for (int i = 0; i < 400; ++i)
+        text += "mover ";
+    i4sim::HudContent content;
+    content.description = text;
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        const auto place = i4sim::hud_place(viewport, simulation, content);
+        const auto lines = i4sim::description_lines(viewport, place, content, i4sim::hud_lines(4));
+        REQUIRE(lines.size() > 1);
+        CHECK(lines.back().ends_with(hud::cut_mark));
+        const auto cards = explained(viewport, simulation, content, "i4sim.hud.description");
+        REQUIRE(cards.size() == 1);
+        CHECK(cards.front().top() >= SettingsOverlay::toolbar_height);
+        CHECK(cards.front().top() < SettingsOverlay::toolbar_height + hud::line_height);
+    }
+    const Vec2 sliver{2 * hud::margin, 844};
+    CHECK(explained(sliver, simulation, content, "i4sim.hud.description").empty());
+}
+
+TEST_CASE("the touch HUD keeps the description on one scaled line (#1292)") {
+    const Showcase showcase("h-crossing");
+    const auto &simulation = showcase.simulation;
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 720}}) {
+        CAPTURE(viewport.x);
+        auto controls = i4sim::touch_controls();
+        i4sim::FactoryActions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        auto content = showcase.content();
+        content.controls = &controls;
+        const auto place = i4sim::hud_place(viewport, simulation, content);
+        const auto lines = i4sim::description_lines(viewport, place, content, i4sim::hud_lines(4));
+        REQUIRE(lines.size() == 1);
+        CHECK(lines.front() == content.description);
+        CHECK(place.left + kinetra::text_width(lines.front()) * place.scale <=
+              viewport.x - hud::margin + 0.01f);
+    }
+}
+
+TEST_CASE("the description's ink fills every line of its explain area and none falls outside (#1292)") {
+    const Showcase showcase("h-crossing");
+    const auto &simulation = showcase.simulation;
+    const auto content = showcase.content();
+    auto without = content;
+    without.description = {};
+    constexpr float fringe = 2;
+    for (const auto &[width, height] : {std::pair{390, 844}, std::pair{1280, 720}}) {
+        CAPTURE(width);
+        Runtime runtime("i4sim description", width, height);
+        runtime.reader().read_back(true);
+        const auto drawn = [&](const i4sim::HudContent &shown) {
+            runtime.begin(i4sim::world_background);
+            i4sim::draw_hud(runtime, simulation, shown);
+            runtime.end();
+            return runtime.reader().frame();
+        };
+        const auto bare = drawn(without);
+        const auto frame = drawn(content);
+        REQUIRE(frame.width == width);
+        const auto cards = explained(runtime.camera.viewport, simulation, content, "i4sim.hud.description");
+        REQUIRE(cards.size() == 1);
+        const auto card = cards.front();
+        std::vector<int> ink(static_cast<std::size_t>(std::lround(card.size.y / hud::line_height)));
+        int outside = 0;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x) {
+                if (frame.pixel(x, y) == bare.pixel(x, y))
+                    continue;
+                const Vec2 at = Vec2{float(x) + 0.5f, float(y) + 0.5f} - card.corner;
+                if (at.x > -fringe && at.x < card.size.x + fringe && at.y > -fringe && at.y < card.size.y)
+                    ++ink[static_cast<std::size_t>(std::max(0.f, at.y) / hud::line_height)];
+                else
+                    ++outside;
+            }
+        CHECK(outside == 0);
+        for (const int line : ink)
+            CHECK(line > 50);
+    }
+}
+
 TEST_CASE(
     "i4sim's UPS meter sits under the UPS number and fills to the share of the set rate reached (#1172)") {
     i4sim::Simulation simulation(

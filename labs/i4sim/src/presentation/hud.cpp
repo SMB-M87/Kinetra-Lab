@@ -104,6 +104,10 @@ std::string producer_text(const Simulation &simulation, std::size_t index) {
            (producer.blocked ? " | BLOCKED" : "");
 }
 
+bool touch_shown(const HudContent &content) {
+    return content.controls && content.controls->shown();
+}
+
 float line_height(const HudPlace &place) {
     return hud::line_height * place.scale / hud::text_scale;
 }
@@ -154,7 +158,7 @@ float HudPlace::line_top(Vec2 viewport, int line) const {
 }
 
 HudPlace hud_place(Vec2 viewport, const Simulation &simulation, const HudContent &content) {
-    if (!content.controls || !content.controls->shown())
+    if (!touch_shown(content))
         return {hud::margin, hud::text_scale, hud::line_width(viewport.x)};
     float widest = 0;
     const auto widen = [&widest](std::string_view text) {
@@ -238,6 +242,23 @@ HudLines lines_above(Vec2 viewport, const Simulation &simulation, const HudConte
                                   content.measured_ups, theme);
     return hud_lines(strip_lines(viewport, place, strip_layout(viewport, place, rows, theme)));
 }
+
+int description_top(const HudLines &lines, const std::vector<std::string> &description) {
+    return lines.description + static_cast<int>(description.size()) - 1;
+}
+}
+
+std::vector<std::string> description_lines(Vec2 viewport, const HudPlace &place, const HudContent &content,
+                                           const HudLines &lines) {
+    if (content.description.empty())
+        return {};
+    if (touch_shown(content))
+        return {std::string(content.description)};
+    if (!(place.width > 0))
+        return {};
+    const int room =
+        hud::lines_below(viewport, kinetra::SettingsOverlay::toolbar_height) - lines.description + 1;
+    return hud::error_lines(content.description, place.width, std::max(1, room));
 }
 
 void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &content) {
@@ -256,8 +277,10 @@ void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &
     if (content.selected_producer)
         draw_line(runtime, place, producer_text(simulation, *content.selected_producer), lines.inspection,
                   theme.colors.text);
-    if (!content.description.empty())
-        draw_line(runtime, place, content.description, lines.description, theme.colors.value);
+    const auto description = description_lines(viewport, place, content, lines);
+    int line = description_top(lines, description);
+    for (const auto &text : description)
+        draw_line(runtime, place, text, line--, theme.colors.value);
 }
 
 void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &simulation,
@@ -280,9 +303,14 @@ void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &sim
         frame.explain(text_rect(viewport, place, lines.inspection,
                                 producer_text(simulation, *content.selected_producer)),
                       "i4sim.hud.producer");
-    if (!content.description.empty())
-        frame.explain(text_rect(viewport, place, lines.description, content.description),
-                      "i4sim.hud.description");
+    const auto description = description_lines(viewport, place, content, lines);
+    if (!description.empty()) {
+        auto area = text_rect(viewport, place, description_top(lines, description), description.front());
+        for (const auto &text : description)
+            area.size.x = std::max(area.size.x, kinetra::text_width(text) * place.scale);
+        area.size.y *= static_cast<float>(description.size());
+        frame.explain(area, "i4sim.hud.description");
+    }
 }
 
 void explain_start_button(kinetra::ui::Frame &frame, Aabb box) {
