@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -289,6 +290,7 @@ void Application::sample() {
 
 void Application::restart() {
     const auto systems = world_.tick_pipeline();
+    const auto rules = world_.rules();
     if (began_) {
         world_ = *began_;
     } else {
@@ -296,6 +298,7 @@ void Application::restart() {
         world_ = World(settings_, seed_, founders_);
     }
     world_.tick_pipeline() = systems;
+    world_.set_rules(rules);
     clear_selection();
     territory_.clear();
     walks_.clear();
@@ -484,15 +487,17 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         hand_tool = HandTool::food;
     if (hand_tool != HandTool::fire)
         fire_lit_by_hand_.reset();
-    if (commands.hand && charges_.left(hand_tool) > 0 && use_hand(*commands.hand))
-        charges_.spend(hand_tool);
+    if (commands.hand && charges_.left(hand_tool) > 0)
+        touch(hand_tool, *commands.hand);
     if (commands.toggle_camera_lock && selected_) {
         camera_locked_ = !camera_locked_;
         following_line_ = false;
     }
     if (camera_locked_ && !was_locked)
         return_to_overview_ = from_overview;
-    run_.follow_rate(time_.rate(static_cast<double>(ups)));
+    if (time_.speed_index() != 0)
+        fast_ = 1;
+    run_.follow_rate(time_.rate(static_cast<double>(ups)) * fast_);
     const auto ticks = run_.advance(elapsed, time_.limit(tick_limit), time_.mode());
     time_.ran(ticks);
     charges_.refill(static_cast<float>(ticks) * world_.settings().tick_seconds);
@@ -654,8 +659,8 @@ void Application::give_hunter_founder(Founder founder) {
     hunter_founder_ = std::move(founder);
 }
 
-bool Application::use_hand(kinetra::Vec2 point) {
-    switch (hand_tool) {
+bool Application::use_hand(HandTool tool, kinetra::Vec2 point) {
+    switch (tool) {
     case HandTool::food:
         return world_.scatter_food(point) > 0;
     case HandTool::wood:
@@ -671,6 +676,139 @@ bool Application::use_hand(kinetra::Vec2 point) {
         return hunter_founder_ && world_.release_hunters(point, *hunter_founder_) > 0;
     }
     return false;
+}
+
+void Application::touch(HandTool tool, kinetra::Vec2 point) {
+    const bool refused = !touch_refusal(tool, point).empty();
+    if (use_hand(tool, point))
+        charges_.spend(tool);
+    if (!refused && executed)
+        executed(hand_command(tool, point));
+}
+
+std::string Application::touch_refusal(HandTool tool, kinetra::Vec2 point) const {
+    const auto name = std::string(hand_tool_label(tool));
+    if (!tool_available(tool))
+        return !lab() && !play_tool(tool)  ? name + " is a tool of LAB"
+               : tool == HandTool::hunters ? "HUNTERS has no hunter to release"
+               : tool == HandTool::fire    ? "FIRE needs a world that settles"
+                                           : name + " needs a camp";
+    if (tool == HandTool::food && !world_.hand_reaches(point))
+        return "OUTSIDE THE WORLD";
+    const auto preview = hand_preview(tool, point);
+    return preview.ready ? std::string() : std::string(preview.hint);
+}
+
+std::string hand_command(HandTool tool, kinetra::Vec2 point) {
+    return "hand " + kinetra::debug_id_part(hand_tool_label(tool)) + ' ' + number_word(point.x) + ' ' +
+           number_word(point.y);
+}
+
+std::string rule_command(LiveRule rule, float value) {
+    return "rule " + std::string(rule_name(rule)) + ' ' + rule_word(rule, value);
+}
+
+float Application::rule(LiveRule rule) const {
+    const auto &rules = world_.rules();
+    switch (rule) {
+    case LiveRule::food:
+        return rules.food_share;
+    case LiveRule::mutation:
+        return rules.mutation_chance;
+    case LiveRule::hunters:
+        return rules.night_hunters ? static_cast<float>(*rules.night_hunters) : automatic_hunters;
+    case LiveRule::speed:
+        break;
+    }
+    return static_cast<float>(speed());
+}
+
+float Application::own_rule(LiveRule rule) const {
+    const auto own = own_rules(world_.settings());
+    switch (rule) {
+    case LiveRule::food:
+        return own.food_share;
+    case LiveRule::mutation:
+        return own.mutation_chance;
+    case LiveRule::hunters:
+        return own.night_hunters ? static_cast<float>(*own.night_hunters) : automatic_hunters;
+    case LiveRule::speed:
+        break;
+    }
+    return 1;
+}
+
+std::string Application::rule_text(LiveRule rule) const {
+    const auto value = this->rule(rule);
+    const auto shown = [](float number, int decimals) {
+        std::array<char, 32> digits{};
+        const auto end = std::to_chars(digits.data(), digits.data() + digits.size(), number,
+                                       std::chars_format::fixed, decimals)
+                             .ptr;
+        std::string text(digits.data(), end);
+        return text.ends_with(".0") ? text.substr(0, text.size() - 2) : text;
+    };
+    switch (rule) {
+    case LiveRule::food:
+        return world_.plants() ? shown(100 * value, 0) + "%"
+                               : shown(world_.settings().food_per_second * value, 1) + " A SECOND";
+    case LiveRule::mutation:
+        return shown(100 * value, 0) + "%";
+    case LiveRule::hunters:
+        return value == automatic_hunters ? "AUTO" : shown(value, 0);
+    case LiveRule::speed:
+        break;
+    }
+    return value < 1 ? "x1/" + shown(1 / value, 0) : "x" + shown(value, 0);
+}
+
+void Application::set_rule(LiveRule rule, float value) {
+    auto rules = world_.rules();
+    switch (rule) {
+    case LiveRule::food:
+        rules.food_share = value;
+        break;
+    case LiveRule::mutation:
+        rules.mutation_chance = value;
+        break;
+    case LiveRule::hunters:
+        rules.night_hunters =
+            value == automatic_hunters ? std::nullopt : std::optional{static_cast<int>(value)};
+        break;
+    case LiveRule::speed: {
+        const auto speed = static_cast<double>(value);
+        if (std::ranges::find(run_speeds, speed) == run_speeds.end())
+            throw std::invalid_argument("speed takes 0.125, 0.25, 0.5, 1, 2, 4 or 8");
+        fast_ = std::max(speed, 1.0);
+        while (time_.speed_index() > 0)
+            time_.faster();
+        while (time_.speed() > speed)
+            time_.slower();
+        return;
+    }
+    }
+    world_.set_rules(rules);
+}
+
+void Application::change_rule(LiveRule rule, float value) {
+    if (!rule_counts(rule))
+        throw std::invalid_argument("hunters: this world has no nights");
+    if (value == this->rule(rule))
+        return;
+    set_rule(rule, value);
+    if (executed)
+        executed(rule_command(rule, value));
+}
+
+void Application::reset_rules() {
+    bool changed = false;
+    for (const auto rule : live_rules) {
+        const auto own = own_rule(rule);
+        changed = changed || own != this->rule(rule);
+        set_rule(rule, own);
+    }
+    if (changed && executed)
+        executed(reset_rules_command);
 }
 
 bool Application::tool_available(HandTool tool) const {
@@ -698,11 +836,11 @@ HandToolFlags Application::available_tools() const {
     return available;
 }
 
-HandPreview Application::hand_preview(kinetra::Vec2 point) const {
+HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point) const {
     const auto &settings = world_.settings();
-    if (charges_.left(hand_tool) == 0)
+    if (charges_.left(tool) == 0)
         return {point, settings.hand_radius / 2, false, "NO CHARGE LEFT: IT REFILLS"};
-    switch (hand_tool) {
+    switch (tool) {
     case HandTool::food:
         break;
     case HandTool::wood:

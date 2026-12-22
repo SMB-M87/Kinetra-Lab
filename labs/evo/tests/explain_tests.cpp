@@ -17,6 +17,7 @@
 
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
 
@@ -3558,4 +3559,20 @@ TEST_CASE("every cell of the desktop's hand picks its tool while the overlays' l
             }
         }
     }
+}
+
+TEST_CASE("the window logs a hand's tool and a changed rule as the commands of a controlled run (#1203)") {
+    const auto session = session_of(evo::Configuration::settlers, nullptr);
+    kinetra::Log log(kinetra::LogLevel::info);
+    auto &records = log.add_sink<kinetra::RingLogSink>(256);
+    session->attach_log(&log);
+    auto &application = session->application();
+    application.touch(evo::HandTool::food, {1, -2.5f});
+    application.touch(evo::HandTool::food, {900, 0});
+    application.change_rule(evo::LiveRule::food, 0.5f);
+    std::vector<std::string> commands;
+    for (const auto &record : records.records())
+        if (record.category == "evo.command")
+            commands.push_back(record.message);
+    CHECK(commands == std::vector<std::string>{"hand food 1 -2.5", "rule food 0.5"});
 }

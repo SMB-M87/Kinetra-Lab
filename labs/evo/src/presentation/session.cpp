@@ -276,8 +276,7 @@ class EvoSession final : public Session {
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
-        if (hunter)
-            application_.give_hunter_founder(std::move(*hunter));
+        prepare(std::move(hunter));
     }
     EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
                std::optional<Founder> hunter)
@@ -285,12 +284,19 @@ class EvoSession final : public Session {
           my_data_(kinetra_lab::data_rows_of(guide)),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
-        if (hunter)
-            application_.give_hunter_founder(std::move(*hunter));
+        prepare(std::move(hunter));
     }
     EvoSession(const EvoSession &) = delete;
     EvoSession &operator=(const EvoSession &) = delete;
 
+    void prepare(std::optional<Founder> hunter) {
+        if (hunter)
+            application_.give_hunter_founder(std::move(*hunter));
+        application_.executed = [this](std::string_view line) {
+            if (log())
+                log()->info("evo.command", std::string(line));
+        };
+    }
     void log_rift() {
         const auto &world = application_.world();
         const bool open = world.beyond_rift().has_value();
