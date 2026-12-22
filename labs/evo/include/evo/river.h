@@ -35,6 +35,13 @@ struct River {
 
 River river_of(const WorldSettings &settings);
 
+struct SetOut {
+    std::uint64_t tick{};
+    float walked{};
+    kinetra::Vec2 from{};
+    float shortest{};
+};
+
 struct Trip {
     std::uint32_t id{}, generation{};
     std::uint8_t tribe{};
@@ -42,6 +49,8 @@ struct Trip {
     float walked{}, shortest{};
     Ford ford{Ford::narrow};
     bool knew{};
+    std::optional<SetOut> set_out;
+    std::uint32_t turns{};
     std::vector<kinetra::Vec2> path;
 };
 
@@ -52,6 +61,8 @@ struct Wayfare {
     kinetra::Vec2 from{}, last{};
     std::optional<Ford> ford;
     bool stone_across{};
+    std::optional<SetOut> set_out;
+    std::uint32_t turns{};
     std::vector<kinetra::Vec2> path;
 };
 

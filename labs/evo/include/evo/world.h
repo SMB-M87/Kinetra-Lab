@@ -446,8 +446,10 @@ class World {
     void begin_trip(Creature &creature) const;
     void end_trip(Creature &creature, kinetra::Vec2 stone);
     void bring_across(Creature &creature, Camp &camp);
-    std::optional<kinetra::Vec2> way_across(const Creature &creature, const Camp *home, int carrying,
-                                            int stone_wanted) const;
+    float off_the_way(kinetra::Vec2 position, const Camp &camp) const;
+    const Camp *camp_whose_way(const Creature &creature) const;
+    std::optional<Ford> sets_out(const Creature &creature, int stone_wanted) const;
+    std::optional<kinetra::Vec2> way_across(const Creature &creature, int carrying, int stone_wanted) const;
     void lay_hearth_stones();
     void use_camp(Camp &camp, Creature &creature);
     bool tend_fire(Camp &camp, Creature &creature);
