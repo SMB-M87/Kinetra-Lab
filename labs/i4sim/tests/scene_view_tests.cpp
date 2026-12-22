@@ -2,6 +2,7 @@
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/control/picking.h"
 #include "i4sim/control/view_control.h"
+#include "i4sim/controller.h"
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/feedback.h"
@@ -505,4 +506,88 @@ TEST_CASE("in COMPARE a click on a mover's drawn top selects it, also after a dr
                 REQUIRE(beside);
                 CHECK(distance(beside->rect.center() + sides.a.corner, chip->rect.center()) < 3);
             }
+}
+
+TEST_CASE("a drag in COMPARE follows the half where it began, also over the other half and back") {
+    const auto simulation = factory("3840x2400");
+    const auto &movers = simulation.fleet().movers;
+    const float top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::mover);
+    constexpr float clear_of_border = 40;
+    enum class End { outside, back };
+    for (const auto &[name, view] : scene_views)
+        for (const Vec2 window : {desktop, phone})
+            for (const bool second_half : {false, true})
+                for (const bool touch : {false, true})
+                    for (const End end : {End::outside, End::back}) {
+                        CAPTURE(name);
+                        CAPTURE(window.x);
+                        CAPTURE(second_half);
+                        CAPTURE(touch);
+                        CAPTURE(int(end));
+                        Played played(window, view);
+                        played.input.tap(Key::c);
+                        played.run(1, 0);
+                        played.input.tap(Key::enter);
+                        played.run(2, 0);
+
+                        const auto sides = kinetra_lab::side_by_side(i4sim::compare_area(window));
+                        const auto &own = second_half ? sides.b : sides.a;
+                        Camera2D half;
+                        half.viewport = sides.a.size;
+                        i4sim::ViewControl control;
+                        control.frame_scene_now(half, simulation.blueprint().dimension);
+
+                        const Vec2 border = sides.between.center();
+                        const Vec2 inside = sides.upright
+                                                ? Vec2{0, sides.between.size.y / 2 + clear_of_border}
+                                                : Vec2{sides.between.size.x / 2 + clear_of_border, 0};
+                        const Vec2 grab = second_half ? border + inside : border - inside;
+                        std::vector<Vec2> path{border, border + border - grab + Vec2{0, 25}};
+                        if (end == End::back)
+                            path.push_back(grab + Vec2{-15, 30});
+                        touch ? played.input.touch_down(1, grab)
+                              : played.input.move_to(grab).press_button(kinetra::MouseButton::left);
+                        played.run(1, 0);
+                        for (const Vec2 at : path) {
+                            touch ? played.input.touch_move(1, at) : played.input.move_to(at);
+                            played.run(1, 0);
+                        }
+                        touch ? played.input.touch_up(1)
+                              : played.input.release_button(kinetra::MouseButton::left);
+                        played.run(2, 0);
+
+                        const auto held = [&](Vec2 pixel) {
+                            if (view.mode == kinetra::ViewMode::perspective)
+                                pixel.y = std::max(pixel.y, own.top());
+                            return kinetra::SceneCamera{half, view}.ground(pixel - own.corner);
+                        };
+                        const Vec2 moved = held(grab) - held(path.back());
+                        half.position += moved;
+
+                        const kinetra::SceneCamera eye{half, view};
+                        std::optional<std::size_t> shown;
+                        Vec2 in_half;
+                        for (std::size_t i = 0; i < movers.size() && !shown; ++i) {
+                            in_half = pixel_at(half, view, flip_y(movers[i].body.position), top);
+                            const auto hit =
+                                i4sim::picked_target(simulation, eye, in_half, i4sim::mouse_pick_pixels);
+                            if (kinetra_lab::testing::in_window(half, in_half) && hit &&
+                                hit->kind == DisruptionKind::mover_failure && hit->index == i)
+                                shown = i;
+                        }
+                        REQUIRE(shown);
+                        played.input.move_to(sides.a.corner + in_half).click();
+                        played.run(2, 0);
+                        const auto &entries = played.session->explained().entries();
+                        const auto chip = std::ranges::find(entries, i4sim::disruption_chip_card,
+                                                            [](const auto &entry) { return entry.card; });
+                        CHECK(chip != entries.end());
+                        if (chip == entries.end())
+                            continue;
+                        const auto beside = i4sim::place_disruption_chip(
+                            simulation, {DisruptionKind::mover_failure, *shown, true}, half,
+                            kinetra::Device::mouse, 1, chip->rect.size.x - 20, std::nullopt, view);
+                        REQUIRE(beside);
+                        CHECK(distance(beside->rect.center() + sides.a.corner, chip->rect.center()) < 3);
+                    }
 }
