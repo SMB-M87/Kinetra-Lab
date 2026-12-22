@@ -89,6 +89,14 @@ template <class Press> void play_a_game(Player &player, Press press) {
         }
     }
 }
+int frames_until_answered(Player &player) {
+    int frames = 0;
+    while (player.table().stage() == Stage::thinking) {
+        REQUIRE(++frames < 2000);
+        player.touch.frames(1);
+    }
+    return frames;
+}
 }
 
 TEST_CASE("a whole game is played by mouse, by tap, and gives the same game") {
@@ -708,4 +716,139 @@ TEST_CASE("a shown pass waits while you read in explain mode, and is taken after
     player.touch.tap_help();
     player.touch.frames(130);
     CHECK(player.table().match().moves().size() > moves);
+}
+
+TEST_CASE("a finger put down in the opponent's turn and lifted in yours places no disc") {
+    const MatchSettings settings{.seed = 4};
+    Player ahead(phone, settings);
+    ahead.tap(ahead.center(sq("d3")));
+    const int answered = frames_until_answered(ahead);
+    REQUIRE(ahead.table().stage() == Stage::choosing);
+    const Square next = static_cast<Square>(std::countr_zero(ahead.table().match().choices()));
+
+    Player player(phone, settings);
+    player.tap(player.center(sq("d3")));
+    player.touch.frames(answered - 2);
+    REQUIRE(player.table().stage() == Stage::thinking);
+    player.touch.input.touch_down(1, player.center(next));
+    player.touch.frames(1);
+    REQUIRE(player.table().stage() == Stage::thinking);
+    player.touch.frames(3);
+    REQUIRE(player.table().stage() == Stage::choosing);
+    player.touch.input.touch_up(1);
+    player.touch.frames(5);
+    CHECK(player.table().match().moves().size() == 2);
+    player.tap(player.center(next));
+    CHECK(player.table().match().moves().size() == 3);
+}
+
+TEST_CASE("a press in the opponent's turn is not kept for yours, on a square you may take then") {
+    for (const Vec2 viewport : {desktop, phone}) {
+        CAPTURE(viewport.x);
+        Player ahead(viewport, {.seed = 4}), player(viewport, {.seed = 4});
+        ahead.click(ahead.center(sq("d3")));
+        const int answered = frames_until_answered(ahead);
+        const Bitboard choices = ahead.table().match().choices();
+        REQUIRE(choices != 0);
+        player.click(player.center(sq("d3")));
+        for (int frame = 0; frame < answered; ++frame) {
+            REQUIRE(player.table().stage() == Stage::thinking);
+            Square square = static_cast<Square>(frame % square_count);
+            while ((choices & square_bit(square)) == 0)
+                square = static_cast<Square>((square + 1) % square_count);
+            if (frame % 2 == 0)
+                player.click(player.center(square));
+            else
+                player.tap(player.center(square));
+        }
+        REQUIRE(player.table().stage() == Stage::choosing);
+        player.wait(2);
+        CHECK(player.table().match().moves().size() == 2);
+        CHECK(player.table().stage() == Stage::choosing);
+    }
+}
+
+TEST_CASE("a new game tells nothing of the game it ends, on whatever frame it starts") {
+    const auto check_quiet = [](Player &player, std::uint32_t seed) {
+        const auto heard = player.session->sounds().size();
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(1);
+        REQUIRE(player.table().match().settings().seed == seed + 1);
+        REQUIRE(player.table().match().moves().empty());
+        CHECK(player.session->effects().moments().empty());
+        CHECK(player.session->effects().sparks().particles().empty());
+        CHECK(player.session->sounds().size() == heard);
+    };
+    SUBCASE("while the board is still") {
+        Player player(desktop, {.seed = 4});
+        check_quiet(player, 4);
+    }
+    SUBCASE("around the frame in which the opponent places its disc") {
+        Player ahead(desktop, {.seed = 4});
+        ahead.click(ahead.center(sq("d3")));
+        const int answered = frames_until_answered(ahead);
+        for (const int frames : {answered - 2, answered - 1, answered}) {
+            CAPTURE(frames - answered);
+            Player player(desktop, {.seed = 4});
+            player.click(player.center(sq("d3")));
+            player.touch.frames(frames);
+            check_quiet(player, 4);
+        }
+    }
+    SUBCASE("around the frame in which a won game is told") {
+        std::uint32_t seed = 0;
+        for (bool won = false; !won; ++seed) {
+            REQUIRE(seed < 100);
+            Player player(desktop, {.seed = seed});
+            play_a_game(player, [&](Vec2 point) { player.click(point); });
+            won = disc_difference(player.table().match().position()) > 0;
+            if (!won)
+                continue;
+            int told = 0;
+            while (player.session->effects().moments().empty() ||
+                   player.session->effects().moments().back().kind != MomentKind::won) {
+                REQUIRE(++told < 1000);
+                player.touch.frames(1);
+            }
+            REQUIRE(told > 1);
+            for (const int frames : {told - 2, told - 1, told}) {
+                CAPTURE(frames - told);
+                Player leaving(desktop, {.seed = seed});
+                play_a_game(leaving, [&](Vec2 point) { leaving.click(point); });
+                leaving.touch.frames(frames);
+                check_quiet(leaving, seed);
+            }
+        }
+    }
+}
+
+TEST_CASE("a turn held behind the settings panel goes on where it was, to the same answer") {
+    for (const Opponent opponent : {Opponent::random, Opponent::alpha_beta, Opponent::solver}) {
+        CAPTURE(card_of(opponent).name);
+        const MatchSettings settings{.seed = 4, .opponent = opponent};
+        Player straight(desktop, settings), held(desktop, settings);
+        straight.click(straight.center(sq("d3")));
+        const int whole = frames_until_answered(straight);
+        held.click(held.center(sq("d3")));
+        const int before = static_cast<int>((first_flip_seconds + flip_seconds / 2) * 60);
+        held.touch.frames(before);
+        const auto turning = [&] {
+            return held.session->effects().disc(sq("d4"), held.table(), theme().motion);
+        };
+        held.touch.input.tap(kinetra::Key::control);
+        held.touch.frames(1);
+        const DiscPose pose = turning();
+        REQUIRE(pose.open < 1);
+        for (int frame = 0; frame < 300; ++frame) {
+            held.touch.frames(1);
+            REQUIRE(turning().open == pose.open);
+            REQUIRE(held.session->effects().moments().empty());
+        }
+        CHECK(held.table().match().moves().size() == 1);
+        held.touch.input.tap(kinetra::Key::control);
+        const int after = frames_until_answered(held);
+        CHECK(before + after >= whole);
+        CHECK(before + after <= whole + 2);
+        CHECK(held.table().match().moves() == straight.table().match().moves());
+    }
 }

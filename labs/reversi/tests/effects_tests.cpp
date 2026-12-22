@@ -395,3 +395,137 @@ TEST_CASE("the end screen says won, lost or drew with the final count, for both 
         CHECK(end_screen_of(matches[2]).subtitle == "You and RANDOM have the same number of discs.");
     }
 }
+
+TEST_CASE("a turn lasts from 0.32 s for a neighbor to 0.67 s across the board, in every direction") {
+    CHECK(turn_seconds({}) == 0);
+    for (const auto &[from, columns, rows] :
+         {std::array{0, 1, 0}, std::array{7, -1, 0}, std::array{0, 0, 1}, std::array{56, 0, -1},
+          std::array{0, 1, 1}, std::array{63, -1, -1}, std::array{7, -1, 1}, std::array{56, 1, -1}}) {
+        CAPTURE(from);
+        const auto at = [from, columns, rows](int steps) {
+            return static_cast<Square>(from + steps * (rows * board_side + columns));
+        };
+        Turned turned{.move = Move{at(0)}};
+        for (int steps = 1; steps <= board_side - 2; ++steps) {
+            CHECK(steps_between(at(0), at(steps)) == steps);
+            turned.flipped |= square_bit(at(steps));
+            CHECK(turn_seconds(turned) == doctest::Approx(0.32 + 0.07 * (steps - 1)));
+        }
+    }
+}
+
+TEST_CASE(
+    "the opponent moves half a second after the last disc lies still, and a pass is told for a second") {
+    int answers = 0, passes = 0;
+    for (const Opponent opponent : {Opponent::random, Opponent::greedy, Opponent::alpha_beta})
+        for (const Side human : {Side::black, Side::white})
+            for (const auto &motion : {full, calm}) {
+                CAPTURE(card_of(opponent).name);
+                Board board({.seed = 1, .opponent = opponent, .human = human}, motion);
+                const auto still = [&board] {
+                    const Bitboard discs = ~board.table.match().position().empty();
+                    for (Square square = 0; square < square_count; ++square)
+                        if (const DiscPose pose = board.disc(square);
+                            (discs & square_bit(square)) != 0 &&
+                            (pose.open < 1 || pose.marked || pose.flight))
+                            return false;
+                    return true;
+                };
+                int still_frames = 0;
+                while (board.table.stage() != Stage::over) {
+                    const Stage stage = board.table.stage();
+                    const auto moves = board.table.match().moves().size();
+                    if (stage == Stage::choosing) {
+                        REQUIRE(board.place(board.first_choice()));
+                        still_frames = 0;
+                        continue;
+                    }
+                    still_frames = still() ? still_frames + 1 : 0;
+                    board.frame();
+                    if (board.table.match().moves().size() == moves)
+                        continue;
+                    REQUIRE(still_frames > 0);
+                    if (stage == Stage::passing) {
+                        ++passes;
+                        REQUIRE(still_frames * frame_seconds >= 1);
+                    } else if (moves > 0) {
+                        ++answers;
+                        REQUIRE(still_frames * frame_seconds >= 0.5 - frame_seconds);
+                        REQUIRE(still_frames * frame_seconds <= 0.5 + 2 * frame_seconds);
+                    }
+                    still_frames = 0;
+                }
+            }
+    CHECK(answers > 100);
+    CHECK(passes > 0);
+}
+
+TEST_CASE("a pass and a result are told in the frame in which the last disc lies still") {
+    int passes = 0, results = 0;
+    for (std::uint32_t seed = 0; seed < 12; ++seed) {
+        CAPTURE(seed);
+        Board board({.seed = seed});
+        std::vector<double> lengths;
+        while (board.table.stage() != Stage::over) {
+            const auto moves = board.table.match().moves().size();
+            if (board.table.stage() == Stage::choosing)
+                REQUIRE(board.place(board.first_choice()));
+            else
+                board.frame();
+            if (board.table.match().moves().size() != moves)
+                lengths.push_back(turn_seconds(board.table.newest_turn()));
+        }
+        board.wait(longest_turn_seconds);
+        for (const auto &[moment, turn, at] : board.heard) {
+            if (moment.kind == MomentKind::place || moment.kind == MomentKind::flip)
+                continue;
+            (moment.kind == MomentKind::pass ? passes : results) += 1;
+            const double length = lengths.at(turn - 1);
+            REQUIRE(length > 0);
+            CHECK(at >= length - 1e-9);
+            CHECK(at < length + 2 * frame_seconds);
+        }
+    }
+    CHECK(passes > 0);
+    CHECK(results == 12);
+}
+
+TEST_CASE("calm mode switched on and off in the middle of turns changes no move and no moment") {
+    Board steady({.seed = 1}), switched({.seed = 1});
+    play_out(steady);
+    int frames = 0;
+    while (switched.table.stage() != Stage::over) {
+        switched.motion = frames++ / 5 % 2 == 0 ? full : calm;
+        if (switched.table.stage() == Stage::choosing)
+            REQUIRE(switched.place(switched.first_choice()));
+        else
+            switched.frame();
+    }
+    switched.wait(longest_turn_seconds + end_hold_seconds);
+    CHECK(switched.table.match().moves() == steady.table.match().moves());
+    REQUIRE(switched.heard.size() == steady.heard.size());
+    for (std::size_t at = 0; at < steady.heard.size(); ++at) {
+        CAPTURE(at);
+        CHECK(switched.heard[at].moment == steady.heard[at].moment);
+        CHECK(switched.heard[at].turn == steady.heard[at].turn);
+        CHECK(switched.heard[at].at == steady.heard[at].at);
+    }
+}
+
+TEST_CASE("calm mode switched on half way through a flip shows the new side at once, with its ring") {
+    Board board;
+    REQUIRE(board.place(sq("d3")));
+    board.wait(first_flip_seconds + flip_seconds / 4);
+    REQUIRE(board.disc(sq("d4")).side == Side::white);
+    REQUIRE(board.disc(sq("d4")).open < 1);
+    board.motion = calm;
+    CHECK(board.disc(sq("d4")).side == Side::black);
+    CHECK(board.disc(sq("d4")).open == 1);
+    CHECK(board.disc(sq("d4")).marked);
+    board.frame();
+    const float ring = board.effects.ring_scale(sq("c3"));
+    CHECK(ring == 1);
+    board.wait(turn_seconds(board.table.newest_turn()));
+    CHECK_FALSE(board.disc(sq("d4")).marked);
+    CHECK(board.effects.ring_scale(sq("c3")) == ring);
+}
