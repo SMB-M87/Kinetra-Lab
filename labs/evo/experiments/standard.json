@@ -1,0 +1,11 @@
+{
+  "lab": "evo",
+  "description": "Standard experiment: one line, the river, the settlers, the meadow with hunters and the open world by their own rules, twelve seeds of two minutes",
+  "seconds": 120,
+  "budgetSeconds": 300,
+  "scenarios": ["one-line", "river", "settlers", "meadow-with-hunters", "open-world"],
+  "seeds": {"from": 1, "count": 12},
+  "variants": {
+    "own": {}
+  }
+}

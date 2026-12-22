@@ -94,6 +94,10 @@ class Line {
         append(value);
         return *this;
     }
+    Line &rule(std::string_view key, LiveRule rule, float value) {
+        return rule == LiveRule::hunters && value == automatic_hunters ? text(key, rule_word(rule, value))
+                                                                       : number(key, value);
+    }
     Line &flag(std::string_view key, bool value) {
         name(key);
         text_ += value ? "true" : "false";
@@ -264,7 +268,7 @@ Line ledger_line(const World &world, const Ledger &before) {
 
 Observatory::Observatory(ObservationSink &sink, const World &world, std::span<const std::string_view> tribes,
                          kinetra::Log *log)
-    : sink_(&sink), tribes_(tribes), observed_at_(world.seconds()), log_(log) {
+    : sink_(&sink), tribes_(tribes), rules_at_(world.rules()), observed_at_(world.seconds()), log_(log) {
     for (const auto file : {run_file, tribes_file, camps_file, events_file, lineage_file, trips_file})
         sink.open(file);
 
@@ -311,6 +315,13 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
         sink.open(ledger_file);
         ledger_at_ = world.plants()->ledger();
     }
+    if (const auto own = own_rules(settings); rules_at_ != own) {
+        Line changed;
+        for (const auto rule : live_rules)
+            if (rule_of(rules_at_, rule) != rule_of(own, rule))
+                changed.rule(rule_name(rule), rule, rule_of(rules_at_, rule));
+        run.object("rules", changed);
+    }
     write(sink, run_file, run);
     sink.flush();
 
@@ -345,7 +356,24 @@ std::string_view Observatory::tribe_name(std::uint8_t tribe) const {
     return numbers[tribe];
 }
 
+void Observatory::rules(const World &world) {
+    if (world.rules() == rules_at_)
+        return;
+    const auto own = own_rules(world.settings());
+    for (const auto rule : live_rules)
+        if (const auto value = rule_of(world.rules(), rule); value != rule_of(rules_at_, rule))
+            write(*sink_, events_file,
+                  Line()
+                      .whole("tick", world.ticks())
+                      .text("kind", "rule_changed")
+                      .text("rule", rule_name(rule))
+                      .rule("value", rule, value)
+                      .rule("own", rule, rule_of(own, rule)));
+    rules_at_ = world.rules();
+}
+
 void Observatory::observe(const World &world) {
+    rules(world);
     lineage(world);
     chronicle(world);
     trips(world);

@@ -1,0 +1,133 @@
+#pragma once
+
+#include "evo/application.h"
+#include "evo/hand.h"
+#include "evo/rules.h"
+#include "evo/world.h"
+
+#include <kinetra/control/interpreter.h>
+#include <kinetra/simulation/log.h>
+#include <kinetra/view/camera.h>
+#include <kinetra/view/debug_menu.h>
+#include <kinetra/view/debug_steer.h>
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace evo {
+
+inline constexpr std::string_view record_kind = "evo";
+inline constexpr std::uint32_t record_version = 1;
+inline constexpr double controlled_frame_seconds = 1.0 / static_cast<double>(Application::real_time_ups);
+
+inline HandTool tool_of_word(std::string_view word) {
+    for (const auto tool : hand_tools)
+        if (kinetra::debug_id_part(hand_tool_label(tool)) == word)
+            return tool;
+    throw std::invalid_argument("no tool " + std::string(word));
+}
+
+inline void run_hand_command(Application &application, std::span<const std::string_view> words) {
+    if (words.size() != 3)
+        throw std::invalid_argument("usage: hand <tool> <x> <y>");
+    const auto tool = tool_of_word(words[0]);
+    const float x = number_of_word(words[1]);
+    const kinetra::Vec2 point{x, number_of_word(words[2])};
+    if (const auto refusal = application.touch_refusal(tool, point); !refusal.empty())
+        throw std::invalid_argument(refusal);
+    application.touch(tool, point);
+}
+
+inline void run_rule_command(Application &application, std::span<const std::string_view> words) {
+    if (words.size() == 1 && words[0] == "reset") {
+        application.reset_rules();
+        return;
+    }
+    if (words.size() != 2)
+        throw std::invalid_argument("usage: rule <name> <value> | rule reset");
+    const auto rule = rule_named(words[0]);
+    if (!rule)
+        throw std::invalid_argument("no rule " + std::string(words[0]));
+    application.change_rule(*rule, rule_value(*rule, words[1]));
+}
+
+class ControlledRun {
+  public:
+    ControlledRun(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings,
+                  std::optional<Founder> hunter, kinetra::Log *log = nullptr)
+        : application_(seed, std::move(founders), settings), log_(log) {
+        begin(std::move(hunter));
+    }
+    ControlledRun(World world, std::optional<Founder> hunter, kinetra::Log *log = nullptr)
+        : application_(std::move(world)), log_(log), ticks_(application_.world().ticks()) {
+        begin(std::move(hunter));
+    }
+    ControlledRun(const ControlledRun &) = delete;
+    ControlledRun &operator=(const ControlledRun &) = delete;
+
+    Application &application() { return application_; }
+    kinetra::TimeControl &time() { return application_.time(); }
+    std::uint64_t ticks() const { return ticks_; }
+    std::uint64_t fingerprint() const { return application_.world().fingerprint(); }
+    const bool &quit_flag() const { return quit_; }
+
+    kinetra::ControlTarget target() {
+        return {.rows =
+                    [this] {
+                        auto rows = application_.debug_entries();
+                        if (log_)
+                            kinetra::log_swaps(rows, *log_);
+                        return rows;
+                    },
+                .time = &application_.time(),
+                .tick = [this] { return ticks_; },
+                .log = log_,
+                .quit = [this] { quit_ = true; },
+                .commands = {{.name = "hand",
+                              .run = [this](auto words) { run_hand_command(application_, words); }},
+                             {.name = "rule",
+                              .run = [this](auto words) { run_rule_command(application_, words); }}},
+                .outcome = [this] { return outcome(); }};
+    }
+
+    void frame() {
+        application_.advance(controlled_frame_seconds, {}, camera_);
+        ticks_ += application_.ticks_run();
+        if (log_)
+            log_->set_time({ticks_, 0});
+    }
+
+  private:
+    void begin(std::optional<Founder> hunter) {
+        camera_.viewport = {1280, 800};
+        application_.set_view(View::lab);
+        if (hunter)
+            application_.give_hunter_founder(std::move(*hunter));
+    }
+
+    kinetra::ControlOutcome outcome() const {
+        const auto count = census(application_.world());
+        const auto number = [](auto value) { return static_cast<double>(value); };
+        return {.ended = count.population == 0,
+                .reason = count.population == 0 ? "no creature lives" : "",
+                .numbers = {{"creatures", number(count.population)},
+                            {"hunters", number(count.hunters)},
+                            {"food", number(count.food)},
+                            {"births", number(application_.world().tally().births)},
+                            {"mean_generation", number(count.mean_generation)}}};
+    }
+
+    Application application_;
+    kinetra::Camera2D camera_{};
+    kinetra::Log *log_{};
+    std::uint64_t ticks_{};
+    bool quit_{};
+};
+
+}
