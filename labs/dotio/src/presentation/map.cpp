@@ -9,7 +9,9 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/widgets.h>
+#include <kinetra/simulation/math3.h>
 #include <kinetra/view/actions.h>
+#include <kinetra/view/scene_camera.h>
 
 #include <algorithm>
 
@@ -160,10 +162,18 @@ MapLayout map_layout(const Application &application, const ui::Theme &theme, Vec
 }
 
 MapContent map_content(Application &application, const ui::Theme &theme, const kinetra::Camera2D &camera,
-                       bool large, const MapStyle &style) {
+                       bool large, const MapStyle &style, kinetra::SceneView scene) {
     MapContent content;
     const auto &world = application.simulation();
-    const auto view = camera_view(camera);
+    const kinetra::SceneCamera eye{camera, scene};
+    const bool flat = scene.mode == kinetra::ViewMode::flat;
+    const auto view = flat ? camera_view(camera) : visible_floor(eye);
+    const auto on_screen = [&](Vec2 at) {
+        if (flat)
+            return inside(view, at);
+        const auto pixel = eye.screen(kinetra::at_height(at, 0));
+        return pixel && inside({{}, camera.viewport}, *pixel);
+    };
     content.camera = view;
     if (large) {
         Aabb box = view;
@@ -183,7 +193,7 @@ MapContent map_content(Application &application, const ui::Theme &theme, const k
             if (!enemy.is_active)
                 continue;
             const auto at = to_world(enemy.body.position);
-            if (style.enemies == MapEnemies::on_screen && !inside(view, at))
+            if (style.enemies == MapEnemies::on_screen && !on_screen(at))
                 continue;
             content.marks.push_back({at, enemy_dot, enemy.state_traits().color});
         }
@@ -231,7 +241,7 @@ MapPress press_map(Application &application, const ui::Theme &theme, const kinet
 }
 
 void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting, const HudPlaces &places,
-              const MapStyle &style) {
+              const MapStyle &style, kinetra::SceneView scene) {
     const auto &theme = runtime.theme();
     const auto viewport = runtime.camera.viewport;
     const auto layout = map_layout(application, theme, viewport, inspecting, places, style);
@@ -255,7 +265,7 @@ void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecti
                 ui::panel(frame, *layout.corner, name, map_card);
             }
             if (!layout.minimized) {
-                const auto content = map_content(application, theme, runtime.camera, false, style);
+                const auto content = map_content(application, theme, runtime.camera, false, style, scene);
                 ui::minimap(frame, layout.corner_map, content.view(), map_card);
             }
         }
@@ -266,7 +276,7 @@ void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecti
         const auto view = camera_view(runtime.camera);
         runtime.renderer().box(view.center(), (view.max - view.min) / 2, 0, large_backdrop);
         ui::panel(frame, *layout.large, large_title, large_map_card);
-        const auto content = map_content(application, theme, runtime.camera, true, style);
+        const auto content = map_content(application, theme, runtime.camera, true, style, scene);
         ui::minimap(frame, layout.large_map, content.view(), large_map_card);
     }
 }

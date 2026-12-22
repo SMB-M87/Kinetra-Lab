@@ -9,6 +9,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/ui/density.h>
 
 #include <algorithm>
@@ -214,7 +215,8 @@ ReplayStudio::ReplayStudio(OpenedReplay replay) : player_(std::move(replay)), pi
         player_.set_playing(true);
 }
 
-void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) {
+void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
+                           kinetra::SceneView view) {
     using kinetra::Key;
     if (input.hit(Key::space))
         player_.set_playing(!player_.playing());
@@ -236,7 +238,7 @@ void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra:
         if (const auto divergence = player_.divergence())
             note_ = {divergence_text(player_.replay(), *divergence), true};
     player_.shown().mark_aided();
-    move_camera(elapsed, input, camera);
+    move_camera(elapsed, input, camera, view);
 }
 
 void ReplayStudio::toggle_debug_panel() {
@@ -294,7 +296,8 @@ kinetra::Vec2 ReplayStudio::dragged(const kinetra::Input &input) const {
     return actions_.panning && (by_mouse || by_finger) ? actions_.pan : kinetra::Vec2{};
 }
 
-void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) {
+void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
+                               kinetra::SceneView view) {
     using kinetra::Key;
     kinetra::Input on_view = input;
     std::erase_if(on_view.fingers,
@@ -326,7 +329,10 @@ void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kine
     if (!moved)
         return;
     camera.position += pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second);
-    camera.position += camera.screen_to_world({}) - camera.screen_to_world(drag);
+    const kinetra::SceneCamera eye{camera, view};
+    const kinetra::Vec2 at = on_view.fingers.empty() ? on_view.mouse : on_view.fingers.front().position;
+    const kinetra::Vec2 from = view.mode == kinetra::ViewMode::flat ? kinetra::Vec2{} : at - drag;
+    camera.position += eye.ground(from) - eye.ground(from + drag);
     center_ = from_world(camera.position) + offset;
 }
 
@@ -442,8 +448,8 @@ StudioChoice ReplayStudio::frame(ui::Frame &frame, ui::Rect area, bool drawn_onl
     return choice;
 }
 
-void ReplayStudio::render(kinetra::Runtime &runtime) {
-    render_world(runtime, player_.shown());
+void ReplayStudio::render(kinetra::Runtime &runtime, kinetra::SceneView view) {
+    render_world(runtime, player_.shown(), view);
 }
 
 ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {

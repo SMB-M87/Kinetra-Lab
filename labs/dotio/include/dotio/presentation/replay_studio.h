@@ -10,6 +10,7 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/zoom_control.h>
 
 #include <array>
@@ -54,9 +55,10 @@ class ReplayStudio {
   public:
     explicit ReplayStudio(OpenedReplay replay);
 
-    void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera);
+    void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
+                 kinetra::SceneView view = {});
     StudioChoice frame(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool drawn_only);
-    void render(kinetra::Runtime &runtime);
+    void render(kinetra::Runtime &runtime, kinetra::SceneView view = {});
 
     ReplayPlayer &player() { return player_; }
     const ReplayPlayer &player() const { return player_; }
@@ -73,7 +75,8 @@ class ReplayStudio {
     bool on_controls(kinetra::Vec2 point) const;
     kinetra::Vec2 dragged(const kinetra::Input &input) const;
     void seek_on_bar(kinetra::ui::Frame &frame, kinetra::ui::Rect bar);
-    void move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera);
+    void move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
+                     kinetra::SceneView view);
 
     ReplayPlayer player_;
     kinetra::DebugMenu menu_;
