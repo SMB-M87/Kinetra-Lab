@@ -1,0 +1,295 @@
+{
+  "format": "skatepark.park",
+  "version": 1,
+  "name": "Every part",
+  "summary": "",
+  "data": {
+    "parts": [
+      {
+        "base": 0,
+        "kind": "ground",
+        "place": [
+          0,
+          0
+        ],
+        "sizes": {
+          "length": 200,
+          "width": 100
+        },
+        "surface": "asphalt",
+        "turn": 0
+      },
+      {
+        "base": 0,
+        "grid": {
+          "across": [
+            -90.1,
+            0,
+            0.33333334,
+            95.7
+          ],
+          "along": [
+            -50,
+            50.05
+          ],
+          "heights": [
+            0,
+            -0.15,
+            0.1,
+            0.6666667,
+            1.42,
+            -0.0,
+            1e-07,
+            29.999
+          ]
+        },
+        "kind": "terrain",
+        "place": [
+          0.3,
+          -0.0
+        ],
+        "sizes": {},
+        "surface": "grass",
+        "turn": 0
+      },
+      {
+        "base": 0,
+        "kind": "platform",
+        "place": [
+          -80,
+          30
+        ],
+        "sizes": {
+          "height": 1.35,
+          "length": 6.1,
+          "width": 6.3
+        },
+        "surface": "sand",
+        "turn": 0
+      },
+      {
+        "base": 0,
+        "kind": "bowl",
+        "place": [
+          -50,
+          30
+        ],
+        "sizes": {
+          "basin length": 10.8,
+          "basin offset": -0.54,
+          "basin width": 3.6,
+          "height": 2.7,
+          "length": 17.1,
+          "radius": 1.8,
+          "width": 9.72
+        },
+        "surface": "concrete",
+        "turn": 0
+      },
+      {
+        "base": 0,
+        "kind": "bank",
+        "place": [
+          -20,
+          30
+        ],
+        "sizes": {
+          "deck": 0.9,
+          "height": 1.1,
+          "length": 3.6,
+          "width": 3.7
+        },
+        "surface": "wood",
+        "turn": 1
+      },
+      {
+        "base": 0,
+        "kind": "kicker",
+        "place": [
+          0,
+          30
+        ],
+        "sizes": {
+          "crest": 0.45,
+          "height": 0.4,
+          "length": 1.8,
+          "width": 1.7
+        },
+        "surface": "wood",
+        "turn": 2
+      },
+      {
+        "base": 0,
+        "kind": "quarter",
+        "place": [
+          20,
+          30
+        ],
+        "sizes": {
+          "deck": 1.26,
+          "height": 1.7,
+          "radius": 1.9,
+          "width": 5.4
+        },
+        "surface": "concrete",
+        "turn": 3
+      },
+      {
+        "base": 0,
+        "kind": "funbox",
+        "place": [
+          50,
+          30
+        ],
+        "sizes": {
+          "bench height": 0.45,
+          "bench length": 2.3,
+          "bench width": 1.2,
+          "deck": 1.1,
+          "deck width": 2.2,
+          "height": 0.7,
+          "ledge height": 0.9,
+          "ledge length": 4.4,
+          "ledge width": 0.55,
+          "length": 3.3,
+          "width": 6.1
+        },
+        "surface": "concrete",
+        "turn": 4
+      },
+      {
+        "base": 0,
+        "kind": "pad",
+        "place": [
+          -80,
+          0
+        ],
+        "sizes": {
+          "height": 0.2,
+          "length": 3.1,
+          "width": 1.3
+        },
+        "surface": "concrete",
+        "turn": 5
+      },
+      {
+        "base": 0,
+        "kind": "ledge",
+        "place": [
+          -60,
+          0
+        ],
+        "sizes": {
+          "height": 0.45,
+          "length": 3.7,
+          "width": 0.6
+        },
+        "surface": "metal",
+        "turn": 6
+      },
+      {
+        "base": 1.35,
+        "kind": "down ledge",
+        "place": [
+          -76.25,
+          30
+        ],
+        "sizes": {
+          "drop": 1.35,
+          "height": 0.3,
+          "length": 0.3,
+          "run": 1.7,
+          "width": 0.4
+        },
+        "surface": "concrete",
+        "turn": 0
+      },
+      {
+        "base": 0,
+        "kind": "stairs",
+        "place": [
+          -40,
+          0
+        ],
+        "sizes": {
+          "height": 1.2,
+          "length": 2.4,
+          "steps": 8,
+          "width": 3.3
+        },
+        "surface": "concrete",
+        "turn": 7
+      },
+      {
+        "base": 0,
+        "kind": "square rail",
+        "place": [
+          -20,
+          0
+        ],
+        "sizes": {
+          "height": 0.35,
+          "length": 5.5,
+          "width": 0.06
+        },
+        "surface": "metal",
+        "turn": 0
+      },
+      {
+        "base": 0,
+        "kind": "round rail",
+        "place": [
+          0,
+          0
+        ],
+        "sizes": {
+          "height": 0.55,
+          "length": 4.7,
+          "width": 0.07
+        },
+        "surface": "metal",
+        "turn": 0
+      },
+      {
+        "base": 1.1,
+        "kind": "down rail",
+        "place": [
+          -19.682,
+          30.318
+        ],
+        "sizes": {
+          "drop": 1.1,
+          "height": 0.6,
+          "run": 3.6,
+          "width": 0.05
+        },
+        "surface": "metal",
+        "turn": 1
+      },
+      {
+        "base": 0,
+        "kind": "speed bump",
+        "place": [
+          40,
+          0
+        ],
+        "sizes": {
+          "crest radius": 0.12,
+          "height": 0.35,
+          "length": 2.1,
+          "radius": 1.9,
+          "width": 4.3
+        },
+        "surface": "concrete",
+        "turn": 0
+      }
+    ],
+    "start": {
+      "place": [
+        0.1,
+        -20
+      ],
+      "turn": 3
+    }
+  }
+}

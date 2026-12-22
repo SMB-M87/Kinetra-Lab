@@ -30,7 +30,7 @@ constexpr float truck_reach = kinetra::RollingSettings{}.wheelbase / 2,
                 wheel_reach = kinetra::RollingSettings{}.track / 2;
 constexpr float wheel_radius = kinetra::RollingSettings{}.wheel_radius;
 constexpr float shadow_half_length = 0.42f, shadow_half_width = 0.16f, shadow_core = 0.55f;
-constexpr float shadow_lift = 0.008f, shadow_reach = 6, shadow_step = 0.12f;
+constexpr float shadow_lift = 0.008f, shadow_reach = 6, shadow_step = 0.12f, shadow_bends = 0.5f;
 constexpr int shadow_slices = 5, slice_rows = 8;
 constexpr float slice_length = 2 * shadow_half_length / shadow_slices;
 
@@ -261,7 +261,7 @@ void SkateboardModel::show_shadow(const kinetra::SolidScene &scene, const SeenBo
         const Vec3 above =
             kinetra::to_world(middle, {slice_length * static_cast<float>(slice), 0, shadow_step});
         const auto under = scene.cast({above, -normal}, 2 * shadow_step);
-        if (!under)
+        if (!under || kinetra::dot(under->surface.normal, normal) < shadow_bends)
             continue;
         const Vec3 out = under->surface.normal;
         const auto along = kinetra::rotation_between(normal, out) * middle.rotation;

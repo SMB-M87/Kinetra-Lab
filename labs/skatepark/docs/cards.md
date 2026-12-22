@@ -187,9 +187,9 @@ try: Hold it on the way to a ledge and let go just before the edge.
 
 ```card id=skatepark.hud.trick
 title: TRICK
-what: Held in the air together with a direction it will do a trick.
-why: The tricks themselves come in a later step.
-try: Keep it for later; ride and pop first.
+what: In the air, hold it with left, right or down for a flip, or with up for a grab.
+why: The ride counts the trick, but the board does not show its turn yet.
+try: Pop at speed, then hold TRICK and left; land too early and you fall.
 ```
 
 ## The settings panel
