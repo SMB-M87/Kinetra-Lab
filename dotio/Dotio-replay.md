@@ -16,19 +16,34 @@ Dotio keeps your rounds so that you can watch them again later: from start to en
 
 On the [end screen](Dotio-rounds), WATCH plays the round you have just finished, and REPLAYS lists the ones that were kept. Those two buttons are the only way in; the start menu has none, so you have to end a round first.
 
-A replay opens in the *studio*, with a bar along the bottom that shows the whole round. Kills are marked above it and hits below. Click or drag on it to jump to a moment.
+A replay opens in the *studio*, with a bar along the bottom that shows the whole round. Kills are marked above it and hits below. Press on the bar to jump to a moment, or drag along it to search. While you hold it, the replay stands still at the moment under your finger or pointer; let go, and it plays on if it was playing.
 
 | Input | What it does |
 | --- | --- |
 | Space, or PLAY and PAUSE | Run or stand still |
-| Left and right arrow | One frame back or forward |
+| Left and right arrow, or the STEP buttons | One frame back or forward |
 | The speed button | From a quarter of the speed to eight times |
-| F, or FOLLOW and FREE | Follow the player, or fly around yourself with WASD and the wheel |
-| LAYERS | Draw what normally stays hidden, such as routes |
+| Pinch, or the wheel | Zoom; the camera keeps following the player |
+| Drag the view, or WASD | Look around yourself |
+| F, or FOLLOW and FREE | Back to the player at the zoom of the game, or let the camera go |
+| Shift+Ctrl, or DEBUG | Open or close the [debug panel](#what-an-enemy-was-up-to) |
 | DOWNLOAD | Save the replay as a file |
 | Escape, or BACK | Back to the end screen |
 
-With LAYERS you can see afterwards what an enemy was up to. That is allowed here, because the round is already over.
+The button between speed and DEBUG names what the camera does. On FOLLOW it stays with the player. As soon as you drag the view it reads FREE, and the camera waits at that place in the maze while the round plays on. So you can stand at a corner and let the fight come to you.
+
+### What an enemy was up to
+
+DEBUG opens a small version of the [debug menu](Launcher-overlays-debug), and switches on the drawing of what normally stays hidden. That is allowed here, because the round is already over. The panel has two sections:
+
+- **VIEW** is about the camera. FRAME SCENE is the row to try first: it zooms out to the whole area around the player in which enemies move. Beyond that area an enemy stands still, so you miss nothing. DEBUG VIEW switches all the extra drawing on or off, ZOOM does what a pinch does, and GHOST CAMERA is the same switch as FREE.
+- **LAYERS** chooses [what is drawn](Shared-architecture-layers). It starts with the state of every enemy and the routes. AIDS shows every enemy here, since you cannot pick one in a replay.
+
+To fit on a phone, LAYERS unfolds one group at a time. The layers of a folded group stay on; press the group once to unfold it, and again to switch it off. What you chose also stays on the screen when you close the panel.
+
+The rows that tune the game are missing on purpose. They would change the round that is being [computed again](#what-is-in-the-file), and then it would no longer be yours.
+
+FRAME SCENE has one limit. It fits the largest screen the round was played on, up to 2560 pixels in each direction, or your own screen if that is larger. A round played on a 4K screen therefore does not fit whole on a phone.
 
 ## Which rounds are kept
 

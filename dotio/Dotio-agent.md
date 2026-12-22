@@ -61,4 +61,4 @@ Numbers do not tell you *why* it died. Watch the round:
 2. Start Dotio, play a round and let it end.
 3. Drop the file on the window. In the browser press REPLAYS and then OPEN A FILE.
 
-It opens in the same [studio](Dotio-replay#in-the-studio) as your own rounds. Switch on LAYERS, slow it down, and look at the last few seconds.
+It opens in the same [studio](Dotio-replay#in-the-studio) as your own rounds. Press DEBUG to see [what every enemy was up to](Dotio-replay#what-an-enemy-was-up-to), slow it down, and look at the last few seconds.
