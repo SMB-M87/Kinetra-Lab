@@ -1,6 +1,7 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
+#include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/wait_graph.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
@@ -541,5 +542,33 @@ TEST_CASE("a mover wedged between a wall and a mover waits for that mover, and t
         CHECK(observed.planning.cycles().longest_seconds > 9.5);
         CHECK(observed.planning.waiting_seconds(WaitCause::cycle) ==
               doctest::Approx(observed.flow.waiting_by_displacement()));
+    }
+}
+
+TEST_CASE("a mover holds another on its route within the look-ahead, not at a corner past it") {
+    const auto simulation = corridor(reciprocal(true));
+    const auto motion =
+        detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+    const float reach = detail::stall_observation(motion).lookahead;
+    auto fleet = simulation.fleet();
+    const kinetra::Vec2 half = fleet.movers[1].body.half_extents;
+    const float touching = 2 * half.x + motion.clearance().x;
+    const auto holder = [&](kinetra::Vec2 from, kinetra::Vec2 corner, kinetra::Vec2 end,
+                            kinetra::Vec2 other) {
+        fleet.movers[1].body.position = from;
+        fleet.movers[1].route.follow({corner, end});
+        fleet.movers[0].body.position = other;
+        return detail::nearest_on_route(fleet, motion, 1);
+    };
+    for (int step = 0; step < 200; ++step) {
+        CAPTURE(step);
+        const kinetra::Vec2 from{300 + 1.37f * float(step), 400 + 0.73f * float(step)};
+        const kinetra::Vec2 past{from.x + reach + touching + 1, from.y};
+        CHECK_FALSE(holder(from, past, {past.x, past.y + 400}, past));
+        CHECK(holder(from, past, {past.x, past.y + 400}, {past.x - 2, past.y}) == 0);
+        const kinetra::Vec2 within{from.x + reach / 2, from.y};
+        const kinetra::Vec2 beside{within.x, within.y + touching + reach / 2 - 1};
+        CHECK(holder(from, within, {within.x, within.y + 400}, beside) == 0);
+        CHECK_FALSE(holder(from, within, {within.x, within.y + 400}, {beside.x, beside.y + 2}));
     }
 }
