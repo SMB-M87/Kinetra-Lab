@@ -29,8 +29,9 @@ def checks_script() -> str:
 
 
 def run_checks(changes: str = "success", skip: str = "false", linux: str = "success",
-               windows: str = "success", web: str = "success") -> int:
-    env = dict(os.environ, CHANGES=changes, SKIP=skip, LINUX=linux, WINDOWS=windows, WEB=web)
+               windows: str = "success", web: str = "success", train_step: str = "false") -> int:
+    env = dict(os.environ, CHANGES=changes, SKIP=skip, TRAIN_STEP=train_step,
+               LINUX=linux, WINDOWS=windows, WEB=web)
     done = subprocess.run(["bash", "-e", "-c", checks_script()], env=env,
                           capture_output=True, text=True, check=False)
     return done.returncode
@@ -94,6 +95,122 @@ class ChecksTests(unittest.TestCase):
 
     def test_a_failed_changes_job_fails_the_gate_even_when_windows_passed(self) -> None:
         self.assertNotEqual(run_checks(changes="failure"), 0)
+
+    def test_a_train_step_passes_with_every_build_job_skipped(self) -> None:
+        self.assertEqual(run_checks(train_step="true", linux="skipped", windows="skipped",
+                                    web="skipped"), 0)
+
+    def test_a_train_step_with_failed_light_checks_fails(self) -> None:
+        self.assertNotEqual(run_checks(changes="failure", train_step="true", linux="skipped",
+                                       windows="skipped", web="skipped"), 0)
+
+    def test_a_build_into_main_with_every_build_job_skipped_fails(self) -> None:
+        self.assertNotEqual(run_checks(linux="skipped", windows="skipped", web="skipped"), 0)
+
+
+TRAIN_STEP = "startsWith(github.event.pull_request.base.ref, 'integration/')"
+
+
+def evaluate(expression: str, base_ref: str, event: str = "pull_request",
+             changes: str = "success", skip: str = "false") -> object:
+    text = expression.strip().removeprefix("${{").removesuffix("}}")
+    for name, value in {
+        "github.event.pull_request.base.ref": base_ref,
+        "github.event_name": event,
+        "needs.changes.result": changes,
+        "needs.changes.outputs.skip_build": skip,
+        "steps.decide.outputs.skip_build": skip,
+    }.items():
+        text = text.replace(name, repr(value))
+    text = re.sub(r"!(?!=)", " not ", text).replace("&&", " and ").replace("||", " or ")
+    return eval(" ".join(text.split()), {"__builtins__": {}}, {
+        "startsWith": lambda value, prefix: value.lower().startswith(prefix.lower()),
+        "cancelled": lambda: False,
+    })
+
+
+@NEEDS_YAML
+class TrainStepTests(unittest.TestCase):
+    HEAVY = ("linux", "windows", "web")
+
+    def runs(self, job: str, base_ref: str, **needs: str) -> bool:
+        return bool(evaluate(workflow()["jobs"][job]["if"], base_ref, **needs))
+
+    def test_a_train_step_skips_every_heavy_job(self) -> None:
+        for job in (*self.HEAVY, "bench"):
+            for changes in ("success", "failure"):
+                with self.subTest(job=job, changes=changes):
+                    self.assertFalse(self.runs(job, "integration/evo-1198", changes=changes))
+
+    def test_another_base_runs_every_heavy_job(self) -> None:
+        for job in self.HEAVY:
+            for base in ("main", "feat/integration/x", "integration"):
+                with self.subTest(job=job, base=base):
+                    self.assertTrue(self.runs(job, base))
+                    self.assertTrue(self.runs(job, base, changes="failure", skip=""))
+                    self.assertFalse(self.runs(job, base, skip="true"))
+
+    def test_a_push_to_main_runs_every_heavy_job(self) -> None:
+        for job in (*self.HEAVY, "bench"):
+            with self.subTest(job=job):
+                self.assertTrue(self.runs(job, "", event="push"))
+
+    def test_a_train_step_checks_the_documentation_links(self) -> None:
+        condition = next(s["if"] for s in workflow()["jobs"]["changes"]["steps"]
+                         if s.get("name", "").startswith("Documentation links"))
+        self.assertTrue(evaluate(condition, "integration/evo-1198"))
+        self.assertTrue(evaluate(condition, "main", skip="true"))
+        self.assertFalse(evaluate(condition, "main"))
+
+    def test_the_gate_of_a_train_step_is_not_the_check_that_main_requires(self) -> None:
+        name = workflow()["jobs"]["checks"]["name"]
+        self.assertEqual(evaluate(name, "main"), "checks")
+        self.assertEqual(evaluate(name, "", event="push"), "checks")
+        self.assertEqual(evaluate(name, "integration/evo-1198"), "checks (train step)")
+
+    def test_the_gate_reads_the_same_condition(self) -> None:
+        env = workflow()["jobs"]["checks"]["steps"][0]["env"]
+        self.assertEqual(env["TRAIN_STEP"], "${{ " + TRAIN_STEP + " }}")
+
+    def test_a_new_push_cancels_the_run_it_supersedes(self) -> None:
+        concurrency = workflow()["concurrency"]
+        self.assertIs(concurrency["cancel-in-progress"], True)
+        self.assertIn("|| github.ref }}", concurrency["group"])
+
+
+@NEEDS_YAML
+class EveryJobAndTheGateTests(unittest.TestCase):
+    def jobs_that_run(self, base_ref: str) -> set[str]:
+        return {name for name, job in workflow()["jobs"].items()
+                if name not in ("changes", "checks")
+                and ("if" not in job or evaluate(job["if"], base_ref))}
+
+    def test_no_job_but_the_light_checks_and_the_gate_runs_on_a_train_step(self) -> None:
+        self.assertEqual(self.jobs_that_run("integration/ci-test"), set())
+
+    def test_the_gate_waits_for_every_job_of_a_pull_request_into_main(self) -> None:
+        jobs = self.jobs_that_run("main")
+        self.assertTrue(jobs, "no job builds a pull request into main")
+        self.assertEqual(set(workflow()["jobs"]["checks"]["needs"]), jobs | {"changes"})
+
+    def test_one_build_job_without_success_fails_a_pull_request_into_main(self) -> None:
+        for job in ("linux", "windows", "web"):
+            for result in ("failure", "cancelled", "skipped"):
+                with self.subTest(job=job, result=result):
+                    self.assertNotEqual(run_checks(**{job: result}), 0)
+
+    def test_a_train_step_never_hides_a_build_job_that_went_wrong(self) -> None:
+        for job in ("linux", "windows", "web"):
+            for result in ("failure", "cancelled"):
+                with self.subTest(job=job, result=result):
+                    results = dict.fromkeys(("linux", "windows", "web"), "skipped") | {job: result}
+                    self.assertNotEqual(run_checks(train_step="true", **results), 0)
+
+    def test_a_train_step_without_finished_light_checks_fails(self) -> None:
+        for changes in ("cancelled", "skipped"):
+            with self.subTest(changes=changes):
+                self.assertNotEqual(run_checks(changes=changes, train_step="true", linux="skipped",
+                                               windows="skipped", web="skipped"), 0)
 
 
 def install_step_script() -> str:

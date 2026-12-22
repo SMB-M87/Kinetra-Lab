@@ -22,6 +22,12 @@ std::string window() {
     return std::string(kinetra::launcher_window_title);
 }
 
+kinetra_lab::ImportResult not_imported(std::string message) {
+    kinetra_lab::ImportResult result;
+    result.message = std::move(message);
+    return result;
+}
+
 std::string entries_text(std::size_t count) {
     return std::to_string(count) + (count == 1 ? " entry" : " entries");
 }
@@ -49,6 +55,11 @@ std::optional<kinetra_lab::Keeping> browser_keeping(const kinetra_lab::Store &st
         return std::nullopt;
     const auto *web = dynamic_cast<const kinetra_lab::WebStore *>(&store);
     return web ? web->keeping() : kinetra_lab::Keeping::unknown;
+}
+
+kinetra_lab::FileWanted import_wanted() {
+    constexpr std::size_t largest = 64 * kinetra_lab::budgets::megabyte;
+    return {"Import into Kinetra-Lab", {{"Kinetra-Lab data", {"json"}, "application/json"}}, largest};
 }
 
 std::string folder_text(const kinetra_lab::Store &store) {
@@ -135,8 +146,9 @@ std::unique_ptr<kinetra::Session> MyData::press(std::size_t row) {
         return export_data(*store_, *files_);
     if (row == my_data_browser)
         return std::make_unique<Notice>("THIS BROWSER", browser_text(*store_), window());
-    files_->choose();
-    return std::make_unique<ImportWait>(store_, files_);
+    kinetra_lab::FilePicker picker(import_wanted(), files_);
+    picker.ask();
+    return std::make_unique<ImportWait>(store_, files_, std::move(picker));
 }
 
 WithMyData::WithMyData(std::unique_ptr<kinetra::Session> lab, std::shared_ptr<MyData> data)
@@ -147,12 +159,20 @@ WithMyData::WithMyData(std::unique_ptr<kinetra::Session> lab, std::shared_ptr<My
 
 void WithMyData::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) {
     if (notice_) {
+        if (input.file)
+            held_file_ = input.file;
         notice_->advance(elapsed, input, camera);
         if (notice_->request() != kinetra::SessionRequest::none)
             notice_.reset();
         return;
     }
-    lab_->advance(elapsed, input, camera);
+    if (const auto held = std::exchange(held_file_, std::nullopt); held && !input.file) {
+        auto with_file = input;
+        with_file.file = held;
+        lab_->advance(elapsed, with_file, camera);
+    } else {
+        lab_->advance(elapsed, input, camera);
+    }
     notice_ = data_->take();
 }
 
@@ -214,10 +234,8 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
     if (scene == scene_labs.end()) {
         if (format == kinetra_lab::export_format)
             return kinetra_lab::import_bundle(store, text);
-        kinetra_lab::ImportResult refused;
-        refused.message =
-            "This is neither a Kinetra-Lab export nor a scene file of Demo: nothing was imported.";
-        return refused;
+        return not_imported(
+            "This is neither a Kinetra-Lab export nor a scene file of Demo: nothing was imported.");
     }
     const auto found = document.find("name");
     const auto label =
@@ -240,8 +258,8 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
 }
 
 ImportWait::ImportWait(std::shared_ptr<kinetra_lab::Store> store,
-                       std::shared_ptr<kinetra_lab::PageFiles> files)
-    : store_(std::move(store)), files_(std::move(files)) {
+                       std::shared_ptr<kinetra_lab::PageFiles> files, kinetra_lab::FilePicker picker)
+    : store_(std::move(store)), files_(std::move(files)), picker_(std::move(picker)) {
     if (!store_ || !files_)
         throw std::invalid_argument("An ImportWait needs a store and page files");
 }
@@ -251,22 +269,26 @@ void ImportWait::advance(double, const kinetra::Input &input, kinetra::Camera2D 
     if (leaving_)
         return;
     if (!result_) {
-        std::string text;
-        switch (files_->chosen(text)) {
-        case kinetra_lab::PageFiles::Choice::waiting:
+        using State = kinetra_lab::TakenIn::State;
+        const auto taken = picker_.take(input);
+        switch (taken.state) {
+        case State::waiting:
             leaving_ = input.hit(Key::escape) || input.hit(Key::pad_b);
             return;
-        case kinetra_lab::PageFiles::Choice::cancelled:
+        case State::cancelled:
             leaving_ = true;
             return;
-        case kinetra_lab::PageFiles::Choice::chosen:
+        case State::chosen:
             try {
-                result_ = import_file(*store_, text);
+                result_ = import_file(*store_, taken.bytes);
             } catch (const std::exception &error) {
-                kinetra_lab::ImportResult failed;
-                failed.message = std::string("Could not keep the file in this browser: ") + error.what();
-                result_ = std::move(failed);
+                result_ =
+                    not_imported(std::string("Could not keep the file in this browser: ") + error.what());
             }
+            return;
+        case State::too_large:
+        case State::failed:
+            result_ = not_imported(taken.refusal + " Nothing was imported.");
             return;
         }
         return;
