@@ -82,6 +82,7 @@ int main(int argc, char **argv) {
         std::optional<launcher::Variant> initial_variant;
         std::optional<demo::Scenario> demo_scenario;
         std::optional<launcher::EvoHabitat> evo_habitat;
+        std::optional<reversi::Opponent> reversi_opponent;
         std::optional<std::uint32_t> seed;
         std::optional<std::string> data;
         std::optional<std::string> scene;
@@ -98,6 +99,10 @@ int main(int argc, char **argv) {
                 difficulty_given = true;
             } else if (option == "--habitat" && i + 1 < arguments.size()) {
                 evo_habitat = launcher::evo_habitat_named(arguments[++i]);
+            } else if (option == "--opponent" && i + 1 < arguments.size()) {
+                reversi_opponent = reversi::opponent_named(arguments[++i]);
+            } else if (option == "--color" && i + 1 < arguments.size()) {
+                options.reversi_color = reversi::side_named(arguments[++i]);
             } else if (option == "--scenario" && i + 1 < arguments.size())
                 demo_scenario = demo::parse_scenario(arguments[++i]);
             else if (option == "--agents" && i + 1 < arguments.size())
@@ -117,14 +122,16 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument(
                     "Usage: kinetra [--variant demo|dotio|i4sim|evo|reversi] [--difficulty "
                     "easy|medium|hard|legendary] [--scenario terrain|gravity|maze|doorway|corridor|"
-                    "crossing|circle|bottleneck|chaos|fleet|swarm] [--habitat NAME] [--agents 0..300] "
+                    "crossing|circle|bottleneck|chaos|fleet|swarm] [--habitat NAME] [--opponent NAME] "
+                    "[--color black|white] [--agents 0..300] "
                     "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory] [--scene FILE] " +
                     std::string(kinetra_lab::log_usage));
         }
         if (scene) {
-            if (initial_variant || demo_scenario || difficulty_given || evo_habitat)
+            if (initial_variant || demo_scenario || difficulty_given || evo_habitat || reversi_opponent ||
+                options.reversi_color)
                 throw std::invalid_argument("--scene starts Demo's scene file: no --variant, --scenario, "
-                                            "--difficulty or --habitat with it");
+                                            "--difficulty, --habitat, --opponent or --color with it");
             if (!read_scene_file(*scene, options))
                 return broken_scene;
         }
@@ -133,6 +140,12 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument("--habitat is available for Evo");
             initial_variant = launcher::Variant::evo;
             options.evo_habitat = *evo_habitat;
+        }
+        if (reversi_opponent || options.reversi_color) {
+            if (initial_variant && *initial_variant != launcher::Variant::reversi)
+                throw std::invalid_argument("--opponent and --color are available for Reversi");
+            initial_variant = launcher::Variant::reversi;
+            options.reversi_opponent = reversi_opponent.value_or(options.reversi_opponent);
         }
         if (demo_scenario) {
             if (initial_variant && *initial_variant != launcher::Variant::demo)

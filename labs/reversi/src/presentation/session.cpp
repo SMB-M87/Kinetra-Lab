@@ -2,6 +2,7 @@
 #include "../cards.h"
 #include "reversi/presentation/effects.h"
 #include "reversi/presentation/end_screen.h"
+#include "reversi/presentation/ladder_file.h"
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/screen.h"
 #include "reversi/presentation/sound.h"
@@ -52,6 +53,10 @@ class ReversiSession final : public Session {
     kinetra_lab::SoundCues sound_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
+    std::shared_ptr<kinetra_lab::Store> store_;
+    Ladder ladder_;
+    std::vector<OpponentResult> unsaved_;
+    bool end_kept_{};
     std::uint64_t frames_{};
     std::uint64_t touches_before_game_{}, touches_before_turn_{};
 
@@ -72,8 +77,8 @@ class ReversiSession final : public Session {
             const ui::Rect window{{}, camera.viewport};
             if (end_screen_)
                 frame.cover(window);
-            press.screen =
-                play_screen(frame, layout_for(camera.viewport), table_, effects_, live && !end_screen_);
+            press.screen = play_screen(frame, layout_for(camera.viewport), table_, effects_, ladder_,
+                                       live && !end_screen_);
             if (end_screen_) {
                 const auto actions = kinetra::ui_actions(input);
                 const bool on_help =
@@ -99,7 +104,9 @@ class ReversiSession final : public Session {
         if (end_screen_) {
             end_state_.advance(elapsed);
         } else if (effects_.end_shown(table_)) {
-            end_screen_ = end_screen_of(table_.match());
+            const Match &match = table_.match();
+            end_screen_ = end_screen_of(match, ladder_.tally(match.settings().opponent),
+                                        unsaved_.empty() ? Kept::saved : Kept::for_now);
             end_state_.reset();
         }
     }
@@ -110,28 +117,52 @@ class ReversiSession final : public Session {
         });
     }
 
-    void new_game() {
-        table_.new_game();
+    void new_game(Side human) {
+        keep_end();
+        table_.new_game(human);
         end_screen_.reset();
+        end_kept_ = false;
+        save_color(*store_, human);
         if (log())
-            log()->info("reversi.match", "new game", {{"seed", table_.match().settings().seed}});
+            log()->info("reversi.match", "new game",
+                        {{"seed", table_.match().settings().seed}, {"color", std::string(side_key(human))}});
     }
 
-    void log_end(Stage before) const {
-        if (!log() || before == Stage::over || table_.stage() != Stage::over)
+    void keep_end() {
+        const auto result = table_.match().result();
+        if (!result || end_kept_)
+            return;
+        end_kept_ = true;
+        const Opponent opponent = table_.match().settings().opponent;
+        unsaved_.push_back({opponent, *result});
+        if (const auto kept = keep_results(*store_, unsaved_)) {
+            ladder_ = *kept;
+            unsaved_.clear();
+        } else {
+            ladder_.record(opponent, *result);
+        }
+        log_end();
+    }
+
+    void log_end() const {
+        if (!log())
             return;
         const Position &position = table_.match().position();
         log()->info("reversi.match", "over",
                     {{"black", disc_count(position.of(Side::black))},
                      {"white", disc_count(position.of(Side::white))},
-                     {"moves", table_.match().moves().size()}});
+                     {"moves", table_.match().moves().size()},
+                     {"given_up", table_.match().given_up()}});
     }
 
   public:
-    ReversiSession(MatchSettings settings, std::shared_ptr<kinetra_lab::GuideMemory> guide)
+    ReversiSession(MatchSettings settings, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : table_(settings), effects_(table_), accessibility_(kinetra_lab::accessibility_of(guide)),
           my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
-          guide_(ui::CardCatalog{reversi_cards()}, std::move(guide), "reversi.hud.help") {}
+          guide_(ui::CardCatalog{reversi_cards()}, guide, "reversi.hud.help"),
+          store_(kinetra_lab::store_of(guide)), ladder_(load_ladder(*store_).ladder) {
+        save_color(*store_, settings.human);
+    }
     ReversiSession(const ReversiSession &) = delete;
     ReversiSession &operator=(const ReversiSession &) = delete;
 
@@ -148,6 +179,7 @@ class ReversiSession final : public Session {
         const ui::Motion motion = ui::theme_for(*accessibility_, theme()).motion;
         effects_.advance(played, table_, motion);
         table_.advance(played);
+        keep_end();
         if (unseen || !live)
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         else if (table_.stage() != before)
@@ -158,22 +190,27 @@ class ReversiSession final : public Session {
         guide_.remember_shown(pointer);
         effects_.point_at(press.screen.pointed);
         const bool playing = live && !guide_.explaining();
-        const bool taken = playing && (press.screen.new_game || press.play_again) &&
-                           !lifts_from_before(touches_before_game_, pointer);
-        if (taken || (playing && input.hit(kinetra::Key::r))) {
-            log_end(before);
-            new_game();
+        const bool pressed = playing && !lifts_from_before(touches_before_game_, pointer);
+        const bool again = pressed && (press.screen.new_game || press.play_again);
+        const bool swapped = pressed && press.screen.swap_color;
+        const bool gave_up = pressed && press.screen.give_up && table_.give_up();
+        if (again || swapped || (playing && input.hit(kinetra::Key::r))) {
+            const Side human = table_.match().settings().human;
+            new_game(swapped ? opponent(human) : human);
+            touches_before_game_ = touches_before_turn_ = pointer.touch_events;
+        } else if (gave_up) {
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         } else if (playing && press.screen.square && before == Stage::choosing &&
                    !lifts_from_before(touches_before_turn_, pointer) && table_.place(*press.screen.square)) {
             touches_before_turn_ = pointer.touch_events;
         }
+        keep_end();
         effects_.follow(table_);
         effects_.throw_sparks(table_, layout_for(camera.viewport), camera, motion);
         play_moments(effects_.moments(), sound_);
-        log_end(before);
-        sound_.click_if(taken || (kinetra_lab::pointer_pressed(pointer) &&
-                                  (modal || !kinetra_lab::pointer_pressed(input))));
+        sound_.click_if(
+            again || swapped || gave_up ||
+            (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input))));
     }
 
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
@@ -195,6 +232,7 @@ class ReversiSession final : public Session {
                std::to_string(disc_count(position.of(Side::white))) + " | " + status_line(table_);
     }
     const Table &table() const override { return table_; }
+    const Ladder &ladder() const override { return ladder_; }
     const Effects &effects() const override { return effects_; }
     const ui::EndScreen *end_screen() const override { return end_screen_ ? &*end_screen_ : nullptr; }
     bool explaining() const override { return guide_.explaining(); }
@@ -205,7 +243,7 @@ class ReversiSession final : public Session {
 }
 
 std::unique_ptr<Session> create_session(MatchSettings settings,
-                                        std::shared_ptr<kinetra_lab::GuideMemory> guide) {
-    return std::make_unique<ReversiSession>(settings, std::move(guide));
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    return std::make_unique<ReversiSession>(settings, guide);
 }
 }

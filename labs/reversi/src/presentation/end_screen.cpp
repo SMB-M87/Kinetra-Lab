@@ -19,13 +19,16 @@ std::string more_discs(int discs) {
 }
 }
 
-ui::EndScreen end_screen_of(const Match &match) {
+ui::EndScreen end_screen_of(const Match &match, const Tally &tally, Kept kept) {
     const Side human = match.settings().human;
     const int own = disc_count(match.position().of(human));
     const int other = disc_count(match.position().of(opponent(human)));
     const std::string name(card_of(match.settings().opponent).name);
     ui::EndScreen screen;
-    if (own > other) {
+    if (match.given_up()) {
+        screen.title = "YOU GAVE UP";
+        screen.subtitle = name + " wins; the game counts as lost.";
+    } else if (own > other) {
         screen.title = "YOU WON";
         screen.subtitle = "You have " + more_discs(own - other) + " than " + name + ".";
     } else if (own < other) {
@@ -36,7 +39,12 @@ ui::EndScreen end_screen_of(const Match &match) {
         screen.subtitle = "You and " + name + " have the same number of discs.";
     }
     screen.sections.emplace_back(ui::EndFigures{{figure("YOU", own), figure(name, other)}, 2});
-    screen.action = "PLAY AGAIN";
+    if (tally.games() > 0)
+        screen.sections.emplace_back(ui::EndNotes{{"Against " + name + ": " + tally_line(tally) + "."}});
+    if (kept == Kept::for_now)
+        screen.sections.emplace_back(
+            ui::EndNotes{{"This result could not be saved: it counts until you leave for the menu."}});
+    screen.action = "REMATCH";
     screen.hint = "Space, Enter, click or tap";
     screen.card = std::string(end_screen_card);
     screen.max_width = 420;

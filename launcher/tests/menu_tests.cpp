@@ -22,6 +22,8 @@
 #include "launcher/png_reader.h"
 #include "launcher/stills.h"
 #include "reversi/opponents.h"
+#include "reversi/presentation/ladder_file.h"
+#include "reversi/presentation/layout.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
 
@@ -35,6 +37,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -338,6 +341,76 @@ TEST_CASE("REVERSI plays the seed the launcher was given, with Black for you, at
                   .seed = 1234, .opponent = reversi::Opponent::random, .human = reversi::Side::black});
         CHECK(game->table().match().moves().empty());
     }
+}
+
+TEST_CASE("REVERSI starts the opponent and color it was given, and the color you chose last after that") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.reversi_opponent = reversi::Opponent::strategist;
+    options.reversi_color = reversi::Side::white;
+    CHECK(launcher::selection(Variant::reversi, options).configuration ==
+          std::size_t(reversi::Opponent::strategist));
+    const auto registrations = launcher::applications(options);
+    CHECK(registrations[reversi_row].choice.default_configuration ==
+          std::size_t(reversi::Opponent::strategist));
+    const auto human = [&] {
+        kinetra::Camera2D camera;
+        const auto session = registrations[reversi_row].create(camera, 0);
+        const auto *game = dynamic_cast<const reversi::Session *>(session.get());
+        REQUIRE(game);
+        return game->table().match().settings().human;
+    };
+    CHECK(human() == reversi::Side::white);
+    CHECK(human() == reversi::Side::white);
+    CHECK(reversi::save_color(*options.store, reversi::Side::black));
+    CHECK(human() == reversi::Side::black);
+}
+
+TEST_CASE("each opponent's card tells your games against it, and the menu reads them again") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    for (std::size_t card = 0; card < reversi::opponent_count; ++card)
+        CHECK(reversi_lab.choice.entries.at(card).text == reversi::opponent_cards.at(card).idea);
+    REQUIRE(reversi::keep_result(*options.store, reversi::Opponent::greedy, reversi::Result::won));
+    REQUIRE(reversi::keep_result(*options.store, reversi::Opponent::greedy, reversi::Result::lost));
+    REQUIRE(reversi_lab.refresh);
+    const auto again = reversi_lab.refresh();
+    REQUIRE(again.entries.size() == reversi::opponent_count);
+    CHECK(again.entries.at(1).text.starts_with("1 won, 0 drawn, 1 lost. "));
+    CHECK(again.entries.at(1).text.ends_with(reversi::opponent_cards.at(1).idea));
+    CHECK(again.entries.at(0).text == reversi::opponent_cards.at(0).idea);
+}
+
+TEST_CASE("a game of REVERSI from the menu is on its opponent's card, and on the ladder of the next game") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    const auto greedy = std::size_t(reversi::Opponent::greedy);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto layout = reversi::layout_for(camera.viewport);
+    {
+        const auto session = reversi_lab.create(camera, greedy);
+        const auto *game = dynamic_cast<const reversi::Session *>(session.get());
+        REQUIRE(game);
+        kinetra::SyntheticInput input;
+        session->advance(1.0 / 60, input.next_frame(), camera);
+        const auto first = static_cast<reversi::Square>(std::countr_zero(game->table().match().choices()));
+        for (const kinetra::Vec2 point : {layout.square(first).center(), layout.give_up.center()}) {
+            input.move_to(point).click();
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        }
+        REQUIRE(game->table().match().given_up());
+    }
+    REQUIRE(reversi_lab.refresh);
+    const auto again = reversi_lab.refresh();
+    CHECK(again.entries.at(greedy).text.starts_with("0 won, 0 drawn, 1 lost. "));
+    CHECK(again.entries.at(greedy + 1).text == reversi::opponent_cards.at(greedy + 1).idea);
+    const auto next = reversi_lab.create(camera, std::size_t(reversi::Opponent::solver));
+    const auto *game = dynamic_cast<const reversi::Session *>(next.get());
+    REQUIRE(game);
+    CHECK(game->ladder().tally(reversi::Opponent::greedy) == reversi::Tally{.lost = 1});
+    CHECK(game->ladder().tally(reversi::Opponent::solver) == reversi::Tally{});
 }
 
 TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and starts the one named") {
@@ -936,6 +1009,22 @@ class FailingStore final : public kinetra_lab::Store {
         return kept.entries();
     }
 };
+}
+
+TEST_CASE("a data folder that cannot be read costs REVERSI its counts, not its cards or its games") {
+    auto store = std::make_shared<FailingStore>();
+    REQUIRE(reversi::keep_result(store->kept, reversi::Opponent::random, reversi::Result::won));
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = store;
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    store->fail_read = true;
+    CHECK(reversi_lab.refresh().entries.at(0).text == reversi::opponent_cards.at(0).idea);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    CHECK(reversi_lab.create(camera, 0));
+    store->fail_read = false;
+    CHECK(reversi_lab.refresh().entries.at(0).text.starts_with("1 won, 0 drawn, 0 lost. "));
 }
 
 TEST_CASE("a data folder that fails gives a notice or a row that informs, never an ended launcher") {

@@ -41,9 +41,17 @@ inline kinetra::ui::CardCatalog reversi_cards() {
         kinetra::ui::ExplainCard{
             "reversi.hud.end_screen",
             "End screen",
-            "Whether you won, lost or drew, and the final count of both sides.",
-            "The game ends when neither side can move, also with empty squares left.",
-            "Wait half a second, then press Space or Enter, click or tap to play the next game.",
+            "Whether you won, lost or drew, the final count, and your games against this opponent.",
+            "A game ends when neither side can move, or when you give up.",
+            "Wait half a second, then press Space or Enter, click or tap for a rematch.",
+            "labs/reversi/docs/cards.md#the-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "reversi.hud.give_up",
+            "Give up",
+            "Ends the game you are in; it counts as lost.",
+            "You need not play a lost game to its end, but the ladder remembers it.",
+            "Look for a move that takes a corner before you do.",
             "labs/reversi/docs/cards.md#the-panel",
         },
         kinetra::ui::ExplainCard{
@@ -55,11 +63,19 @@ inline kinetra::ui::CardCatalog reversi_cards() {
             "labs/reversi/docs/cards.md#the-panel",
         },
         kinetra::ui::ExplainCard{
+            "reversi.hud.ladder",
+            "The ladder",
+            "The six opponents, the strongest on top, with your games won, drawn and lost.",
+            "Each knows one idea more than the one below; a filled mark is one you have beaten.",
+            "Beat the lowest one without a mark; OPPONENTS is in the settings panel.",
+            "labs/reversi/docs/cards.md#the-panel",
+        },
+        kinetra::ui::ExplainCard{
             "reversi.hud.new_game",
             "New game",
             "Clears the board and starts the next game; R does the same.",
-            "Random and Greedy may choose differently; the others answer the same moves the same way.",
-            "Start one when the result is on the screen.",
+            "A game you leave this way does not count; a finished or given-up one does.",
+            "After the end the button says REMATCH: the same opponent and color again.",
             "labs/reversi/docs/cards.md#the-panel",
         },
         kinetra::ui::ExplainCard{
@@ -68,6 +84,14 @@ inline kinetra::ui::CardCatalog reversi_cards() {
             "The discs each side has now; the lit one is to move.",
             "Whoever has the most discs when neither side can move wins; halfway the count says little.",
             "Play a game with few discs for long, and see how many the last moves turn over.",
+            "labs/reversi/docs/cards.md#the-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "reversi.hud.swap_color",
+            "Play the other color",
+            "Starts a new game in the other color; the next games keep it.",
+            "Black places the first disc, so with White you answer from the start.",
+            "Beat an opponent with both colors.",
             "labs/reversi/docs/cards.md#the-panel",
         },
         kinetra::ui::ExplainCard{
@@ -97,7 +121,7 @@ inline kinetra::ui::CardCatalog reversi_cards() {
         kinetra::ui::ExplainCard{
             "reversi.settings.data_folder",
             "Data folder",
-            "Names the folder where the launcher keeps your settings, Dotio's records and your scene files.",
+            "Names the folder where the launcher keeps your settings, results and scene files.",
             "They are plain files: copy the folder to the same place on another computer to take them along.",
             "Press it to read how to move or forget them.",
             "labs/reversi/docs/cards.md#the-settings-panel",

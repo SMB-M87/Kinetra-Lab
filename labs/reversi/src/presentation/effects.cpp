@@ -21,12 +21,10 @@ bool still(const kinetra::ui::Motion &motion) {
 }
 
 MomentKind result(const Match &match) {
-    const Side human = match.settings().human;
-    const int own = disc_count(match.position().of(human));
-    const int other = disc_count(match.position().of(opponent(human)));
-    if (own == other)
+    const auto end = match.result();
+    if (end == Result::drawn)
         return MomentKind::drew;
-    return own > other ? MomentKind::won : MomentKind::lost;
+    return end == Result::won ? MomentKind::won : MomentKind::lost;
 }
 }
 
@@ -43,6 +41,10 @@ void Effects::follow(const Table &table) {
     if (table.match().settings().seed != seed_ || moves < moves_) {
         *this = Effects(table);
         return;
+    }
+    if (table.match().given_up() && !given_up_) {
+        given_up_ = true;
+        settled_ = false;
     }
     if (moves == moves_)
         return;

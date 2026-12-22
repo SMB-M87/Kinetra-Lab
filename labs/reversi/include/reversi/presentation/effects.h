@@ -61,6 +61,7 @@ class Effects {
     std::size_t moves_{};
     double since_{};
     bool settled_{true};
+    bool given_up_{};
     std::vector<Moment> moments_;
     kinetra::Pulse placed_;
     kinetra::Transition breath_;
