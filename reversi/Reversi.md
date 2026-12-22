@@ -2,7 +2,7 @@
 
 Reversi is a board game for two. You place a disc, and every enemy disc caught in a line between it and another of yours changes color. Here you play it against the computer, in a window, on a phone or in the browser. The lab also shows how the computer chooses, so you can learn to beat it and see how such a program works. This page tells what you can learn here, how a game goes, what makes up a game, and which opponents you can choose.
 
-![A game of Reversi: the board with a ring on each of your five moves, and beside it the score, whose turn it is, the six opponents with your results, and six buttons](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/reversi.png)
+![A game of Reversi: the board with a ring on each of your four moves, and beside it the score, whose turn it is, the six opponents with your results, and six buttons](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/reversi.png)
 
 ## Table of contents
 

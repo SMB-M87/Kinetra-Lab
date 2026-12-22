@@ -27,7 +27,7 @@ Both are described in [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/mai
 | `turn` | Three turns: the enclosed discs turn over one after another, and the opponent thinks | 7 s |
 | `take-back` | A disc beside a corner loses the corner; TAKE BACK, and another move | 11 s |
 | `inside` | LOOK INSIDE, then your own moves judged, then a hint | 15 s |
-| `ladder` | The last moves of a won game, the end screen, and the count on the ladder one higher | 11 s |
+| `ladder` | The last moves of a won game, the end screen, and the count on the ladder one higher | 12 s |
 | `look-back` | SOLVER goes through a lost game and points at the move that cost most | 16 s |
 
 ## Make it
