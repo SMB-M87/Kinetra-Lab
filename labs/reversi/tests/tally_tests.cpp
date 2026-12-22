@@ -32,6 +32,7 @@ TEST_CASE("the ladder counts won, drawn and lost per opponent, and one win beats
     ladder.record(Opponent::solver, Result::won);
     CHECK(ladder.tally(Opponent::greedy) == Tally{.won = 1, .drawn = 1, .lost = 1});
     CHECK(ladder.tally(Opponent::greedy).games() == 3);
+    CHECK(tally_line(ladder.tally(Opponent::greedy)) == "1 won, 1 drawn, 1 lost");
     CHECK(ladder.tally(Opponent::random) == Tally{});
     CHECK(ladder.beaten(Opponent::greedy));
     CHECK(ladder.beaten_count() == 2);

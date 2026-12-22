@@ -1,8 +1,11 @@
 #include "reversi/presentation/session.h"
 #include "../cards.h"
+#include "reversi/presentation/effects.h"
+#include "reversi/presentation/end_screen.h"
 #include "reversi/presentation/ladder_file.h"
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/screen.h"
+#include "reversi/presentation/sound.h"
 #include "reversi/presentation/theme.h"
 
 #include "kinetra_lab/settings.h"
@@ -10,12 +13,15 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/end_screen.h>
 #include <kinetra/view/accessibility.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/input.h>
 #include <kinetra/view/ui/explain.h>
+#include <kinetra/view/ui/theme.h>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -38,6 +44,9 @@ std::vector<kinetra::SettingsRow> settings_rows(kinetra::Accessibility &accessib
 
 class ReversiSession final : public Session {
     Table table_;
+    Effects effects_;
+    std::optional<ui::EndScreen> end_screen_;
+    ui::EndScreenState end_state_;
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
@@ -53,11 +62,29 @@ class ReversiSession final : public Session {
                                         nullptr, {"OPPONENTS", kinetra::SessionRequest::configurations});
     }
 
-    ScreenPress ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
-                         bool live, kinetra::Runtime *runtime) {
-        ScreenPress press;
+    struct Press {
+        ScreenPress screen;
+        bool play_again{};
+    };
+
+    Press ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed, bool live,
+                   kinetra::Runtime *runtime) {
+        Press press;
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            press = play_screen(frame, layout_for(camera.viewport), table_, ladder_, live);
+            const ui::Rect window{{}, camera.viewport};
+            if (end_screen_)
+                frame.cover(window);
+            press.screen = play_screen(frame, layout_for(camera.viewport), table_, effects_, ladder_,
+                                       live && !end_screen_);
+            if (end_screen_) {
+                const auto actions = kinetra::ui_actions(input);
+                const bool on_help =
+                    kinetra_lab::Guide::on_help(actions.point.position, actions.device, input.density);
+                const ui::Rect toolbar{{}, {camera.viewport.x, kinetra::SettingsOverlay::toolbar_height}};
+                frame.cover(on_help ? window : toolbar);
+                press.play_again = ui::end_screen(frame, window, *end_screen_, end_state_);
+            }
+            frame.cover({});
             if (runtime)
                 settings_.draw(*runtime);
             settings_.explain(frame, camera.viewport,
@@ -70,8 +97,19 @@ class ReversiSession final : public Session {
         return press;
     }
 
+    void follow_end(double elapsed) {
+        if (end_screen_) {
+            end_state_.advance(elapsed);
+        } else if (effects_.end_shown(table_)) {
+            const Match &match = table_.match();
+            end_screen_ = end_screen_of(match, ladder_.tally(match.settings().opponent));
+            end_state_.reset();
+        }
+    }
+
     void new_game(Side human) {
         table_.new_game(human);
+        end_screen_.reset();
         end_kept_ = false;
         save_color(*store_, human);
         if (log())
@@ -105,8 +143,8 @@ class ReversiSession final : public Session {
 
   public:
     ReversiSession(MatchSettings settings, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
-        : table_(settings), accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
-          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+        : table_(settings), effects_(table_), accessibility_(kinetra_lab::accessibility_of(guide)),
+          my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{reversi_cards()}, guide, "reversi.hud.help"),
           store_(kinetra_lab::store_of(guide)), ladder_(load_ladder(*store_).ladder) {
         save_color(*store_, settings.human);
@@ -122,25 +160,33 @@ class ReversiSession final : public Session {
         const bool modal = settings_.update(input, camera);
         const Stage before = table_.stage();
         const bool live = !modal && !guide_.explaining();
-        if (live)
-            table_.advance(elapsed);
+        const double played = live ? elapsed : 0;
+        const ui::Motion motion = ui::theme_for(*accessibility_, theme()).motion;
+        effects_.advance(played, table_, motion);
+        table_.advance(played);
         keep_end();
-        const ScreenPress press = ui_frame(pointer, camera, elapsed, live, nullptr);
+        effects_.follow(table_);
+        follow_end(played);
+        const Press press = ui_frame(pointer, camera, elapsed, live, nullptr);
         guide_.remember_shown(pointer);
+        effects_.point_at(press.screen.pointed);
         const bool playing = live && !guide_.explaining();
         bool taken = false;
-        if (playing && (press.new_game || input.hit(kinetra::Key::r))) {
+        if (playing && (press.screen.new_game || press.play_again || input.hit(kinetra::Key::r))) {
             new_game(table_.match().settings().human);
-            taken = press.new_game;
-        } else if (playing && press.swap_color) {
+            taken = press.screen.new_game || press.play_again;
+        } else if (playing && press.screen.swap_color) {
             new_game(opponent(table_.match().settings().human));
             taken = true;
-        } else if (playing && press.give_up) {
+        } else if (playing && press.screen.give_up) {
             taken = table_.give_up();
-        } else if (playing && press.square && before == Stage::choosing) {
-            taken = table_.place(*press.square);
+        } else if (playing && press.screen.square && before == Stage::choosing) {
+            table_.place(*press.screen.square);
         }
         keep_end();
+        effects_.follow(table_);
+        effects_.throw_sparks(table_, layout_for(camera.viewport), camera, motion);
+        play_moments(effects_.moments(), sound_);
         sound_.click_if(taken || (kinetra_lab::pointer_pressed(pointer) &&
                                   (modal || !kinetra_lab::pointer_pressed(input))));
     }
@@ -165,6 +211,8 @@ class ReversiSession final : public Session {
     }
     const Table &table() const override { return table_; }
     const Ladder &ladder() const override { return ladder_; }
+    const Effects &effects() const override { return effects_; }
+    const ui::EndScreen *end_screen() const override { return end_screen_ ? &*end_screen_ : nullptr; }
     bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }

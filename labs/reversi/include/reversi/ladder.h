@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstddef>
+#include <string>
 
 namespace reversi {
 struct Tally {
@@ -13,6 +14,8 @@ struct Tally {
     int games() const { return won + drawn + lost; }
     friend constexpr bool operator==(const Tally &, const Tally &) = default;
 };
+
+std::string tally_line(const Tally &tally);
 
 class Ladder {
   public:

@@ -4,6 +4,11 @@
 #include <stdexcept>
 
 namespace reversi {
+std::string tally_line(const Tally &tally) {
+    return std::to_string(tally.won) + " won, " + std::to_string(tally.drawn) + " drawn, " +
+           std::to_string(tally.lost) + " lost";
+}
+
 std::size_t Ladder::beaten_count() const {
     return static_cast<std::size_t>(
         std::ranges::count_if(tallies_, [](const Tally &tally) { return tally.won > 0; }));

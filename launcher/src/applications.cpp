@@ -21,9 +21,9 @@
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include "launcher/stills.h"
+#include "reversi/ladder.h"
 #include "reversi/opponents.h"
 #include "reversi/presentation/ladder_file.h"
-#include "reversi/presentation/screen.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
 

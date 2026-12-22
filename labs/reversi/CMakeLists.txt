@@ -16,7 +16,8 @@ if(BUILD_TESTING)
         SOURCES tests/ladder_tests.cpp LIBRARIES kinetra_reversi_testing LABELS soak TIMEOUT 1800)
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_reversi_presentation src/presentation/ladder_file.cpp
+    add_library(kinetra_reversi_presentation src/presentation/effects.cpp
+        src/presentation/end_screen.cpp src/presentation/ladder_file.cpp
         src/presentation/layout.cpp src/presentation/screen.cpp
         src/presentation/session.cpp src/presentation/table.cpp)
     target_link_libraries(kinetra_reversi_presentation
@@ -27,7 +28,11 @@ if(KINETRA_BUILD_RUNTIME)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_reversi_play_tests PREFIX kinetra_reversi_play
             SOURCES tests/ladder_file_tests.cpp tests/table_tests.cpp tests/layout_tests.cpp tests/session_tests.cpp
+                tests/effects_tests.cpp
             LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing kinetra_lab_testing)
+        kinetra_add_doctest(kinetra_reversi_thinking_tests PREFIX kinetra_reversi_thinking
+            SOURCES tests/thinking_tests.cpp
+            LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing LABELS slow TIMEOUT 1800)
         if(KINETRA_TEST_GRAPHICS)
             kinetra_add_doctest(kinetra_reversi_presentation_tests PREFIX kinetra_reversi_graphics
                 SOURCES tests/presentation_tests.cpp
