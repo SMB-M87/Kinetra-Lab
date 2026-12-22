@@ -36,12 +36,20 @@ kinetra_lab::Session &lab_of(kinetra::Session &scene) {
         return played->game();
     return dynamic_cast<kinetra_lab::Session &>(scene);
 }
+
+std::vector<kinetra::ApplicationRegistration>
+labs_that_play_alone(std::vector<kinetra::ApplicationRegistration> labs) {
+    labs.erase(labs.begin() + static_cast<std::ptrdiff_t>(Variant::reversi));
+    return labs;
+}
 }
 
-TEST_CASE("attract mode has a scene of each lab, in the menu's order, named and in its look") {
+TEST_CASE("attract mode has a scene of each lab but Reversi, in the menu's order, named and in its look") {
     const auto options = run_options();
-    const auto registrations = launcher::applications(options);
-    const auto settings = launcher::attract(options, registrations);
+    const auto all = launcher::applications(options);
+    REQUIRE(all.at(static_cast<std::size_t>(Variant::reversi)).choice.name == "REVERSI");
+    const auto settings = launcher::attract(options, all);
+    const auto registrations = labs_that_play_alone(all);
     CHECK(settings.idle_seconds == 60);
     CHECK(settings.scene_seconds == 20);
     REQUIRE(settings.scenes.size() == registrations.size());
@@ -166,7 +174,8 @@ TEST_CASE("a whole round takes its real times: a minute of rest, then 20 seconds
 TEST_CASE("a key, a click and a tap each stop every lab's scene, and the next minute plays the next lab") {
     const auto options = run_options();
     const auto registrations = launcher::applications(options);
-    for (std::size_t lab = 0; lab < registrations.size(); ++lab)
+    const std::size_t scenes = labs_that_play_alone(registrations).size();
+    for (std::size_t lab = 0; lab < scenes; ++lab)
         for (const int way : {0, 1, 2}) {
             CAPTURE(lab);
             CAPTURE(way);
@@ -191,7 +200,7 @@ TEST_CASE("a key, a click and a tap each stop every lab's scene, and the next mi
             CHECK(attract.step(0.5, device.next_frame(), window) == kinetra::AttractStep::waiting);
             for (int waited = 0; waited < 3 && !attract.session(); ++waited)
                 attract.step(0.5, device.next_frame(), window);
-            CHECK(attract.scene() == (lab + 1) % registrations.size());
+            CHECK(attract.scene() == (lab + 1) % scenes);
         }
 }
 
