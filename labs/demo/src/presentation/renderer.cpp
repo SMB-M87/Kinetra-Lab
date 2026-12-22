@@ -129,32 +129,17 @@ Color body_color(const Body &body, bool is_player) {
     return motion_color::dynamic;
 }
 
-void draw_solid(Runtime &runtime, const Body &body, SolidHeight rise, Color color) {
-    const auto solids = runtime.solids();
-    if (body.shape == Shape::circle)
-        solids.circle(body.position, body.radius, rise, color);
-    else if (body.shape == Shape::polygon) {
-        std::vector<Vec2> outline;
-        outline.reserve(body.vertices.size());
-        for (const auto vertex : body.vertices)
-            outline.push_back(body.position + rotated(vertex, body.angle));
-        solids.polygon(outline, rise, color);
-    } else
-        solids.box(body.position, body.half_extents, body.angle, rise, color);
-}
-
 void draw_scene_body(Runtime &runtime, const Body &body, bool is_player, bool flat) {
     const float height = height_of(body, is_player);
-    draw_solid(runtime, body, {0, height}, body_color(body, is_player));
+    draw_body(runtime, body, {0, height}, body_color(body, is_player));
     if (body.motion == Motion::fixed)
         return;
     if (flat) {
         draw_heading(runtime, body, heading_width, heading_color);
         return;
     }
-    const Vec2 half{local_extents(body).x / 2, heading_width / 2};
-    runtime.solids().box(body.position + rotated({half.x, 0}, body.angle), half, body.angle,
-                         {height, heading_height}, heading_color);
+    runtime.solids().line(body.position, body.position + rotated({local_extents(body).x, 0}, body.angle),
+                          heading_width, {height, heading_height}, heading_color);
 }
 
 std::string_view action_text(ActionResult result) {
@@ -252,6 +237,7 @@ class WorldDrawing {
     bool flat() const { return eye_.view().mode == ViewMode::flat; }
     const World &world() const { return simulation_.bodies().world(); }
     Vec2 position(BodyHandle handle) const { return application_.presented_pose(handle).position; }
+    float top(BodyHandle handle) const { return height_of(world().body(handle), handle == player_); }
     bool in_view(const Body &body) const { return simulation_.view().overlaps(bounds(body)); }
     Color route_color(BodyHandle body) const {
         return body == player_ ? player_route_color : layer_color::paths;
@@ -330,6 +316,7 @@ class WorldDrawing {
     }
 
     void draw_marks(std::size_t id, const Body &body) const {
+        const auto on_top = runtime_.raised(top(drawn_[id]));
         if (layers_.shows(Layer::collision_shapes))
             draw_collision_shape(runtime_, body);
         if (id < routes_.size() && !routes_[id].empty())
@@ -372,6 +359,7 @@ class WorldDrawing {
             const auto &simulated = world().body(handle);
             if (simulated.motion == Motion::fixed || !in_view(simulated))
                 continue;
+            const auto on_top = runtime_.raised(top(handle));
             if (layers_.shows(Layer::velocity))
                 kinetra::draw_debug_arrow(runtime_, position(handle), velocity_arrow_of(simulated.velocity),
                                           arrow_reference, layer_color::vectors, kinetra::velocity_arrow);
@@ -427,6 +415,7 @@ class WorldDrawing {
         if (simulation_.selection().home())
             for (const auto &agent : simulation_.population().agents())
                 if (length(agent.home() - *simulation_.selection().home()) < 0.001f) {
+                    const auto on_top = runtime_.raised(top(agent.body()));
                     draw_debug_circle(runtime_, position(agent.body()), 0.8f, {1, 1, 0});
                     if (layers_.shows(Layer::velocity) || layers_.shows(Layer::forces) ||
                         layers_.shows(Layer::wanted))
@@ -435,8 +424,10 @@ class WorldDrawing {
                 }
         if (layers_.shows(Layer::active_agents))
             for (const auto &agent : simulation_.population().agents())
-                if (agent.active())
+                if (agent.active()) {
+                    const auto on_top = runtime_.raised(top(agent.body()));
                     runtime_.renderer().circle(position(agent.body()), 0.18f, layer_color::active_agents);
+                }
         if (overlays_.particles)
             kinetra::draw_particles(runtime_.renderer(), *overlays_.particles);
         for (const auto &ring : overlays_.rings)
@@ -578,7 +569,8 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
                                           : handle == player ? "demo.object.player"
                                           : agent[id]        ? "demo.object.agent"
                                                              : "demo.object.prop";
-            kinetra::ui::explain(frame, kinetra::convex_shape(body), card);
+            kinetra::ui::explain(frame, kinetra::convex_shape(body), {0, height_of(body, handle == player)},
+                                 card);
         }
     const auto viewport = camera.viewport;
     if (overlays.statistics)

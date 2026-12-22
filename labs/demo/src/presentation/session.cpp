@@ -43,6 +43,7 @@ class DemoSession final : public Session {
     kinetra::InspectorView inspector_;
     bool debug_{true}, statistics_{true}, frame_times_{};
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    std::shared_ptr<kinetra::ViewSettings> chosen_view_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
     kinetra::SettingsOverlay settings_{settings_panel()};
@@ -67,10 +68,11 @@ class DemoSession final : public Session {
 
     kinetra::SettingsOverlay settings_panel() {
         return kinetra::SettingsOverlay(
-            kinetra_lab::with_cards(kinetra_lab::settings_rows(
-                                        statistics_, debug_, frame_times_, *accessibility_, sound_.settings(),
-                                        sim_controls(), {"GHOST CLICK  TELEPORT"}, my_data_.rows()),
-                                    "demo"),
+            kinetra_lab::with_cards(
+                kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
+                                           sound_.settings(), sim_controls(), {"GHOST CLICK  TELEPORT"},
+                                           my_data_.rows(), kinetra::view_row(*chosen_view_)),
+                "demo"),
             &debug_, {"SCENARIOS", kinetra::SessionRequest::configurations});
     }
 
@@ -107,7 +109,8 @@ class DemoSession final : public Session {
   public:
     template <class Make>
     DemoSession(Make make, std::shared_ptr<GuideMemory> guide)
-        : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
+        : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)),
+          chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help") {}
     DemoSession(const DemoSession &) = delete;
