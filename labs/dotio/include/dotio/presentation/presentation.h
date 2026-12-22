@@ -54,7 +54,7 @@ class PresentedPositions {
 kinetra::Vec2 drawn_camera_shift(Application &application);
 Pointed pointed_at(Application &application, const kinetra::Camera2D &camera, kinetra::SceneView view,
                    kinetra::Vec2 pixel);
-void render_world(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view = {});
+void render_world(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view);
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector = nullptr,
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},
@@ -106,8 +106,8 @@ struct MapPress {
 MapPress press_map(Application &application, const kinetra::ui::Theme &theme, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, bool inspecting, kinetra::ui::FrameState &state,
                    const HudPlaces &places = {}, const MapStyle &style = map_style);
-void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting,
-              const HudPlaces &places = {}, const MapStyle &style = map_style, kinetra::SceneView view = {});
+void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting, const HudPlaces &places,
+              const MapStyle &style, kinetra::SceneView view);
 struct HudLayout {
     float scale{};
     std::array<kinetra::ui::Rect, 3> bars{};
@@ -136,7 +136,7 @@ std::string_view state_card(const Enemy &enemy);
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::InspectorView *inspector, const kinetra::Camera2D &camera,
-                    const kinetra::ui::TouchControls<Action> *controls = nullptr,
-                    const HudPlaces &places = {}, kinetra::SceneView view = {});
+                    const kinetra::ui::TouchControls<Action> *controls, const HudPlaces &places,
+                    kinetra::SceneView view);
 std::string status_text(Application &application);
 }
