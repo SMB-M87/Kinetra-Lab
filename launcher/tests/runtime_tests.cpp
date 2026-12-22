@@ -420,7 +420,7 @@ std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Came
 }
 }
 
-TEST_CASE("Evo's one line and the other cards keep their start when --after ages the chosen one") {
+TEST_CASE("--after ages only the card the options name, and only the first time it is opened (#1204)") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
@@ -434,15 +434,19 @@ TEST_CASE("Evo's one line and the other cards keep their start when --after ages
     const auto world_of = [](kinetra::Session &session) -> const evo::World & {
         return dynamic_cast<evo::Session &>(session).application().world();
     };
+    const auto river = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river));
+    CHECK(world_of(*river).ticks() == 0);
     const auto maze = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::maze));
     evo::World expected(evo::regions_settings(evo::Region::maze), seed,
                         evo::graduate_founders(evo::stored_schools()));
-    for (int tick = 0; tick < 120; ++tick)
+    const auto fresh = expected.fingerprint();
+    const auto ticks = 2 * evo::ticks_per_second(expected.settings());
+    for (int tick = 0; tick < ticks; ++tick)
         expected.tick();
-    CHECK(world_of(*maze).ticks() == 120);
+    CHECK(world_of(*maze).ticks() == ticks);
     CHECK(world_of(*maze).fingerprint() == expected.fingerprint());
-    const auto river = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river));
-    CHECK(world_of(*river).ticks() == 0);
+    const auto again = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::maze));
+    CHECK(world_of(*again).fingerprint() == fresh);
 }
 
 TEST_CASE("Evo starts one line in the large world from every card, inside its own place's start (#1204)") {

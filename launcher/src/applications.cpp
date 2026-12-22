@@ -76,17 +76,16 @@ std::string evo_world_text(std::size_t habitat) {
     return card.what + "\n" + card.why + "\nTry: " + card.try_this;
 }
 
-std::unique_ptr<kinetra::Session> start_evo(const Options &options, std::size_t index,
+std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index, int after,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     if (index >= std::size(evo_starts))
         throw std::out_of_range("Evo has no habitat " + std::to_string(index));
     const auto settings = evo::regions_settings(evo_starts[index].start);
     const auto founders = evo::graduate_founders(evo::stored_schools());
-    const bool asked = index == static_cast<std::size_t>(options.evo_habitat);
-    if (!asked || options.evo_after == 0)
-        return evo::create_session(options.seed, founders, settings, guide, evo::stored_open_world_hunter());
-    evo::World world(settings, options.seed, founders);
-    const auto ticks = static_cast<std::int64_t>(options.evo_after) * evo::ticks_per_second(settings);
+    if (after == 0)
+        return evo::create_session(seed, founders, settings, guide, evo::stored_open_world_hunter());
+    evo::World world(settings, seed, founders);
+    const auto ticks = static_cast<std::int64_t>(after) * evo::ticks_per_second(settings);
     for (std::int64_t tick = 0; tick < ticks; ++tick)
         world.tick();
     return evo::create_session(std::move(world), guide, evo::stored_open_world_hunter());
@@ -515,10 +514,12 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     attach_stills(evo, "evo", "ONE LINE");
     result.push_back(
         {std::move(evo),
-         [options, guide = memory("evo")](kinetra::Camera2D &camera,
-                                          std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
+         [seed = options.seed, asked = static_cast<std::size_t>(options.evo_habitat),
+          after = std::make_shared<int>(options.evo_after),
+          guide = memory("evo")](kinetra::Camera2D &camera,
+                                 std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              camera.position = {};
-             return start_evo(options, habitat, guide);
+             return start_evo(seed, habitat, habitat == asked ? std::exchange(*after, 0) : 0, guide);
          },
          evo::theme(),
          [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});
