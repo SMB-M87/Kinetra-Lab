@@ -32,13 +32,15 @@ All parts of a job run side by side, and one that fails does not stop the others
 
 ## linux
 
-Five parts, each on its own machine, on Ubuntu 24.04 with the compiler that comes with it:
+Five parts, on Ubuntu 24.04 with the compiler that comes with it. Each has its own machine, and the sanitizers have two:
 
 - **build** checks the formatting and the links, builds the logic without a window, and then builds everything and runs the tests. The labs draw with software, so no graphics card is needed. It also checks that tests get their keys and clicks from a [made-up input](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests) and never from the real machine.
 - **clang-tidy** looks for likely mistakes in the C++ files that changed ([clang-tidy](Tools-tidy)).
-- **sanitizers** runs the tests in a build that watches every access to memory. It finds faults that otherwise may do no visible harm for a long time.
+- **sanitizers** runs the tests in a build that watches every access to memory. It finds faults that otherwise may do no visible harm for a long time. The entries `sanitizers-1` and `sanitizers-2` each build everything and run half of the tests.
 - **fuzz** feeds i4sim's readers of factory floors with damaged files for 20 seconds. They may refuse such a file, but not crash.
 - **coverage** measures which lines the tests run ([coverage report](Tools-coverage)).
+
+The sanitizers slow every test down, and the tests already keep all four cores of a machine busy, so only a second machine makes them finish sooner. The tests are divided by their place in CTest's list: one entry takes the odd places, the other the even ones (`ctest -I 1,,2` and `-I 2,,2`). A division by label would leave one half nearly as long as the whole, because the few labels for long tests hold most of the time. By place, a new test falls into a half by itself. A test that prepares files for another may run in both. For a third entry, change the matrix, the step's condition and the stride together; `tools/ci/tests` fails when a test would be lost or run twice.
 
 The *soak* tests play very long. They are left out under the sanitizers, where they would take most of an hour and reach no code that shorter tests miss. Tests with the label `release-shot` never run in CI at all: they check the [choice of a film scene](Tools-capture-releases-v0_3_0#why-a-shot-can-go-stale) and not the code.
 

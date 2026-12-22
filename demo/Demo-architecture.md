@@ -34,7 +34,7 @@ The headers under `include/demo/` and the sources in `src/` have the same folder
 | --- | --- |
 | `world/` | The parts of the simulation: agents, terrain, scripts, settings, the tick |
 | `debug/` | The debug menu, its layers and its choices |
-| `input/` | Which key gives which command |
+| `input/` | Which key gives which command, and what a click [points at](Shared-views#what-a-click-means) |
 | `frame/` | The positions before and after the last tick |
 | `presentation/` | Drawing, the inspector, the rings and sparks, the scene file |
 
@@ -62,7 +62,7 @@ A *frame* is one picture on your screen. Between two pictures this happens:
 4. As many ticks are computed as fit in the time that has passed.
 5. The world is drawn, then the sparks and the rings, then the text and the buttons.
 
-A click is translated to a place in the world with the camera of this same frame, so you hit what you see.
+A click is translated to a place in the world with the camera and the [view](Shared-views) that are on the screen, so you hit what you see.
 
 Everything that changes the world happens before the ticks, in a fixed order. During the ticks nobody interferes, and that keeps a run repeatable.
 

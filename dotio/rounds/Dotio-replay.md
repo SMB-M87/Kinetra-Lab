@@ -28,6 +28,7 @@ A replay opens in the *studio*, with a bar along the bottom that shows the whole
 | Pinch, or the wheel | Zoom; the camera keeps following the player |
 | Drag the view, or WASD | Look around yourself |
 | F, or FOLLOW and FREE | Back to the player at the zoom of the game, or let the camera go |
+| TAB | See the round in the [next view](Shared-views): 2D, 2.5D or 3D |
 | Shift+Ctrl, or DEBUG | Open or close the [debug panel](#what-an-enemy-was-up-to) |
 | DOWNLOAD | Save the replay as a file |
 | Escape, or BACK | Back to the end screen |
@@ -38,7 +39,7 @@ The button between speed and DEBUG names what the camera does. On FOLLOW it stay
 
 DEBUG opens a small version of the [debug menu](Launcher-overlays-debug), and switches on the drawing of what normally stays hidden. That is allowed here, because the round is already over. The panel has two sections:
 
-- **VIEW** is about the camera. FRAME SCENE is the row to try first: it zooms out to the whole area around the player in which enemies move. Beyond that area an enemy stands still, so you miss nothing. DEBUG VIEW switches all the extra drawing on or off, ZOOM does what a pinch does, and GHOST CAMERA is the same switch as FREE.
+- **VIEW** is about the camera. FRAME SCENE is the row to try first: it zooms out, in the view that is on, to the whole area around the player in which enemies move. Beyond that area an enemy stands still, so you miss nothing. DEBUG VIEW switches all the extra drawing on or off, ZOOM does what a pinch does, and GHOST CAMERA is the same switch as FREE.
 - **LAYERS** chooses [what is drawn](Shared-architecture-layers). It starts with the state of every enemy and the routes. AIDS shows every enemy here, since you cannot pick one in a replay.
 
 To fit on a phone, LAYERS unfolds one group at a time. The layers of a folded group stay on; press the group once to unfold it, and again to switch it off. What you chose also stays on the screen when you close the panel.

@@ -43,7 +43,7 @@ All this happens while the world is already slowing down, so you do not notice i
 
 ## What you see
 
-The repeat runs at normal speed, stands still for a moment at the hit, and starts again. A marker moves along the line of your health at the same time, so you can see which hit cost what. If you died within the first five seconds you see the whole round.
+The repeat runs in the [view](Shared-views) you play in, and TAB changes it here too. It runs at normal speed, stands still for a moment at the hit, and starts again. A marker moves along the line of your health at the same time, so you can see which hit cost what. If you died within the first five seconds you see the whole round.
 
 Nothing of it is saved. To keep a round, or to look further back than five seconds, there is the [replay](Dotio-replay).
 

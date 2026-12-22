@@ -18,6 +18,7 @@ If you turned the sound off yesterday you do not want to do it again today. But 
 | --- | --- | --- |
 | CALM MODE | All | `settings.json` |
 | SOUND and VOLUME | All | `settings.json` |
+| VIEW, for each lab apart | Demo, Dotio, i4sim | `settings.json` |
 | The last difficulty | Dotio | `dotio/settings.json` |
 | Where the displays stand | Dotio | `dotio/hud.json` |
 | Your last color | Reversi | `reversi/settings.json` |
@@ -32,11 +33,17 @@ The common file is a [document](Shared-saved-data-documents) with little in it:
 {
   "format": "kinetra-lab.settings",
   "version": 1,
-  "data": { "calm_mode": false, "sound": { "on": true, "volume": 0.3 } }
+  "data": {
+    "calm_mode": false,
+    "sound": { "on": true, "volume": 0.3 },
+    "views": { "dotio": "3D" }
+  }
 }
 ```
 
-Those values are also the defaults. They stand in Kinetra, not here: whoever reads the file passes the engine's defaults for whatever is missing. A second copy of a default would one day differ from the first.
+The values of calm mode and sound are also the defaults. They stand in Kinetra, not here: whoever reads the file passes the engine's defaults for whatever is missing. A second copy of a default would one day differ from the first.
+
+`views` names only the labs in which you chose another [view](Shared-views) than 2D at least once, by the word the row shows. A lab that is missing there, or has a word nobody knows, starts in 2D; the rest of the file still counts.
 
 If the file cannot be read, or holds nonsense such as a volume of 3, it is set aside as `settings.json.unreadable` and the run starts from the defaults. A file from a newer version is left alone, and this run saves nothing in it.
 
@@ -44,7 +51,7 @@ Dotio keeps its two files itself, because no other lab has any use for them: [th
 
 ## When it is written
 
-The file is read once, when the program starts. After that, one object holds the values for the whole run, and every lab you start shares it (`kinetra_lab::RunSettings` in [guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)). That is why a switch in one lab also counts in the next.
+The file is read once, when the program starts. After that, one object holds the values for the whole run, and every lab you start shares it (`kinetra_lab::RunSettings` in [guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)). That is why a switch in one lab also counts in the next. The view is the exception: the object holds one for each lab.
 
 After every frame the object compares its values with what is on disk and writes only when one has changed. So it does not matter which row, key or button changed it, and nobody has to remember to save. A crash costs you nothing but the last frame.
 

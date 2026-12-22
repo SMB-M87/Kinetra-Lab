@@ -45,7 +45,7 @@ One trap: do not add `-LE` to a preset that already excludes something, such as 
 | `release-shot` | Checks a scene chosen for a release | No CI run has it; the release shoot does |
 | `fuzz` | A short run of a fuzzer | No, on `main` |
 
-Give a test the label `slow` when it takes tens of seconds in Release.
+Give a test the label `slow` when it takes tens of seconds in Release. Keep `soak` for a test of many minutes whose code a shorter test also reaches: the sanitizers leave it out, while `long` and `slow` tests still run there. Never give it to a test that runs under the sanitizers today. Split a very long test into several cases, since CI can [divide the tests over machines](Work-ci-jobs#linux) but not a single test.
 
 ## The quick selection
 

@@ -33,6 +33,8 @@ The active area is 1.75 times as wide as what you see in normal play, so nobody 
 
 Both follow *you* and depend on the size of your window, but not on the zoom or the ghost camera. That is important. If zooming out woke up more of the world, looking at the simulation would change it. If you fly away with the ghost camera, you see terrain there, but only as a drawing.
 
+The same goes for 2.5D and 3D, which show more floor than [2D](Shared-views). Terrain beyond the resident area is drawn, up to 1,000 units from the camera, and a click on a wall there means that wall. But no agents live there. So in 3D the far part of the picture is empty land, until you walk towards it. A click that far away can also answer that no route leads there.
+
 ## Every frame, five steps
 
 `Simulation::stream` runs in every frame. Most of the time it finds nothing to do.

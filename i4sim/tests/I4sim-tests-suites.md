@@ -71,11 +71,15 @@ The checks on the program itself, such as an option that is refused with the rig
 - every section and every row of the debug menu;
 - the factory standing still while a panel is open.
 
+`picking_tests.cpp` does the same for pointing, in 2D, 2.5D and 3D: a click selects what is [seen there](Shared-views#what-a-click-means), and a drag keeps the floor under the pointer.
+
 A replay that fails cannot happen with a valid file, so that case plants a goal for a mover that does not exist. What the session itself does after such a failure is not covered.
 
 ## Drawing
 
 `presentation_tests.cpp` and `compare_view_tests.cpp` need OpenGL, but no graphics card: a software driver does the drawing. They check that everything ends up where it should: the strip, the message card, the report, the RUN button, the buttons beside a selection, and the two halves of a comparison. They do that for a desktop window and for a phone held upright and sideways.
+
+`scene_view_tests.cpp` draws the factory in each [view](Shared-views): every body stands where a click finds it, every layer draws, and a visit to the other views leaves the 2D picture as it was, pixel for pixel.
 
 `explain_tests.cpp` turns on every layer and every policy and requires that nothing on screen is without a card. It needs the library that draws, but no window.
 
@@ -83,7 +87,7 @@ A replay that fails cannot happen with a valid file, so that case plants a goal 
 
 Colors are checked elsewhere: `palette_tests.cpp` in the shared code requires that they stay apart for every kind of color vision.
 
-No test compares a picture pixel by pixel, and none says whether it *looks* good or runs smoothly. For that, start the program. `I4SIM_CAPTURE=<file.ppm>` saves a frame to look at.
+No test compares a picture with a stored one, and none says whether it *looks* good or runs smoothly. For that, start the program. `I4SIM_CAPTURE=<file.ppm>` saves a frame to look at.
 
 ## Demonstrations
 

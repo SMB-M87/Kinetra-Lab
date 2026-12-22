@@ -36,7 +36,7 @@ A lab's rules thus *cannot* open a file by accident. [Lab boundaries](Work-agent
 - **[settings.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/settings.h)**: the rows of the settings panel in their fixed order, and calm mode ([panels](Launcher-overlays)).
 - **[debug.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/debug.h)**: the rows every debug menu has, such as RUNNING, UPS and ZOOM, and the names that rows get in the log ([debug menu](Launcher-overlays-debug)).
 - **[status.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/status.h)**: the items that every lab's strip of statistics has, UPS with its bar and Running or Paused, and names in sentence case ([what the bar tells](Launcher-overlays-time#when-the-computer-cannot-keep-up)).
-- **[guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)**: the `?` button, and what a lab remembers during a run ([explain cards](Shared-cards)).
+- **[guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)**: the `?` button, what a lab remembers during a run ([explain cards](Shared-cards)), and the view it is seen in ([the three views](Shared-views)).
 - **[sound.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/sound.h)**: the queue of sounds to play ([look and sound](Shared-look)).
 
 The list of settings rows and the rows of the debug menu need no window to be built, so tests can read and press them directly.
@@ -72,6 +72,7 @@ Test programs share a second folder, [labs/shared/tests/include/kinetra_lab/test
 - `menu_ids.h` walks every section of a debug menu and collects the names of its rows, to check that each is valid and unique;
 - `touch_session.h` plays a session with fingers;
 - `explain_session.h` plays a session and asks what its [explain cards](Shared-cards) cover: where a thing with a given card stands, whether the toolbar shows the right buttons in order without overlap, and what on the screen has no card. It can also click a thing by its card;
+- `scene_views.h` holds the three [views](Shared-views) to run a test in, and gives the pixel where the top of a body is drawn;
 - `page_storage.h` stands in for a [browser's storage](Shared-saved-data#stores), with as much room and the answer about keeping that a test wants;
 - `device_words.h` finds words such as the name of a key in the texts of cards and settings;
 - `path_measure.h` measures how smooth a path is, for the [experiments](Tools-bench): turning per length, sharpest curve and length per leg;

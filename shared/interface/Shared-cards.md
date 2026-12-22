@@ -74,6 +74,6 @@ The guide is one object per session (`Guide` in [guide.h](https://github.com/SMB
 2. **Call `Guide::frame` when time advances.** Presses act here.
 3. **Call it again when drawing, with `shown_input()`.** That is the same input with every press taken out: the mouse's presses cleared, lifted fingers dropped and the rest no longer new. Without this the finger that switches explain mode on would tap the button a second time in the same frame and switch it straight off.
 
-Beside the cards, the guide holds what a lab should remember for the length of a run: calm mode, sound and the place where data is saved (`GuideMemory`). The launcher hands every lab a memory that shares these, which is why a switch you set in one lab holds in the next. It also writes the changed settings to disk ([saved settings](Shared-saved-data-settings)).
+Beside the cards, the guide holds what a lab should remember for the length of a run: calm mode, sound, the place where data is saved and the [view](Shared-views) (`GuideMemory`). The launcher hands every lab a memory that shares the first three, which is why a switch you set in one lab holds in the next. The view is each lab's own. It also writes the changed settings to disk ([saved settings](Shared-saved-data-settings)).
 
 `Session::explaining()` tells a test whether explain mode is on, and `Guide::shown()` which card was shown last.

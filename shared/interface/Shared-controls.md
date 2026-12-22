@@ -20,7 +20,7 @@ In Evo and i4sim nobody is steered. Keys that move the camera would suggest othe
 
 Reversi has no camera to move, so it needs neither. A click or a tap places a disc, and no sticks or buttons appear at a touch.
 
-Not every key is gone in a pointer-only lab. The wheel, pinching, Space, T and V for time, the lab's own letter and number keys, Ctrl and Enter all still work. Only the fourteen keys that steer are left out: WASD, the arrows and the six of the gamepad.
+Not every key is gone in a pointer-only lab. TAB, the wheel, pinching, Space, T and V for time, the lab's own letter and number keys, Ctrl and Enter all still work. Only the fourteen keys that steer are left out: WASD, the arrows and the six of the gamepad.
 
 ## On-screen controls
 
@@ -53,11 +53,11 @@ This gives one trap for whoever adds a panel. Kinetra's panels act when the butt
 
 ## Where the keys are dropped
 
-The steering keys are taken out once, at the door of the session, before anything else reads the input (`kinetra_lab::pointer_only` in [input.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/input.h)). It would not be enough to leave them out of the lab's own key bindings, because Kinetra's panels read the arrows and the gamepad themselves. Filtering first means that no panel of the lab ever sees them.
+The steering keys are taken out once, at the door of the session, before anything else reads the input (`kinetra_lab::pointer_only` in [input.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/input.h)). It would not be enough to leave them out of the lab's own key bindings, because Kinetra's panels read the arrows and the gamepad themselves. Filtering first means that no panel of the lab ever sees them. i4sim makes one exception: while its settings panel is open, the panel gets every key, so you can walk through the rows with the arrows. The camera still gets none of them.
 
 Two screens that can appear over a lab are the launcher's and keep the gamepad: the notice that MY DATA shows, and the wait for a file to import.
 
-Which key does what is written as *actions* rather than keys. A lab says "pause", and one table says that pause is Space. The actions that all labs share are in the same `input.h`; each lab adds its own. The browser keeps Escape, Tab and the function keys for itself, so no lab binds an action to them, and the web page has the same keys as the desktop. Opposite move keys cancel out, and a diagonal is not shortened to the length of a straight step: a lab that wants that does it itself.
+Which key does what is written as *actions* rather than keys. A lab says "pause", and one table says that pause is Space. The actions that all labs share are in the same `input.h`; each lab adds its own. The browser keeps Escape and the function keys for itself, so no lab binds an action to them, and the web page has the same keys as the desktop. TAB is not in that table: it comes with the row VIEW and goes to the [next view](Shared-views). Opposite move keys cancel out, and a diagonal is not shortened to the length of a straight step: a lab that wants that does it itself.
 
 ## What the tests hold
 

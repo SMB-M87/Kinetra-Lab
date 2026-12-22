@@ -28,6 +28,7 @@ The panels are drawn and handled by Kinetra ([launcher, sessions and overlays](h
 
 Ctrl or the SETTINGS button opens the panel. The first button leads [back to the lab's choices](Launcher-overlays-navigation), and then come the rows:
 
+- **VIEW** shows the world in 2D, 2.5D or 3D; TAB goes to the next one, also with the panel shut ([the three views](Shared-views)). Only in Demo, Dotio and i4sim.
 - **STATISTICS** shows a dark strip with numbers about the run: rates, counts, what is going on. Where it stands and what it tells is up to the lab. In Evo this opens the same sheet as its STATS button.
 - **DEBUG MODE** shows what the bodies are thinking, adds the DEBUG button and lets you zoom further out. Shift+Ctrl switches it on as well.
 - **FRAME TIMES** draws a graph at the top right with the time between the last 240 pictures. Use it when motion looks rough: it tells a picture that came late from a screen that shows them unevenly. Off by default.
@@ -38,7 +39,7 @@ Ctrl or the SETTINGS button opens the panel. The first button leads [back to the
 
 Reversi has no statistics, no debug mode and no frame times, so those rows and DEBUG CONTROLS are missing there, and its keys are under CONTROLS. A switch that does nothing would only mislead.
 
-Calm mode and sound count for the whole run and survive a restart. The first three rows start afresh every time ([saved settings](Shared-saved-data-settings)).
+Calm mode and sound count for the whole run and survive a restart; the view does too, for each lab apart. STATISTICS, DEBUG MODE and FRAME TIMES start afresh every time ([saved settings](Shared-saved-data-settings)).
 
 ## While the settings are open
 

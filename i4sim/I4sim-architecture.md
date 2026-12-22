@@ -47,7 +47,7 @@ Headers and sources have the same folders under `include/i4sim/` and `src/`:
 | --- | --- |
 | `simulation/` | The simulation and its data model; its components are in `detail/` |
 | `blueprint/` | The loaders of blueprints and scenarios |
-| `control/` | The controller, the debug menu's rows, and run B of a comparison |
+| `control/` | The controller, what a click [points at](Shared-views#what-a-click-means), the debug menu's rows, and run B of a comparison |
 | `presentation/` | The window, the strip, the report, the rings around movers |
 
 ## Simulation structure
@@ -112,7 +112,7 @@ A screen shows perhaps 60 frames per second, and the factory computes 200 ticks.
 2. The settings panel and the debug menu look at the input first. If a panel is open, the factory stands still.
 3. What is left of the input becomes commands, and the ticks that are due are computed.
 4. The [rings](I4sim-playing#rings-around-a-mover) are brought up to date: which movers got stuck, came free or finished an order since the last frame?
-5. The floor is drawn, with each mover between its last two positions, and the rings on top.
+5. The floor is drawn, with each mover between its last two positions, and the rings on top, in the [view](Shared-views) you chose.
 
 For step 4 the class `Feedback` remembers of each mover whether it was stuck or broken in the previous frame, and compares. It does not read the list of stalls, because that keeps only the last 64 and could lose the end of one. The price is that a stall that begins and ends within one frame gives no ring. The simulation knows nothing of the rings, so a run comes out the same with and without them.
 
