@@ -142,7 +142,7 @@ jobs:
           python3 external/Kinetra/tools/check_comments.py --root .
 
       - name: Documentation links (no build needed)
-        if: steps.decide.outputs.skip_build == 'true'
+        if: steps.decide.outputs.skip_build == 'true' || startsWith(github.base_ref, 'integration/')
         run: |
           git submodule update --init --recursive
           branch=$(python3 -B external/Kinetra/tools/wiki_publish.py branch)
@@ -158,7 +158,9 @@ jobs:
 
   linux:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    if: >-
+      ${{ !cancelled() && !startsWith(github.base_ref, 'integration/')
+      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: linux (${{ matrix.check }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -451,19 +453,24 @@ jobs:
   checks:
     needs: [changes, linux, windows, web]
     if: ${{ always() }}
+    name: ${{ startsWith(github.base_ref, 'integration/') && 'checks (step)' || 'checks' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Linux and Windows passed or the documentation check passed
+      - name: Linux, Windows and web passed, or the light checks of a docs-only or step pull request
         env:
+          STEP: ${{ startsWith(github.base_ref, 'integration/') }}
           CHANGES: ${{ needs.changes.result }}
           SKIP: ${{ needs.changes.outputs.skip_build }}
           LINUX: ${{ needs.linux.result }}
           WINDOWS: ${{ needs.windows.result }}
           WEB: ${{ needs.web.result }}
         run: |
-          echo "changes: $CHANGES, skip_build: $SKIP, linux: $LINUX, windows: $WINDOWS, web: $WEB"
-          if [ "$CHANGES" = success ] && [ "$SKIP" = true ] && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ] && [ "$WEB" = skipped ]; then
+          echo "changes: $CHANGES, skip_build: $SKIP, step: $STEP, linux: $LINUX, windows: $WINDOWS, web: $WEB"
+          if [ "$CHANGES" = success ] && { [ "$SKIP" = true ] || [ "$STEP" = true ]; } && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ] && [ "$WEB" = skipped ]; then
+            if [ "$STEP" = true ]; then
+              echo "::notice title=Step pull request::Its base is an integration branch: only the light checks ran. The build and the tests run on the train's pull request into main."
+            fi
             exit 0
           fi
           if [ "$CHANGES" != success ]; then
@@ -474,7 +481,9 @@ jobs:
 
   windows:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    if: >-
+      ${{ !cancelled() && !startsWith(github.base_ref, 'integration/')
+      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: windows (${{ matrix.msystem }})
     runs-on: windows-latest
     timeout-minutes: 45
@@ -602,7 +611,9 @@ jobs:
 
   web:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    if: >-
+      ${{ !cancelled() && !startsWith(github.base_ref, 'integration/')
+      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
