@@ -51,7 +51,7 @@ target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_lab_stor
 kinetra_i4sim_bundle_blueprints(kinetra_i4sim)
 kinetra_executable_icon(kinetra_i4sim)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/compare_view.cpp src/presentation/disruption_view.cpp src/presentation/end_report.cpp src/presentation/hud.cpp
+    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/compare_view.cpp src/presentation/disruption_view.cpp src/presentation/end_report.cpp src/presentation/feedback.cpp src/presentation/hud.cpp
         src/presentation/session.cpp src/presentation/world_view.cpp)
     target_link_libraries(kinetra_i4sim_presentation
         PUBLIC kinetra_i4sim_logic kinetra_lab kinetra_lab_storage Kinetra::Launcher)
@@ -131,6 +131,8 @@ endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_i4sim_explain_tests PREFIX kinetra_i4sim_explain
         SOURCES tests/explain_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
+    kinetra_add_doctest(kinetra_i4sim_feedback_tests PREFIX kinetra_i4sim_feedback
+        SOURCES tests/feedback_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
 endif()
 if(BUILD_TESTING)
     add_test(NAME kinetra_i4sim_inspector_trace COMMAND ${CMAKE_COMMAND}
