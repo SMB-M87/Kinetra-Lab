@@ -72,7 +72,7 @@ Put the file in the lab's `tests/records/` and add one line to its `CMakeLists.t
 kinetra_lab_add_replay(kinetra_demo_control_replay:terrain-7 kinetra_demo labs/demo/tests/records/terrain-7.run 250)
 ```
 
-That is the name, the program, the record and the tick to reach. Name it `kinetra_<lab>_control_replay:<record>`, so that the [choice of tests by changed files](Tools-verify) finds it. Three labs keep one: `terrain-7` for Demo to tick 250, `hard-11` for Dotio and `1680x960-5` for i4sim to tick 200.
+That is the name, the program, the record and the tick to reach. Name it `kinetra_<lab>_control_replay:<record>`, so that the [choice of tests by changed files](Tools-verify) finds it. Four labs keep one: `terrain-7` for Demo to tick 250, `hard-11` for Dotio, `1680x960-5` for i4sim to tick 200 and `first-ride` for Skatepark to tick 1200.
 
 These files must keep their line ends on every system, or Windows would read another file than Linux; `.gitattributes` takes care of that for this folder. Both systems replay the same file and must reach the same fingerprints.
 
@@ -88,7 +88,7 @@ This plays the old commands and writes down the fingerprints of the new version.
 
 ## For each lab
 
-Beside the seed, a record holds the words that a lab's own options take: a scenario for Demo, a difficulty for Dotio, a blueprint and the ticks per second for i4sim.
+Beside the seed, a record holds the words that a lab's own options take: a scenario for Demo, a difficulty for Dotio, a blueprint and the ticks per second for i4sim. Skatepark has none: every ride is in the same park.
 
 i4sim has two particulars. The blueprint is kept as the path you gave, so replay from the folder in which you recorded; when it is not found, the message names the folder it looked in. And `--to` counts the ticks of the whole run, also after a restart, while `run-to` and the answers of the channel count the ticks of the current simulation, which begin at 0 again.
 

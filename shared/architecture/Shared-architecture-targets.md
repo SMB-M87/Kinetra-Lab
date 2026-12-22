@@ -59,7 +59,7 @@ Evo's program links the school and the saves as well.
 
 **Reversi** leaves something out: its program has no control channel, so it does not link `Kinetra::Control`.
 
-**Skatepark** has its logic, a presentation and a program, but no place in the launcher. Its program starts its own session without `kinetra_sessions` and has no control channel.
+**Skatepark** has its logic, a presentation and a program, but no place in the launcher. Its program starts its own session without `kinetra_sessions`.
 
 ## The composition roots
 
