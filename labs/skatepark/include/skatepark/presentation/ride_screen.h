@@ -31,6 +31,8 @@ std::optional<RideAction> buttons_frame(kinetra::ui::Frame &frame, kinetra::Vec2
 struct Told {
     float speed{};
     std::string doing{};
+    std::string trick{};
+    bool trick_is_new{};
     bool paused{};
     bool started{};
     kinetra::Device device{};

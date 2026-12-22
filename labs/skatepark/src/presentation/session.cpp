@@ -9,9 +9,11 @@
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/presentation/ride_camera.h"
 #include "skatepark/presentation/ride_screen.h"
+#include "skatepark/presentation/ride_sound.h"
 #include "skatepark/presentation/skateboard.h"
 #include "skatepark/presentation/theme.h"
 #include "skatepark/presentation/top_view.h"
+#include "skatepark/presentation/trick_line.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/frame_time_graph.h>
@@ -72,6 +74,7 @@ class ParkSession final : public RideSession {
           rider_(place_.scene, start), model_(park_), motion_(rider_.state().board),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          ride_sound_(park_, place_, kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
         scene_.light = daylight();
         scene_.fixed = model_.pieces();
@@ -100,6 +103,7 @@ class ParkSession final : public RideSession {
             view_ = view_ == RideView::behind ? RideView::map : RideView::behind;
         if (live && !guide_.explaining())
             ride(elapsed, asked(RideAction::restart));
+        ride_sound_.framed(live && !guide_.explaining() && !paused());
         started_ = started_ || rider_.speed() > rolling;
         film(live ? elapsed : 0, camera.viewport);
         look_from_above(camera);
@@ -111,6 +115,7 @@ class ParkSession final : public RideSession {
     void render(kinetra::Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, theme());
         sound_.flush(runtime);
+        ride_sound_.flush(runtime.audio());
         if (view_ == RideView::behind) {
             runtime.begin(look::horizon);
             show_board();
@@ -142,10 +147,13 @@ class ParkSession final : public RideSession {
     RideView view() const override { return view_; }
     const kinetra::EyeView &eye() const override { return camera_.view(); }
     const kinetra::LitScene &scene() const override { return scene_; }
+    const RideSound &ride_sound() const override { return ride_sound_; }
 
     std::vector<ui::StatusRow> strip() const override {
         return status_rows(guide_.theme(), {.speed = rider_.speed(),
                                             .doing = doing(rider_),
+                                            .trick = trick_line_.text(),
+                                            .trick_is_new = trick_line_.is_new(),
                                             .paused = paused(),
                                             .started = started_,
                                             .device = guide_.device()});
@@ -208,7 +216,9 @@ class ParkSession final : public RideSession {
         const auto ticks = clock_.advance(elapsed, limit, time_.mode());
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
             const bool lay = rider_.state().stance == Stance::fallen;
-            rider_.step(place_.scene, controls);
+            const auto events = rider_.step(place_.scene, controls);
+            ride_sound_.ticked(rider_, events, sound_);
+            trick_line_.ticked(rider_, events);
             if (controls.restart || (lay && rider_.state().stance == Stance::riding)) {
                 motion_.put(rider_.state().board);
                 restarted_ = true;
@@ -290,6 +300,8 @@ class ParkSession final : public RideSession {
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
+    RideSound ride_sound_;
+    TrickLine trick_line_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
 };

@@ -134,8 +134,8 @@ try: Point at the strip or a button, or at a ramp from behind the board.
 ```
 
 ```card id=skatepark.hud.strip
-title: Speed and state
-what: How fast you ride and what the rider does now.
+title: Speed, state and trick
+what: How fast you ride, what the rider does now and the last trick you landed.
 why: Speed is what every ramp and jump lives on.
 try: See the speed fall on the way up a wall and return on the way down.
 ```

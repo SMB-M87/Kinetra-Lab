@@ -56,8 +56,8 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
         },
         kinetra::ui::ExplainCard{
             "skatepark.hud.strip",
-            "Speed and state",
-            "How fast you ride and what the rider does now.",
+            "Speed, state and trick",
+            "How fast you ride, what the rider does now and the last trick you landed.",
             "Speed is what every ramp and jump lives on.",
             "See the speed fall on the way up a wall and return on the way down.",
             "labs/skatepark/docs/cards.md#the-screen",
