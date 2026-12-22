@@ -74,6 +74,16 @@ kinetra::Mural seen_from(const kinetra::Pose &pose, kinetra::Mural mural) {
     return mural;
 }
 
+kinetra::Pose along_length(const Part &part, std::size_t which, kinetra::Pose pose) {
+    if (part.kind != PartKind::down_rail || which != 0)
+        return pose;
+    const auto box = extent(part);
+    const Vec3 down{box.max.x - box.min.x, 0, -part.sizes[Size::drop]};
+    const auto turned = skatepark::pose(part).rotation;
+    pose.rotation = kinetra::rotation_between({1, 0, 0}, kinetra::normalized(kinetra::rotated(down, turned)));
+    return pose;
+}
+
 std::size_t facing(const std::vector<Paint> &paints, Vec3 normal) {
     std::size_t each = 0;
     while (each < paints.size() && kinetra::dot(paints[each].toward, normal) < paints[each].straight)
@@ -123,9 +133,10 @@ void ParkModel::add_painted(const Part &part, std::size_t which, const kinetra::
                             const kinetra::Surface &surface, const kinetra::Pose &pose) {
     if (surface.material == kinetra::Material::metal || surface.material == kinetra::Material::wood) {
         auto along = surface;
+        const auto grain = along_length(part, which, pose);
         if (const auto mural = coping_paint(part, which))
-            along.mural = seen_from(pose, *mural);
-        add(seen_from(pose, mesh), along, pose);
+            along.mural = seen_from(grain, *mural);
+        add(seen_from(grain, mesh), along, grain);
         return;
     }
     const auto paints = part_paints(part, which);

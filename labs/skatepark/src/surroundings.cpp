@@ -20,9 +20,9 @@ struct Ring {
     int each_side;
 };
 
-constexpr std::array tree_rings{Ring{35, 4, 11}, Ring{62, 9, 8}, Ring{182, 5, 8}};
-constexpr Ring house_ring{166, 4, 4};
-static_assert(tree_rings.front().away - tree_rings.front().strays > land_slopes_out);
+constexpr std::array tree_rings{Ring{5, 4, 11}, Ring{32, 9, 8}, Ring{152, 5, 8}};
+constexpr Ring house_ring{136, 4, 4};
+static_assert(tree_rings.front().away > tree_rings.front().strays);
 
 constexpr float least_tree = 8, most_tree = 13, least_crown = 0.24f, most_crown = 0.32f;
 constexpr float slender_share = 0.25f, slender_crown = 0.13f;
@@ -30,9 +30,23 @@ constexpr float least_house = 14, most_house = 24, house_depth = 6, storey = 3;
 constexpr int fewest_storeys = 3, more_storeys = 5;
 constexpr unsigned seed = 262;
 
+kinetra::Aabb sloping_land(const Park &park) {
+    constexpr Vec2 slope{land_slopes_out, land_slopes_out};
+    auto whole = park_extent(park).expanded(slope);
+    if (const auto terrain = std::ranges::find(park, PartKind::terrain, &Part::kind); terrain != park.end()) {
+        const auto box = extent(*terrain).expanded(slope);
+        for (const auto corner : {box.min, Vec2{box.max.x, box.min.y}, box.max, Vec2{box.min.x, box.max.y}}) {
+            const auto at = kinetra::to_world(pose(*terrain), kinetra::at_height(corner, 0));
+            const Vec2 point{at.x, at.y};
+            whole = whole.merged({point, point});
+        }
+    }
+    return whole;
+}
+
 template <class Place>
-void around(const kinetra::Aabb &park, const Ring &ring, std::mt19937 &random, Place place) {
-    const auto box = park.expanded({ring.away, ring.away});
+void around(const kinetra::Aabb &land, const Ring &ring, std::mt19937 &random, Place place) {
+    const auto box = land.expanded({ring.away, ring.away});
     const std::array corners{box.min, Vec2{box.max.x, box.min.y}, box.max, Vec2{box.min.x, box.max.y}};
     for (int side = 0; side < 4; ++side) {
         const auto from = corners[static_cast<std::size_t>(side)],
@@ -49,11 +63,11 @@ void around(const kinetra::Aabb &park, const Ring &ring, std::mt19937 &random, P
 }
 
 Surroundings surroundings(const Park &park) {
-    const auto extent = park_extent(park);
+    const auto land = sloping_land(park);
     std::mt19937 random(seed);
     Surroundings found;
     for (std::size_t which = 0; which < tree_rings.size(); ++which)
-        around(extent, tree_rings[which], random, [&](Vec2 at, int) {
+        around(land, tree_rings[which], random, [&](Vec2 at, int) {
             const float height = kinetra::uniform_between(random, least_tree, most_tree);
             const float crown = kinetra::uniform_between(random, least_crown, most_crown);
             const bool slender = kinetra::uniform_unit(random) < slender_share;
@@ -63,7 +77,7 @@ Surroundings surroundings(const Park &park) {
                                    .slender = slender,
                                    .ring = static_cast<int>(which)});
         });
-    around(extent, house_ring, random, [&](Vec2 at, int side) {
+    around(land, house_ring, random, [&](Vec2 at, int side) {
         const float length = kinetra::uniform_between(random, least_house, most_house);
         const int storeys = fewest_storeys + kinetra::uniform_index(random, more_storeys);
         const Vec3 half{length, house_depth, storey * static_cast<float>(storeys) / 2};
