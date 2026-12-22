@@ -51,7 +51,7 @@ OpenTile OpenTerrain::generate(kinetra::GridCell grid) const {
     return tile;
 }
 
-void OpenTerrain::reveal(kinetra::Aabb area) {
+template <class Visit> void OpenTerrain::reveal_each(kinetra::Aabb area, Visit visit) {
     constexpr float maximum_view_half = 256;
     if (!std::isfinite(area.min.x) || !std::isfinite(area.min.y) || !std::isfinite(area.max.x) ||
         !std::isfinite(area.max.y))
@@ -67,9 +67,18 @@ void OpenTerrain::reveal(kinetra::Aabb area) {
         for (int y = first.row; y <= last.row; ++y) {
             if (tile == tiles_.end() || tile->first != std::pair{x, y})
                 tile = tiles_.emplace_hint(tile, std::pair{x, y}, generate({y, x}));
+            visit(tile->second);
             ++tile;
         }
     }
+}
+
+void OpenTerrain::reveal(kinetra::Aabb area) {
+    reveal_each(area, [](const OpenTile &) {});
+}
+
+void OpenTerrain::explore(kinetra::Aabb area) {
+    reveal_each(area, [](OpenTile &tile) { tile.explored = true; });
 }
 
 const OpenTile &OpenTerrain::reveal_at(kinetra::Vec2 point) {
@@ -100,9 +109,12 @@ std::vector<kinetra::GridCell> OpenTerrain::revealed() const {
     return cells;
 }
 
-void OpenTerrain::reveal(kinetra::GridCell cell) {
-    if (!tiles_.contains({cell.column, cell.row}))
-        tiles_.emplace(std::pair{cell.column, cell.row}, generate(cell));
+void OpenTerrain::explore(kinetra::GridCell cell) {
+    const std::pair key{cell.column, cell.row};
+    auto tile = tiles_.find(key);
+    if (tile == tiles_.end())
+        tile = tiles_.emplace(key, generate(cell)).first;
+    tile->second.explored = true;
 }
 
 const OpenTile *OpenTerrain::at(kinetra::Vec2 point) const {

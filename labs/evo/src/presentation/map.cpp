@@ -56,7 +56,7 @@ std::vector<kinetra::Aabb> explored_runs(const OpenTerrain &terrain) {
     std::vector<kinetra::Aabb> runs;
     for (const auto cell : terrain.revealed()) {
         const auto *tile = terrain.at(kinetra::grid_cell_center(cell, OpenTerrain::tile_size));
-        if (!tile)
+        if (!tile || !tile->explored)
             continue;
         const auto area = tile->area;
         if (!runs.empty() && runs.back().min.x == area.min.x && runs.back().max.y == area.min.y)

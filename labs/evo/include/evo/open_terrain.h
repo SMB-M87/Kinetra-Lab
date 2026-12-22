@@ -18,7 +18,7 @@ namespace evo {
 struct OpenTile {
     kinetra::Aabb area;
     Neighbor rock;
-    bool shaded{};
+    bool shaded{}, explored{};
     std::array<kinetra::Aabb, region_walls_per_tile> wall_boxes{};
     std::size_t wall_count{};
 
@@ -33,12 +33,13 @@ class OpenTerrain {
     OpenTerrain(std::uint32_t seed, float clearance, float smallest_rock, float largest_rock,
                 bool with_regions = false);
     void reveal(kinetra::Aabb area);
+    void explore(kinetra::Aabb area);
     const OpenTile *at(kinetra::Vec2 point) const;
     const OpenTile &reveal_at(kinetra::Vec2 point);
     std::size_t size() const { return tiles_.size(); }
     std::uint32_t seed() const { return seed_; }
     std::vector<kinetra::GridCell> revealed() const;
-    void reveal(kinetra::GridCell cell);
+    void explore(kinetra::GridCell cell);
 
     template <class Visit> void each(kinetra::Aabb area, Visit visit) const {
         const auto first = cell(area.min), last = cell(area.max);
@@ -66,6 +67,7 @@ class OpenTerrain {
     Recent recent_;
 
     static kinetra::GridCell cell(kinetra::Vec2 point);
+    template <class Visit> void reveal_each(kinetra::Aabb area, Visit visit);
     OpenTile generate(kinetra::GridCell cell) const;
 };
 

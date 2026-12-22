@@ -566,6 +566,48 @@ TEST_CASE("looking around the large world changes nothing in it") {
     CHECK(watched.fingerprint() == world.fingerprint());
 }
 
+TEST_CASE("only ground a creature has been near counts as explored, not where food or the view fell") {
+    using Cells = std::set<std::pair<int, int>>;
+    const auto cells_of = [](const std::vector<kinetra::GridCell> &cells) {
+        Cells found;
+        for (const auto &cell : cells)
+            found.emplace(cell.column, cell.row);
+        return found;
+    };
+    auto open = walking();
+    open.habitat = Habitat::open;
+    open.settling = true;
+    open.founders = 1;
+    open.food_at_start = open.food_limit = 40;
+    open.food_per_second = 6;
+    const std::vector<evo::Founder> walker{{.brain = steady(1, 0)}};
+    for (auto world : {line_from(Region::meadow, 4), evo::World(open, 43, walker)}) {
+        const auto &terrain = *world.open_terrain();
+        constexpr float reach = 12;
+        Cells near, stood;
+        world.explore({{300, 300}, {340, 340}});
+        for (int tick = 0; tick < 100 * 60; ++tick) {
+            for (const auto &creature : world.creatures()) {
+                stood.merge(cells_of({kinetra::grid_cell(creature.position, tile)}));
+                for (const float x : {-reach, reach})
+                    for (const float y : {-reach, reach})
+                        near.merge(
+                            cells_of({kinetra::grid_cell(creature.position + kinetra::Vec2{x, y}, tile)}));
+            }
+            evo::testing::run(world, 1);
+        }
+        auto cells = terrain.revealed();
+        std::erase_if(cells, [&](const kinetra::GridCell &cell) {
+            return !terrain.at(kinetra::grid_cell_center(cell, tile))->explored;
+        });
+        const auto explored = cells_of(cells);
+        CHECK(stood.size() > 1);
+        CHECK(std::ranges::includes(near, explored));
+        CHECK(std::ranges::includes(explored, stood));
+        CHECK(terrain.size() > explored.size());
+    }
+}
+
 TEST_CASE("a stored large world of another layout, version or habitat is refused with the reason") {
     const auto settings = evo::regions_settings();
     const auto text = stored(line_from(Region::maze, 1));

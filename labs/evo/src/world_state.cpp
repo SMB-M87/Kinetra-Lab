@@ -1148,7 +1148,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
                             settings.rocks > 0 ? settings.rock_radius_min : 0.f,
                             settings.rocks > 0 ? settings.rock_radius_max : 0.f, with_regions);
         for (const auto &cell : cells)
-            world.open_->reveal(cell);
+            world.open_->explore(cell);
     }
     world.rocks_ = std::move(rocks);
     world.walls_ = std::move(walls);

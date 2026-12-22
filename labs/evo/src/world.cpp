@@ -895,14 +895,18 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
 }
 
 void World::explore_around() {
+    const auto near = [this](kinetra::Vec2 center, float reach) {
+        open_->explore(kinetra::Aabb{center, center}.expanded({reach, reach}));
+        if (plants_)
+            cover_revealed();
+    };
     const float build = settings_.fire_glow;
     for (const auto &creature : creatures_) {
         const float sight = (1 + settings_.sense.radii) * radius_of(creature);
-        const float reach = settings_.settling ? std::max(sight, build) : sight;
-        explore(kinetra::Aabb{creature.position, creature.position}.expanded({reach, reach}));
+        near(creature.position, settings_.settling ? std::max(sight, build) : sight);
     }
     for (const auto &camp : camps_)
-        explore(kinetra::Aabb{camp.center, camp.center}.expanded({build, build}));
+        near(camp.center, build);
 }
 
 void World::decide() {
