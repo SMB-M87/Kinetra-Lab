@@ -113,7 +113,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_evo_explain_tests PREFIX kinetra_evo_explain
-        SOURCES tests/explain_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
+        SOURCES tests/explain_tests.cpp tests/places_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     find_package(SDL2 REQUIRED)

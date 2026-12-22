@@ -1665,7 +1665,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.start.meadow",
             "One line",
-            "One grazer in a meadow of a large world; as its family spreads, it finds the river, the maze and the rift.",
+            "One grazer in a meadow; its family finds the maze, the rift and the river as it spreads.",
             "Its line climbs the ladder at the top: its first child, a camp, a fire, a hut and a field.",
             "Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.",
             "labs/evo/docs/cards.md#the-worlds",
@@ -1675,7 +1675,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Rift",
             "The same large world, begun before a closed gate; behind it lies a store of food.",
             "Twelve separate impacts break the gate: only creatures that keep pushing open it.",
-            "Tap RIFT on the map to see the gate, then go back to your line and wait for it to get there.",
+            "Watch RIFT GATE in the statistics count the damage up to twelve.",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{

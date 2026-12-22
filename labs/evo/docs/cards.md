@@ -23,7 +23,7 @@ The launcher starts one large world at one of four places; each start's card say
 
 ```card id=evo.start.meadow
 title: One line
-what: One grazer in a meadow of a large world; as its family spreads, it finds the river, the maze and the rift.
+what: One grazer in a meadow; its family finds the maze, the rift and the river as it spreads.
 why: Its line climbs the ladder at the top: its first child, a camp, a fire, a hut and a field.
 try: Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.
 ```
