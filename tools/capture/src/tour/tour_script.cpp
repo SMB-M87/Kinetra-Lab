@@ -920,7 +920,7 @@ void evo_part(Tour &tour) {
                  "Its 435 weights are the genome, and a child gets each changed with a chance of 8 "
                  "percent. School is gradient descent on what a teacher sensed and did.",
                  Audience::programmers);
-    tour.caption("IN DEBUG MODE A CLICK SHOWS WHAT A CREATURE SENSES AND ITS BRAIN AT WORK");
+    tour.caption("DEBUG MODE SHOWS A CREATURE'S SENSES AND ITS BRAIN AT WORK");
     tour.say("For programmers. In Debug Mode a click shows a brain at work. Thirty-two senses go in: the "
              "direction of its food, its speed and its hunger, and how near bodies, walls and "
              "hunters are in eight sectors around it.");
