@@ -1,3 +1,4 @@
+#include "evo/application.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
 #include "evo/saves.h"
@@ -15,6 +16,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <memory>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -439,5 +441,179 @@ TEST_CASE("an observation folder reports a line the disk refused when it closes 
     observatory.observe(world);
     CHECK(refusal([&] { observatory.close(world); }) ==
           "Cannot write the observatory in " + directory.string());
+    std::filesystem::remove_all(directory);
+}
+
+namespace {
+
+const std::vector<std::string> observed_files{"run.json",     "tribes.jsonl",  "camps.jsonl",
+                                              "events.jsonl", "lineage.jsonl", "trips.jsonl"};
+
+void play(evo::Application &application, int ticks, const std::function<void()> &after = {}) {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    for (int tick = 0; tick < ticks; ++tick) {
+        application.advance(1.0 / 60, {}, camera);
+        if (after)
+            after();
+    }
+}
+
+std::unique_ptr<evo::Application> meadow_run(std::uint32_t seed = 2) {
+    std::mt19937 random(2);
+    return std::make_unique<evo::Application>(
+        seed, std::vector<evo::Founder>{{evo::Brain::random(random, 0.6f), 0}}, evo::WorldSettings{});
+}
+
+}
+
+TEST_CASE("a changed rule and its way back write a line each, from the tick they count, and an unchanged "
+          "world none (#1203)") {
+    std::mt19937 random(2);
+    const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0}};
+    evo::WorldSettings settings;
+    settings.night.on = true;
+    settings.hunter_rescue_below = 0;
+    evo::World world(settings, 3, founders);
+    MemorySink sink;
+    evo::Observatory observatory(sink, world, schools);
+    const auto tick = [&] {
+        world.tick();
+        observatory.observe(world);
+    };
+    tick();
+    CHECK(sink.texts["events.jsonl"].empty());
+    CHECK(sink.texts["run.json"].find("rules") == std::string::npos);
+    const auto own = world.rules();
+    world.set_rules({.food_share = 1.5f, .mutation_chance = own.mutation_chance, .night_hunters = 3});
+    tick();
+    tick();
+    const std::string changed =
+        "{\"tick\":2,\"kind\":\"rule_changed\",\"rule\":\"food\",\"value\":1.5,\"own\":1}\n"
+        "{\"tick\":2,\"kind\":\"rule_changed\",\"rule\":\"hunters\",\"value\":3,\"own\":\"auto\"}\n";
+    CHECK(sink.texts["events.jsonl"] == changed);
+
+    MemorySink later;
+    const evo::Observatory joined(later, world, schools);
+    CHECK(later.texts["run.json"].find(",\"rules\":{\"food\":1.5,\"hunters\":3}}") != std::string::npos);
+
+    world.set_rules(own);
+    tick();
+    CHECK(sink.texts["events.jsonl"] ==
+          changed + "{\"tick\":4,\"kind\":\"rule_changed\",\"rule\":\"food\",\"value\":1,\"own\":1}\n"
+                    "{\"tick\":4,\"kind\":\"rule_changed\",\"rule\":\"hunters\",\"value\":\"auto\",\"own\":"
+                    "\"auto\"}\n");
+}
+
+TEST_CASE("an application's run is observed after every tick, byte for byte as the run without one (#1203)") {
+    const auto directory = empty_directory("application");
+    const auto observed = std::make_shared<evo::saves::ObservedRuns>(directory, schools);
+    auto application = meadow_run();
+    auto copy = application->world();
+    application->watch(observed);
+    application->change_rule(evo::LiveRule::speed, 4);
+    MemorySink memory;
+    evo::Observatory observatory(memory, copy, schools);
+    play(*application, 16 * 60 + 7);
+    while (copy.ticks() < application->world().ticks()) {
+        copy.tick();
+        observatory.observe(copy);
+    }
+    CHECK(copy.seconds() > 60);
+    application.reset();
+    observatory.close(copy);
+    REQUIRE(observed->ended().size() == 1);
+    CHECK(observed->ended()[0].folder == directory);
+    CHECK(observed->ended()[0].observations == observatory.observations());
+    CHECK(observatory.observations() == 2);
+    for (const auto &file : observed_files) {
+        CAPTURE(file);
+        CHECK(text_of(directory / file) == memory.texts[file]);
+    }
+    std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("another program reads whole lines, up to the last tick, while the run goes on (#1203)") {
+    const auto directory = empty_directory("reading");
+    const auto observed = std::make_shared<evo::saves::ObservedRuns>(directory, schools);
+    auto application = meadow_run();
+    auto copy = application->world();
+    application->watch(observed);
+    MemorySink memory;
+    evo::Observatory observatory(memory, copy, schools);
+    std::size_t grew = 0, before = 0;
+    play(*application, 1200, [&] {
+        copy.tick();
+        observatory.observe(copy);
+        const auto text = text_of(directory / "lineage.jsonl");
+        CHECK(text.ends_with("}\n"));
+        CHECK(text == memory.texts["lineage.jsonl"]);
+        grew += text.size() > before;
+        before = text.size();
+    });
+    CHECK(grew > 5);
+    CHECK(text_of(directory / "run.json") == memory.texts["run.json"]);
+    application.reset();
+    std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("RESTART ends one observation and begins the next in a folder of its own (#1203)") {
+    const auto directory = empty_directory("restart");
+    const auto second = empty_directory("restart-2"), third = empty_directory("restart-3");
+    const auto observed = std::make_shared<evo::saves::ObservedRuns>(directory / "", schools);
+    auto application = meadow_run(7);
+    application->watch(observed);
+    play(*application, 90);
+    application->change_rule(evo::LiveRule::food, 2);
+    play(*application, 10);
+    const auto first_lineage = text_of(directory / "lineage.jsonl");
+    application->restart();
+    CHECK(text_of(directory / "lineage.jsonl") == first_lineage);
+    const auto last = lines_of(directory / "tribes.jsonl");
+    REQUIRE_FALSE(last.empty());
+    CHECK(field(last.back(), "tick") == 100);
+    CHECK(holding(lines_of(directory / "events.jsonl"), "rule_changed") == 1);
+
+    CHECK(field(lines_of(second / "run.json").at(0), "seed") == 8);
+    CHECK(holding(lines_of(second / "run.json"), "\"rules\":{\"food\":2}") == 1);
+    play(*application, 30);
+    CHECK(text_of(directory / "lineage.jsonl") == first_lineage);
+    CHECK(text_of(second / "events.jsonl").empty());
+    application->restart();
+    application.reset();
+    REQUIRE(observed->ended().size() == 3);
+    CHECK(observed->ended()[1].folder == second);
+    CHECK(observed->ended()[2].folder == third);
+    CHECK(field(lines_of(second / "tribes.jsonl").back(), "tick") == 30);
+    CHECK(field(lines_of(third / "tribes.jsonl").back(), "tick") == 0);
+    for (const auto &folder : {directory, second, third})
+        std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("a run that cannot be observed says so: at once at the start, and after an end that could not be "
+          "written (#1203)") {
+    const auto directory = empty_directory("refused");
+    const auto taken = empty_directory("refused-2");
+    std::ofstream(taken) << "not a directory";
+    {
+        const auto observed = std::make_shared<evo::saves::ObservedRuns>(directory, schools);
+        auto application = meadow_run();
+        application->watch(observed);
+        play(*application, 5);
+        CHECK(refusal([&] { application->restart(); }).starts_with("Cannot make "));
+        CHECK(observed->ended().size() == 1);
+    }
+    std::filesystem::remove_all(taken);
+    std::filesystem::remove_all(directory);
+    if (!std::filesystem::exists("/dev/full"))
+        return;
+    std::filesystem::create_directories(directory);
+    std::filesystem::create_symlink("/dev/full", directory / "lineage.jsonl");
+    const auto observed = std::make_shared<evo::saves::ObservedRuns>(directory, schools);
+    auto application = meadow_run();
+    application->watch(observed);
+    play(*application, 5);
+    application.reset();
+    CHECK(refusal([&] { (void)observed->ended(); }).starts_with("Cannot write the observatory in "));
     std::filesystem::remove_all(directory);
 }

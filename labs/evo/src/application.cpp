@@ -92,6 +92,19 @@ Application::Application(World world)
     turn_minute();
 }
 
+Application::~Application() {
+    if (watcher_)
+        watcher_->end(world_);
+}
+
+void Application::watch(std::shared_ptr<WorldWatcher> watcher) {
+    if (watcher_)
+        watcher_->end(world_);
+    watcher_ = std::move(watcher);
+    if (watcher_)
+        watcher_->begin(world_);
+}
+
 void Application::set_view(View view) {
     if (view == View::lab && view_ != View::lab)
         panel_open_ = true;
@@ -289,6 +302,8 @@ void Application::sample() {
 }
 
 void Application::restart() {
+    if (watcher_)
+        watcher_->end(world_);
     const auto systems = world_.tick_pipeline();
     const auto rules = world_.rules();
     if (began_) {
@@ -299,6 +314,8 @@ void Application::restart() {
     }
     world_.tick_pipeline() = systems;
     world_.set_rules(rules);
+    if (watcher_)
+        watcher_->begin(world_);
     clear_selection();
     territory_.clear();
     walks_.clear();
@@ -516,6 +533,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (tick + 1 == ticks)
             remember_poses();
         world_.tick();
+        if (watcher_)
+            watcher_->tick(world_);
         if (line_taken_) {
             ladder_.observe(world_);
             find_first_child();
@@ -709,33 +728,11 @@ std::string rule_command(LiveRule rule, float value) {
 }
 
 float Application::rule(LiveRule rule) const {
-    const auto &rules = world_.rules();
-    switch (rule) {
-    case LiveRule::food:
-        return rules.food_share;
-    case LiveRule::mutation:
-        return rules.mutation_chance;
-    case LiveRule::hunters:
-        return rules.night_hunters ? static_cast<float>(*rules.night_hunters) : automatic_hunters;
-    case LiveRule::speed:
-        break;
-    }
-    return static_cast<float>(speed());
+    return rule == LiveRule::speed ? static_cast<float>(speed()) : rule_of(world_.rules(), rule);
 }
 
 float Application::own_rule(LiveRule rule) const {
-    const auto own = own_rules(world_.settings());
-    switch (rule) {
-    case LiveRule::food:
-        return own.food_share;
-    case LiveRule::mutation:
-        return own.mutation_chance;
-    case LiveRule::hunters:
-        return own.night_hunters ? static_cast<float>(*own.night_hunters) : automatic_hunters;
-    case LiveRule::speed:
-        break;
-    }
-    return 1;
+    return rule_of(own_rules(world_.settings()), rule);
 }
 
 std::string Application::rule_text(LiveRule rule) const {
@@ -763,31 +760,18 @@ std::string Application::rule_text(LiveRule rule) const {
 }
 
 void Application::set_rule(LiveRule rule, float value) {
-    auto rules = world_.rules();
-    switch (rule) {
-    case LiveRule::food:
-        rules.food_share = value;
-        break;
-    case LiveRule::mutation:
-        rules.mutation_chance = value;
-        break;
-    case LiveRule::hunters:
-        rules.night_hunters =
-            value == automatic_hunters ? std::nullopt : std::optional{static_cast<int>(value)};
-        break;
-    case LiveRule::speed: {
-        const auto speed = static_cast<double>(value);
-        if (std::ranges::find(run_speeds, speed) == run_speeds.end())
-            throw std::invalid_argument("speed takes 0.125, 0.25, 0.5, 1, 2, 4 or 8");
-        fast_ = std::max(speed, 1.0);
-        while (time_.speed_index() > 0)
-            time_.faster();
-        while (time_.speed() > speed)
-            time_.slower();
+    if (rule != LiveRule::speed) {
+        world_.set_rules(with_rule(world_.rules(), rule, value));
         return;
     }
-    }
-    world_.set_rules(rules);
+    const auto speed = static_cast<double>(value);
+    if (std::ranges::find(run_speeds, speed) == run_speeds.end())
+        throw std::invalid_argument("speed takes 0.125, 0.25, 0.5, 1, 2, 4 or 8");
+    fast_ = std::max(speed, 1.0);
+    while (time_.speed_index() > 0)
+        time_.faster();
+    while (time_.speed() > speed)
+        time_.slower();
 }
 
 void Application::change_rule(LiveRule rule, float value) {

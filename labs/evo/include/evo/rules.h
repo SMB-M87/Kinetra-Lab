@@ -25,6 +25,8 @@ struct WorldRules {
     friend bool operator==(const WorldRules &, const WorldRules &) = default;
 };
 
+float rule_of(const WorldRules &rules, LiveRule rule);
+WorldRules with_rule(WorldRules rules, LiveRule rule, float value);
 void check_rules(const WorldRules &rules, const WorldRules &own);
 
 std::string_view rule_name(LiveRule rule);

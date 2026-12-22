@@ -6,8 +6,13 @@
 #include <kinetra_lab/storage.h>
 
 #include <cstdint>
+#include <exception>
 #include <filesystem>
+#include <memory>
+#include <span>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace evo::saves {
 
@@ -30,6 +35,41 @@ class ObservationFolder final : public ObservationSink {
 
   private:
     kinetra_lab::LineFiles files_;
+};
+
+class ObservedRuns final : public WorldWatcher {
+  public:
+    struct Ended {
+        std::filesystem::path folder;
+        std::uint64_t observations{};
+    };
+
+    ObservedRuns(std::filesystem::path folder, std::span<const std::string_view> tribes,
+                 kinetra::Log *log = nullptr);
+
+    void begin(const World &world) override;
+    void tick(const World &world) override;
+    void end(const World &world) noexcept override;
+
+    const std::vector<Ended> &ended() const;
+
+  private:
+    struct Run {
+        Run(const std::filesystem::path &folder, const World &world, std::span<const std::string_view> tribes,
+            kinetra::Log *log);
+        ObservationFolder folder;
+        Observatory observatory;
+    };
+
+    std::filesystem::path next_folder() const;
+
+    std::filesystem::path folder_;
+    std::span<const std::string_view> tribes_;
+    kinetra::Log *log_;
+    std::unique_ptr<Run> run_;
+    std::filesystem::path running_;
+    std::vector<Ended> ended_;
+    std::exception_ptr failure_;
 };
 
 }

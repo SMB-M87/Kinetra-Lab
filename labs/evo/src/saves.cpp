@@ -62,4 +62,54 @@ void ObservationFolder::close() {
                                  kinetra_lab::utf8_text(files_.folder().u8string()));
 }
 
+ObservedRuns::Run::Run(const std::filesystem::path &path, const World &world,
+                       std::span<const std::string_view> tribes, kinetra::Log *log)
+    : folder(path), observatory(folder, world, tribes, log) {
+}
+
+ObservedRuns::ObservedRuns(std::filesystem::path folder, std::span<const std::string_view> tribes,
+                           kinetra::Log *log)
+    : folder_(std::move(folder)), tribes_(tribes), log_(log) {
+}
+
+std::filesystem::path ObservedRuns::next_folder() const {
+    if (ended_.empty())
+        return folder_;
+    auto sibling = std::filesystem::absolute(folder_).lexically_normal();
+    if (!sibling.has_filename())
+        sibling = sibling.parent_path();
+    sibling += "-" + std::to_string(ended_.size() + 1);
+    return sibling;
+}
+
+void ObservedRuns::begin(const World &world) {
+    if (failure_)
+        std::rethrow_exception(failure_);
+    running_ = next_folder();
+    run_ = std::make_unique<Run>(running_, world, tribes_, log_);
+}
+
+void ObservedRuns::tick(const World &world) {
+    if (run_)
+        run_->observatory.observe(world);
+}
+
+void ObservedRuns::end(const World &world) noexcept {
+    if (!run_)
+        return;
+    try {
+        const auto run = std::move(run_);
+        run->observatory.close(world);
+        ended_.push_back({running_, run->observatory.observations()});
+    } catch (...) {
+        failure_ = std::current_exception();
+    }
+}
+
+const std::vector<ObservedRuns::Ended> &ObservedRuns::ended() const {
+    if (failure_)
+        std::rethrow_exception(failure_);
+    return ended_;
+}
+
 }
