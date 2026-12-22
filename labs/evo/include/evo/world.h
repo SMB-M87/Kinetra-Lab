@@ -6,6 +6,7 @@
 #include "evo/genes.h"
 #include "evo/open_terrain.h"
 #include "evo/river.h"
+#include "evo/rules.h"
 #include "evo/senses.h"
 #include "evo/settling.h"
 
@@ -151,6 +152,8 @@ void validate(const WorldSettings &settings);
 
 int ticks_per_second(const WorldSettings &settings);
 
+WorldRules own_rules(const WorldSettings &settings);
+
 WorldSettings with_patches(WorldSettings settings);
 
 struct Founder {
@@ -286,7 +289,11 @@ class World {
     TickPipeline &tick_pipeline() { return tick_; }
     const TickPipeline &tick_pipeline() const { return tick_; }
 
+    const WorldRules &rules() const { return rules_; }
+    void set_rules(const WorldRules &rules);
+
     int scatter_food(kinetra::Vec2 center);
+    bool hand_reaches(kinetra::Vec2 point) const;
 
     bool light_camp_fire(kinetra::Vec2 point);
     const Camp *hearth_to_light(kinetra::Vec2 point) const;
@@ -355,6 +362,7 @@ class World {
 
     TickPipeline tick_;
     WorldSettings settings_;
+    WorldRules rules_;
     std::uint32_t seed_{};
     std::vector<Founder> founders_;
     std::vector<Creature> creatures_;
