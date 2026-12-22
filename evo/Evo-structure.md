@@ -57,7 +57,7 @@ flowchart TD
 
 The `World` ([world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h)) is made from three things: its settings, a seed and a list of founders. Every number of the rules is a field of `WorldSettings`. Terrain is laid out once at the start, except in the open world, where it appears as someone comes near.
 
-The `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)) is a world in use: how fast it runs, where the camera is, who is selected, what your hand holds. It too has no window, so tests can click and drag without one.
+The `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)) is a world in use: how fast it runs, where the camera is, who is selected, what your hand holds, whether you look at PLAY or LAB. It too has no window, so tests can click and drag without one.
 
 A `Configuration` ([configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h)) is one of eleven named combinations of settings, such as MAZE WITH HUNTERS. The launcher offers three of them. The names give each world its title and its explain card.
 

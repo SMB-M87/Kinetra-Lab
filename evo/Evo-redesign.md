@@ -26,7 +26,9 @@ Evo began as a world to look at. It is becoming a world to play in: you start wi
 | The family strip and the family tree | Planned |
 | THEN AND NOW, the first generation beside the latest | Planned; waits for a rule that makes them differ |
 | An end screen | Planned |
-| Two views, PLAY and LAB, of one large world | Planned |
+| Two views of one world, PLAY and LAB | [Built](Evo-playing#two-views-play-and-lab) |
+| The rules of the world as sliders in LAB | Planned |
+| One large world, with today's habitats as its regions | Planned |
 
 The pictures below are mockups. They were drawn, not captured, and the creature is called Ada in all of them. In the game the name depends on the seed.
 
@@ -67,11 +69,13 @@ A story needs an end. Two are planned:
 
 ## PLAY and LAB, one large world
 
-Evo has two audiences. A player wants a family and a goal. Someone curious wants to see how it works: what a creature senses, what its brain does, what happens when you change a rule. Today the second kind of fun hides behind debug mode.
+Evo has two audiences. A player wants a family and a goal. Someone curious wants to see how it works: what a creature senses, what its brain does, what happens when you change a rule.
 
-The plan is one running world with two views, and one button to switch between them. The time, the camera and the creature you follow stay the same.
+So there is one running world with [two views](Evo-playing#two-views-play-and-lab), and a switch between them that is built. The time, the camera and the creature you follow stay the same.
 
-- **PLAY** is what this page has shown so far: the ladder, the family, a hand with three tools, and statistics only when you ask.
-- **LAB** makes debug mode the game. Tap a creature to see its senses, its goal and its brain. A row of buttons shows layers over the ground. The rules of the world become sliders you can move while it runs, recorded so that the run can be repeated. DROUGHT, FIRE and HUNTERS move into the hand.
+- **PLAY** is what this page has shown so far: the ladder, the family, a hand with three tools, and statistics only when you ask. The parts marked as planned above are still missing there too.
+- **LAB** makes looking inside part of the game. Tap a creature to see its senses, its goal and its brain. A row of buttons shows layers over the ground. DROUGHT, FIRE and HUNTERS join the hand.
 
-The world itself becomes **one large open world**. The habitats of today are small and separate. In the plan they are regions of the same land: a meadow where the family starts, a maze, a rift with its gate, a river with its fords. Before any of it is drawn, a measurement without a window has to show that a phone can keep up.
+One part of LAB is still planned: the rules of the world become sliders you can move while it runs, recorded so that the run can be repeated.
+
+The world itself is to become **one large open world**. The habitats of today are small and separate. In the plan they are regions of the same land: a meadow where the family starts, a maze, a rift with its gate, a river with its fords. Before any of it is drawn, a measurement without a window has to show that a phone can keep up.

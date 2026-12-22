@@ -6,7 +6,7 @@ You are not only a spectator in Evo. With a right click, or a finger held still,
 
 - [Three tools to play with](#three-tools-to-play-with)
 - [Charges](#charges)
-- [Three more in debug mode](#three-more-in-debug-mode)
+- [Three more in LAB](#three-more-in-lab)
 - [Before you click](#before-you-click)
 - [By touch](#by-touch)
 - [A touched run](#a-touched-run)
@@ -36,9 +36,9 @@ Each tool holds three charges, shown as three squares under its name. Using it s
 
 A click that achieves nothing, such as WOOD where there is no camp, costs nothing. A restart gives you a full hand. Charges belong to your session, not to the world: a stored world does not remember them.
 
-## Three more in debug mode
+## Three more in LAB
 
-Debug mode adds tools for experiments to the same panel, in a second row above the first where the window is too narrow for six. They have no charges.
+The [LAB view](Evo-playing#two-views-play-and-lab) adds tools for experiments to the same panel, in a second row above the first where the window is too narrow for six. They have no charges. PLAY never has them, also not in debug mode; go back to PLAY with one of them in your hand and you hold FOOD again.
 
 - **FIRE** (4) lights a camp's cold hearth. The first fuel is a gift; after that the camp burns its own wood. Only in a settling world.
 - **DROUGHT** (5) halves the growth of all wild food for a minute, wherever you click. Fields ripen as before. A second click during a drought does nothing. With [plants under a star](Evo-bodies-and-ecology-plants) the loss is smaller than half, because thinned plants are less crowded and grow back faster.
@@ -56,7 +56,9 @@ DROUGHT has no place, so it has no ring. While one runs, a countdown stands at t
 
 ## By touch
 
-On a phone the panel makes way for three round buttons, 1 to 3, each with its name and its charges as dots. Tap one to pick it. Then hold one finger still in the world for 0.4 seconds: a ring closes around your finger, and when it is closed the tool is used there. There are no buttons for the debug tools.
+On a phone the panel makes way for three round buttons, 1 to 3, each with its name and its charges as dots. Tap one to pick it. Then hold one finger still in the world for 0.4 seconds: a ring closes around your finger, and when it is closed the tool is used there.
+
+In LAB a second column stands left of these, with FIRE, DROUGHT and HUNTERS as 4 to 6. There both columns move up when the statistics or a creature's panel open below them. In PLAY the statistics cover the buttons.
 
 One finger can mean three things, and they never mix. A quick tap selects a creature. A drag moves the camera. A hold uses the tool. If you prefer two hands, keep a thumb on a tool button and tap the world with another finger, and the tool is used at once.
 
@@ -70,7 +72,9 @@ Helping a tribe spoils a measurement. As soon as you use any tool the world is m
 
 What a tool may do, the panel's layout and its charges are plain logic in [hand.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/hand.h), and tests check them without a window. The amounts are settings of the world, such as `hand_wood`. The hold is timed by Kinetra's `LongPress`.
 
-The panel has no fixed place, because other things want the same corner: the statistics sheet, a creature's brain, the map. So `hand_toolbar()` lays it out at the bottom right of whatever room it is given, and `placed_hand()` in [presentation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h) works out that room. Two rules keep it right:
+The panel has no fixed place, because other things want the same corner: the statistics sheet, the whole brain that debug mode shows, the map, and LAB's SEE row beside it. So `hand_toolbar()` lays it out at the bottom right of whatever room it is given, and `placed_hand()` in [presentation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h) works out that room. LAB's creature panel comes after it and takes what is left above the hand. These rules keep it right:
 
 - **Everyone asks `placed_hand()`.** Drawing, clicks and explain cards use its answer, so a tool you see is a tool you can click.
-- **A new panel along the bottom or the side must be one of its obstacles.** Otherwise the hand lies on top of it and takes its clicks. One overlap is accepted: in debug mode in the open world, a small window with the statistics and a brain open has no free place, so the hand covers the top edge of the brain panel but none of its buttons.
+- **A new panel along the bottom or the side must be one of its obstacles.** Otherwise the hand lies on top of it and takes its clicks. Two overlaps are accepted. In debug mode in the open world, a small window with the statistics and a brain open has no free place, so the hand covers the top edge of the brain panel but none of its buttons. And in a window of 640 by 480 with the statistics open, LAB's six tools reach over the map.
+- **Under the top rows means under `chrome_bottom()`.** There can be one row, two, or three with the SEE strip, so the height of the toolbar says too little ([lab_view.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/lab_view.h)).
+- **A new sheet in LAB belongs in `thumb_floor()`.** That is the height at which the phone's buttons stand; both columns are in `HandControls` ([hand_controls.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/hand_controls.h)).
