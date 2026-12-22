@@ -77,6 +77,7 @@ struct RiderMoves {
 struct RiderPose {
     std::array<kinetra::Vec3, joint_count> joints{};
     kinetra::Quaternion pelvis{}, chest{}, head{};
+    std::array<kinetra::Quaternion, 2> feet{};
     bool left_foot_on_board{}, right_foot_on_board{};
 
     kinetra::Vec3 at(Joint joint) const { return joints[static_cast<std::size_t>(joint)]; }

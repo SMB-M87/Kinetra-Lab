@@ -453,6 +453,7 @@ RiderPose RiderFigure::joined(const Aim &aim, std::array<Vec3, 2> &elbow_sides) 
     pose.pelvis = aim.pelvis_turn;
     pose.chest = aim.chest_turn;
     pose.head = aim.head_turn;
+    pose.feet = aim.feet;
     const kinetra::Pose chest = chest_of(aim);
     const Vec3 neck = kinetra::to_world(chest, up * body::neck);
     set(Joint::pelvis, aim.pelvis);

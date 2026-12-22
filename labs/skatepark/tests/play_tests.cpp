@@ -343,6 +343,27 @@ TEST_CASE("Explain mode names the part of the park under the pointer, and every 
     }
 }
 
+TEST_CASE("Explain mode names the rider under the pointer, and the ground beside the rider") {
+    for (const Vec2 viewport : {desktop, phone, phone_on_its_side}) {
+        CAPTURE(viewport.x);
+        Player player(viewport);
+        player.click(kinetra_lab::Guide::help_rect().center());
+        const auto at = player.state().board.pose().position;
+        const kinetra::EyeCamera eye{player.session->eye(), viewport};
+        const auto look_at = [&](Vec3 place) {
+            const auto seen = eye.screen(place);
+            REQUIRE(seen);
+            player.touch.input.move_to(*seen);
+            player.touch.frames();
+        };
+        look_at(at + Vec3{0, 0, 1});
+        CHECK(player.touch.shows("skatepark.ride.rider"));
+        look_at(at + Vec3{0, 1.2f, 0});
+        CHECK_FALSE(player.touch.shows("skatepark.ride.rider"));
+        CHECK(player.touch.shows(skatepark::card_of(skatepark::PartKind::ground)));
+    }
+}
+
 TEST_CASE("Everything shown has a card, in both views, on a phone and a desktop") {
     for (const Vec2 viewport : {desktop, phone, phone_on_its_side})
         for (const bool map : {false, true}) {

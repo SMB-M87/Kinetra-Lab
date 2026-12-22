@@ -1,5 +1,6 @@
 #include "ride_helpers.h"
 
+#include "skatepark/look.h"
 #include "skatepark/presentation/session.h"
 #include "skatepark/presentation/top_view.h"
 
@@ -141,6 +142,42 @@ TEST_CASE("Behind the board, sky, grass, asphalt and the board are drawn where t
         const auto sky =
             runtime.reader().frame().pixel(static_cast<int>(size.x / 2), static_cast<int>(size.y / 8));
         CHECK(sky[2] > sky[0] + 20);
+    }
+}
+
+TEST_CASE("The rider is drawn on the board, and a restart does not smear the rider") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Skatepark figure", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        const auto session = skatepark::create_session({skatepark::testing::ground()}, {.place = {-9, 0}});
+        const auto chest = [&] {
+            session->render(runtime);
+            for (const auto &piece : session->scene().moving)
+                if (piece.surface.color.g == skatepark::look::shirt.g)
+                    return piece.pose.position;
+            FAIL("no shirt is drawn");
+            return kinetra::Vec3{};
+        };
+        SyntheticInput input;
+        input.press(Key::w);
+        for (int i = 0; i < 90; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        input.release(Key::w);
+        const auto riding = chest();
+        const auto board = session->rider().state().board.pose().position;
+        CHECK(kinetra::length(riding - board) < 1.8f);
+        CHECK(riding.z > board.z + 0.8f);
+        const kinetra::EyeCamera eye{session->eye(), runtime.camera.viewport};
+        const auto at = eye.screen(riding - kinetra::Vec3{0, 0, 0.15f});
+        REQUIRE(at);
+        const auto shirt = runtime.reader().frame().pixel(static_cast<int>(at->x), static_cast<int>(at->y));
+        CHECK(shirt[0] > shirt[2] + 40);
+        input.tap(Key::r);
+        session->advance(1.5 / skatepark::feel::ticks_per_second, input.next_frame(), runtime.camera);
+        const auto start = session->rider().state().board.pose().position;
+        REQUIRE(kinetra::length(start - board) > 2);
+        CHECK(kinetra::length(chest() - start) < 1.8f);
     }
 }
 
