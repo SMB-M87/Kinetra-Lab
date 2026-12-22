@@ -42,15 +42,9 @@ class DemoSession final : public Session {
     kinetra::InspectorView inspector_;
     bool debug_{true}, statistics_{true}, frame_times_{};
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    std::vector<kinetra::ActionRow> my_data_;
+    kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
-    kinetra::SettingsOverlay settings_{
-        kinetra_lab::with_cards(kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
-                                                           sound_.settings(), sim_controls(),
-                                                           {"GHOST CLICK  TELEPORT"}, my_data_),
-                                "demo"),
-        &debug_,
-        {"SCENARIOS", kinetra::SessionRequest::configurations}};
+    kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
     kinetra::RateCounter fps_, ups_;
     kinetra::TickBudget budget_;
@@ -68,6 +62,15 @@ class DemoSession final : public Session {
         if (snapshot)
             snapshot->lock = application_.camera_locked();
         return snapshot;
+    }
+
+    kinetra::SettingsOverlay settings_panel() {
+        return kinetra::SettingsOverlay(
+            kinetra_lab::with_cards(kinetra_lab::settings_rows(
+                                        statistics_, debug_, frame_times_, *accessibility_, sound_.settings(),
+                                        sim_controls(), {"GHOST CLICK  TELEPORT"}, my_data_.rows()),
+                                    "demo"),
+            &debug_, {"SCENARIOS", kinetra::SessionRequest::configurations});
     }
 
     FrameOverlays overlays(std::span<const kinetra::DebugEntry> entries,
@@ -102,8 +105,7 @@ class DemoSession final : public Session {
   public:
     template <class Make>
     DemoSession(Make make, std::shared_ptr<GuideMemory> guide)
-        : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)),
-          my_data_(kinetra_lab::data_rows_of(guide)),
+        : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help") {}
     DemoSession(const DemoSession &) = delete;
@@ -114,6 +116,8 @@ class DemoSession final : public Session {
         fps_.count();
         fps_.advance(elapsed);
         ups_.advance(elapsed);
+        if (my_data_.renewed(settings_, input))
+            settings_ = settings_panel();
         const bool modal = settings_.update(input, camera);
         const auto entries = logged(menu_rows());
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);

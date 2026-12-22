@@ -58,7 +58,7 @@ if(WIN32)
 endif()
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
-        SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage)
+        SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage kinetra_lab_testing)
     kinetra_add_doctest(kinetra_lab_saved_settings_tests PREFIX kinetra_lab_saved_settings
         SOURCES shared/tests/saved_settings_tests.cpp LIBRARIES kinetra_lab_storage)
     kinetra_add_doctest(kinetra_lab_scene_file_tests PREFIX kinetra_lab_scene_file

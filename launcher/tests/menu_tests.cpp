@@ -14,6 +14,7 @@
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/page_storage.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
 #include "launcher/my_data.h"
@@ -1240,9 +1241,10 @@ TEST_CASE("MY DATA's EXPORT downloads every entry as one bundle, which IMPORT br
     (void)store->write("test/two.txt", "{\"record\": 1}");
     auto files = std::make_shared<FakeFiles>();
     auto registration = data_row(store, files);
-    REQUIRE(registration.rows.size() == 2);
+    REQUIRE(registration.rows.size() == 3);
     CHECK(registration.rows[launcher::my_data_export].label == "EXPORT");
     CHECK(registration.rows[launcher::my_data_import].label == "IMPORT");
+    CHECK(registration.rows[launcher::my_data_browser].label == "THIS BROWSER");
 
     kinetra::Camera2D camera;
     const auto exported = registration.create(camera, launcher::my_data_export);
@@ -1862,12 +1864,128 @@ TEST_CASE("a run without MY DATA, as a capture's, starts the labs' own sessions"
     CHECK(dynamic_cast<launcher::WithMyData *>(session.get()) == nullptr);
 }
 
+namespace {
+struct Browser {
+    std::shared_ptr<kinetra_lab::testing::FakePageStorage::Keys> keys{
+        std::make_shared<kinetra_lab::testing::FakePageStorage::Keys>()};
+    std::shared_ptr<kinetra_lab::testing::KeepAnswer> answer{
+        std::make_shared<kinetra_lab::testing::KeepAnswer>()};
+    std::shared_ptr<kinetra_lab::WebStore> store{std::make_shared<kinetra_lab::WebStore>(
+        std::make_unique<kinetra_lab::testing::FakePageStorage>(keys, std::size_t{8} << 20U, answer))};
+};
+}
+
+TEST_CASE("THIS BROWSER says KEEPS IT only once the browser agreed, and how much it keeps (#475)") {
+    using kinetra_lab::Keeping;
+    Browser browser;
+    const auto files = std::make_shared<FakeFiles>();
+    const auto info = [&] {
+        const auto web = data_row(browser.store, files);
+        REQUIRE(web.rows.size() == 3);
+        CHECK(web.rows[launcher::my_data_browser].label == "THIS BROWSER");
+        return web.rows[launcher::my_data_browser].info;
+    };
+    CHECK(info() == "MAY CLEAR WHAT IT KEEPS (0 KB). EXPORT KEEPS A COPY.");
+    REQUIRE(browser.store->write("test/one.txt", std::string(14 * 1024, 'x')));
+    CHECK(info() == "MAY CLEAR WHAT IT KEEPS (14 KB). EXPORT KEEPS A COPY.");
+    browser.answer->keeping = Keeping::may_clear;
+    CHECK(info() == "MAY CLEAR WHAT IT KEEPS (14 KB). EXPORT KEEPS A COPY.");
+    browser.answer->keeping = Keeping::kept;
+    CHECK(info() == "KEEPS IT (14 KB)");
+    REQUIRE(browser.store->write("test/two.txt", "x"));
+    CHECK(info() == "KEEPS IT (15 KB)");
+    REQUIRE(browser.store->write("test/two.txt", std::string(1024 * 1024, 'x')));
+    CHECK(info() == "KEEPS IT (1.0 MB)");
+    CHECK(browser.answer->asked == 1);
+}
+
+TEST_CASE("THIS BROWSER explains in a notice what the browser answered, and a page without storage says so "
+          "(#475)") {
+    using kinetra_lab::Keeping;
+    Browser browser;
+    REQUIRE(browser.store->write("test/one.txt", "{}"));
+    const auto files = std::make_shared<FakeFiles>();
+    const auto web = data_row(browser.store, files);
+    kinetra::Camera2D camera;
+    const auto text = [&] {
+        const auto shown = web.create(camera, launcher::my_data_browser);
+        REQUIRE(notice(shown));
+        CHECK(notice(shown)->heading() == "THIS BROWSER");
+        CHECK(notice(shown)->text().find("EXPORT keeps a copy") != std::string::npos);
+        return notice(shown)->text();
+    };
+    CHECK(text().find("has not said yet") != std::string::npos);
+    CHECK(text().find("take 1 KB") != std::string::npos);
+    browser.answer->keeping = Keeping::may_clear;
+    CHECK(text().find("may clear them when") != std::string::npos);
+    browser.answer->keeping = Keeping::kept;
+    CHECK(text().find("has agreed to keep them") != std::string::npos);
+    CHECK(text().find("may clear") == std::string::npos);
+    CHECK(files->chosen_count == 0);
+    CHECK(files->downloads.empty());
+
+    const auto blocked = data_row(std::make_shared<kinetra_lab::MemoryStore>(), files);
+    CHECK(blocked.rows[launcher::my_data_browser].info == "KEEPS NOTHING. EXPORT KEEPS A COPY.");
+    CHECK(
+        notice(blocked.create(camera, launcher::my_data_browser))->text().find("gives the page no storage") !=
+        std::string::npos);
+}
+
+TEST_CASE("in every lab the browser's answer that comes after the start shows when the panel opens (#475)") {
+    Browser browser;
+    launcher::Options options{0, 42, 0};
+    options.store = browser.store;
+    REQUIRE(browser.store->write("test/one.txt", std::string(14 * 1024, 'x')));
+    options.page_files = std::make_shared<FakeFiles>();
+    options.my_data = true;
+    const auto registrations = launcher::applications(options);
+    for (const auto &[lab, configuration] : {std::pair{std::size_t(Variant::demo), std::size_t{0}},
+                                             std::pair{std::size_t(Variant::dotio), std::size_t{0}},
+                                             std::pair{std::size_t(Variant::i4sim), std::size_t{1}},
+                                             std::pair{std::size_t(Variant::evo), std::size_t{0}}}) {
+        CAPTURE(registrations[lab].choice.name);
+        browser.answer->keeping = kinetra_lab::Keeping::unknown;
+        kinetra::Camera2D camera;
+        camera.viewport = {430, 932};
+        auto session = registrations[lab].create(camera, configuration);
+        auto *with = dynamic_cast<launcher::WithMyData *>(session.get());
+        REQUIRE(with);
+        const auto *shown = dynamic_cast<const kinetra_lab::Session *>(&with->lab());
+        REQUIRE(shown);
+        kinetra::SyntheticInput input;
+        const auto row = [&] {
+            session->advance(1.0 / 60, input.tap(kinetra::Key::control).next_frame(), camera);
+            session->advance(1.0 / 60, input.next_frame(), camera);
+            const auto entries = shown->explained().entries();
+            const auto found = std::ranges::find_if(entries, [](const kinetra::ui::ExplainEntry &entry) {
+                return std::string_view(entry.card).ends_with(".settings.this_browser");
+            });
+            REQUIRE(found != entries.end());
+            CHECK(shown->cards().contains(std::string(found->card)));
+            return found->rect;
+        };
+        const float line = 12 * kinetra::SettingsOverlay::scale(camera.viewport);
+        const auto before = row();
+        browser.answer->keeping = kinetra_lab::Keeping::kept;
+        session->advance(1.0 / 60, input.tap(kinetra::Key::control).next_frame(), camera);
+        session->advance(1.0 / 60, input.next_frame(), camera);
+        const auto after = row();
+        CHECK_MESSAGE(before.size.y - after.size.y == doctest::Approx(line).epsilon(0.01),
+                      "KEEPS IT takes one line less than MAY CLEAR");
+    }
+    CHECK(browser.answer->asked == 1);
+}
+
 TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay's scale") {
     const std::vector<std::string> sim(5, "WASD / ARROWS  MOVE"), debug(3, "1 - 6  TOGGLE LAYERS");
     const auto long_folder = fs::path("/home/someone/.local/share/kinetra-lab/profiles/default/data");
-    for (const auto &data :
-         {data_row(std::make_shared<kinetra_lab::FolderStore>(long_folder)),
-          data_row(std::make_shared<kinetra_lab::MemoryStore>(), std::make_shared<FakeFiles>())}) {
+    struct Measured {
+        DataRows data;
+        float folded, one_open, both_open;
+    };
+    for (const auto &[data, folded, one_open, both_open] :
+         {Measured{data_row(std::make_shared<kinetra_lab::FolderStore>(long_folder)), 333, 333, 430},
+          Measured{data_row(Browser{}.store, std::make_shared<FakeFiles>()), 300, 361, 461}}) {
         CAPTURE(data.rows[0].label);
         bool statistics{}, debug_mode{}, frame_times{};
         kinetra::Accessibility accessibility;
@@ -1881,16 +1999,16 @@ TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay
         kinetra::SyntheticInput input;
         overlay.update(input.tap(kinetra::Key::control).next_frame(), camera);
         CHECK(2 * overlay.half_extent().x <= 228);
-        CHECK(2 * overlay.half_extent().y <= 333);
+        CHECK(2 * overlay.half_extent().y <= folded);
         for (const auto *label : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
             const auto row = kinetra_lab::settings_row(label, data.rows.size());
             overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(),
                            camera);
             REQUIRE(overlay.expanded(row));
             if (std::string_view(label) == "SIM CONTROLS")
-                CHECK(2 * overlay.half_extent().y <= 333);
+                CHECK(2 * overlay.half_extent().y <= one_open);
         }
-        CHECK(2 * overlay.half_extent().y <= 430);
+        CHECK(2 * overlay.half_extent().y <= both_open);
     }
 }
 

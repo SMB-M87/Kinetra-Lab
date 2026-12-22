@@ -641,6 +641,13 @@ why: It replaces what this browser keeps under the same names, then the page sta
 try: Import the file you exported elsewhere.
 ```
 
+```card id=dotio.settings.this_browser
+title: This browser
+what: Says whether this browser keeps your data or may clear it, and how much there is.
+why: A browser short of space may clear a page's data, a phone's browser soonest, unless it agreed to keep it.
+try: Press it to read what this browser answered, then EXPORT a copy.
+```
+
 ```card id=dotio.settings.reset_hud
 title: Reset HUD
 what: Puts the map and the bars back in their own places, at full strength, the map unfolded.

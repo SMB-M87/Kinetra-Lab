@@ -88,6 +88,12 @@ class LineFiles {
     std::map<std::string, std::unique_ptr<std::ofstream>, std::less<>> files_;
 };
 
+enum class Keeping {
+    unknown,
+    may_clear,
+    kept,
+};
+
 class PageStorage {
   public:
     PageStorage() = default;
@@ -99,6 +105,8 @@ class PageStorage {
     virtual bool set(const std::string &key, std::string_view value) = 0;
     virtual void remove(const std::string &key) = 0;
     [[nodiscard]] virtual std::vector<std::string> keys() const = 0;
+    virtual void ask_to_keep() = 0;
+    [[nodiscard]] virtual Keeping keeping() const = 0;
 };
 
 class WebStore final : public Store {
@@ -106,6 +114,7 @@ class WebStore final : public Store {
     static constexpr std::string_view key_prefix = "kinetra-lab/";
 
     explicit WebStore(std::unique_ptr<PageStorage> storage);
+    [[nodiscard]] Keeping keeping() const { return storage_->keeping(); }
 
   private:
     std::optional<std::string> load(const std::string &name) const override;
@@ -172,6 +181,8 @@ class Document {
     std::string format_;
     std::vector<Migration> migrations_;
 };
+
+[[nodiscard]] std::size_t kept_bytes(const Store &store);
 
 inline constexpr std::string_view export_format = "kinetra-lab.export";
 inline constexpr int export_version = 1;

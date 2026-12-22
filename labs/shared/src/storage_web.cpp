@@ -24,6 +24,7 @@ std::string key_of(const std::string &name) {
 WebStore::WebStore(std::unique_ptr<PageStorage> storage) : storage_(std::move(storage)) {
     if (!storage_)
         throw std::invalid_argument("A WebStore needs a page storage");
+    storage_->ask_to_keep();
 }
 
 std::optional<std::string> WebStore::load(const std::string &name) const {
@@ -124,6 +125,27 @@ EM_JS(void, kinetra_lab_storage_key_copy, (int index, char *out, int capacity), 
     } catch (e) {
     }
 });
+
+EM_JS(void, kinetra_lab_storage_ask_to_keep, (), {
+    if (globalThis.kinetraLabKeeping)
+        return;
+    const keeping = {state: 0};
+    globalThis.kinetraLabKeeping = keeping;
+    try {
+        navigator.storage.persist().then((kept) => {
+            keeping.state = kept === true ? 2 : 1;
+        }, () => {
+            keeping.state = 1;
+        });
+    } catch (e) {
+        keeping.state = 1;
+    }
+});
+
+EM_JS(int, kinetra_lab_storage_keeping, (), {
+    const keeping = globalThis.kinetraLabKeeping;
+    return keeping ? keeping.state : 0;
+});
 // clang-format on
 
 template <class Copy> std::optional<std::string> fetched(int size, Copy copy) {
@@ -157,6 +179,17 @@ class LocalStorage final : public PageStorage {
                 result.push_back(std::move(*key));
         }
         return result;
+    }
+    void ask_to_keep() override { kinetra_lab_storage_ask_to_keep(); }
+    Keeping keeping() const override {
+        switch (kinetra_lab_storage_keeping()) {
+        case 1:
+            return Keeping::may_clear;
+        case 2:
+            return Keeping::kept;
+        default:
+            return Keeping::unknown;
+        }
     }
 };
 
