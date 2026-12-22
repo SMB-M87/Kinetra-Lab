@@ -55,7 +55,11 @@ void World::wayfare(Creature &creature) {
                               demand_of(creature.tribe)[static_cast<std::size_t>(Material::stone)])
                  : std::nullopt;
         const auto goal = to_the_ford || (free && way.set_out) ? attractor_of(creature) : std::nullopt;
-        const bool goes = goal && (goal == to_the_ford || (way.set_out && river_->across(*goal)));
+        const bool for_a_stone_across = way.set_out && goal && river_->across(*goal) &&
+                                        std::ranges::any_of(materials_, [&](const auto &piece) {
+                                            return piece.kind == Material::stone && piece.position == *goal;
+                                        });
+        const bool goes = (goal && goal == to_the_ford) || for_a_stone_across;
         if (goes && !way.set_out) {
             way.set_out = SetOut{.tick = ticks_, .walked = way.walked, .from = creature.position};
         } else if (!goes && way.set_out) {

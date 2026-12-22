@@ -692,8 +692,18 @@ TEST_CASE(
     CHECK(elsewhere * 20 <= set_out);
 }
 
-TEST_CASE("a grazer on its way that goes for a stone on the far bank has not turned back") {
-    std::size_t turned = 0, still_going = 0;
+namespace {
+
+bool stone_across(const evo::World &world, kinetra::Vec2 goal) {
+    return world.river()->across(goal) && std::ranges::any_of(world.materials(), [&](const auto &piece) {
+               return piece.kind == evo::Material::stone && piece.position == goal;
+           });
+}
+
+}
+
+TEST_CASE("a grazer on its way keeps its set-out for a stone on the far bank, not for food there") {
+    std::size_t turned = 0, still_going = 0, kept = 0, for_food = 0;
     for (std::uint32_t seed = 1; seed <= 4 && turned < 60; ++seed) {
         auto world = river_world(seed);
         std::map<std::uint32_t, std::pair<std::uint64_t, std::uint32_t>> before;
@@ -707,16 +717,23 @@ TEST_CASE("a grazer on its way that goes for a stone on the far bank has not tur
                 if (since == way.since && way.turns > turns) {
                     ++turned;
                     const auto goal = world.attractor_of(creature);
-                    still_going += empty_handed(creature) && goal && world.river()->across(*goal);
+                    still_going += empty_handed(creature) && goal && stone_across(world, *goal);
                 }
                 since = way.since;
                 turns = way.turns;
+                if (way.set_out && !way.stone_across && !world.river()->across(creature.position)) {
+                    const auto goal = world.attractor_of(creature);
+                    ++kept;
+                    for_food += goal && std::ranges::find(world.food(), *goal) != world.food().end();
+                }
             }
         }
     }
     CAPTURE(still_going);
     CHECK(turned >= 60);
     CHECK(still_going * 20 <= turned);
+    CAPTURE(kept);
+    CHECK(for_food * 100 <= kept);
 }
 
 TEST_CASE("a grazer sets out only from a camp that knows a ford or from the way to that ford") {
