@@ -373,7 +373,8 @@ class FactorySession final : public kinetra_lab::Session {
         const kinetra::SceneCamera eye{camera, guide_.view()};
         guide_.frame(input, eye, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             if (report_screen_) {
-                report_frame(frame, {{0, 0}, camera.viewport}, runtime != nullptr || settings_.visible());
+                report_frame(frame, {{0, 0}, camera.viewport},
+                             runtime != nullptr || settings_.visible() || settings_.pointer_taken());
                 return;
             }
             explain_screen(frame, entries, eye);

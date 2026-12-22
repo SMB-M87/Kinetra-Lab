@@ -2000,6 +2000,42 @@ TEST_CASE("the REPORT button opens the report by mouse and by touch, and the wor
     CHECK_MESSAGE(!shows_card(*touched, i4sim::report_screen_card), "a tap after the lock continues");
 }
 
+TEST_CASE(
+    "a click and a tap on GIF over the end report each save one GIF, and the report stays open (#498)") {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    auto session =
+        i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                              i4sim::default_blueprint_directory() / "1680x960+.json", true, 200, guide);
+    kinetra::SyntheticInput input;
+    session->advance(0.1, input.next_frame(), camera);
+    session->advance(0.1, input.tap(kinetra::Key::p).next_frame(), camera);
+    session->advance(0.6, input.next_frame(), camera);
+    session->advance(0.1, input.next_frame(), camera);
+    REQUIRE(shows_card(*session, i4sim::report_screen_card));
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    session->advance(0.1, input.move_to(gif).click().next_frame(), camera);
+    CHECK(guide->gif->take());
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK(shows_card(*session, i4sim::report_screen_card));
+    session->advance(0.1, input.touch_tap(1, gif).next_frame(), camera);
+    CHECK(guide->gif->take());
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK(shows_card(*session, i4sim::report_screen_card));
+    session->advance(0.1, input.touch_down(2, gif).next_frame(), camera);
+    session->advance(0.1, input.next_frame(), camera);
+    session->advance(0.1, input.touch_up(2).next_frame(), camera);
+    CHECK(guide->gif->take());
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK(shows_card(*session, i4sim::report_screen_card));
+    session->advance(0.1, input.touch_tap(3, {640, 760}).next_frame(), camera);
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK_FALSE(guide->gif->take());
+    CHECK_FALSE_MESSAGE(shows_card(*session, i4sim::report_screen_card), "a tap elsewhere still continues");
+}
+
 TEST_CASE("a run that reaches its time cap opens RUN COMPLETE by itself, once") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
