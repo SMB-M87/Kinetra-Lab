@@ -238,3 +238,46 @@ TEST_CASE("random games agree with a square by square walk and keep every disc")
     CHECK(full_boards > 0);
     CHECK(full_boards < 200);
 }
+
+TEST_CASE("on every line of the board a placement flips the enclosed discs and an open line flips none") {
+    const auto on_board = [](int column, int row) {
+        return column >= 0 && column < board_side && row >= 0 && row < board_side;
+    };
+    int enclosed = 0;
+    int open = 0;
+    for (int index = 0; index < square_count; ++index)
+        for (int right = -1; right <= 1; ++right)
+            for (int down = -1; down <= 1; ++down) {
+                if (right == 0 && down == 0)
+                    continue;
+                const Square square = static_cast<Square>(index);
+                int column = index % board_side + right;
+                int row = index / board_side + down;
+                Position position{.discs = {0, 0}, .to_move = Side::black};
+                while (on_board(column, row)) {
+                    const Bitboard line = position.of(Side::white);
+                    const Bitboard end = square_bit(square_at(column, row));
+                    CAPTURE(index);
+                    CAPTURE(right);
+                    CAPTURE(down);
+                    CAPTURE(disc_count(line));
+                    REQUIRE(flips(position, Side::black, square) == 0);
+                    REQUIRE(placements(position, Side::black) == 0);
+                    ++open;
+                    if (line != 0) {
+                        position.of(Side::black) = end;
+                        REQUIRE(flips(position, Side::black, square) == line);
+                        REQUIRE(placements(position, Side::black) == square_bit(square));
+                        position.of(Side::black) = 0;
+                        ++enclosed;
+                    }
+                    position.of(Side::white) |= end;
+                    column += right;
+                    row += down;
+                }
+                REQUIRE(flips(position, Side::black, square) == 0);
+                REQUIRE(placements(position, Side::black) == 0);
+            }
+    CHECK(open == 1456);
+    CHECK(enclosed == 1036);
+}

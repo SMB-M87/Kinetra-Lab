@@ -9,7 +9,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <random>
 #include <set>
+#include <stdexcept>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -28,6 +30,11 @@ std::vector<Move> moves_of(const Position &position) {
     std::vector<Move> moves;
     Game{}.moves(position, moves);
     return moves;
+}
+
+Position colours_swapped(const Position &position) {
+    return {.discs = {position.of(Side::white), position.of(Side::black)},
+            .to_move = opponent(position.to_move)};
 }
 
 kinetra::GameValue brute_force(const Game &game, const Position &position) {
@@ -141,4 +148,83 @@ TEST_CASE("the engine's search solves endgames with passes as a brute force does
         CHECK(game.terminal_value(position) == result.value);
     }
     CHECK(passes > 0);
+}
+
+TEST_CASE("a move is played exactly when it is offered, for every number a square can hold") {
+    std::mt19937 random(1314);
+    int passes = 0;
+    for (int round = 0; round < 12; ++round) {
+        CAPTURE(round);
+        Position position;
+        for (bool over = false; !over;) {
+            const std::vector<Move> offered = moves_of(position);
+            for (int number = 0; number < 256; ++number) {
+                const Move move{static_cast<Square>(number)};
+                const bool expected = std::ranges::find(offered, move) != offered.end();
+                CAPTURE(number);
+                REQUIRE(legal(position, move) == expected);
+                if (!expected)
+                    REQUIRE_THROWS_AS(play(position, move), std::invalid_argument);
+            }
+            over = offered.empty();
+            REQUIRE(finished(position) == over);
+            if (!over) {
+                const Move chosen = offered[random() % offered.size()];
+                passes += chosen.is_pass() ? 1 : 0;
+                position = play(position, chosen);
+            }
+        }
+    }
+    CHECK(passes > 0);
+}
+
+TEST_CASE("the hash of a position does not depend on the game object") {
+    const Position later = play(Position{}, Move{sq("d3")});
+    CHECK(Game{}.hash(Position{}) == Game{}.hash(Position{}));
+    CHECK(Game{}.hash(later) == Game{}.hash(later));
+}
+
+TEST_CASE("the engine's search passes first when the side to move is stuck") {
+    const Position white_stuck{.discs = {squares({"a1"}), squares({"b1"})}, .to_move = Side::white};
+    const std::vector<Move> line{pass_move, Move{sq("c1")}};
+    const auto black_wins = kinetra::alpha_beta_search(Game{}, white_stuck);
+    CHECK(black_wins.solved);
+    CHECK(black_wins.value == 3 * final_disc_value);
+    CHECK(black_wins.principal_variation == line);
+    const auto white_wins = kinetra::alpha_beta_search(Game{}, colours_swapped(white_stuck));
+    CHECK(white_wins.solved);
+    CHECK(white_wins.value == -3 * final_disc_value);
+    CHECK(white_wins.principal_variation == line);
+}
+
+TEST_CASE("a draw with empty squares left is a final value of zero") {
+    const Position draw{.discs = {squares({"a1"}), squares({"h8"})}, .to_move = Side::white};
+    CHECK(outcome(draw) == Outcome::draw);
+    REQUIRE(Game{}.terminal_value(draw).has_value());
+    CHECK(Game{}.terminal_value(draw) == kinetra::GameValue{0});
+    const auto result = kinetra::alpha_beta_search(Game{}, draw);
+    CHECK(result.solved);
+    CHECK(result.value == 0);
+    CHECK(result.principal_variation.empty());
+}
+
+TEST_CASE("swapping the colours negates the searched value, before and at the end of the game") {
+    const Game game;
+    std::mt19937 random(1300);
+    for (int round = 0; round < 12; ++round) {
+        CAPTURE(round);
+        Position position;
+        const int empties = round % 2 == 0 ? 7 : 30;
+        while (disc_count(position.empty()) > empties && !finished(position)) {
+            const std::vector<Move> moves = moves_of(position);
+            position = play(position, moves[random() % moves.size()]);
+        }
+        const kinetra::AlphaBetaSettings settings{
+            .max_depth = empties == 7 ? std::size_t{20} : std::size_t{4}, .node_budget = 1000000};
+        const auto result = kinetra::alpha_beta_search(game, position, settings);
+        const auto swapped = kinetra::alpha_beta_search(game, colours_swapped(position), settings);
+        CHECK(result.solved == swapped.solved);
+        CHECK(result.depth == swapped.depth);
+        CHECK(result.value == -swapped.value);
+    }
 }
