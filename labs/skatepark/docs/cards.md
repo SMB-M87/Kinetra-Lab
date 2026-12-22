@@ -171,8 +171,8 @@ try: Hold it up until the board rolls, then lean.
 ```card id=skatepark.hud.pop
 title: POP
 what: Hold to crouch, let go to jump.
-why: The jump comes from standing up fast, so a tap gives a lower one.
-try: Hold it a moment before a ledge and let go.
+why: The jump starts when you let go, so you choose the moment; holding longer adds no height.
+try: Hold it on the way to a ledge and let go just before the edge.
 ```
 
 ```card id=skatepark.hud.trick

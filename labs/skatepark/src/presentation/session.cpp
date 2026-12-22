@@ -21,6 +21,8 @@
 #include <kinetra/view/time_control.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -191,10 +193,16 @@ class ParkSession final : public RideSession {
         controls.pop = controls.pop || waiting_.pop;
         controls.trick = controls.trick || waiting_.trick;
         controls.restart = restart || waiting_.restart;
-        const auto ticks = clock_.advance(elapsed, most_ticks, time_.mode());
+        const auto limit = runs_every_due_tick() ? std::numeric_limits<std::uint64_t>::max() : most_ticks;
+        const auto ticks = clock_.advance(elapsed, limit, time_.mode());
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
             rider_.step(place_.scene, controls);
-            motion_.ticked(rider_.state().board, feel::tick_seconds);
+            if (controls.restart) {
+                motion_.put(rider_.state().board);
+                restarted_ = true;
+            } else {
+                motion_.ticked(rider_.state().board, feel::tick_seconds);
+            }
             controls.restart = false;
         }
         waiting_ = ticks > 0 || paused() ? RideControls{.restart = ticks == 0 && controls.restart} : controls;
@@ -205,11 +213,12 @@ class ParkSession final : public RideSession {
     void film(double elapsed, kinetra::Vec2 viewport) {
         const auto board = seen();
         const float travel = rider_.state().travel;
-        camera_.advance(place_.scene,
-                        {.point = board.middle(),
-                         .velocity = board.velocity,
-                         .ahead = kinetra::rotated({travel, 0, 0}, board.pose.rotation)},
-                        elapsed, accessibility_->calm, viewport);
+        const Filmed filmed{.point = board.middle(),
+                            .velocity = board.velocity,
+                            .ahead = kinetra::rotated({travel, 0, 0}, board.pose.rotation)};
+        if (std::exchange(restarted_, false))
+            camera_.cut(place_.scene, filmed);
+        camera_.advance(place_.scene, filmed, elapsed, accessibility_->calm, viewport);
     }
 
     void show_board() {
@@ -256,7 +265,7 @@ class ParkSession final : public RideSession {
     kinetra::RunClock clock_{feel::ticks_per_second};
     RideView view_{RideView::behind};
     float zoom_{1};
-    bool started_{}, frame_times_{};
+    bool started_{}, restarted_{}, frame_times_{};
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;

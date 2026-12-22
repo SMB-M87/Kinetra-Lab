@@ -113,7 +113,7 @@ ParkModel::ParkModel(const Park &park) : directions_(kinetra::sky_directions(loo
             const bool tube = std::holds_alternative<kinetra::Tube>(each.solid.shape());
             const bool field = std::holds_alternative<kinetra::Field>(each.solid.shape());
             kinetra::MeshFineness fineness{.deviation = look::detail};
-            if (!tube)
+            if (!tube && part.kind != PartKind::ground)
                 fineness.longest_edge = field ? look::grass_shade_every : look::shade_every;
             const auto mesh = without_underside(kinetra::surface_mesh(each.solid, fineness));
             const auto color = look::color(each.surface);

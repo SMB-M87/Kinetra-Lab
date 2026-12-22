@@ -34,8 +34,8 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "skatepark.hud.pop",
             "POP",
             "Hold to crouch, let go to jump.",
-            "The jump comes from standing up fast, so a tap gives a lower one.",
-            "Hold it a moment before a ledge and let go.",
+            "The jump starts when you let go, so you choose the moment; holding longer adds no height.",
+            "Hold it on the way to a ledge and let go just before the edge.",
             "labs/skatepark/docs/cards.md#the-screen",
         },
         kinetra::ui::ExplainCard{
