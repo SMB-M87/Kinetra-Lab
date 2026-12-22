@@ -5,6 +5,7 @@
 
 #include <kinetra/runtime/ui/end_screen.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/view/slowdown.h>
 #include <kinetra/view/ui/layout.h>
 #include <kinetra/view/ui/tree_rows.h>
 
@@ -46,7 +47,7 @@ class EndCard {
     void draw_family(kinetra::ui::Frame &frame, kinetra::ui::Rect view);
     void explain(kinetra::ui::Frame &frame, const kinetra::ui::EndScreenLayout &layout) const;
 
-    std::optional<double> held_;
+    kinetra::Slowdown hold_{0, end_hold_seconds};
     std::optional<kinetra::ui::EndScreen> screen_;
     kinetra::ui::EndScreenState state_;
     std::vector<Rung> rungs_;

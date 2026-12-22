@@ -160,8 +160,8 @@ void EndCard::follow(const Application &application, double elapsed, bool modal)
         screen_.reset();
         return;
     }
-    if (!held_) {
-        held_ = 0;
+    if (!hold_.started()) {
+        hold_.start();
         return;
     }
     if (modal)
@@ -170,8 +170,8 @@ void EndCard::follow(const Application &application, double elapsed, bool modal)
         state_.advance(elapsed);
         return;
     }
-    *held_ += elapsed;
-    if (*held_ < end_hold_seconds)
+    hold_.advance(elapsed);
+    if (!hold_.done())
         return;
     const auto &settings = application.world().settings();
     screen_ = end_screen_of(*end, application.line_name(), settings);
