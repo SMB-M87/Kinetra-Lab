@@ -2,6 +2,7 @@
 #include "demo/presentation/scene_file.h"
 #include "demo/scenario.h"
 #include "dotio/difficulty.h"
+#include "evo/regions.h"
 #include "kinetra_lab/guide.h"
 #include <array>
 #include <cstddef>
@@ -44,6 +45,8 @@ struct Options {
     std::size_t dotio_difficulty{};
     std::size_t demo_scenario{};
     EvoHabitat evo_habitat{EvoHabitat::one_line};
+    std::optional<evo::Region> evo_start{};
+    int evo_after{};
     std::shared_ptr<kinetra_lab::GuideMemory> guide{};
     std::shared_ptr<kinetra_lab::Store> store{std::make_shared<kinetra_lab::MemoryStore>()};
     std::shared_ptr<kinetra_lab::RunSettings> settings{};

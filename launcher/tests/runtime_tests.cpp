@@ -416,6 +416,32 @@ std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Came
 }
 }
 
+TEST_CASE("Evo starts in a place of the large world, and later in a life, only when the options ask for it") {
+    using launcher::EvoHabitat;
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    constexpr std::uint32_t seed = 42;
+    launcher::Options options{0, seed, dotio::default_difficulty};
+    options.evo_start = evo::Region::maze;
+    options.evo_after = 2;
+    const auto registrations = launcher::applications(options);
+    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+    CHECK(registration.choice.configurations.size() == launcher::evo_habitat_count);
+    const auto world_of = [](const kinetra::Session &session) -> const evo::World & {
+        return dynamic_cast<const evo::Session &>(session).application().world();
+    };
+    const auto large = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::one_line));
+    evo::World expected(evo::regions_settings(evo::Region::maze), seed,
+                        evo::graduate_founders(evo::stored_schools()));
+    for (int tick = 0; tick < 120; ++tick)
+        expected.tick();
+    CHECK(world_of(*large).ticks() == 120);
+    CHECK(world_of(*large).fingerprint() == expected.fingerprint());
+    const auto river = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river));
+    CHECK(world_of(*river).settings().habitat == evo::Habitat::river);
+    CHECK(world_of(*river).ticks() == 0);
+}
+
 TEST_CASE("Evo starts one line at once, from a stored graduate, as the world the program measures") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);

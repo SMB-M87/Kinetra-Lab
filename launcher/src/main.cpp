@@ -97,6 +97,12 @@ int main(int argc, char **argv) {
                 difficulty_given = true;
             } else if (option == "--habitat" && i + 1 < arguments.size()) {
                 evo_habitat = launcher::evo_habitat_named(arguments[++i]);
+            } else if (option == "--start" && i + 1 < arguments.size()) {
+                options.evo_start = evo::region_named(arguments[++i]);
+                if (!options.evo_start)
+                    throw std::invalid_argument("Start must be meadow, maze, rift or river");
+            } else if (option == "--after" && i + 1 < arguments.size()) {
+                options.evo_after = argument(arguments[++i], 1, 3600);
             } else if (option == "--scenario" && i + 1 < arguments.size())
                 demo_scenario = demo::parse_scenario(arguments[++i]);
             else if (option == "--agents" && i + 1 < arguments.size())
@@ -116,7 +122,8 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument(
                     "Usage: kinetra [--variant demo|dotio|i4sim|evo] [--difficulty "
                     "easy|medium|hard|legendary] [--scenario terrain|gravity|maze|doorway|corridor|"
-                    "crossing|circle|bottleneck|chaos|fleet|swarm] [--habitat NAME] [--agents 0..300] "
+                    "crossing|circle|bottleneck|chaos|fleet|swarm] [--habitat NAME] [--start "
+                    "meadow|maze|rift|river] [--after 1..3600] [--agents 0..300] "
                     "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory] [--scene FILE] " +
                     std::string(kinetra_lab::log_usage));
         }
@@ -132,6 +139,13 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument("--habitat is available for Evo");
             initial_variant = launcher::Variant::evo;
             options.evo_habitat = *evo_habitat;
+        }
+        if (options.evo_start && evo_habitat)
+            throw std::invalid_argument("--start chooses a place of Evo's large world: no --habitat with it");
+        if (options.evo_start || options.evo_after > 0) {
+            if (scene || (initial_variant && *initial_variant != launcher::Variant::evo))
+                throw std::invalid_argument("--start and --after are available for Evo");
+            initial_variant = launcher::Variant::evo;
         }
         if (demo_scenario) {
             if (initial_variant && *initial_variant != launcher::Variant::demo)

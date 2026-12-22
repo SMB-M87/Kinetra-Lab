@@ -95,6 +95,17 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         endforeach()
         kinetra_lab_add_argument_check(kinetra_launcher:variant-evo-takes-habitat kinetra
             "Kinetra: --scenario is available for Demo" --variant evo --habitat river --scenario terrain)
+        kinetra_lab_add_argument_check(kinetra_launcher:start-unknown kinetra
+            "Kinetra: Start must be meadow, maze, rift or river" --start lake)
+        kinetra_lab_add_argument_check(kinetra_launcher:start-and-habitat kinetra
+            "Kinetra: --start chooses a place of Evo's large world" --start maze --habitat river)
+        kinetra_lab_add_argument_check(kinetra_launcher:start-and-variant kinetra
+            "Kinetra: --start and --after are available for Evo" --variant dotio --start maze)
+        kinetra_lab_add_argument_check(kinetra_launcher:after-and-scene kinetra
+            "Kinetra: --start and --after are available for Evo" --after 60 --scene
+            ${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json)
+        kinetra_lab_add_argument_check(kinetra_launcher:after-too-long kinetra
+            "Kinetra: Argument outside supported range" --after 3601)
         set(demo_scenes ${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data)
         set(dotio_balance ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/dotio-balance.json)
         kinetra_lab_add_argument_check(kinetra_launcher:scene-demo-broken kinetra
