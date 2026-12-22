@@ -219,6 +219,10 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_evo_arguments:stored-schools PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
         "\n +meadow +8 +900 +48 [^\n]+\n +maze +8 +900 +48 [^\n]+\n +rift +8 +900 +48 [^\n]+\n +open +8 +900 +48 ")
+    add_test(NAME kinetra_evo_arguments:stored-schools-exams COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DSCHOOLS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/schools"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stored_schools.cmake")
+    set_tests_properties(kinetra_evo_arguments:stored-schools-exams PROPERTIES LABELS unit TIMEOUT 30)
     add_test(NAME kinetra_evo_arguments:speed-table COMMAND kinetra_evo --speed-table --settle)
     set_tests_properties(kinetra_evo_arguments:speed-table PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "^--speed-table takes only --seed, --seconds, --brain-kind, --reward, --movement and --ecology\n$")
