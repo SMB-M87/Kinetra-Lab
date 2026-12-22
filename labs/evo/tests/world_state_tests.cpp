@@ -1,5 +1,6 @@
 #include "evo/open_world.h"
 #include "evo/snapshot.h"
+#include "evo/tick_systems.h"
 #include "evo/world.h"
 #include "test_worlds.h"
 
@@ -495,4 +496,52 @@ TEST_CASE("an Evo snapshot of a new world restores before its first tick and goe
         again.tick();
     }
     CHECK(stored(again) == stored(world));
+}
+
+TEST_CASE("a stored world switches off what the SYSTEMS rows switch, and no system the world cannot run "
+          "without (#1203)") {
+    evo::WorldSettings settings;
+    settings.settling = true;
+    evo::World world(settings, 2, founders(2));
+    evo::testing::run(world, 120);
+    std::string every;
+    for (const auto &system : evo::tick_systems) {
+        if (!system.row)
+            continue;
+        const auto off = " off " + kinetra::system_name(system);
+        CAPTURE(off);
+        every += off;
+        auto switched = world;
+        switched.tick_pipeline().disable(system.index);
+        const auto text = stored(switched);
+        REQUIRE(text.find("\nrules" + off + "\n") != std::string::npos);
+        auto again = restored(text, settings);
+        evo::testing::run(switched, 60);
+        evo::testing::run(again, 60);
+        CHECK(stored(again) == stored(switched));
+    }
+    auto still = world;
+    for (const auto &system : evo::tick_systems)
+        if (system.row)
+            still.tick_pipeline().disable(system.index);
+    const auto text = stored(still);
+    REQUIRE(text.find("\nrules" + every + "\n") != std::string::npos);
+    auto again = restored(text, settings);
+    evo::testing::run(again, 60);
+    CHECK(again.ticks() == world.ticks() + 60);
+
+    for (const auto &system : evo::tick_systems) {
+        if (system.row)
+            continue;
+        const auto name = kinetra::system_name(system);
+        CAPTURE(name);
+        const auto reason = "switches off a system the world cannot run without: '" + name + "'";
+        check_refused(changed(text, every, " off " + name), reason);
+        check_refused(changed(text, every, every + " off " + name), reason);
+        std::ostringstream snapshot;
+        evo::store_snapshot(snapshot, world);
+        std::istringstream in(changed(snapshot.str(), stored(world), changed(text, every, " off " + name)));
+        CHECK_THROWS_WITH_AS(evo::restored_snapshot(in, settings), doctest::Contains(reason.c_str()),
+                             std::runtime_error);
+    }
 }

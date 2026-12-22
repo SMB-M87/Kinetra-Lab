@@ -983,8 +983,11 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
                 night_hunters = line.word();
             } else if (key == off_key) {
                 auto name = line.word();
-                if (!kinetra::system_index(tick_systems, name))
+                const auto system = std::ranges::find(tick_systems, name, kinetra::system_name);
+                if (system == tick_systems.end())
                     line.refuse("names no system of the tick: '" + name + "'");
+                if (!system->row)
+                    line.refuse("switches off a system the world cannot run without: '" + name + "'");
                 systems_off.push_back(std::move(name));
             } else {
                 line.refuse("names no rule: '" + key + "'");
