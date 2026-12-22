@@ -171,6 +171,50 @@ TEST_CASE("a station in cells that are not square never stops in a cell that it 
     CHECK(stops.size() == 3);
 }
 
+TEST_CASE("every cell that a station blocks must be free when it is placed, moved or copied") {
+    auto floor = empty_floor(5, 8);
+    floor.mover_max_extent = 155;
+    floor.cell_size = {320, 160};
+    floor.dimension = {1600, 1280};
+    floor = done(place_unit(floor, Model::viper, at(floor, {160, 80}))).floor;
+    const Piece station{PieceKind::station, 0};
+    const int cell = at(floor, {800, 560});
+    const auto check_all = [&](const Blueprint &taken, EditRefusal refusal) {
+        check_refused(place_unit(taken, Model::kuka, cell), refusal);
+        check_refused(move_piece(taken, station, cell), refusal);
+        check_refused(copy_piece(taken, station, cell), refusal);
+    };
+    const int below = at(floor, {800, 720});
+    check_all(done(place_unit(floor, Model::apm4220, below)).floor, EditRefusal::cell_occupied);
+    check_all(done(place_wall(floor, below)).floor, EditRefusal::cell_occupied);
+    check_all(done(place_unit(floor, Model::kuka, below)).floor, EditRefusal::cell_occupied);
+    auto stopped = done(place_unit(floor, Model::kuka, at(floor, {480, 720}))).floor;
+    for (int turn = 0; turn < 3 && at(stopped, stop(stopped, 1)) != below; ++turn)
+        stopped = done(turn_station(stopped, {PieceKind::station, 1})).floor;
+    REQUIRE(at(stopped, stop(stopped, 1)) == below);
+    check_all(stopped, EditRefusal::station_stop);
+    CHECK(test::blocked_cells(done(move_piece(floor, station, cell)).floor) == std::vector<int>{cell, below});
+}
+
+TEST_CASE("an edit that lets a hidden station block a mover or a stop is refused") {
+    auto floor = empty_floor(5, 8);
+    floor.mover_max_extent = 155;
+    floor.cell_size = {320, 160};
+    floor.dimension = {1600, 1280};
+    floor.zones = {{"wall_1", {640, 480}, {320, 160}}};
+    floor.producers = {{"Kuka_1", Model::kuka, {800, 560}, {82.5f, 82.5f}}};
+    const Piece wall{PieceKind::wall, 0};
+    CHECK(test::blocked_cells(floor).size() == 1);
+    CHECK(test::blocked_cells(done(delete_piece(floor, wall)).floor).size() == 2);
+    auto occupied = floor;
+    occupied.movers = {{"APM4220_1", Model::apm4220, {743.5f, 663.5f}}};
+    CHECK_NOTHROW(Simulation(occupied, 1));
+    check_refused(delete_piece(occupied, wall), EditRefusal::cell_occupied);
+    check_refused(move_piece(occupied, wall, at(occupied, {160, 1200})), EditRefusal::cell_occupied);
+    floor.producers.push_back({"Viper_1", Model::viper, {1440, 720}, {722.5f, 642.5f}});
+    check_refused(delete_piece(floor, wall), EditRefusal::station_stop);
+}
+
 TEST_CASE("only a station turns, and only one that stands on the floor") {
     auto floor = done(place_wall(empty_floor(), 0)).floor;
     floor = done(place_unit(floor, Model::apm4220, 1)).floor;

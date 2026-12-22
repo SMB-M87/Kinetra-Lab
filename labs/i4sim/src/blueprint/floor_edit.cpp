@@ -119,6 +119,46 @@ std::optional<EditRefusal> refused(const Blueprint &floor, const FloorPlan &plan
     return std::nullopt;
 }
 
+std::vector<int> blocked_cells(const Blueprint &blueprint) {
+    const FloorPlan plan(blueprint);
+    std::vector<int> cells;
+    for (int cell = 0; cell < cell_count(plan.grid()); ++cell)
+        if (plan.grid().blocked(cell))
+            cells.push_back(cell);
+    return cells;
+}
+std::optional<EditRefusal> station_refused(const Blueprint &others, const FloorPlan &plan,
+                                           const ProducerDefinition &station) {
+    auto alone = others;
+    alone.movers.clear();
+    alone.zones.clear();
+    alone.producers = {station};
+    for (const int cell : blocked_cells(alone))
+        if (const auto refusal = refused(others, plan, cell))
+            return refusal;
+    return std::nullopt;
+}
+std::optional<EditRefusal> newly_covered(const Blueprint &before, const Blueprint &after) {
+    const FloorPlan old_plan(before), new_plan(after);
+    const auto &was = old_plan.grid(), &now = new_plan.grid();
+    const auto covered = [&](Vec2 position) {
+        return now.blocked(now.cell(position)) && !was.blocked(was.cell(position));
+    };
+    for (const auto &mover : after.movers)
+        if (covered(mover_box(mover).center()))
+            return EditRefusal::cell_occupied;
+    for (const auto &station : after.producers)
+        if (covered(stop_center(after, station)))
+            return EditRefusal::station_stop;
+    return std::nullopt;
+}
+EditResult unless_covered(const Blueprint &before, EditResult result) {
+    if (const auto *edit = std::get_if<Edit>(&result))
+        if (const auto refusal = newly_covered(before, edit->floor))
+            return *refusal;
+    return result;
+}
+
 std::optional<std::size_t> stop_side(const Blueprint &floor, const ProducerDefinition &station) {
     const auto grid = grid_of(floor);
     const int cell = grid.cell(station.position), stop = grid.cell(stop_center(floor, station));
@@ -158,6 +198,8 @@ EditResult put_station(const Blueprint &others, ProducerDefinition station, int 
     if (!fits(stop_size(others), others.cell_size))
         return EditRefusal::too_large_for_cell;
     station.position = plan.grid().center(cell);
+    if (const auto refusal = station_refused(others, plan, station))
+        return *refusal;
     if (!stop_beside(others, station, {first_side}))
         return EditRefusal::no_free_side;
     auto floor = others;
@@ -188,12 +230,7 @@ EditResult put_wall(const Blueprint &others, std::string id, int cell, std::size
 std::vector<int> wall_cells(const Blueprint &blueprint) {
     auto walls = blueprint;
     walls.producers.clear();
-    const FloorPlan plan(walls);
-    std::vector<int> cells;
-    for (int cell = 0; cell < cell_count(plan.grid()); ++cell)
-        if (plan.grid().blocked(cell))
-            cells.push_back(cell);
-    return cells;
+    return blocked_cells(walls);
 }
 bool walls_per_cell(const Blueprint &blueprint) {
     const auto grid = grid_of(blueprint);
@@ -216,6 +253,20 @@ void keep_only(std::vector<T> &items, std::vector<std::string> &removed, const K
         else
             removed.push_back(std::move(item.id));
     items = std::move(kept);
+}
+
+EditResult moved(const Blueprint &floor, Piece piece, int cell) {
+    const auto others = without(floor, piece);
+    switch (piece.kind) {
+    case PieceKind::station:
+        return put_station(others, floor.producers[piece.index], cell, piece.index,
+                           stop_side(floor, floor.producers[piece.index]).value_or(0));
+    case PieceKind::mover:
+        return put_mover(others, floor.movers[piece.index], cell, piece.index);
+    case PieceKind::wall:
+        break;
+    }
+    return put_wall(others, floor.zones[piece.index].id, cell, piece.index);
 }
 }
 
@@ -322,17 +373,7 @@ EditResult place_wall(const Blueprint &floor, int cell) {
 EditResult move_piece(const Blueprint &floor, Piece piece, int cell) {
     if (!exists(floor, piece))
         return EditRefusal::no_such_piece;
-    const auto others = without(floor, piece);
-    switch (piece.kind) {
-    case PieceKind::station:
-        return put_station(others, floor.producers[piece.index], cell, piece.index,
-                           stop_side(floor, floor.producers[piece.index]).value_or(0));
-    case PieceKind::mover:
-        return put_mover(others, floor.movers[piece.index], cell, piece.index);
-    case PieceKind::wall:
-        break;
-    }
-    return put_wall(others, floor.zones[piece.index].id, cell, piece.index);
+    return unless_covered(floor, moved(floor, piece, cell));
 }
 
 EditResult copy_piece(const Blueprint &floor, Piece piece, int cell) {
@@ -376,7 +417,7 @@ EditResult turn_station(const Blueprint &floor, Piece piece) {
 EditResult delete_piece(const Blueprint &floor, Piece piece) {
     if (!exists(floor, piece))
         return EditRefusal::no_such_piece;
-    return Edit{without(floor, piece), {}, {piece_id(floor, piece)}};
+    return unless_covered(floor, Edit{without(floor, piece), {}, {piece_id(floor, piece)}});
 }
 
 EditResult resize_floor(const Blueprint &floor, int columns, int rows) {
@@ -413,6 +454,6 @@ EditResult resize_floor(const Blueprint &floor, int columns, int rows) {
         resized.removed.push_back(station.id);
         erase_at(result.producers, i);
     }
-    return resized;
+    return unless_covered(floor, std::move(resized));
 }
 }
