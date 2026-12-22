@@ -33,7 +33,7 @@ Ctrl or the SETTINGS button opens the panel. The first button leads [back to the
 - **FRAME TIMES** draws a graph at the top right with the time between the last 240 pictures. Use it when motion looks rough: it tells a picture that came late from a screen that shows them unevenly. Off by default.
 - **CALM MODE** takes out flashes, shaking and quick transitions ([calm mode](Shared-look#calm-mode)). Off by default.
 - **SOUND** and, below it, **VOLUME** ([sound](Shared-look#sound)). On by default, at 0.3.
-- **DATA FOLDER**, or in the browser **EXPORT** and **IMPORT**, only in the launcher ([scenes and data](Launcher-files)).
+- **DATA FOLDER**, or in the browser **EXPORT**, **IMPORT** and **THIS BROWSER**, only in the launcher ([scenes and data](Launcher-files)).
 - **SIM CONTROLS** and **DEBUG CONTROLS** fold open and list the keys. The first differs per lab. The second starts with the same lines everywhere: Shift+Ctrl for the debug menu, the wheel for zooming, and the three keys for time.
 
 Calm mode and sound count for the whole run and survive a restart. The first three rows start afresh every time ([saved settings](Shared-saved-data-settings)).

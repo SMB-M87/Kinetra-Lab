@@ -5,6 +5,7 @@ Turn the sound off, close the program, and it is still off tomorrow. Your best r
 ## Table of contents
 
 - [Where it is](#where-it-is)
+- [Does your browser keep it?](#does-your-browser-keep-it)
 - [What is kept](#what-is-kept)
 - [The run's store](#the-runs-store)
 - [Stores](#stores)
@@ -25,6 +26,18 @@ In the launcher, the DATA FOLDER row of a lab's settings tells you the folder. I
 Every program takes `--data` to choose something else. `--data DIR` keeps everything in that folder; `--data memory` keeps nothing at all and forgets it at the end. An empty value, which is what a script gives when a variable is not set, is refused, so a script cannot write into your own data by mistake.
 
 You may copy the folder, look into it and delete files from it. A deleted file is simply forgotten. [Moving your data](Shared-saved-data-moving) tells how to take it to another computer, also from the web page.
+
+## Does your browser keep it?
+
+A folder stays until you delete it. A browser may throw a page's data away to make room, or because you stayed away for a while, and a phone's browser does so soonest. Unless the browser promises otherwise, your records can be gone one day without a word.
+
+So the page asks for that promise once each time it is loaded. The browser decides, and some browsers may put the question to you. The launcher shows the answer in a lab's settings, in the row THIS BROWSER, with the size of your data:
+
+- **KEEPS IT:** the browser promised. The data goes only when you clear it yourself.
+- **MAY CLEAR WHAT IT KEEPS:** it refused, cannot promise, or has not answered yet. Visiting often or adding the page to your home screen can change its mind.
+- **KEEPS NOTHING:** it blocks storage for this page, so everything is gone when the page closes.
+
+Only a clear yes counts as a promise, and whatever the answer, saving works the same. In the last two cases an [export](Shared-saved-data-moving#from-or-to-the-web-page) is your safe copy.
 
 ## What is kept
 
@@ -61,6 +74,10 @@ A store holds named entries, most of them text. There are three kinds, behind on
 - **In memory** (`MemoryStore`), for tools and tests.
 - **In a folder** (`FolderStore`). The entry `dotio/record.json` is that file in the folder.
 - **In the browser** (`WebStore`), in its `localStorage`, under the key `kinetra-lab/dotio/record.json`. It never reads or changes the keys of other pages.
+
+A `WebStore` reaches the browser through a `PageStorage`, so a test can put one in memory in its place. It asks for the promise when it is made (`ask_to_keep()`), and a second store on the same page does not ask again. `keeping()` gives the answer so far: `unknown`, `may_clear` or `kept`. The answer can arrive later, so ask when you need it and do not remember it.
+
+The size is the sum of the store's own entries (`kept_bytes()`). The browser has an estimate of its own, `navigator.storage.estimate()`, but Chromium leaves `localStorage` out of it, and that is where all of this lives.
 
 **Names are strict.** Only `a-z`, `0-9`, `.`, `_` and `-`, with `/` between the parts. No part may be empty, `.` or `..`, and no name may end in `.tmp`. A wrong name is an error before anything is touched. So no name can point outside the folder, and a file that somebody else put there with another kind of name is never listed or changed.
 
