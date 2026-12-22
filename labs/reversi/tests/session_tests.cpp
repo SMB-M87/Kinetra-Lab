@@ -17,6 +17,7 @@
 #include <bit>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -216,6 +217,76 @@ TEST_CASE("the longest lines fit their places on a phone and a desktop") {
                       layout.status.size.x);
         CHECK(width(ui::TextRole::heading, "You have no move: you pass") <= layout.status.size.x);
     }
+}
+
+TEST_CASE("a tap where the touch target of `?` or SETTINGS meets the board opens it and places no disc") {
+    using kinetra::ToolbarButton;
+    struct Window {
+        Vec2 size;
+        float density;
+        std::uint32_t seed;
+    };
+    int on_settings = 0;
+    for (const auto &[viewport, density, seed] :
+         {Window{{640, 360}, 1, 4}, Window{{667, 375}, 1, 4}, Window{{1600, 1200}, 2, 1}}) {
+        CAPTURE(viewport.x);
+        Player player(viewport, {.seed = seed});
+        const auto frame = [&, density = density] {
+            auto input = player.touch.input.next_frame();
+            input.density = density;
+            player.session->advance(1.0 / 60, input, player.touch.camera);
+        };
+        const auto tap = [&](Vec2 point) {
+            player.touch.input.touch_tap(1, point);
+            frame();
+            frame();
+        };
+        const auto meeting = [&, density = density](ToolbarButton button) -> std::optional<Vec2> {
+            for (Square square = 0; square < board_side; ++square) {
+                if ((player.table().match().choices() & square_bit(square)) == 0)
+                    continue;
+                const ui::Rect place = player.layout.square(square);
+                for (float x = place.left() + 0.5f; x < place.right(); ++x)
+                    if (const Vec2 point{x, place.top() + 0.5f};
+                        kinetra::SettingsOverlay::toolbar_at(point, kinetra::Device::touch, density) ==
+                        button)
+                        return point;
+            }
+            return std::nullopt;
+        };
+        int on_help = 0, frames = 0;
+        while (player.table().stage() != Stage::over) {
+            REQUIRE(++frames < 100000);
+            if (player.table().stage() != Stage::choosing) {
+                frame();
+                continue;
+            }
+            const auto moves = player.table().match().moves().size();
+            if (const auto point = meeting(ToolbarButton::help)) {
+                ++on_help;
+                tap(*point);
+                CHECK(player.session->explaining());
+                REQUIRE(player.table().match().moves().size() == moves);
+                tap(*point);
+                CHECK_FALSE(player.session->explaining());
+                REQUIRE(player.table().match().moves().size() == moves);
+            }
+            if (const auto point = meeting(ToolbarButton::settings)) {
+                ++on_settings;
+                tap(*point);
+                CHECK(player.touch.shows("reversi.settings.panel"));
+                player.touch.input.tap(kinetra::Key::control);
+                frame();
+                frame();
+                CHECK_FALSE(player.touch.shows("reversi.settings.panel"));
+                REQUIRE(player.table().match().moves().size() == moves);
+            }
+            tap(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+            REQUIRE(player.table().match().moves().size() == moves + 1);
+        }
+        CHECK(on_help > 0);
+    }
+    CHECK(on_settings > 0);
 }
 
 TEST_CASE("the game waits in explain mode: the opponent places no disc while you read") {

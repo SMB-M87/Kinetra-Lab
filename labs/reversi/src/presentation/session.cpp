@@ -102,11 +102,12 @@ class ReversiSession final : public Session {
             table_.advance(elapsed);
         const ScreenPress press = ui_frame(pointer, camera, elapsed, live, nullptr);
         guide_.remember_shown(pointer);
+        const bool playing = live && !guide_.explaining();
         bool taken = false;
-        if (press.new_game || (live && input.hit(kinetra::Key::r))) {
+        if (playing && (press.new_game || input.hit(kinetra::Key::r))) {
             new_game();
             taken = press.new_game;
-        } else if (press.square && before == Stage::choosing) {
+        } else if (playing && press.square && before == Stage::choosing) {
             taken = table_.place(*press.square);
         }
         log_end(before);
