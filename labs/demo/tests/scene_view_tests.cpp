@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -230,6 +231,59 @@ TEST_CASE("the top of every body is drawn in its own color where its height says
     }
 }
 
+namespace {
+struct Clicks {
+    int bodies = 0, floors = 0, unloaded = 0, wrong = 0;
+};
+
+Pixel commonest(const kinetra::FramePixels &frame) {
+    std::map<Pixel, int> counts;
+    for (int y = 0; y < frame.height; y += 5)
+        for (int x = 0; x < frame.width; x += 5)
+            ++counts[frame.pixel(x, y)];
+    return std::ranges::max_element(counts, {}, [](const auto &entry) { return entry.second; })->first;
+}
+
+Clicks clicked_everywhere(const Runtime &runtime, const demo::Simulation &simulation, const SceneView &view) {
+    const auto frame = runtime.reader().frame();
+    const auto &world = simulation.bodies().world();
+    const kinetra::SceneCamera eye{runtime.camera, view};
+    const Pixel background = commonest(frame);
+    Clicks clicks;
+    for (int y = 2; y < frame.height - 2; y += 5)
+        for (int x = 2; x < frame.width - 2; x += 5) {
+            const auto pixel = frame.pixel(x, y);
+            if (frame.pixel(x - 2, y) != pixel || frame.pixel(x + 2, y) != pixel ||
+                frame.pixel(x, y - 2) != pixel || frame.pixel(x, y + 2) != pixel)
+                continue;
+            const Vec2 at{float(x) + 0.5f, float(y) + 0.5f};
+            const auto pointed = demo::pointed_at(simulation, eye, at);
+            if (pixel == background) {
+                ++clicks.floors;
+                clicks.wrong += pointed.body || distance(pointed.at, eye.ground(at)) > 0;
+                continue;
+            }
+            ++clicks.bodies;
+            const bool unloaded_wall = !pointed.body && simulation.scenario() == Scenario::terrain &&
+                                       distance(pointed.at, eye.ground(at)) > 0;
+            if (!pointed.body && !unloaded_wall) {
+                ++clicks.wrong;
+                continue;
+            }
+            clicks.unloaded += unloaded_wall;
+            Body wall;
+            wall.motion = kinetra::Motion::fixed;
+            const bool is_player = pointed.body == simulation.bodies().player();
+            const Color top = color_of(pointed.body ? world.body(*pointed.body) : wall, is_player);
+            const bool another_top = std::ranges::any_of(demo::motion_color::all,
+                                                         [&](Color color) { return shows(pixel, color); }) &&
+                                     !shows(pixel, top);
+            clicks.wrong += another_top;
+        }
+    return clicks;
+}
+}
+
 TEST_CASE("everywhere in the window a click means the body or the floor that the picture shows there") {
     for (const Vec2 window : {desktop, phone}) {
         Runtime runtime("Demo pointing", int(window.x), int(window.y));
@@ -247,50 +301,35 @@ TEST_CASE("everywhere in the window a click means the body or the floor that the
                 application.time().set_paused(true);
                 application.advance(0, {}, runtime.camera, view);
                 demo::render(runtime, application, {}, {}, view);
-                const auto frame = runtime.reader().frame();
-                const auto &simulation = application.simulation();
-                const auto &world = simulation.bodies().world();
-                const kinetra::SceneCamera eye{runtime.camera, view};
-                const auto background = frame.pixel(0, 0);
-                int bodies = 0, floors = 0, wrong = 0, unloaded = 0;
-                for (int y = 2; y < frame.height - 2; y += 5)
-                    for (int x = 2; x < frame.width - 2; x += 5) {
-                        const auto pixel = frame.pixel(x, y);
-                        if (frame.pixel(x - 2, y) != pixel || frame.pixel(x + 2, y) != pixel ||
-                            frame.pixel(x, y - 2) != pixel || frame.pixel(x, y + 2) != pixel)
-                            continue;
-                        const Vec2 at{float(x) + 0.5f, float(y) + 0.5f};
-                        const auto pointed = demo::pointed_at(simulation, eye, at);
-                        if (pixel == background) {
-                            ++floors;
-                            wrong += pointed.body || distance(pointed.at, eye.ground(at)) > 0;
-                            continue;
-                        }
-                        ++bodies;
-                        const bool unloaded_wall = !pointed.body && scenario == Scenario::terrain &&
-                                                   distance(pointed.at, eye.ground(at)) > 0;
-                        if (!pointed.body && !unloaded_wall) {
-                            ++wrong;
-                            continue;
-                        }
-                        unloaded += unloaded_wall;
-                        kinetra::Body wall;
-                        wall.motion = kinetra::Motion::fixed;
-                        const bool is_player = pointed.body == simulation.bodies().player();
-                        const Color top =
-                            color_of(pointed.body ? world.body(*pointed.body) : wall, is_player);
-                        const bool another_top =
-                            std::ranges::any_of(demo::motion_color::all,
-                                                [&](Color color) { return shows(pixel, color); }) &&
-                            !shows(pixel, top);
-                        wrong += another_top;
-                    }
-                CHECK(bodies > 0);
-                CHECK(floors > 1000);
-                CHECK(wrong == 0);
-                if (scenario == Scenario::terrain && view.mode == kinetra::ViewMode::perspective)
-                    CHECK(unloaded > 0);
+                const Clicks clicks = clicked_everywhere(runtime, application.simulation(), view);
+                CHECK(clicks.bodies > 0);
+                CHECK(clicks.floors > 1000);
+                CHECK(clicks.wrong == 0);
             }
+    }
+}
+
+TEST_CASE("far from the player a click means the wall or the floor that the picture shows there") {
+    for (const Vec2 window : {desktop, phone}) {
+        Runtime runtime("Demo far away", int(window.x), int(window.y));
+        open_window(runtime, window);
+        for (const auto &[name, view] : tilted_views) {
+            CAPTURE(window.x);
+            CAPTURE(name);
+            Application application(demo::default_agent_count, 7);
+            FrameCommands looking;
+            looking.debug = looking.ghost = true;
+            runtime.camera.pixels_per_unit = demo::initial_zoom;
+            application.advance(0, looking, runtime.camera, view);
+            runtime.camera.position += Vec2{400, 300};
+            application.advance(0, looking, runtime.camera, view);
+            demo::render(runtime, application, {}, {}, view);
+            const Clicks clicks = clicked_everywhere(runtime, application.simulation(), view);
+            CHECK(clicks.unloaded > 100);
+            CHECK(clicks.unloaded == clicks.bodies);
+            CHECK(clicks.floors > 1000);
+            CHECK(clicks.wrong == 0);
+        }
     }
 }
 
