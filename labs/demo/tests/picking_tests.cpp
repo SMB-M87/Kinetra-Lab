@@ -97,7 +97,8 @@ std::vector<Visit> visits(Scenario scenario, Vec2 window, SceneView view, std::s
 }
 }
 
-TEST_CASE("in every scenario and view a click walks or teleports the player to the floor point under it") {
+TEST_CASE("in every scenario and view a click walks or teleports the player to the floor point under it" *
+          doctest::test_suite("long")) {
     const std::vector<Vec2> offsets{{3.2f, 4.8f},  {-6.1f, 2.2f}, {7.3f, -4.2f}, {-9.2f, 9.1f},
                                     {0.2f, 12.1f}, {9.1f, 11.2f}, {-4.2f, -9.1f}};
     for (const Vec2 window : {desktop, phone})
@@ -184,7 +185,8 @@ TEST_CASE("a click on the floor sends the selected agent there, and next to an a
     }
 }
 
-TEST_CASE("the same commands give the same run, fingerprint and loaded terrain in every view") {
+TEST_CASE("the same commands give the same run, fingerprint and loaded terrain in every view" *
+          doctest::test_suite("long")) {
     const auto played = [](Scenario scenario, Vec2 window, SceneView view) {
         Application application(demo::default_agent_count, 42, scenario);
         auto camera = window_camera(window);
@@ -232,7 +234,8 @@ TEST_CASE("the same commands give the same run, fingerprint and loaded terrain i
         }
 }
 
-TEST_CASE("every obstacle of the seed that a view shows is loaded or in the preview, also while following") {
+TEST_CASE("every obstacle of the seed that a view shows is loaded or in the preview, also while following" *
+          doctest::test_suite("long")) {
     for (const Vec2 window : {desktop, phone})
         for (const auto &[name, view] : tilted_views)
             for (const float zoom : {demo::debug_zoom_limits.minimum, demo::zoom_limits.minimum}) {
@@ -415,7 +418,8 @@ std::size_t missing_obstacles(const Application &application) {
 }
 }
 
-TEST_CASE("a click points at the first body on the way down the line of sight, at the place it is met") {
+TEST_CASE("a click points at the first body on the way down the line of sight, at the place it is met" *
+          doctest::test_suite("long")) {
     constexpr float margin = 0.02f;
     std::vector<SceneView> views{turned_view};
     for (const auto &[name, view] : tilted_views)
@@ -490,7 +494,8 @@ TEST_CASE("a click on a wall that is drawn beyond the loaded terrain means that 
     }
 }
 
-TEST_CASE("a tilted view keeps its terrain and its clicks when the origin moves along with the player") {
+TEST_CASE("a tilted view keeps its terrain and its clicks when the origin moves along with the player" *
+          doctest::test_suite("long")) {
     for (const auto &[name, view] : tilted_views) {
         CAPTURE(name);
         Application application(demo::default_agent_count, 7);
@@ -584,7 +589,8 @@ TEST_CASE("a run stored in a tilted view goes on as it does, with the same terra
     }
 }
 
-TEST_CASE("in 3D Demo points at the floor ahead with the pointer at the horizon and above it") {
+TEST_CASE("in 3D Demo points at the floor ahead with the pointer at the horizon and above it" *
+          doctest::test_suite("long")) {
     for (const Vec2 window : {desktop, phone})
         for (const auto scenario : {Scenario::doorway, Scenario::terrain}) {
             CAPTURE(window.x);
@@ -606,7 +612,8 @@ TEST_CASE("in 3D Demo points at the floor ahead with the pointer at the horizon 
         }
 }
 
-TEST_CASE("while the view tips over Demo points at the first body on the line of sight") {
+TEST_CASE("while the view tips over Demo points at the first body on the line of sight" *
+          doctest::test_suite("long")) {
     constexpr float margin = 0.02f;
     for (const auto scenario : {Scenario::terrain, Scenario::rally}) {
         CAPTURE(demo::scenario_name(scenario));

@@ -309,7 +309,8 @@ TEST_CASE("a long pause adds no frames to the killcam's log, and the death after
     CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
 }
 
-TEST_CASE("an enemy that appeared during the killcam's window appears there again at its own tick") {
+TEST_CASE("an enemy that appeared during the killcam's window appears there again at its own tick" *
+          doctest::test_suite("long")) {
     int appeared = 0;
     for (const std::uint32_t seed : {3u, 42u, 77u}) {
         CAPTURE(seed);

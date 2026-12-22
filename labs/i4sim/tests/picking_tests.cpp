@@ -349,7 +349,8 @@ TEST_CASE("one seed and one input give one fingerprint in every view") {
     CHECK(fingerprints[2] == fingerprints[0]);
 }
 
-TEST_CASE("wherever a mover or a producer can be seen, a click there selects it and not its neighbor") {
+TEST_CASE("wherever a mover or a producer can be seen, a click there selects it and not its neighbor" *
+          doctest::test_suite("long")) {
     for (const auto &[name, view] : scene_views)
         for (const Vec2 viewport : {desktop, phone}) {
             CAPTURE(name);
@@ -382,7 +383,8 @@ TEST_CASE("wherever a mover or a producer can be seen, a click there selects it 
         }
 }
 
-TEST_CASE("a shift-click means what is seen there: open floor as in 2D, a block or a producer refused") {
+TEST_CASE("a shift-click means what is seen there: open floor as in 2D, a block or a producer refused" *
+          doctest::test_suite("long")) {
     for (const auto &[name, view] : tilted_views)
         for (const Vec2 viewport : {desktop, phone}) {
             CAPTURE(name);
@@ -429,8 +431,8 @@ TEST_CASE("a shift-click means what is seen there: open floor as in 2D, a block 
         }
 }
 
-TEST_CASE(
-    "a click on open floor beside a body picks no body, and a producer's own block picks the producer") {
+TEST_CASE("a click on open floor beside a body picks no body, and a producer's own block picks the producer" *
+          doctest::test_suite("long")) {
     for (const auto &[name, view] : tilted_views) {
         CAPTURE(name);
         Factory factory(busy_floor(), desktop, view);
@@ -465,7 +467,8 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("while the view tips over a click still means the mover or producer seen under it") {
+TEST_CASE("while the view tips over a click still means the mover or producer seen under it" *
+          doctest::test_suite("long")) {
     Factory factory(busy_floor(), desktop, {});
     factory.camera.pixels_per_unit /= room_around;
     for (int i = 0; i < 240; ++i)
@@ -519,7 +522,8 @@ TEST_CASE("a click on either standing barrier of a closed aisle selects that ais
         }
 }
 
-TEST_CASE("the first picture shows the whole floor of every blueprint, in every tilted view and window") {
+TEST_CASE("the first picture shows the whole floor of every blueprint, in every tilted view and window" *
+          doctest::test_suite("long")) {
     std::vector<std::filesystem::path> blueprints;
     for (const auto &entry :
          std::filesystem::recursive_directory_iterator(i4sim::test::blueprint_directory()))

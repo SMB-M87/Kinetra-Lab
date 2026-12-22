@@ -2321,7 +2321,8 @@ RunState run_state(const LabPage &page) {
 }
 }
 
-TEST_CASE("VIEW is the first row of a lab with views, and mouse, finger and keys choose each view") {
+TEST_CASE("VIEW is the first row of a lab with views, and mouse, finger and keys choose each view" *
+          doctest::test_suite("long")) {
     for (const auto &start : lab_starts)
         for (const auto &[viewport, density] :
              {std::pair{kinetra::Vec2{1280, 800}, 1.f}, std::pair{kinetra::Vec2{1170, 2532}, 3.f},
@@ -2365,7 +2366,8 @@ TEST_CASE("VIEW is the first row of a lab with views, and mouse, finger and keys
         }
 }
 
-TEST_CASE("TAB during play goes to the next view and leaves the run and its place as they were") {
+TEST_CASE("TAB during play goes to the next view and leaves the run and its place as they were" *
+          doctest::test_suite("long")) {
     for (const auto &start : lab_starts) {
         if (!has_views(std::get<2>(start)))
             continue;
@@ -2419,7 +2421,8 @@ TEST_CASE("TAB in a lab without views, or in another lab, changes no lab's view"
     }
 }
 
-TEST_CASE("TAB held down goes one view on, and TAB in the frame the window loses focus goes none") {
+TEST_CASE("TAB held down goes one view on, and TAB in the frame the window loses focus goes none" *
+          doctest::test_suite("long")) {
     for (const auto &start : lab_starts) {
         if (!has_views(std::get<2>(start)))
             continue;
@@ -2466,7 +2469,8 @@ TEST_CASE("TAB is kept at once for the next start, and leaves every other lab's 
     }
 }
 
-TEST_CASE("with the settings panel open a lab's own keys move neither its camera nor its run") {
+TEST_CASE("with the settings panel open a lab's own keys move neither its camera nor its run" *
+          doctest::test_suite("long")) {
     for (const auto &start : lab_starts) {
         if (!has_views(std::get<2>(start)))
             continue;
@@ -2499,7 +2503,8 @@ TEST_CASE("with the settings panel open a lab's own keys move neither its camera
     }
 }
 
-TEST_CASE("switching views again and again during play, also halfway, leaves each lab's run as it was") {
+TEST_CASE("switching views again and again during play, also halfway, leaves each lab's run as it was" *
+          doctest::test_suite("long")) {
     for (const auto &start : lab_starts) {
         if (!has_views(std::get<2>(start)))
             continue;

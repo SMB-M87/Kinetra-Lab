@@ -657,7 +657,8 @@ TEST_CASE("the replay's free camera keeps its place when the maze shifts under y
     CHECK(desk.on_player());
 }
 
-TEST_CASE("FRAME SCENE shows every corner of the area in which the run's enemies move, in every view") {
+TEST_CASE("FRAME SCENE shows every corner of the area in which the run's enemies move, in every view" *
+          doctest::test_suite("long")) {
     for (const Vec2 size : screens)
         for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
             CAPTURE(size.x);

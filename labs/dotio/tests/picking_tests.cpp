@@ -101,7 +101,8 @@ Seen walked_along_the_sight(dotio::Simulation &world, const SceneCamera &eye, Ve
 }
 }
 
-TEST_CASE("Dotio points at the first body the sight meets, and beside or behind every body at the floor") {
+TEST_CASE("Dotio points at the first body the sight meets, and beside or behind every body at the floor" *
+          doctest::test_suite("long")) {
     for (const Vec2 window : {desktop, phone})
         for (const auto &[name, view] : tilted_views) {
             CAPTURE(window.x);
@@ -293,8 +294,8 @@ TEST_CASE("one pointer costs Dotio little work, however close to the horizon or 
         }
 }
 
-TEST_CASE(
-    "while the view tips over Dotio points at the first body the sight meets, and at the floor beside") {
+TEST_CASE("while the view tips over Dotio points at the first body the sight meets, and at the floor beside" *
+          doctest::test_suite("long")) {
     Crowded crowded(desktop);
     int enemies = 0;
     for (const auto view : kinetra_lab::testing::views_on_the_way()) {
