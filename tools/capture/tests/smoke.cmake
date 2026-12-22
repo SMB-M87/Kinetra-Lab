@@ -1,7 +1,7 @@
 file(REMOVE_RECURSE "${OUTPUT}")
 set(showcase i4sim-showcase-junction-crossing-clip)
 set(clips i4sim-clip dotio-debug-clip ${showcase})
-execute_process(COMMAND "${TOOL}" "${OUTPUT}" launcher ${clips} ui-settings ui-launcher RESULT_VARIABLE result)
+execute_process(COMMAND "${TOOL}" "${OUTPUT}" launcher ${clips} ui-settings ui-launcher evo-explain-brain RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "kinetra_capture failed with ${result}")
 endif()

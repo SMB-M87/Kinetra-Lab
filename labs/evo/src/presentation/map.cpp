@@ -1,3 +1,4 @@
+#include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 
 #include <kinetra/runtime/hud_text.h>
@@ -23,18 +24,22 @@ std::string_view fold_glyph(const MapLayout &layout) {
 constexpr std::string_view next_group_label = "NEXT GROUP  G";
 constexpr float smallest_dot = 2, dot_growth = 5;
 constexpr float smallest_map_height = 60;
-constexpr float below_map = 6;
+constexpr float below_map = 6, strip_gap = 4;
 
 struct OpenMapHeights {
     float shown, whole;
 };
 
-OpenMapHeights open_map_heights(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport) {
+float panels_top(const Application &application, Vec2 viewport) {
+    return std::max(flows_panel_clear_top, chrome_bottom(application, viewport) + strip_gap);
+}
+
+OpenMapHeights open_map_heights(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport, float top) {
     const float scale = map_scale(theme, viewport);
     const float row = theme.metrics.row_height * scale, gap = theme.metrics.gap * scale,
                 padding = theme.metrics.padding * scale;
     const float chrome = row + 2 * padding + gap + row;
-    const float room = viewport.y / 2 - flows_panel_clear_top - chrome;
+    const float room = viewport.y / 2 - top - chrome;
     const float shown = std::clamp(room, smallest_map_height * scale, map_height * scale);
     return {shown, chrome + shown};
 }
@@ -70,10 +75,11 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, scale, state);
     const float row = theme.metrics.row_height * scale, padding = theme.metrics.padding * scale;
-    const auto [shown_height, height] = open_map_heights(theme, viewport);
+    const float top = panels_top(application, viewport);
+    const auto [shown_height, height] = open_map_heights(theme, viewport, top);
     MapLayout layout;
     layout.folded = application.map_folded;
-    layout.bounds = {{kinetra::hud::margin, flows_panel_clear_top},
+    layout.bounds = {{kinetra::hud::margin, top},
                      {map_width * scale + 2 * padding, layout.folded ? row : height}};
     layout.fold = kinetra::ui::title_button_rect(frame, layout.bounds, 0);
     if (layout.folded)
@@ -87,7 +93,7 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
 float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, Vec2 viewport) {
     if (const auto layout = map_layout(application, theme, viewport))
         return layout->bounds.bottom() + below_map;
-    return flows_panel_clear_top;
+    return panels_top(application, viewport);
 }
 
 MapContent map_content(const Application &application, const kinetra::ui::Theme &theme, kinetra::Aabb view) {
