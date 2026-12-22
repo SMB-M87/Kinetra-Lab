@@ -881,7 +881,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.rocks",
             "Rocks in sight",
-            "The rocks and walls within its senses' reach; the bar fills as the nearest is nearer.",
+            "The rocks and walls within its senses' reach, the world's edge included; the bar fills as the nearest is nearer.",
             "Without this sense a creature would walk into every wall.",
             "Watch the bar as it walks along a rock.",
             "labs/evo/docs/cards.md#the-lab-view",

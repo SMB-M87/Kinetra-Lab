@@ -120,17 +120,26 @@ std::array<SenseBar, sense_bar_count> sense_bars(const World &world, const Creat
         if (other.role == Role::hunter && within(other.position, settings.creature_radius * other.body.size))
             ++hunters;
     }
-    for (const auto &rock : world.rocks())
-        fixed += within(rock.position, rock.radius) ? 1u : 0u;
-    const kinetra::Vec2 around{reach, reach};
-    for (const auto &wall : world.walls())
-        fixed += wall.expanded(around).overlaps({creature.position, creature.position}) ? 1u : 0u;
+    const auto disc = [](kinetra::Vec2 at, float size) {
+        kinetra::ConvexShape shape;
+        shape.points[0] = at;
+        shape.count = 1;
+        shape.radius = size;
+        return shape;
+    };
+    const auto body = disc(creature.position, radius);
+    const auto count_fixed = [&](const kinetra::ConvexShape &obstacle) {
+        fixed += kinetra::distance(body, obstacle).distance < settings.sense.radii * radius ? 1u : 0u;
+    };
     if (const auto *terrain = world.open_terrain())
-        terrain->each({creature.position - around * 2, creature.position + around * 2},
+        terrain->each(kinetra::Aabb{creature.position, creature.position}.expanded({reach, reach}),
                       [&](const OpenTile &tile) {
-                          if (tile.rock.radius > 0 && within(tile.rock.position, tile.rock.radius))
-                              ++fixed;
+                          if (tile.rock.radius > 0)
+                              count_fixed(disc(tile.rock.position, tile.rock.radius));
                       });
+    else
+        for (const auto &obstacle : world.obstacles())
+            count_fixed(obstacle);
     const float heard = felt[senses::heard_loud];
     std::array<SenseBar, sense_bar_count> bars;
     bars[food_bar] = {(hunter ? "PREY  " : "FOOD  ") + std::to_string(meals) + " SEEN",

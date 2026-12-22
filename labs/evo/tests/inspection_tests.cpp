@@ -157,6 +157,26 @@ TEST_CASE("a sense bar is empty exactly when it counts nothing, and food in reac
     }
 }
 
+TEST_CASE("the ROCKS bar counts the sides of the world's border in reach: none in the middle, one at an edge "
+          "and two in a corner (#1202)") {
+    auto settings = bare(1, 0);
+    settings.half_extents = {12, 10};
+    settings.rocks = 0;
+    evo::World world(settings, 3, std::vector<evo::Founder>{{chaser(), 0}});
+    const auto label_at = [&](kinetra::Vec2 at) {
+        auto creature = world.creatures().front();
+        creature.position = at;
+        const auto [label, share] =
+            evo::sense_bars(world, creature, world.senses_of(creature))[evo::rocks_bar];
+        CHECK((share > 0) == (label != "ROCKS  0"));
+        return label;
+    };
+    CHECK(label_at({0, 0}) == "ROCKS  0");
+    CHECK(label_at({11.5f, 0}) == "ROCKS  1");
+    CHECK(label_at({0, -9.5f}) == "ROCKS  1");
+    CHECK(label_at({11.5f, -9.5f}) == "ROCKS  2");
+}
+
 TEST_CASE("a brain with one weight from one sense to one action works along that line alone, for every sense "
           "and every action (#1202)") {
     const auto group_of = [](std::size_t sense) {
