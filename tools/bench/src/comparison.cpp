@@ -233,9 +233,69 @@ void judge_tier(ComparisonRow &row, const Metric &metric, const Tier &tier) {
                                                   : 0;
     row.margin = std::max(floor, row.margin);
     const bool zero_on_both_sides = row.baseline_mean == 0 && row.candidate_nonzero == 0;
-    row.verdict = interval && zero_on_both_sides && metric.direction == Direction::lower_is_better
-                      ? Verdict::not_worse
-                      : judge_not_worse(interval, row.margin);
+    row.verdict = interval && zero_on_both_sides ? Verdict::not_worse : judge_not_worse(interval, row.margin);
+}
+
+bool zero_in_every_run(const std::vector<Pair> &pairs, std::size_t m, bool candidate) {
+    return std::all_of(pairs.begin(), pairs.end(), [&](const Pair &pair) {
+        return (candidate ? pair.candidate : pair.baseline)[m] == 0;
+    });
+}
+
+bool zero_says_nothing(const Metric &metric) {
+    return metric.direction == Direction::higher_is_better ||
+           metric.pooling == Pooling::log_ratio_where_defined || !metric.zero_means_none();
+}
+
+Evidence evidence_of(const Metric &metric, std::size_t m, const std::vector<Pair> &pairs) {
+    const bool baseline_zero = zero_in_every_run(pairs, m, false),
+               candidate_zero = zero_in_every_run(pairs, m, true);
+    if (baseline_zero && candidate_zero)
+        return zero_says_nothing(metric) ? Evidence::neither_side : Evidence::both_sides;
+    const bool unmeasured_would_be_best =
+        metric.direction == Direction::lower_is_better && !metric.zero_means_none();
+    return baseline_zero != candidate_zero && unmeasured_would_be_best ? Evidence::one_side
+                                                                       : Evidence::both_sides;
+}
+
+void find_evidence(ComparisonRow &row, const Metric &metric, const Pairing &pairing) {
+    row.evidence = Evidence::neither_side;
+    for (std::size_t s = 0; s < pairing.scenarios.size(); ++s) {
+        const auto &scenario = pairing.scenarios[s];
+        if (std::find(row.left_out.begin(), row.left_out.end(), scenario) != row.left_out.end())
+            continue;
+        const auto evidence = evidence_of(metric, row.metric, pairing.pairs[s]);
+        if (evidence == Evidence::one_side)
+            row.one_sided.push_back(scenario);
+        if (evidence == Evidence::both_sides && row.evidence == Evidence::neither_side)
+            row.evidence = evidence;
+    }
+    if (!row.one_sided.empty())
+        row.evidence = Evidence::one_side;
+}
+
+void judge_evidence(ComparisonRow &row, const Metric &metric, const Tier &tier) {
+    if (row.evidence == Evidence::neither_side)
+        return;
+    judge_tier(row, metric, tier);
+    if (row.evidence == Evidence::one_side && row.verdict)
+        row.verdict = Verdict::inconclusive;
+}
+
+void judge_limit(ComparisonRow &row, const Metric &metric, const Tier &tier, const Pairing &pairing) {
+    row.margin = tier.limit;
+    double largest = -std::numeric_limits<double>::infinity();
+    bool measured = false, lost = false;
+    for (const auto &pairs : pairing.pairs) {
+        for (const auto &pair : pairs)
+            largest = std::max(largest, pair.candidate[row.metric]);
+        const bool candidate_zero = zero_in_every_run(pairs, row.metric, true);
+        measured = measured || !candidate_zero;
+        lost = lost || (candidate_zero && !zero_in_every_run(pairs, row.metric, false));
+    }
+    row.verdict = judge_at_most(largest, tier.limit);
+    if (row.verdict == Verdict::within_limit && !metric.zero_means_none() && (lost || !measured))
+        row.verdict = Verdict::inconclusive;
 }
 
 bool passes(Verdict verdict, Rule rule) {
@@ -243,16 +303,6 @@ bool passes(Verdict verdict, Rule rule) {
         return verdict == Verdict::better;
     return verdict == Verdict::equivalent || verdict == Verdict::not_worse ||
            verdict == Verdict::within_limit;
-}
-
-bool runs_zero(const std::vector<Pair> &pairs, std::size_t m) {
-    return std::all_of(pairs.begin(), pairs.end(),
-                       [m](const Pair &pair) { return pair.baseline[m] == 0 && pair.candidate[m] == 0; });
-}
-
-bool zero_says_nothing(const Metric &metric) {
-    return metric.direction == Direction::higher_is_better ||
-           metric.pooling == Pooling::log_ratio_where_defined;
 }
 
 std::vector<std::size_t> covered_rows(const ScenarioGate &gate, const CandidateResult &result) {
@@ -271,9 +321,11 @@ const std::vector<Pair> &pairs_of(const Pairing &pairing, const std::string &sce
 
 double hardest_p_value(const ScenarioGate &gate, const CandidateResult &result, const Pairing &pairing) {
     std::optional<double> hardest;
-    for (const auto r : covered_rows(gate, result))
-        if (!runs_zero(pairs_of(pairing, result.rows[r].scenario), gate.metric))
+    for (const auto r : covered_rows(gate, result)) {
+        const auto &pairs = pairs_of(pairing, result.rows[r].scenario);
+        if (!zero_in_every_run(pairs, gate.metric, false) || !zero_in_every_run(pairs, gate.metric, true))
             hardest = std::max(hardest.value_or(0), result.rows[r].p_value.value_or(1));
+    }
     return hardest.value_or(1);
 }
 
@@ -287,14 +339,16 @@ std::optional<Verdict> judge_scenarios(const Objective &objective, const Scenari
     for (const auto r : covered_rows(gate, result)) {
         auto &row = result.rows[r];
         const auto &pairs = pairs_of(pairing, row.scenario);
-        if (zero_says_nothing(objective.metrics[gate.metric]) && runs_zero(pairs, gate.metric))
+        row.evidence = evidence_of(objective.metrics[gate.metric], gate.metric, pairs);
+        if (row.evidence == Evidence::neither_side)
             continue;
         set_interval(
             row,
             scenario_bootstrap(side(pairs, gate.metric, false), side(pairs, gate.metric, true), settings),
             confidence);
-        judge_tier(row, objective.metrics[gate.metric],
-                   {.metric = gate.metric, .margin = gate.margin, .rule = gate.rule, .floor = gate.floor});
+        judge_evidence(
+            row, objective.metrics[gate.metric],
+            {.metric = gate.metric, .margin = gate.margin, .rule = gate.rule, .floor = gate.floor});
         if (passes(*row.verdict, gate.rule))
             passed = row.verdict;
         else if (!failed || weight(*row.verdict) > weight(*failed))
@@ -372,14 +426,6 @@ void decide(const Objective &objective, CandidateResult &result) {
         if (!objective.gated(t) && (verdict == Verdict::better || verdict == Verdict::worse))
             result.findings.push_back(t);
     }
-}
-
-double largest_candidate(const Pairing &pairing, std::size_t m) {
-    double largest = -std::numeric_limits<double>::infinity();
-    for (const auto &pairs : pairing.pairs)
-        for (const auto &pair : pairs)
-            largest = std::max(largest, pair.candidate[m]);
-    return largest;
 }
 
 void validate(const Objective &objective, std::span<const Pairing> pairings) {
@@ -523,6 +569,13 @@ const ComparisonRow &pooled(const CandidateResult &result, std::size_t m) {
     throw std::logic_error("A result has no pooled row of a metric");
 }
 
+std::string listed(std::span<const std::string> names) {
+    std::string text;
+    for (const auto &name : names)
+        text += (text.empty() ? "" : ", ") + name;
+    return text;
+}
+
 void write_tiers(std::ostream &out, const Objective &objective, const CandidateResult &result) {
     if (objective.tiers.empty())
         return;
@@ -549,12 +602,16 @@ void write_tiers(std::ostream &out, const Objective &objective, const CandidateR
     for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
         const auto &metric = objective.metrics[objective.tiers[t].metric];
         const auto &row = pooled(result, objective.tiers[t].metric);
-        std::string names;
-        for (const auto &scenario : row.left_out)
-            names += (names.empty() ? "" : ", ") + scenario;
+        if (row.evidence == Evidence::neither_side && row.left_out.empty())
+            out << "\nTier " << t + 1 << " says nothing: `" << metric.name
+                << "` is zero in every run on both sides, which for this metric is no result.\n";
+        if (row.evidence == Evidence::one_side)
+            out << "\nTier " << t + 1 << " cannot pass: `" << metric.name
+                << "` is zero in every run on one side alone in " << listed(row.one_sided)
+                << ", and its zero can also mean that nothing was measured.\n";
         if (!row.left_out.empty())
-            out << "\nTier " << t + 1 << " leaves out " << names << ": a run there has `" << metric.name
-                << "` zero on both sides, where its log ratio is not defined"
+            out << "\nTier " << t + 1 << " leaves out " << listed(row.left_out) << ": a run there has `"
+                << metric.name << "` zero on both sides, where its log ratio is not defined"
                 << (row.pairs == 0 ? "; with no scenario left, the tier says nothing." : ".") << '\n';
         if (row.corrected > 0)
             out << "\nTier " << t + 1 << " adds " << readable(metric.continuity) << " to both sides of "
@@ -575,7 +632,8 @@ void write_scenario_gates(std::ostream &out, const Objective &objective, const C
             out << "| " << row.scenario << " | " << row.pairs << " | " << readable(row.baseline_mean) << " | "
                 << readable(row.candidate_mean) << " | " << change_text(row) << " | " << interval_text(row)
                 << " | " << confidence_text(row.confidence) << " | "
-                << (row.verdict ? verdict_name(*row.verdict) : "left out, zero in every run") << " |\n";
+                << (row.verdict ? verdict_name(*row.verdict) : "left out, zero in every run")
+                << (row.evidence == Evidence::one_side ? ", zero in every run on one side" : "") << " |\n";
         }
     }
 }
@@ -871,12 +929,12 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
             auto &row = results[k].rows[tier.metric];
             set_interval(row, tier_bootstraps[t][k], 1 - levels[k]);
             row.tier = t;
-            if (tier.rule == Rule::at_most) {
-                row.margin = tier.limit;
-                row.verdict = judge_at_most(largest_candidate(pairings[k], tier.metric), tier.limit);
-                continue;
-            }
-            judge_tier(row, objective.metrics[tier.metric], tier);
+            const auto &metric = objective.metrics[tier.metric];
+            find_evidence(row, metric, pairings[k]);
+            if (tier.rule == Rule::at_most)
+                judge_limit(row, metric, tier, pairings[k]);
+            else
+                judge_evidence(row, metric, tier);
         }
     }
     for (const auto &gate : objective.scenario_gates) {
@@ -1024,7 +1082,7 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
                    "upper "
                    "end of its interval stays below the larger of its floor and its share of the baseline, "
                    "however far below zero the interval lies, so a smaller value never fails it, nor does a "
-                   "value that is best at zero and stays zero in every run; it is "
+                   "count that stays zero in every run on both sides; it is "
                    "*worse* "
                    "when its interval also lies wholly above zero.\n";
         if (std::any_of(objective.gates.begin(), objective.gates.end(),
@@ -1044,10 +1102,13 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
         out << "A gate *per scenario* judges each of its scenarios by itself, on the paired differences "
                "there, and passes only when every one passes: a gain in one scenario never pays for a loss "
                "in another. A pass needs all scenarios at once, so the number of scenarios takes no "
-               "correction; the number of candidates takes Holm's, over each candidate's largest p value. A "
-               "scenario where the metric is zero in every run on both sides is left out when more is "
-               "better, or when the metric is not defined at zero. Otherwise zero is the best result: it "
-               "passes *not worse* and *equivalent*, and never *better*.\n";
+               "correction; the number of candidates takes Holm's, over each candidate's largest p value.\n";
+    if (objective.has_gates())
+        out << "Zero in every run on both sides is a result only for a metric whose zero means none, as a "
+               "count of contacts: it passes *not worse* and *equivalent*, never *better*. For any other "
+               "metric it is left out, because more is better or nothing may have been measured, and a gate "
+               "with nothing left to judge is *inconclusive*. Zero in every run on one side alone is "
+               "*inconclusive* too when less is better and nothing may have been measured there.\n";
     if (!objective.has_gates())
         out << "An equivalent or inconclusive tier passes to the next; when none is better or worse, the "
                "candidate is inconclusive if a tier is: more seeds, or the user decides.\n";

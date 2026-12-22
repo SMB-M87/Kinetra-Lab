@@ -563,10 +563,10 @@ TEST_CASE("a time budget lets runs start only while the slowest pace seen leaves
 TEST_CASE("a constraint on a count that is best at zero passes a candidate as clean as a clean baseline") {
     using bench::Direction;
     using bench::Rule;
-    const bench::Objective contacts{
-        .metrics = {{"contacts", "contacts", Direction::lower_is_better, bench::Pooling::difference, false}},
-        .tiers = {},
-        .gates = {}};
+    const bench::Objective contacts{.metrics = {{"contacts", "contacts", Direction::lower_is_better,
+                                                 bench::Pooling::difference, false, 0, true}},
+                                    .tiers = {},
+                                    .gates = {}};
     const auto runs = [](const std::string &variant, double circle, double maze, double maze_first) {
         std::vector<bench::RunValues> list;
         for (std::uint32_t seed = 1; seed <= 12; ++seed) {
@@ -603,4 +603,45 @@ TEST_CASE("a constraint on a count that is best at zero passes a candidate as cl
     CHECK(bench::failed_constraints(limit, all_clean, single) == Names{"contacts"});
     const auto gain_asked = bench::with_gate(contacts, "contacts", 0.05, Rule::better);
     CHECK(bench::failed_constraints(gain_asked, all_clean, copy) == Names{"contacts"});
+}
+
+TEST_CASE(
+    "a constraint on a metric whose zero can mean not measured fails a candidate without a measurement") {
+    using bench::Direction;
+    using bench::Rule;
+    const bench::Objective pursuits{
+        .metrics = {{"pursuit_s", "pursuits", Direction::lower_is_better, bench::Pooling::difference}},
+        .tiers = {},
+        .gates = {}};
+    const auto runs = [](const std::string &variant, double easy, double hard) {
+        std::vector<bench::RunValues> list;
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            list.push_back(run(variant, "easy", seed, easy));
+            list.push_back(run(variant, "hard", seed, hard));
+        }
+        return list;
+    };
+    using Names = std::vector<std::string>;
+    const auto baseline = runs("baseline", 3, 5), nothing = runs("baseline", 0, 0),
+               only_easy = runs("baseline", 3, 0);
+    const auto copy = runs("candidate-1", 3, 5), lost_hard = runs("candidate-1", 3, 0),
+               lost = runs("candidate-1", 0, 0);
+    for (const auto floor : {0.0, 10.0}) {
+        CAPTURE(floor);
+        const auto pooled = bench::with_gate(pursuits, "pursuit_s", 0.05, Rule::not_worse, floor);
+        const auto each = bench::with_scenario_gate(pursuits, "pursuit_s", 0.05, Rule::not_worse, floor);
+        CHECK(bench::failed_constraints(pooled, baseline, copy).empty());
+        CHECK(bench::failed_constraints(each, baseline, copy).empty());
+        CHECK(bench::failed_constraints(pooled, nothing, lost) == Names{"pursuit_s"});
+        CHECK(bench::failed_constraints(each, nothing, lost) == Names{"pursuit_s"});
+        CHECK(bench::failed_constraints(pooled, baseline, lost_hard) == Names{"pursuit_s"});
+        CHECK(bench::failed_constraints(each, baseline, lost_hard) == Names{"pursuit_s:hard"});
+        CHECK(bench::failed_constraints(pooled, only_easy, lost_hard).empty());
+        CHECK(bench::failed_constraints(each, only_easy, lost_hard).empty());
+    }
+    const auto limit = bench::with_gate(pursuits, "pursuit_s", 0, Rule::at_most, 0, 10);
+    CHECK(bench::failed_constraints(limit, baseline, copy).empty());
+    CHECK(bench::failed_constraints(limit, nothing, lost) == Names{"pursuit_s"});
+    CHECK(bench::failed_constraints(limit, baseline, lost_hard) == Names{"pursuit_s"});
+    CHECK(bench::failed_constraints(limit, only_easy, copy).empty());
 }

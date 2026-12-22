@@ -25,6 +25,9 @@ struct Metric {
     Pooling pooling{Pooling::difference};
     bool zero_goal{};
     double continuity{};
+    bool zero_is_none{};
+
+    bool zero_means_none() const { return zero_goal || zero_is_none; }
 };
 
 enum class Rule {
@@ -104,6 +107,8 @@ Verdict judge_not_worse(const std::optional<kinetra::Interval> &worse_oriented, 
 
 Verdict judge_at_most(double largest, double limit);
 
+enum class Evidence { both_sides, neither_side, one_side };
+
 struct ComparisonRow {
     std::size_t metric{};
     std::string scenario;
@@ -111,6 +116,8 @@ struct ComparisonRow {
     double baseline_mean{}, candidate_mean{};
     Pooling statistic{Pooling::difference};
     std::vector<std::string> left_out;
+    Evidence evidence{Evidence::both_sides};
+    std::vector<std::string> one_sided;
     std::size_t corrected{};
     double estimate{};
     std::optional<kinetra::Interval> interval;

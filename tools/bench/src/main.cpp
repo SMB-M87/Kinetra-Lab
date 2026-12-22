@@ -73,6 +73,7 @@ template <class LabMetric> bench::Pooling pooling_of(const LabMetric &metric) {
 
 template <class Metrics> bench::Objective objective_of(std::span<const bench::Gate> gates, double seconds) {
     bench::Objective objective;
+    using Zero = typename Metrics::Zero;
     for (const auto &metric : Metrics::metrics) {
         double continuity = 0;
         if constexpr (requires { Metrics::continuity(metric, seconds); })
@@ -82,8 +83,9 @@ template <class Metrics> bench::Objective objective_of(std::span<const bench::Ga
                                      .direction = metric.lower_is_better ? bench::Direction::lower_is_better
                                                                          : bench::Direction::higher_is_better,
                                      .pooling = pooling_of(metric),
-                                     .zero_goal = metric.zero_goal,
-                                     .continuity = continuity});
+                                     .zero_goal = metric.zero == Zero::goal,
+                                     .continuity = continuity,
+                                     .zero_is_none = metric.zero == Zero::none});
     }
     for (const auto &tier : Metrics::objective) {
         const auto match =

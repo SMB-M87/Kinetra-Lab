@@ -18,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace i4sim;
@@ -518,6 +519,16 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
     CHECK(csv.str().rfind("mode,blueprint,runs,", 0) == 0);
     CHECK(csv.str().find("\nfine,1680x960+,1,6.00,6,6,0,0,0,0,0,1.000,0.200,0,0.0,0,0.00,0.0,0\n") !=
           std::string::npos);
+}
+
+TEST_CASE("the metrics that are zero without data, where less is better, do not count that zero as none") {
+    std::vector<std::string_view> not_measured;
+    for (const auto &metric : BenchMetrics::metrics)
+        if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
+            not_measured.push_back(metric.name);
+    CHECK(not_measured == std::vector<std::string_view>{"waiting_s_per_goal_h", "acceleration_change",
+                                                        "turning_per_meter", "peak_curvature",
+                                                        "path_length_ratio"});
 }
 
 TEST_CASE("the comparison's metrics are read from a line of runs.csv at each variant's step") {
