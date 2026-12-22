@@ -490,3 +490,207 @@ TEST_CASE("The ride is the same at any frame rate") {
     };
     CHECK(away(after(30), after(120)) < 0.3f);
 }
+
+TEST_CASE("A restart close to the start puts the camera behind the board again") {
+    Player player(desktop, small_park(), {});
+    const auto first = player.session->eye().place;
+    player.touch.input.press(Key::w).press(Key::a);
+    const auto back_near_the_start = [&] {
+        return player.turned() < -0.8f && player.turned() > -2.4f && away(player.board(), {}) < 1.8f;
+    };
+    for (int frame = 0; frame < 1200 && !back_near_the_start(); ++frame)
+        player.touch.frames(1);
+    player.touch.input.release(Key::w).release(Key::a);
+    REQUIRE(back_near_the_start());
+    player.touch.input.tap(Key::r);
+    player.touch.frames(2);
+    CHECK(away(player.session->eye().place, first) < 0.3f);
+    player.ride(2);
+    CHECK(away(player.session->eye().place, first) < 0.3f);
+}
+
+TEST_CASE("Every kind of part can be drawn at each of its largest sizes") {
+    for (const auto &part : skatepark::reference_park())
+        for (const auto &limit : skatepark::size_limits(part.kind)) {
+            auto large = part;
+            large.sizes[limit.size] = limit.maximum;
+            if (skatepark::size_problem(large))
+                continue;
+            CAPTURE(skatepark::name(part.kind));
+            CAPTURE(skatepark::name(limit.size));
+            CHECK_NOTHROW(skatepark::ParkModel{{large}});
+        }
+    const auto ground = skatepark::testing::ground(200, 200);
+    REQUIRE_FALSE(skatepark::size_problem(ground));
+    CHECK_NOTHROW(skatepark::ParkModel{{ground}});
+}
+
+TEST_CASE("Slabs of at most 3 m in two shades cover the ground once, in every turn") {
+    for (int turn = 0; turn < skatepark::turns; ++turn) {
+        CAPTURE(turn);
+        auto part = skatepark::testing::ground(7, 10);
+        part.place = {4, -3};
+        part.turn = turn;
+        const skatepark::ParkModel model({part});
+        const Vec2 along = skatepark::heading(turn);
+        float area = 0;
+        std::vector<float> shades;
+        for (const auto &piece : model.pieces()) {
+            const auto &mesh = piece.mesh->mesh();
+            const auto level = [&](std::size_t corner) {
+                const auto &vertex = mesh.vertices[mesh.indices[corner]];
+                return vertex.normal.z > 0.99f && std::abs(vertex.position.z) < 1e-3f;
+            };
+            float least = 1e9f, most = -1e9f, least_side = 1e9f, most_side = -1e9f, own = 0;
+            for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+                if (!level(i) || !level(i + 1) || !level(i + 2))
+                    continue;
+                const auto at = [&](std::size_t corner) {
+                    const auto &position = mesh.vertices[mesh.indices[corner]].position;
+                    return Vec2{position.x, position.y} - part.place;
+                };
+                own += kinetra::cross(at(i + 1) - at(i), at(i + 2) - at(i)) / 2;
+                for (std::size_t corner = i; corner < i + 3; ++corner) {
+                    const float x = kinetra::dot(at(corner), along), y = kinetra::cross(along, at(corner));
+                    least = std::min(least, x);
+                    most = std::max(most, x);
+                    least_side = std::min(least_side, y);
+                    most_side = std::max(most_side, y);
+                }
+            }
+            if (own == 0)
+                continue;
+            area += own;
+            CHECK(most - least < 3.001f);
+            CHECK(most_side - least_side < 3.001f);
+            CHECK(least > -3.501f);
+            CHECK(most < 3.501f);
+            CHECK(least_side > -5.001f);
+            CHECK(most_side < 5.001f);
+            if (std::ranges::find(shades, piece.surface.color.r) == shades.end())
+                shades.push_back(piece.surface.color.r);
+        }
+        CHECK(area == doctest::Approx(70).epsilon(0.001));
+        CHECK(shades.size() == 2);
+    }
+}
+
+TEST_CASE("On a phone the strip stays on the screen and off the stick, the buttons and each other") {
+    for (const Vec2 viewport : {phone, phone_on_its_side, Vec2{320, 568}, Vec2{568, 320}})
+        for (const bool rolled : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(rolled);
+            Player player(viewport);
+            if (rolled)
+                player.hold(Key::w, 1);
+            player.touch.show_controls();
+            const kinetra::ui::Rect screen{{0, 0}, viewport};
+            const auto rect_of = [&](std::string_view card) {
+                for (const auto &entry : player.session->explained().entries())
+                    if (entry.card == card)
+                        return entry.rect;
+                FAIL("nothing on the screen has the card " << card);
+                return kinetra::ui::Rect{};
+            };
+            std::vector<kinetra::ui::Rect> all;
+            for (const auto *card :
+                 {"skatepark.hud.strip", "skatepark.hud.stick", "skatepark.hud.pop", "skatepark.hud.trick",
+                  "skatepark.hud.camera", "skatepark.hud.restart", "skatepark.hud.pause"})
+                all.push_back(rect_of(card));
+            CHECK(screen.contains(all.front().corner));
+            CHECK(screen.contains(all.front().corner + all.front().size));
+            for (std::size_t one = 0; one < all.size(); ++one)
+                for (std::size_t other = one + 1; other < all.size(); ++other) {
+                    CAPTURE(one);
+                    CAPTURE(other);
+                    CHECK_FALSE(kinetra_lab::testing::covers(all[one], all[other]));
+                }
+        }
+}
+
+TEST_CASE("While paused the camera button works, a pop is dropped and a restart is not lost") {
+    Player player;
+    const auto start = player.board();
+    player.hold(Key::w, 1);
+    REQUIRE(away(player.board(), start) > 1.5f);
+    player.tap(Key::p);
+    REQUIRE(player.session->paused());
+    player.tap(Key::c);
+    CHECK(player.session->view() == RideView::map);
+    player.tap(Key::c);
+    CHECK(player.session->view() == RideView::behind);
+    player.tap(Key::space);
+    player.tap(Key::p);
+    player.ride(0.5);
+    CHECK(player.state().pops == 0);
+    CHECK(away(player.board(), start) > 1.5f);
+    player.tap(Key::p);
+    player.tap(Key::r);
+    player.tap(Key::p);
+    player.ride(0.1);
+    CHECK(away(player.board(), start) < 0.1f);
+}
+
+TEST_CASE("A captured ride runs every tick that falls due in a long frame") {
+    Player player;
+    player.session->run_every_due_tick();
+    const auto before = player.state().ticks;
+    player.touch.step = 0.5;
+    player.touch.frames(1);
+    CHECK(player.state().ticks - before == skatepark::feel::ticks_per_second / 2);
+}
+
+TEST_CASE("The camera holds its direction below 1.7 m/s and turns to where the board goes above it") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    for (const float speed : {1.6f, 1.8f}) {
+        CAPTURE(speed);
+        skatepark::RideCamera camera;
+        skatepark::Filmed filmed{.point = {5, 0, 0.6f}, .velocity = {3, 0, 0}, .ahead = {1, 0, 0}};
+        camera.cut(place.scene, filmed);
+        const float straight = camera.view().turn;
+        filmed.velocity = {-speed, 0, 0};
+        for (int frame = 0; frame < 240; ++frame) {
+            filmed.point.x -= speed / 60;
+            camera.advance(place.scene, filmed, 1.0 / 60, false, desktop);
+        }
+        const float turned = std::abs(kinetra::wrapped_angle(camera.view().turn - straight));
+        if (speed < 1.7f) {
+            CHECK(turned < 0.01f);
+            CHECK(camera.view().place.x < filmed.point.x - 3);
+        } else {
+            CHECK(turned > 3);
+            CHECK(camera.view().place.x > filmed.point.x + 3);
+        }
+    }
+}
+
+TEST_CASE("The shadow lies on the ground straight under a board in the air") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const skatepark::SkateboardModel model;
+    kinetra::RollingState state;
+    state.position = {2, -1, 1.5f};
+    const auto board = skatepark::BoardMotion(state).seen(1);
+    std::vector<kinetra::LitPiece> pieces;
+    model.show_shadow(place.scene, board, pieces);
+    REQUIRE(pieces.size() == 1);
+    CHECK(pieces.front().pose.position.x == doctest::Approx(board.pose.position.x));
+    CHECK(pieces.front().pose.position.y == doctest::Approx(board.pose.position.y));
+    CHECK(pieces.front().pose.position.z > 0);
+    CHECK(pieces.front().pose.position.z < 0.02f);
+}
+
+TEST_CASE("The wheel zooms the map and does nothing to it from behind the board") {
+    Player player(desktop, skatepark::reference_park(), skatepark::reference_start());
+    const float whole = player.touch.camera.pixels_per_unit;
+    player.touch.input.move_to({640, 400}).scroll(3);
+    player.touch.frames();
+    CHECK(player.touch.camera.pixels_per_unit == doctest::Approx(whole));
+    player.tap(Key::c);
+    CHECK(player.touch.camera.pixels_per_unit == doctest::Approx(whole));
+    player.touch.input.scroll(3);
+    player.touch.frames();
+    CHECK(player.touch.camera.pixels_per_unit > whole * 1.05f);
+    player.touch.input.scroll(-50);
+    player.touch.frames();
+    CHECK(player.touch.camera.pixels_per_unit == doctest::Approx(whole));
+}
