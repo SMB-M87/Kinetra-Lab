@@ -86,7 +86,7 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
 
 | Property | Type and default | Meaning |
 | --- | --- | --- |
-| `description` | string, empty | One line drawn above the statistics while the scene runs |
+| `description` | string, empty | Drawn above the statistics while the scene runs: on one line where it fits, wrapped in a narrow window. Keep it below 200 characters, or it reaches the RUN button in a low window |
 | `motion.profile` | `improved` (default), `original`, `experimentalRvo` (or `experimental_rvo`), `reciprocal` | Steering profile |
 | `motion.pathPlanning` | boolean, `true` | A* routes over the grid cells; `false` sends each mover straight at its goal, as PLANNER → OFF does |
 | `motion.heatmap` | boolean, `true` | Congestion costs in route planning |
