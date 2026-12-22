@@ -48,6 +48,7 @@ class WithMyData final : public kinetra::Session {
     std::unique_ptr<kinetra::Session> lab_;
     std::shared_ptr<MyData> data_;
     std::unique_ptr<kinetra::Session> notice_;
+    std::optional<kinetra::FileAnswer> held_file_;
 };
 
 std::string browser_info(const kinetra_lab::Store &store);

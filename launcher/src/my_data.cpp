@@ -159,12 +159,20 @@ WithMyData::WithMyData(std::unique_ptr<kinetra::Session> lab, std::shared_ptr<My
 
 void WithMyData::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) {
     if (notice_) {
+        if (input.file)
+            held_file_ = input.file;
         notice_->advance(elapsed, input, camera);
         if (notice_->request() != kinetra::SessionRequest::none)
             notice_.reset();
         return;
     }
-    lab_->advance(elapsed, input, camera);
+    if (const auto held = std::exchange(held_file_, std::nullopt); held && !input.file) {
+        auto with_file = input;
+        with_file.file = held;
+        lab_->advance(elapsed, with_file, camera);
+    } else {
+        lab_->advance(elapsed, input, camera);
+    }
     notice_ = data_->take();
 }
 

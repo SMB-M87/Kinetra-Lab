@@ -1229,6 +1229,50 @@ TEST_CASE("MY DATA on the desktop has one row that names the data folder") {
     CHECK(notice(memory.create(camera, 0))->text().find("memory only") != std::string::npos);
 }
 
+namespace {
+class FileListener final : public kinetra::Session {
+  public:
+    explicit FileListener(std::vector<std::string> &heard) : heard_(heard) {}
+    void advance(double, const kinetra::Input &input, kinetra::Camera2D &) override {
+        if (input.file)
+            heard_.push_back(input.file->path);
+    }
+    void render(kinetra::Runtime &) override {}
+    std::string title() override { return "listener"; }
+
+  private:
+    std::vector<std::string> &heard_;
+};
+}
+
+TEST_CASE("a file chosen while MY DATA's notice is open reaches the lab once, after the notice (#475)") {
+    auto data = data_row(std::make_shared<kinetra_lab::MemoryStore>());
+    std::vector<std::string> heard;
+    launcher::WithMyData with(std::make_unique<FileListener>(heard), data.data);
+    kinetra::SyntheticInput input;
+    data.rows[0].on_press();
+    step(with, input.next_frame());
+    REQUIRE(with.notice());
+
+    step(with, input.choose_file("held.txt").next_frame());
+    step(with, input.next_frame());
+    CHECK(with.notice());
+    CHECK(heard.empty());
+    step(with, input.tap(kinetra::Key::pad_a).next_frame());
+    REQUIRE_FALSE(with.notice());
+
+    SUBCASE("in the lab's first frame") {
+        step(with, input.next_frame());
+        step(with, input.next_frame());
+        CHECK(heard == std::vector<std::string>{"held.txt"});
+    }
+    SUBCASE("a newer answer in that frame goes first") {
+        step(with, input.choose_file("newer.txt").next_frame());
+        step(with, input.next_frame());
+        CHECK(heard == std::vector<std::string>{"newer.txt"});
+    }
+}
+
 TEST_CASE("MY DATA's rows do nothing once MY DATA is gone") {
     auto data = data_row(std::make_shared<kinetra_lab::MemoryStore>());
     auto rows = std::move(data.rows);
