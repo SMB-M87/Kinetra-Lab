@@ -22,6 +22,7 @@ add_library(kinetra_dotio_logic
     src/entities/static_object.cpp
     src/inspector.cpp
     src/killcam.cpp
+    src/moments.cpp
     src/navigation/cell.cpp
     src/navigation/explored.cpp
     src/navigation/grid.cpp
@@ -123,7 +124,8 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_dotio_presentation src/presentation/end_screen.cpp src/presentation/hud_file.cpp
+    add_library(kinetra_dotio_presentation src/presentation/end_screen.cpp src/presentation/feedback.cpp
+        src/presentation/hud_file.cpp
         src/presentation/hud_grips.cpp src/presentation/map.cpp src/presentation/presentation.cpp
         src/presentation/record_file.cpp src/presentation/replay_file.cpp src/presentation/replay_studio.cpp
         src/presentation/session.cpp
@@ -140,6 +142,8 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
         SOURCES tests/settings_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    kinetra_add_doctest(kinetra_dotio_feedback_tests PREFIX kinetra_dotio_feedback
+        SOURCES tests/feedback_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing)
     kinetra_add_doctest(kinetra_dotio_end_screen_tests PREFIX kinetra_dotio_end_screen
         SOURCES tests/end_screen_tests.cpp LIBRARIES kinetra_dotio_presentation)
     kinetra_add_doctest(kinetra_dotio_hud_file_tests PREFIX kinetra_dotio_hud_file
