@@ -24,6 +24,11 @@ using namespace detail;
 namespace {
 
 constexpr std::string_view state_heading = "i4sim-state 5";
+constexpr std::string_view planning_heading = "i4sim-state 6";
+
+bool plans(const MotionSettings &motion) {
+    return motion.planning.wait_for_graph || motion.planning.detour_clearance;
+}
 
 constexpr std::size_t most_units = 10000;
 
@@ -138,11 +143,13 @@ std::uint64_t Simulation::fingerprint() const {
 }
 
 void Simulation::store(std::ostream &out) const {
-    out << state_heading << '\n';
+    out << (plans(motion_) ? planning_heading : state_heading) << '\n';
     kinetra::StateWriter state(out);
     state.line("seed") << seed_;
     write_blueprint(state, blueprint_);
     write_motion(state, motion_);
+    if (plans(motion_))
+        state.line("planning") << motion_.planning.wait_for_graph << motion_.planning.detour_clearance;
     state.line("run") << state_ << workload_ << ups_ << ticks_ << step_changes_.size();
     for (const auto &change : step_changes_)
         state.line("step_change") << change.ticks << change.time << change.steps_before;
@@ -157,6 +164,8 @@ void Simulation::store(std::ostream &out) const {
     stalls_.store_state(state);
     waiting_.store_state(state);
     make_way_.store_state(state);
+    if (motion_.planning.wait_for_graph)
+        make_way_.store_waits(state, fleet_);
     state.line("disruptions") << disruptions_.size() << scheduled_.size() << next_scheduled_;
     for (const auto &applied : disruptions_)
         state.line("applied") << applied.disruption.kind << applied.disruption.target
@@ -168,18 +177,22 @@ void Simulation::store(std::ostream &out) const {
 }
 
 Simulation Simulation::restored(std::istream &in) {
-    {
-        std::string heading;
-        if (!std::getline(in, heading) || heading != state_heading)
-            throw std::runtime_error("Not an i4sim state of version 5: '" + heading + "'");
-    }
+    std::string heading;
+    if (!std::getline(in, heading) || (heading != state_heading && heading != planning_heading))
+        throw std::runtime_error("Not an i4sim state of version 5 or 6: '" + heading + "'");
     kinetra::StateReader state(in);
     const auto seed = state.line("seed").value<std::uint32_t>();
     auto blueprint = read_blueprint(state);
     check_blueprint(blueprint);
     Simulation simulation(std::move(blueprint), seed);
     auto &s = simulation;
-    const auto motion = read_motion(state);
+    auto motion = read_motion(state);
+    if (heading == planning_heading) {
+        state.line("planning") >> motion.planning.wait_for_graph >> motion.planning.detour_clearance;
+        state.end_line();
+        if (!plans(motion))
+            throw std::runtime_error("i4sim state: a planning state without a planning switch");
+    }
     try {
         s.configure_motion(motion);
     } catch (const std::invalid_argument &) {
@@ -217,6 +230,8 @@ Simulation Simulation::restored(std::istream &in) {
     s.stalls_.restore_state(state, s.fleet_.movers.size());
     s.waiting_.restore_state(state);
     s.make_way_.restore_state(state, s.fleet_.movers.size());
+    if (motion.planning.wait_for_graph)
+        s.make_way_.restore_waits(state, s.fleet_);
     s.restore_disruptions(state);
     state.line("end");
     state.end_line();

@@ -16,7 +16,8 @@ bool follow_route(Goals &goals, std::size_t i) {
     if (m.operator_held || !m.moving())
         return false;
     const bool temporary = m.goal_source == GoalKind::making_way;
-    if (!temporary && !m.detour && ++tracking.replan >= goals.motion.replan &&
+    const bool yielding = goals.fleet.yields_to_cycle(i);
+    if (!temporary && !yielding && !m.detour && ++tracking.replan >= goals.motion.replan &&
         tracking.no_progress >= goals.motion.obstruction) {
         auto route = plan_route(goals.floor, goals.fleet, goals.motion, i, m.destination);
         if (!route.empty()) {
@@ -34,7 +35,7 @@ bool follow_route(Goals &goals, std::size_t i) {
     if (++tracking.no_progress >=
             goals.motion.stall + std::min(route_recovery_backoff_limit, tracking.route_recovery_attempts) *
                                      goals.motion.route_recovery_backoff &&
-        goals.motion.settings.route_recovery && !temporary) {
+        goals.motion.settings.route_recovery && !temporary && !yielding) {
         recover_route(goals.floor, goals.fleet, goals.motion, i);
         ++tracking.route_recovery_attempts;
         ++goals.fleet.timers.route_recoveries;
@@ -85,6 +86,7 @@ void CoordinateTraffic::run(MotionTick &tick) const {
             fleet.movers[i].coordination.right_of_way = tick.right_of_way->granted(i);
     if (motion.settings.corridor_traffic)
         goals.traffic.recover_corridors(goals.floor, fleet, goals.tick, *tick.index);
+    MakeWay::steer_yields(goals.floor, fleet, motion);
     goals.passing.coordinate(goals.floor, fleet, motion, goals.tick, goals.log);
     goals.traffic.admit(goals.floor, fleet, motion, *tick.index, tick.boxes);
 }

@@ -295,8 +295,8 @@ Traffic::Requests Traffic::find_requests(const FloorPlan &floor, const Fleet &fl
             const auto extent = m.body.half_extents + half;
             if (std::abs(offset.x) < extent.x && std::abs(offset.y) < extent.y)
                 result.occupants[j].push_back(i);
-            if (m.goal_source == GoalKind::making_way || m.operator_held || !m.moving() ||
-                m.route.route().empty())
+            if (m.goal_source == GoalKind::making_way || fleet.yields_to_cycle(i) || m.operator_held ||
+                !m.moving() || m.route.route().empty())
                 continue;
             Body zone;
             zone.position = shape.center;

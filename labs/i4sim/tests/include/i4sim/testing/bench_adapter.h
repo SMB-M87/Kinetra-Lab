@@ -28,6 +28,7 @@ struct BenchVariant {
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
 
 GeometrySettings parse_geometry_settings(const std::string &json, const std::string &context);
+PlanningSettings parse_planning_settings(const std::string &json, const std::string &context);
 
 struct BenchFloor {
     std::string name;

@@ -199,6 +199,14 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.geometry.guaranteedAvoidance must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"exactPredicates": 1}})"}}),
            "variants.a.geometry.exactPredicates must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": "all"})"}}),
+           "variants.a.planning must be a JSON object");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservations": true}})"}}),
+           "Unknown property in variants.a.planning: reservations");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"waitForGraph": 1}})"}}),
+           "variants.a.planning.waitForGraph must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"detourClearance": null}})"}}),
+           "variants.a.planning.detourClearance must be true or false");
     const auto known = R"( must be one of "none", "drop_hard_constraint" or "minimax_relaxation")";
     for (const auto *mutation : {R"("drop")", "true"})
         expect(
@@ -241,6 +249,27 @@ TEST_CASE("a variant's geometry object turns #245's switches on apart from its m
     CHECK(parts.geometry == R"({"exactPredicates":false})");
     CHECK(parts.motion == R"({"speed":300})");
     CHECK(split_variant("{}").geometry == "{}");
+}
+
+TEST_CASE("a variant's planning object turns each of #246's switches on by itself, and none by default") {
+    const auto bench =
+        adapter({"test-environment"}, {{"graph", R"({"planning": {"waitForGraph": true}, "makeWay": true})"},
+                                       {"detour", R"({"planning": {"detourClearance": true}})"},
+                                       {"empty", R"({"planning": {}})"},
+                                       {"without", "{}"}});
+    CHECK(bench.variants()[0].settings.planning.wait_for_graph);
+    CHECK_FALSE(bench.variants()[0].settings.planning.detour_clearance);
+    CHECK(bench.variants()[0].settings.make_way);
+    CHECK_FALSE(bench.variants()[1].settings.planning.wait_for_graph);
+    CHECK(bench.variants()[1].settings.planning.detour_clearance);
+    for (const std::size_t off : {2U, 3U}) {
+        CHECK_FALSE(bench.variants()[off].settings.planning.wait_for_graph);
+        CHECK_FALSE(bench.variants()[off].settings.planning.detour_clearance);
+    }
+    const auto parts = split_variant(R"({"planning": {"waitForGraph": false}, "speed": 300})");
+    CHECK(parts.planning == R"({"waitForGraph":false})");
+    CHECK(parts.motion == R"({"speed":300})");
+    CHECK(split_variant("{}").planning == "{}");
 }
 
 TEST_CASE("a variant's numerics object is read apart from its motion settings") {

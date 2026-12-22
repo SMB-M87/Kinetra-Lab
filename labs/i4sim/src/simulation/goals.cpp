@@ -16,6 +16,8 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     passing.cancel(floor, fleet, motion, fleet.index(m), tick, log);
     if (m.goal_source == GoalKind::parking_staging || m.goal_source == GoalKind::making_way)
         m.goal_source = GoalKind::automatic;
+    if (fleet.yields_to_cycle(fleet.index(m)))
+        fleet.yields[fleet.index(m)].reset();
     m.destination = target;
     m.route.follow(route.empty() ? plan_route(floor, fleet, motion, fleet.index(m), target)
                                  : std::move(route));
@@ -26,6 +28,12 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     m.detour = false;
     tracking.route_recovery_attempts = 0;
     tracking.make_way_braking = false;
+}
+void Goals::resume(std::size_t yielding) {
+    auto &m = fleet.movers[yielding];
+    const auto kind = m.goal_source;
+    set(m, m.destination);
+    m.goal_source = kind;
 }
 Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const bool carrying = m.product.has_value();

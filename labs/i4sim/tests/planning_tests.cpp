@@ -1,6 +1,7 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/wait_graph.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
@@ -9,6 +10,7 @@
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/simulation/geometry.h>
 
 #include <cmath>
 #include <cstddef>
@@ -513,4 +515,169 @@ TEST_CASE("planning metrics refuse every limit that is not positive and finite")
         CHECK_THROWS_AS(PlanningMetrics({.progress_distance = distance}), std::invalid_argument);
     for (const double seconds : {0.0, -1.0, std::numeric_limits<double>::infinity()})
         CHECK_THROWS_AS(PlanningMetrics({.resolved_seconds = seconds}), std::invalid_argument);
+}
+
+namespace {
+MotionSettings on_graph(MotionSettings motion) {
+    motion.planning.wait_for_graph = true;
+    return motion;
+}
+
+std::size_t yielding(const Simulation &simulation) {
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
+        count += simulation.fleet().yields_to_cycle(i) ? 1U : 0U;
+    return count;
+}
+
+void drive_until_yielding(Simulation &simulation) {
+    while (yielding(simulation) == 0) {
+        REQUIRE(simulation.ticks() < 4000);
+        simulation.tick();
+    }
+}
+
+std::size_t blocked_detours(bool detour_clearance) {
+    std::size_t planned = 0, blocked = 0;
+    for (const std::uint32_t seed : {1U, 2U, 3U}) {
+        auto simulation = factory(every_policy(), seed);
+        auto motion = simulation.motion_settings();
+        motion.planning.detour_clearance = detour_clearance;
+        const auto step = detail::per_tick_settings(motion, simulation.blueprint().length_scale);
+        for (int tick = 0; tick < 12000; ++tick) {
+            simulation.tick();
+            if (tick % 200 != 0)
+                continue;
+            for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i) {
+                auto fleet = simulation.fleet();
+                auto &m = fleet.movers[i];
+                if (!m.moving())
+                    continue;
+                m.detour = false;
+                detail::recover_route(simulation.floor_plan(), fleet, step, i);
+                if (!m.detour)
+                    continue;
+                ++planned;
+                bool clear = true;
+                kinetra::Vec2 from = m.body.position;
+                for (const auto corner : m.route.route()) {
+                    clear = clear && simulation.floor_plan().grid().clear(from, corner, m.body.half_extents);
+                    from = corner;
+                }
+                for (std::size_t other = 0; other < fleet.movers.size(); ++other)
+                    clear = clear && (other == i || !kinetra::swept_path_overlaps(
+                                                        m.body.position, m.route.route(), m.body.half_extents,
+                                                        fleet.movers[other].body));
+                blocked += clear ? 0U : 1U;
+            }
+        }
+    }
+    CHECK(planned > 100);
+    return blocked;
+}
+}
+
+TEST_CASE("on the wait-for graph a head-on pair is parted within a second, and both reach their own goal") {
+    auto simulation = corridor(on_graph(reciprocal(true)));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    const auto closed = simulation.ticks();
+    while (yielding(simulation) == 0) {
+        REQUIRE(simulation.ticks() < closed + 200);
+        observed.tick(simulation);
+    }
+    const std::vector<Vec2> goals{simulation.fleet().movers[0].destination,
+                                  simulation.fleet().movers[1].destination};
+    while (simulation.fleet().movers[0].moving() || simulation.fleet().movers[1].moving()) {
+        REQUIRE(simulation.ticks() < closed + 6000);
+        observed.tick(simulation);
+        CHECK(simulation.fleet().movers[0].destination == goals[0]);
+        CHECK(simulation.fleet().movers[1].destination == goals[1]);
+    }
+    CHECK(yielding(simulation) == 0);
+    CHECK(observed.planning.cycles().found >= 1);
+    CHECK(observed.planning.cycles().late == 0);
+    CHECK(observed.planning.longest_standstill() < 5);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE(
+    "on the wait-for graph a free parked mover makes way within a second of the seal, without MAKE WAY") {
+    auto simulation = corridor(on_graph(reciprocal(true)), 1043.5f);
+    REQUIRE_FALSE(simulation.motion_settings().make_way);
+    Observed observed;
+    while (observed.planning.seals().found == 0) {
+        REQUIRE(simulation.ticks() < 2000);
+        CHECK(simulation.fleet().movers[0].goal_source != GoalKind::making_way);
+        observed.tick(simulation);
+    }
+    const auto closed = simulation.ticks();
+    while (simulation.fleet().movers[0].goal_source != GoalKind::making_way) {
+        REQUIRE(simulation.ticks() < closed + 200);
+        observed.tick(simulation);
+    }
+    for (int tick = 0; tick < 6000 && simulation.fleet().movers[1].moving(); ++tick)
+        observed.tick(simulation);
+    CHECK_FALSE(simulation.fleet().movers[1].moving());
+    CHECK(observed.planning.seals().late == 0);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("the wait-for graph moves no mover that the operator holds") {
+    auto simulation = corridor(on_graph(reciprocal(true)));
+    simulation.toggle_mover(0);
+    const auto position = simulation.fleet().movers[0].body.position;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        REQUIRE_FALSE(simulation.fleet().yields_to_cycle(0));
+    }
+    CHECK(simulation.fleet().movers[0].operator_held);
+    CHECK(kinetra::distance(simulation.fleet().movers[0].body.position, position) < 1);
+}
+
+TEST_CASE("switching the wait-for graph off lets a yielding mover go on to its goal") {
+    auto simulation = corridor(on_graph(reciprocal(true)));
+    drive_until_yielding(simulation);
+    const auto goals =
+        std::vector{simulation.fleet().movers[0].destination, simulation.fleet().movers[1].destination};
+    simulation.configure_motion(reciprocal(true));
+    CHECK(yielding(simulation) == 0);
+    for (int tick = 0; tick < 1000; ++tick) {
+        simulation.tick();
+        REQUIRE(yielding(simulation) == 0);
+    }
+    for (const std::size_t i : {0U, 1U}) {
+        CHECK(simulation.fleet().movers[i].destination == goals[i]);
+        CHECK(simulation.fleet().movers[i].moving());
+    }
+}
+
+TEST_CASE("in the factory a yielding mover keeps its goal and its product, and nothing touches") {
+    std::size_t yields = 0;
+    for (const std::uint32_t seed : {1U, 2U, 3U}) {
+        CAPTURE(seed);
+        auto simulation = factory(on_graph(every_policy()), seed);
+        for (int tick = 0; tick < 24000; ++tick) {
+            const auto before = simulation.fleet();
+            simulation.tick();
+            const auto &movers = simulation.fleet().movers;
+            for (std::size_t i = 0; i < movers.size(); ++i) {
+                if (!simulation.fleet().yields_to_cycle(i))
+                    continue;
+                ++yields;
+                REQUIRE(movers[i].moving());
+                if (before.yields_to_cycle(i)) {
+                    REQUIRE(movers[i].destination == before.movers[i].destination);
+                    REQUIRE(movers[i].product == before.movers[i].product);
+                }
+            }
+        }
+        CHECK(simulation.motion().collisions() == 0);
+    }
+    CHECK(yields > 0);
+}
+
+TEST_CASE("a detour planned for the mover's box is clear on every leg, one planned with a radius is not") {
+    CHECK(blocked_detours(true) == 0);
+    CHECK(blocked_detours(false) > 0);
 }

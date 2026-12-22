@@ -109,6 +109,26 @@ GeometrySettings parse_geometry_settings(const std::string &json, const std::str
     return settings;
 }
 
+PlanningSettings parse_planning_settings(const std::string &json, const std::string &context) {
+    const auto object = nlohmann::json::parse(json, nullptr, false);
+    if (!object.is_object())
+        throw std::runtime_error(context + " must be a JSON object");
+    PlanningSettings settings;
+    for (const auto &item : object.items()) {
+        bool *flag = nullptr;
+        if (item.key() == "waitForGraph")
+            flag = &settings.wait_for_graph;
+        else if (item.key() == "detourClearance")
+            flag = &settings.detour_clearance;
+        else
+            throw std::runtime_error("Unknown property in " + context + ": " + item.key());
+        if (!item.value().is_boolean())
+            throw std::runtime_error(context + "." + item.key() + " must be true or false");
+        *flag = item.value().get<bool>();
+    }
+    return settings;
+}
+
 BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
                            std::span<const std::string> variant_settings, double seconds,
                            const std::filesystem::path &base, double warmup_seconds)
@@ -141,6 +161,7 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         auto settings = parse_motion_settings(parts.motion, context);
         settings.numerics = parse_numerics_settings(parts.numerics, context + ".numerics");
         settings.geometry = parse_geometry_settings(parts.geometry, context + ".geometry");
+        settings.planning = parse_planning_settings(parts.planning, context + ".planning");
         variants_.push_back(
             {name, settings, parse_variant_transform(parts.transform, context + ".transform")});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))

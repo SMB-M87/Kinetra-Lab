@@ -33,6 +33,7 @@ inline constexpr double heatmap_period_seconds = 0.05;
 inline constexpr double right_of_way_seconds = 4 * stall_seconds;
 inline constexpr double stranded_seconds = 2 * stall_seconds;
 inline constexpr double make_way_timeout_seconds = 10 * stall_seconds, make_way_retry_seconds = 0.15;
+inline constexpr double wait_retry_seconds = 0.15, yield_timeout_seconds = 3;
 inline constexpr double response_seconds = 0.005;
 inline constexpr double reaction_seconds = 0.005;
 inline constexpr double passing_bias_share = 0.05;

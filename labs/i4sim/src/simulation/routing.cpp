@@ -127,11 +127,20 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
             b.motion = Motion::fixed;
             obstacles.push_back(b);
         }
-    const float radius = std::max(m.body.half_extents.x, m.body.half_extents.y) + 3 * floor.length_scale();
+    const bool for_box = motion.settings.planning.detour_clearance;
+    const float reach = motion.scaled(waypoint_reach_mm);
+    const float radius =
+        for_box ? reach : std::max(m.body.half_extents.x, m.body.half_extents.y) + 3 * floor.length_scale();
+    Aabb area{{0, 0}, floor.dimension()};
+    if (for_box) {
+        area = area.expanded({-m.body.half_extents.x, -m.body.half_extents.y});
+        for (auto &obstacle : obstacles)
+            obstacle.half_extents = obstacle.half_extents + m.body.half_extents;
+    }
     Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius,
                           motion.settings.geometry.exact_predicates ? Predicates::exact
                                                                     : Predicates::filtered);
-    navigation.rebuild({{0, 0}, floor.dimension()}, obstacles);
+    navigation.rebuild(area, obstacles);
     auto route = navigation.path(m.body.position, m.destination);
     if (!route.empty() &&
         distance(route.back(), m.destination) < motion.same_point(route.back(), m.destination)) {

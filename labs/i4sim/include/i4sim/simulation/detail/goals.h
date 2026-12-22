@@ -23,6 +23,8 @@ struct Goals {
     void set(Mover &mover, Vec2 destination);
     void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);
 
+    void resume(std::size_t yielding);
+
     Vec2 holding_position(const Mover &mover, Vec2 destination) const;
 
     bool parking_conflict(const Mover &mover, Vec2 position) const;
