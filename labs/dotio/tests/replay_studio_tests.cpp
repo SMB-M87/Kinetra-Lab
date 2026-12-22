@@ -687,7 +687,8 @@ TEST_CASE("FRAME SCENE shows every corner of the area in which the run's enemies
         }
 }
 
-TEST_CASE("a framed replay zooms in small steps while the view tips over, between every two views") {
+TEST_CASE("a framed replay zooms in small steps while the view tips over, between every two views" *
+          doctest::test_suite("long")) {
     constexpr float most_per_frame = 1.04f;
     for (const Vec2 size : screens)
         for (const auto &[from_name, from] : kinetra_lab::testing::scene_views)
