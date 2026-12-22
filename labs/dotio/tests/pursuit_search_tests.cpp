@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <random>
 #include <set>
@@ -121,7 +122,7 @@ TEST_CASE("a search without noise is plain alpha-beta, and its draws are a fixed
     REQUIRE(plain.depth == plan.depth);
     CHECK(plan.value == plain.value);
     REQUIRE_FALSE(plan.line.empty());
-    CHECK(plan.line.front() == plain.principal_variation.front());
+    CHECK(plan.line.front().vertex == plain.principal_variation.front());
     REQUIRE(plan.goals.size() == 2);
     CHECK(PursuitSearch{}.search(game, root, level, noise).line == plan.line);
     std::mt19937 noisy(7), counted(7);
@@ -322,6 +323,58 @@ TEST_CASE(
     world->override_strength_level(std::nullopt);
     world->plan_pursuits();
     CHECK(world->pursuit_group());
+}
+
+TEST_CASE("the expected pursuit names who moves in which round, from where each stands to its goal") {
+    for (const int strength : {1, 2, 3, 4}) {
+        CAPTURE(strength);
+        auto world = loop_world(strength);
+        CHECK_FALSE(world->expected_pursuit());
+        pursuer(*world, 0, top, left + 1);
+        pursuer(*world, 1, top, left + 5);
+        pursuer(*world, 2, top, left + 9);
+        world->plan_pursuits();
+        const auto expected = world->expected_pursuit();
+        const auto &group = world->pursuit_group();
+        REQUIRE(group);
+        REQUIRE(expected);
+        CHECK(expected->goal_round == rounds_to_goal(group->depth));
+        REQUIRE(expected->pursuers.size() == group->slots.size());
+        CHECK(expected->player.front() == PursuitStep{cell_center(top + 2, left + 5), 0});
+        CHECK(expected->player.size() > 1);
+        const auto in_order = [](const std::vector<PursuitStep> &steps) {
+            for (std::size_t i = 1; i < steps.size(); ++i) {
+                const auto from = Grid::cell_of(steps[i - 1].at), to = Grid::cell_of(steps[i].at);
+                if (steps[i].round <= steps[i - 1].round || std::abs(from.row - to.row) > 1 ||
+                    std::abs(from.column - to.column) > 1)
+                    return false;
+            }
+            return true;
+        };
+        CHECK(in_order(expected->player));
+        for (const auto &track : expected->pursuers) {
+            CAPTURE(track.slot);
+            const auto &enemy = world->get_enemies()[track.slot];
+            CHECK(track.generation == enemy.generation());
+            CHECK(track.steps.front() == PursuitStep{enemy.body.position, 0});
+            CHECK(in_order(track.steps));
+            auto goal = track.steps.front().at;
+            for (const auto &step : track.steps)
+                if (step.round <= expected->goal_round)
+                    goal = step.at;
+            REQUIRE(enemy.pursuit_goal);
+            CHECK(goal == *enemy.pursuit_goal);
+        }
+        world->enemy_tuning().strength = 0;
+        world->plan_pursuits();
+        CHECK_FALSE(world->expected_pursuit());
+    }
+}
+
+TEST_CASE("the search looks no farther than its goal rounds for a goal") {
+    CHECK(rounds_to_goal(0) == 1);
+    CHECK(rounds_to_goal(2) == 2);
+    CHECK(rounds_to_goal(goal_rounds + 5) == goal_rounds);
 }
 
 TEST_CASE("two pursuers at level 2 cut the player off around a loop where level 0 queues them on one side") {
