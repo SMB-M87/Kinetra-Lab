@@ -3,6 +3,7 @@
 #include "evo/world.h"
 
 #include <algorithm>
+#include <iterator>
 #include <stdexcept>
 
 namespace evo {
@@ -82,7 +83,7 @@ bool region_in_sight(Region region, kinetra::Vec2 from, float sight) {
     return area.expanded({sight, sight}).overlaps({from, from});
 }
 
-std::vector<kinetra::Aabb> region_walls(kinetra::Aabb area) {
+std::vector<kinetra::Aabb> region_stone_walls(kinetra::Aabb area) {
     std::vector<kinetra::Aabb> walls;
     const auto offer = [&](kinetra::Aabb wall) {
         if (wall.overlaps(area))
@@ -104,12 +105,23 @@ std::vector<kinetra::Aabb> region_walls(kinetra::Aabb area) {
     }
     for (const auto &wall : rift_walls)
         offer(wall);
-    for (auto wall : region_river().walls()) {
-        wall.min.y = std::max(wall.min.y, area.min.y - tile);
-        wall.max.y = std::min(wall.max.y, area.max.y + tile);
-        if (wall.min.y < wall.max.y)
-            offer(wall);
+    return walls;
+}
+
+std::vector<kinetra::Aabb> region_water(kinetra::Aabb area) {
+    std::vector<kinetra::Aabb> water;
+    for (auto stretch : region_river().walls()) {
+        stretch.min.y = std::max(stretch.min.y, area.min.y - tile);
+        stretch.max.y = std::min(stretch.max.y, area.max.y + tile);
+        if (stretch.min.y < stretch.max.y && stretch.overlaps(area))
+            water.push_back(stretch);
     }
+    return water;
+}
+
+std::vector<kinetra::Aabb> region_walls(kinetra::Aabb area) {
+    auto walls = region_stone_walls(area);
+    std::ranges::copy(region_water(area), std::back_inserter(walls));
     return walls;
 }
 

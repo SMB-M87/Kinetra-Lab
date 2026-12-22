@@ -1,4 +1,5 @@
 #include "evo/application.h"
+#include "evo/configuration.h"
 #include "evo/overlays.h"
 #include "test_worlds.h"
 
@@ -100,6 +101,24 @@ TEST_CASE("the light grid marks the cells a burning fire lights, and is dark wit
     for (std::size_t index = 0; index < grid.size(); ++index)
         CHECK((grid.values()[index] == 1) == world.lit(grid.center(grid.cell(index))));
     CHECK(evo::largest(evo::smoke_grid(world, world.bounds(), 2)) == 0);
+}
+
+TEST_CASE("on endless ground the overlays cover what the view shows, far from the start as well") {
+    const std::vector<evo::Founder> founders{{chaser(), 0}};
+    auto settings = evo::regions_settings();
+    settings.food_at_start = 0;
+    evo::World world(settings, 3, founders);
+    const kinetra::Vec2 away{-60, 30};
+    const auto view = kinetra::Aabb{away, away}.expanded({12, 12});
+    REQUIRE_FALSE(view.overlaps(world.bounds()));
+    CHECK(total(evo::food_grid(world, view, evo::overlay_cell)) == 0);
+    world.scatter_food(away);
+    REQUIRE_FALSE(world.food().empty());
+    CHECK(total(evo::food_grid(world, view, evo::overlay_cell)) == static_cast<float>(world.food().size()));
+    const evo::Territory empty;
+    for (const auto &size : {evo::light_grid(world, view, 2).size(), evo::smoke_grid(world, view, 2).size(),
+                             empty.grid(world, view, 2).freshness.size()})
+        CHECK(size >= 144);
 }
 
 TEST_CASE("a heard call links its listener to its living caller") {

@@ -18,9 +18,13 @@ kinetra::GridCell key_cell(std::uint64_t key) {
             .column = static_cast<std::int32_t>(static_cast<std::uint32_t>(key >> 32))};
 }
 
+Grid ground_grid(const World &world, kinetra::Aabb area, float cell) {
+    return grid_over(area, world.open_terrain() ? area : world.bounds(), cell);
+}
+
 template <typename Inside>
 Grid marked_grid(const World &world, kinetra::Aabb area, float cell, Inside inside) {
-    auto grid = grid_over(area, world.bounds(), cell);
+    auto grid = ground_grid(world, area, cell);
     for (std::size_t index = 0; index < grid.size(); ++index)
         if (inside(grid.center(grid.cell(index))))
             grid.values()[index] = 1;
@@ -54,7 +58,7 @@ float overlay_cell_for(kinetra::Aabb area) {
 }
 
 Grid food_grid(const World &world, kinetra::Aabb area, float cell) {
-    auto grid = grid_over(area, world.bounds(), cell);
+    auto grid = ground_grid(world, area, cell);
     for (const auto piece : world.food())
         if (const auto at = grid.cell_of(piece))
             grid.at(*at) += 1;
@@ -63,18 +67,18 @@ Grid food_grid(const World &world, kinetra::Aabb area, float cell) {
 
 Grid light_grid(const World &world, kinetra::Aabb area, float cell) {
     if (std::ranges::none_of(world.camps(), [](const Camp &camp) { return camp.fire; }))
-        return grid_over(area, world.bounds(), cell);
+        return ground_grid(world, area, cell);
     return marked_grid(world, area, cell, [&world](kinetra::Vec2 point) { return world.lit(point); });
 }
 
 Grid smoke_grid(const World &world, kinetra::Aabb area, float cell) {
     if (std::ranges::none_of(world.camps(), [](const Camp &camp) { return camp.kiln && camp.kiln->working; }))
-        return grid_over(area, world.bounds(), cell);
+        return ground_grid(world, area, cell);
     return marked_grid(world, area, cell, [&world](kinetra::Vec2 point) { return world.smoky(point); });
 }
 
 Grid density_grid(const World &world, kinetra::Aabb area, float cell) {
-    auto grid = grid_over(area, world.open_terrain() ? area : world.bounds(), cell);
+    auto grid = ground_grid(world, area, cell);
     for (const auto &creature : world.creatures())
         if (const auto at = grid.cell_of(creature.position))
             grid.at(*at) += 1;
@@ -153,7 +157,7 @@ void Territory::observe(const World &world) {
 }
 
 TerritoryGrid Territory::grid(const World &world, kinetra::Aabb area, float cell) const {
-    auto freshness = grid_over(area, world.bounds(), cell);
+    auto freshness = ground_grid(world, area, cell);
     kinetra::CellGrid<std::uint8_t> tribes(freshness.bounds(), cell);
     const double now = world.seconds();
     for (const auto &[key, mark] : marks_) {

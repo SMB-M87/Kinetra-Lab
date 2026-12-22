@@ -2429,3 +2429,59 @@ TEST_CASE(
         CHECK(drawn({mark.center().x, mark.bottom() - 1.5f}, colors.dim));
     }
 }
+
+TEST_CASE("the large world shows its water, fords, walls and the rift with its gate, by day and by night") {
+    kinetra::Runtime runtime("Evo regions", 1280, 800);
+    runtime.reader().read_back(true);
+    auto settings = evo::regions_settings();
+    settings.founders = settings.food_at_start = 0;
+    settings.food_per_second = settings.material_per_second = 0;
+    evo::World world(settings, 3, {});
+    const auto shown = [&](const evo::World &drawn, Vec2 at) {
+        auto session = evo::create_session(drawn);
+        session->application().time().set_paused(true);
+        session->application().statistics = false;
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = at;
+        runtime.camera.pixels_per_unit = 20;
+        session->render(runtime);
+        return pixel_at(runtime, at);
+    };
+    const auto river = evo::region_river();
+    const float middle = (river.near_x + river.far_x) / 2;
+    const Vec2 water{middle, 0}, far_water{middle, 900}, near{river.near_x - 3, 0}, far{river.far_x + 3, 0};
+    const auto maze = evo::region_place(evo::Region::maze).area,
+               rift = evo::region_place(evo::Region::rift).area;
+    const auto gate = evo::region_rift_gate();
+    const Vec2 wall = maze.min + Vec2{8, 10}, passage = maze.min + Vec2{16, 10};
+    const Vec2 rift_wall{rift.min.x + 0.5f, rift.center().y};
+    const kinetra::Color blue{0.11f, 0.27f, 0.42f}, rock{0.30f, 0.31f, 0.34f};
+
+    CHECK(is_color(shown(world, water), blue));
+    CHECK(is_color(shown(world, far_water), blue));
+    CHECK_FALSE(is_color(shown(world, near), blue));
+    CHECK(shown(world, near) != shown(world, far));
+    for (const auto ford : evo::fords)
+        CHECK_FALSE(is_color(shown(world, river.ford_center(ford)), blue));
+    const auto stone = shown(world, wall);
+    CHECK(is_color(stone, rock));
+    CHECK(stone != shown(world, passage));
+    CHECK(stone == shown(world, rift_wall));
+    CHECK(shown(world, gate.center()) != stone);
+    CHECK(shown(world, rift.center()) != shown(world, passage));
+
+    const auto day = shown(world, near);
+    const auto until = [&world](bool moonlit) {
+        while (!world.night_clock()->night || world.night_clock()->moonlit != moonlit)
+            world.tick();
+    };
+    until(true);
+    const auto moonlit = shown(world, near);
+    CHECK(moonlit[2] > day[2]);
+    until(false);
+    const auto dark = shown(world, near);
+    CHECK(dark[1] < day[1]);
+    CHECK(dark[1] > 0);
+}

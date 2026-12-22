@@ -40,6 +40,8 @@ River region_river();
 kinetra::Aabb region_rift_gate();
 bool region_in_sight(Region region, kinetra::Vec2 from, float sight);
 
+std::vector<kinetra::Aabb> region_stone_walls(kinetra::Aabb area);
+std::vector<kinetra::Aabb> region_water(kinetra::Aabb area);
 std::vector<kinetra::Aabb> region_walls(kinetra::Aabb area);
 
 }

@@ -82,6 +82,7 @@ Color mixed(Color from, Color to, float share) {
 constexpr float moonlit_floor = 0.7f, moonlit_unlit = 0.5f, dark_floor = 0.3f, dark_unlit = 0.22f;
 constexpr Color moon_silver{0.30f, 0.34f, 0.42f};
 constexpr float moon_share = 0.3f;
+constexpr float shut_rift = 0.5f;
 constexpr Color hunter_by_night{0.95f, 0.25f, 0.20f};
 constexpr Color clock_by_night{0.95f, 0.75f, 0.35f};
 constexpr float glow_by_night = 1.4f;
@@ -364,37 +365,79 @@ void draw_plants(Runtime &runtime, const World &world, kinetra::Aabb area) {
     }
 }
 
+float daylight_of(const World &world) {
+    if (world.plants())
+        return night_share + (1 - night_share) * world.plants()->star().light;
+    const auto clock = world.night_clock();
+    if (!clock || !clock->night)
+        return 1;
+    return clock->moonlit ? moonlit_floor : dark_floor;
+}
+
+Color ground_by_night(const World &world, Color color) {
+    const auto clock = world.night_clock();
+    const auto ground = scaled(color, daylight_of(world));
+    return clock && clock->moonlit ? mixed(ground, moon_silver, moon_share) : ground;
+}
+
+void draw_region_ground(Runtime &runtime, const World &world, kinetra::Aabb view) {
+    auto &renderer = runtime.renderer();
+    auto far = world.river()->far_bank();
+    far.min.x = std::max(far.min.x, view.min.x);
+    far.min.y = view.min.y;
+    far.max = view.max;
+    if (far.min.x < far.max.x)
+        renderer.box(far.center(), far.half_extents(), 0, ground_by_night(world, far_floor));
+    const auto &rift = region_place(Region::rift).area;
+    if (world.rift_gate() && rift.overlaps(view))
+        renderer.box(rift.center(), rift.half_extents(), 0, scaled(rift_floor, shut_rift));
+}
+
+void draw_open_ground(Runtime &runtime, const World &world) {
+    auto &renderer = runtime.renderer();
+    const auto view = camera_view(runtime.camera);
+    renderer.box(view.center(), view.half_extents(), 0, ground_by_night(world, floor_color));
+    const auto shade = ground_by_night(world, scaled(floor_color, 1.12f));
+    world.open_terrain()->each(view, [&](const OpenTile &tile) {
+        if (tile.shaded)
+            renderer.box(tile.area.center(), tile.area.half_extents(), 0, shade);
+    });
+    if (world.has_regions())
+        draw_region_ground(runtime, world, view);
+    draw_plants(runtime, world, view);
+}
+
+void draw_bounded_ground(Runtime &runtime, const World &world) {
+    auto &renderer = runtime.renderer();
+    const auto bounds = world.bounds();
+    const float edge = 4 / runtime.camera.pixels_per_unit;
+    renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
+    renderer.box(bounds.center(), bounds.half_extents(), 0, ground_by_night(world, floor_color));
+    if (const auto *river = world.river()) {
+        const auto far = river->far_bank();
+        renderer.box(far.center(), far.half_extents(), 0, ground_by_night(world, far_floor));
+    }
+    draw_plants(runtime, world, bounds);
+}
+
+void draw_region_walls(Runtime &runtime) {
+    const auto view = camera_view(runtime.camera);
+    const auto draw = [&runtime](const std::vector<kinetra::Aabb> &boxes, Color color) {
+        for (const auto &box : boxes)
+            runtime.renderer().box(box.center(), box.half_extents(), 0, color);
+    };
+    draw(region_stone_walls(view), rock_color);
+    draw(region_water(view), water_color);
+}
+
 void draw_meadow(Runtime &runtime, const Application &application) {
     const auto &world = application.world();
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
-    const auto bounds = world.bounds();
-    if (const auto *terrain = world.open_terrain()) {
-        const auto view = camera_view(runtime.camera);
-        renderer.box(view.center(), view.half_extents(), 0, floor_color);
-        terrain->each(view, [&](const OpenTile &tile) {
-            if (tile.shaded)
-                renderer.box(tile.area.center(), tile.area.half_extents(), 0, scaled(floor_color, 1.12f));
-        });
-        draw_plants(runtime, world, view);
-    } else {
-        const float edge = 4 / runtime.camera.pixels_per_unit;
-        renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
-        const auto clock = world.night_clock();
-        const float daylight = world.plants() ? night_share + (1 - night_share) * world.plants()->star().light
-                               : clock && clock->night ? (clock->moonlit ? moonlit_floor : dark_floor)
-                                                       : 1.f;
-        const auto ground = scaled(floor_color, daylight);
-        renderer.box(bounds.center(), bounds.half_extents(), 0,
-                     clock && clock->moonlit ? mixed(ground, moon_silver, moon_share) : ground);
-        if (const auto *river = world.river()) {
-            const auto far = river->far_bank();
-            const auto bank = scaled(far_floor, daylight);
-            renderer.box(far.center(), far.half_extents(), 0,
-                         clock && clock->moonlit ? mixed(bank, moon_silver, moon_share) : bank);
-        }
-        draw_plants(runtime, world, bounds);
-    }
+    if (world.open_terrain())
+        draw_open_ground(runtime, world);
+    else
+        draw_bounded_ground(runtime, world);
     if (const auto beyond = world.beyond_rift())
         renderer.box(beyond->center(), beyond->half_extents(), 0, rift_floor);
     if (const auto gate = world.rift_gate()) {
@@ -413,6 +456,8 @@ void draw_meadow(Runtime &runtime, const Application &application) {
         });
     for (const auto &wall : world.walls())
         renderer.box(wall.center(), wall.half_extents(), 0, world.river() ? water_color : rock_color);
+    if (world.has_regions())
+        draw_region_walls(runtime);
     if (const auto *river = world.river())
         for (const auto ford : fords) {
             const auto slot = static_cast<std::size_t>(ford);
@@ -807,6 +852,9 @@ void draw_debug_layers(Runtime &runtime, const Application &application) {
                 kinetra::draw_debug_box(runtime, tile.area.center(), tile.area.half_extents(), 0,
                                         graph_color);
             });
+            if (world.has_regions())
+                for (const auto &wall : region_walls(view))
+                    kinetra::draw_debug_box(runtime, wall.center(), wall.half_extents(), 0, graph_color);
         } else {
             for (const auto wall : world.walls())
                 kinetra::draw_debug_box(runtime, wall.center(), wall.half_extents(), 0, graph_color);
@@ -1028,7 +1076,7 @@ std::vector<StatisticsLine> statistics_text(const Application &application) {
                   static_cast<unsigned long>(tally.eaten), application.seed(), touched.c_str(),
                   application.time().paused() ? "  PAUSED" : "");
     lines.insert(lines.begin(), {line, 1, kinetra::hud::statistics_color, "evo.hud.time"});
-    if (world.rift_gate()) {
+    if (world.rift_gate() && (!world.has_regions() || world.reached(Region::rift))) {
         std::snprintf(line, sizeof line, "RIFT GATE %d / %d DAMAGE", world.rift_damage(), rift_hits_to_open);
         lines.push_back({line, 3, rift_color, "evo.hud.rift"});
     } else if (world.beyond_rift()) {
@@ -2383,7 +2431,11 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
                 segment(corners[corner], corners[(corner + 1) % corners.size()], "evo.layer.terrain");
         };
         if (const auto *terrain = world.open_terrain()) {
-            terrain->each(camera_view(camera), [&](const OpenTile &tile) { outline(tile.area); });
+            const auto view = camera_view(camera);
+            terrain->each(view, [&](const OpenTile &tile) { outline(tile.area); });
+            if (world.has_regions())
+                for (const auto &wall : region_walls(view))
+                    outline(wall);
         } else {
             for (const auto wall : world.walls())
                 outline(wall);
@@ -3115,6 +3167,13 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         });
     for (const auto &wall : world.walls())
         box(wall, world.river() ? "evo.object.river" : "evo.object.wall");
+    if (world.has_regions()) {
+        const auto view = camera_view(camera);
+        for (const auto &wall : region_stone_walls(view))
+            box(wall, "evo.object.wall");
+        for (const auto &water : region_water(view))
+            box(water, "evo.object.river");
+    }
     if (const auto *river = world.river())
         for (const auto ford : fords) {
             const auto slot = static_cast<std::size_t>(ford);
