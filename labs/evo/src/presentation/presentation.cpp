@@ -1982,20 +1982,9 @@ bool chips_hold_times(std::span<const kinetra::Aabb> chips) {
 
 std::string chip_text(const Ladder &ladder, Rung rung, float tick_seconds, bool timed) {
     std::string text(rung_name(rung));
-    if (const auto &reached = ladder.reached(rung); reached && timed) {
-        const auto seconds =
-            std::lround(static_cast<double>(reached->tick) * static_cast<double>(tick_seconds));
-        const auto second = seconds % 60;
-        text += " " + std::to_string(seconds / 60) + (second < 10 ? ":0" : ":") + std::to_string(second);
-    }
+    if (const auto &reached = ladder.reached(rung); reached && timed)
+        text += " " + run_time(reached->tick, tick_seconds);
     return text;
-}
-
-std::string_view chip_card(Rung rung) {
-    constexpr std::array<std::string_view, rung_count> cards{"evo.line.child", "evo.line.camp",
-                                                             "evo.line.fire",  "evo.line.hut",
-                                                             "evo.line.field", "evo.line.across"};
-    return cards.at(static_cast<std::size_t>(rung));
 }
 
 void draw_night_clock(Runtime &runtime, const Application &application) {
@@ -2311,6 +2300,13 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
                                faded(entry.discovery ? theme.colors.accent : theme.colors.text));
     }
 }
+}
+
+std::string_view rung_card(Rung rung) {
+    constexpr std::array<std::string_view, rung_count> cards{
+        "evo.line.child", "evo.line.camp",   "evo.line.fire", "evo.line.hut",
+        "evo.line.field", "evo.line.across", "evo.line.cart", "evo.line.mine"};
+    return cards.at(static_cast<std::size_t>(rung));
 }
 
 std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
@@ -3364,7 +3360,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const auto rungs = rungs_of(application.world().settings().habitat);
         const auto chips = top_bar(application, viewport).chips;
         for (const auto rung : rungs)
-            frame.explain(rect_of(chips.at(static_cast<std::size_t>(rung))), chip_card(rung));
+            frame.explain(rect_of(chips.at(static_cast<std::size_t>(rung))), rung_card(rung));
         if (const auto clock = application.world().night_clock())
             frame.explain(rect_of(night_clock_rect(application, viewport, night_clock_text(*clock))),
                           "evo.hud.night_clock");

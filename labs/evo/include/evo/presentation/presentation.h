@@ -174,6 +174,7 @@ struct FeedEntry {
 std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float now, float tick_seconds,
                                       const kinetra::ui::Motion &motion);
 std::string_view event_card(EventKind kind);
+std::string_view rung_card(Rung rung);
 std::string feed_time(float seconds);
 
 std::string night_clock_text(const World::NightClock &clock);

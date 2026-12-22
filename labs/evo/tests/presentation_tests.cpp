@@ -2657,3 +2657,52 @@ TEST_CASE("the map draws a place as an empty outline until the line reaches it, 
         CHECK(reached[1] != waiting[1]);
     }
 }
+
+TEST_CASE("the end of a run is drawn as a card, gold in the tree after a win and red after a loss (#1206)") {
+    const auto drawn = [](std::uint32_t seed, evo::WorldSettings settings) {
+        kinetra::Runtime runtime("Evo end card", 390, 844);
+        runtime.reader().read_back(true);
+        auto session = evo::create_session(seed, evo::graduate_founders(evo::stored_schools()), settings);
+        auto &application = session->application();
+        application.ups = 6000;
+        kinetra::SyntheticInput input;
+        while (!application.run_end() && application.world().seconds() < 600)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        REQUIRE(application.run_end());
+        for (int frame = 0; frame < 100; ++frame) {
+            REQUIRE(runtime.poll(false));
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        }
+        session->render(runtime);
+        REQUIRE(session->end_screen());
+        kinetra::ui::Rect tree;
+        for (const auto &entry : session->explained().entries())
+            if (entry.card == "evo.end.tree")
+                tree = entry.rect;
+        REQUIRE(tree.size.x > 100);
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        const auto count = [&](kinetra::Color color) {
+            int pixels = 0;
+            for (int y = static_cast<int>(tree.top() * scale); y < static_cast<int>(tree.bottom() * scale);
+                 ++y)
+                for (int x = static_cast<int>(tree.left() * scale);
+                     x < static_cast<int>(tree.right() * scale); ++x)
+                    pixels += is_color(frame.pixel(x, y), color);
+            return pixels;
+        };
+        const auto &colors = evo::theme().colors;
+        return std::array{count(colors.warning), count(colors.danger), count(colors.dim)};
+    };
+    const auto [gold, no_cross, others] = drawn(1, evo::one_line_settings());
+    CHECK(gold > 200);
+    CHECK(no_cross == 0);
+    CHECK(others > 50);
+    auto starving = evo::one_line_settings();
+    starving.food_per_second = 0;
+    starving.food_at_start = 0;
+    const auto [no_gold, cross, dead] = drawn(7, starving);
+    CHECK(no_gold == 0);
+    CHECK(cross > 5);
+    CHECK(dead > 5);
+}

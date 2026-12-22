@@ -3,6 +3,7 @@
 #include "../cards.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/presentation/end_screen.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
@@ -53,6 +54,8 @@ class EvoSession final : public Session {
     kinetra::LongPress long_press_;
     std::vector<std::uint64_t> spent_touches_;
     RuleGrips rule_grips_;
+    EndCard end_card_;
+    bool leave_{};
 
     bool on_chrome(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const auto map = map_layout(application_, theme_, camera.viewport);
@@ -151,13 +154,18 @@ class EvoSession final : public Session {
         return kinetra::ui::Rect{corner, far - corner}.contains(at);
     }
 
-    void ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
-                  kinetra::Runtime *runtime) {
+    EndChoice ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
+                       kinetra::Runtime *runtime) {
+        EndChoice choice = EndChoice::none;
         live_.clear();
         guide_.keep_clear(controls_.areas(guide_.theme()));
         guide_.frame(
             input, camera, elapsed, runtime, settings_.visible(),
             [&](ui::Frame &frame) {
+                if (end_card_.screen()) {
+                    choice = end_card_.frame(frame, camera.viewport, guide_.explaining());
+                    return;
+                }
                 explain_screen(frame, application_, settings_, menu_, camera, name_draft_.has_value(), &live_,
                                &controls_);
             },
@@ -173,6 +181,27 @@ class EvoSession final : public Session {
                 shown.what = values + "\n\n" + shown.what;
                 return shown;
             });
+        return choice;
+    }
+
+    kinetra::Input end_input(const kinetra::Input &raw, bool modal) const {
+        if (!modal)
+            return raw;
+        kinetra::Input idle;
+        idle.mouse = raw.mouse;
+        return idle;
+    }
+
+    void take(EndChoice choice) {
+        if (choice == EndChoice::none)
+            return;
+        if (choice == EndChoice::launcher)
+            leave_ = true;
+        else if (choice == EndChoice::lab)
+            application_.set_view(View::lab);
+        else
+            application_.play_again();
+        end_card_.follow(application_, 0, false);
     }
     void edit_name(const kinetra::Input &input) {
         if (input.hit(kinetra::Key::escape)) {
@@ -362,6 +391,14 @@ class EvoSession final : public Session {
             return std::ranges::find(spent_touches_, finger.went_down) != spent_touches_.end();
         });
         log_time(application_.world().ticks());
+        application_.stop_at_end = !runs_every_due_tick();
+        const bool ended = application_.ended(), settings_open = settings_.visible();
+        const kinetra::Input panels = input;
+        if (ended) {
+            name_draft_.reset();
+            input = {};
+            input.mouse = panels.mouse;
+        }
         Commands commands;
         if (name_draft_ && !application_.inspected())
             name_draft_.reset();
@@ -372,9 +409,9 @@ class EvoSession final : public Session {
             if (!leave_name(input, camera))
                 edit_name(input);
         } else {
-            if (my_data_.renewed(settings_, input))
+            if (my_data_.renewed(settings_, panels))
                 settings_ = make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows());
-            modal = settings_.update(input, camera);
+            modal = settings_.update(panels, camera);
             const auto entries = logged(
                 kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
             captured = settings_.update_debug(input, camera.viewport, menu_, entries);
@@ -411,8 +448,12 @@ class EvoSession final : public Session {
         });
         make_room_for_panel(commands, camera.viewport);
         log_rift();
-        ui_frame(pointer, camera, elapsed, nullptr);
+        const bool covered = settings_open || modal || settings_.visible();
+        end_card_.follow(application_, elapsed, covered);
+        const auto choice =
+            ui_frame(end_card_.screen() ? end_input(raw, covered) : pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
+        take(choice);
     }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(kinetra::Runtime &runtime) override {
@@ -433,7 +474,9 @@ class EvoSession final : public Session {
             &controls_, rule_grips_.chosen());
     }
     bool close_on_escape() const override { return !name_draft_; }
-    kinetra::SessionRequest request() const override { return settings_.request(); }
+    kinetra::SessionRequest request() const override {
+        return leave_ ? kinetra::SessionRequest::menu : settings_.request();
+    }
     std::string title() override { return "Evo"; }
     std::string status() override { return application_.status(); }
     std::vector<kinetra::DebugRowLabel> debug_rows() override {
@@ -444,6 +487,7 @@ class EvoSession final : public Session {
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     const std::optional<ui::ExplainCard> &shown_card() const override { return guide_.shown(); }
+    const ui::EndScreen *end_screen() const override { return end_card_.screen(); }
     kinetra::Device device() const override { return guide_.device(); }
 };
 }

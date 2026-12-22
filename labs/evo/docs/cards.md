@@ -6,6 +6,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 - [The worlds](#the-worlds)
 - [One line](#one-line)
+- [The end of a run](#the-end-of-a-run)
 - [The objects](#the-objects)
 - [Camps and crafts](#camps-and-crafts)
 - [The statistics](#the-statistics)
@@ -174,6 +175,20 @@ why: Stone grows only across the river; a camp keeps its fastest ford, taught at
 try: Watch the narrow ford: once a line knows it, its grazers walk straight there.
 ```
 
+```card id=evo.line.cart
+title: CART
+what: A step told only when a run ends: the line's first cart, made by a grazer who knows the wheel.
+why: A cart carries six pieces at once, so stone and wood reach the camp in fewer walks.
+try: Press LOOK IN LAB and let the line go on: a cart needs wood and a field first.
+```
+
+```card id=evo.line.mine
+title: MINE
+what: The last step, told only when a run ends: the first mine, opened with wood and metal.
+why: It is the top of the crafts, and needs a kiln and an engine first.
+try: Press LOOK IN LAB and help the camp with WOOD and STONE toward a kiln.
+```
+
 ```card id=evo.line.ring
 title: Energy ring
 what: The ring around the creature the camera follows fills with its energy, clockwise from the top.
@@ -186,6 +201,80 @@ title: First child
 what: The founder's first child, just born where the ring widens, named BO.
 why: The split is the line's first step; every creature of the line comes from it.
 try: Click BO to follow it instead, then press LAB to see its brain at work.
+```
+
+## The end of a run
+
+A world of one line ends in PLAY: its card names what was won, or that the line died out, over the world's last picture.
+
+```card id=evo.end.field
+title: The field stands
+what: This run is won: the family laid out its first field, the goal from ONE LINE and RIVER.
+why: A field feeds a camp where it stands, so the family no longer lives from what it finds.
+try: Press AGAIN for the next seed, or LOOK IN LAB to let this family go on.
+```
+
+```card id=evo.end.river
+title: The river is reached
+what: This run is won: the family came within sight of the river, the goal from MAZE and RIFT.
+why: Stone lies only across the river; a hut needs it, and a field comes after a hut.
+try: Press AGAIN for the next seed, or LOOK IN LAB to let this family go on.
+```
+
+```card id=evo.end.died_out
+title: The line ended
+what: This run is lost: no grazer of the line lives. Hunters may, but they are no family.
+why: Every creature of a line comes from its founder, and nothing brings a dead line back.
+try: Press TRY AGAIN and use FOOD, WOOD and STONE sooner: the same seed starts the same world.
+```
+
+```card id=evo.end.figures
+title: The run in numbers
+what: How long the run took, its newest generation, the most grazers alive at once, and its seed.
+why: The seed sets the founder and the food, so two runs of one seed can be compared.
+try: After a loss, press TRY AGAIN and see what your hand changes in the same world.
+```
+
+```card id=evo.end.ladder
+title: The ladder of this run
+what: Every step with the time and the generation it was reached at; a dim step was not reached.
+why: CART and MINE stand here only: the top bar has no room for them on a phone.
+try: Point at a step to read what it asks.
+```
+
+```card id=evo.end.tree
+title: Family tree
+what: Founder on top, each row a generation, a line from parent to child; gold leads to the living.
+why: Most branches end. At most 12 generations of 9 are drawn, the living and the largest first.
+try: Follow the gold down: how many of the founder's children still have a family?
+```
+
+```card id=evo.end.again
+title: AGAIN
+what: Starts a new run with the next seed: another founder, and food and stones in other spots.
+why: The places of the large world stay where they are; what lies and grows there changes.
+try: Press Space, Enter, or anywhere beside the buttons.
+```
+
+```card id=evo.end.try_again
+title: TRY AGAIN
+what: Starts the same seed once more, from the same founder in the same world.
+why: Left alone it would end the same way, so what goes better is the work of your hand.
+try: Drop FOOD where the family was hungry last time.
+```
+
+```card id=evo.end.lab
+title: LOOK IN LAB
+what: Opens this run in LAB, where the world goes on and a tap shows a creature's brain.
+why: The run is over, but its creatures still tell why it went as it did.
+try: Press PLAY in the top row to return to this card.
+```
+
+```card id=evo.end.launcher
+title: LAUNCHER
+what: Leaves this run and returns to the launcher.
+why: ONE LINE, MAZE, RIFT and RIVER each begin at another place, and two of them ask for the river.
+try: Start from MAZE: there the family wins by reaching the river.
 ```
 
 ## The objects
