@@ -930,3 +930,46 @@ TEST_CASE("the `?` button and the GIF button share the bar without taking each o
         CHECK(left.fingers.empty() == on_help);
     }
 }
+
+TEST_CASE("a mouse press belongs to the place where it began, on the GIF button or in the game (#498)") {
+    const kinetra::Vec2 world{600, 400};
+    Toolbar bar;
+    kinetra::SyntheticInput input;
+    CHECK(bar.step(input.move_to(world).press_button(kinetra::MouseButton::left).next_frame()).clicked);
+    const auto over_button = bar.step(input.move_to(gif_center).next_frame());
+    CHECK(over_button.mouse_down);
+    CHECK_FALSE(bar.press->take());
+    bar.step(input.release_button(kinetra::MouseButton::left).next_frame());
+    CHECK_FALSE(bar.press->take());
+
+    CHECK_FALSE(bar.step(input.press_button(kinetra::MouseButton::left).next_frame()).mouse_down);
+    CHECK(bar.press->take());
+    CHECK_FALSE(bar.step(input.move_to(world).next_frame()).mouse_down);
+    CHECK_FALSE(bar.step(input.next_frame()).mouse_down);
+    CHECK_FALSE(bar.press->take());
+    bar.step(input.release_button(kinetra::MouseButton::left).next_frame());
+    bar.step(input.next_frame());
+    const auto next = bar.step(input.press_button(kinetra::MouseButton::left).next_frame());
+    CHECK(next.clicked);
+    CHECK(next.mouse_down);
+    CHECK_FALSE(bar.press->take());
+}
+
+TEST_CASE("a finger belongs to the place where it began, on the GIF button or in the game (#498)") {
+    const kinetra::Vec2 world{600, 400};
+    Toolbar bar;
+    kinetra::SyntheticInput input;
+    bar.step(input.move_to(world).next_frame());
+    CHECK(bar.step(input.touch_down(1, world).next_frame()).fingers.size() == 1);
+    CHECK(bar.step(input.touch_move(1, gif_center).next_frame()).fingers.size() == 1);
+    CHECK(bar.step(input.touch_up(1).next_frame()).fingers.size() == 1);
+    CHECK_FALSE(bar.press->take());
+    bar.step(input.next_frame());
+
+    CHECK(bar.step(input.touch_down(2, gif_center).next_frame()).fingers.empty());
+    CHECK(bar.step(input.touch_move(2, world).next_frame()).fingers.empty());
+    CHECK(bar.step(input.touch_up(2).next_frame()).fingers.empty());
+    CHECK_FALSE_MESSAGE(bar.press->take(), "a finger that slid off the button is no tap on it");
+    bar.step(input.next_frame());
+    CHECK(bar.step(input.touch_tap(3, world).next_frame()).fingers.size() == 1);
+}
