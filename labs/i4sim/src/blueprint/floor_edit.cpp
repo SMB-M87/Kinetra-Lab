@@ -441,13 +441,15 @@ EditResult resize_floor(const Blueprint &floor, int columns, int rows) {
     keep_only(result.zones, resized.removed,
               [&](const Zone &zone) { return on_floor(result, zone.position, zone.dimension); });
     keep_only(result.producers, resized.removed, [&](const ProducerDefinition &station) {
-        return floor_cell(result, station.position).has_value();
+        return floor_cell(result, station.position).has_value() ||
+               (!floor_cell(floor, station.position) && near_floor(result, station.position));
     });
     for (std::size_t i = 0; i < result.producers.size();) {
         auto &station = result.producers[i];
         const Piece piece{PieceKind::station, i};
         if (on_floor(result, station.processing_position, stop_size(result)) ||
-            (fits(stop_size(result), result.cell_size) && stop_beside(without(result, piece), station, {}))) {
+            (floor_cell(result, station.position) && fits(stop_size(result), result.cell_size) &&
+             stop_beside(without(result, piece), station, {}))) {
             ++i;
             continue;
         }

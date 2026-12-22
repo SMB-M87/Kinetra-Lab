@@ -440,6 +440,20 @@ TEST_CASE("a station whose stop falls off turns it, or goes when no side is free
     CHECK(gone.floor.producers.empty());
 }
 
+TEST_CASE("a station beside the floor stays while its stop and the file's limits allow it") {
+    auto floor = done(place_unit(empty_floor(), Model::kuka, at(empty_floor(), middle))).floor;
+    floor.producers[0].position = {1800, 600};
+    const auto smaller = done(resize_floor(floor, 4, 4));
+    CHECK(smaller.removed.empty());
+    CHECK(smaller.floor.producers == floor.producers);
+    const auto larger = done(resize_floor(floor, 8, 5));
+    CHECK(larger.removed.empty());
+    CHECK(larger.floor.producers == floor.producers);
+    CHECK(test::blocked_cells(larger.floor) == std::vector<int>{at(larger.floor, {1800, 600})});
+    CHECK(done(resize_floor(floor, 3, 5)).removed == std::vector<std::string>{"Kuka_1"});
+    CHECK(done(resize_floor(floor, 5, 3)).removed == std::vector<std::string>{"Kuka_1"});
+}
+
 TEST_CASE("a floor keeps a strip beside its last whole cell when that side does not change") {
     auto floor = empty_floor();
     floor.dimension.x += 100;

@@ -72,6 +72,7 @@ Blueprint load_blueprint(const std::filesystem::path &path);
 Blueprint parse_blueprint(std::string_view text, std::string_view where);
 std::string format_blueprint(const Blueprint &blueprint);
 bool on_floor(const Blueprint &blueprint, Vec2 position, Vec2 size);
+bool near_floor(const Blueprint &blueprint, Vec2 position);
 void check_blueprint(const Blueprint &blueprint);
 std::vector<std::filesystem::path> discover_blueprints(const std::filesystem::path &directory);
 struct CatalogCard {
