@@ -61,7 +61,9 @@ flowchart LR
 
 It puts the rows in the memory it gives each lab (`GuideMemory::data_rows`), and wraps each session in another one that watches for a press (`WithMyData` in [my_data.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/include/launcher/my_data.h)). The notice then runs in the lab's place. When it closes, the lab goes on with its panel still open.
 
-That wrapper has a consequence. Code that gets a session from the launcher and wants the lab's own class must look inside the wrapper, with `WithMyData::lab()`. To keep tools simple, only the `kinetra` program switches the rows on (`Options::my_data`). Captures, tests and a lab started on its own have no rows and no wrapper.
+The lab stands still while a notice is open, but a [file dialog](Shared-saved-data-moving#taking-a-file-in) you opened before may still be there. If you choose a file in it then, the wrapper keeps the answer and gives it to the lab in the first frame after the notice, so your choice is not lost.
+
+The wrapper also has a consequence for code around it. Code that gets a session from the launcher and wants the lab's own class must look inside the wrapper, with `WithMyData::lab()`. To keep tools simple, only the `kinetra` program switches the rows on (`Options::my_data`). Captures, tests and a lab started on its own have no rows and no wrapper.
 
 The text beside a row can change while you play: the browser answers late, and your data grows. The settings panel, however, fixes its texts when it is made. So a lab holds its rows in a `kinetra_lab::DataRows` ([guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)). At the press that opens the panel, `renewed()` asks the launcher for the rows again and says whether a text differs. Only then does the lab make a new panel, in which the lists of keys are folded shut again. Ask it before the panel handles the input, or the old text shows until the next time.
 

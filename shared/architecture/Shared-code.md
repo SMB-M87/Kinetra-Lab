@@ -44,6 +44,7 @@ The list of settings rows and the rows of the debug menu need no window to be bu
 ## Files and settings
 
 - **[storage.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/storage.h)**: the place where a run keeps its data, in a folder, in memory or in the browser; and paths with letters beyond plain English ([saved data](Shared-saved-data)).
+- **[file_picker.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/file_picker.h)**: lets a person open a file, with one answer for a dropped file, the desktop's dialog and the browser's window ([taking a file in](Shared-saved-data-moving#taking-a-file-in)).
 - **[saved_settings.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/saved_settings.h)**: the one list of settings that survive a restart ([saved settings](Shared-saved-data-settings)).
 - **[scene_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/scene_file.h)**: scene files that a person edits, with every mistake reported by its place ([scene files](Shared-saved-data-scenes)).
 - **[arguments.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/arguments.h)**: reads a number from the command line, strictly.
