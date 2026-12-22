@@ -27,6 +27,9 @@ area:evo:
 area:i4sim:
   - changed-files:
       - any-glob-to-any-file: labs/i4sim/**
+area:reversi:
+  - changed-files:
+      - any-glob-to-any-file: labs/reversi/**
 area:skatepark:
   - changed-files:
       - any-glob-to-any-file: labs/skatepark/**

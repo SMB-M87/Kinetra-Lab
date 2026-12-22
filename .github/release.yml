@@ -9,7 +9,7 @@ changelog:
     labels: [duplicate, invalid, wontfix]
   categories:
     - title: New in the labs
-      labels: [area:evo, area:dotio, area:demo, area:i4sim, area:skatepark, area:shared, area:launcher, area:new-application]
+      labels: [area:evo, area:dotio, area:demo, area:i4sim, area:reversi, area:skatepark, area:shared, area:launcher, area:new-application]
       exclude:
         labels: [bug, documentation]
     - title: Engine
