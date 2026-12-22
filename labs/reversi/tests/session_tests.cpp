@@ -343,7 +343,8 @@ TEST_CASE(
             CAPTURE(height);
             const Layout layout = layout_for({width, height});
             const float scale = kinetra::DebugMenu::scale({width, height});
-            const float words = 3 * look.metrics.padding + ui::text_width(look, ui::TextRole::body, longest) +
+            const auto role = layout.beside ? ui::TextRole::body : ui::TextRole::small;
+            const float words = 4 * look.metrics.padding + ui::text_width(look, role, longest) +
                                 ui::text_width(look, ui::TextRole::title, "64");
             for (const ui::Rect score : {layout.human, layout.opponent})
                 REQUIRE(score.size.y / 2 + words * scale <= score.size.x);

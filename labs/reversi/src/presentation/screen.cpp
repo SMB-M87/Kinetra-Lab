@@ -73,7 +73,19 @@ void explain_board(ui::Frame &frame, const Layout &layout, const Table &table) {
             frame.explain(layout.square(square), "reversi.board.legal_move");
 }
 
-void score(ui::Frame &frame, ui::Rect rect, const Table &table, Side side, std::string_view name) {
+ui::TextRole name_role(ui::Frame &frame, ui::Rect score, std::string_view longest) {
+    kinetra::Runtime *runtime = frame.runtime();
+    if (!runtime)
+        return ui::TextRole::body;
+    const ui::Theme &look = frame.theme();
+    const float words = ui::drawn_text_width(*runtime, look, ui::TextRole::body, longest) +
+                        ui::drawn_text_width(*runtime, look, ui::TextRole::title, "64");
+    const float needed = score.size.y / 2 + (4 * look.metrics.padding + words) * frame.scale();
+    return needed <= score.size.x ? ui::TextRole::body : ui::TextRole::small;
+}
+
+void score(ui::Frame &frame, ui::Rect rect, const Table &table, Side side, std::string_view name,
+           ui::TextRole role_of_name) {
     frame.explain(rect, "reversi.hud.score");
     kinetra::Runtime *runtime = frame.runtime();
     if (!runtime)
@@ -91,7 +103,7 @@ void score(ui::Frame &frame, ui::Rect rect, const Table &table, Side side, std::
         ui::draw_text(*runtime, look, role, words, {left, middle - ui::text_height(look, role) * scale / 2},
                       scale, color);
     };
-    text(ui::TextRole::body, name, rect.left() + 2 * inset + 2 * radius, look.colors.bright);
+    text(role_of_name, name, rect.left() + 2 * inset + 2 * radius, look.colors.bright);
     const std::string discs = count_text(disc_count(position.of(side)));
     const float width = ui::drawn_text_width(*runtime, look, ui::TextRole::title, discs) * scale;
     text(ui::TextRole::title, discs, rect.right() - inset - width, look.colors.bright);
@@ -152,8 +164,9 @@ ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &tab
     explain_board(frame, layout, table);
     const Match &match = table.match();
     const Side human = match.settings().human;
-    score(frame, layout.human, table, human, "YOU");
-    score(frame, layout.opponent, table, opponent(human), opponent_name(match));
+    const ui::TextRole names = name_role(frame, layout.opponent, opponent_name(match));
+    score(frame, layout.human, table, human, "YOU", names);
+    score(frame, layout.opponent, table, opponent(human), opponent_name(match), names);
     status(frame, layout.status, table);
     const bool new_game = ui::button(frame, layout.actions, "NEW GAME", "reversi.hud.new_game");
     ScreenPress press;

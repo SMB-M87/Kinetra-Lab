@@ -19,9 +19,9 @@ struct Sizes {
 
     explicit Sizes(float scale)
         : margin(pixels(8 * scale)), gap(pixels(6 * scale)), score(pixels(36 * scale)),
-          score_least(pixels(136 * scale)), status(pixels(20 * scale)),
+          score_least(pixels(144 * scale)), status(pixels(20 * scale)),
           actions(std::max(kinetra::min_touch_target, pixels(30 * scale))), panel_least(pixels(200 * scale)),
-          panel_most(pixels(280 * scale)) {}
+          panel_most(pixels(296 * scale)) {}
     float scores_side_by_side() const { return 2 * score_least + gap; }
 
   private:
