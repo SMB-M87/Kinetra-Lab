@@ -54,6 +54,8 @@ struct Position {
 Bitboard placements(const Position &position, Side side);
 Bitboard flips(const Position &position, Side side, Square square);
 
+Bitboard stable_discs(const Position &position, Side side);
+
 bool finished(const Position &position);
 bool legal(const Position &position, Move move);
 Position play(const Position &position, Move move);

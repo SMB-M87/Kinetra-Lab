@@ -25,28 +25,6 @@ namespace {
 const Position one_empty =
     diagram({"BBBBBBBB", "BBBBBBBB", "BBBBBBBB", "BBBBBBBB", "WWWWWWWW", "WWWWWWWW", "WWWWWWWW", "BWWWWWW."},
             Side::black);
-
-std::vector<Move> moves_of(const Position &position) {
-    std::vector<Move> moves;
-    Game{}.moves(position, moves);
-    return moves;
-}
-
-Position colours_swapped(const Position &position) {
-    return {.discs = {position.of(Side::white), position.of(Side::black)},
-            .to_move = opponent(position.to_move)};
-}
-
-kinetra::GameValue brute_force(const Game &game, const Position &position) {
-    if (const auto end = game.terminal_value(position))
-        return *end;
-    std::vector<Move> moves;
-    game.moves(position, moves);
-    std::vector<kinetra::GameValue> values;
-    for (const Move move : moves)
-        values.push_back(brute_force(game, game.apply(position, move)));
-    return game.maximizing(position) ? *std::ranges::max_element(values) : *std::ranges::min_element(values);
-}
 }
 
 TEST_CASE("perft from the start at depths 1 to 8") {
