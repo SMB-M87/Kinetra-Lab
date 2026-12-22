@@ -3748,6 +3748,65 @@ TEST_CASE("Dotio's REPLAYS keeps its hint and its notes inside the panel, on a p
     }
 }
 
+TEST_CASE(
+    "on a 360x640 phone the longest notes of Dotio's REPLAYS are drawn whole, inside the panel (#1296)") {
+    const kinetra::Vec2 size{360, 640};
+    Runtime runtime("Dotio replays whole notes", static_cast<int>(size.x), static_cast<int>(size.y));
+    runtime.reader().read_back(true);
+    const auto theme = dotio::theme();
+    const float scale = kinetra::DebugMenu::scale(size);
+    const auto small = kinetra::ui::TextRole::small;
+    const std::string fixed = "OPEN A FILE opens your computer's file dialog; dropping a file still works.";
+    const std::string refusal =
+        std::string(kinetra_lab::longest_shown_name - 4, 'W') + ".txt is larger than 8 MB.";
+    std::string saved = "Saved to ";
+    while (saved.size() < dotio::longest_list_note - 20)
+        saved += "/a-folder";
+    saved += "/dotio.txt.";
+    REQUIRE(saved.size() <= dotio::longest_list_note);
+    for (const auto &text : {fixed, refusal, saved}) {
+        CAPTURE(text);
+        dotio::ReplayList list({}, true, true);
+        if (text != fixed)
+            list.set_note({text, false});
+        const auto input = SyntheticInput{}.next_frame();
+        kinetra::ui::FrameState state;
+        runtime.begin();
+        kinetra::ui::Frame frame(input, theme, scale, state, &runtime);
+        list.frame(frame, {{0, 0}, size}, true);
+        runtime.end();
+        const auto pixels = runtime.reader().frame();
+        const auto &entries = frame.explained().entries();
+        REQUIRE(entries.size() == 6);
+        const auto panel = entries[0].rect, rows = entries[1].rect, button = entries[2].rect;
+        const auto background =
+            pixels.pixel(static_cast<int>(panel.left()) + 4, static_cast<int>(rows.bottom()) + 3);
+        const auto last_ink = [&](float top, float bottom) {
+            int last = -1;
+            for (int y = static_cast<int>(top); y < static_cast<int>(bottom); ++y)
+                for (int x = static_cast<int>(panel.left()) + 4; x < static_cast<int>(panel.right()) - 3; ++x)
+                    if (pixels.pixel(x, y) != background)
+                        last = std::max(last, x);
+            return static_cast<float>(last);
+        };
+        const auto lines = kinetra::ui::wrap_text(theme, small, text, rows.size.x / scale);
+        REQUIRE(lines.size() > 1);
+        const float gap = theme.metrics.gap * scale;
+        const float line = kinetra::ui::text_height(theme, small) * scale + gap;
+        float top = rows.bottom() + 2 * gap;
+        for (const auto &each : lines) {
+            CAPTURE(each);
+            const float end = rows.left() + kinetra::ui::text_width(theme, small, each) * scale;
+            CHECK(end <= rows.right());
+            CHECK_MESSAGE(std::abs(last_ink(top, top + line - 1) - end) < 4,
+                          "the line does not end where its text ends");
+            top += line;
+        }
+        CHECK_MESSAGE(top <= button.top(), "the note runs into the buttons");
+        CHECK_MESSAGE(button.bottom() <= panel.bottom(), "the note pushes the buttons out of the panel");
+    }
+}
+
 #if defined(__linux__) && !defined(__EMSCRIPTEN__)
 namespace {
 class DialogDesktop {
@@ -3972,6 +4031,99 @@ int differing_pixels(const ListPicture &a, const ListPicture &b, bool inside_row
                      a.pixels.pixel(x, y) != b.pixels.pixel(x, y);
     return count;
 }
+}
+
+TEST_CASE(
+    "at every phone width from 360 to 430 each note Dotio's REPLAYS can get shows its last word, beside "
+    "nothing and above the buttons (#1296)") {
+    const std::string name = std::string(300, 'W') + ".txt";
+    const kinetra_lab::HandoutPlace no_place{nullptr, {}, "the Downloads folder"};
+    const auto unsaved =
+        kinetra_lab::hand_out({"dotio-replay-4294967295.txt", "replay", "text/plain"}, no_place);
+    REQUIRE(unsaved.refused);
+    const std::vector<std::string> notes{kinetra_lab::taken_too_large(name, dotio::replay_file_limit).refusal,
+                                         kinetra_lab::taken_unread(name).refusal,
+                                         unsaved.note,
+                                         dotio::open_replay("").refusal,
+                                         dotio::open_replay("no replay at all\n").refusal,
+                                         "This browser refused the download.",
+                                         "Saved to /home/" + std::string(200, 'W') + "/dotio.txt."};
+    for (int width = 360; width <= 430; width += 10) {
+        CAPTURE(width);
+        Runtime runtime("Dotio replays every note", width, 640);
+        runtime.reader().read_back(true);
+        for (const bool can_open : {false, true})
+            for (const bool full : {false, true})
+                for (const auto &note : notes) {
+                    CAPTURE(can_open);
+                    CAPTURE(full);
+                    CAPTURE(note);
+                    REQUIRE(note.size() > 2);
+                    REQUIRE(note.size() <= dotio::longest_list_note);
+                    const auto shown = [&](const std::string &text) {
+                        dotio::ReplayList list(full ? widest_replays() : std::vector<dotio::ListedReplay>{},
+                                               can_open);
+                        list.set_note({text, true});
+                        return list_picture(runtime, list);
+                    };
+                    auto other = note;
+                    other[other.size() - 2] = '#';
+                    const auto whole = shown(note);
+                    CHECK_MESSAGE(differing_pixels(whole, shown(other), false) > 0,
+                                  "the end of the note is not drawn");
+                    const auto background = whole.pixels.pixel(static_cast<int>(whole.panel.left()) + 4,
+                                                               static_cast<int>(whole.rows.bottom()) + 3);
+                    int beside = 0;
+                    for (int y = static_cast<int>(whole.rows.bottom()) + 2;
+                         y < static_cast<int>(whole.panel.bottom()) - 4; ++y)
+                        for (int x = static_cast<int>(whole.rows.right()) + 2;
+                             x < static_cast<int>(whole.panel.right()) - 3; ++x)
+                            beside += whole.pixels.pixel(x, y) != background;
+                    CHECK_MESSAGE(beside == 0, "the note runs past the rows");
+                }
+    }
+}
+
+TEST_CASE(
+    "on a desktop window a note of Dotio's REPLAYS that fits keeps one line and the room of the replays "
+    "(#1296)") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 720}, kinetra::Vec2{1920, 1080}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Dotio replays desktop note", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        const float scale = kinetra::DebugMenu::scale(size);
+        const auto theme = dotio::theme();
+        const float text_height = kinetra::ui::text_height(theme, kinetra::ui::TextRole::small) * scale;
+        const float button_height =
+            (kinetra::ui::text_height(theme, kinetra::ui::TextRole::body) + 2 * theme.metrics.padding) *
+            scale;
+        std::optional<float> room;
+        for (const std::string note : {"", "Could not read none.txt.", "This browser refused the download.",
+                                       "Saved to /home/me/Downloads/dotio.txt."}) {
+            CAPTURE(note);
+            dotio::ReplayList list(widest_replays(), true, true);
+            list.set_note({note, false});
+            const auto shown = list_picture(runtime, list);
+            const float gap = theme.metrics.gap * scale;
+            if (!room)
+                room = shown.rows.size.y;
+            CHECK(shown.rows.size.y == doctest::Approx(*room));
+            const auto background = shown.pixels.pixel(static_cast<int>(shown.panel.left()) + 4,
+                                                       static_cast<int>(shown.rows.bottom()) + 3);
+            int first = -1, last = -1;
+            const int from = static_cast<int>(shown.rows.bottom()) + 2;
+            const int to = static_cast<int>(shown.rows.bottom() + gap + button_height);
+            for (int y = from; y < to; ++y)
+                for (int x = static_cast<int>(shown.rows.left()); x < static_cast<int>(shown.rows.right());
+                     ++x)
+                    if (shown.pixels.pixel(x, y) != background) {
+                        first = first < 0 ? y : first;
+                        last = y;
+                    }
+            REQUIRE(first >= 0);
+            CHECK(static_cast<float>(last - first) <= text_height);
+        }
+    }
 }
 
 TEST_CASE("on a phone 360 to 430 wide every row of Dotio's REPLAYS stays inside the panel and shows its "
