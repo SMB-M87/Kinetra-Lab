@@ -237,6 +237,41 @@ TEST_CASE("a seeded run shows the card of every AI state" * doctest::test_suite(
     }
 }
 
+TEST_CASE("every gift has the card of its kind until it is taken, below the player on it (#478)") {
+    auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &world = session->application().simulation();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    const auto check = [&] {
+        run(*session, input, camera, 1);
+        CHECK(unexplained(*session) == 0);
+        std::vector<std::string_view> expected, shown;
+        for (const auto &gift : world.gifts())
+            expected.push_back(gift.kind == dotio::GiftKind::mana ? "dotio.object.gift_mana"
+                                                                  : "dotio.object.gift_health");
+        expected.push_back("dotio.object.player");
+        for (const auto &entry : session->explained().entries())
+            if (entry.world &&
+                (entry.card.starts_with("dotio.object.gift") || entry.card == "dotio.object.player"))
+                shown.push_back(entry.card);
+        CHECK(shown == expected);
+    };
+    const auto laid = world.gifts().size();
+    REQUIRE(laid > 0);
+    check();
+    auto &player = world.get_player();
+    player.health = player.max_health;
+    player.mana = player.max_mana;
+    for (const auto kind : {dotio::GiftKind::mana, dotio::GiftKind::health})
+        world.add_gift({.kind = kind, .position = player.body.position});
+    check();
+    REQUIRE(world.gifts().size() == laid + 2);
+    player.mana -= 30;
+    check();
+    CHECK(world.gifts().size() == laid + 1);
+}
+
 TEST_CASE("every row of the debug menu has an explain card") {
     const auto cards = dotio::dotio_cards();
     const auto check = [&cards](const std::vector<kinetra::DebugEntry> &rows) {
