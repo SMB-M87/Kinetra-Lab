@@ -9,7 +9,9 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 using namespace dotio;
 
@@ -96,6 +98,42 @@ TEST_CASE("the killcam re-runs the run's own last five seconds up to the death t
         }
     CHECK_MESSAGE(long_run, "a death after five seconds shows its last five");
     CHECK_MESSAGE(short_run, "a death within five seconds shows the run from its start");
+}
+
+namespace {
+
+bool bends_between_cells(std::span<const kinetra::Vec2> route) {
+    for (std::size_t i = 2; i + 1 < route.size(); ++i)
+        if (kinetra::length(route[i] - route[i - 1]) < 0.75f * Grid::cell_size)
+            return true;
+    return false;
+}
+
+}
+
+TEST_CASE("the killcam re-runs a death among enemies on rounded routes (#1273)") {
+    for (const auto smoothing : {kinetra::PathSmoothing::chaikin, kinetra::PathSmoothing::fillet}) {
+        CAPTURE(int(smoothing));
+        Run run(42, Difficulty::hard);
+        auto &world = run.application.simulation();
+        world.get_player().health = 40;
+        world.enemy_tuning().wander = WanderMode::path;
+        world.enemy_tuning().paths = {.smoothing = smoothing, .pursuit = true};
+        bool rounded = false;
+        while (run.frame < 60 * 300 && !world.round_over()) {
+            run.step();
+            for (const auto &enemy : world.get_enemies())
+                rounded = rounded || bends_between_cells(enemy.route.route());
+        }
+        REQUIRE(world.round_over());
+        CHECK(rounded);
+        REQUIRE(run.killcam.start(run.application));
+        CHECK(run.killcam.shown()->simulation().enemy_tuning().paths.smoothing == smoothing);
+        for (int i = 0; i < 600 && run.killcam.progress() < 1; ++i)
+            run.killcam.advance(1.0 / 60);
+        CHECK(run.killcam.shown()->ticks_total() == run.application.ticks_total());
+        CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
+    }
 }
 
 TEST_CASE("the killcam plays again from its first tick after a short hold at the death (#477)") {

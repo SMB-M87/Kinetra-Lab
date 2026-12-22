@@ -117,6 +117,17 @@ TEST_CASE("a dotio snapshot restores with every path smoothing the tuning accept
     }
 }
 
+TEST_CASE("a dotio snapshot refuses a path smoothing that does not exist (#1273)") {
+    auto run = busy_run(3, 1);
+    for (const int value : {-1, int(kinetra::PathSmoothing::fillet) + 1}) {
+        CAPTURE(value);
+        run->simulation().enemy_tuning().paths.smoothing = kinetra::PathSmoothing(value);
+        const auto text = snapshot_of(*run);
+        const auto reason = "Unknown choice " + std::to_string(value) + " on state line 'tuning'";
+        CHECK_THROWS_WITH_AS(restored(text), doctest::Contains(reason.c_str()), std::runtime_error);
+    }
+}
+
 TEST_CASE("the dotio fingerprint changes with what decides how the run goes on") {
     auto run = busy_run(3, 0);
     auto view = camera();
