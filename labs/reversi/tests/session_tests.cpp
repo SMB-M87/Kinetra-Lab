@@ -648,6 +648,202 @@ TEST_CASE(
     CHECK_FALSE(any_note(player, "could not be saved"));
 }
 
+TEST_CASE(
+    "YOUR GAMES on the end screen opens the game that just ended, also when the clock was ahead before") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    Match earlier({.seed = 77, .opponent = Opponent::solver});
+    earlier.play(Move{sq("c4")});
+    earlier.give_up();
+    REQUIRE(
+        keep_game(*store, saved_game(earlier, std::chrono::system_clock::now() + std::chrono::hours{48})));
+    Player player(desktop, {.seed = 4, .opponent = Opponent::greedy}, store);
+    give_up_a_game(player);
+    player.reach_end_screen();
+    player.wait(1);
+    std::optional<Vec2> button;
+    for (const auto &entry : player.session->explained().entries())
+        if (entry.card == games_card)
+            button = entry.rect.center();
+    REQUIRE(button);
+    player.click(*button);
+    REQUIRE(player.session->games());
+    CHECK(player.session->games()->listed().size() == 2);
+    REQUIRE(player.session->games()->shown());
+    CHECK(player.session->games()->shown()->match.settings().seed == 4);
+}
+
+TEST_CASE("looking at your games at any moment changes nothing about the game you are in") {
+    const auto play_through = [](bool look) {
+        Player player(desktop, {.seed = 11, .opponent = Opponent::minimax},
+                      std::make_shared<kinetra_lab::MemoryStore>());
+        int looks = 0;
+        const auto look_around = [&] {
+            player.touch.input.tap(kinetra::Key::g);
+            player.touch.frames(1);
+            REQUIRE(player.session->games());
+            const auto moves = player.table().match().moves();
+            const Stage stage = player.table().stage();
+            for (const kinetra::Key key : {kinetra::Key::h, kinetra::Key::v, kinetra::Key::r}) {
+                player.touch.input.tap(key);
+                player.touch.frames(1);
+            }
+            player.click(player.layout.give_up.center());
+            player.wait(3);
+            REQUIRE(player.session->games());
+            CHECK(player.table().match().moves() == moves);
+            CHECK(player.table().stage() == stage);
+            CHECK_FALSE(player.table().match().given_up());
+            CHECK(player.session->insight().view() == View::closed);
+            player.touch.input.tap(kinetra::Key::escape);
+            player.touch.frames(1);
+            REQUIRE_FALSE(player.session->games());
+            ++looks;
+        };
+        int frames = 0;
+        while (player.table().stage() != Stage::over) {
+            REQUIRE(++frames < 100000);
+            if (look && frames % 40 == 0 && looks < 12)
+                look_around();
+            if (player.table().stage() == Stage::choosing)
+                player.click(
+                    player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+            else
+                player.touch.frames(1);
+        }
+        CHECK(looks == (look ? 12 : 0));
+        return player.table().match().moves();
+    };
+    CHECK(play_through(true) == play_through(false));
+}
+
+namespace {
+template <class Down, class Move, class Up>
+void run_along_the_chart(Vec2 viewport, Down down, Move move, Up up) {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    Match match({.seed = 3, .opponent = Opponent::greedy});
+    while (match.turn() != Turn::over)
+        match.play(testing::moves_of(match.position()).front());
+    REQUIRE(keep_game(*store, saved_game(match, std::chrono::system_clock::now())));
+    Player player(viewport, {.seed = 4}, store);
+    player.touch.input.tap(kinetra::Key::g);
+    player.touch.frames(2);
+    REQUIRE(player.session->games());
+    const Replay &replay = *player.session->games()->replay();
+    const ui::Rect chart = games_layout(viewport).chart;
+    auto &input = player.touch.input;
+    const auto at = [&](float share) { return Vec2{chart.left() + share * chart.size.x, chart.center().y}; };
+    const auto step_at = [&](Vec2 point) {
+        move(input, point);
+        player.touch.frames(1);
+        return replay.step();
+    };
+    down(input, at(0.02f));
+    player.touch.frames(1);
+    std::size_t before = step_at(at(0.1f));
+    CHECK(before < match.moves().size() / 5);
+    for (const float share : {0.3f, 0.5f, 0.7f, 0.9f}) {
+        CAPTURE(share);
+        const std::size_t step = step_at(at(share));
+        CHECK(step > before);
+        before = step;
+    }
+    CHECK(step_at({viewport.x - 1, chart.center().y}) == match.moves().size());
+    CHECK(step_at({1, chart.top() - 30}) == 0);
+    CHECK(replay.position() == Position{});
+    const std::size_t last = step_at(at(0.5f));
+    up(input);
+    player.touch.frames(2);
+    input.move_to(at(0.9f));
+    player.touch.frames(2);
+    CHECK(replay.step() == last);
+}
+}
+
+TEST_CASE("the board follows the mouse that is dragged along the chart, until it is let go") {
+    run_along_the_chart(
+        desktop,
+        [](auto &input, Vec2 point) { input.move_to(point).press_button(kinetra::MouseButton::left); },
+        [](auto &input, Vec2 point) { input.move_to(point); },
+        [](auto &input) { input.release_button(kinetra::MouseButton::left); });
+}
+
+TEST_CASE("the board follows the finger that runs along the chart, until it is lifted") {
+    run_along_the_chart(
+        phone, [](auto &input, Vec2 point) { input.touch_down(1, point); },
+        [](auto &input, Vec2 point) { input.touch_move(1, point); }, [](auto &input) { input.touch_up(1); });
+}
+
+TEST_CASE("the settings panel over your games takes the keys, and closing it leaves your games open") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    Player player(desktop, {.seed = 4, .opponent = Opponent::greedy}, store);
+    give_up_a_game(player);
+    player.touch.input.tap(kinetra::Key::g);
+    player.touch.frames(2);
+    REQUIRE(player.session->games());
+    const auto step = player.session->games()->replay()->step();
+    REQUIRE(step > 0);
+    player.touch.input.tap(kinetra::Key::control);
+    player.touch.frames(2);
+    REQUIRE(player.touch.shows("reversi.settings.panel"));
+    for (const kinetra::Key key : {kinetra::Key::g, kinetra::Key::left, kinetra::Key::r}) {
+        player.touch.input.tap(key);
+        player.touch.frames(2);
+    }
+    REQUIRE(player.session->games());
+    CHECK(player.session->games()->replay()->step() == step);
+    player.touch.input.tap(kinetra::Key::control);
+    player.touch.frames(2);
+    CHECK_FALSE(player.touch.shows("reversi.settings.panel"));
+    REQUIRE(player.session->games());
+    player.touch.input.tap(kinetra::Key::left);
+    player.touch.frames(2);
+    CHECK(player.session->games()->replay()->step() == step - 1);
+    CHECK(player.table().match().given_up());
+}
+
+TEST_CASE("the oldest of 200 games is reached with the keys and with the wheel, on a phone and a desktop") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto kept = static_cast<std::uint32_t>(kinetra_lab::budgets::reversi_games_kept);
+    for (std::uint32_t seed = 0; seed < kept; ++seed) {
+        Match match({.seed = seed, .opponent = Opponent::greedy});
+        match.play(Move{sq("d3")});
+        match.give_up();
+        REQUIRE(keep_game(*store, saved_game(match, std::chrono::sys_seconds{std::chrono::seconds{seed}})));
+    }
+    for (const Vec2 viewport : {desktop, phone}) {
+        CAPTURE(viewport.x);
+        Player player(viewport, {.seed = 4}, store);
+        player.touch.input.tap(kinetra::Key::g);
+        player.touch.frames(2);
+        REQUIRE(player.session->games());
+        const GamesScreen &games = *player.session->games();
+        REQUIRE(games.listed().size() == kept);
+        CHECK(games.shown()->match.settings().seed == kept - 1);
+        for (std::uint32_t press = 1; press < kept; ++press) {
+            player.touch.input.tap(kinetra::Key::down);
+            player.touch.frames(1);
+        }
+        CHECK(games.shown()->match.settings().seed == 0);
+        player.touch.input.tap(kinetra::Key::g);
+        player.touch.frames(2);
+        player.touch.input.tap(kinetra::Key::g);
+        player.touch.frames(2);
+        const ui::Rect list = games_layout(viewport).list;
+        for (std::uint32_t notch = 0; notch < kept; ++notch) {
+            player.touch.input.move_to(list.center()).scroll(-1);
+            player.touch.frames(1);
+        }
+        player.click(list.corner + Vec2{40, 12});
+        const auto reached = player.session->games()->shown()->match.settings().seed;
+        CHECK(reached < 20);
+        for (std::uint32_t press = 0; press < reached; ++press) {
+            player.touch.input.tap(kinetra::Key::down);
+            player.touch.frames(1);
+        }
+        CHECK(player.session->games()->shown()->match.settings().seed == 0);
+    }
+}
+
 TEST_CASE("a game you gave up counts once, whichever way you leave it") {
     for (const bool ended : {false, true})
         for (const int way : {0, 1, 2}) {
