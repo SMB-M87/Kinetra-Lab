@@ -52,12 +52,11 @@ void follow_target(Enemy &enemy) {
     if (enemy.route.following() && Grid::cell_of(*enemy.route.goal()) == Grid::cell_of(enemy.target) &&
         (!via || enemy.route_via == via))
         return;
-    const auto &grid = enemy.simulation().grid();
-    auto route = plan_route(grid, enemy.body.position, enemy.pursuit_goal.value_or(enemy.target));
+    auto route = enemy.route_between(enemy.body.position, enemy.pursuit_goal.value_or(enemy.target));
     if (route.empty())
         return;
     if (via) {
-        const auto rest = plan_route(grid, *enemy.pursuit_goal, enemy.target);
+        const auto rest = enemy.route_between(*enemy.pursuit_goal, enemy.target);
         if (rest.empty())
             return;
         route.insert(route.end(), rest.begin(), rest.end());
@@ -102,7 +101,7 @@ void Wander::decide(Enemy &enemy) {
             auto &world = enemy.simulation();
             const auto goal = world.grid().generate_grid_entry(cell, world.behavior_random());
             enemy.route.follow(
-                enemy.smoothed(plan_route(world.grid(), enemy.body.position, Grid::center_of(goal))));
+                enemy.smoothed(enemy.route_between(enemy.body.position, Grid::center_of(goal))));
         }
     }
 }

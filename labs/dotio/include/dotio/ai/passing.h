@@ -20,12 +20,12 @@ class Grid;
 class EnemyPassing {
   public:
     bool on() const { return on_; }
-    void set(bool on, Tracker<Enemy> &enemies, const Grid &grid);
+    void set(bool on, Tracker<Enemy> &enemies);
     void step(Tracker<Enemy> &enemies, const Player &player, const Grid &grid, const EnemyTuning &tuning,
               const DifficultySettings &settings);
-    void end(Tracker<Enemy> &enemies, const Grid &grid, bool replan);
-    void stop(Tracker<Enemy> &enemies, const Grid &grid) {
-        end(enemies, grid, false);
+    void end(Tracker<Enemy> &enemies, bool replan);
+    void stop(Tracker<Enemy> &enemies) {
+        end(enemies, false);
         on_ = false;
     }
     void clear_events() { events_.clear(); }

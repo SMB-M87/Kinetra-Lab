@@ -256,6 +256,8 @@ void check_every_arena(std::string_view name, const Transform &transform,
 }
 
 constexpr dotio::PathSettings smoothed_paths{.smoothing = kinetra::PathSmoothing::fillet, .pursuit = true};
+constexpr dotio::PathSettings any_angle_paths{
+    .smoothing = kinetra::PathSmoothing::fillet, .any_angle = true, .pursuit = true};
 }
 
 TEST_CASE("the arena transforms turn about the grid's center and move by whole cells") {
@@ -300,6 +302,15 @@ TEST_CASE("with Dotio's path smoothing, arenas turned, moved and in reverse slot
     check_every_arena("smoothed, window step", {0, {16, 16}}, smoothed_paths);
     check_every_arena("smoothed, far move", {0, {64, 80}}, smoothed_paths);
     check_every_arena("smoothed, reverse slots", {0, {}, true}, smoothed_paths);
+}
+
+TEST_CASE("with any-angle routes, arenas turned, moved and in reverse slots play alike (#247)") {
+    check_every_arena("any angle, quarter turn", {1}, any_angle_paths);
+    check_every_arena("any angle, half turn", {2}, any_angle_paths);
+    check_every_arena("any angle, three quarter turns", {3}, any_angle_paths);
+    check_every_arena("any angle, window step", {0, {16, 16}}, any_angle_paths);
+    check_every_arena("any angle, far move", {0, {64, 80}}, any_angle_paths);
+    check_every_arena("any angle, reverse slots", {0, {}, true}, any_angle_paths);
 }
 
 TEST_CASE("finding: path wanderers sway wider along x than along y, so a turned arena is another game" *

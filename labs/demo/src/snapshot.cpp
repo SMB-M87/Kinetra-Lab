@@ -46,7 +46,7 @@ using kinetra::StateWriter;
 namespace {
 
 constexpr std::string_view state_tag = "demo-state";
-constexpr std::uint32_t state_version = 1;
+constexpr std::uint32_t state_version = 2;
 
 [[noreturn]] void invalid(const std::string &what) {
     throw std::runtime_error("Invalid demo state: " + what);
@@ -109,7 +109,7 @@ void store_tuning(StateWriter &out, const Tuning &tuning) {
     out.line("tuning.wander") << w.mode << w.range << w.reach << w.jitter;
     const auto &p = tuning.paths;
     out.line("tuning.paths") << p.smoothing << p.pursuit << p.flow_fields << p.flow_field_agents
-                             << p.flow_field_radius << p.slot_assignment;
+                             << p.flow_field_radius << p.slot_assignment << p.any_angle;
 }
 Tuning restore_tuning(StateReader &in) {
     Tuning tuning;
@@ -125,7 +125,8 @@ Tuning restore_tuning(StateReader &in) {
     auto &p = tuning.paths;
     in.line("tuning.paths");
     p.smoothing = in.choice(kinetra::PathSmoothing::fillet);
-    in >> p.pursuit >> p.flow_fields >> p.flow_field_agents >> p.flow_field_radius >> p.slot_assignment;
+    in >> p.pursuit >> p.flow_fields >> p.flow_field_agents >> p.flow_field_radius >> p.slot_assignment >>
+        p.any_angle;
     checked("tuning", [&] {
         validate(tuning);
         return 0;

@@ -162,6 +162,11 @@ void Enemy::initialize() {
     randomize_wander(*this);
 }
 
+std::vector<kinetra::Vec2> Enemy::route_between(kinetra::Vec2 from, kinetra::Vec2 to) {
+    const auto &world = simulation();
+    return plan_route(world.grid(), from, to, world.enemy_tuning().paths, body.radius);
+}
+
 std::vector<kinetra::Vec2> Enemy::smoothed(std::vector<kinetra::Vec2> planned) {
     auto &world = simulation();
     const auto &paths = world.enemy_tuning().paths;

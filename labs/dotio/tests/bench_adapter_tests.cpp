@@ -95,6 +95,10 @@ TEST_CASE("an adapter reads its difficulties and variants as written") {
     CHECK(paths.variants()[0].paths.smoothing == kinetra::PathSmoothing::fillet);
     CHECK(paths.variants()[0].paths.pursuit);
     CHECK(paths.variants()[1].paths == PathSettings{});
+    const auto routes = adapter({"easy"}, {{"any-angle", R"({"paths": {"routes": "any_angle"}})"},
+                                           {"grid", R"({"paths": {"routes": "grid"}})"}});
+    CHECK(routes.variants()[0].paths == PathSettings{.any_angle = true});
+    CHECK(routes.variants()[1].paths == PathSettings{});
     const auto forces = adapter({"easy"}, {{"tuned", R"({"forces": {"pursue": 1.25, "wander": 0}})"}});
     EnemyTuning expected;
     expected.pursue_force = 1.25f;
@@ -181,6 +185,10 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
               .starts_with("variants.a.paths.pathSmoothing must be one of"));
     CHECK(fault({"easy"}, {{"a", R"({"paths": {"pathFollowing": true}})"}}) ==
           R"(variants.a.paths.pathFollowing must be "visible" or "pursuit")");
+    CHECK(fault({"easy"}, {{"a", R"({"paths": {"routes": "theta"}})"}}) ==
+          R"(variants.a.paths.routes must be "grid" or "any_angle")");
+    CHECK(fault({"easy"}, {{"a", R"({"paths": {"routes": true}})"}}) ==
+          R"(variants.a.paths.routes must be "grid" or "any_angle")");
     CHECK(fault({"easy"}, {{"a", R"({"forces": 1})"}}) == "variants.a.forces must be a JSON object");
     CHECK(fault({"easy"}, {{"a", R"({"forces": {"flee": 1}})"}}) ==
           "Unknown property in variants.a.forces: flee");
@@ -331,6 +339,21 @@ TEST_CASE("path smoothing off plays as before, and on smooths the routes it coun
     CHECK(smoothed.overlap_ticks == 0);
 }
 
+TEST_CASE("any-angle routes off play as before, and on play another game that enters no wall (#247)" *
+          doctest::test_suite("long")) {
+    const auto bench = adapter({"easy"},
+                               {{"default", "{}"},
+                                {"grid", R"({"paths": {"routes": "grid"}})"},
+                                {"any-angle", R"({"paths": {"routes": "any_angle"}})"}},
+                               60);
+    const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto grid = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto any_angle = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(grid.fingerprint == plain.fingerprint);
+    CHECK(any_angle.fingerprint != plain.fingerprint);
+    CHECK(any_angle.overlap_ticks == 0);
+}
+
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     const auto bench = adapter({"hard"}, {{"steering", "{}"}});
     const BehaviorRun result{.ticks = 10800,
@@ -437,7 +460,7 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
                               }));
         ++files;
     }
-    CHECK(files == 12);
+    CHECK(files == 13);
 }
 
 TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)" *

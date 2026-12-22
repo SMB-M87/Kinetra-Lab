@@ -1,7 +1,6 @@
 #include "dotio/ai/passing.h"
 
 #include "dotio/navigation/grid.h"
-#include "dotio/navigation/route.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -24,9 +23,9 @@ bool follows_route(const Enemy &enemy, WanderMode wander) {
 }
 }
 
-void EnemyPassing::set(bool on, Tracker<Enemy> &enemies, const Grid &grid) {
+void EnemyPassing::set(bool on, Tracker<Enemy> &enemies) {
     if (on_ && !on)
-        end(enemies, grid, true);
+        end(enemies, true);
     on_ = on;
 }
 
@@ -36,7 +35,7 @@ void EnemyPassing::record(std::span<const kinetra::PassingEvent> events) {
         events_.add(event);
 }
 
-void EnemyPassing::end(Tracker<Enemy> &enemies, const Grid &grid, bool replan) {
+void EnemyPassing::end(Tracker<Enemy> &enemies, bool replan) {
     const auto events = coordinator_.clear();
     record(events);
     std::size_t slot = 0;
@@ -46,7 +45,7 @@ void EnemyPassing::end(Tracker<Enemy> &enemies, const Grid &grid, bool replan) {
             for (const auto &event : events)
                 if ((event.movers[0] == slot || event.movers[1] == slot) && enemy.route.following())
                     enemy.route.follow(
-                        enemy.smoothed(plan_route(grid, enemy.body.position, *enemy.route.goal())));
+                        enemy.smoothed(enemy.route_between(enemy.body.position, *enemy.route.goal())));
         ++slot;
     }
 }
@@ -56,7 +55,7 @@ void EnemyPassing::step(Tracker<Enemy> &enemies, const Player &player, const Gri
     const float force = std::max({tuning.wander_force, tuning.pursue_force, tuning.recover_force}) *
                         settings.movement_multiplier;
     if (!(force > 0)) {
-        end(enemies, grid, true);
+        end(enemies, true);
         return;
     }
     const float speed = 4 * force;
@@ -113,7 +112,7 @@ void EnemyPassing::step(Tracker<Enemy> &enemies, const Player &player, const Gri
             if (event.kind == kinetra::PassingEventKind::ended &&
                 (event.movers[0] == slot || event.movers[1] == slot) && enemy.route.following())
                 enemy.route.follow(
-                    enemy.smoothed(plan_route(grid, enemy.body.position, *enemy.route.goal())));
+                    enemy.smoothed(enemy.route_between(enemy.body.position, *enemy.route.goal())));
         const auto target = coordinator_.target(slot);
         enemy.passing_target = target ? std::optional{target->point} : std::nullopt;
         ++slot;

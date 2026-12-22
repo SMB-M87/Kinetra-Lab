@@ -183,6 +183,7 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
     CHECK(mutated.variants()[2].geometry.guarantee_mutation == kinetra::GuaranteeMutation::none);
     for (const auto &variant : bench.variants()) {
         CHECK(variant.paths.smoothing == kinetra::PathSmoothing::none);
+        CHECK_FALSE(variant.paths.any_angle);
         CHECK_FALSE(variant.paths.pursuit);
     }
     const auto paths = adapter(
@@ -288,6 +289,12 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           "variants.a.paths.flowFieldAgents must be a whole number from 2 to 1000");
     CHECK(fault({"maze"}, {{"a", R"({"paths": {"flowFieldRadius": -1}})"}}) ==
           "variants.a.paths.flowFieldRadius must be a number of zero or more");
+    CHECK(fault({"maze"}, {{"a", R"({"paths": {"routes": "theta"}})"}}) ==
+          R"(variants.a.paths.routes must be "grid" or "any_angle")");
+    CHECK(fault({"maze"}, {{"a", R"({"paths": {"routes": true}})"}}) ==
+          R"(variants.a.paths.routes must be "grid" or "any_angle")");
+    CHECK(adapter({"maze"}, {{"a", R"({"paths": {"routes": "any_angle"}})"}}).variants()[0].paths.any_angle);
+    CHECK_FALSE(adapter({"maze"}, {{"a", R"({"paths": {"routes": "grid"}})"}}).variants()[0].paths.any_angle);
     const auto fields =
         adapter({"rally"},
                 {{"a", R"({"paths": {"flowFields": true, "flowFieldAgents": 3, "flowFieldRadius": 2.5}})"}});
@@ -756,6 +763,20 @@ TEST_CASE("path smoothing off plays as before, and on smooths the routes it coun
     CHECK(smoothed.turning_per_unit < plain.turning_per_unit);
 }
 
+TEST_CASE("any-angle routes off play as before, and on play another run that overlaps nothing (#247)") {
+    const auto bench = adapter({"maze"},
+                               {{"default", "{}"},
+                                {"grid", R"({"paths": {"routes": "grid"}})"},
+                                {"any-angle", R"({"paths": {"routes": "any_angle"}})"}},
+                               10);
+    const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto grid = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto any_angle = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(grid.fingerprint == plain.fingerprint);
+    CHECK(any_angle.fingerprint != plain.fingerprint);
+    CHECK(any_angle.deep_overlaps == 0);
+}
+
 TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer routes (#247)" *
           doctest::test_suite("long")) {
     const auto bench = adapter({"rally"},
@@ -828,7 +849,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 15);
+    CHECK(files == 16);
     for (const char *name : {"convergence.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);

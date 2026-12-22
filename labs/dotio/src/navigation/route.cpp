@@ -60,7 +60,10 @@ SmoothedRoute smooth_route(const Grid &grid, kinetra::Vec2 from, std::vector<kin
     return {std::move(path.waypoints), path.fallbacks};
 }
 
-std::vector<kinetra::Vec2> plan_route(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 to) {
+std::vector<kinetra::Vec2> plan_route(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 to,
+                                      const PathSettings &paths, float radius) {
+    if (paths.any_angle)
+        return grid.navigation().any_angle_path(from, to, {.clearance = radius, .forbidden = {}});
     return grid.navigation().path(from, to);
 }
 

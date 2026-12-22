@@ -186,6 +186,57 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     CHECK(kinetra::length(target - from) <= 2.0001f);
 }
 
+TEST_CASE("any-angle routes on every showcase stay clear of its obstacles and are no longer in all (#247)") {
+    const demo::PathSettings paths{.smoothing = kinetra::PathSmoothing::funnel_catmull_rom,
+                                   .any_angle = true};
+    const auto length = [](Vec2 from, const std::vector<Vec2> &route) {
+        double total = 0;
+        for (const Vec2 point : route) {
+            total += double(kinetra::length(point - from));
+            from = point;
+        }
+        return total;
+    };
+    for (const auto scenario :
+         {demo::Scenario::maze, demo::Scenario::doorway, demo::Scenario::corridor, demo::Scenario::crossing,
+          demo::Scenario::circle, demo::Scenario::bottleneck, demo::Scenario::chaos, demo::Scenario::fleet,
+          demo::Scenario::swarm, demo::Scenario::rally}) {
+        const demo::Simulation simulation(0, 11, scenario);
+        CAPTURE(simulation.name());
+        const auto &navigation = simulation.streamer().navigation();
+        const auto planner = demo::route_planner(demo::route_planning(
+            navigation, simulation.streamer().corridor_grid(), paths, demo::MotionTuning{}, 1, nullptr));
+        std::vector<Vec2> free;
+        for (int x = -12; x <= 12; x += 3)
+            for (int y = -9; y <= 9; y += 3)
+                if (const Vec2 point{float(x), float(y)}; navigation.clear(point, point))
+                    free.push_back(point);
+        REQUIRE(free.size() > 1);
+        double grid_length = 0, any_angle_length = 0;
+        for (const Vec2 from : free)
+            for (const Vec2 to : free) {
+                if (from == to)
+                    continue;
+                const auto grid_route = navigation.path(from, to);
+                const auto route = navigation.any_angle_path(from, to);
+                REQUIRE(route.empty() == grid_route.empty());
+                if (route.empty())
+                    continue;
+                grid_length += length(from, grid_route);
+                any_angle_length += length(from, route);
+                const auto smoothed = planner(from, to);
+                REQUIRE_FALSE(smoothed.empty());
+                CHECK(smoothed.back() == route.back());
+                Vec2 previous = from;
+                for (const Vec2 point : smoothed) {
+                    CHECK(navigation.clear(previous, point));
+                    previous = point;
+                }
+            }
+        CHECK(any_angle_length <= grid_length * 1.0001);
+    }
+}
+
 TEST_CASE("a trip that starts against an obstacle counts the fallbacks of its route after the departure") {
     const kinetra::Aabb area{{-10, -10}, {10, 10}};
     kinetra::Navigation navigation;

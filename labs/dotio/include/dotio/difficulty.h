@@ -99,6 +99,7 @@ inline constexpr float max_state_force = 3.f;
 
 struct PathSettings {
     kinetra::PathSmoothing smoothing{kinetra::PathSmoothing::none};
+    bool any_angle{};
     bool pursuit{};
     friend bool operator==(const PathSettings &, const PathSettings &) = default;
 };

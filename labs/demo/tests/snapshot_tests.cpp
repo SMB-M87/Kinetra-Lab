@@ -59,6 +59,7 @@ std::vector<Scene> scenes() {
     auto &terrain = all.back().simulation;
     terrain.set_passing(true);
     terrain.tuning().paths.flow_fields = true;
+    terrain.tuning().paths.any_angle = true;
     terrain.tuning().paths.pursuit = true;
     terrain.tuning().paths.smoothing = kinetra::PathSmoothing::funnel;
     for (const auto scenario :
@@ -208,7 +209,7 @@ TEST_CASE("a demo snapshot refuses what is not one, and a state that does not fi
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot", "kinetra-snapshot 1 i4sim 1 tick 30 fingerprint "
                                                          "0000000000000000")),
                     std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("demo-state", "demo-state 2")), std::runtime_error);
+    CHECK_THROWS_AS(restored(changed("demo-state", "demo-state 1")), std::runtime_error);
     CHECK_THROWS_AS(restored(text.substr(0, text.size() / 2)), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot", "kinetra-snapshot 1 demo 1 tick 30 fingerprint "
                                                          "0123456789abcdef")),

@@ -17,6 +17,7 @@ struct RoutePlanning {
     const kinetra::Navigation &navigation;
     kinetra::PathSmoothingSettings smoothing{
         .method = kinetra::PathSmoothing::none, .spacing = 1, .grid = {{0, 0}, {1, 1}}};
+    bool any_angle{};
     bool pursuit{};
     int *fallbacks{};
     int *plans{};
@@ -25,8 +26,11 @@ struct RoutePlanning {
 inline RoutePlanning route_planning(const kinetra::Navigation &navigation, kinetra::CorridorGrid grid,
                                     const PathSettings &paths, const MotionTuning &motion, float length_scale,
                                     int *fallbacks, int *plans = nullptr) {
-    RoutePlanning planning{
-        .navigation = navigation, .pursuit = paths.pursuit, .fallbacks = fallbacks, .plans = plans};
+    RoutePlanning planning{.navigation = navigation,
+                           .any_angle = paths.any_angle,
+                           .pursuit = paths.pursuit,
+                           .fallbacks = fallbacks,
+                           .plans = plans};
     if (paths.smoothing == kinetra::PathSmoothing::none)
         return planning;
     planning.smoothing = {.method = paths.smoothing,
@@ -38,7 +42,8 @@ inline RoutePlanning route_planning(const kinetra::Navigation &navigation, kinet
 
 inline auto route_planner(const RoutePlanning &planning) {
     return [planning](kinetra::Vec2 from, kinetra::Vec2 to) {
-        auto route = planning.navigation.path(from, to);
+        auto route = planning.any_angle ? planning.navigation.any_angle_path(from, to)
+                                        : planning.navigation.path(from, to);
         if (planning.plans)
             ++*planning.plans;
         if (planning.smoothing.method == kinetra::PathSmoothing::none)

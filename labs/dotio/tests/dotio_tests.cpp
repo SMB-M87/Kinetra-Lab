@@ -671,6 +671,38 @@ TEST_CASE("routes between free cells of generated mazes exist and stay clear of 
     }
 }
 
+TEST_CASE("any-angle routes in generated mazes keep an enemy's radius from walls and are shorter (#247)") {
+    constexpr float radius = 20;
+    const dotio::PathSettings any_angle{.any_angle = true};
+    for (const std::uint32_t seed : {1u, 7u, 42u}) {
+        CAPTURE(seed);
+        auto world = std::make_unique<dotio::Simulation>();
+        world->initialize(seed);
+        std::mt19937 random(seed);
+        double grid_length = 0, any_angle_length = 0;
+        for (int pair = 0; pair < 40; ++pair) {
+            const auto from = free_cell(*world, random), to = free_cell(*world, random);
+            const auto grid_route = dotio::plan_route(world->grid(), from, to);
+            CHECK(dotio::plan_route(world->grid(), from, to, dotio::PathSettings{}, radius) == grid_route);
+            const auto route = dotio::plan_route(world->grid(), from, to, any_angle, radius);
+            REQUIRE_FALSE(route.empty());
+            CHECK(route.back() == to);
+            auto previous = from;
+            for (const auto waypoint : route) {
+                CHECK(world->grid().navigation().clear(previous, waypoint, {radius, radius}));
+                any_angle_length += double(kinetra::distance(previous, waypoint));
+                previous = waypoint;
+            }
+            previous = from;
+            for (const auto waypoint : grid_route) {
+                grid_length += double(kinetra::distance(previous, waypoint));
+                previous = waypoint;
+            }
+        }
+        CHECK(any_angle_length < grid_length);
+    }
+}
+
 TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along one route") {
     for (const std::uint32_t seed : {1u, 7u, 42u}) {
         CAPTURE(seed);

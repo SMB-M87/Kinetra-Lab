@@ -1,0 +1,21 @@
+{
+  "lab": "demo",
+  "description": "Route check of Demo (#247): Demo's smoothed paths on today's grid routes against the same smoothing on any-angle routes (Theta*), every showcase and Terrain with 24 agents, thirty seeds of a minute; any-angle routes earn their place when the path length per leg is better, and turning per unit on routes, peak curvature, deep overlaps, contact episodes and legs per minute are not worse",
+  "seconds": 60,
+  "budgetSeconds": 300,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-24"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "smoothed",
+  "gates": [
+    {"metric": "path_length_ratio", "rule": "better", "margin": 0},
+    {"metric": "turning_per_unit", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "peak_curvature", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "contact_episodes", "rule": "not_worse", "floor": 1, "relative": 0.05},
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}
+  ],
+  "variants": {
+    "smoothed": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit"}},
+    "any-angle": {"paths": {"routes": "any_angle", "pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit"}}
+  }
+}

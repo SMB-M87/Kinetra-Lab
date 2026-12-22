@@ -183,6 +183,10 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                     if (!setting.is_boolean())
                         throw std::runtime_error(where + ".paths.slotAssignment must be true or false");
                     variant.paths.slot_assignment = setting.get<bool>();
+                } else if (switch_name == "routes") {
+                    if (!setting.is_string() || (setting != "grid" && setting != "any_angle"))
+                        throw std::runtime_error(where + R"(.paths.routes must be "grid" or "any_angle")");
+                    variant.paths.any_angle = setting == "any_angle";
                 } else if (switch_name == "pathFollowing") {
                     if (!setting.is_string() || (setting != "visible" && setting != "pursuit"))
                         throw std::runtime_error(where +

@@ -39,7 +39,8 @@ struct SmoothedRoute {
 SmoothedRoute smooth_route(const Grid &grid, kinetra::Vec2 from, std::vector<kinetra::Vec2> route,
                            const PathSettings &paths, float radius, float fillet_radius);
 
-std::vector<kinetra::Vec2> plan_route(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 to);
+std::vector<kinetra::Vec2> plan_route(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 to,
+                                      const PathSettings &paths = {}, float radius = 0);
 
 std::vector<kinetra::Vec2> plan_shelter(const Grid &grid, kinetra::Vec2 from, kinetra::Vec2 player,
                                         float fear);

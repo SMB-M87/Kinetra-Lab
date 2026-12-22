@@ -37,6 +37,7 @@ struct MotionTuning {
 
 struct PathSettings {
     kinetra::PathSmoothing smoothing{kinetra::PathSmoothing::none};
+    bool any_angle{};
     bool pursuit{};
     bool flow_fields{};
     int flow_field_agents{2};

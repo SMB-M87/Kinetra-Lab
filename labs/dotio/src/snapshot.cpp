@@ -42,7 +42,7 @@ using kinetra::StateWriter;
 namespace {
 
 constexpr std::string_view state_tag = "dotio-state";
-constexpr std::uint32_t state_version = 1;
+constexpr std::uint32_t state_version = 2;
 
 [[noreturn]] void invalid(const std::string &what) {
     throw std::runtime_error("Invalid dotio state: " + what);
@@ -112,7 +112,8 @@ void store_balance(StateWriter &out, const Balance &balance) {
                         << s.pursuit_cycles << s.enemy_hits;
     const auto &t = balance.tuning;
     out.line("tuning") << t.wander << t.wander_force << t.attack_force << t.pursue_force << t.recover_force
-                       << t.kamikaze_force << t.paths.smoothing << t.paths.pursuit << t.strength;
+                       << t.kamikaze_force << t.paths.smoothing << t.paths.pursuit << t.strength
+                       << t.paths.any_angle;
 }
 Balance restore_balance(StateReader &in) {
     in.line("balance");
@@ -126,7 +127,7 @@ Balance restore_balance(StateReader &in) {
     t.wander = in.choice(WanderMode::path);
     in >> t.wander_force >> t.attack_force >> t.pursue_force >> t.recover_force >> t.kamikaze_force;
     t.paths.smoothing = in.choice(kinetra::PathSmoothing::fillet);
-    in >> t.paths.pursuit >> t.strength;
+    in >> t.paths.pursuit >> t.strength >> t.paths.any_angle;
     try {
         validate(s);
         validate(t);

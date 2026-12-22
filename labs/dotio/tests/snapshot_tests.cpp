@@ -56,6 +56,7 @@ std::unique_ptr<Application> busy_run(std::uint32_t seed, int strength) {
     auto &world = application->simulation();
     world.set_passing(true);
     world.enemy_tuning().wander = WanderMode::path;
+    world.enemy_tuning().paths.any_angle = true;
     world.enemy_tuning().paths.pursuit = true;
     world.enemy_tuning().paths.smoothing = kinetra::PathSmoothing::funnel;
     world.enemy_tuning().strength = strength;
@@ -160,7 +161,7 @@ TEST_CASE("a dotio snapshot refuses what is not one, and a state that does not f
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
                                      "kinetra-snapshot 1 demo 1 tick 200 fingerprint 0000000000000000")),
                     std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 2")), std::runtime_error);
+    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 1")), std::runtime_error);
     CHECK_THROWS_AS(restored(text.substr(0, text.size() / 2)), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
                                      "kinetra-snapshot 1 dotio 1 tick 200 fingerprint 0123456789abcdef")),

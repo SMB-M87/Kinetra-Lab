@@ -42,7 +42,7 @@ void RandomStreams::seed(std::uint32_t seed) {
 
 void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     balance_ = Balance(difficulty);
-    passing_.stop(get_enemies(), grid_);
+    passing_.stop(get_enemies());
     seed_ = seed;
     spawn_credit_ = 0;
     survival_seconds_ = 0;
@@ -81,7 +81,7 @@ kinetra::Vec2 Simulation::stream_around_player() {
                               static_cast<float>(rows) * Grid::cell_size};
     offset_column_ += columns;
     offset_row_ += rows;
-    passing_.end(get_enemies(), grid_, false);
+    passing_.end(get_enemies(), false);
     pursuit_.shift(*this);
     grid_.generate(seed_, offset_row_, offset_column_);
     resident_cells_ = {-1, -1, -1, -1};
@@ -279,7 +279,7 @@ void Simulation::finish_tick(bool invulnerable) {
 void Simulation::reset() {
     ++resets_;
     start_round();
-    passing_.end(get_enemies(), grid_, false);
+    passing_.end(get_enemies(), false);
     pursuit_.forget(*this);
     spawn_credit_ = 0;
     survival_seconds_ = 0;
@@ -332,7 +332,7 @@ void Simulation::add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velo
 }
 
 void Simulation::set_passing(bool passing) {
-    passing_.set(passing, get_enemies(), grid_);
+    passing_.set(passing, get_enemies());
 }
 
 void Simulation::pass_enemies() {
