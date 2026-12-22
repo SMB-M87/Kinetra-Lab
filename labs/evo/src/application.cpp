@@ -698,10 +698,14 @@ bool Application::use_hand(HandTool tool, kinetra::Vec2 point) {
 }
 
 void Application::touch(HandTool tool, kinetra::Vec2 point) {
-    const bool refused = !touch_refusal(tool, point).empty();
+    if (!touch_refusal(tool, point).empty()) {
+        if (tool == HandTool::fire && tool_available(tool) && charges_.left(tool) > 0)
+            fire_lit_by_hand_ = false;
+        return;
+    }
     if (use_hand(tool, point))
         charges_.spend(tool);
-    if (!refused && executed)
+    if (executed)
         executed(hand_command(tool, point));
 }
 
