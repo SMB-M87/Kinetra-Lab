@@ -66,7 +66,8 @@ bool lies_on_the_weight(const kinetra::RollingState &board) {
 bool holds_an_edge(const kinetra::RollingState &board) {
     return std::ranges::any_of(board.wheels, [&board](const auto &wheel) {
         return wheel && std::ranges::any_of(board.wheels, [&wheel](const auto &other) {
-                   return other && dot(wheel->normal, other->normal) < feel::hung_up_facing;
+                   return other && dot(wheel->normal, other->normal) < feel::hung_up_facing &&
+                          dot(other->point - wheel->point, wheel->normal) < 0;
                });
     });
 }
