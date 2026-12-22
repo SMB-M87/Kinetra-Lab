@@ -88,16 +88,30 @@ std::filesystem::path ObservedRuns::next_folder() const {
     }
 }
 
-void ObservedRuns::begin(const World &world) {
+std::unique_ptr<ObservedRuns::Run> ObservedRuns::opened(const std::filesystem::path &folder,
+                                                        const World &world) const {
     if (failure_)
         std::rethrow_exception(failure_);
-    running_ = next_folder();
-    run_ = std::make_unique<Run>(running_, world, tribes_, log_);
+    return std::make_unique<Run>(folder, world, tribes_, log_);
+}
+
+void ObservedRuns::begin(const World &world) {
+    auto folder = next_folder();
+    run_ = opened(folder, world);
+    running_ = std::move(folder);
 }
 
 void ObservedRuns::tick(const World &world) {
     if (run_)
         run_->observatory.observe(world);
+}
+
+void ObservedRuns::restart(const World &ended, const World &begun) {
+    auto folder = next_folder();
+    auto run = opened(folder, begun);
+    end(ended);
+    run_ = std::move(run);
+    running_ = std::move(folder);
 }
 
 void ObservedRuns::end(const World &world) noexcept {

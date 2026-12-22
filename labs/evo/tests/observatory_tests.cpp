@@ -612,6 +612,61 @@ TEST_CASE("a run that cannot be observed says so: at once at the start, and afte
     std::filesystem::remove_all(directory);
 }
 
+TEST_CASE("a RESTART that cannot be observed changes nothing, and the run goes on (#1203)") {
+    struct Refusing final : evo::WorldWatcher {
+        void begin(const evo::World &) override {}
+        void tick(const evo::World &) override { ++ticks; }
+        void restart(const evo::World &, const evo::World &) override {
+            if (refuses)
+                throw std::runtime_error("no room");
+        }
+        void end(const evo::World &) noexcept override { ++ends; }
+        bool refuses{true};
+        int ticks{}, ends{};
+    };
+    const auto watcher = std::make_shared<Refusing>();
+    auto application = meadow_run(7);
+    application->watch(watcher);
+    application->change_rule(evo::LiveRule::food, 2);
+    play(*application, 90);
+    application->follow(application->world().creatures().front().id);
+    REQUIRE(application->chosen());
+    const auto before = application->world().fingerprint();
+    const auto seed = application->status();
+    CHECK(refusal([&] { application->restart(); }) == "no room");
+    CHECK(application->world().fingerprint() == before);
+    CHECK(application->status() == seed);
+    CHECK(application->chosen());
+    CHECK(watcher->ends == 0);
+    play(*application, 10);
+    CHECK(application->world().ticks() == 100);
+    CHECK(watcher->ticks == 100);
+    watcher->refuses = false;
+    application->restart();
+    CHECK(application->world().ticks() == 0);
+    CHECK(application->world().seed() == 8);
+    CHECK(application->world().rules().food_share == 2);
+    CHECK_FALSE(application->chosen());
+}
+
+TEST_CASE("a run whose next folder cannot be made is observed to its own end (#1203)") {
+    const auto directory = empty_directory(std::string(230, 'r'));
+    std::error_code error;
+    if (!std::filesystem::create_directories(directory, error) || error)
+        return;
+    const auto observed = std::make_shared<evo::saves::ObservedRuns>(directory, schools);
+    auto application = meadow_run();
+    application->watch(observed);
+    play(*application, 5);
+    CHECK(refusal([&] { application->restart(); }).starts_with("Cannot make "));
+    CHECK(observed->ended().empty());
+    play(*application, 25);
+    application.reset();
+    REQUIRE(observed->ended().size() == 1);
+    CHECK(field(lines_of(directory / "tribes.jsonl").back(), "tick") == 30);
+    std::filesystem::remove_all(directory);
+}
+
 TEST_CASE("RESTART leaves the folders of an earlier program as they are and takes the first free number "
           "(#1203)") {
     const auto directory = empty_directory("numbered");
