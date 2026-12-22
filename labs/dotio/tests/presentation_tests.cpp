@@ -2365,7 +2365,48 @@ TEST_CASE("after the lock, a click the guide's `?` holds does not continue the r
     session->advance(end_frame, input.move_to(help).click().next_frame(), camera);
     idle(*session, input, camera, 2);
     CHECK_MESSAGE(world.round_over(), "a click on ? does not continue");
+    CHECK(session->explaining());
+    session->advance(end_frame, input.move_to(help).click().next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_FALSE(session->explaining());
     session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
+    CHECK_FALSE(world.round_over());
+}
+
+TEST_CASE(
+    "a press on a toolbar button above Dotio's end screen, touch target included, starts no round (#731)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 60);
+    const auto help = kinetra_lab::Guide::help_rect();
+    const kinetra::Vec2 below_help{help.center().x, kinetra::SettingsOverlay::toolbar_height + 6};
+    const kinetra::Vec2 below_settings{20, kinetra::SettingsOverlay::toolbar_height + 6};
+    REQUIRE(kinetra_lab::Guide::on_help(below_help, kinetra::Device::touch));
+    int finger = 0;
+    const auto tap = [&](kinetra::Vec2 at) {
+        session->advance(end_frame, input.touch_tap(++finger, at).next_frame(), camera);
+        idle(*session, input, camera, 2);
+    };
+    tap(below_settings);
+    CHECK(world.round_over());
+    CHECK_FALSE(session->explaining());
+    for (const auto at : {help.center(), below_help}) {
+        CAPTURE(at.y);
+        tap(at);
+        CHECK(session->explaining());
+        CHECK(world.round_over());
+        tap({640, 700});
+        CHECK_MESSAGE(world.round_over(), "a tap that reads a card starts no round");
+        tap(at);
+        CHECK_FALSE(session->explaining());
+        CHECK(world.round_over());
+    }
+    tap({640, 700});
     CHECK_FALSE(world.round_over());
 }
 

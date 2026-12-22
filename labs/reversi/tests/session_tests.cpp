@@ -1360,6 +1360,20 @@ TEST_CASE("the end screen waits while you read, and a tap that opens explain mod
     CHECK(player.table().match().settings().seed == 5);
 }
 
+TEST_CASE("a tap just below SETTINGS over the end screen opens the panel and starts no new game") {
+    Player player(phone, {.seed = 4});
+    play_a_game(player, [&](Vec2 point) { player.tap(point); });
+    player.reach_end_screen();
+    player.wait(1);
+    const Vec2 below{20, kinetra::SettingsOverlay::toolbar_height + 6};
+    REQUIRE(kinetra::SettingsOverlay::toolbar_at(below, kinetra::Device::touch, 1) ==
+            kinetra::ToolbarButton::settings);
+    player.tap(below);
+    player.touch.frames(2);
+    CHECK(player.session->end_screen() != nullptr);
+    CHECK(player.table().match().settings().seed == 4);
+}
+
 TEST_CASE("a press on `?` over the end screen opens explain mode and never reaches REMATCH" *
           doctest::test_suite("long")) {
     struct Pointer {

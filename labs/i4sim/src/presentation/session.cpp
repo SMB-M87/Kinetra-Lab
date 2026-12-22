@@ -572,11 +572,12 @@ class FactorySession final : public kinetra_lab::Session {
         report_asked_ = false;
     }
     void report_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
-        const bool go_on = ui::end_screen(frame, area, *report_screen_, report_state_);
+        constexpr auto toolbar = kinetra::SettingsOverlay::toolbar_targets();
+        const bool go_on = ui::end_screen(frame, area, *report_screen_, report_state_, toolbar);
         if (frame.runtime())
             if (const auto view = busiest_view(frame, area, *report_screen_))
                 draw_busiest(frame, *view, report_->presence, report_state_.opacity(frame.theme().motion));
-        if (drawn_only || !report_state_.unlocked())
+        if (drawn_only || guide_.explaining() || !report_state_.unlocked())
             return;
         if (go_on || frame.input().hit(kinetra::Key::escape) || frame.input().hit(kinetra::Key::p))
             report_closed_ = true;

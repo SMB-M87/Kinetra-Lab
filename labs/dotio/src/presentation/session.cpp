@@ -353,13 +353,7 @@ class DotioSession final : public Session {
             idle.mouse = pointer.mouse;
             return idle;
         }
-        constexpr ui::Rect settings_button{
-            {0, 0},
-            {kinetra::SettingsOverlay::settings_button_right, kinetra::SettingsOverlay::toolbar_height}};
-        kinetra::Input input = menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
-        std::erase_if(input.fingers,
-                      [&](const kinetra::Finger &finger) { return settings_button.contains(finger.start); });
-        return settings_button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
+        return menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
     }
     void take(EndChoice choice) {
         if (choice == EndChoice::none)
@@ -428,8 +422,9 @@ class DotioSession final : public Session {
                     : launcher.contains(pointer)          ? launcher
                     : watch.contains(pointer)             ? watch
                     : replays.list.contains(pointer)      ? replays.list
-                                                          : kinetra_lab::Guide::help_rect());
-        const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_);
+                                                          : ui::Rect{});
+        constexpr auto toolbar = kinetra::SettingsOverlay::toolbar_targets();
+        const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_, toolbar);
         if (drawn_only && killcam_.ready() && frame.runtime())
             if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {
                 kinetra::ScopedOpacity fade(frame.runtime()->renderer(),
@@ -455,8 +450,7 @@ class DotioSession final : public Session {
             }
             fresh = ui::button(frame, rects->fresh, "NEW", dotio::end_screen_card);
         }
-        frame.cover(kinetra_lab::Guide::help_rect());
-        if (drawn_only || !end_state_.unlocked())
+        if (drawn_only || guide_.explaining() || !end_state_.unlocked())
             return EndChoice::none;
         if (watched || listed) {
             open_studio_ = watched;

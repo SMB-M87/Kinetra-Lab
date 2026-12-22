@@ -1996,6 +1996,44 @@ TEST_CASE("the REPORT button opens the report by mouse and by touch, and the wor
     CHECK_MESSAGE(!shows_card(*touched, i4sim::report_screen_card), "a tap after the lock continues");
 }
 
+TEST_CASE("a press on `?` above the run report opens explain mode and leaves the report open") {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto help = kinetra_lab::Guide::help_rect();
+    const kinetra::Vec2 below{help.center().x, kinetra::SettingsOverlay::toolbar_height + 6};
+    REQUIRE(kinetra_lab::Guide::on_help(below, kinetra::Device::touch));
+    for (const auto &[touch, at] :
+         {std::pair{false, help.center()}, std::pair{true, help.center()}, std::pair{true, below}}) {
+        CAPTURE(touch);
+        CAPTURE(at.y);
+        auto session = running_factory("1680x960+.json");
+        kinetra::SyntheticInput input;
+        int finger = 0;
+        const auto press = [&, touch = touch](kinetra::Vec2 point) {
+            if (touch)
+                input.touch_tap(++finger, point);
+            else
+                input.move_to(point).click();
+            session->advance(0.1, input.next_frame(), camera);
+            session->advance(0.1, input.next_frame(), camera);
+        };
+        session->advance(0.1, input.next_frame(), camera);
+        press(i4sim::report_button_rect().center());
+        REQUIRE(shows_card(*session, i4sim::report_screen_card));
+        session->advance(0.6, input.next_frame(), camera);
+        press(at);
+        CHECK(session->explaining());
+        CHECK(shows_card(*session, i4sim::report_screen_card));
+        press({640, 760});
+        CHECK_MESSAGE(shows_card(*session, i4sim::report_screen_card), "a press that reads a card");
+        press(at);
+        CHECK_FALSE(session->explaining());
+        CHECK(shows_card(*session, i4sim::report_screen_card));
+        press({640, 760});
+        CHECK_FALSE(shows_card(*session, i4sim::report_screen_card));
+    }
+}
+
 TEST_CASE("a run that reaches its time cap opens RUN COMPLETE by itself, once") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};

@@ -110,7 +110,9 @@ class ReversiSession final : public Session {
         end_screen_->row = games_button_row(frame);
         const EndExtras places = end_extras(frame, window, *end_screen_);
         const auto before = end_state_;
-        press.play_again = ui::end_screen(frame, window, *end_screen_, end_state_);
+        constexpr auto toolbar = kinetra::SettingsOverlay::toolbar_targets(kinetra::GifButton::hidden,
+                                                                           kinetra::DebugButton::hidden);
+        press.play_again = ui::end_screen(frame, window, *end_screen_, end_state_, toolbar);
         press.open_games = end_extras_frame(frame, places, *end_replay_, table_.match().settings(), before);
         press.play_again = press.play_again && !press.open_games;
     }
