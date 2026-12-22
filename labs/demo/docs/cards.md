@@ -450,8 +450,8 @@ try: Hide the menu and see that the layers stay on.
 
 ```card id=demo.settings.statistics
 title: Statistics
-what: Shows or hides the statistics line at the bottom.
-why: The line costs nothing to keep; hide it for a clean picture.
+what: Shows or hides the statistics strip at the bottom.
+why: The strip costs nothing to keep; hide it for a clean picture.
 try: Turn it off for a screenshot.
 ```
 
@@ -548,13 +548,13 @@ try: Start the same scene with the same seed and see it repeat.
 
 ## The rest of the screen
 
-The statistics line, the touch controls, the frame-time graph, the inspector and the `?` button.
+The statistics strip, the touch controls, the frame-time graph, the inspector and the `?` button.
 
 ```card id=demo.hud.statistics
-title: Statistics line
-what: Frames per second, awake agents, chunks or scene, avoidance model, pause and slow motion.
-why: It counts what costs time, so a slow frame can be traced to its cause.
-try: Walk through Terrain and watch AGENTS and CHUNKS change.
+title: Statistics strip
+what: Frames, updates reached of the rate set, awake agents, chunks or scene, run state, avoidance.
+why: The bar under UPS fills to the share of the rate reached, and the counts say why.
+try: Walk through Terrain and watch Agents and Chunks change.
 ```
 
 ```card id=demo.hud.move_stick

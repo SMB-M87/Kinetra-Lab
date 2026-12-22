@@ -30,6 +30,9 @@ area:i4sim:
 area:reversi:
   - changed-files:
       - any-glob-to-any-file: labs/reversi/**
+area:skatepark:
+  - changed-files:
+      - any-glob-to-any-file: labs/skatepark/**
 area:shared:
   - changed-files:
       - any-glob-to-any-file: labs/shared/**
