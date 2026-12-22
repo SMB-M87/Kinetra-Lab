@@ -21,6 +21,7 @@ struct ScreenPress {
     bool give_up{};
     bool hint{};
     bool turn_view{};
+    bool take_back{};
 };
 
 std::string status_line(const Table &table);

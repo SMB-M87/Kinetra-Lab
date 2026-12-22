@@ -11,6 +11,10 @@
 #include <optional>
 
 namespace reversi::testing {
+constexpr std::uint64_t frames_for(std::uint64_t nodes) {
+    return (nodes + nodes_per_frame - 1) / nodes_per_frame;
+}
+
 inline Answer in_slices(const Match &match, std::uint64_t &questions) {
     const Thought thought = think_in_slices(match);
     questions = 1;
@@ -35,7 +39,7 @@ inline std::uint64_t check_sliced(const Match &match, const Answer &at_once) {
         return a.move == b.move && a.value == b.value;
     }));
     const bool searches = search_plan(match.settings().opponent, match.position()).has_value();
-    CHECK(questions == (searches ? (at_once.nodes + nodes_per_frame - 1) / nodes_per_frame : 1));
+    CHECK(questions == (searches ? frames_for(at_once.nodes) : 1));
     return questions;
 }
 }

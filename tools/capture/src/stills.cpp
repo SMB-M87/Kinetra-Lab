@@ -6,7 +6,7 @@
 #include "reversi/match.h"
 #include "reversi/opponents.h"
 #include "reversi/presentation/layout.h"
-#include "reversi/presentation/table.h"
+#include "reversi/presentation/pace.h"
 
 #include <kinetra/runtime/engine.h>
 
@@ -97,7 +97,7 @@ void play_reversi(Stage &stage, reversi::Opponent opponent) {
                 stage.click(layout.square(move.square).center());
             match.play(move);
         }
-        stage.wait(reversi::passing_seconds);
+        stage.wait(reversi::longest_pass_seconds);
     }
     stage.aim(stage.viewport() - kinetra::Vec2{4, 4});
     stage.step();

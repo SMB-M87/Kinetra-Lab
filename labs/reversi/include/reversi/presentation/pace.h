@@ -31,8 +31,13 @@ constexpr double turn_seconds(const Turned &turned) {
     return farthest == 0 ? 0 : flip_start(farthest) + flip_seconds;
 }
 
+inline constexpr double pass_told_seconds = 1.0;
+constexpr double pass_seconds(const Turned &turned) {
+    return turn_seconds(turned) + pass_told_seconds;
+}
+
 inline constexpr double longest_turn_seconds = flip_start(board_side - 2) + flip_seconds;
+inline constexpr double longest_pass_seconds = longest_turn_seconds + pass_told_seconds;
 inline constexpr double start_seconds = 3 * flight_step_seconds + flight_seconds;
 static_assert(start_seconds <= thinking_seconds, "the discs are in place before an opponent opens");
-static_assert(longest_turn_seconds + 1 <= passing_seconds, "a pass is told for a second on a still board");
 }

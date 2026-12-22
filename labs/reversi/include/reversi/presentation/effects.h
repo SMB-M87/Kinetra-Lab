@@ -59,6 +59,7 @@ class Effects {
 
     std::uint32_t seed_{};
     std::size_t moves_{};
+    int take_backs_{};
     double since_{};
     bool settled_{true};
     bool given_up_{};

@@ -17,12 +17,19 @@ namespace {
 using kinetra_lab::Document;
 
 constexpr std::string_view game_file_end = ".json";
+constexpr std::uint64_t most_take_backs = 1'000'000;
 
 std::uint32_t seed_from(const nlohmann::json &number) {
     if (!number.is_number_unsigned() ||
         number.get<std::uint64_t>() > std::numeric_limits<std::uint32_t>::max())
         throw std::invalid_argument("A saved Reversi game needs a seed of 32 bits");
     return number.get<std::uint32_t>();
+}
+
+int taken_back_from(const nlohmann::json &number) {
+    if (!number.is_number_unsigned() || number.get<std::uint64_t>() > most_take_backs)
+        throw std::invalid_argument("A saved Reversi game needs a count of moves taken back, from 0");
+    return number.get<int>();
 }
 
 std::string date_from(const nlohmann::json &data) {
@@ -62,7 +69,10 @@ std::optional<SavedGame> load_game(kinetra_lab::Store &store, const std::string 
 }
 
 const Document &game_format() {
-    static const Document format("reversi.game");
+    static const Document format("reversi.game", {[](nlohmann::json data) {
+                                     data["taken_back"] = 0U;
+                                     return data;
+                                 }});
     return format;
 }
 
@@ -80,6 +90,7 @@ nlohmann::json game_data(const SavedGame &game) {
             {"color", std::string(side_key(settings.human))},
             {"moves", moves_text(game.match.moves())},
             {"given_up", game.match.given_up()},
+            {"taken_back", game.match.take_backs()},
             {"date", game.date}};
 }
 
@@ -90,7 +101,7 @@ SavedGame game_from(std::string entry, const nlohmann::json &data) {
     return {.entry = std::move(entry),
             .date = date_from(data),
             .match = replayed(settings, moves_from(data.at("moves").get<std::string>()),
-                              data.at("given_up").get<bool>())};
+                              data.at("given_up").get<bool>(), taken_back_from(data.at("taken_back")))};
 }
 
 bool keep_game(kinetra_lab::Store &store, const SavedGame &game) {
