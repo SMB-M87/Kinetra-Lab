@@ -2278,6 +2278,7 @@ TEST_CASE("with a mover selected a floor tap picks no aisle, and a shift-click s
     Camera2D camera;
     camera.viewport = {1280, 800};
     auto session = corridor_session();
+    session->run_every_due_tick();
     SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
     session->advance(0, click_at(input, camera.world_to_screen({300, -700})), camera);
@@ -2394,6 +2395,7 @@ TEST_CASE("a plain click on the floor sends no mover, and a shift-click sends th
         Camera2D camera;
         camera.viewport = {1280, 800};
         auto session = corridor_session();
+        session->run_every_due_tick();
         SyntheticInput input;
         session->advance(0, input.next_frame(), camera);
         const Vec2 mover = kinetra::flip_y(s.fleet().movers[selected].body.position);
