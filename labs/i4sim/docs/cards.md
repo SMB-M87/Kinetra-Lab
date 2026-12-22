@@ -760,7 +760,7 @@ try: Import the file you exported elsewhere.
 ```card id=i4sim.settings.this_browser
 title: This browser
 what: Says whether this browser keeps your data or may clear it, and how much there is.
-why: A browser short of space may clear a page's data, a phone's browser soonest, unless it agreed to keep it.
+why: A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.
 try: Press it to read what this browser answered, then EXPORT a copy.
 ```
 

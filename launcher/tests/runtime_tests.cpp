@@ -830,7 +830,7 @@ TEST_CASE(
         launcher::Options options{12, 42, 0};
         options.store = std::make_shared<kinetra_lab::WebStore>(std::make_unique<testing::FakePageStorage>(
             std::make_shared<testing::FakePageStorage::Keys>(), std::size_t{4} << 20U, answer));
-        REQUIRE(options.store->write("test/one.txt", std::string(14 * 1024, 'x')));
+        REQUIRE(options.store->write("test/one.txt", std::string(std::size_t{14} << 10U, 'x')));
         options.page_files = std::make_shared<RefusingFiles>();
         options.my_data = true;
         const auto registrations = launcher::applications(options);

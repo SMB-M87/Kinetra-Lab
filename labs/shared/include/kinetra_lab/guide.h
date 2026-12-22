@@ -113,15 +113,15 @@ inline std::vector<kinetra::ActionRow> data_rows_of(const std::shared_ptr<GuideM
 
 class DataRows {
   public:
-    explicit DataRows(std::shared_ptr<GuideMemory> memory)
-        : memory_(std::move(memory)), rows_(data_rows_of(memory_)) {}
+    explicit DataRows(const std::shared_ptr<GuideMemory> &memory)
+        : ask_(memory ? memory->data_rows : nullptr), rows_(data_rows_of(memory)) {}
 
     [[nodiscard]] const std::vector<kinetra::ActionRow> &rows() const { return rows_; }
 
     [[nodiscard]] bool renewed(const kinetra::SettingsOverlay &settings, const kinetra::Input &input) {
-        if (rows_.empty() || !opens(settings, input))
+        if (!ask_ || !opens(settings, input))
             return false;
-        auto now = data_rows_of(memory_);
+        auto now = ask_();
         const bool changed = !std::ranges::equal(now, rows_, [](const auto &one, const auto &other) {
             return one.label == other.label && one.info == other.info;
         });
@@ -141,7 +141,7 @@ class DataRows {
                     kinetra::ToolbarButton::settings);
     }
 
-    std::shared_ptr<GuideMemory> memory_;
+    std::function<std::vector<kinetra::ActionRow>()> ask_;
     std::vector<kinetra::ActionRow> rows_;
 };
 

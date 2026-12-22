@@ -1314,8 +1314,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.settings.this_browser",
             "This browser",
             "Says whether this browser keeps your data or may clear it, and how much there is.",
-            "A browser short of space may clear a page's data, a phone's browser soonest, unless it agreed "
-            "to keep it.",
+            "A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.",
             "Press it to read what this browser answered, then EXPORT a copy.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },

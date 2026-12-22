@@ -1886,7 +1886,7 @@ TEST_CASE("THIS BROWSER says KEEPS IT only once the browser agreed, and how much
         return web.rows[launcher::my_data_browser].info;
     };
     CHECK(info() == "MAY CLEAR WHAT IT KEEPS (0 KB). EXPORT KEEPS A COPY.");
-    REQUIRE(browser.store->write("test/one.txt", std::string(14 * 1024, 'x')));
+    REQUIRE(browser.store->write("test/one.txt", std::string(std::size_t{14} << 10U, 'x')));
     CHECK(info() == "MAY CLEAR WHAT IT KEEPS (14 KB). EXPORT KEEPS A COPY.");
     browser.answer->keeping = Keeping::may_clear;
     CHECK(info() == "MAY CLEAR WHAT IT KEEPS (14 KB). EXPORT KEEPS A COPY.");
@@ -1894,7 +1894,7 @@ TEST_CASE("THIS BROWSER says KEEPS IT only once the browser agreed, and how much
     CHECK(info() == "KEEPS IT (14 KB)");
     REQUIRE(browser.store->write("test/two.txt", "x"));
     CHECK(info() == "KEEPS IT (15 KB)");
-    REQUIRE(browser.store->write("test/two.txt", std::string(1024 * 1024, 'x')));
+    REQUIRE(browser.store->write("test/two.txt", std::string(std::size_t{1} << 20U, 'x')));
     CHECK(info() == "KEEPS IT (1.0 MB)");
     CHECK(browser.answer->asked == 1);
 }
@@ -1935,7 +1935,7 @@ TEST_CASE("in every lab the browser's answer that comes after the start shows wh
     Browser browser;
     launcher::Options options{0, 42, 0};
     options.store = browser.store;
-    REQUIRE(browser.store->write("test/one.txt", std::string(14 * 1024, 'x')));
+    REQUIRE(browser.store->write("test/one.txt", std::string(std::size_t{14} << 10U, 'x')));
     options.page_files = std::make_shared<FakeFiles>();
     options.my_data = true;
     const auto registrations = launcher::applications(options);
