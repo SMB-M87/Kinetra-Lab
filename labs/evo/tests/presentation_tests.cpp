@@ -2,6 +2,7 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
 #include "evo/presentation/rule_panel.h"
@@ -1000,7 +1001,9 @@ TEST_CASE("a hunter shows as a ring in the census's hunter color around a dark c
                    {0.06f, 0.02f, 0.03f}));
 }
 
-TEST_CASE("a recording films the session into a GIF of the window's picture, shrunk") {
+TEST_CASE(
+    "a recording films the session into a GIF of the window's picture, shrunk, and with --brain LAB's panel "
+    "of a creature that stood above the window") {
     kinetra::Runtime runtime("Evo recording", 640, 400);
     auto session = evo::create_session(3, wanderers(2));
     evo::Recording recording;
@@ -1009,6 +1012,8 @@ TEST_CASE("a recording films the session into a GIF of the window's picture, shr
     recording.frames_per_second = 10;
     recording.shrink = 2;
     recording.brain = true;
+    session->advance(0, {}, runtime.camera);
+    runtime.camera.position.y -= 100;
     std::ostringstream out;
     CHECK(evo::record(runtime, *session, recording, out) == 6);
     const auto file = out.str();
@@ -1024,7 +1029,10 @@ TEST_CASE("a recording films the session into a GIF of the window's picture, shr
     CHECK(application.world().ticks() == 120);
     CHECK(application.ups == 240);
     CHECK(session->runs_every_due_tick());
-    CHECK(application.selected() != nullptr);
+    CHECK(application.lab());
+    REQUIRE(application.panel_creature() != nullptr);
+    CHECK_MESSAGE(evo::lab_panel(application, runtime.camera.viewport, nullptr, evo::theme()).has_value(),
+                  "the recording's window has room for the panel");
     recording.speed = 0;
     CHECK_THROWS_AS(evo::record(runtime, *session, recording, out), std::invalid_argument);
 }

@@ -94,6 +94,24 @@ TEST_CASE("the four sense bars count what lies in reach and are as full as it is
     CHECK(evo::sense_bars(empty, empty.creatures().front(), {})[evo::food_bar].share == 0);
 }
 
+TEST_CASE(
+    "the food bar of a single piece is as full as the piece is near: three quarters at a quarter of the "
+    "reach, a quarter at three quarters, empty beyond it (#1202)") {
+    auto settings = bare(1, 0);
+    settings.food_at_start = 1;
+    const evo::World world(settings, 3, founders);
+    REQUIRE(world.food().size() == 1);
+    auto creature = world.creatures().front();
+    const float reach = settings.creature_radius * creature.body.size * (1 + settings.sense.radii);
+    const auto share_at = [&](float distance) {
+        creature.position = world.food().front() + kinetra::Vec2{distance, 0};
+        return evo::sense_bars(world, creature, {})[evo::food_bar].share;
+    };
+    CHECK(share_at(reach / 4) == doctest::Approx(0.75f));
+    CHECK(share_at(3 * reach / 4) == doctest::Approx(0.25f));
+    CHECK(share_at(1.1f * reach) == 0);
+}
+
 TEST_CASE("the brain at work holds one row per sense group, its strongest value and its working lines "
           "(#1202)") {
     evo::Senses felt{};
