@@ -23,7 +23,7 @@ The strongest opponent is on top. Behind each name are the games you won, drew a
 
 In a small window the whole ladder would take too much from the board. On a small phone it folds into two columns, which still show all six opponents. Where even that would make the board clearly smaller, only the line of your opponent stays. While you [look inside the opponent](Reversi-look-inside) or ask for a hint, those numbers take the ladder's place.
 
-You also meet the numbers in two other places: on the opponent's card in [the launcher](Launcher), once you have finished a game against it, and on the end screen.
+You also meet the numbers in three other places: on the opponent's card in [the launcher](Launcher), once you have finished a game against it, on the end screen, and beside [your games](Reversi-games).
 
 ## Choosing your color
 
@@ -62,7 +62,7 @@ Two small [documents](Shared-saved-data-documents) in the [data folder](Shared-s
 
 A result is written as soon as the game ends. It is added to what the file says at that moment, so two windows over one folder do not erase each other's results.
 
-The games themselves are not kept, only how they ended.
+The ladder holds only how games ended. The games themselves have [files of their own](Reversi-games#what-a-file-holds), and the oldest of those are removed in time; the counts stay.
 
 ## When saving fails
 

@@ -42,15 +42,16 @@ The code is `Document` in [storage.h](https://github.com/SMB-M87/Kinetra-Lab/blo
 
 ## Large entries
 
-A replay or a saved world is a large block of bytes, and there is a new one after every round. Without a limit they would fill a disk, and in a browser they would be the end of all saving. So each family of large files has a *budget*: a number of bytes and, if you want, a number of files.
+A replay or a saved world is a large block of bytes, and there is a new one after every round. Without a limit they would fill a disk, and in a browser they would be the end of all saving. So each family of large files has a *budget*: a number of bytes and, if you want, a number of files. Small files that keep coming, such as Reversi's games, have one too.
 
 | Family | Kept |
 | --- | --- |
 | Dotio's replays | The last 10, and the best of each difficulty. At most 200 MB on a desktop, 2 MB in a browser |
 | Evo's generations and worlds | At most 200 MB together, however many |
+| Reversi's [games](Reversi-games#which-games-are-kept) | The last 200, at most 1 MB |
 | GIFs (planned: the budget is there, but no lab makes them yet) | The last 50, at most 200 MB |
 
-A new file is stored first; then the oldest are removed until the family fits again (`write_within()`). Two kinds are never removed: the one just written, and those that are *pinned*, such as your best round. A file that is larger than the whole budget is refused, and so is one that [the store refuses](Shared-saved-data#stores).
+A new file is stored first; then the oldest are removed until the family fits again (`write_within()`). Two kinds are never removed: the one just written, and those that are *pinned*, such as your best round. A budget can also say which files belong to the family (`Budget::counted`); any other file in the folder is neither counted nor removed. A file that is larger than the whole budget is refused, and so is one that [the store refuses](Shared-saved-data#stores).
 
 "Oldest" is read from the name, not from the date of the file, because a date changes when you copy a folder. The names must therefore start with the time: `kinetra_lab::time_stamp()` gives it as `YYYYMMDD-HHMMSS`, in UTC. Numbers in a name count by their value, so of the copies made in one second `-2` goes before `-10`. The numbers of the table stand in one place, `kinetra_lab::budgets`.
 
