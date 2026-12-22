@@ -2374,8 +2374,9 @@ TEST_CASE(
     "LAB draws each rule's knob at its value and its mark at the world's own, a dim knob where no night "
     "falls, and RESET dim until a rule is changed (#1203)") {
     kinetra::Runtime runtime("Evo rules", 1280, 800);
+    const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1}};
     runtime.reader().read_back(true);
-    auto session = evo::create_session(evo::World(evo::testing::bare(1, 1), 4, {}));
+    auto session = evo::create_session(evo::World(evo::testing::bare(1, 0), 4, founders));
     auto &application = session->application();
     application.time().set_paused(true);
     kinetra::SyntheticInput input;
