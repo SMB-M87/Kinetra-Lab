@@ -74,6 +74,30 @@ TEST_CASE("a desktop has the panel beside the board, a phone held upright above 
     CHECK(layout_for({844, 390}).beside);
 }
 
+TEST_CASE("the ladder shows every opponent in the usual windows, and never less than the one you play") {
+    const auto lines = [](Vec2 window) {
+        return ladder_lines_in(layout_for(window).insight, kinetra::DebugMenu::scale(window));
+    };
+    for (const Vec2 window :
+         {Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{960, 540}, Vec2{390, 844}, Vec2{844, 390}, Vec2{768, 1024},
+          Vec2{810, 1080}, Vec2{800, 900}, Vec2{900, 900}, Vec2{1024, 1024}}) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        CHECK(lines(window) == ladder_lines);
+    }
+    for (const Vec2 window :
+         {Vec2{390, 664}, Vec2{393, 660}, Vec2{360, 640}, Vec2{375, 667}, Vec2{320, 568}}) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        CHECK(lines(window) == folded_ladder_lines);
+    }
+    for (const Vec2 window : {Vec2{375, 553}, Vec2{700, 700}}) {
+        CAPTURE(window.x);
+        CHECK(lines(window) == 1);
+        CHECK(layout_for(window).board.size.x >= 0.6f * window.x);
+    }
+}
+
 TEST_CASE("every square is found from its middle and its corners, and nothing outside the board") {
     for (const Vec2 window : windows) {
         const Layout layout = layout_for(window);
@@ -123,6 +147,7 @@ TEST_CASE("while a window is dragged from small to large, every part stays whole
             for (const Rect button :
                  {layout.hint, layout.look_inside, layout.new_game, layout.swap_color, layout.give_up})
                 REQUIRE(button.size.y >= kinetra::min_touch_target);
+            REQUIRE(layout.insight.size.y >= least_ladder_line * kinetra::DebugMenu::scale({width, height}));
         }
 }
 

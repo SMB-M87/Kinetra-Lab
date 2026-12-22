@@ -41,6 +41,7 @@ add_subdirectory("${KINETRA_SOURCE_DIR}" kinetra-core)
 set(BUILD_TESTING ${lab_testing})
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+include(cmake/LongTests.cmake)
 function(kinetra_lab_smoke_log name variable)
     set(log)
     if(NOT "$ENV{KINETRA_ARTIFACTS}" STREQUAL "")

@@ -227,8 +227,8 @@ struct LadderRow {
     std::array<float, 3> counts{};
 };
 
-LadderRow ladder_row(ui::Rect place, float padding, float longest) {
-    const float count = std::max(place.size.x * 0.17f, longest + padding), mark = place.size.y / 4;
+LadderRow ladder_row(ui::Rect place, float padding, float count) {
+    const float mark = place.size.y / 4;
     LadderRow row{.place = place, .mark = mark, .name = place.left() + 2 * padding + 2 * mark};
     for (std::size_t column = 0; column < row.counts.size(); ++column)
         row.counts.at(column) =
@@ -254,22 +254,28 @@ void ladder_words(ui::Frame &frame, const LadderRow &row, std::string_view name,
 void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent playing) {
     const ui::Theme &look = frame.theme();
     const float scale = frame.scale(), padding = look.metrics.padding * scale;
-    constexpr std::size_t lines = opponent_count + 1;
-    const float line = std::clamp(area.size.y / static_cast<float>(lines), 12 * scale, 14 * scale);
-    const bool whole = area.size.y >= line * static_cast<float>(lines);
-    if (!whole && area.size.y < line)
+    const std::size_t shown = ladder_lines_in(area, scale);
+    if (shown == 0)
         return;
-    const ui::Rect panel{area.corner, {area.size.x, whole ? line * static_cast<float>(lines) : line}};
+    const auto lines = static_cast<float>(shown);
+    const float line = shown == 1 ? least_ladder_line * scale : std::min(area.size.y / lines, 14 * scale);
+    const ui::Rect panel{area.corner, {area.size.x, std::min(area.size.y, line * lines)}};
     frame.explain(panel, "reversi.hud.ladder");
     kinetra::Runtime *runtime = frame.runtime();
     if (!runtime)
         return;
     ui::draw_frame(*runtime, panel, ui::panel_frame(look), scale);
+    const bool folded = shown == folded_ladder_lines;
     const float longest = ui::text_width(look, ui::TextRole::small, "DRAWN") * scale;
+    const auto rungs = ui::columns(panel, std::vector<float>(folded ? 2 : 1, ui::fill));
     const auto place = [&](std::size_t index) {
+        const std::size_t under = shown - 1;
+        const std::size_t column = index > under ? 1 : 0;
+        const ui::Rect side = rungs[column];
+        const float width = side.size.x;
         return ladder_row(
-            {{panel.left(), panel.top() + static_cast<float>(index) * line}, {panel.size.x, line}}, padding,
-            longest);
+            {{side.left(), panel.top() + static_cast<float>(index - column * under) * line}, {width, line}},
+            padding, folded ? 0.12f * width : std::max(0.17f * width, longest + padding));
     };
     const auto rung = [&](std::size_t index, Opponent opponent) {
         const LadderRow row = place(index);
@@ -285,15 +291,19 @@ void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent
                      {count_text(tally.won), count_text(tally.drawn), count_text(tally.lost)},
                      current ? look.colors.bright : look.colors.text);
     };
-    if (!whole) {
+    if (shown == 1) {
         rung(0, playing);
         return;
     }
-    LadderRow heading = place(0);
-    heading.name = heading.place.left() + padding;
-    ladder_words(frame, heading,
-                 "BEATEN " + std::to_string(ladder.beaten_count()) + " OF " + std::to_string(opponent_count),
-                 {"WON", "DRAWN", "LOST"}, look.colors.dim);
+    const std::string beaten =
+        "BEATEN " + std::to_string(ladder.beaten_count()) + " OF " + std::to_string(opponent_count);
+    LadderRow heading = ladder_row({panel.corner, {panel.size.x, line}}, padding,
+                                   std::max(0.17f * panel.size.x, longest + padding));
+    heading.name = panel.left() + padding;
+    if (folded)
+        ladder_words(frame, heading, beaten, {"", "", "WON, DRAWN, LOST"}, look.colors.dim);
+    else
+        ladder_words(frame, heading, beaten, {"WON", "DRAWN", "LOST"}, look.colors.dim);
     for (std::size_t index = 0; index < opponent_count; ++index)
         rung(index + 1, static_cast<Opponent>(opponent_count - 1 - index));
 }

@@ -262,7 +262,8 @@ TEST_CASE("dotio offers its difficulties with the configured default") {
     CHECK(launcher::selection(Variant::demo, {0, 42, 2}).configuration == 0);
 }
 
-TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the last difficulty") {
+TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the last difficulty" *
+          doctest::test_suite("long")) {
     launcher::Options options{0, 42, dotio::default_difficulty};
     options.store = std::make_shared<kinetra_lab::MemoryStore>();
     options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
@@ -529,7 +530,7 @@ TEST_CASE("difficulty names parse and unknown names are rejected") {
     CHECK_THROWS_AS(dotio::difficulty_index("impossible"), std::invalid_argument);
 }
 
-TEST_CASE("Demo offers its twelve scenarios and starts the selected scene") {
+TEST_CASE("Demo offers its twelve scenarios and starts the selected scene" * doctest::test_suite("long")) {
     const launcher::Options options{0, 42, 0, 2};
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations[demo_row];
@@ -1008,6 +1009,22 @@ class FailingStore final : public kinetra_lab::Store {
         return kept.entries();
     }
 };
+}
+
+TEST_CASE("a data folder that cannot be read costs REVERSI its counts, not its cards or its games") {
+    auto store = std::make_shared<FailingStore>();
+    REQUIRE(reversi::keep_result(store->kept, reversi::Opponent::random, reversi::Result::won));
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = store;
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    store->fail_read = true;
+    CHECK(reversi_lab.refresh().entries.at(0).text == reversi::opponent_cards.at(0).idea);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    CHECK(reversi_lab.create(camera, 0));
+    store->fail_read = false;
+    CHECK(reversi_lab.refresh().entries.at(0).text.starts_with("1 won, 0 drawn, 0 lost. "));
 }
 
 TEST_CASE("a data folder that fails gives a notice or a row that informs, never an ended launcher") {
@@ -1737,7 +1754,8 @@ TEST_CASE("MY DATA's EXPORT names the file a browser refused, keeps the data and
 }
 
 TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo and Reversi keep "
-          "their stills") {
+          "their stills" *
+          doctest::test_suite("long")) {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
     options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
@@ -1811,7 +1829,8 @@ std::size_t play_every_preview(std::vector<kinetra::ApplicationRegistration> reg
 }
 }
 
-TEST_CASE("previews that play for seconds in the menu leave the run's store and settings alone") {
+TEST_CASE("previews that play for seconds in the menu leave the run's store and settings alone" *
+          doctest::test_suite("long")) {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
     options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
@@ -1873,7 +1892,8 @@ TEST_CASE("a lab started alone previews its cards without handing out its first 
     CHECK_FALSE(host.preview_session());
 }
 
-TEST_CASE("an i4sim blueprint still starts after its card played in the overlay") {
+TEST_CASE("an i4sim blueprint still starts after its card played in the overlay" *
+          doctest::test_suite("long")) {
     auto registrations = launcher::applications({0, 42, 0});
     const auto cards = registrations[i4sim_row].choice.configurations.size();
     REQUIRE(cards > 1);
@@ -2268,7 +2288,8 @@ std::vector<std::string> help_sections(std::string_view lab) {
 }
 }
 
-TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)") {
+TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)" *
+          doctest::test_suite("long")) {
     for (const auto &start : lab_starts) {
         LabPage page(start, {1170, 2532}, 3);
         CAPTURE(page.lab);
@@ -2354,13 +2375,15 @@ void check_panel_fits(const std::vector<std::size_t> &open) {
 }
 }
 
-TEST_CASE("every lab's settings panel stays inside the page with at most one help section open (#475)") {
+TEST_CASE("every lab's settings panel stays inside the page with at most one help section open (#475)" *
+          doctest::test_suite("long")) {
     check_panel_fits({});
     check_panel_fits({0});
     check_panel_fits({1});
 }
 
-TEST_CASE("every lab's settings panel stays inside the page with both help sections open (#475)") {
+TEST_CASE("every lab's settings panel stays inside the page with both help sections open (#475)" *
+          doctest::test_suite("long")) {
     check_panel_fits({1, 0});
 }
 

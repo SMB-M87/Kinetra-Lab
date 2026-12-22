@@ -13,6 +13,7 @@ if(BUILD_TESTING)
             tests/insight_tests.cpp tests/match_tests.cpp tests/opponents_tests.cpp tests/othello_tests.cpp
             tests/tally_tests.cpp
         LIBRARIES kinetra_reversi_testing)
+    kinetra_lab_label_long(kinetra_reversi_tests kinetra_reversi --test-suite=long)
     kinetra_add_doctest(kinetra_reversi_perft_tests PREFIX kinetra_reversi_perft
         SOURCES tests/perft_tests.cpp LIBRARIES kinetra_reversi_testing LABELS slow TIMEOUT 600)
     kinetra_add_doctest(kinetra_reversi_ladder_tests PREFIX kinetra_reversi_ladder
@@ -34,6 +35,7 @@ if(KINETRA_BUILD_RUNTIME)
             SOURCES tests/ladder_file_tests.cpp tests/table_tests.cpp tests/layout_tests.cpp tests/session_tests.cpp
                 tests/effects_tests.cpp tests/insight_view_tests.cpp
             LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing kinetra_lab_testing)
+        kinetra_lab_label_long(kinetra_reversi_play_tests kinetra_reversi_play --test-suite=long)
         kinetra_add_doctest(kinetra_reversi_thinking_tests PREFIX kinetra_reversi_thinking
             SOURCES tests/thinking_tests.cpp
             LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing LABELS slow TIMEOUT 1800)

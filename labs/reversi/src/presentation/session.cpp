@@ -111,7 +111,8 @@ class ReversiSession final : public Session {
             end_state_.advance(elapsed);
         } else if (effects_.end_shown(table_)) {
             const Match &match = table_.match();
-            end_screen_ = end_screen_of(match, ladder_.tally(match.settings().opponent));
+            end_screen_ = end_screen_of(match, ladder_.tally(match.settings().opponent),
+                                        unsaved_.empty() ? Kept::saved : Kept::for_now);
             end_state_.reset();
         }
     }

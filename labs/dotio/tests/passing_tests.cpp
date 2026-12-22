@@ -171,7 +171,8 @@ TEST_CASE("PASSING runs at the debug menu's extreme movement tuning") {
         }
 }
 
-TEST_CASE("a recovering enemy and a pursuer head-on pass in agreed lanes and both arrive without contact") {
+TEST_CASE("a recovering enemy and a pursuer head-on pass in agreed lanes and both arrive without contact" *
+          doctest::test_suite("long")) {
     Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, true);
     arena.carve(20, 10, 26, 50);
     arena.wake();
@@ -306,7 +307,8 @@ TEST_CASE("an enemy records the push out of the neighbors it runs into") {
     CHECK_FALSE(enemy.steered_passing());
 }
 
-TEST_CASE("every enemy records what it wanted, the cells it searched and the neighbors it touched") {
+TEST_CASE("every enemy records what it wanted, the cells it searched and the neighbors it touched" *
+          doctest::test_suite("long")) {
     for (const bool passing : {false, true}) {
         CAPTURE(passing);
         Arena plain({{23, 14, 23, 46}, {23, 46, 23, 14}}, passing),

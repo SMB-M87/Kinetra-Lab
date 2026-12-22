@@ -70,7 +70,8 @@ TEST_CASE("attract mode has a scene of each lab but Reversi, in the menu's order
     CHECK(dynamic_cast<evo::Session *>(scenes[3].get()));
 }
 
-TEST_CASE("attract mode plays every lab in turn from the untouched menu, and saves nothing") {
+TEST_CASE("attract mode plays every lab in turn from the untouched menu, and saves nothing" *
+          doctest::test_suite("long")) {
     const auto options = run_options();
     const auto before = options.store->entries();
     const auto registrations = launcher::applications(options);
@@ -105,7 +106,8 @@ TEST_CASE("attract mode plays every lab in turn from the untouched menu, and sav
     CHECK(options.settings->writes() == 0);
 }
 
-TEST_CASE("Dotio's attract scene plays itself for its whole time, death included") {
+TEST_CASE("Dotio's attract scene plays itself for its whole time, death included" *
+          doctest::test_suite("long")) {
     const auto options = run_options();
     const auto settings = launcher::attract(options, launcher::applications(options));
     kinetra::Camera2D camera;
@@ -149,7 +151,8 @@ TEST_CASE("only the launcher has attract scenes: the bindings of a lab started a
     CHECK(launcher::launcher_bindings(run_options()).attract.scenes.empty());
 }
 
-TEST_CASE("a whole round takes its real times: a minute of rest, then 20 seconds of each lab, twice") {
+TEST_CASE("a whole round takes its real times: a minute of rest, then 20 seconds of each lab, twice" *
+          doctest::test_suite("long")) {
     const auto options = run_options();
     kinetra::AttractMode attract(launcher::attract(options, launcher::applications(options)));
     const kinetra::Vec2 phone{390, 844};
@@ -171,7 +174,8 @@ TEST_CASE("a whole round takes its real times: a minute of rest, then 20 seconds
     }
 }
 
-TEST_CASE("a key, a click and a tap each stop every lab's scene, and the next minute plays the next lab") {
+TEST_CASE("a key, a click and a tap each stop every lab's scene, and the next minute plays the next lab" *
+          doctest::test_suite("long")) {
     const auto options = run_options();
     const auto registrations = launcher::applications(options);
     const std::size_t scenes = labs_that_play_alone(registrations).size();
@@ -243,7 +247,7 @@ TEST_CASE("the scenes are the same whatever the visitor chose, saved or opened")
     CHECK(options.store->entries() == before);
 }
 
-TEST_CASE("Dotio's second scene plays as its first did, from a new start") {
+TEST_CASE("Dotio's second scene plays as its first did, from a new start" * doctest::test_suite("long")) {
     const auto options = run_options();
     const auto settings = launcher::attract(options, launcher::applications(options));
     const auto &create = settings.scenes.at(static_cast<std::size_t>(Variant::dotio)).create;
@@ -265,7 +269,8 @@ TEST_CASE("Dotio's second scene plays as its first did, from a new start") {
     CHECK(path() == first);
 }
 
-TEST_CASE("Dotio's scene plays on at a frame a second and in the smallest window") {
+TEST_CASE("Dotio's scene plays on at a frame a second and in the smallest window" *
+          doctest::test_suite("long")) {
     const auto options = run_options();
     const auto settings = launcher::attract(options, launcher::applications(options));
     for (const auto size : {kinetra::Vec2{1, 1}, kinetra::Vec2{160, 120}, window}) {

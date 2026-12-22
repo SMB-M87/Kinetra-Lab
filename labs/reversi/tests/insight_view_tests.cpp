@@ -285,7 +285,8 @@ TEST_CASE("the search for your moves stands still while you read in explain mode
     CHECK(player.session->insight().view() == View::closed);
 }
 
-TEST_CASE("every card of the view is reached in explain mode, on a phone and a desktop") {
+TEST_CASE("every card of the view is reached in explain mode, on a phone and a desktop" *
+          doctest::test_suite("long")) {
     for (const Vec2 viewport : {desktop, phone}) {
         CAPTURE(viewport.x);
         std::set<std::string> cards;
@@ -352,7 +353,8 @@ TEST_CASE("the five buttons stand in rows, large enough for a finger, and their 
             }
 }
 
-TEST_CASE("the panel holds the ladder while nothing is open, and the numbers of a hint or a view instead") {
+TEST_CASE("the panel holds the ladder while nothing is open, and the numbers of a hint or a view instead" *
+          doctest::test_suite("long")) {
     for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}}) {
         CAPTURE(viewport.x);
         Player player(viewport, {.seed = 4, .opponent = Opponent::strategist});
@@ -566,7 +568,8 @@ TEST_CASE("a move in the middle of a search drops it, and the next turn has a se
     }
 }
 
-TEST_CASE("HINT in the middle of the opponent's search takes SOLVER's own frames, and the view follows it") {
+TEST_CASE("HINT in the middle of the opponent's search takes SOLVER's own frames, and the view follows it" *
+          doctest::test_suite("long")) {
     Watched game{Table({.seed = 4, .opponent = Opponent::strategist})};
     play_turns(game.table, 4);
     for (int frames = 0; frames < 30; ++frames)
@@ -621,7 +624,8 @@ TEST_CASE("the last move shown is always the newest it made, over games in which
     CHECK(after_own_pass > 0);
 }
 
-TEST_CASE("a new game forgets the last move, your moves and the hint, and keeps the view open") {
+TEST_CASE("a new game forgets the last move, your moves and the hint, and keeps the view open" *
+          doctest::test_suite("long")) {
     for (const int turns : {0, 1}) {
         CAPTURE(turns);
         Watched game{Table({.seed = 4, .opponent = Opponent::minimax})};
@@ -715,7 +719,8 @@ TEST_CASE("a hint frames its square alone, with the view closed as well, until t
     CHECK(framed() == 0);
 }
 
-TEST_CASE("a game goes on frame for frame the same while you look inside and ask for hints") {
+TEST_CASE("a game goes on frame for frame the same while you look inside and ask for hints" *
+          doctest::test_suite("long")) {
     const auto frames_of_a_game = [](MatchSettings settings, bool looking) {
         Player player(desktop, settings);
         std::vector<std::size_t> played;
@@ -744,7 +749,8 @@ TEST_CASE("a game goes on frame for frame the same while you look inside and ask
         }
 }
 
-TEST_CASE("the settings panel holds a hint, and no key turns the view behind it") {
+TEST_CASE("the settings panel holds a hint, and no key turns the view behind it" *
+          doctest::test_suite("long")) {
     Player player(desktop, {.seed = 4, .opponent = Opponent::strategist});
     player.press(Key::h);
     REQUIRE(player.session->insight().looking_for_hint());

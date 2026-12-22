@@ -196,7 +196,8 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fault({"easy"}, {{"a", "{}"}}, 180) == "");
 }
 
-TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a game played alone") {
+TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a game played alone" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"easy", "hard"}, {{"steering", "{}"}, {"path", R"({"wander": "path"})"}}, 3);
     const auto runs = kinetra::experiment_runs(matrix(bench));
     const auto play = [&](const kinetra::ExperimentRun &run) { return bench.run(run, std::nullopt); };
@@ -224,7 +225,8 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a gam
     CHECK(differs);
 }
 
-TEST_CASE("a run's event log lists the events it counted and does not change the run") {
+TEST_CASE("a run's event log lists the events it counted and does not change the run" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"hard"}, {{"steering", "{}"}}, 20);
     const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_events";
     std::filesystem::remove_all(directory);
@@ -285,7 +287,7 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     CHECK(std::vector(row.end() - 3, row.end()) == std::vector<std::string>{"0", "0", "0"});
 }
 
-TEST_CASE("a run measures how its enemies' paths look (#247)") {
+TEST_CASE("a run measures how its enemies' paths look (#247)" * doctest::test_suite("long")) {
     const auto bench = adapter({"hard"}, {{"steering", "{}"}}, 60);
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     CHECK(result.turning_per_cell > 0);
@@ -296,7 +298,8 @@ TEST_CASE("a run measures how its enemies' paths look (#247)") {
         CHECK(result.path_length_ratio >= 1);
 }
 
-TEST_CASE("a variant's state forces take effect, and the defaults written out play as none (#248)") {
+TEST_CASE("a variant's state forces take effect, and the defaults written out play as none (#248)" *
+          doctest::test_suite("long")) {
     const auto bench =
         adapter({"hard"},
                 {{"plain", "{}"},
@@ -310,7 +313,8 @@ TEST_CASE("a variant's state forces take effect, and the defaults written out pl
     CHECK(play(2) != play(0));
 }
 
-TEST_CASE("path smoothing off plays as before, and on smooths the routes it counts (#247)") {
+TEST_CASE("path smoothing off plays as before, and on smooths the routes it counts (#247)" *
+          doctest::test_suite("long")) {
     const auto bench =
         adapter({"hard"},
                 {{"plain", "{}"},
@@ -436,7 +440,8 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
     CHECK(files == 12);
 }
 
-TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)") {
+TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"hard"}, {{"plain", "{}"}, {"today", R"({"strength": 0})"}}, 20);
     const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 2}, std::nullopt);
     const auto today = bench.run({.variant = 1, .scenario = 0, .seed = 2}, std::nullopt);
@@ -445,7 +450,8 @@ TEST_CASE("a game run times its slowest decision, and the variant at strength 0 
     CHECK(plain.slowest_decision <= plain.slowest_tick);
 }
 
-TEST_CASE("the strengths 1 to 4 play other games, the same on one and four threads (#248)") {
+TEST_CASE("the strengths 1 to 4 play other games, the same on one and four threads (#248)" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"hard", "hard:mixed"},
                                {{"today", R"({"strength": 0})"},
                                 {"level-1", R"({"strength": 1})"},
@@ -477,7 +483,8 @@ TEST_CASE("the strengths 1 to 4 play other games, the same on one and four threa
                     std::invalid_argument);
 }
 
-TEST_CASE("the mixed player draws each strategy, and plays the one it drew (#248)") {
+TEST_CASE("the mixed player draws each strategy, and plays the one it drew (#248)" *
+          doctest::test_suite("long")) {
     std::vector<std::uint32_t> seeds(3);
     std::vector<bool> drawn(3, false);
     for (std::uint32_t seed = 1; seed <= 30; ++seed) {
@@ -556,7 +563,8 @@ TEST_CASE("a capture arena is a connected maze cut from the terrain, with the gr
     }
 }
 
-TEST_CASE("a capture run takes no fewer rounds than the exact value, and is the same per seed (#248)") {
+TEST_CASE("a capture run takes no fewer rounds than the exact value, and is the same per seed (#248)" *
+          doctest::test_suite("long")) {
     for (std::uint32_t seed = 1; seed <= 20; ++seed) {
         CAPTURE(seed);
         const auto run = play_capture(seed, 1);
@@ -587,7 +595,8 @@ TEST_CASE("a capture run takes no fewer rounds than the exact value, and is the 
 }
 
 TEST_CASE(
-    "three pursuers chase an evader that searches, the same per seed, and the tree search plays (#248)") {
+    "three pursuers chase an evader that searches, the same per seed, and the tree search plays (#248)" *
+    doctest::test_suite("long")) {
     for (std::uint32_t seed = 1; seed <= 3; ++seed) {
         CAPTURE(seed);
         for (const int strength : {0, 2, 3}) {
@@ -613,7 +622,8 @@ TEST_CASE(
 }
 
 TEST_CASE("the searching levels never beat the exact value, are the same per seed, and level 2 captures "
-          "sooner (#248)") {
+          "sooner (#248)" *
+          doctest::test_suite("long")) {
     std::uint64_t today = 0, searched = 0;
     const std::vector<std::pair<std::size_t, std::uint32_t>> games{{1, 1}, {1, 2}, {1, 3}, {1, 4},
                                                                    {1, 5}, {1, 6}, {2, 1}, {2, 3}};

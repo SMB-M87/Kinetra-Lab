@@ -6,6 +6,7 @@
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
 #include "reversi/testing/positions.h"
+#include "reversi/testing/throwing_store.h"
 
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/storage.h"
@@ -20,6 +21,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <memory>
@@ -398,6 +400,77 @@ TEST_CASE("results that could not be saved reach the file once, with the next re
         give_up_a_game(player);
         CHECK(load_ladder(*store).ladder.tally(Opponent::greedy) == Tally{.lost = lost});
         CHECK(player.session->ladder() == load_ladder(*store).ladder);
+    }
+}
+
+TEST_CASE("the ladder shows its seven lines wherever the layout has room, else folded in four, else one") {
+    Player player(phone, {.seed = 4});
+    int whole = 0, folded = 0, single = 0;
+    const auto look_at = [&](Vec2 window) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        player.touch.camera.viewport = window;
+        player.touch.frames(1);
+        const auto &entries = player.session->explained().entries();
+        const auto shown = std::ranges::find(entries, "reversi.hud.ladder", &ui::ExplainEntry::card);
+        REQUIRE(shown != entries.end());
+        const ui::Rect room = layout_for(window).insight;
+        const float least = least_ladder_line * kinetra::DebugMenu::scale(window);
+        const bool all = room.size.y >= least * ladder_lines;
+        const bool fold = !all && room.size.y >= least * folded_ladder_lines &&
+                          room.size.x >= folded_ladder_width * kinetra::DebugMenu::scale(window);
+        REQUIRE(shown->rect.size.y <= room.size.y);
+        REQUIRE((shown->rect.size.y >= 6 * least) == all);
+        REQUIRE((shown->rect.size.y >= 3 * least) == (all || fold));
+        ++(all ? whole : fold ? folded : single);
+    };
+    for (const float width : {320.f, 340.f, 360.f, 375.f, 390.f, 393.f, 412.f, 430.f})
+        for (float height = 568; height <= 900; ++height)
+            look_at({width, height});
+    for (float width = 850; width <= 2000; width += 115)
+        for (float height = 390; height <= 1400; height += 7)
+            look_at({width, height});
+    CHECK(whole > 1000);
+    CHECK(folded > 500);
+    CHECK(single > 0);
+}
+
+TEST_CASE("a data folder that fails costs the saving, not the game, and the end screen says so") {
+    const auto notes = [](const Player &player) {
+        std::vector<std::string> lines;
+        for (const auto &section : player.session->end_screen()->sections)
+            if (const auto *found = std::get_if<ui::EndNotes>(&section))
+                lines.insert(lines.end(), found->lines.begin(), found->lines.end());
+        return lines;
+    };
+    const auto store = std::make_shared<testing::ThrowingStore>();
+    for (const bool reading : {false, true}) {
+        CAPTURE(reading);
+        const auto guide = kinetra_lab::guide_memory(store, "reversi");
+        store->fail_read = reading;
+        store->fail_write = !reading;
+        Player player(desktop, {.seed = 4, .opponent = Opponent::greedy, .human = Side::white}, guide);
+        while (player.table().stage() != Stage::choosing)
+            player.touch.frames(1);
+        give_up_a_game(player);
+        player.reach_end_screen();
+        CHECK(player.session->ladder().tally(Opponent::greedy) == Tally{.lost = 1});
+        CHECK(notes(player) ==
+              std::vector<std::string>{
+                  "Against GREEDY: 0 won, 0 drawn, 1 lost.",
+                  "This result could not be saved: it counts until you leave for the menu."});
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(1);
+        player.click(player.layout.swap_color.center());
+        CHECK(player.table().match().settings().human == Side::black);
+        CHECK(store->kept.entries().empty());
+        store->fail_read = store->fail_write = false;
+        give_up_a_game(player);
+        player.reach_end_screen();
+        CHECK(notes(player) == std::vector<std::string>{"Against GREEDY: 0 won, 0 drawn, 2 lost."});
+        CHECK(load_ladder(*store).ladder.tally(Opponent::greedy) == Tally{.lost = 2});
+        store->kept.remove(ladder_entry);
+        store->kept.remove(settings_entry);
     }
 }
 
@@ -805,7 +878,8 @@ TEST_CASE("the end screen waits while you read, and a tap that opens explain mod
     CHECK(player.table().match().settings().seed == 5);
 }
 
-TEST_CASE("a press on `?` over the end screen opens explain mode and never reaches REMATCH") {
+TEST_CASE("a press on `?` over the end screen opens explain mode and never reaches REMATCH" *
+          doctest::test_suite("long")) {
     struct Pointer {
         kinetra::Device device;
         float density;
@@ -1150,7 +1224,7 @@ TEST_CASE("a finger that went down before the turn, the game or a held screen ta
         player.tap(player.center(first_choice()));
         CHECK(moves() == 1);
     }
-    SUBCASE("PLAY AGAIN, by a finger from the settings panel, explain mode or the game before") {
+    SUBCASE("REMATCH, by a finger from the settings panel, explain mode or the game before") {
         play_a_game(player, [&](Vec2 point) { player.tap(point); });
         player.reach_end_screen();
         player.wait(1);
@@ -1341,7 +1415,8 @@ TEST_CASE("the log tells the end of a game that R leaves in the frame in which i
     }
 }
 
-TEST_CASE("a turn held behind the settings panel goes on where it was, to the same answer") {
+TEST_CASE("a turn held behind the settings panel goes on where it was, to the same answer" *
+          doctest::test_suite("long")) {
     for (const Opponent opponent : {Opponent::random, Opponent::alpha_beta, Opponent::solver}) {
         CAPTURE(card_of(opponent).name);
         const MatchSettings settings{.seed = 4, .opponent = opponent};

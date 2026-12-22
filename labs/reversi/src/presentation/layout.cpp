@@ -16,13 +16,15 @@ using kinetra::Vec2;
 
 struct Sizes {
     float margin, gap, score, score_least, status, actions, button_least, panel_least, panel_most;
+    float ladder_line, ladder_folded, ladder;
     float looking_wide, looking_beside, looking_high, looking_low;
 
     explicit Sizes(float scale)
         : margin(pixels(8 * scale)), gap(pixels(6 * scale)), score(pixels(36 * scale)),
           score_least(pixels(144 * scale)), status(pixels(20 * scale)),
           actions(std::max(kinetra::min_touch_target, pixels(30 * scale))), button_least(pixels(74 * scale)),
-          panel_least(pixels(200 * scale)), panel_most(pixels(296 * scale)),
+          panel_least(pixels(200 * scale)), panel_most(pixels(296 * scale)), ladder_line(for_lines(1, scale)),
+          ladder_folded(for_lines(folded_ladder_lines, scale)), ladder(for_lines(ladder_lines, scale)),
           looking_wide(pixels(400 * scale)), looking_beside(pixels(100 * scale)),
           looking_high(pixels(90 * scale)), looking_low(pixels(64 * scale)) {}
     float looking(float width) const { return width >= looking_wide ? looking_low : looking_high; }
@@ -37,11 +39,27 @@ struct Sizes {
     }
 
   private:
+    static float for_lines(std::size_t lines, float scale) {
+        return pixels(static_cast<float>(lines) * least_ladder_line * scale + 0.5f);
+    }
     static float pixels(float length) { return kinetra::overlay::snapped({length, 0}).x; }
 };
 
 float whole_squares(float side) {
     return static_cast<float>(board_side * std::max(1, static_cast<int>(side) / board_side));
+}
+
+template <class BoardOver>
+float board_over_ladder(const Sizes &sizes, bool two_rows_of_buttons, const BoardOver &board_over) {
+    constexpr float kept_for_the_whole_ladder = 0.8f, kept_for_the_folded_ladder = 0.9f;
+    const float over_a_line = board_over(sizes.ladder_line), over_all = board_over(sizes.ladder);
+    if (!two_rows_of_buttons)
+        return over_all >= kept_for_the_whole_ladder * over_a_line ? over_all : over_a_line;
+    if (over_all == over_a_line)
+        return over_all;
+    const float over_folded =
+        board_over(std::max(sizes.ladder_folded, sizes.looking_high - sizes.actions - sizes.gap));
+    return over_folded >= kept_for_the_folded_ladder * over_a_line ? over_folded : over_a_line;
 }
 
 ui::Rect board_at(Vec2 corner, float board) {
@@ -145,6 +163,16 @@ Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board, bool l
 }
 }
 
+std::size_t ladder_lines_in(ui::Rect area, float scale) {
+    const float line = least_ladder_line * scale;
+    if (area.size.y >= static_cast<float>(ladder_lines) * line)
+        return ladder_lines;
+    if (area.size.y >= static_cast<float>(folded_ladder_lines) * line &&
+        area.size.x >= folded_ladder_width * scale)
+        return folded_ladder_lines;
+    return area.size.y >= line ? 1 : 0;
+}
+
 ui::Rect Layout::square(Square square) const {
     const Vec2 size = board.size / static_cast<float>(board_side);
     const int column = square % board_side, row = square / board_side;
@@ -164,18 +192,23 @@ Layout layout_for(Vec2 viewport, bool looking) {
     const ui::Rect area{
         {sizes.margin, top},
         {std::max(0.f, viewport.x - 2 * sizes.margin), std::max(0.f, viewport.y - top - sizes.margin)}};
-    const float beside = std::min(area.size.y, area.size.x - sizes.panel_least - 2 * sizes.gap);
-    const auto between_rows = [&](float buttons, float panel) {
+    const auto over = [&](float buttons, float panel) {
         return whole_squares(std::min(area.size.x, area.size.y - sizes.score - sizes.status - buttons -
-                                                       panel - 3 * sizes.gap));
+                                                       panel - 4 * sizes.gap));
     };
-    const float panel = looking ? sizes.looking(area.size.x) + sizes.gap : 0;
-    const float every_button = between_rows(sizes.buttons(area.size.x), panel);
-    const float between = looking ? std::max(every_button, between_rows(sizes.actions, panel)) : every_button;
-    const Layout panel_beside = board_beside_panel(area, sizes, whole_squares(beside));
+    const float buttons = sizes.buttons(area.size.x);
+    const float beside =
+        whole_squares(std::min(area.size.y, area.size.x - sizes.panel_least - 2 * sizes.gap));
+    const float closed = board_over_ladder(sizes, sizes.button_lines(area.size.x) > 1,
+                                           [&](float ladder) { return over(buttons, ladder); });
+    const float every_button = looking ? over(buttons, sizes.looking(area.size.x)) : closed;
+    const float between =
+        looking ? std::min(closed, std::max(every_button, over(sizes.actions, sizes.looking(area.size.x))))
+                : closed;
+    const Layout panel_beside = board_beside_panel(area, sizes, beside);
     const bool room_beside = !looking || panel_beside.insight.size.y >= sizes.looking_beside;
-    return whole_squares(beside) >= between && room_beside
+    return beside >= closed && room_beside
                ? panel_beside
-               : board_between_rows(area, sizes, between, looking, between == every_button);
+               : board_between_rows(area, sizes, between, looking, every_button >= between);
 }
 }
