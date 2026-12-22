@@ -6,8 +6,11 @@
 #include <kinetra/view/sky_light.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -58,6 +61,24 @@ kinetra::Color dimmed(kinetra::Color color, float share) {
     return {color.r * share, color.g * share, color.b * share, color.a};
 }
 
+template <class Shapes> std::optional<kinetra::Aabb3> around(const Shapes &shapes) {
+    std::optional<kinetra::Aabb3> box;
+    for (const auto &shape : shapes)
+        for (const auto &[at, normal] : shape.mesh.mesh.vertices) {
+            if (!box)
+                box = {at, at};
+            box->min = {std::min(box->min.x, at.x), std::min(box->min.y, at.y), std::min(box->min.z, at.z)};
+            box->max = {std::max(box->max.x, at.x), std::max(box->max.y, at.y), std::max(box->max.z, at.z)};
+        }
+    return box;
+}
+
+bool shades(const kinetra::Aabb3 &one, const kinetra::Aabb3 &other) {
+    constexpr float reach = look::change_shades;
+    return one.min.x < other.max.x + reach && other.min.x < one.max.x + reach &&
+           one.min.y < other.max.y + reach && other.min.y < one.max.y + reach;
+}
+
 std::size_t slabs_in(float length) {
     std::size_t slabs = 1;
     while (length / static_cast<float>(slabs) > slab_side)
@@ -79,7 +100,8 @@ kinetra::Daylight daylight() {
 }
 
 ParkModel::ParkModel(const Park &park) : directions_(kinetra::sky_directions(look::sky_directions)) {
-    for (const auto &part : park)
+    for (const auto &part : park) {
+        starts_.push_back(shapes_.size());
         for (const auto &each : solids(part)) {
             const bool tube = std::holds_alternative<kinetra::Tube>(each.solid.shape());
             const bool field = std::holds_alternative<kinetra::Field>(each.solid.shape());
@@ -95,6 +117,8 @@ ParkModel::ParkModel(const Park &park) : directions_(kinetra::sky_directions(loo
                 add(mesh, color);
             }
         }
+    }
+    starts_.push_back(shapes_.size());
     add_land(park);
 }
 
@@ -151,9 +175,74 @@ bool ParkModel::shade(const kinetra::SolidScene &scene, std::size_t vertices) {
     }
     if (!shaded())
         return false;
-    for (std::size_t i = 0; i < shapes_.size(); ++i)
-        pieces_[i].mesh = std::make_shared<kinetra::LitMesh>(shapes_[i].mesh, shapes_[i].sky);
+    light();
     return true;
+}
+
+void ParkModel::light() {
+    for (std::size_t i = 0; i < shapes_.size(); ++i)
+        if (auto &shape = shapes_[i]; !shape.lit && shape.sky.size() == shape.mesh.mesh.vertices.size()) {
+            pieces_[i].mesh = std::make_shared<kinetra::LitMesh>(shape.mesh, shape.sky);
+            shape.lit = true;
+        }
+}
+
+ParkModel::Group ParkModel::taken(std::size_t first, std::size_t last) {
+    const auto from = static_cast<std::ptrdiff_t>(first), to = static_cast<std::ptrdiff_t>(last);
+    return {{std::make_move_iterator(shapes_.begin() + from), std::make_move_iterator(shapes_.begin() + to)},
+            {std::make_move_iterator(pieces_.begin() + from), std::make_move_iterator(pieces_.begin() + to)}};
+}
+
+void ParkModel::add(Group group) {
+    std::ranges::move(group.shapes, std::back_inserter(shapes_));
+    std::ranges::move(group.pieces, std::back_inserter(pieces_));
+}
+
+void ParkModel::change(const Park &after, const ParkChange &change) {
+    std::vector<Group> groups(after.size());
+    std::vector<kinetra::Aabb3> changed;
+    const auto note = [&](const Group &group) {
+        if (const auto box = around(group.shapes))
+            changed.push_back(*box);
+    };
+    for (std::size_t now = 0; now < after.size(); ++now)
+        if (const auto old = change.kept[now])
+            groups[now] = taken(starts_[*old], starts_[*old + 1]);
+    for (std::size_t old = 0; old + 1 < starts_.size(); ++old)
+        if (std::ranges::find(change.kept, std::optional{old}) == change.kept.end())
+            note(taken(starts_[old], starts_[old + 1]));
+    auto land = change.land ? Group{} : taken(starts_.back(), shapes_.size());
+    for (std::size_t now = 0; now < after.size(); ++now)
+        if (!change.kept[now]) {
+            ParkModel alone(Park{after[now]});
+            groups[now] = alone.taken(0, alone.starts_.back());
+            note(groups[now]);
+        }
+    shapes_.clear();
+    pieces_.clear();
+    starts_.clear();
+    for (auto &group : groups) {
+        starts_.push_back(shapes_.size());
+        add(std::move(group));
+    }
+    starts_.push_back(shapes_.size());
+    if (change.land)
+        add_land(after);
+    else
+        add(std::move(land));
+    light();
+    for (auto &shape : shapes_) {
+        const auto box = around(std::span(&shape, 1));
+        if (box && std::ranges::any_of(changed, [&](const auto &each) { return shades(each, *box); })) {
+            shape.sky.clear();
+            shape.lit = false;
+        }
+    }
+    part_ = 0;
+}
+
+std::size_t triangles_of(const Part &part) {
+    return ParkModel(Park{part}).triangles() - ParkModel(Park{}).triangles();
 }
 
 }
