@@ -7,6 +7,7 @@ You choose a factory floor, press RUN and watch. From there you can move around,
 - [Choosing a floor](#choosing-a-floor)
 - [Moving around](#moving-around)
 - [Controls](#controls)
+- [Rings around a mover](#rings-around-a-mover)
 - [Asking why](#asking-why)
 - [The status strip](#the-status-strip)
 - [Messages](#messages)
@@ -57,6 +58,20 @@ Slow motion is a factor on top of the speed you set with Q and E: at 200 ticks p
 What B, U and the right click cause, and how the floor recovers from it, is on [breaking things on purpose](I4sim-disruptions). C is explained in [two runs side by side](I4sim-comparison), P in [the run report](I4sim-run-report).
 
 A restart keeps the settings you changed. That is deliberate: change a setting, press R, and you see the same factory with the same products under the other setting.
+
+## Rings around a mover
+
+On a floor with dozens of movers it is easy to miss the one that just got stuck. So a ring appears around a mover at three moments, grows for a quarter of a second and is gone. Its color tells what happened:
+
+- **Red:** the mover is stuck, or it broke down.
+- **Gray:** it can move again. Repair a mover that is also stuck, and the gray ring waits until it is really free.
+- **Gold:** it finished an order.
+
+To see the first two for yourself, select a mover and press B twice.
+
+The ring moves along with its mover. It runs on real time, so it also finishes while the factory is paused or in slow motion. There are at most sixteen rings at once; on a very busy floor a new one takes the place of the oldest. Loading or restarting a floor starts without rings, and [two runs side by side](I4sim-comparison) show none.
+
+In calm mode the ring does not grow. It stands still around the mover for the same quarter of a second.
 
 ## Asking why
 
