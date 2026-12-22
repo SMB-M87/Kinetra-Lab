@@ -3008,22 +3008,34 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
     SUBCASE("a second finger on the sheet beside a held tool places nothing") {
         PhoneScreen phone(evo::Configuration::open_world, {844, 390});
         auto &application = phone.application();
-        const auto hunters = rect_of(*phone.session, "evo.hand.stone_button");
-        REQUIRE(hunters.has_value());
+        const auto stone = rect_of(*phone.session, "evo.hand.stone_button");
+        REQUIRE(stone.has_value());
         application.statistics = true;
         run(*phone.session, phone.input, phone.camera);
         const auto sheet = rect_of(*phone.session, "evo.hud.statistics");
         REQUIRE(sheet.has_value());
-        REQUIRE_FALSE(sheet->contains(hunters->center()));
-        const auto scattered = application.world().tally().scattered;
-        phone.input.touch_down(5, hunters->center());
-        run(*phone.session, phone.input, phone.camera, 2);
-        phone.input.touch_down(6, {sheet->left() + 12, sheet->bottom() - 6});
-        run(*phone.session, phone.input, phone.camera, 40);
-        phone.input.touch_up(6);
-        phone.input.touch_up(5);
-        run(*phone.session, phone.input, phone.camera, 2);
-        CHECK(application.world().tally().scattered == scattered);
+        REQUIRE_FALSE(sheet->contains(stone->center()));
+        const Vec2 body{sheet->left() + 12, sheet->bottom() - 6};
+        REQUIRE_FALSE(application.world().camps().empty());
+        const Vec2 camp = application.world().camps().front().center;
+        phone.camera.position += camp - phone.camera.screen_to_world(body);
+        const auto hold_beside_stone = [&](std::int64_t finger) {
+            phone.input.touch_down(finger, stone->center());
+            run(*phone.session, phone.input, phone.camera, 2);
+            phone.input.touch_down(finger + 1, body);
+            run(*phone.session, phone.input, phone.camera, 40);
+            phone.input.touch_up(finger + 1);
+            phone.input.touch_up(finger);
+            run(*phone.session, phone.input, phone.camera, 2);
+        };
+        const auto given = application.world().tally().hand_stones;
+        hold_beside_stone(5);
+        CHECK(application.world().tally().hand_stones == given);
+        application.statistics = false;
+        run(*phone.session, phone.input, phone.camera);
+        hold_beside_stone(7);
+        CHECK_MESSAGE(application.world().tally().hand_stones > given,
+                      "without the sheet the same finger gives the camp stone");
     }
     SUBCASE("on a short screen the sheet stays below the top row, keeps its rows inside, and drops whole "
             "lines but never time and generations") {
