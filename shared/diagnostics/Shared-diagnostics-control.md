@@ -70,7 +70,7 @@ kinetra-snapshot 1 <lab> <version> tick <tick> fingerprint <16 hex digits>
 
 Loading refuses a snapshot of another lab or another version. It also computes the fingerprint of what it has just built and compares it with the one in that line. A state that was damaged or only half understood is thus never played on.
 
-The versions now are 1 for Demo, Dotio and Evo and 3 for i4sim. When you add something to a lab's state that changes during a run, you must store it as well and raise the version. Forget it, and a restored run slowly drifts away from the original, which is what the tests look for. Each lab has the pair `store_snapshot()` and `restored_snapshot()` in its `snapshot.h`; the state's text is written with Kinetra's `StateWriter`.
+Each lab counts its own version, the number `snapshot_version` in its `snapshot.h`. When you add something to a lab's state that changes during a run, you must store it as well and raise that number. Forget it, and a restored run slowly drifts away from the original, which is what the tests look for. The same file has the pair `store_snapshot()` and `restored_snapshot()`; the state's text is written with Kinetra's `StateWriter`.
 
 You mostly meet a snapshot beside a [crashed run](Shared-diagnostics-log#when-a-run-crashes).
 
