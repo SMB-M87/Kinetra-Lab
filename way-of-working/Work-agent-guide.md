@@ -20,7 +20,7 @@ Subpages: [Verification in detail](Work-agent-guide-verification)
 
 ## Scope
 
-Lab owns the applications (Demo, Dotio, Evo, i4sim, Reversi), the launcher `kinetra`, `tools/`, and their tests and media. The engine is Kinetra's.
+Lab owns the applications (Demo, Dotio, Evo, i4sim, Reversi, Skatepark), the launcher `kinetra`, `tools/`, and their tests and media. The engine is Kinetra's.
 
 Where does something new belong? The first line that fits:
 
@@ -119,7 +119,7 @@ Evo is the agent's playground, and the user allowed it to deviate, to reach more
 
 ## Functionality index
 
-- **An application** is in `labs/<lab>/`, its tests in `tests/` there, its page is [Demo](Demo), [Dotio](Dotio), [i4sim](I4sim), [Evo](Evo) or [Reversi](Reversi).
+- **An application** is in `labs/<lab>/`, its tests in `tests/` there, its page is [Demo](Demo), [Dotio](Dotio), [i4sim](I4sim), [Evo](Evo), [Reversi](Reversi) or [Skatepark](Skatepark).
 - **The launcher** is in `launcher/` ([launcher code](Launcher-code)), and **what the labs share** in `labs/shared/` ([shared code](Shared-code)).
 - **A tool** is in `tools/<name>/` with its own `tests/`; its page is `Tools-<name>` ([all tools](Tools)).
 - **A version** is in `docs/releases/` and `tools/capture/releases/` ([making a version](Releases-making)), and **a workflow** in `.github/workflows/` ([continuous integration](Work-ci)).
