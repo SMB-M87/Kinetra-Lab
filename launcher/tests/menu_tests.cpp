@@ -366,15 +366,16 @@ TEST_CASE("each opponent's card tells your games against it, and the menu reads 
     const launcher::Options options{0, 42, dotio::default_difficulty};
     const auto registrations = launcher::applications(options);
     const auto &reversi_lab = registrations[reversi_row];
-    for (const auto &card : reversi_lab.choice.entries)
-        CHECK(card.text.ends_with("Not played yet."));
+    for (std::size_t card = 0; card < reversi::opponent_count; ++card)
+        CHECK(reversi_lab.choice.entries.at(card).text == reversi::opponent_cards.at(card).idea);
     REQUIRE(reversi::keep_result(*options.store, reversi::Opponent::greedy, reversi::Result::won));
     REQUIRE(reversi::keep_result(*options.store, reversi::Opponent::greedy, reversi::Result::lost));
     REQUIRE(reversi_lab.refresh);
     const auto again = reversi_lab.refresh();
     REQUIRE(again.entries.size() == reversi::opponent_count);
-    CHECK(again.entries.at(1).text.ends_with("1 won, 0 drawn, 1 lost."));
-    CHECK(again.entries.at(0).text.ends_with("Not played yet."));
+    CHECK(again.entries.at(1).text.starts_with("1 won, 0 drawn, 1 lost. "));
+    CHECK(again.entries.at(1).text.ends_with(reversi::opponent_cards.at(1).idea));
+    CHECK(again.entries.at(0).text == reversi::opponent_cards.at(0).idea);
 }
 
 TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and starts the one named") {

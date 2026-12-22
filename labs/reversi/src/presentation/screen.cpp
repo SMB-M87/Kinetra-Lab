@@ -6,6 +6,7 @@
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/actions.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string_view>
@@ -190,8 +191,9 @@ void ladder_words(ui::Frame &frame, const LadderRow &row, std::string_view name,
 
 void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent playing) {
     const ui::Theme &look = frame.theme();
-    const float scale = frame.scale(), line = 14 * scale, padding = look.metrics.padding * scale;
+    const float scale = frame.scale(), padding = look.metrics.padding * scale;
     constexpr std::size_t lines = opponent_count + 1;
+    const float line = std::clamp(area.size.y / static_cast<float>(lines), 12 * scale, 14 * scale);
     const bool whole = area.size.y >= line * static_cast<float>(lines);
     if (!whole && area.size.y < line)
         return;
@@ -252,10 +254,8 @@ std::string status_line(const Table &table) {
 }
 
 std::string tally_line(const Tally &tally) {
-    if (tally.games() == 0)
-        return "Not played yet.";
     return count_text(tally.won) + " won, " + count_text(tally.drawn) + " drawn, " + count_text(tally.lost) +
-           " lost.";
+           " lost";
 }
 
 ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &table, const Ladder &ladder,

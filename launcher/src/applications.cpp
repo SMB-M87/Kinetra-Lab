@@ -351,7 +351,8 @@ kinetra::LaunchChoice reversi_choice(reversi::Opponent start, kinetra_lab::Store
         const auto configuration = choice.configurations.size();
         const auto &tally = ladder.tally(static_cast<reversi::Opponent>(configuration));
         choice.entries.push_back({.configuration = configuration,
-                                  .text = std::string(opponent.idea) + " " + reversi::tally_line(tally)});
+                                  .text = (tally.games() > 0 ? reversi::tally_line(tally) + ". " : "") +
+                                          std::string(opponent.idea)});
         choice.configurations.emplace_back(opponent.name);
     }
     attach_stills(choice, "reversi", choice.configurations.front());
