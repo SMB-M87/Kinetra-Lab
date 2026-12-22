@@ -37,7 +37,8 @@ std::uint32_t seed_argument(const std::string &value) {
     return kinetra_lab::number_argument<std::uint32_t>(value, "Invalid seed");
 }
 
-constexpr std::array<std::string_view, 5> variant_names{"demo", "dotio", "i4sim", "evo", "reversi"};
+constexpr std::array<std::string_view, 6> variant_names{"demo", "dotio",   "i4sim",
+                                                        "evo",  "reversi", "skatepark"};
 
 std::optional<launcher::Variant> variant_named(std::string_view value) {
     for (std::size_t i = 0; i < variant_names.size(); ++i)
@@ -94,7 +95,8 @@ int main(int argc, char **argv) {
             if (option == "--variant" && i + 1 < arguments.size()) {
                 initial_variant = variant_named(arguments[++i]);
                 if (!initial_variant)
-                    throw std::invalid_argument("Variant must be demo, dotio, i4sim, evo or reversi");
+                    throw std::invalid_argument(
+                        "Variant must be demo, dotio, i4sim, evo, reversi or skatepark");
             } else if (option == "--difficulty" && i + 1 < arguments.size()) {
                 options.dotio_difficulty = dotio::difficulty_index(arguments[++i]);
                 difficulty_given = true;
@@ -127,7 +129,7 @@ int main(int argc, char **argv) {
                 ++i;
             else
                 throw std::invalid_argument(
-                    "Usage: kinetra [--variant demo|dotio|i4sim|evo|reversi] [--difficulty "
+                    "Usage: kinetra [--variant demo|dotio|i4sim|evo|reversi|skatepark] [--difficulty "
                     "easy|medium|hard|legendary] [--scenario terrain|gravity|maze|doorway|corridor|"
                     "crossing|circle|bottleneck|chaos|fleet|swarm] [--habitat NAME] [--start "
                     "meadow|maze|rift|river] [--after 1..3600] [--opponent NAME] "

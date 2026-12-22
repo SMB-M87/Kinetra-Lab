@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <string_view>
 
 using kinetra::Key;
@@ -26,7 +27,10 @@ Pixel seen_at(Runtime &runtime, kinetra::Vec2 place) {
     return runtime.reader().frame().pixel(static_cast<int>(at.x), static_cast<int>(at.y));
 }
 
-constexpr skatepark::Spot aside{.place = {200, 200}};
+skatepark::Spot beside(const skatepark::Park &park) {
+    const auto extent = skatepark::park_extent(park);
+    return {.place = {extent.max.x + 1, extent.center().y}};
+}
 
 void look_from_above(kinetra::Session &session, Runtime &runtime, SyntheticInput &input) {
     session.advance(0, input.tap(Key::c).next_frame(), runtime.camera);
@@ -41,7 +45,7 @@ int brightness(const Pixel &pixel) {
 TEST_CASE("The park is seen from above, whole, with each surface in its place") {
     Runtime runtime("Skatepark", 1280, 800);
     const auto park = skatepark::reference_park();
-    const auto session = skatepark::create_session(park, aside);
+    const auto session = skatepark::create_session(park, beside(park));
     runtime.reader().read_back(true);
     SyntheticInput input;
     look_from_above(*session, runtime, input);
@@ -71,15 +75,15 @@ TEST_CASE("Every kind of part draws in every turn") {
         auto park = skatepark::reference_park();
         for (auto &part : park)
             part.turn = turn;
-        const auto session = skatepark::create_session(park, aside);
+        const auto session = skatepark::create_session(park, beside(park));
         SyntheticInput input;
         look_from_above(*session, runtime, input);
         CHECK_NOTHROW(session->render(runtime));
     }
 }
 
-TEST_CASE("The camera follows the rider, the wheel zooms, and C shows the whole park and back") {
-    Runtime runtime("Skatepark zoom", 1280, 800);
+TEST_CASE("The map opens whole, the wheel zooms it toward the rider, and C leads back behind the board") {
+    Runtime runtime("Skatepark map", 1280, 800);
     const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
     SyntheticInput input;
     const auto frame = [&](double elapsed) { session->advance(elapsed, input.next_frame(), runtime.camera); };
@@ -87,29 +91,89 @@ TEST_CASE("The camera follows the rider, the wheel zooms, and C shows the whole 
         const auto at = session->rider().state().board.pose().position;
         return kinetra::length(kinetra::Vec2{at.x, at.y} - runtime.camera.position);
     };
+    input.tap(Key::c);
     frame(0);
-    const float usual = runtime.camera.pixels_per_unit;
+    CHECK(session->view() == skatepark::RideView::map);
+    const float whole = runtime.camera.pixels_per_unit;
+    CHECK(off_center() > 1);
+    input.scroll(3);
+    frame(0);
+    CHECK(runtime.camera.pixels_per_unit > whole);
     input.press(Key::w);
     for (int i = 0; i < 60; ++i)
         frame(1.0 / 60);
     CHECK(session->rider().speed() > 3);
     CHECK(off_center() < 0.1f);
-    input.scroll(3);
-    frame(0);
-    CHECK(runtime.camera.pixels_per_unit > usual);
     input.scroll(-50);
     frame(0);
-    input.tap(Key::c);
-    const float furthest = runtime.camera.pixels_per_unit;
-    frame(0);
-    CHECK(runtime.camera.pixels_per_unit == doctest::Approx(furthest));
+    CHECK(runtime.camera.pixels_per_unit == doctest::Approx(whole));
     CHECK(off_center() > 1);
     input.tap(Key::c);
     frame(0);
-    CHECK(off_center() < 0.1f);
+    CHECK(session->view() == skatepark::RideView::behind);
 }
 
-TEST_CASE("Keys ride, pause and restart, and the strip tells speed, height and state") {
+TEST_CASE("Behind the board, sky, grass, asphalt and the board are drawn where the camera places them") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Skatepark behind", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        const skatepark::Part ground{.kind = skatepark::PartKind::ground,
+                                     .surface = skatepark::Surface::asphalt,
+                                     .sizes = {{skatepark::Size::length, 30}, {skatepark::Size::width, 30}}};
+        const auto session = skatepark::create_session({ground}, {.place = {-9, 0}});
+        SyntheticInput input;
+        input.press(Key::w);
+        for (int i = 0; i < 60; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const kinetra::EyeCamera eye{session->eye(), runtime.camera.viewport};
+        const auto drawn = [&](kinetra::Vec3 place) {
+            const auto at = eye.screen(place);
+            REQUIRE(at);
+            return runtime.reader().frame().pixel(static_cast<int>(at->x), static_cast<int>(at->y));
+        };
+        const auto board = session->rider().state().board.pose();
+        const auto on_deck = drawn(board.position);
+        const auto beside = drawn({board.position.x, board.position.y + 1.2f, 0});
+        CHECK(brightness(on_deck) + 40 < brightness(beside));
+        CHECK(std::abs(beside[0] - beside[2]) < 30);
+        const auto grass = drawn({board.position.x + 60, 0, 0});
+        CHECK(grass[1] > grass[0] + 15);
+        CHECK(grass[1] > grass[2] + 15);
+        const auto sky =
+            runtime.reader().frame().pixel(static_cast<int>(size.x / 2), static_cast<int>(size.y / 8));
+        CHECK(sky[2] > sky[0] + 20);
+    }
+}
+
+TEST_CASE("The open sky worked out in the first seconds darkens what lies under the concrete's edges") {
+    Runtime runtime("Skatepark sky", 640, 400);
+    runtime.reader().read_back(true);
+    const auto session = skatepark::create_session({skatepark::testing::ground(20, 20),
+                                                    {.kind = skatepark::PartKind::platform,
+                                                     .place = {3, 0},
+                                                     .sizes = {{skatepark::Size::length, 4},
+                                                               {skatepark::Size::width, 8},
+                                                               {skatepark::Size::height, 2}}}},
+                                                   {.place = {-5, 0}});
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto foot = [&] {
+        session->render(runtime);
+        const kinetra::EyeCamera eye{session->eye(), runtime.camera.viewport};
+        const auto at = eye.screen({0.9f, 0, 0});
+        REQUIRE(at);
+        return brightness(runtime.reader().frame().pixel(static_cast<int>(at->x), static_cast<int>(at->y)));
+    };
+    const int before = foot();
+    const auto first = session->scene().fixed.front().mesh;
+    for (int i = 0; i < 2000 && session->scene().fixed.front().mesh == first; ++i)
+        session->advance(0, input.next_frame(), runtime.camera);
+    CHECK(foot() < before);
+}
+
+TEST_CASE("Keys ride, pause and restart, and the strip tells speed and state") {
     Runtime runtime("Skatepark ride", 1280, 800);
     const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
     SyntheticInput input;
@@ -118,7 +182,7 @@ TEST_CASE("Keys ride, pause and restart, and the strip tells speed, height and s
             session->advance(1.0 / 60, input.next_frame(), runtime.camera);
     };
     const auto shown = [&](std::string_view text) {
-        for (const auto &row : session->status())
+        for (const auto &row : session->strip())
             for (const auto &item : row)
                 if (item.value == text)
                     return true;
@@ -223,7 +287,7 @@ TEST_CASE("Two fingers ride and pop at once, and lifting both lets go of everyth
     CHECK(state.pops == 1);
 }
 
-TEST_CASE("The rider is drawn where the rider is, riding and fallen in another color") {
+TEST_CASE("On the map the rider is drawn where the rider is, riding and fallen in another color") {
     Runtime runtime("Skatepark rider", 1280, 800);
     runtime.reader().read_back(true);
     const skatepark::Park park{skatepark::testing::ground(),
@@ -239,7 +303,7 @@ TEST_CASE("The rider is drawn where the rider is, riding and fallen in another c
         session->render(runtime);
         return seen_at(runtime, {state.board.position.x, state.board.position.y});
     };
-    session->advance(0, input.next_frame(), runtime.camera);
+    look_from_above(*session, runtime, input);
     const auto riding = marker();
     CHECK(riding[0] > riding[2] + 100);
     input.press(Key::w);
@@ -267,7 +331,7 @@ TEST_CASE("The basin of a turned bowl is drawn where the part places it") {
         CAPTURE(turn);
         bowl.turn = turn;
         REQUIRE(skatepark::park_problems({bowl}).empty());
-        const auto session = skatepark::create_session({bowl}, aside);
+        const auto session = skatepark::create_session({bowl}, beside({bowl}));
         SyntheticInput input;
         look_from_above(*session, runtime, input);
         session->render(runtime);
@@ -295,7 +359,7 @@ TEST_CASE("What stands on a platform is seen on it, whatever the order of the pa
                                         {skatepark::Size::width, 2},
                                         {skatepark::Size::height, 0.25f}}};
     for (const auto &park : {skatepark::Park{platform, pad}, skatepark::Park{pad, platform}}) {
-        const auto session = skatepark::create_session(park, aside);
+        const auto session = skatepark::create_session(park, beside(park));
         SyntheticInput input;
         look_from_above(*session, runtime, input);
         session->render(runtime);
@@ -323,7 +387,7 @@ TEST_CASE("A funbox is drawn only where one of its pieces takes a place") {
     auto without_bench = funbox;
     without_bench.sizes[skatepark::Size::bench_height] = 0;
     for (const auto &part : {funbox, without_bench}) {
-        const auto session = skatepark::create_session({part}, aside);
+        const auto session = skatepark::create_session({part}, beside({part}));
         SyntheticInput input;
         look_from_above(*session, runtime, input);
         session->render(runtime);

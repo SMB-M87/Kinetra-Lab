@@ -7,6 +7,7 @@
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/hud_text.h>
@@ -21,7 +22,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <string_view>
 
 namespace {
@@ -32,6 +32,9 @@ using dotio::MapStyle;
 using kinetra::Key;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
+using kinetra_lab::testing::overlap;
+using kinetra_lab::testing::rect_of;
+using kinetra_lab::testing::run;
 
 constexpr Vec2 rest{600, 500};
 
@@ -40,23 +43,6 @@ kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
     camera.viewport = viewport;
     camera.pixels_per_unit = dotio::initial_zoom;
     return camera;
-}
-
-void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
-    for (int frame = 0; frame < frames; ++frame)
-        session.advance(1.0 / 60, input.next_frame(), camera);
-}
-
-std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, std::string_view card) {
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.card == card)
-            return entry.rect;
-    return std::nullopt;
-}
-
-bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
-    return a.corner.x < b.corner.x + b.size.x && b.corner.x < a.corner.x + a.size.x &&
-           a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
 }
 
 bool inside(const kinetra::ui::Rect &rect, Vec2 viewport) {
