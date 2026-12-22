@@ -47,7 +47,7 @@ class EvoSession final : public Session {
     std::vector<LiveObject> live_;
     ui::Theme theme_{evo::theme()};
     HandControls controls_{touch_controls()};
-    kinetra::ui::FrameState map_state_;
+    MapState map_state_;
     kinetra::ui::FrameState census_state_;
     PlayActions actions_{};
     kinetra::LongPress long_press_;

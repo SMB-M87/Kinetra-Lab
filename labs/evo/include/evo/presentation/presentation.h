@@ -209,13 +209,29 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
                                     kinetra::Vec2 viewport);
 float map_clear_top(const Application &application, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
 
+struct MapPlace {
+    std::string_view name;
+    kinetra::Aabb area{};
+    kinetra::Color color{};
+    bool reached{};
+};
+struct MapName {
+    std::size_t place{};
+    kinetra::ui::Rect rect;
+};
+inline constexpr float map_place_reach = 22;
+
 struct MapContent {
     kinetra::Aabb world{}, camera{};
     std::vector<kinetra::ui::MinimapArea> areas;
     std::vector<kinetra::ui::MinimapMark> marks;
+    std::vector<MapPlace> places;
     kinetra::ui::MinimapView view() const { return {world, areas, marks, camera}; }
 };
 MapContent map_content(const Application &application, const kinetra::ui::Theme &theme, kinetra::Aabb view);
+float map_name_scale(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
+std::vector<MapName> map_names(const kinetra::ui::Theme &theme, float scale,
+                               const kinetra::ui::MinimapFit &fit, std::span<const MapPlace> places);
 void draw_map(kinetra::Runtime &runtime, const Application &application);
 
 struct MapPress {
@@ -224,9 +240,13 @@ struct MapPress {
     bool next_cluster{};
     bool fold{};
 };
+struct MapState {
+    kinetra::ui::FrameState frame;
+    kinetra::Vec2 pressed_at{};
+    std::optional<kinetra::Vec2> place;
+};
 MapPress press_map(const Application &application, const kinetra::Input &input,
-                   const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
-                   kinetra::ui::FrameState &state);
+                   const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme, MapState &state);
 
 std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
                                                       kinetra::Accessibility &accessibility,

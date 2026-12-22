@@ -31,12 +31,12 @@ const river = 'RIVER';
 const worlds = [
   { name: 'ONE LINE', args: ['--habitat', 'one-line'] },
   { name: river, args: ['--habitat', 'river'] },
-  { name: 'RIVER, late', args: ['--habitat', 'river', '--after', '600', '--seed', '2'] },
-  { name: 'OPEN WORLD', args: ['--habitat', 'open-world'] },
-  { name: 'Large world', args: ['--start', 'meadow'] },
-  { name: 'Large world, late', args: ['--start', 'meadow', '--after', '1200', '--seed', '3'] },
-  { name: 'Large world, late, zoomed out', args: ['--start', 'meadow', '--after', '1200', '--seed', '3'], out: true },
-  { name: 'Large world, maze, late', args: ['--start', 'maze', '--after', '900'] },
+  { name: 'MAZE', args: ['--habitat', 'maze'] },
+  { name: 'RIFT', args: ['--habitat', 'rift'] },
+  { name: 'ONE LINE, late', args: ['--habitat', 'one-line', '--after', '1200', '--seed', '3'] },
+  { name: 'ONE LINE, late, zoomed out', args: ['--habitat', 'one-line', '--after', '1200', '--seed', '3'], out: true },
+  { name: 'RIVER, late', args: ['--habitat', 'river', '--after', '900', '--seed', '9'] },
+  { name: 'MAZE, late', args: ['--habitat', 'maze', '--after', '900'] },
 ].filter((world) => options.only.length === 0 || options.only.includes(world.name));
 if (worlds.length === 0) throw new Error(`--only names no world: ${options.only.join(', ')}`);
 

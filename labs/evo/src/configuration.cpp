@@ -28,7 +28,10 @@ constexpr std::array<Named, configurations.size()> named{{
     {"ONE LINE", "evo.habitat.one_line"},
     {"RIVER", "evo.habitat.river"},
 }};
+constexpr std::array<std::string_view, region_count> start_cards{"evo.start.meadow", "evo.start.maze",
+                                                                 "evo.start.rift", "evo.start.river"};
 constexpr std::uint32_t name_stream = 0x4e414d45u;
+
 }
 
 const std::array<std::string_view, 48> line_names{
@@ -122,8 +125,13 @@ std::string_view configuration_card(Configuration configuration) {
     return named.at(static_cast<std::size_t>(configuration)).card;
 }
 
-kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration) {
-    const auto id = configuration_card(configuration);
+std::string_view world_card(const WorldSettings &settings) {
+    return settings.habitat == Habitat::regions ? start_cards.at(static_cast<std::size_t>(settings.start))
+                                                : configuration_card(configuration_of(settings));
+}
+
+kinetra::ui::ExplainCard world_explain_card(const WorldSettings &settings) {
+    const auto id = world_card(settings);
     const auto cards = evo_cards();
     const auto *card = cards.find(id);
     if (!card)

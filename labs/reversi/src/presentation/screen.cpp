@@ -1,11 +1,13 @@
 #include "reversi/presentation/screen.h"
 #include "reversi/presentation/theme.h"
 
+#include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/actions.h>
 
+#include <algorithm>
 #include <string_view>
 
 namespace reversi {
@@ -15,6 +17,7 @@ using kinetra::Color;
 using kinetra::Vec2;
 
 constexpr float disc_share = 0.40f, choice_share = 0.19f, newest_share = 0.11f;
+constexpr float marked_share = 0.46f, glow_share = 0.44f, disc_thickness = 0.14f;
 
 std::string count_text(int discs) {
     return std::to_string(discs);
@@ -31,33 +34,86 @@ void draw_disc(kinetra::Runtime &runtime, Vec2 center, float radius, Side side) 
     draw_circle(runtime, center, radius - rim, side == Side::black ? board_color::black : board_color::white);
 }
 
+void draw_turning_disc(kinetra::Runtime &runtime, Vec2 center, float radius, Side side, float open) {
+    if (open >= 1) {
+        draw_disc(runtime, center, radius, side);
+        return;
+    }
+    const float across = std::max(open, disc_thickness) * radius;
+    const float rim = radius / 14 + 1;
+    const ui::Rect edge{center - Vec2{across, radius}, Vec2{across, radius} * 2.f};
+    ui::draw_frame(runtime, edge, {.fill = board_color::rim, .radius = across}, 1);
+    ui::draw_frame(
+        runtime, ui::inset(edge, rim),
+        {.fill = side == Side::black ? board_color::black : board_color::white, .radius = across - rim}, 1);
+}
+
 void draw_choice(kinetra::Runtime &runtime, Vec2 center, float radius, Color inside) {
     draw_circle(runtime, center, radius, board_color::choice);
     draw_circle(runtime, center, radius * 0.72f, inside);
 }
 
-void draw_board(kinetra::Runtime &runtime, const Layout &layout, const Table &table,
-                std::optional<Square> pointed) {
+void draw_glow(kinetra::Runtime &runtime, Vec2 center, float cell, float strength) {
+    Color color = board_color::newest;
+    color.a = strength;
+    const float reach = disc_share * cell;
+    ui::draw_frame(runtime, {center - Vec2{reach, reach}, Vec2{reach, reach} * 2.f},
+                   {.fill = {0, 0, 0, 0}, .radius = reach, .shadow = color, .shadow_blur = glow_share * cell},
+                   1);
+}
+
+float score_disc_radius(ui::Rect plate) {
+    return plate.size.y / 4;
+}
+
+Vec2 score_disc(const ui::Frame &frame, ui::Rect plate) {
+    return {plate.left() + frame.theme().metrics.padding * frame.scale() + score_disc_radius(plate),
+            plate.center().y};
+}
+
+void draw_board(ui::Frame &frame, kinetra::Runtime &runtime, const Layout &layout, const Table &table,
+                const Effects &effects, std::optional<Square> pointed) {
     const Match &match = table.match();
-    const Position &position = match.position();
     const Bitboard choices = table.stage() == Stage::choosing ? match.choices() : 0;
+    const Bitboard discs = ~match.position().empty();
+    const kinetra::ui::Motion &motion = frame.theme().motion;
     const float cell = layout.square(0).size.x;
     const float line = cell / 90 + 0.5f;
     ui::draw_frame(runtime, ui::inset(layout.board, -2), {.fill = board_color::line}, 1);
     for (Square square = 0; square < square_count; ++square) {
         const ui::Rect place = layout.square(square);
-        const Bitboard bit = square_bit(square);
-        const bool lit = pointed == square && (choices & bit) != 0;
-        const Color floor = lit ? board_color::lit_square : board_color::square;
+        const bool choice = (choices & square_bit(square)) != 0;
+        const Color floor = choice && pointed == square ? board_color::lit_square : board_color::square;
         ui::draw_frame(runtime, ui::inset(place, line), {.fill = floor}, 1);
-        for (const Side side : {Side::black, Side::white})
-            if ((position.of(side) & bit) != 0)
-                draw_disc(runtime, place.center(), disc_share * cell, side);
-        if ((choices & bit) != 0)
-            draw_choice(runtime, place.center(), choice_share * cell, floor);
-        if (match.newest() == square)
-            draw_circle(runtime, place.center(), newest_share * cell, board_color::newest);
+        if (choice)
+            draw_choice(runtime, place.center(), choice_share * cell * effects.ring_scale(square), floor);
     }
+    const Square newest = match.newest();
+    if (newest != Move::no_square)
+        draw_glow(runtime, layout.square(newest).center(), cell, effects.glow(motion));
+    kinetra::draw_particles(runtime.renderer(), effects.sparks());
+    for (Square square = 0; square < square_count; ++square) {
+        if ((discs & square_bit(square)) == 0)
+            continue;
+        const Vec2 center = layout.square(square).center();
+        const DiscPose pose = effects.disc(square, table, motion);
+        if (pose.flight)
+            continue;
+        if (pose.marked)
+            draw_circle(runtime, center, marked_share * cell, board_color::newest);
+        draw_turning_disc(runtime, center, disc_share * cell * pose.swell, pose.side, pose.open);
+        if (newest == square)
+            draw_circle(runtime, center, newest_share * cell, board_color::newest);
+    }
+    for (Square square = 0; square < square_count; ++square)
+        if ((discs & square_bit(square)) != 0)
+            if (const DiscPose pose = effects.disc(square, table, motion); pose.flight && *pose.flight > 0) {
+                const ui::Rect plate = pose.side == match.settings().human ? layout.human : layout.opponent;
+                draw_disc(
+                    runtime,
+                    kinetra::lerp(score_disc(frame, plate), layout.square(square).center(), *pose.flight),
+                    disc_share * cell * *pose.flight, pose.side);
+            }
 }
 
 void explain_board(ui::Frame &frame, const Layout &layout, const Table &table) {
@@ -96,9 +152,9 @@ void score(ui::Frame &frame, ui::Rect rect, const Table &table, Side side, std::
     const bool to_move = table.stage() != Stage::over && position.to_move == side;
     ui::draw_frame(*runtime, rect, ui::control_frame(look, to_move), scale);
     const float inset = look.metrics.padding * scale;
-    const float radius = rect.size.y / 4;
+    const float radius = score_disc_radius(rect);
     const float middle = rect.center().y;
-    draw_disc(*runtime, {rect.left() + inset + radius, middle}, radius, side);
+    draw_disc(*runtime, score_disc(frame, rect), radius, side);
     const auto text = [&](ui::TextRole role, std::string_view words, float left, Color color) {
         ui::draw_text(*runtime, look, role, words, {left, middle - ui::text_height(look, role) * scale / 2},
                       scale, color);
@@ -156,11 +212,12 @@ std::string status_line(const Table &table) {
     return {};
 }
 
-ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &table, bool live) {
+ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &table, const Effects &effects,
+                        bool live) {
     const auto point = kinetra::ui_actions(frame.input()).point;
     const auto pointed = live ? layout.square_at(point.position) : std::nullopt;
     if (kinetra::Runtime *runtime = frame.runtime())
-        draw_board(*runtime, layout, table, pointed);
+        draw_board(frame, *runtime, layout, table, effects, pointed);
     explain_board(frame, layout, table);
     const Match &match = table.match();
     const Side human = match.settings().human;
@@ -171,6 +228,7 @@ ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &tab
     const bool new_game = ui::button(frame, layout.actions, "NEW GAME", "reversi.hud.new_game");
     ScreenPress press;
     press.new_game = live && new_game;
+    press.pointed = pointed;
     if (point.started)
         press.square = pointed;
     return press;

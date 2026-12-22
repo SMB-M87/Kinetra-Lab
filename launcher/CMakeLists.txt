@@ -49,6 +49,22 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         set_tests_properties(kinetra_smoke:launcher-seed PROPERTIES
             PASS_REGULAR_EXPRESSION "World seed: 4294967295\n.*120 frames")
     endif()
+    foreach(case IN ITEMS "open-world:meadow" "ada-s-line:meadow" "settlers:meadow" "maze-with-hunters:maze"
+            "rift-with-tools:rift")
+        string(REPLACE ":" ";" parts "${case}")
+        list(GET parts 0 name)
+        list(GET parts 1 place)
+        kinetra_lab_add_smoke(launcher-evo-${name} kinetra --habitat ${name} --seed 42)
+        if(TEST kinetra_smoke:launcher-evo-${name})
+            set_tests_properties(kinetra_smoke:launcher-evo-${name} PROPERTIES
+                PASS_REGULAR_EXPRESSION "World seed: 42\nStart: ${place}\n.*120 frames")
+        endif()
+    endforeach()
+    kinetra_lab_add_smoke(launcher-evo-start-rift kinetra --start rift --after 5 --seed 42)
+    if(TEST kinetra_smoke:launcher-evo-start-rift)
+        set_tests_properties(kinetra_smoke:launcher-evo-start-rift PROPERTIES
+            PASS_REGULAR_EXPRESSION "World seed: 42\nStart: rift\n.*120 frames")
+    endif()
     if(BUILD_TESTING AND KINETRA_TEST_GRAPHICS)
         add_test(NAME kinetra_smoke:launcher-data-memory COMMAND ${CMAKE_COMMAND}
             "-DLAUNCHER=$<TARGET_FILE:kinetra>" "-DHOME_DIR=${CMAKE_CURRENT_BINARY_DIR}/memory-smoke-home"
@@ -79,12 +95,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         kinetra_lab_add_argument_check(kinetra_launcher:agents-too-many kinetra
             "Kinetra: Argument outside supported range" --agents 301)
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-unknown kinetra
-            "Kinetra: Habitat must be one-line, open-world or river" --habitat lake)
-        foreach(gone meadow meadow-with-hunters maze maze-with-hunters rift rift-with-tools meadow-with-camps
-                settlers)
-            kinetra_lab_add_argument_check(kinetra_launcher:habitat-school-world-${gone} kinetra
-                "Kinetra: Habitat must be one-line, open-world or river" --habitat ${gone} --seed 42 --frames 1)
-        endforeach()
+            "Kinetra: Habitat must be one-line, maze, rift or river" --habitat lake)
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-and-variant kinetra
             "Kinetra: --habitat is available for Evo" --variant dotio --habitat river)
         foreach(value bad Demo dem demos)

@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 #include <kinetra/runtime/launcher.h>
@@ -21,14 +22,13 @@ namespace launcher {
 
 enum class Variant { demo, dotio, i4sim, evo, reversi };
 
-enum class EvoHabitat { one_line, open_world, river };
+enum class EvoHabitat { one_line, maze, rift, river };
 inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::river) + 1;
 std::string evo_habitat_name(EvoHabitat habitat);
 EvoHabitat evo_habitat_named(std::string_view name);
-inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{
-    EvoHabitat::one_line, EvoHabitat::open_world, EvoHabitat::river};
-std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t habitat,
-                                            const std::shared_ptr<kinetra_lab::GuideMemory> &guide);
+EvoHabitat evo_habitat_at(evo::Region start);
+inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{EvoHabitat::one_line, EvoHabitat::maze,
+                                                                     EvoHabitat::rift, EvoHabitat::river};
 constexpr std::size_t evo_card(EvoHabitat habitat) {
     std::size_t card = 0;
     while (evo_cards.at(card) != habitat)
@@ -47,8 +47,8 @@ struct Options {
     std::size_t dotio_difficulty{};
     std::size_t demo_scenario{};
     EvoHabitat evo_habitat{EvoHabitat::one_line};
-    std::optional<evo::Region> evo_start{};
     int evo_after{};
+    std::function<void(evo::Region)> evo_started{};
     std::shared_ptr<kinetra_lab::GuideMemory> guide{};
     std::shared_ptr<kinetra_lab::Store> store{std::make_shared<kinetra_lab::MemoryStore>()};
     std::shared_ptr<kinetra_lab::RunSettings> settings{};

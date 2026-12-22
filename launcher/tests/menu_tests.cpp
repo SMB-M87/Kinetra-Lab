@@ -6,7 +6,11 @@
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
 #include "dotio/presentation/theme.h"
+#include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/presentation/lab_view.h"
+#include "evo/presentation/presentation.h"
+#include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/presentation/theme.h"
@@ -289,14 +293,15 @@ TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the las
     }
 }
 
-TEST_CASE("Evo offers the three worlds that start at once, and starts with one line") {
+TEST_CASE("Evo offers one large world at four places, and starts with one line in the meadow (#1204)") {
     using launcher::EvoHabitat;
     const launcher::Options options{0, 42, dotio::default_difficulty};
     const auto registrations = launcher::applications(options);
     const auto &choice = registrations[evo_row].choice;
-    REQUIRE(choice.configurations == std::vector<std::string>{"ONE LINE", "OPEN WORLD", "RIVER"});
+    REQUIRE(choice.configurations == std::vector<std::string>{"ONE LINE", "MAZE", "RIFT", "RIVER"});
     CHECK(choice.configurations[std::size_t(EvoHabitat::one_line)] == "ONE LINE");
-    CHECK(choice.configurations[std::size_t(EvoHabitat::open_world)] == "OPEN WORLD");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::maze)] == "MAZE");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::rift)] == "RIFT");
     CHECK(choice.configurations[std::size_t(EvoHabitat::river)] == "RIVER");
     CHECK(choice.default_configuration == std::size_t(EvoHabitat::one_line));
     const auto selection = launcher::selection(Variant::evo, options);
@@ -339,23 +344,37 @@ TEST_CASE("REVERSI plays the seed the launcher was given, with Black for you, at
     }
 }
 
-TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and starts the one named") {
+TEST_CASE("--habitat and --start name the four starts, and every name an earlier launcher used has one") {
     using launcher::EvoHabitat;
-    CHECK(launcher::evo_habitat_name(EvoHabitat::open_world) == "open-world");
     CHECK(launcher::evo_habitat_name(EvoHabitat::one_line) == "one-line");
+    CHECK(launcher::evo_habitat_name(EvoHabitat::maze) == "maze");
+    CHECK(launcher::evo_habitat_name(EvoHabitat::rift) == "rift");
     CHECK(launcher::evo_habitat_name(EvoHabitat::river) == "river");
-    CHECK(launcher::evo_habitat_named("ada-s-line") == EvoHabitat::one_line);
     for (std::size_t index = 0; index < launcher::evo_habitat_count; ++index) {
         const auto habitat = static_cast<EvoHabitat>(index);
         CHECK(launcher::evo_habitat_named(launcher::evo_habitat_name(habitat)) == habitat);
     }
+    const std::array<std::pair<std::string_view, EvoHabitat>, 10> earlier{
+        {{"ada-s-line", EvoHabitat::one_line},
+         {"open-world", EvoHabitat::one_line},
+         {"meadow", EvoHabitat::one_line},
+         {"meadow-with-hunters", EvoHabitat::one_line},
+         {"meadow-with-camps", EvoHabitat::one_line},
+         {"settlers", EvoHabitat::one_line},
+         {"maze", EvoHabitat::maze},
+         {"maze-with-hunters", EvoHabitat::maze},
+         {"rift", EvoHabitat::rift},
+         {"rift-with-tools", EvoHabitat::rift}}};
+    for (const auto &[name, habitat] : earlier) {
+        CAPTURE(name);
+        CHECK(launcher::evo_habitat_named(name) == habitat);
+    }
+    for (const auto start : evo::all_regions) {
+        CAPTURE(evo::region_name(start));
+        CHECK(launcher::evo_habitat_at(start) == launcher::evo_habitat_named(evo::region_name(start)));
+    }
     CHECK_THROWS_AS(launcher::evo_habitat_named("lake"), std::invalid_argument);
     CHECK_THROWS_AS(launcher::evo_habitat_named("RIVER"), std::invalid_argument);
-    for (const auto *gone : {"meadow", "meadow-with-hunters", "maze", "maze-with-hunters", "rift",
-                             "rift-with-tools", "meadow-with-camps", "settlers"}) {
-        CAPTURE(gone);
-        CHECK_THROWS_AS(launcher::evo_habitat_named(gone), std::invalid_argument);
-    }
     launcher::Options options{0, 42, dotio::default_difficulty};
     options.evo_habitat = EvoHabitat::river;
     const auto selection = launcher::selection(Variant::evo, options);
@@ -363,19 +382,39 @@ TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and 
     CHECK(selection.configuration == std::size_t(EvoHabitat::river));
 }
 
-TEST_CASE("Evo's page is a card per world that starts at once: one line, the open world and the river") {
+TEST_CASE("Evo's page is a card per place, and the four fill one page on every screen") {
     const kinetra::Vec2 viewport{1280, 800};
     auto menu = lab_menu();
-    menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::open_world)});
+    menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::maze)});
     REQUIRE(menu.depth() == 1);
     CHECK(menu.page_title() == "EVO");
     REQUIRE(menu.row_count() == launcher::evo_habitat_count);
-    CHECK(menu.row_name(menu.selected()) == "OPEN WORLD");
+    CHECK(menu.row_name(menu.selected()) == "MAZE");
     for (std::size_t card = 0; card < launcher::evo_cards.size(); ++card)
         CHECK(launcher::evo_card(launcher::evo_cards[card]) == card);
     CHECK(menu.row_name(0) == "ONE LINE");
-    CHECK(menu.row_name(1) == "OPEN WORLD");
-    CHECK(menu.row_name(2) == "RIVER");
+    CHECK(menu.row_name(1) == "MAZE");
+    CHECK(menu.row_name(2) == "RIFT");
+    CHECK(menu.row_name(3) == "RIVER");
+    for (const kinetra::Vec2 screen :
+         {kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390}, kinetra::Vec2{1920, 1080}}) {
+        CAPTURE(screen.x);
+        const auto layout = menu.layout(screen);
+        CHECK(layout.pages == 1);
+        const auto box = [](const kinetra::ui::Rect &rect) {
+            return kinetra::Aabb{rect.corner, rect.corner + rect.size};
+        };
+        for (std::size_t one = 0; one < launcher::evo_habitat_count; ++one) {
+            const auto card = layout.card(one);
+            CHECK(card.left() >= 0);
+            CHECK(card.right() <= screen.x);
+            CHECK(card.top() >= layout.top_bar.bottom());
+            CHECK(card.bottom() <= screen.y);
+            CHECK_FALSE(box(card).overlaps(box(layout.launcher_button)));
+            for (std::size_t other = one + 1; other < launcher::evo_habitat_count; ++other)
+                CHECK_FALSE(box(card).overlaps(box(layout.card(other))));
+        }
+    }
     menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::river)});
     CHECK(menu.row_name(menu.selected()) == "RIVER");
     kinetra::SyntheticInput keys;
@@ -392,21 +431,46 @@ TEST_CASE("the EVO tile on the first page shows the still of the card Evo's page
     CHECK(choice.preview == launcher::still(launcher::still_name("evo", opened)));
 }
 
-TEST_CASE("each of Evo's worlds shows its explain card on its card") {
+TEST_CASE("each of Evo's starts shows its explain card on its card") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     const auto &cards = registrations[evo_row].choice.entries;
     REQUIRE(cards.size() == launcher::evo_habitat_count);
-    const std::array configurations{evo::Configuration::one_line, evo::Configuration::open_world,
-                                    evo::Configuration::river};
     for (std::size_t card = 0; card < cards.size(); ++card) {
         const auto habitat = launcher::evo_cards[card];
         CAPTURE(card);
         REQUIRE(cards[card].configuration == std::size_t(habitat));
         CHECK(cards[card].entries.empty());
-        const auto explain = evo::configuration_explain_card(configurations.at(std::size_t(habitat)));
+        const auto explain = evo::world_explain_card(evo::regions_settings(evo::all_regions.at(card)));
         CHECK(cards[card].text.find(explain.what) != std::string::npos);
         CHECK(cards[card].text.find(explain.try_this) != std::string::npos);
     }
+}
+
+TEST_CASE("the place that is filled on the map from the start is the one its card names") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto &evo_lab = registrations[evo_row];
+    for (const kinetra::Vec2 viewport : {kinetra::Vec2{390, 844}, kinetra::Vec2{1280, 800}})
+        for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card) {
+            kinetra::LaunchMenu menu(kinetra::SessionHost(launcher::applications({0, 42})).choices());
+            kinetra::SyntheticInput input;
+            REQUIRE_FALSE(pick(menu, input, viewport, evo_row));
+            const std::string label(menu.row_name(card));
+            CAPTURE(label);
+            const auto picked = pick(menu, input, viewport, card);
+            REQUIRE(picked);
+            REQUIRE(picked->application == evo_row);
+            kinetra::Camera2D camera;
+            camera.viewport = viewport;
+            const auto session = evo_lab.create(camera, picked->configuration);
+            session->advance(0, input.next_frame(), camera);
+            const auto &application = dynamic_cast<evo::Session &>(*session).application();
+            const auto content = evo::map_content(application, evo::theme(), evo::camera_view(camera));
+            std::vector<std::string> filled;
+            for (const auto &place : content.places)
+                if (place.reached)
+                    filled.emplace_back(place.name);
+            CHECK(filled == std::vector<std::string>{label == "ONE LINE" ? "HOME" : label});
+        }
 }
 
 TEST_CASE("every card of a lab's page starts a configuration and says what") {
@@ -2506,7 +2570,7 @@ TEST_CASE("every lab's start from the launcher goes into the run's log by its ow
         {{Variant::demo, 2, "demo.session"},
          {Variant::dotio, 1, "dotio.session"},
          {Variant::i4sim, 0, "i4sim.session"},
-         {Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world), "evo.session"},
+         {Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::rift), "evo.session"},
          {Variant::reversi, 0, "reversi.session"}}};
     kinetra::Camera2D camera;
     for (const auto &[variant, configuration, category] : starts) {

@@ -39,7 +39,8 @@ inline constexpr std::array<Configuration, 11> configurations{Configuration::mea
 Configuration configuration_of(const WorldSettings &settings);
 std::string_view configuration_label(Configuration configuration);
 std::string_view configuration_card(Configuration configuration);
-kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration);
+std::string_view world_card(const WorldSettings &settings);
+kinetra::ui::ExplainCard world_explain_card(const WorldSettings &settings);
 
 void found_one_line(WorldSettings &settings);
 WorldSettings one_line_settings();
