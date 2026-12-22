@@ -6,6 +6,7 @@
 #include "skatepark/controls.h"
 #include "skatepark/look.h"
 #include "skatepark/pieces.h"
+#include "skatepark/presentation/board_turn.h"
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/presentation/ride_camera.h"
 #include "skatepark/presentation/ride_screen.h"
@@ -229,10 +230,12 @@ class ParkSession final : public RideSession {
             if (controls.restart || (lay && rider_.state().stance == Stance::riding)) {
                 motion_.put(rider_.state().board);
                 figure_motion_.put(figure_.pose());
+                turn_.put();
                 restarted_ = true;
             } else {
                 motion_.ticked(rider_.state().board, feel::tick_seconds);
                 figure_motion_.ticked(figure_.pose());
+                turn_.ticked(rider_.state().tricks);
             }
             controls.restart = false;
         }
@@ -258,7 +261,7 @@ class ParkSession final : public RideSession {
         const auto board = seen();
         const auto sky = kinetra::sky_seen(place_.scene, board.middle(), {0, 0, 1}, sky_);
         scene_.moving.clear();
-        board_.show(board, sky, scene_.moving);
+        board_.show(turn_.shown(board, static_cast<float>(clock_.interpolation())), sky, scene_.moving);
         rider_model_.show(seen_rider(), sky, scene_.moving);
         board_.show_shadow(place_.scene, board, scene_.moving);
     }
@@ -298,6 +301,7 @@ class ParkSession final : public RideSession {
     ParkModel model_;
     SkateboardModel board_;
     BoardMotion motion_;
+    BoardTurn turn_;
     RiderFigure figure_;
     RiderMotion figure_motion_;
     RiderModel rider_model_;

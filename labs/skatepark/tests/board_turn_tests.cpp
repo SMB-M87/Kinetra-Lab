@@ -1,0 +1,190 @@
+#include "ride_helpers.h"
+
+#include "skatepark/presentation/board_turn.h"
+#include "skatepark/presentation/rider_model.h"
+#include "skatepark/presentation/skateboard.h"
+#include "skatepark/rider_pose.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
+#include <vector>
+
+using namespace skatepark;
+using namespace skatepark::testing;
+using kinetra::Vec3;
+
+namespace {
+
+using Pieces = std::vector<kinetra::LitPiece>;
+
+constexpr std::array turning{Trick::kickflip, Trick::heelflip, Trick::shove_it};
+
+RideControls asking(Trick trick) {
+    return {.direction = trick == Trick::kickflip   ? kinetra::Vec2{-1, 0}
+                         : trick == Trick::heelflip ? kinetra::Vec2{1, 0}
+                                                    : kinetra::Vec2{0, -1},
+            .trick = true};
+}
+
+struct Shown {
+    Shown(float height, float speed, Footing footing = Footing::regular)
+        : ride({ground()}), motion(ride.rider.state().board),
+          figure(ride.place.scene, ride.rider.state(), footing) {
+        fly_at(ride, {0, 0, height}, {1, 0}, speed);
+        motion.put(ride.rider.state().board);
+        figure = RiderFigure(ride.place.scene, ride.rider.state(), footing);
+    }
+    void tick(const RideControls &controls) {
+        ride.go(feel::tick_seconds, controls);
+        const auto &state = ride.rider.state();
+        motion.ticked(state.board, feel::tick_seconds);
+        turn.ticked(state.tricks);
+        figure.step(ride.place.scene, state, moves_of(state));
+    }
+    SeenBoard plain() const { return motion.seen(1); }
+    SeenBoard board() const { return turn.shown(plain(), 1); }
+    kinetra::Quaternion turned() const {
+        return kinetra::conjugate(plain().pose.rotation) * board().pose.rotation;
+    }
+
+    Ride ride;
+    BoardMotion motion;
+    BoardTurn turn;
+    RiderFigure figure;
+};
+
+float deepest_in_a_shoe(const Pieces &board, const Pieces &rider) {
+    float deepest = 0;
+    for (std::size_t shoe = rider.size() - 2; shoe < rider.size(); ++shoe) {
+        Vec3 low{1, 1, 1}, high{-1, -1, -1};
+        for (const auto &vertex : rider[shoe].mesh->mesh().vertices) {
+            const auto &at = vertex.position;
+            low = {std::min(low.x, at.x), std::min(low.y, at.y), std::min(low.z, at.z)};
+            high = {std::max(high.x, at.x), std::max(high.y, at.y), std::max(high.z, at.z)};
+        }
+        for (const auto &piece : board)
+            for (const auto &vertex : piece.mesh->mesh().vertices) {
+                const Vec3 at =
+                    kinetra::to_local(rider[shoe].pose, kinetra::to_world(piece.pose, vertex.position));
+                deepest = std::max(deepest, std::min({at.x - low.x, high.x - at.x, at.y - low.y,
+                                                      high.y - at.y, at.z - low.z, high.z - at.z}));
+            }
+    }
+    return deepest;
+}
+
+}
+
+TEST_CASE("The feet stay clear of the turning board, from the start of a trick until the landing") {
+    const SkateboardModel board;
+    const RiderModel rider;
+    for (const auto footing : {Footing::regular, Footing::goofy})
+        for (const auto trick : turning)
+            for (const float speed : {4.f, -4.f}) {
+                CAPTURE(static_cast<int>(footing));
+                CAPTURE(name({trick, speed < 0}));
+                Shown shown(1.2f, speed, footing);
+                float deepest = 0, standing = 0;
+                int landed = 0;
+                for (int tick = 0; tick < 110; ++tick) {
+                    Pieces wood, body;
+                    board.show(shown.board(), 1, wood);
+                    rider.show(shown.figure.pose(), 1, body);
+                    const float deep = deepest_in_a_shoe(wood, body);
+                    if (tick == 0)
+                        standing = deep;
+                    deepest = std::max(deepest, deep);
+                    shown.tick(asking(trick));
+                    landed += !shown.ride.rider.airborne();
+                }
+                CHECK(landed > 0);
+                CHECK(shown.ride.rider.state().tricks.last.kind == trick);
+                CHECK(deepest < standing + 0.01f);
+            }
+}
+
+TEST_CASE("The drawn board turns once in a flip, half in a shove-it, and is whole at the earliest landing") {
+    for (const auto trick : turning) {
+        CAPTURE(name({trick, false}));
+        Shown shown(1.5f, 4);
+        float furthest_over = 1, turned_aside = 1;
+        while (shown.ride.rider.state().tricks.share() < 1 - feel::catch_help) {
+            shown.tick(asking(trick));
+            REQUIRE(shown.ride.rider.airborne());
+            furthest_over = std::min(furthest_over, kinetra::rotated({0, 0, 1}, shown.turned()).z);
+            turned_aside = std::min(turned_aside, kinetra::rotated({1, 0, 0}, shown.turned()).x);
+        }
+        const bool flips = trick != Trick::shove_it;
+        CHECK((furthest_over < -0.9f) == flips);
+        CHECK((turned_aside < -0.9f) != flips);
+        CHECK(kinetra::rotated({0, 0, 1}, shown.turned()).z > 0.999f);
+        CHECK(kinetra::rotated({1, 0, 0}, shown.turned()).x * (flips ? 1 : -1) > 0.999f);
+        CHECK(kinetra::length(shown.board().pose.position - shown.plain().pose.position) < 0.001f);
+    }
+}
+
+TEST_CASE("A kickflip and a heelflip turn the board opposite ways") {
+    std::vector<float> sideways;
+    for (const auto trick : {Trick::kickflip, Trick::heelflip}) {
+        Shown shown(1.5f, 4);
+        while (shown.ride.rider.state().tricks.share() < 0.25f)
+            shown.tick(asking(trick));
+        sideways.push_back(kinetra::rotated({0, 0, 1}, shown.turned()).y);
+    }
+    CHECK(std::abs(sideways[0]) > 0.3f);
+    CHECK(sideways[0] * sideways[1] < 0);
+}
+
+TEST_CASE("The board stays with its rider in a grab, and a trick broken off is turned out quickly") {
+    Shown shown(1.5f, 4);
+    for (int tick = 0; tick < 30; ++tick) {
+        shown.tick({.direction = {0, 1}, .trick = true});
+        CHECK(shown.board().pose == shown.plain().pose);
+    }
+    TrickState tricks;
+    tricks.now = {Trick::kickflip, false};
+    tricks.seconds = 0.4f * feel::flip_seconds;
+    BoardTurn turn;
+    turn.ticked(tricks);
+    const auto over = [&](float share) {
+        return kinetra::rotated({0, 0, 1}, turn.shown({}, share).pose.rotation).z;
+    };
+    CHECK(over(1) < 0);
+    CHECK(over(0) == 1);
+    CHECK(over(0.5f) > over(1));
+    turn.ticked({});
+    CHECK(over(1) < 1);
+    for (int tick = 0; tick < 12; ++tick)
+        turn.ticked({});
+    CHECK(turn.shown({}, 0.5f).pose == SeenBoard{}.pose);
+    turn.ticked(tricks);
+    turn.put();
+    CHECK(turn.shown({}, 1).pose == SeenBoard{}.pose);
+}
+
+TEST_CASE("In a jump from flat ground the turning board does not touch the ground") {
+    const SkateboardModel model;
+    for (const auto trick : turning) {
+        CAPTURE(name({trick, false}));
+        Shown shown(0.1f, 4);
+        for (int tick = 0; tick < 60; ++tick)
+            shown.tick({});
+        for (int tick = 0; tick < 40; ++tick)
+            shown.tick({.pop = true});
+        float lowest = 1;
+        for (int tick = 0; tick < 150; ++tick) {
+            shown.tick(asking(trick));
+            Pieces wood;
+            model.show(shown.board(), 1, wood);
+            for (const auto &piece : wood)
+                for (const auto &vertex : piece.mesh->mesh().vertices)
+                    lowest = std::min(lowest, kinetra::to_world(piece.pose, vertex.position).z);
+        }
+        CHECK(shown.ride.rider.state().tricks.last.kind == trick);
+        CHECK(lowest > -0.01f);
+    }
+}

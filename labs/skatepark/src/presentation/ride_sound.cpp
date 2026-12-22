@@ -11,7 +11,6 @@ namespace {
 
 using kinetra::Decay;
 using kinetra::Filter;
-using kinetra::HeldControls;
 using kinetra::HeldTone;
 using kinetra::Tone;
 using kinetra::Waveform;
