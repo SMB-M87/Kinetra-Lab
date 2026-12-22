@@ -58,7 +58,12 @@ On Windows, look at the compiler first. The log lists the versions, and a newer 
 
 ## Publishing the site once
 
-[pages_gate.py](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/ci/pages_gate.py) answers one question after each run of `main`: may this run publish the site? It says yes only to the first attempt for the commit that is `main`'s newest at that moment. Without it, three merges in a row or a repeated run would publish several times. If it cannot find out, nothing is published. A missing publication is made good by the next merge, but one too many cannot be taken back. [After a merge](Work-ci-site) shows where this fits.
+[pages_gate.py](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/ci/pages_gate.py) answers one question after each run of `main`: may this run publish the site? The answer depends on whether the run is the first for its commit or a rerun:
+
+- **A first run** may publish if its commit is `main`'s newest at that moment. Without this check, three merges in a row would publish three times. If the tool cannot find out which commit is the newest, nothing is published: the next merge makes that good, but a publication too many cannot be taken back.
+- **A rerun** may publish if it ended green, even when `main` has moved on, because only then does it bring a build of the labs that the site did not have. The tool does not ask for the newest commit here.
+
+[After a merge](Work-ci-site#when-a-rerun-turns-green) shows where this fits and why a rerun counts.
 
 ## Changing this tool
 
