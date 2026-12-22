@@ -19,7 +19,7 @@ Most changes to Evo add something: a craft, a sense, a rule for a world. Each to
 
 ## Any change of the rules
 
-A change of what a world does changes its recorded fingerprints. Run the tests, check that the ones that fail are the ones you meant to change, and record the new values. If a fingerprint fails that you did not expect, you changed more than you thought.
+A change of what a world does changes its recorded fingerprints. Run the tests, check that the ones that fail are the ones you meant to change, and record the new values. Two of them are the stored open world some ticks after loading, in [world_check.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/world_check.cpp); a new `open.world` changes those too. Take them from a native run and never from the web build, which is [what they check](Evo-tests-storage#stop-store-go-on). If a fingerprint fails that you did not expect, you changed more than you thought.
 
 Three things do not warn you:
 
