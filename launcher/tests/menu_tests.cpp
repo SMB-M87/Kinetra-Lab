@@ -1518,6 +1518,24 @@ TEST_CASE("MY DATA's EXPORT says when there is nothing to export or the browser 
     CHECK(notice(registration.create(camera, launcher::my_data_export))->heading() == "NOT EXPORTED");
 }
 
+TEST_CASE("MY DATA's EXPORT names the file a browser refused, keeps the data and works on the next press "
+          "(#475)") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    (void)store->write("test/one.txt", "{}");
+    files->refuse_download = true;
+    const auto refused = registration.create(camera, launcher::my_data_export);
+    CHECK(notice(refused)->text() == "This browser refused the download of kinetra-lab-data.json.");
+    CHECK(store->read("test/one.txt") == "{}");
+    files->refuse_download = false;
+    const auto exported = registration.create(camera, launcher::my_data_export);
+    CHECK(notice(exported)->heading() == "EXPORTED");
+    REQUIRE(files->downloads.size() == 1);
+    CHECK(files->downloads[0].second == kinetra_lab::export_bundle(*store).text);
+}
+
 TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo keeps its stills") {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
