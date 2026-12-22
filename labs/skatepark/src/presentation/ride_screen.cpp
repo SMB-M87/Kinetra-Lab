@@ -1,6 +1,7 @@
 #include "skatepark/presentation/ride_screen.h"
 
 #include "kinetra_lab/status.h"
+#include "skatepark/park_change.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
@@ -25,11 +26,13 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 
 constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5;
-constexpr std::array<float, screen_actions.size()> button_widths{58, 60, 48};
+constexpr std::array<float, screen_actions.size()> button_widths{48, 58, 60, 48};
 constexpr std::array<std::string_view, screen_actions.size()> button_cards{
-    "skatepark.hud.camera", "skatepark.hud.restart", "skatepark.hud.pause"};
+    "skatepark.hud.build", "skatepark.hud.camera", "skatepark.hud.restart", "skatepark.hud.pause"};
 
 std::string_view label(RideAction action, bool paused) {
+    if (action == RideAction::build)
+        return "BUILD";
     if (action == RideAction::camera)
         return "CAMERA";
     if (action == RideAction::restart)
@@ -68,13 +71,6 @@ class ScreenBox {
     static constexpr float reach = 12;
     Vec2 low_, high_;
 };
-
-std::optional<std::size_t> part_of(const ParkScene &place, kinetra::SolidHandle solid) {
-    for (std::size_t part = 0; part < place.parts.size(); ++part)
-        if (std::ranges::find(place.parts[part], solid) != place.parts[part].end())
-            return part;
-    return std::nullopt;
-}
 
 }
 
