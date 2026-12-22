@@ -87,6 +87,8 @@ A [snapshot](Shared-diagnostics#snapshots) stores a run so that it can go on lat
 
 If you give a part a member that changes during a run, store it as well, in the part's `store_state()` ([state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/src/simulation/state.cpp)). You cannot forget it unnoticed: a test restores a run, lets both go on, and compares their complete state.
 
+What you add also changes the text of a snapshot, and one snapshot in that text is kept in the repository, [pinned.snapshot](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/tests/records/pinned.snapshot). A test reads it and has to write back exactly the same bytes, so that the format never changes by accident. When you change it on purpose, raise the number in `state_heading` ([snapshot.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/src/simulation/snapshot.cpp)), so that older snapshots are refused rather than misread, and store the same scene again as the new file.
+
 A stored run also carries a *fingerprint*, one number computed from what decides how it goes on. After restoring, the fingerprint has to match, or the snapshot is refused. Counts for the report are stored but are not part of the fingerprint. Disruptions are, once there is one.
 
 ## Pitfalls

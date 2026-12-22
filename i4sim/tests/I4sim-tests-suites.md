@@ -55,7 +55,7 @@ The same disruptions at the same ticks give the same run, twice in a row.
 
 ## Storing and repeating
 
-`snapshot_tests.cpp` stores six scenes at many moments, restores them, and lets the restored run and the original go on beside each other. Their complete state has to stay equal, not only the positions. A damaged snapshot has to be refused.
+`snapshot_tests.cpp` stores six scenes at many moments, restores them, and lets the restored run and the original go on beside each other. Their complete state has to stay equal, not only the positions. A damaged snapshot has to be refused, wherever it is cut off. One snapshot is kept in the repository and has to be written back byte for byte; [after a change of the format](I4sim-changing#snapshots) you replace it.
 
 `control_tests.cpp` drives a factory through the [agent channel](Shared-diagnostics#agent-channel): pause, step, inspect, break something, and check every answer. Runs recorded that way are played again, among them one that is kept in the repository.
 
