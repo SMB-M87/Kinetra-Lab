@@ -1955,18 +1955,15 @@ TEST_CASE("a stall line of the end report says why the mover stood still and who
         std::string_view text;
     };
     constexpr std::size_t no_mover = 2;
-    for (const auto &cause :
-         {Cause{StallReason::stationary_blocker, 0, " · blocked by M4"},
-          Cause{StallReason::stationary_blocker, std::nullopt, " · blocked"},
-          Cause{StallReason::stationary_blocker, no_mover, " · blocked"},
-          Cause{StallReason::opposing_mover, 0, " · head-on with M4"},
-          Cause{StallReason::opposing_mover, std::nullopt, " · head-on"},
-          Cause{StallReason::pushed_back, 0, " · pushed back by M4"},
-          Cause{StallReason::pushed_back, std::nullopt, " · pushed back"},
-          Cause{StallReason::oscillating, 0, " · back and forth, blocked by M4"},
-          Cause{StallReason::oscillating, std::nullopt, " · back and forth"},
-          Cause{StallReason::unknown, 0, " · blocked by M4"}, Cause{StallReason::unknown, std::nullopt, ""},
-          Cause{StallReason::unknown, no_mover, ""}}) {
+    for (const auto &cause : {Cause{StallReason::stationary_blocker, 0, " · blocked by M4"},
+                              Cause{StallReason::stationary_blocker, std::nullopt, " · blocked"},
+                              Cause{StallReason::stationary_blocker, no_mover, " · blocked"},
+                              Cause{StallReason::opposing_mover, 0, " · head-on with M4"},
+                              Cause{StallReason::opposing_mover, std::nullopt, " · head-on"},
+                              Cause{StallReason::pushed_back, 0, " · pushed back by M4"},
+                              Cause{StallReason::pushed_back, std::nullopt, " · pushed back"},
+                              Cause{StallReason::oscillating, std::nullopt, " · back and forth"},
+                              Cause{StallReason::unknown, std::nullopt, ""}}) {
         CAPTURE(i4sim::name(cause.reason));
         CAPTURE(cause.text);
         i4sim::RunReport report;

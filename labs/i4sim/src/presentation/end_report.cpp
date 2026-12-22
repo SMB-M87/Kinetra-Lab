@@ -116,11 +116,11 @@ std::string cause(const RunReport &report, const ReportStall &stall) {
     case StallReason::pushed_back:
         return known ? "pushed back by " + blocker : "pushed back";
     case StallReason::oscillating:
-        return known ? "back and forth, blocked by " + blocker : "back and forth";
+        return "back and forth";
     case StallReason::unknown:
         break;
     }
-    return known ? "blocked by " + blocker : std::string{};
+    return {};
 }
 
 ui::EndNotes stalls(const RunReport &report, bool causes) {
