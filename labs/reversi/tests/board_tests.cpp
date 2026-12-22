@@ -323,3 +323,33 @@ TEST_CASE("a stable disc keeps its colour to the end of the game") {
     }
     CHECK(seen > 0);
 }
+
+TEST_CASE("a stable disc keeps its colour whatever both sides still play") {
+    int positions = 0;
+    int stable = 0;
+    const auto explore = [&positions, &stable](const auto &self, const Position &position,
+                                               const std::array<Bitboard, 2> &kept) -> void {
+        ++positions;
+        std::array<Bitboard, 2> now{};
+        for (const Side side : {Side::black, Side::white}) {
+            const auto index = static_cast<std::size_t>(side);
+            REQUIRE((kept[index] & ~position.of(side)) == 0);
+            now[index] = kept[index] | stable_discs(position, side);
+            stable += disc_count(now[index]);
+        }
+        for (const Move move : moves_of(position))
+            self(self, play(position, move), now);
+    };
+    for (unsigned seed = 0; seed < 25; ++seed) {
+        CAPTURE(seed);
+        std::mt19937 random(seed);
+        Position position;
+        while (disc_count(position.empty()) > 6 && !finished(position)) {
+            const std::vector<Move> moves = moves_of(position);
+            position = play(position, moves[random() % moves.size()]);
+        }
+        explore(explore, position, {});
+    }
+    CHECK(positions > 1000);
+    CHECK(stable > 0);
+}
