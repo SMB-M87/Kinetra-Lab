@@ -537,7 +537,9 @@ TEST_CASE("a drag in COMPARE follows its own half, and from between the halves t
                         Camera2D half;
                         half.viewport = sides.a.size;
                         i4sim::ViewControl control;
-                        control.frame_scene_now(half, simulation.blueprint().dimension);
+                        control.frame_scene_now(
+                            half, simulation.blueprint().dimension, view,
+                            i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::producer));
 
                         const Vec2 border = sides.between.center();
                         const Vec2 inside = sides.upright
