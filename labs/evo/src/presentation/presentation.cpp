@@ -2034,7 +2034,8 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     const float width = overlay_legend_width(theme, rows) * scale;
     if (!touch_shown(controls))
         if (const auto hand = placed_hand(application, viewport, controls, theme).bounds();
-            hand.min.x < kinetra::hud::margin + width && hand.min.y > top)
+            hand.min.x < kinetra::hud::margin + width &&
+            hand.min.y - 6 - top >= kinetra::ui::legend_height(frame, 1, legend))
             bottom = std::min(bottom, hand.min.y);
     bottom -= 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
@@ -2195,8 +2196,6 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     draw_map(runtime, application);
     if (shown)
         draw_overlay_legend(runtime, application, *shown, controls);
-    if (toolbar && !settings.visible() && !name_draft)
-        draw_hand_toolbar(runtime, application, controls);
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
         kinetra::draw_text(runtime, text, {left, top_right_line(application, 0)}, 1, flame_core);
@@ -2204,6 +2203,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     draw_drought_countdown(runtime, application);
     if (application.frame_times)
         kinetra::draw_frame_times(runtime, runtime.pacer().frame_times());
+    if (toolbar && !settings.visible() && !name_draft)
+        draw_hand_toolbar(runtime, application, controls);
     if (controls) {
         controls->draw(runtime, runtime.theme());
         if (controls->shown())
@@ -2690,13 +2691,18 @@ HandToolbar placed_hand(const Application &application, Vec2 viewport,
         const auto on_map = [&](const HandToolbar &toolbar) {
             return map && toolbar.corner.x < map->bounds.right() && toolbar.corner.y < map->bounds.bottom();
         };
-        auto toolbar = hand_toolbar({margin, ceiling}, far, application.debug);
-        if (on_sheet(toolbar)) {
-            far.x = std::min(far.x, sheet->close.left());
-            toolbar = hand_toolbar({margin, ceiling}, far, application.debug);
+        Vec2 near{margin, ceiling};
+        auto toolbar = hand_toolbar(near, far, application.debug);
+        for (int obstacle = 0; obstacle < 2; ++obstacle) {
+            if (on_sheet(toolbar)) {
+                far.x = std::min(far.x, sheet->close.left());
+                toolbar = hand_toolbar(near, far, application.debug);
+            }
+            if (on_map(toolbar)) {
+                near.x = map->bounds.right() + margin;
+                toolbar = hand_toolbar(near, far, application.debug);
+            }
         }
-        if (on_map(toolbar))
-            toolbar = hand_toolbar({map->bounds.right() + margin, ceiling}, far, application.debug);
         return toolbar;
     };
     const auto corner = placed({viewport.x, floor});
