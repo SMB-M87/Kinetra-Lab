@@ -21,6 +21,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <memory>
@@ -400,6 +401,34 @@ TEST_CASE("results that could not be saved reach the file once, with the next re
         CHECK(load_ladder(*store).ladder.tally(Opponent::greedy) == Tally{.lost = lost});
         CHECK(player.session->ladder() == load_ladder(*store).ladder);
     }
+}
+
+TEST_CASE("the ladder shows its seven lines wherever the layout has room for them") {
+    Player player(phone, {.seed = 4});
+    int whole = 0, single = 0;
+    const auto look_at = [&](Vec2 window) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        player.touch.camera.viewport = window;
+        player.touch.frames(1);
+        const auto &entries = player.session->explained().entries();
+        const auto shown = std::ranges::find(entries, "reversi.hud.ladder", &ui::ExplainEntry::card);
+        REQUIRE(shown != entries.end());
+        const float room = layout_for(window).insight.size.y;
+        const float least = least_ladder_line * kinetra::DebugMenu::scale(window);
+        const bool all = room >= least * ladder_lines;
+        REQUIRE(shown->rect.size.y <= room);
+        REQUIRE((shown->rect.size.y >= 6 * least) == all);
+        ++(all ? whole : single);
+    };
+    for (const float width : {340.f, 360.f, 375.f, 390.f, 393.f, 412.f, 430.f})
+        for (float height = 600; height <= 760; ++height)
+            look_at({width, height});
+    for (float width = 850; width <= 2000; width += 115)
+        for (float height = 390; height <= 1400; height += 7)
+            look_at({width, height});
+    CHECK(whole > 1000);
+    CHECK(single > 0);
 }
 
 TEST_CASE("a data folder that fails costs the saving, not the game, and the end screen says so") {

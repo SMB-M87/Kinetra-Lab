@@ -248,11 +248,12 @@ void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent
     const ui::Theme &look = frame.theme();
     const float scale = frame.scale(), padding = look.metrics.padding * scale;
     constexpr auto lines = static_cast<float>(ladder_lines);
-    const float line = std::clamp(area.size.y / lines, least_ladder_line * scale, 14 * scale);
-    const bool whole = area.size.y >= line * lines;
+    const float least = least_ladder_line * scale;
+    const bool whole = area.size.y >= least * lines;
+    const float line = whole ? std::min(area.size.y / lines, 14 * scale) : least;
     if (!whole && area.size.y < line)
         return;
-    const ui::Rect panel{area.corner, {area.size.x, whole ? line * lines : line}};
+    const ui::Rect panel{area.corner, {area.size.x, whole ? std::min(area.size.y, line * lines) : line}};
     frame.explain(panel, "reversi.hud.ladder");
     kinetra::Runtime *runtime = frame.runtime();
     if (!runtime)
