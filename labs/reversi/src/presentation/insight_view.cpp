@@ -407,7 +407,7 @@ void insight_marks(ui::Frame &frame, const Layout &layout, const Table &table, c
 }
 
 void insight_panel(ui::Frame &frame, ui::Rect area, const Table &table, const Insight &insight) {
-    if (insight.view() == View::closed)
+    if (!insight.open())
         return;
     const ui::Theme &look = frame.theme();
     const Side you = table.match().settings().human;

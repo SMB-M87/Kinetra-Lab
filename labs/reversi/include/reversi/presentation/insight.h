@@ -21,6 +21,7 @@ class Insight {
 
     const Seen *shown() const;
     bool on_board(const Table &table) const;
+    bool open() const { return view_ != View::closed || hint_asked_; }
     bool looking() const { return thought_ != nullptr; }
     bool looking_for_hint() const { return hint_asked_ && !hint_; }
     const std::optional<Seen> &hint() const { return hint_; }

@@ -15,18 +15,26 @@ namespace ui = kinetra::ui;
 using kinetra::Vec2;
 
 struct Sizes {
-    float margin, gap, score, score_least, status, actions, panel_least, panel_most;
+    float margin, gap, score, score_least, status, actions, button_least, panel_least, panel_most;
     float looking_wide, looking_beside, looking_high, looking_low;
 
     explicit Sizes(float scale)
         : margin(pixels(8 * scale)), gap(pixels(6 * scale)), score(pixels(36 * scale)),
           score_least(pixels(144 * scale)), status(pixels(20 * scale)),
-          actions(std::max(kinetra::min_touch_target, pixels(30 * scale))), panel_least(pixels(200 * scale)),
-          panel_most(pixels(296 * scale)), looking_wide(pixels(400 * scale)),
-          looking_beside(pixels(100 * scale)), looking_high(pixels(90 * scale)),
-          looking_low(pixels(64 * scale)) {}
+          actions(std::max(kinetra::min_touch_target, pixels(30 * scale))), button_least(pixels(74 * scale)),
+          panel_least(pixels(200 * scale)), panel_most(pixels(296 * scale)),
+          looking_wide(pixels(400 * scale)), looking_beside(pixels(100 * scale)),
+          looking_high(pixels(90 * scale)), looking_low(pixels(64 * scale)) {}
     float looking(float width) const { return width >= looking_wide ? looking_low : looking_high; }
     float scores_side_by_side() const { return 2 * score_least + gap; }
+    float in_a_row(int buttons) const {
+        return static_cast<float>(buttons) * button_least + static_cast<float>(buttons - 1) * gap;
+    }
+    int button_lines(float width) const { return width >= in_a_row(5) ? 1 : width >= in_a_row(3) ? 2 : 3; }
+    float buttons(float width) const {
+        const auto lines = static_cast<float>(button_lines(width));
+        return lines * actions + (lines - 1) * gap;
+    }
 
   private:
     static float pixels(float length) { return kinetra::overlay::snapped({length, 0}).x; }
@@ -47,12 +55,39 @@ void place_scores(Layout &layout, ui::Rect area, float gap, bool stacked) {
     layout.opponent = places[1];
 }
 
-void place_actions(Layout &layout, ui::Rect area, float gap) {
-    layout.actions = area;
-    const auto places = ui::columns(area, std::array{ui::fill, 0.25f * area.size.x, ui::fill}, gap);
-    layout.new_game = places[0];
-    layout.hint = places[1];
-    layout.look_inside = places[2];
+void place_looks(Layout &layout, ui::Rect area, float gap) {
+    const auto places = ui::columns(area, std::array{ui::fill, ui::fill}, gap);
+    layout.hint = places[0];
+    layout.look_inside = places[1];
+}
+
+void place_buttons(Layout &layout, ui::Rect area, const Sizes &sizes) {
+    const int lines = sizes.button_lines(area.size.x);
+    if (lines == 1) {
+        const auto places = ui::columns(
+            area, std::array{0.16f * area.size.x, ui::fill, ui::fill, ui::fill, ui::fill}, sizes.gap);
+        layout.hint = places[0];
+        layout.look_inside = places[1];
+        layout.new_game = places[2];
+        layout.swap_color = places[3];
+        layout.give_up = places[4];
+        return;
+    }
+    const std::vector<float> heights(static_cast<std::size_t>(lines), ui::fill);
+    const auto rows = ui::rows(area, heights, sizes.gap);
+    constexpr std::array halves{ui::fill, ui::fill};
+    place_looks(layout, rows[0], sizes.gap);
+    if (lines == 2) {
+        const auto places = ui::columns(rows[1], std::array{ui::fill, ui::fill, ui::fill}, sizes.gap);
+        layout.new_game = places[0];
+        layout.swap_color = places[1];
+        layout.give_up = places[2];
+        return;
+    }
+    const auto places = ui::columns(rows[2], halves, sizes.gap);
+    layout.new_game = rows[1];
+    layout.swap_color = places[0];
+    layout.give_up = places[1];
 }
 
 Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
@@ -66,26 +101,42 @@ Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
     layout.beside = true;
     layout.board = board_at({left, top}, board);
     const auto rows = ui::rows({{layout.board.right() + 2 * sizes.gap, layout.board.top()}, {panel, board}},
-                               std::array{scores, sizes.status, ui::fill, sizes.actions}, sizes.gap);
+                               std::array{scores, sizes.status, ui::fill, sizes.buttons(panel)}, sizes.gap);
     place_scores(layout, rows[0], sizes.gap, stacked);
     layout.status = rows[1];
     layout.insight = rows[2];
-    place_actions(layout, rows[3], sizes.gap);
+    place_buttons(layout, rows[3], sizes);
     return layout;
 }
 
-Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board, bool looking) {
+ui::Rect across(ui::Rect row, ui::Rect column) {
+    return {{column.left(), row.top()}, {column.size.x, row.size.y}};
+}
+
+ui::Rect middle_of(ui::Rect area, float width) {
+    return {{area.left() + (area.size.x - width) / 2, area.top()}, {width, area.size.y}};
+}
+
+Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board, bool looking, bool game_buttons) {
     const float width = std::min(area.size.x, std::max(board, sizes.scores_side_by_side()));
-    const ui::Rect column{{area.left() + (area.size.x - width) / 2, area.top()}, {width, area.size.y}};
+    const ui::Rect column = middle_of(area, width);
+    const ui::Rect buttons =
+        area.size.x >= sizes.in_a_row(5) ? middle_of(area, std::max(width, sizes.in_a_row(5))) : column;
     const auto rows =
-        ui::rows(column, std::array{sizes.score, sizes.status, board, sizes.actions, ui::fill}, sizes.gap);
+        ui::rows(column,
+                 std::array{sizes.score, sizes.status, board,
+                            game_buttons ? sizes.buttons(buttons.size.x) : sizes.actions, ui::fill},
+                 sizes.gap);
     Layout layout;
     place_scores(layout, rows[0], sizes.gap, false);
     layout.status = rows[1];
     layout.board = board_at({area.left() + (area.size.x - board) / 2, rows[2].top()}, board);
-    place_actions(layout, rows[3], sizes.gap);
-    layout.insight =
-        looking ? ui::Rect{{area.left(), rows[4].top()}, {area.size.x, rows[4].size.y}} : rows[4];
+    layout.game_buttons = game_buttons;
+    if (game_buttons)
+        place_buttons(layout, across(rows[3], buttons), sizes);
+    else
+        place_looks(layout, rows[3], sizes.gap);
+    layout.insight = looking ? across(rows[4], area) : rows[4];
     return layout;
 }
 }
@@ -110,13 +161,17 @@ Layout layout_for(Vec2 viewport, bool looking) {
         {sizes.margin, top},
         {std::max(0.f, viewport.x - 2 * sizes.margin), std::max(0.f, viewport.y - top - sizes.margin)}};
     const float beside = std::min(area.size.y, area.size.x - sizes.panel_least - 2 * sizes.gap);
-    const float between =
-        std::min(area.size.x, area.size.y - sizes.score - sizes.status - sizes.actions - 3 * sizes.gap -
-                                  (looking ? sizes.looking(area.size.x) + sizes.gap : 0));
+    const auto between_rows = [&](float buttons, float panel) {
+        return whole_squares(std::min(area.size.x, area.size.y - sizes.score - sizes.status - buttons -
+                                                       panel - 3 * sizes.gap));
+    };
+    const float panel = looking ? sizes.looking(area.size.x) + sizes.gap : 0;
+    const float every_button = between_rows(sizes.buttons(area.size.x), panel);
+    const float between = looking ? std::max(every_button, between_rows(sizes.actions, panel)) : every_button;
     const Layout panel_beside = board_beside_panel(area, sizes, whole_squares(beside));
     const bool room_beside = !looking || panel_beside.insight.size.y >= sizes.looking_beside;
-    return beside >= between && room_beside
+    return whole_squares(beside) >= between && room_beside
                ? panel_beside
-               : board_between_rows(area, sizes, whole_squares(between), looking);
+               : board_between_rows(area, sizes, between, looking, between == every_button);
 }
 }

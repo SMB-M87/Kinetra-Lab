@@ -209,9 +209,12 @@ TEST_CASE("a hint is SOLVER's own answer, a part per frame, and ends with your t
     check_same(insight.hint()->answer, searched);
     CHECK(static_cast<std::uint64_t>(frames) == (searched.nodes + nodes_per_frame - 1) / nodes_per_frame);
     CHECK(status_line(table, insight) == "SOLVER would play " + move_name(searched.move));
-    CHECK_FALSE(insight.shown());
+    CHECK(insight.view() == View::closed);
+    CHECK(insight.open());
+    CHECK_FALSE(insight.on_board(table));
     insight.turn_view();
     insight.turn_view();
+    CHECK(insight.on_board(table));
     REQUIRE(insight.shown());
     CHECK(insight.shown()->by == Opponent::solver);
     REQUIRE(table.place(searched.move.square));
@@ -306,31 +309,78 @@ TEST_CASE("every card of the view is reached in explain mode, on a phone and a d
     }
 }
 
-TEST_CASE("the three buttons share their row, large enough for a finger, and their words fit") {
+TEST_CASE("the five buttons stand in rows, large enough for a finger, and their words fit") {
     const auto look = theme();
     for (float width = 320; width <= 2000; width += 24)
-        for (float height = 390; height <= 1400; height += 22) {
-            if (width < 844 && height < 568)
-                continue;
-            CAPTURE(width);
-            CAPTURE(height);
-            const Layout layout = layout_for({width, height});
-            const float scale = kinetra::DebugMenu::scale({width, height});
-            const std::array places{layout.new_game, layout.hint, layout.look_inside};
-            for (std::size_t index = 0; index < places.size(); ++index) {
-                REQUIRE(places[index].size.x >= kinetra::min_touch_target);
-                REQUIRE(places[index].size.y >= kinetra::min_touch_target);
-                REQUIRE(places[index].left() >= (index ? places[index - 1].right() : layout.actions.left()));
-                REQUIRE(places[index].right() <= layout.actions.right() + 0.01f);
+        for (float height = 390; height <= 1400; height += 22)
+            for (const bool looking : {false, true}) {
+                if (width < 844 && height < 568)
+                    continue;
+                CAPTURE(width);
+                CAPTURE(height);
+                CAPTURE(looking);
+                const Layout layout = layout_for({width, height}, looking);
+                const float scale = kinetra::DebugMenu::scale({width, height});
+                REQUIRE(layout.hint.top() == layout.look_inside.top());
+                REQUIRE(layout.hint.right() < layout.look_inside.left());
+                const auto a_finger_hits = [](ui::Rect place) {
+                    return place.size.x >= kinetra::min_touch_target &&
+                           place.size.y >= kinetra::min_touch_target;
+                };
+                REQUIRE(a_finger_hits(layout.hint));
+                REQUIRE(a_finger_hits(layout.look_inside));
+                const auto fits = [&](std::string_view words, ui::Rect place) {
+                    return ui::text_width(look, ui::TextRole::body, words) * scale <= place.size.x;
+                };
+                REQUIRE(fits("HINT", layout.hint));
+                for (const View view : {View::closed, View::its_move, View::your_moves})
+                    REQUIRE(fits(view_button_text(view), layout.look_inside));
+                if (!layout.game_buttons)
+                    continue;
+                REQUIRE(layout.hint.top() <= layout.new_game.top());
+                REQUIRE(layout.new_game.top() <= layout.swap_color.top());
+                REQUIRE(layout.swap_color.top() == layout.give_up.top());
+                REQUIRE(layout.swap_color.right() < layout.give_up.left());
+                for (const ui::Rect place : {layout.new_game, layout.swap_color, layout.give_up})
+                    REQUIRE(a_finger_hits(place));
+                REQUIRE(fits("NEW GAME", layout.new_game));
+                REQUIRE(fits("REMATCH", layout.new_game));
+                REQUIRE(fits("PLAY WHITE", layout.swap_color));
+                REQUIRE(fits("PLAY BLACK", layout.swap_color));
+                REQUIRE(fits("GIVE UP", layout.give_up));
             }
-            const auto fits = [&](std::string_view words, ui::Rect place) {
-                return ui::text_width(look, ui::TextRole::body, words) * scale <= place.size.x;
-            };
-            REQUIRE(fits("NEW GAME", layout.new_game));
-            REQUIRE(fits("HINT", layout.hint));
-            for (const View view : {View::closed, View::its_move, View::your_moves})
-                REQUIRE(fits(view_button_text(view), layout.look_inside));
+}
+
+TEST_CASE("the panel holds the ladder while nothing is open, and the numbers of a hint or a view instead") {
+    for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        Player player(viewport, {.seed = 4, .opponent = Opponent::strategist});
+        player.play_turn();
+        CHECK(player.touch.shows("reversi.hud.ladder"));
+        CHECK_FALSE(player.touch.shows("reversi.insight.choice"));
+        player.tap(player.layout.hint.center());
+        player.touch.frames(1);
+        CHECK_FALSE(player.touch.shows("reversi.hud.ladder"));
+        CHECK(player.touch.shows("reversi.insight.choice"));
+        player.wait_until_shown();
+        CHECK(player.session->insight().shown()->by == hint_giver);
+        CHECK(player.session->insight().view() == View::closed);
+        CHECK(player.touch.shows("reversi.insight.positions"));
+        CHECK(player.touch.shows("reversi.hud.hint"));
+        CHECK_FALSE(player.touch.shows("reversi.insight.value"));
+        CHECK_FALSE(player.touch.shows("reversi.hud.ladder"));
+        player.play_turn();
+        CHECK(player.touch.shows("reversi.hud.ladder"));
+        CHECK_FALSE(player.touch.shows("reversi.insight.choice"));
+        for (const View view : {View::its_move, View::your_moves, View::closed}) {
+            player.tap(
+                layout_for(viewport, player.session->insight().view() != View::closed).look_inside.center());
+            REQUIRE(player.session->insight().view() == view);
+            player.touch.frames(1);
+            CHECK(player.touch.shows("reversi.hud.ladder") == (view == View::closed));
+            CHECK(player.touch.shows("reversi.insight.choice") == (view != View::closed));
         }
+    }
 }
 
 TEST_CASE("the longest heading and the longest answer to HINT fit their places") {

@@ -1,0 +1,133 @@
+#include "reversi/presentation/ladder_file.h"
+
+#include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/page_storage.h"
+
+#include <doctest/doctest.h>
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+using namespace reversi;
+using kinetra_lab::Document;
+using kinetra_lab::MemoryStore;
+
+namespace {
+class FullStore final : public kinetra_lab::Store {
+  public:
+    explicit FullStore(std::string text) : text_(std::move(text)) {}
+
+  private:
+    std::optional<std::string> load(const std::string &) const override { return text_; }
+    bool save(const std::string &, std::string_view) override { return false; }
+    void erase(const std::string &) override { text_.reset(); }
+    std::vector<kinetra_lab::StoreEntry> list() const override { return {}; }
+
+    std::optional<std::string> text_;
+};
+
+std::string ladder_text(const std::string &data, int version = 1) {
+    return R"({"format": "reversi.ladder", "version": )" + std::to_string(version) + R"(, "data": )" + data +
+           "}";
+}
+}
+
+TEST_CASE("results round-trip through a store, one opponent per key") {
+    MemoryStore store;
+    CHECK(load_ladder(store).status == Document::Read::fresh);
+    CHECK(load_ladder(store).ladder == Ladder{});
+    REQUIRE(keep_result(store, Opponent::random, Result::won));
+    REQUIRE(keep_result(store, Opponent::random, Result::drawn));
+    const auto kept = keep_result(store, Opponent::alpha_beta, Result::lost);
+    REQUIRE(kept);
+    const auto loaded = load_ladder(store);
+    CHECK(loaded.status == Document::Read::read);
+    CHECK(loaded.ladder == *kept);
+    CHECK(loaded.ladder.tally(Opponent::random) == Tally{.won = 1, .drawn = 1});
+    CHECK(loaded.ladder.tally(Opponent::alpha_beta) == Tally{.lost = 1});
+    const auto document = nlohmann::json::parse(*store.read(ladder_entry));
+    CHECK(document.at("format") == "reversi.ladder");
+    CHECK(document.at("version") == 1);
+    const auto &opponents = document.at("data").at("opponents");
+    CHECK(opponents.size() == 2);
+    CHECK(opponents.at("random").at("won") == 1);
+    CHECK(opponents.at("alpha-beta-4").at("lost") == 1);
+}
+
+TEST_CASE("a broken ladder is set aside and counting starts again") {
+    for (const std::string &broken :
+         {std::string("no json"), std::string(R"({"format": "dotio.record", "version": 1, "data": {}})"),
+          ladder_text("[]"), ladder_text(R"({"opponents": 3})"),
+          ladder_text(R"({"opponents": {"random": {"won": -1, "drawn": 0, "lost": 0}}})"),
+          ladder_text(R"({"opponents": {"random": {"won": 1.5, "drawn": 0, "lost": 0}}})"),
+          ladder_text(R"({"opponents": {"random": {"won": 18446744073709551615, "drawn": 0, "lost": 0}}})"),
+          ladder_text(R"({"opponents": {"random": {"won": 1}}})")}) {
+        CAPTURE(broken);
+        MemoryStore store;
+        store.write(ladder_entry, broken);
+        CHECK(load_ladder(store).status == Document::Read::unreadable);
+        CHECK(store.read(std::string(ladder_entry) + ".unreadable") == broken);
+        const auto kept = keep_result(store, Opponent::random, Result::won);
+        REQUIRE(kept);
+        CHECK(kept->tally(Opponent::random) == Tally{.won = 1});
+        CHECK(load_ladder(store).ladder == *kept);
+    }
+}
+
+TEST_CASE("a newer ladder and one that cannot be set aside are never written over") {
+    MemoryStore newer;
+    const auto text = ladder_text(R"({"opponents": []})", 2);
+    newer.write(ladder_entry, text);
+    CHECK(load_ladder(newer).status == Document::Read::newer);
+    CHECK_FALSE(keep_result(newer, Opponent::random, Result::won));
+    CHECK(newer.read(ladder_entry) == text);
+    FullStore full("no json");
+    CHECK_FALSE(keep_result(full, Opponent::random, Result::won));
+    CHECK(full.read(ladder_entry) == "no json");
+}
+
+TEST_CASE("an opponent or a field this version does not know breaks nothing") {
+    const auto ladder = ladder_from(nlohmann::json::parse(
+        R"({"games": 7, "opponents": {"oracle": 1, "solver": {"won": 2, "drawn": 0, "lost": 5, "best": 9}}})"));
+    CHECK(ladder.tally(Opponent::solver) == Tally{.won = 2, .lost = 5});
+}
+
+TEST_CASE("the ladder and the color survive a reload of the page") {
+    const auto page = std::make_shared<kinetra_lab::testing::FakePageStorage::Keys>();
+    {
+        kinetra_lab::WebStore store(std::make_unique<kinetra_lab::testing::FakePageStorage>(page));
+        REQUIRE(keep_result(store, Opponent::strategist, Result::won));
+        CHECK(save_color(store, Side::white));
+    }
+    kinetra_lab::WebStore store(std::make_unique<kinetra_lab::testing::FakePageStorage>(page));
+    CHECK(load_ladder(store).ladder.beaten(Opponent::strategist));
+    CHECK(saved_color(store) == Side::white);
+}
+
+TEST_CASE("the color is Black until White is saved, and a broken or newer file gives Black") {
+    MemoryStore store;
+    CHECK(saved_color(store) == Side::black);
+    CHECK_FALSE(save_color(store, Side::black));
+    CHECK(store.entries().empty());
+    CHECK(save_color(store, Side::white));
+    CHECK(saved_color(store) == Side::white);
+    CHECK_FALSE(save_color(store, Side::white));
+    CHECK(save_color(store, Side::black));
+    CHECK(saved_color(store) == Side::black);
+    for (const char *data : {"[]", R"({"color": "red"})", R"({"color": 1})"}) {
+        store.write(settings_entry,
+                    std::string(R"({"format": "reversi.settings", "version": 1, "data": )") + data + "}");
+        CHECK(saved_color(store) == Side::black);
+        CHECK(save_color(store, Side::white));
+        CHECK(saved_color(store) == Side::white);
+    }
+    const std::string newer = R"({"format": "reversi.settings", "version": 2, "data": {}})";
+    store.write(settings_entry, newer);
+    CHECK(saved_color(store) == Side::black);
+    CHECK_FALSE(save_color(store, Side::white));
+    CHECK(store.read(settings_entry) == newer);
+}

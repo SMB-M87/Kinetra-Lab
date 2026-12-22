@@ -41,6 +41,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     kinetra_lab_add_smoke(launcher-i4sim kinetra --variant i4sim --seed 42)
     kinetra_lab_add_smoke(launcher-evo kinetra --variant evo --seed 42)
     kinetra_lab_add_smoke(launcher-reversi kinetra --variant reversi --seed 42)
+    kinetra_lab_add_smoke(launcher-reversi-choice kinetra --opponent strategist --color white --seed 42)
     kinetra_lab_add_smoke(launcher-scene-demo kinetra --scene
         "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json" --seed 42)
     kinetra_lab_add_smoke(launcher-dotio-legendary kinetra --variant dotio --difficulty legendary --seed 42)
@@ -87,6 +88,15 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         endforeach()
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-and-variant kinetra
             "Kinetra: --habitat is available for Evo" --variant dotio --habitat river)
+        kinetra_lab_add_argument_check(kinetra_launcher:opponent-unknown kinetra
+            "Kinetra: Opponent must be random, greedy, minimax-2, alpha-beta-4, strategist or solver"
+            --opponent grandmaster)
+        kinetra_lab_add_argument_check(kinetra_launcher:color-unknown kinetra
+            "Kinetra: Color must be black or white" --color red)
+        kinetra_lab_add_argument_check(kinetra_launcher:opponent-and-variant kinetra
+            "Kinetra: --opponent and --color are available for Reversi" --variant dotio --opponent solver)
+        kinetra_lab_add_argument_check(kinetra_launcher:color-and-habitat kinetra
+            "Kinetra: --opponent and --color are available for Reversi" --habitat river --color white)
         foreach(value bad Demo dem demos)
             kinetra_lab_add_argument_check(kinetra_launcher:variant-unknown-${value} kinetra
                 "Kinetra: Variant must be demo, dotio, i4sim, evo or reversi" --variant ${value})

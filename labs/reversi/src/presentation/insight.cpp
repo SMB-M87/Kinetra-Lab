@@ -68,13 +68,16 @@ const Seen *Insight::shown() const {
     const std::optional<Seen> *seen = nullptr;
     if (view_ == View::its_move)
         seen = &its_;
+    else if (hint_asked_)
+        seen = &hint_;
     else if (view_ == View::your_moves)
-        seen = hint_asked_ ? &hint_ : &yours_;
+        seen = &yours_;
     return seen && *seen ? &**seen : nullptr;
 }
 
 bool Insight::on_board(const Table &table) const {
     const auto &answered = table.newest_answer();
-    return view_ != View::its_move || (answered && answered->moves + 1 == table.match().moves().size());
+    return view_ == View::your_moves ||
+           (view_ == View::its_move && answered && answered->moves + 1 == table.match().moves().size());
 }
 }

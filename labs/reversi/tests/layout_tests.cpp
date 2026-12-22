@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <vector>
 
 using namespace reversi;
 using kinetra::Vec2;
@@ -36,8 +37,9 @@ TEST_CASE("the board is square, whole and on the screen, and nothing lies over a
         const Layout layout = layout_for(window);
         CHECK(layout.board.size.x == layout.board.size.y);
         CHECK(layout.square(0).size.x == std::floor(layout.square(0).size.x));
-        const std::array parts{layout.board,  layout.human,   layout.opponent,
-                               layout.status, layout.insight, layout.actions};
+        const std::array parts{layout.board,      layout.human,  layout.opponent,    layout.status,
+                               layout.insight,    layout.hint,   layout.look_inside, layout.new_game,
+                               layout.swap_color, layout.give_up};
         for (std::size_t one = 0; one < parts.size(); ++one) {
             CAPTURE(one);
             CHECK(parts[one].left() >= 0);
@@ -49,7 +51,11 @@ TEST_CASE("the board is square, whole and on the screen, and nothing lies over a
                 CHECK_FALSE(overlap(parts[one], parts[other]));
             }
         }
-        CHECK(layout.actions.size.y >= kinetra::min_touch_target);
+        for (const Rect button :
+             {layout.hint, layout.look_inside, layout.new_game, layout.swap_color, layout.give_up}) {
+            CHECK(button.size.x >= kinetra::min_touch_target);
+            CHECK(button.size.y >= kinetra::min_touch_target);
+        }
     }
 }
 
@@ -63,7 +69,7 @@ TEST_CASE("a desktop has the panel beside the board, a phone held upright above 
     CHECK_FALSE(phone.beside);
     CHECK(phone.board.size.x >= 0.9f * 390);
     CHECK(phone.square(0).size.x >= kinetra::min_touch_target);
-    CHECK(phone.insight.size.y >= 240);
+    CHECK(phone.insight.size.y >= 220);
     CHECK(layout_for({844, 390}).beside);
 }
 
@@ -79,7 +85,7 @@ TEST_CASE("every square is found from its middle and its corners, and nothing ou
         }
         CHECK_FALSE(layout.square_at(layout.board.corner - Vec2{1, 1}));
         CHECK_FALSE(layout.square_at(layout.board.corner + layout.board.size));
-        CHECK_FALSE(layout.square_at(layout.actions.center()));
+        CHECK_FALSE(layout.square_at(layout.new_game.center()));
     }
 }
 
@@ -100,8 +106,9 @@ TEST_CASE("while a window is dragged from small to large, every part stays whole
             CAPTURE(height);
             const Layout layout = layout_for({width, height});
             REQUIRE(layout.board.size.x == layout.board.size.y);
-            const std::array parts{layout.board,  layout.human,   layout.opponent,
-                                   layout.status, layout.insight, layout.actions};
+            const std::array parts{layout.board,      layout.human,  layout.opponent,    layout.status,
+                                   layout.insight,    layout.hint,   layout.look_inside, layout.new_game,
+                                   layout.swap_color, layout.give_up};
             for (std::size_t one = 0; one < parts.size(); ++one) {
                 CAPTURE(one);
                 REQUIRE(parts[one].size.x > 0);
@@ -112,13 +119,15 @@ TEST_CASE("while a window is dragged from small to large, every part stays whole
                 for (std::size_t other = one + 1; other < parts.size(); ++other)
                     REQUIRE_FALSE(overlap(parts[one], parts[other]));
             }
-            REQUIRE(layout.actions.size.y >= kinetra::min_touch_target);
+            for (const Rect button :
+                 {layout.hint, layout.look_inside, layout.new_game, layout.swap_color, layout.give_up})
+                REQUIRE(button.size.y >= kinetra::min_touch_target);
         }
 }
 
 TEST_CASE("the board makes room for the view of the opponent only where the panel is too low for it") {
-    for (const Vec2 window :
-         {Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{390, 844}, Vec2{360, 640}, Vec2{844, 390}})
+    for (const Vec2 window : {Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{390, 844}, Vec2{360, 640},
+                              Vec2{375, 667}, Vec2{320, 568}, Vec2{844, 390}})
         CHECK(layout_for(window, true).board == layout_for(window).board);
     for (float width = 320; width <= 2000; width += 24)
         for (float height = 390; height <= 1400; height += 22) {
@@ -129,8 +138,10 @@ TEST_CASE("the board makes room for the view of the opponent only where the pane
             const Layout looking = layout_for({width, height}, true);
             REQUIRE(looking.board.size.x <= layout_for({width, height}).board.size.x);
             REQUIRE(looking.board.size.x == looking.board.size.y);
-            const std::array parts{looking.board,  looking.human,   looking.opponent,
-                                   looking.status, looking.insight, looking.actions};
+            std::vector<Rect> parts{looking.board,   looking.human, looking.opponent,   looking.status,
+                                    looking.insight, looking.hint,  looking.look_inside};
+            if (looking.game_buttons)
+                parts.insert(parts.end(), {looking.new_game, looking.swap_color, looking.give_up});
             for (std::size_t one = 0; one < parts.size(); ++one) {
                 CAPTURE(one);
                 REQUIRE(parts[one].left() >= 0);
@@ -141,4 +152,24 @@ TEST_CASE("the board makes room for the view of the opponent only where the pane
                     REQUIRE_FALSE(overlap(parts[one], parts[other]));
             }
         }
+}
+
+TEST_CASE(
+    "the buttons of the game are there while the view is closed, and give way to it only on a small phone") {
+    for (const Vec2 window : windows) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        CHECK(layout_for(window).game_buttons);
+        CHECK(layout_for(window, true).game_buttons == (window != Vec2{320, 568}));
+    }
+    for (const Vec2 window : {Vec2{320, 568}, Vec2{360, 640}, Vec2{375, 667}}) {
+        CAPTURE(window.x);
+        const Layout closed = layout_for(window), looking = layout_for(window, true);
+        CHECK(closed.game_buttons);
+        CHECK_FALSE(looking.game_buttons);
+        CHECK(looking.board == closed.board);
+        CHECK(looking.hint == closed.hint);
+        CHECK(looking.look_inside == closed.look_inside);
+        CHECK(looking.insight.size.y >= closed.insight.size.y + kinetra::min_touch_target);
+    }
 }

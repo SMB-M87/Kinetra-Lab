@@ -9,6 +9,8 @@
 #include <kinetra/view/actions.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <string_view>
 
 namespace reversi {
@@ -189,6 +191,8 @@ std::string_view opponent_name(const Match &match) {
 }
 
 std::string result_line(const Match &match) {
+    if (match.given_up())
+        return "You gave up, " + std::string(opponent_name(match)) + " wins";
     const Side human = match.settings().human;
     const int own = disc_count(match.position().of(human));
     const int other = disc_count(match.position().of(opponent(human)));
@@ -197,6 +201,98 @@ std::string result_line(const Match &match) {
     if (own > other)
         return "You win, " + count_text(own) + " to " + count_text(other);
     return std::string(opponent_name(match)) + " wins, " + count_text(other) + " to " + count_text(own);
+}
+
+bool give_up_button(ui::Frame &frame, ui::Rect rect, bool under_way) {
+    constexpr std::string_view label = "GIVE UP", card = "reversi.hud.give_up";
+    if (under_way)
+        return ui::button(frame, rect, label, card);
+    frame.explain(rect, card);
+    if (kinetra::Runtime *runtime = frame.runtime()) {
+        const ui::Theme &look = frame.theme();
+        const float scale = frame.scale();
+        const Vec2 words{ui::drawn_text_width(*runtime, look, ui::TextRole::body, label) * scale,
+                         ui::text_height(look, ui::TextRole::body) * scale};
+        ui::draw_frame(*runtime, rect, ui::control_frame(look, false), scale);
+        ui::draw_text(*runtime, look, ui::TextRole::body, label, rect.center() - words / 2, scale,
+                      look.colors.dim);
+    }
+    return false;
+}
+
+struct LadderRow {
+    ui::Rect place{};
+    float mark{}, name{};
+    std::array<float, 3> counts{};
+};
+
+LadderRow ladder_row(ui::Rect place, float padding) {
+    const float count = place.size.x * 0.17f, mark = place.size.y / 4;
+    LadderRow row{.place = place, .mark = mark, .name = place.left() + 2 * padding + 2 * mark};
+    for (std::size_t column = 0; column < row.counts.size(); ++column)
+        row.counts.at(column) =
+            place.right() - padding - static_cast<float>(row.counts.size() - 1 - column) * count;
+    return row;
+}
+
+void ladder_words(ui::Frame &frame, const LadderRow &row, std::string_view name,
+                  const std::array<std::string, 3> &counts, Color color) {
+    kinetra::Runtime &runtime = *frame.runtime();
+    const ui::Theme &look = frame.theme();
+    const float scale = frame.scale();
+    const float top = row.place.center().y - ui::text_height(look, ui::TextRole::small) * scale / 2;
+    ui::draw_text(runtime, look, ui::TextRole::small, name, {row.name, top}, scale, color);
+    for (std::size_t column = 0; column < counts.size(); ++column) {
+        const auto &count = counts.at(column);
+        const float width = ui::drawn_text_width(runtime, look, ui::TextRole::small, count) * scale;
+        ui::draw_text(runtime, look, ui::TextRole::small, count, {row.counts.at(column) - width, top}, scale,
+                      color);
+    }
+}
+
+void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent playing) {
+    const ui::Theme &look = frame.theme();
+    const float scale = frame.scale(), padding = look.metrics.padding * scale;
+    constexpr std::size_t lines = opponent_count + 1;
+    const float line = std::clamp(area.size.y / static_cast<float>(lines), 12 * scale, 14 * scale);
+    const bool whole = area.size.y >= line * static_cast<float>(lines);
+    if (!whole && area.size.y < line)
+        return;
+    const ui::Rect panel{area.corner, {area.size.x, whole ? line * static_cast<float>(lines) : line}};
+    frame.explain(panel, "reversi.hud.ladder");
+    kinetra::Runtime *runtime = frame.runtime();
+    if (!runtime)
+        return;
+    ui::draw_frame(*runtime, panel, ui::panel_frame(look), scale);
+    const auto place = [&](std::size_t index) {
+        return ladder_row(
+            {{panel.left(), panel.top() + static_cast<float>(index) * line}, {panel.size.x, line}}, padding);
+    };
+    const auto rung = [&](std::size_t index, Opponent opponent) {
+        const LadderRow row = place(index);
+        const Tally &tally = ladder.tally(opponent);
+        const bool current = opponent == playing;
+        if (current)
+            ui::draw_frame(*runtime, row.place, ui::control_frame(look, true), scale);
+        const Vec2 mark{row.place.left() + padding + row.mark, row.place.center().y};
+        draw_circle(*runtime, mark, row.mark, ladder.beaten(opponent) ? look.colors.on : look.colors.dim);
+        if (!ladder.beaten(opponent))
+            draw_circle(*runtime, mark, row.mark * 0.7f, look.colors.surface);
+        ladder_words(frame, row, card_of(opponent).name,
+                     {count_text(tally.won), count_text(tally.drawn), count_text(tally.lost)},
+                     current ? look.colors.bright : look.colors.text);
+    };
+    if (!whole) {
+        rung(0, playing);
+        return;
+    }
+    LadderRow heading = place(0);
+    heading.name = heading.place.left() + padding;
+    ladder_words(frame, heading,
+                 "BEATEN " + std::to_string(ladder.beaten_count()) + " OF " + std::to_string(opponent_count),
+                 {"WON", "DRAWN", "LOST"}, look.colors.dim);
+    for (std::size_t index = 0; index < opponent_count; ++index)
+        rung(index + 1, static_cast<Opponent>(opponent_count - 1 - index));
 }
 }
 
@@ -228,7 +324,7 @@ std::string status_line(const Table &table, const Insight &insight) {
 }
 
 ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &table, const Effects &effects,
-                        const Insight &insight, bool live) {
+                        const Ladder &ladder, const Insight &insight, bool live) {
     const auto point = kinetra::ui_actions(frame.input()).point;
     const auto pointed = live ? layout.square_at(point.position) : std::nullopt;
     if (kinetra::Runtime *runtime = frame.runtime())
@@ -241,15 +337,26 @@ ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &tab
     score(frame, layout.human, table, human, "YOU", names);
     score(frame, layout.opponent, table, opponent(human), opponent_name(match), names);
     status(frame, layout.status, table, insight);
-    insight_panel(frame, layout.insight, table, insight);
-    const bool new_game = ui::button(frame, layout.new_game, "NEW GAME", "reversi.hud.new_game");
-    const bool hint = ui::button(frame, layout.hint, "HINT", "reversi.hud.hint");
-    const bool turn_view =
-        ui::button(frame, layout.look_inside, view_button_text(insight.view()), "reversi.hud.look_inside");
+    if (insight.open())
+        insight_panel(frame, layout.insight, table, insight);
+    else
+        draw_ladder(frame, layout.insight, ladder, match.settings().opponent);
     ScreenPress press;
-    press.new_game = live && new_game;
-    press.hint = live && hint;
-    press.turn_view = live && turn_view;
+    press.hint = ui::button(frame, layout.hint, "HINT", "reversi.hud.hint") && live;
+    press.turn_view =
+        ui::button(frame, layout.look_inside, view_button_text(insight.view()), "reversi.hud.look_inside") &&
+        live;
+    if (layout.game_buttons) {
+        press.new_game =
+            ui::button(frame, layout.new_game, table.stage() == Stage::over ? "REMATCH" : "NEW GAME",
+                       "reversi.hud.new_game") &&
+            live;
+        press.swap_color =
+            ui::button(frame, layout.swap_color, human == Side::black ? "PLAY WHITE" : "PLAY BLACK",
+                       "reversi.hud.swap_color") &&
+            live;
+        press.give_up = give_up_button(frame, layout.give_up, match.under_way()) && live;
+    }
     press.pointed = pointed;
     if (point.started)
         press.square = pointed;
