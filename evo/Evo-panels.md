@@ -20,7 +20,7 @@ Press STATS in the top row. A sheet slides over the lower part of the window; th
 
 On a computer it is as high as the panels on it need. On a phone it holds only the lines of text, without the census, the graph and the chronicle. It covers at least a third of the screen, and if the screen is too short for all lines it leaves out the last ones, never the time and the generations.
 
-While it is open the sheet belongs to itself. A click or a finger that starts on it selects no creature, moves no camera and uses no tool, also not a touch button that happens to lie underneath.
+While it is open the sheet belongs to itself. A click or a finger that starts on it selects no creature, moves no camera and uses no tool, also not a touch button that happens to lie underneath. On a computer [your hand](Evo-hand) stays usable: it moves up and stands on the sheet's edge.
 
 ## The census
 

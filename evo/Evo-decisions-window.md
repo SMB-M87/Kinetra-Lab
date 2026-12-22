@@ -47,13 +47,15 @@ Playing gives you FOOD, WOOD and STONE, on keys 1 to 3. Each has three charges, 
 - **STONE gives four**, which is what a kiln needs, the largest single demand. Both wait until the world has a camp.
 - **FOOD goes above the food limit** and comes from the world's random stream. It is yours and not the meadow's growth, so the limit does not take it away, and the same touches give the same world again. In the open world your food never moves, while the meadow's own food is cleared away far from every creature.
 
-The hand sits at the top, because the statistics open from the bottom. It exists only in the window. A run you touched says so in its statistics and its file, so nobody mistakes it for a measurement.
+**The hand sits at the bottom right**, where a phone has it too. The statistics open from the bottom as well, so the hand rides on their edge instead of hiding under them. It makes way for a creature's brain panel and never covers the map, because it would take their clicks.
+
+The hand exists only in the window. A run you touched says so in its statistics and its file, so nobody mistakes it for a measurement.
 
 Two tools wait. CARRY, to pick up a creature, needs a held state and two clicks; FLOOD needs water in collision, senses, food and camps.
 
 ## Tools for debug mode
 
-FIRE, DROUGHT and HUNTERS are for experiments. They have no charges and need debug mode on the desktop. Their cells, 4 to 6, show only a digit and a color, so that the row fits the launcher's smallest window. STONE shows what a tribe is given against what it knows, DROUGHT a reserve against a lean minute, HUNTERS shelter against a threat.
+FIRE, DROUGHT and HUNTERS are for experiments. They have no charges and need debug mode on the desktop. Where six cells do not fit in one row they take a second, so that every tool keeps its name. STONE shows what a tribe is given against what it knows, DROUGHT a reserve against a lean minute, HUNTERS shelter against a threat.
 
 **DROUGHT halves wild growth for one minute, everywhere.** Fields ripen as before, because they are the reserve whose worth a drought should show. The world keeps the *ticks* that are left, so a stored drought goes on exactly. A colored band along the edges says "everywhere" without dulling the plants you want to watch, and a countdown stays visible whichever tool you hold. With the plant ecology the meadow makes up part of the loss, since thinner plants crowd each other less: it still grows about four fifths.
 
