@@ -1,10 +1,10 @@
-#include "capture/dotio_player.h"
 #include "capture/scenes/showcase.h"
 #include "capture/tour/tour.h"
 
 #include "demo/application.h"
 #include "demo/presentation/session.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/scripted_player.h"
 #include "dotio/presentation/session.h"
 #include "evo/application.h"
 #include "evo/presentation/session.h"
@@ -453,8 +453,6 @@ dotio::Application &dotio_application(Tour &tour) {
     return dynamic_cast<dotio::Session &>(tour.session()).application();
 }
 
-constexpr Key dotio_route[]{Key::d, Key::s, Key::a, Key::w};
-
 bool dotio_menu_takes(Tour &tour, Vec2 point) {
     if (!dotio_application(tour).debug)
         return false;
@@ -471,8 +469,8 @@ bool dotio_menu_takes(Tour &tour, Vec2 point) {
 void dotio_fight(Tour &tour, double seconds, bool roam) {
     tour.play(seconds, [&](int frame) {
         if (roam)
-            tour.set_held({dotio_route[(frame / tour_frames_per_second) % 4]});
-        if (const auto aim = dotio_aim(dotio_application(tour), tour.camera())) {
+            tour.set_held({dotio::scripted_walk(double(frame) / tour_frames_per_second)});
+        if (const auto aim = dotio::scripted_aim(dotio_application(tour), tour.camera())) {
             tour.aim_at(*aim);
             tour.press_mouse(frame % tour_frames_per_second < 34 && !dotio_menu_takes(tour, tour.pointer()));
         } else
