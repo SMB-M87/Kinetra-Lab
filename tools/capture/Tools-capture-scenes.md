@@ -54,9 +54,9 @@ The measuring uses the same controller as the lab itself, so it finds what the f
 
 ## A player for Dotio
 
-In Dotio something has to shoot back. A fixed list of moves would need rewriting at every change of the enemies, since they would no longer stand where the list expects them. So the tool has a player that looks (`dotio_aim`).
+In Dotio something has to shoot back. A fixed list of moves would need rewriting at every change of the enemies, since they would no longer stand where the list expects them. So Dotio has a player that looks, in [scripted_player.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/scripted_player.h). It belongs to the lab and not to this tool, because the launcher uses it too, for [Dotio's scene over an untouched menu](Launcher#when-nobody-is-there).
 
-Before each picture it picks the nearest living enemy on screen that an arrow can reach in a straight line. It aims a little ahead of it, by the time the arrow needs to get there. In the first half of every second it does not fire, so that enemies also get to do something. Because it reacts to the world, and the world is the same for the same seed, the clip is too.
+Before each picture it picks the nearest living enemy on screen that an arrow can reach in a straight line. It aims a little ahead of it, by the time the arrow needs to get there. It fires only in the first 0.45 of every second, so that enemies also get to do something. Because it reacts to the world, and the world is the same for the same seed, the clip is too.
 
 Some clips wait for a situation. The debug clip starts when an enemy is running for cover. The clip of a round's end is played twice: once to find the second in which the player dies, and once more from the start to film the moments around it.
 

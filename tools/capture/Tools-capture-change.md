@@ -19,7 +19,7 @@ A picture in the documentation should show how the program looks today. When it 
 | Add a capture | A script and an entry in `scenes()`; then name it in the gallery's README and the media guide |
 | Add a demonstration of i4sim | An entry that calls `i4sim_showcase` with the file's name |
 | Change what a clip shows | Its script in `scenes.cpp` |
-| Change how Dotio's player behaves | `dotio_player.cpp` |
+| Change how Dotio's player behaves | Dotio's [`scripted_player.cpp`](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/src/presentation/scripted_player.cpp); the launcher's scene of Dotio changes with it |
 | Film another factory floor | `i4sim_capture_blueprint` and `i4sim_motion_clicks`; the busiest stretch is found again by itself |
 | Follow a renamed menu row | Its name in the script or in `scenes.h` |
 | Reframe a card in the launcher | `framing()` in `stills.cpp` |

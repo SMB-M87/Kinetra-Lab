@@ -9,6 +9,7 @@ Start one program, see a picture of each lab, pick one and play. That is the lau
 - [How it works](#how-it-works)
 - [What is on each page](#what-is-on-each-page)
 - [Cards that play](#cards-that-play)
+- [When nobody is there](#when-nobody-is-there)
 - [Leaving a lab](#leaving-a-lab)
 - [One lab on its own](#one-lab-on-its-own)
 - [Tests](#tests)
@@ -60,6 +61,16 @@ A card shows a still picture until you point at it. Then, for most cards, the la
 That is the real lab, running without your input, and it must leave no trace. It gets a memory of its own that forgets everything. So a preview is silent, writes no file, and does not become "the difficulty you played last". It is gone before the lab you pick is started.
 
 Some cards keep their still picture: Evo's worlds, Reversi's opponents, a scene you wrote yourself, and i4sim's own screen for choosing a floor. The same goes for any lab whose preview cannot start, so a fault there costs you a moving picture and nothing more.
+
+## When nobody is there
+
+Leave the menu alone for a minute and the labs start to play by themselves, 20 seconds each, over the whole window. So whoever passes a screen at a meeting, or opens the web page and waits, sees what is in here.
+
+Demo shows its CIRCLE, Dotio a round on MEDIUM, i4sim a crossing, and Evo its OPEN WORLD; then it starts over. In Dotio a small program walks, aims and fires, and a death starts the next round at once. Reversi has no scene, because its only opponent answers a person's moves and the board would stand still.
+
+A bar at the bottom names the lab. Any key, click or tap, or a turn of the wheel, brings back the menu and does nothing else; moving the mouse is not enough. Like the cards, the scenes are silent and save nothing, and they follow your calm mode. A [lab on its own](#one-lab-on-its-own) has no such scenes.
+
+The rules of waiting and stopping are [the engine's](https://github.com/SMB-M87/Kinetra/wiki/Engine-launcher-overlays-loop#when-nobody-touches-the-menu).
 
 ## Leaving a lab
 
