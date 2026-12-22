@@ -52,7 +52,7 @@ class DemoSession final : public Session {
         &debug_,
         {"SCENARIOS", kinetra::SessionRequest::configurations}};
     kinetra::ModalPause pause_;
-    kinetra::RateCounter fps_, ups_;
+    kinetra::RateCounter fps_, ups_{1};
     kinetra::TickBudget budget_;
     kinetra_lab::Guide guide_;
     kinetra::FrameTimes frame_time_stand_in_;

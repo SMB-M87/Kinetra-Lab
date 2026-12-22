@@ -1716,7 +1716,7 @@ TEST_CASE("the window draws Evo's statistics strip: a lit dot and a filled UPS b
     for (const bool paused : {false, true}) {
         CAPTURE(paused);
         application.time().set_paused(paused);
-        for (int frame = 0; frame < 40; ++frame) {
+        for (int frame = 0; frame < 130; ++frame) {
             REQUIRE(runtime.poll(false));
             session->advance(1.0 / 60, input.next_frame(), runtime.camera);
         }

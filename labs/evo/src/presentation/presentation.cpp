@@ -2668,8 +2668,9 @@ StatisticsStrip desktop_statistics(const Application &application, Vec2 viewport
     const float scale = kinetra::DebugMenu::scale(viewport);
     const float margin = kinetra::hud::margin;
     const auto history = history_box(viewport);
-    const bool beside = history.min.x - 2 * margin >= census_width * scale;
-    const float width = (beside ? history.min.x : viewport.x) - 2 * margin;
+    const float right = std::min(history.min.x, history.max.x - feed_width * scale);
+    const bool beside = right - 2 * margin >= census_width * scale;
+    const float width = (beside ? right : viewport.x) - 2 * margin;
     const float bottom = (beside ? viewport.y : history.min.y) - margin;
     const float top = chrome_bottom(application, viewport) + margin +
                       (theme.metrics.row_height + 2 * theme.metrics.padding) * scale;

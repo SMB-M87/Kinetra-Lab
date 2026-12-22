@@ -190,7 +190,7 @@ class Application {
     bool trails_{}, family_{}, density_{};
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     kinetra::TimeControl time_;
-    kinetra::RateCounter update_rate_;
+    kinetra::RateCounter update_rate_{1};
     bool fitted_{}, camera_locked_{};
     bool return_to_overview_{};
     std::optional<bool> fire_lit_by_hand_;
