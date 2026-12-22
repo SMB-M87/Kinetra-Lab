@@ -103,11 +103,14 @@ TEST_CASE("Space, T and V hold Demo's time in debug mode only, and the toolbar h
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const Overlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), &debug);
+    kinetra::ViewSettings view;
+    const Overlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {},
+                                                    {}, {}, kinetra::view_row(view)),
+                         &debug);
     input.tap(Key::control);
     run(*session, input, camera, 1);
-    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
+    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", 0, true)))
+        .click();
     run(*session, input, camera, 1);
     input.tap(Key::control);
     run(*session, input, camera, 1);
@@ -269,13 +272,13 @@ TEST_CASE("Demo's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mode
         INFO("Demo starts in debug mode: three buttons");
         check_toolbar(*session, three);
     }
-    toggle_debug_mode(*session, input, camera, rest);
+    toggle_debug_mode(*session, input, camera, rest, true);
     {
         INFO("DEBUG MODE off: two buttons");
         check_toolbar(*session, two);
         CHECK(unexplained(*session) == 0);
     }
-    toggle_debug_mode(*session, input, camera, rest);
+    toggle_debug_mode(*session, input, camera, rest, true);
     {
         INFO("DEBUG MODE on again: three buttons");
         check_toolbar(*session, three);

@@ -7,6 +7,7 @@
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
+#include <kinetra/view/view_mode.h>
 
 #include <doctest/doctest.h>
 
@@ -96,15 +97,18 @@ inline void click_card(Session &session, kinetra::SyntheticInput &input, kinetra
 }
 
 inline void toggle_debug_mode(Session &session, kinetra::SyntheticInput &input, kinetra::Camera2D &camera,
-                              kinetra::Vec2 rest) {
+                              kinetra::Vec2 rest, bool with_view = false) {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
+    kinetra::ViewSettings view;
     const kinetra::SettingsOverlay mirror(
-        settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), &debug);
+        settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}, {},
+                      with_view ? std::optional(kinetra::view_row(view)) : std::nullopt),
+        &debug);
     input.tap(kinetra::Key::control);
     run(session, input, camera, 1);
-    input.move_to(mirror.row_point(camera.viewport, settings_row("DEBUG MODE"))).click();
+    input.move_to(mirror.row_point(camera.viewport, settings_row("DEBUG MODE", 0, with_view))).click();
     run(session, input, camera, 1);
     input.tap(kinetra::Key::control);
     run(session, input, camera, 1);
