@@ -7,13 +7,13 @@ import subprocess
 import sys
 
 
-def reason_to_skip(sha: str, main_sha: str, attempt: int, conclusion: str) -> str | None:
+def reason_to_skip(sha: str, main_sha: str | None, attempt: int, conclusion: str) -> str | None:
     if attempt != 1:
         if conclusion == "success":
             return None
         return (f"attempt {attempt} of the CI run of {sha[:7]} is a rerun that ended as "
                 f"{conclusion}, so it brings no newer web build")
-    if sha != main_sha:
+    if main_sha is not None and sha != main_sha:
         return (f"the CI run of {sha[:7]} completed after main moved on to {main_sha[:7]}; "
                 f"the CI run of {main_sha[:7]} publishes it")
     return None
@@ -35,7 +35,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--main-sha")
     args = parser.parse_args(argv)
     try:
-        head = args.main_sha or main_head(args.repo)
+        head = args.main_sha or (main_head(args.repo) if args.attempt == 1 else None)
     except subprocess.CalledProcessError as error:
         print(f"::error title=Main's head not read::{error.stderr.strip()}")
         return 1

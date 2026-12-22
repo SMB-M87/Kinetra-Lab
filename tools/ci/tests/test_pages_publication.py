@@ -339,7 +339,7 @@ class PagesGate(unittest.TestCase):
         self.assertEqual(self.run_main("a" * 40, "a" * 40, "3", "failure"), "publish=false\n")
 
 
-    def run_with_gh(self, gh_script: str, sha: str) -> tuple[int, str]:
+    def run_with_gh(self, gh_script: str, sha: str, attempt: str = "1") -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as folder:
             bin_dir = Path(folder) / "bin"
             bin_dir.mkdir()
@@ -352,7 +352,7 @@ class PagesGate(unittest.TestCase):
             os.environ["GITHUB_OUTPUT"] = str(output)
             os.environ["PATH"] = f"{bin_dir}{os.pathsep}{saved['PATH'] or ''}"
             try:
-                code = pages_gate.main(["--repo", REPO, "--sha", sha, "--attempt", "1",
+                code = pages_gate.main(["--repo", REPO, "--sha", sha, "--attempt", attempt,
                                         "--conclusion", "success"])
             finally:
                 for key, value in saved.items():
@@ -370,6 +370,10 @@ class PagesGate(unittest.TestCase):
         code, output = self.run_with_gh("echo 'HTTP 502' >&2\nexit 1\n", "d" * 40)
         self.assertNotEqual(code, 0)
         self.assertEqual(output, "")
+
+    def test_a_green_rerun_publishes_also_when_mains_head_cannot_be_read(self) -> None:
+        self.assertEqual(self.run_with_gh("echo 'HTTP 502' >&2\nexit 1\n", "d" * 40, "2"),
+                         (0, "publish=true\n"))
 
     def test_a_gate_without_gh_fails_with_an_error_line_and_writes_no_output(self) -> None:
         with mock.patch.object(pages_gate.subprocess, "run", side_effect=FileNotFoundError("gh")):
