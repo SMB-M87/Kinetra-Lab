@@ -18,7 +18,8 @@
 
 namespace launcher {
 
-inline constexpr std::size_t web_gif_history_bytes = 48 * kinetra_lab::budgets::megabyte;
+inline constexpr std::size_t web_gif_history_bytes = 80 * kinetra_lab::budgets::megabyte;
+inline constexpr double web_gif_frames_per_second = 10;
 
 [[nodiscard]] kinetra::FrameHistorySettings gif_history();
 

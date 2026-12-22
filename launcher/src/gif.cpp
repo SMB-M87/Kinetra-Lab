@@ -55,6 +55,7 @@ kinetra::FrameHistorySettings gif_history() {
     kinetra::FrameHistorySettings settings;
 #ifdef __EMSCRIPTEN__
     settings.bytes = web_gif_history_bytes;
+    settings.frames_per_second = web_gif_frames_per_second;
 #endif
     return settings;
 }
