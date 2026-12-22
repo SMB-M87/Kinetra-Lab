@@ -15,6 +15,7 @@
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/route.h"
+#include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/scene_views.h"
 
 #include "kinetra_lab/session.h"
@@ -2040,9 +2041,11 @@ TEST_CASE("a press on `?` above the run report opens explain mode and leaves the
 
 namespace {
 struct OpenReport {
-    OpenReport() {
+    explicit OpenReport(bool debug = true) {
         camera.viewport = {1280, 800};
         frames(1);
+        if (!debug)
+            kinetra_lab::testing::toggle_debug_mode(*session, input, camera, {640, 760}, true);
         input.move_to(i4sim::report_button_rect().center()).click();
         frames(2);
         REQUIRE(open());
@@ -2105,6 +2108,46 @@ TEST_CASE("a click just below the toolbar and a tap below its touch targets clos
         tapped.tap({x, kinetra::SettingsOverlay::toolbar_height / 2 + kinetra::min_touch_target / 2 + 2});
         CHECK_FALSE(tapped.open());
     }
+}
+
+TEST_CASE("DEBUG above the run report opens no menu behind it, and its place closes the report while DEBUG "
+          "is not drawn (#731)") {
+    const kinetra::Vec2 at{112, kinetra::SettingsOverlay::toolbar_height / 2};
+    const kinetra::Vec2 beside{640, 760};
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        const auto press = [touch](OpenReport &report, kinetra::Vec2 point) {
+            if (touch) {
+                report.tap(point);
+            } else {
+                report.input.move_to(point).click();
+                report.frames(2);
+            }
+        };
+        OpenReport report;
+        press(report, at);
+        CHECK(report.open());
+        press(report, beside);
+        CHECK_FALSE(report.open());
+        CHECK_FALSE(shows_card(*report.session, "i4sim.menu.panel"));
+        press(report, at);
+        CHECK_MESSAGE(shows_card(*report.session, "i4sim.menu.panel"), "DEBUG reacts without the report");
+
+        OpenReport hidden(false);
+        press(hidden, at);
+        CHECK_FALSE(hidden.open());
+    }
+}
+
+TEST_CASE("SHIFT with CTRL opens no debug menu behind the run report (#731)") {
+    OpenReport report;
+    report.input.tap(kinetra::Key::shift).tap(kinetra::Key::control);
+    report.frames(2);
+    CHECK(report.open());
+    report.input.move_to({640, 760}).click();
+    report.frames(2);
+    REQUIRE_FALSE(report.open());
+    CHECK_FALSE(shows_card(*report.session, "i4sim.menu.panel"));
 }
 
 TEST_CASE("no key closes the run report while explain mode is open, and each does after it (#731)") {

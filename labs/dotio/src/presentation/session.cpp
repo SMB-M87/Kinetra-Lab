@@ -440,7 +440,9 @@ class DotioSession final : public Session {
                     : watch.contains(pointer)             ? watch
                     : replays.list.contains(pointer)      ? replays.list
                                                           : ui::Rect{});
-        constexpr auto toolbar = kinetra::SettingsOverlay::toolbar_targets();
+        const auto toolbar = kinetra::SettingsOverlay::toolbar_targets(
+            kinetra::GifButton::hidden,
+            application_.debug ? kinetra::DebugButton::shown : kinetra::DebugButton::hidden);
         const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_, toolbar);
         if (drawn_only && killcam_.ready() && frame.runtime())
             if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {

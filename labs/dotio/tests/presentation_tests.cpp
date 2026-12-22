@@ -2415,7 +2415,8 @@ TEST_CASE(
 
 namespace {
 struct EndedRound {
-    EndedRound() {
+    explicit EndedRound(bool debug = true) {
+        session->application().debug = debug;
         frames(1);
         die(*session);
         REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
@@ -2478,6 +2479,24 @@ TEST_CASE("a click just below the toolbar and a tap below its touch targets star
         tapped.tap({x, kinetra::SettingsOverlay::toolbar_height / 2 + kinetra::min_touch_target / 2 + 2});
         CHECK_FALSE(tapped.over());
     }
+}
+
+TEST_CASE("a press right of `?` starts the next round while DEBUG is not drawn there, and not while it is "
+          "(#731)") {
+    const kinetra::Vec2 at{112, kinetra::SettingsOverlay::toolbar_height / 2};
+    for (const bool debug : {false, true})
+        for (const bool touch : {false, true}) {
+            CAPTURE(debug);
+            CAPTURE(touch);
+            EndedRound round(debug);
+            if (touch) {
+                round.tap(at);
+            } else {
+                round.input.move_to(at).click();
+                round.frames(1);
+            }
+            CHECK(round.over() == debug);
+        }
 }
 
 TEST_CASE("no key acts on Dotio's end screen while explain mode is open, and each does after it (#731)") {
