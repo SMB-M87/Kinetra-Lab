@@ -81,6 +81,8 @@ On `main` every run finishes. Each belongs to a merge, and if one breaks somethi
 
 Compiling everything takes long, so a program called ccache keeps what was compiled before. Every run may use the cache of `main`, but only a run *on* `main` stores one. A cache made by a pull request is of no use to others, and GitHub has only 10 GB. If each pull request stored one, they would push out the cache that everybody uses.
 
+Each entry of `linux` has a cache of its own, limited to 100 MB by `CCACHE_MAXSIZE`. The two for the [sanitizers](Work-ci-jobs#linux) may hold 400 MB, because their full build needs about 290 MB. A cache smaller than the build throws files away before the next run can use them, and most of the project is then compiled again every time.
+
 Tools that judge the code have a fixed version, so that a run today and one tomorrow say the same:
 
 | Setting in `ci.yml` | Fixes | Change it together with |
