@@ -85,9 +85,9 @@ TEST_CASE("the busiest second counts a rise and a fall of more than a tenth as o
 }
 
 TEST_CASE("no lab flashes in its first seconds under calm mode") {
-    for (const auto variant : {launcher::Variant::demo, launcher::Variant::dotio, launcher::Variant::i4sim,
-                               launcher::Variant::evo, launcher::Variant::reversi,
-                               launcher::Variant::skatepark}) {
+    for (const auto variant :
+         {launcher::Variant::demo, launcher::Variant::dotio, launcher::Variant::i4sim, launcher::Variant::evo,
+          launcher::Variant::reversi, launcher::Variant::skatepark}) {
         CAPTURE(static_cast<int>(variant));
         const auto means = calm_frames(variant, 3);
         CHECK(static_cast<float>(busiest_second(means, capture::Stage::steps_per_second)) <=
