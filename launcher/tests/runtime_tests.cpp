@@ -1461,9 +1461,11 @@ struct GifRun {
     SyntheticInput device{};
 
     GifRun(Runtime &window, const GifFolder &folder, Variant variant)
+        : GifRun(window, std::make_shared<kinetra_lab::FolderStore>(folder.path), variant) {}
+    GifRun(Runtime &window, std::shared_ptr<kinetra_lab::Store> store, Variant variant)
         : runtime(window), options{.seed = 42,
                                    .dotio_difficulty = dotio::default_difficulty,
-                                   .store = std::make_shared<kinetra_lab::FolderStore>(folder.path),
+                                   .store = std::move(store),
                                    .gif = std::make_shared<kinetra_lab::GifPress>()} {
         const auto selection = launcher::selection(variant, options);
         session = launcher::applications(options)
@@ -1590,4 +1592,53 @@ TEST_CASE("the GIF note is drawn over the lab and goes away by itself (#498)") {
     run.steps(int(launcher::WithGif::note_seconds / GifRun::tick) + 2);
     CHECK_FALSE(run.wrapper().note());
     CHECK(inked(runtime, mark, green) == 0);
+}
+
+TEST_CASE("a run that keeps nothing keeps no frames either, and F9 says so in every lab (#498)") {
+    Runtime runtime("GIF without data", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    for (const auto &[variant, ending] : gif_labs) {
+        CAPTURE(ending);
+        GifRun run(runtime, std::make_shared<kinetra_lab::MemoryStore>(), variant);
+        run.steps(6);
+        CHECK_FALSE(runtime.history().keeping());
+        CHECK_FALSE(run.note());
+        run.device.tap(Key::f9);
+        run.steps(1);
+        CHECK(run.note() == launcher::GifNote::Kind::refused);
+        run.steps(6);
+        CHECK(run.note() == launcher::GifNote::Kind::refused);
+        CHECK_FALSE(runtime.history().keeping());
+    }
+}
+
+TEST_CASE("two GIFs after each other are two whole files, and the second has the later frames (#498)") {
+    Runtime runtime("Two GIFs", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    const GifFolder folder;
+    GifRun run(runtime, folder, Variant::demo);
+    const auto save = [&] {
+        run.steps(12);
+        run.device.tap(Key::f9);
+        run.steps(1);
+        CHECK(run.note() == launcher::GifNote::Kind::saving);
+        run.steps(40);
+        CHECK(run.note() == launcher::GifNote::Kind::saved);
+        return folder.gifs();
+    };
+    const auto size = [&](const std::string &name) {
+        return std::filesystem::file_size(folder.path / "gifs" / name);
+    };
+    const auto first = save();
+    REQUIRE(first.size() == 1);
+    const auto first_size = size(first.front());
+    const auto both = save();
+    REQUIRE(both.size() == 2);
+    const auto second = both.front() == first.front() ? both.back() : both.front();
+    CHECK(size(first.front()) == first_size);
+    CHECK_MESSAGE(size(second) > first_size, "the second GIF has no more frames than the first");
 }
