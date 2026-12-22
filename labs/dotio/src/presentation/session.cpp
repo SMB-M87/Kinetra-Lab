@@ -536,20 +536,20 @@ class DotioSession final : public Session {
             replay_advance(elapsed, pointer, camera);
             return;
         }
-        const kinetra::Input world = guide_.world_input(pointer, settings_.visible());
-        const kinetra::Input input = end_screen_ ? idle_input(world) : world;
+        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
         log_time(ticks_);
         const bool was_ghost = application_.ghost;
-        if (my_data_.renewed(settings_, input))
+        const kinetra::Input panels = end_screen_ ? idle_input(input) : input;
+        if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
-        const bool modal = settings_.update(input, camera);
+        const bool modal = settings_.update(panels, camera);
         const auto entries =
             logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
-        const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
+        const bool captured = settings_.update_debug(panels, camera.viewport, menu_, entries);
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
         kinetra::InspectorInput examination;
-        if (!modal && !captured && !application_.large_map) {
+        if (!modal && !end_screen_ && !captured && !application_.large_map) {
             if (const auto snapshot = application_.inspect_enemy())
                 examination = inspector_.update(input, *snapshot,
                                                 kinetra::inspector_area(menu_, camera.viewport,
@@ -591,13 +591,13 @@ class DotioSession final : public Session {
         const bool hud_holds = hud.taken || hud_press_;
         map.taken = map.taken || hud_holds;
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
-                        (!kinetra_lab::pointer_pressed(world) || modal || captured || map.taken));
+                        (!kinetra_lab::pointer_pressed(input) || modal || captured || map.taken));
         if (!was_ghost && application_.ghost) {
             application_.simulation().get_ghost().body.position =
                 application_.simulation().get_player().body.position;
             application_.simulation().get_ghost().body.velocity = {};
         }
-        const kinetra::Input played = modal                   ? idle_input(input)
+        const kinetra::Input played = modal || end_screen_    ? idle_input(input)
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                       : hud_holds             ? without_pointer(input, hud.fingers)
                                                               : input;
@@ -607,7 +607,7 @@ class DotioSession final : public Session {
         auto commands = dotio::read_commands(
             actions_, played, camera, dotio::to_world(application_.simulation().get_player().body.position));
         commands.zoom_steps =
-            application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;
+            application_.debug && !modal && !captured && !examination.captured ? played.wheel : 0;
         auto &time = application_.time();
         if (!end_screen_)
             kinetra_lab::read_time_keys(played, time, application_.debug);
@@ -648,6 +648,8 @@ class DotioSession final : public Session {
                                           : modal || captured ? kinetra_lab::without_presses(pointer)
                                                               : pointer,
                                           drawn, elapsed, nullptr);
+        if (end_screen_)
+            actions_.device = guide_.device();
         guide_.remember_shown(pointer);
         take(choice);
         take_end_replay(camera);

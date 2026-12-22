@@ -3311,6 +3311,23 @@ TEST_CASE("a finger that taps Dotio's PLAY AGAIN after a run by keyboard finds t
     CHECK_MESSAGE(walked.x > 1, "the first finger on the move stick must move the player");
 }
 
+TEST_CASE("Space on Dotio's end screen after a run by touch puts the touch controls away in the next run "
+          "(#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.touch_tap(1, {640, 200}).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    REQUIRE(shown_rect(*session, "dotio.hud.move_stick"));
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    idle(*session, input, camera, 2);
+    CHECK(session->device() == kinetra::Device::keyboard);
+    CHECK_FALSE(shown_rect(*session, "dotio.hud.move_stick"));
+}
+
 TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again and keeps it (#477)") {
     Runtime runtime("Dotio replay", 1280, 800);
     runtime.reader().read_back(true);
