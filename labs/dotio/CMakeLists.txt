@@ -67,7 +67,8 @@ if(BUILD_TESTING)
     target_link_libraries(kinetra_dotio_testing INTERFACE kinetra_dotio_logic kinetra_lab_testing)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
         SOURCES tests/dotio_tests.cpp tests/explored_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
-            tests/round_tests.cpp tests/game_over_tests.cpp tests/picking_tests.cpp
+            tests/round_tests.cpp tests/game_over_tests.cpp tests/spawn_room_tests.cpp
+            tests/picking_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     kinetra_lab_label_long(kinetra_dotio_tests kinetra_dotio --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
