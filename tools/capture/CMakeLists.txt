@@ -59,5 +59,9 @@ if(BUILD_TESTING)
             SOURCES tests/flash_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
         kinetra_add_doctest(kinetra_capture_motion_tests PREFIX kinetra_capture_motion
             SOURCES tests/motion_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
+        kinetra_add_doctest(kinetra_capture_reversi_tests PREFIX kinetra_capture_reversi
+            SOURCES tests/reversi_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
+        target_compile_definitions(kinetra_capture_reversi_tests PRIVATE
+            KINETRA_LAB_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     endif()
 endif()
