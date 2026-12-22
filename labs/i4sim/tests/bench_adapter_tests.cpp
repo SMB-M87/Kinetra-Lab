@@ -113,6 +113,34 @@ std::optional<std::uint64_t> run_checked(const MotionSettings &settings, std::ui
             return event.tick;
     return std::nullopt;
 }
+
+Blueprint two_station_floor(Vec2 dimension, Vec2 first, Vec2 last) {
+    constexpr float extent = 120;
+    const Vec2 to_corner{extent / 2, extent / 2};
+    const Vec2 outside{0, -120};
+    Blueprint floor;
+    floor.name = "two-stations";
+    floor.dimension = dimension;
+    floor.cell_size = {240, 240};
+    floor.mover_max_extent = extent;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"mover", Model::apm4220, last - mover_spec(Model::apm4220).dimension / 2}};
+    floor.producers = {{"first", Model::kuka, outside, first - to_corner},
+                       {"card", Model::staubli, outside, last - to_corner},
+                       {"personalize", Model::viper, outside, last - to_corner},
+                       {"last", Model::manuel, outside, last - to_corner}};
+    return floor;
+}
+
+Blueprint aisle_floor() {
+    return two_station_floor({2400, 240}, {120, 120}, {2280, 120});
+}
+
+Blueprint walled_floor() {
+    auto floor = two_station_floor({720, 480}, {120, 120}, {600, 120});
+    floor.zones = {{"wall", {240, 0}, {240, 240}}};
+    return floor;
+}
 }
 
 TEST_CASE("an adapter reads its floors and variants as written") {
@@ -626,6 +654,80 @@ TEST_CASE("a lone mover's paths measure the same at a finer step (#247)") {
     CHECK(finer.measured_legs == run.measured_legs);
     CHECK(finer.path_length_ratio == doctest::Approx(run.path_length_ratio).epsilon(0.02));
     CHECK(finer.turning_per_meter == doctest::Approx(run.turning_per_meter).epsilon(0.1));
+}
+
+TEST_CASE("a mover that shuttles along a straight aisle turns nothing and drives the straight line (#247)") {
+    const auto run = run_motion(aisle_floor(), 1, {}, {.ticks = 40000});
+    REQUIRE(run.completed >= 3);
+    CHECK(run.measured_legs >= 2 * run.completed);
+    CHECK(run.measured_legs <= 2 * run.completed + 2);
+    CHECK(run.path_length_ratio == doctest::Approx(1).epsilon(0.001));
+    CHECK(run.turning_per_meter == doctest::Approx(0).epsilon(0.001));
+    CHECK(run.peak_curvature == doctest::Approx(0).epsilon(0.001));
+}
+
+TEST_CASE("a detour around a wall measures its length and its corners in meters (#247)") {
+    const auto run = run_motion(walled_floor(), 1, {}, {.ticks = 40000});
+    REQUIRE(run.completed >= 3);
+    CHECK(run.measured_legs >= 2 * run.completed);
+    CHECK(run.measured_legs <= 2 * run.completed + 2);
+    const double half = 113.0 / 2;
+    const double to_corner = std::hypot(120 - half, 120 + half);
+    const double shortest = 2 * to_corner + 240 + 2 * half;
+    const double through_centers = 240 + 480 + 240;
+    CHECK(run.path_length_ratio >= shortest / 480);
+    CHECK(run.path_length_ratio <= 1.05 * through_centers / 480);
+    const double least_turn = 2 * std::atan2(120 + half, 120 - half);
+    CHECK(run.turning_per_meter >= least_turn / (1.05 * through_centers / 1000));
+    CHECK(run.turning_per_meter <= 2 * std::acos(-1.0) / (shortest / 1000));
+}
+
+TEST_CASE("a leg whose goal changes on the way is not counted, and the next starts where it changed (#247)") {
+    const std::vector<ScenarioDisruption> stop{
+        {.seconds = 3, .kind = DisruptionKind::producer_stop, .target = "first", .repair = false}};
+    const auto calm = run_motion(aisle_floor(), 1, {}, {.ticks = 2400});
+    CHECK(calm.measured_legs == 1);
+    const auto turned_back = run_motion(aisle_floor(), 1, {}, {.ticks = 2400, .disruptions = stop});
+    REQUIRE(turned_back.disruptions == 1);
+    CHECK(turned_back.measured_legs == 1);
+    CHECK(turned_back.path_length_ratio >= 1);
+    CHECK(turned_back.path_length_ratio < 1.1);
+    const auto cut_short = run_motion(aisle_floor(), 1, {}, {.ticks = 700, .disruptions = stop});
+    CHECK(cut_short.measured_legs == 0);
+    CHECK(cut_short.path_length_ratio == 0);
+}
+
+TEST_CASE("a mover that turns back on the spot is too slow there for its heading to count (#247)") {
+    MotionSettings fine;
+    fine.steps_per_second = 800;
+    const auto run = run_motion(
+        aisle_floor(), 1, fine,
+        {.ticks = 9600,
+         .disruptions = {
+             {.seconds = 3, .kind = DisruptionKind::producer_stop, .target = "first", .repair = false}}});
+    REQUIRE(run.disruptions == 1);
+    CHECK(run.measured_legs == 1);
+    CHECK(run.turning_per_meter == doctest::Approx(0).epsilon(0.001));
+}
+
+TEST_CASE("an operator who holds a mover halfway its detour leaves its leg whole (#247)") {
+    const auto free = run_motion(walled_floor(), 1, {}, {.ticks = 1200});
+    REQUIRE(free.measured_legs == 1);
+    const auto held = run_motion(
+        walled_floor(), 1, {},
+        {.ticks = 1200,
+         .disruptions = {
+             {.seconds = 1.2, .kind = DisruptionKind::mover_failure, .target = "mover", .repair = false},
+             {.seconds = 2.2, .kind = DisruptionKind::mover_failure, .target = "mover", .repair = true}}});
+    REQUIRE(held.disruptions == 2);
+    CHECK(held.measured_legs == 1);
+    CHECK(held.path_length_ratio == doctest::Approx(free.path_length_ratio).epsilon(0.02));
+}
+
+TEST_CASE("a run in which no mover arrives measures no leg (#247)") {
+    const auto run = run_motion(aisle_floor(), 1, {}, {.ticks = 200});
+    CHECK(run.measured_legs == 0);
+    CHECK(run.path_length_ratio == 0);
 }
 
 TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers first touch") {
