@@ -7,6 +7,7 @@
 #include "demo/world/tuning.h"
 #include "demo/zoom.h"
 #include <kinetra/simulation/clock.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/trail.h>
 
@@ -21,7 +22,9 @@ class Application {
   public:
     Application(int agent_count, std::uint32_t seed, Scenario scenario = Scenario::terrain);
     Application(std::uint32_t seed, const SceneLayout &layout, std::string name);
-    void advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera);
+    void advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera,
+                 kinetra::SceneView view = {});
+    void see(const kinetra::SceneCamera &eye);
     const Simulation &simulation() const { return simulation_; }
     Tuning &tuning() { return simulation_.tuning(); }
     const Tuning &tuning() const { return simulation_.tuning(); }
@@ -63,13 +66,13 @@ class Application {
     void update_trails(const FrameCommands &commands);
     void choose_camera_target(bool ghost);
     void place_camera(kinetra::Camera2D &camera) const;
-    void stream(kinetra::Camera2D &camera);
+    void stream(kinetra::Camera2D &camera, const kinetra::SceneView &view);
 
     void apply_actions(const FrameCommands &commands);
     void apply_gravity(bool debug_mode);
     void run_ticks(std::uint64_t steps, const FrameCommands &commands);
     void update_camera(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera);
-    void apply_pointer(const PointerCommand &command, const kinetra::Camera2D &camera);
+    void apply_pointer(const PointerCommand &command, const kinetra::SceneCamera &eye);
     void report(ActionResult result, kinetra::Vec2 at);
 };
 

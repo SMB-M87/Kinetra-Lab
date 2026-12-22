@@ -8,6 +8,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/ui/layout.h>
 
 #include <cstddef>
@@ -78,7 +79,7 @@ class CompareView {
     const std::vector<kinetra_lab::PairedMeasure> &measures() const { return measures_; }
     const std::string &heading() const { return heading_; }
     void draw(kinetra::Runtime &runtime, const Simulation &leader, const kinetra::Camera2D &half,
-              CompareSelection selection = {}) const;
+              CompareSelection selection = {}, kinetra::SceneView view = {}) const;
 
   private:
     void refresh(const Simulation &leader);

@@ -694,6 +694,13 @@ why: The menu changes the view and the settings, never the blueprint.
 try: Open it and switch a layer on.
 ```
 
+```card id=i4sim.settings.view
+title: View
+what: Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.
+why: Only the camera moves; the movers run the same in every view.
+try: Press TAB to see a producer stand above the movers beside it.
+```
+
 ```card id=i4sim.settings.statistics
 title: Statistics
 what: Shows or hides the two HUD lines at the bottom.

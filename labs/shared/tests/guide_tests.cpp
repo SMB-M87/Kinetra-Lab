@@ -4,12 +4,14 @@
 #include <kinetra/runtime/sound.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -564,6 +566,108 @@ TEST_CASE("the guide writes the settings file once per change: CALM MODE and SOU
     CHECK_FALSE(kinetra_lab::RunSettings(store).sound()->on);
     fixture.frame(input.next_frame());
     CHECK(settings->writes() == 2);
+}
+
+TEST_CASE("each lab starts in the view it was left in, and a view chosen in one lab stays there") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    {
+        const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
+        const auto demo = kinetra_lab::lab_memory(settings, "demo");
+        CHECK(demo->view == kinetra::SceneView{});
+        Fixture fixture(demo);
+        kinetra::SyntheticInput input;
+        fixture.frame(input.next_frame());
+        CHECK_FALSE(store->read(kinetra_lab::settings_entry));
+        kinetra_lab::chosen_view_of(demo)->mode = kinetra::ViewMode::perspective;
+        fixture.frame(input.next_frame());
+        fixture.frame(input.next_frame());
+        CHECK(settings->writes() == 1);
+        CHECK(kinetra_lab::lab_memory(settings, "dotio")->view == kinetra::SceneView{});
+        CHECK(kinetra_lab::lab_memory(settings, "demo")->view == kinetra::perspective_view);
+    }
+    const auto restarted = std::make_shared<kinetra_lab::RunSettings>(store);
+    CHECK(kinetra_lab::lab_memory(restarted, "demo")->view == kinetra::perspective_view);
+    CHECK(kinetra_lab::lab_memory(restarted, "dotio")->view == kinetra::SceneView{});
+    CHECK(kinetra_lab::preview_memory(kinetra_lab::lab_memory(restarted, "demo"))->view ==
+          kinetra::SceneView{});
+
+    restarted->accessibility()->calm = true;
+    CHECK(restarted->keep());
+    CHECK(kinetra_lab::lab_memory(std::make_shared<kinetra_lab::RunSettings>(store), "demo")->view ==
+          kinetra::perspective_view);
+}
+
+TEST_CASE("a chosen view tips over in small steps, also with the panel open, and calm mode jumps") {
+    kinetra::SyntheticInput input;
+    for (const bool panel : {false, true}) {
+        CAPTURE(panel);
+        Fixture fixture;
+        fixture.frame(input.next_frame(), panel);
+        fixture.memory->chosen_view->mode = kinetra::ViewMode::angled;
+        float tilt = 0;
+        int steps = 0;
+        while (fixture.guide.view() != kinetra::angled_view && steps < 100) {
+            fixture.frame(input.next_frame(), panel);
+            CHECK(fixture.guide.view().tilt > tilt);
+            CHECK(fixture.guide.view().tilt - tilt < kinetra::angled_view.tilt / 10);
+            tilt = fixture.guide.view().tilt;
+            ++steps;
+        }
+        CHECK(steps >= 24);
+        CHECK(steps <= 25);
+
+        fixture.memory->chosen_view->mode = kinetra::ViewMode::flat;
+        for (int frame = 0; frame < 12; ++frame)
+            fixture.frame(input.next_frame(), panel);
+        const float halfway = fixture.guide.view().tilt;
+        fixture.memory->chosen_view->mode = kinetra::ViewMode::angled;
+        fixture.frame(input.next_frame(), panel);
+        CHECK(std::abs(fixture.guide.view().tilt - halfway) < kinetra::angled_view.tilt / 10);
+    }
+    Fixture calm;
+    calm.memory->accessibility->calm = true;
+    calm.memory->chosen_view->mode = kinetra::ViewMode::perspective;
+    calm.frame(input.next_frame());
+    CHECK(calm.guide.view() == kinetra::perspective_view);
+}
+
+TEST_CASE("a view set from outside stays until a view is chosen") {
+    Fixture fixture;
+    kinetra::SyntheticInput input;
+    fixture.memory->view = kinetra::perspective_view;
+    for (int frame = 0; frame < 5; ++frame)
+        fixture.frame(input.next_frame());
+    CHECK(fixture.guide.view() == kinetra::perspective_view);
+}
+
+TEST_CASE("the settled view is the one a switch ends in, from the choice on, and else the one that is on") {
+    Fixture fixture;
+    kinetra::SyntheticInput input;
+    CHECK(fixture.guide.settled_view() == kinetra::SceneView{});
+    fixture.memory->view = kinetra::angled_view;
+    CHECK(fixture.guide.settled_view() == kinetra::angled_view);
+    const std::array<kinetra::SceneView, 3> ends{kinetra::perspective_view, kinetra::SceneView{},
+                                                 kinetra::angled_view};
+    for (const auto &wanted : ends) {
+        fixture.memory->chosen_view->mode = wanted.mode;
+        for (int frame = 0; frame < 30; ++frame) {
+            CHECK(fixture.guide.settled_view() == wanted);
+            fixture.frame(input.next_frame());
+        }
+        CHECK(fixture.guide.view() == wanted);
+    }
+}
+
+TEST_CASE("TAB goes round the views where no settings panel listens") {
+    Fixture fixture;
+    kinetra::SyntheticInput input;
+    for (const auto wanted :
+         {kinetra::ViewMode::angled, kinetra::ViewMode::perspective, kinetra::ViewMode::flat}) {
+        fixture.guide.take_next_view_key(input.tap(kinetra::Key::tab).next_frame());
+        CHECK(fixture.memory->chosen_view->mode == wanted);
+        fixture.guide.take_next_view_key(input.next_frame());
+        CHECK(fixture.memory->chosen_view->mode == wanted);
+    }
 }
 
 TEST_CASE("an earlier build's settings file with each lab's tour and hints reads, and the next write drops "
