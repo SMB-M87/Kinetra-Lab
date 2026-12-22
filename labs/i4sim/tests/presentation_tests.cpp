@@ -15,6 +15,7 @@
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/route.h"
+#include "kinetra_lab/testing/scene_views.h"
 
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
@@ -85,8 +86,10 @@ const SettingsOverlay &settings_mirror() {
     static bool statistics{}, debug{}, frame_times{};
     static kinetra::Accessibility accessibility;
     static kinetra::SoundSettings sound;
-    static const SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"}));
+    static kinetra::ViewSettings view;
+    static const SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times,
+                                                                   accessibility, sound, {"LINE"}, {"LINE"},
+                                                                   {}, kinetra::view_row(view)));
     return mirror;
 }
 
@@ -341,8 +344,9 @@ TEST_CASE("BLUEPRINTS in the settings panel closes the blueprint, and the next o
     SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
     REQUIRE_FALSE(session->status().starts_with("Loadscreen"));
-    click_in_settings(*session, input, camera,
-                      settings_mirror().row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE")));
+    click_in_settings(
+        *session, input, camera,
+        settings_mirror().row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", 0, true)));
     session->advance(0, click_at(input, settings_action(camera.viewport, SettingsOverlay::resume_x)), camera);
     click_in_settings(*session, input, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
     CHECK_MESSAGE(session->request() == SessionRequest::none, "BLUEPRINTS stays in i4sim");
@@ -2768,4 +2772,72 @@ TEST_CASE(
         finger_drag(*session, input, runtime.camera, {card->center().x, card->top() + 30}, 150);
     CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
     CHECK(runtime.camera.position == camera);
+}
+
+TEST_CASE("the selection dot lies on the top of its mover, and a barrier stands up, in the tilted views") {
+    i4sim::Simulation simulation(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"),
+                                 42);
+    simulation.run();
+    const auto &floor = simulation.floor_plan();
+    const auto &grid = floor.grid();
+    for (int cell = 0; cell < grid.width() * grid.height() && floor.closed_aisles().empty(); ++cell)
+        if (floor.aisle_origin(cell))
+            simulation.disrupt({i4sim::DisruptionKind::aisle_block, std::size_t(cell), true});
+    REQUIRE_FALSE(floor.closed_aisles().empty());
+    const auto barrier = i4sim::aisle_barriers(floor, floor.closed_aisles().front()).front();
+    const Vec2 mover = flip_y(simulation.fleet().movers.at(0).body.position);
+    const Vec2 stripe = flip_y((barrier.from + barrier.to) / 2);
+    const float mover_top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::mover),
+                barrier_top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::barrier);
+    Runtime runtime("i4sim tops", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    runtime.camera.viewport = {1280, 800};
+    runtime.camera.pixels_per_unit = 1;
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        const auto drawn_at = [&](Vec2 place, float height) {
+            runtime.camera.position = place;
+            runtime.begin(i4sim::world_background);
+            i4sim::draw_world(runtime, simulation, i4sim::ViewLayers::none(), 0, 1, {}, view);
+            runtime.end();
+            const Vec2 at = kinetra_lab::testing::pixel_at(runtime.camera, view, place, height);
+            return runtime.reader().frame().pixel(int(at.x), int(at.y));
+        };
+        CHECK(shows_color(drawn_at(mover, mover_top), i4sim::mover_color::selection));
+        CHECK_FALSE(shows_color(drawn_at(mover, 0), i4sim::mover_color::selection));
+        CHECK(shows_color(drawn_at(stripe, barrier_top), i4sim::disruption_color::barrier));
+    }
+}
+
+TEST_CASE("i4sim's wall lines run along the tops of the blocked cells in the tilted views") {
+    const auto simulation = corridor_simulation();
+    const float top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::blocked_cell);
+    const auto color = i4sim::layer_color(i4sim::Layer::walls);
+    REQUIRE(color);
+    auto layers = i4sim::ViewLayers::none();
+    layers.toggle(i4sim::Layer::walls);
+    if (i4sim::parent_layer(i4sim::Layer::walls) != i4sim::Layer::walls)
+        layers.toggle(i4sim::parent_layer(i4sim::Layer::walls));
+    Runtime runtime("i4sim wall lines", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    runtime.camera.viewport = {1280, 800};
+    runtime.camera.pixels_per_unit = 1;
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views)
+        for (const auto &border : simulation.floor_plan().borders()) {
+            CAPTURE(name);
+            const Vec2 middle = flip_y((border.start + border.end) / 2);
+            runtime.camera.position = middle;
+            runtime.begin(i4sim::world_background);
+            i4sim::draw_world(runtime, simulation, layers, std::nullopt, 1, {}, view);
+            runtime.end();
+            const Vec2 at = kinetra_lab::testing::pixel_at(runtime.camera, view, middle, top);
+            bool found = false;
+            for (int y = -2; y <= 2; ++y)
+                for (int x = -2; x <= 2; ++x)
+                    found = found ||
+                            shows_color(runtime.reader().frame().pixel(int(at.x) + x, int(at.y) + y), *color);
+            CHECK(found);
+        }
 }

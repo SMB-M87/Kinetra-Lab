@@ -18,6 +18,7 @@
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/scene_views.h"
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/engine.h>
@@ -59,9 +60,11 @@ namespace {
 kinetra::SettingsOverlay settings_for(dotio::Application &application) {
     static kinetra::Accessibility accessibility;
     static kinetra::SoundSettings sound;
+    static kinetra::ViewSettings view;
     return kinetra::SettingsOverlay(
         kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
-                                   accessibility, sound, {}, {}, {kinetra::ActionRow{"RESET HUD", [] {}}}),
+                                   accessibility, sound, {}, {}, {kinetra::ActionRow{"RESET HUD", [] {}}},
+                                   kinetra::view_row(view)),
         &application.debug);
 }
 }
@@ -3467,6 +3470,48 @@ TEST_CASE("on a page, OPEN A FILE in Dotio's list asks for a replay and opens th
     CHECK(run.watching());
 }
 
+TEST_CASE("a Dotio replay opened with OPEN A FILE plays the same run in every view, drawn in that view") {
+    Runtime runtime("Dotio chosen replay in every view", 1280, 800);
+    runtime.reader().read_back(true);
+    std::vector<std::vector<std::uint8_t>> own, flat;
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        runtime.camera = {};
+        runtime.camera.viewport = {1280, 800};
+        const auto page = std::make_shared<FakePage>();
+        ReplaysRun run(runtime, page);
+        run.memory->view = view;
+        run.open_list();
+        run.press(last_explained_rect(*run.session, dotio::replays_card));
+        REQUIRE(page->wanted.size() == 1);
+        page->pick = {kinetra_lab::TakenIn::State::chosen, "run.txt", run.kept};
+        run.frame(run.input.next_frame());
+        REQUIRE(run.watching());
+        for (int second = 0; second < 3; ++second) {
+            for (int tick = 0; tick < 60; ++tick)
+                run.frame(run.input.next_frame());
+            CHECK(run.watching());
+            own.push_back(runtime.reader().frame().rgba);
+            run.memory->view = {};
+            run.session->render(runtime);
+            flat.push_back(runtime.reader().frame().rgba);
+            run.memory->view = view;
+        }
+    }
+    REQUIRE(own.size() == 9);
+    for (std::size_t shot = 0; shot < 3; ++shot) {
+        CAPTURE(shot);
+        CHECK(own[shot] == flat[shot]);
+        CHECK(flat[shot + 3] == flat[shot]);
+        CHECK(flat[shot + 6] == flat[shot]);
+        CHECK(own[shot + 3] != flat[shot]);
+        CHECK(own[shot + 6] != flat[shot]);
+        CHECK(own[shot + 6] != own[shot + 3]);
+    }
+    CHECK(flat[0] != flat[1]);
+    CHECK(flat[1] != flat[2]);
+}
+
 TEST_CASE("a file chosen while a new Dotio run plays waits for the list, one chosen at its end opens at once "
           "(#475)") {
     Runtime runtime("Dotio replay held", 1280, 800);
@@ -4674,4 +4719,245 @@ TEST_CASE("the end screen takes over from ROUND OVER in a Dotio session: its pla
     const auto left = std::ranges::count_if(letters, bright);
     CAPTURE(letters.size());
     CHECK_MESSAGE(left < std::ssize(letters) / 10, "ROUND OVER stays under the end screen");
+}
+
+TEST_CASE("Dotio aims at the height of the bodies over open floor, and teleports to the floor itself") {
+    dotio::Application application(42);
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    application.advance(dotio::Application::tick_seconds, {}, camera);
+    for (auto &enemy : application.simulation().get_enemies())
+        enemy.is_active = false;
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        const SceneCamera eye{camera, view};
+        int open = 0;
+        for (float y = 50; y < camera.viewport.y; y += 100)
+            for (float x = 50; x < camera.viewport.x; x += 100) {
+                const auto pointed = dotio::pointed_at(application.simulation(), eye, {x, y});
+                const Vec2 ground = eye.ground({x, y});
+                if (distance(pointed.at, ground) > 0) {
+                    CHECK(pointed.aim == pointed.at);
+                    continue;
+                }
+                CHECK(pointed.aim == eye.ground({x, y}, dotio::solid_height::enemy));
+                CHECK((pointed.aim == pointed.at) == (view.mode == ViewMode::flat));
+                ++open;
+            }
+        CHECK(open > 10);
+    }
+}
+
+TEST_CASE("a Dotio shot aimed at the drawn top of an enemy hits it in every view") {
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        const auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+        memory->view = view;
+        const auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+        session->run_every_due_tick();
+        auto &application = session->application();
+        application.invulnerable = true;
+        Camera2D camera;
+        camera.viewport = {1280, 800};
+        camera.pixels_per_unit = dotio::initial_zoom;
+        SyntheticInput input;
+        session->advance(dotio::Application::tick_seconds, input.next_frame(), camera);
+        auto &world = application.simulation();
+        for (auto &enemy : world.get_enemies())
+            enemy.is_active = false;
+        const Vec2 player = world.get_player().body.position;
+        std::optional<Vec2> stand;
+        for (int turn = 0; turn < 16 && !stand; ++turn) {
+            const Vec2 at = player + rotated(Vec2{170, 0}, 0.3927f * float(turn));
+            const auto cell = grid_cell(at, dotio::Grid::cell_size);
+            Vec2 hit{};
+            if (!world.terrain_cell(cell.row, cell.column) &&
+                !world.grid().is_intersecting_any_cell({player, at}, hit))
+                stand = at;
+        }
+        REQUIRE(stand);
+        auto &enemy = dotio::testing::wake(world, 0, *stand);
+        enemy.frozen = true;
+        const Vec2 pixel = kinetra_lab::testing::pixel_at(camera, view, dotio::to_world(*stand),
+                                                          dotio::standing_height(enemy));
+        auto &shooter = world.get_player();
+        shooter.cooldown = 0;
+        shooter.mana = shooter.max_mana;
+        input.move_to(pixel).click();
+        for (int frame = 0; frame < 60 && enemy.is_active; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        CHECK_FALSE(enemy.is_active);
+    }
+}
+
+TEST_CASE("the mark of an active enemy lies on its top in Dotio's tilted views") {
+    Runtime runtime("Dotio tops", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    dotio::Application application(42);
+    auto &camera = runtime.camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = dotio::zoom_limits.maximum;
+    application.debug = true;
+    application.layers = {};
+    for (const auto layer : {dotio::Layer::active_agents})
+        if (!application.layers.selected(layer))
+            application.layers.toggle(layer);
+    application.advance(dotio::Application::tick_seconds, {}, camera);
+    auto &world = application.simulation();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    const auto &enemy = dotio::testing::wake(world, 0, world.get_player().body.position + Vec2{60, 0});
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        dotio::render_world(runtime, application, view);
+        runtime.end();
+        const Vec2 at = kinetra_lab::testing::pixel_at(camera, view, dotio::to_world(enemy.body.position),
+                                                       dotio::standing_height(enemy));
+        const auto pixel = runtime.reader().frame().pixel(int(at.x), int(at.y));
+        CHECK(pixel[0] > 250);
+        CHECK(pixel[1] > 250);
+        CHECK(pixel[2] < 5);
+    }
+}
+
+TEST_CASE("TAB while a Dotio replay plays goes one view on, tips the picture over and is kept") {
+    Runtime runtime("Dotio replay views", 1280, 800);
+    runtime.reader().read_back(true);
+    ReplaysRun run(runtime);
+    run.press(explained_rect(*run.session, dotio::studio_card));
+    REQUIRE(run.watching());
+    const auto died = run.session->application().ticks_total();
+    const auto print = run.session->application().fingerprint();
+    const std::array wanted{SceneView{angled_view}, SceneView{perspective_view}, SceneView{}};
+    for (const auto &view : wanted) {
+        CAPTURE(view_name(view.mode));
+        const auto before = run.memory->view;
+        run.input.press(Key::tab);
+        run.frame(run.input.next_frame());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+        CHECK(run.memory->view != before);
+        CHECK(run.memory->view != view);
+        for (int frame = 0; frame < 30; ++frame)
+            run.frame(run.input.next_frame());
+        run.input.release(Key::tab);
+        run.frame(run.input.next_frame());
+        CHECK(run.watching());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+        CHECK(run.memory->view == view);
+        run.frame(run.input.tap(Key::tab).lose_focus().next_frame());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+    }
+    CHECK(run.session->application().ticks_total() == died);
+    CHECK(run.session->application().fingerprint() == print);
+}
+
+TEST_CASE(
+    "TAB on Dotio's end screen goes one view on and is kept, and the run and the card stay as they are") {
+    Runtime runtime("Dotio end screen views", 1280, 800);
+    runtime.reader().read_back(true);
+    ReplaysRun run(runtime);
+    auto &session = *run.session;
+    const auto died = session.application().ticks_total();
+    const auto print = session.application().fingerprint();
+    const auto figures = session.end_screen()->sections.size();
+    const std::array wanted{SceneView{angled_view}, SceneView{perspective_view}, SceneView{}};
+    const auto still_there = [&] {
+        CHECK(session.end_screen());
+        CHECK(session.end_screen()->sections.size() == figures);
+        CHECK(end_screen_shows(session));
+        CHECK_FALSE(run.watching());
+        CHECK_FALSE(run.listing());
+        CHECK(session.request() == kinetra::SessionRequest::none);
+        CHECK(session.seed() == 42);
+        CHECK(session.application().ticks_total() == died);
+        CHECK(session.application().fingerprint() == print);
+    };
+    for (const auto &view : wanted) {
+        CAPTURE(view_name(view.mode));
+        const auto before = run.memory->view;
+        run.input.press(Key::tab);
+        run.frame(run.input.next_frame());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+        CHECK(kinetra_lab::RunSettings(run.memory->store).view("dotio")->mode == view.mode);
+        CHECK(run.memory->view != before);
+        CHECK(run.memory->view != view);
+        for (int frame = 0; frame < 30; ++frame)
+            run.frame(run.input.next_frame());
+        run.input.release(Key::tab);
+        run.frame(run.input.next_frame());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+        CHECK(run.memory->view == view);
+        still_there();
+    }
+
+    const bool debug = session.application().debug, ghost = session.application().ghost;
+    for (const Key key : {Key::control, Key::p, Key::q, Key::e, Key::r, Key::w, Key::right}) {
+        CAPTURE(int(key));
+        run.frame(run.input.tap(key).next_frame());
+        run.frame(run.input.next_frame());
+        still_there();
+    }
+    CHECK(session.application().debug == debug);
+    CHECK(session.application().ghost == ghost);
+    CHECK_FALSE(session.application().time().paused());
+
+    run.press(explained_rect(session, dotio::studio_card));
+    CHECK_MESSAGE(run.watching(), "WATCH still opens the replay");
+    run.frame(run.input.tap(Key::escape).next_frame());
+    REQUIRE(session.end_screen());
+    for (int frame = 0; frame < 5; ++frame)
+        run.frame(run.input.next_frame());
+    run.frame(run.input.tap(Key::tab).tap(Key::space).next_frame());
+    CHECK_FALSE_MESSAGE(session.end_screen(), "SPACE still plays again, also beside TAB");
+    CHECK(run.memory->chosen_view->mode == ViewMode::angled);
+    CHECK(session.seed() == 42);
+}
+
+TEST_CASE("TAB while a seed is typed on Dotio's end screen changes the view and leaves the entry alone") {
+    auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+    auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("12").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::tab).next_frame(), camera);
+    CHECK(memory->chosen_view->mode == ViewMode::angled);
+    session->advance(end_frame, input.type("34").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 1234);
+}
+
+TEST_CASE("FRAME SCENE right after TAB in a Dotio replay fits the scene in the view that TAB chose") {
+    Runtime runtime("Dotio replay frame after TAB", 1280, 800);
+    ReplaysRun run(runtime);
+    run.press(explained_rect(*run.session, dotio::studio_card));
+    REQUIRE(run.watching());
+    run.press(explained_rect(*run.session, dotio::studio_card, 7));
+    const auto frame_scene = [&] {
+        for (const auto &entry : run.session->explained().entries())
+            if (entry.card == "dotio.replay.frame_scene")
+                return entry.rect.center();
+        FAIL("no FRAME SCENE");
+        return Vec2{};
+    };
+    for (const auto &view : {SceneView{angled_view}, SceneView{perspective_view}, SceneView{}}) {
+        CAPTURE(view_name(view.mode));
+        run.input.move_to(frame_scene());
+        run.frame(run.input.next_frame());
+        run.frame(run.input.tap(Key::tab).click(MouseButton::left).next_frame());
+        run.frame(run.input.next_frame());
+        REQUIRE(run.memory->view != view);
+        for (int frame = 0; frame < 40; ++frame)
+            run.frame(run.input.next_frame());
+        REQUIRE(run.memory->view == view);
+        const float shown = runtime.camera.pixels_per_unit;
+        run.frame(run.input.click(MouseButton::left).next_frame());
+        run.frame(run.input.next_frame());
+        run.frame(run.input.next_frame());
+        CHECK(shown == doctest::Approx(runtime.camera.pixels_per_unit));
+    }
 }

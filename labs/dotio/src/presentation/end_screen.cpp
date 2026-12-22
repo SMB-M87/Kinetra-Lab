@@ -170,12 +170,12 @@ kinetra::Camera2D killcam_camera(Application &shown, kinetra::ui::Rect view, con
 }
 
 void draw_killcam(kinetra::ui::Frame &frame, kinetra::ui::Rect view, Application &shown,
-                  const kinetra::Camera2D &live, double progress) {
+                  const kinetra::Camera2D &live, double progress, kinetra::SceneView scene) {
     kinetra::Runtime *runtime = frame.runtime();
     if (!runtime)
         return;
     kinetra::Camera2D camera = killcam_camera(shown, view, live);
-    runtime->draw_into(view, camera, [&] { render_world(*runtime, shown); });
+    runtime->draw_into(view, camera, [&] { render_world(*runtime, shown, scene); });
     const auto &theme = frame.theme();
     const float scale = frame.scale();
     const float pad = theme.metrics.padding * scale;
