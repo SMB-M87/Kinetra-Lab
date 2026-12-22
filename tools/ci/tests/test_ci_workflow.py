@@ -178,6 +178,41 @@ class TrainStepTests(unittest.TestCase):
         self.assertIn("|| github.ref }}", concurrency["group"])
 
 
+@NEEDS_YAML
+class EveryJobAndTheGateTests(unittest.TestCase):
+    def jobs_that_run(self, base_ref: str) -> set[str]:
+        return {name for name, job in workflow()["jobs"].items()
+                if name not in ("changes", "checks")
+                and ("if" not in job or evaluate(job["if"], base_ref))}
+
+    def test_no_job_but_the_light_checks_and_the_gate_runs_on_a_train_step(self) -> None:
+        self.assertEqual(self.jobs_that_run("integration/ci-test"), set())
+
+    def test_the_gate_waits_for_every_job_of_a_pull_request_into_main(self) -> None:
+        jobs = self.jobs_that_run("main")
+        self.assertTrue(jobs, "no job builds a pull request into main")
+        self.assertEqual(set(workflow()["jobs"]["checks"]["needs"]), jobs | {"changes"})
+
+    def test_one_build_job_without_success_fails_a_pull_request_into_main(self) -> None:
+        for job in ("linux", "windows", "web"):
+            for result in ("failure", "cancelled", "skipped"):
+                with self.subTest(job=job, result=result):
+                    self.assertNotEqual(run_checks(**{job: result}), 0)
+
+    def test_a_train_step_never_hides_a_build_job_that_went_wrong(self) -> None:
+        for job in ("linux", "windows", "web"):
+            for result in ("failure", "cancelled"):
+                with self.subTest(job=job, result=result):
+                    results = dict.fromkeys(("linux", "windows", "web"), "skipped") | {job: result}
+                    self.assertNotEqual(run_checks(train_step="true", **results), 0)
+
+    def test_a_train_step_without_finished_light_checks_fails(self) -> None:
+        for changes in ("cancelled", "skipped"):
+            with self.subTest(changes=changes):
+                self.assertNotEqual(run_checks(changes=changes, train_step="true", linux="skipped",
+                                               windows="skipped", web="skipped"), 0)
+
+
 def install_step_script() -> str:
     steps = workflow()["jobs"]["linux"]["steps"]
     return next(s["run"] for s in steps if s.get("name") == "Install Ubuntu's packages")
