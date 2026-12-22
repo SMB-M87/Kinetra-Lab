@@ -760,3 +760,53 @@ TEST_CASE("a hurt rules player goes to a RECOVER enemy, a healthy one does not")
     CHECK(turn(100, "RECOVER").go == kinetra::Vec2{});
     CHECK(turn(50, "PURSUE").go == kinetra::Vec2{});
 }
+
+namespace {
+
+kinetra::ControlValue shot_at(kinetra::ControlArray arrows, kinetra::ControlArray spots) {
+    const auto me = with(body(0, 0, 0, 0), {{"bolt_speed", 0.25}, {"top_speed", 0.16}, {"settle_ticks", 4}});
+    return kinetra::ControlObject{{"player", me},
+                                  {"enemies", kinetra::ControlArray{}},
+                                  {"arrows", std::move(arrows)},
+                                  {"spots", std::move(spots)}};
+}
+
+dotio::RuleWeights only_paths() {
+    auto weights = still_weights();
+    weights.arrow_push = 0;
+    return weights;
+}
+
+}
+
+TEST_CASE("the rules player leaves an arrow's path towards the side that is open") {
+    const auto arrow = body(-12, 0, 0.68f, 0);
+    const auto up = dotio::rule_turn(shot_at({arrow}, {spot_at(0, 4, 0)}), only_paths(), {});
+    CHECK(up.go.x == doctest::Approx(0));
+    CHECK(up.go.y == doctest::Approx(1));
+    const auto down =
+        dotio::rule_turn(shot_at({arrow}, {spot_at(0, -4, 0), spot_at(4, 0, 0)}), only_paths(), {});
+    CHECK(down.go.y == doctest::Approx(-1));
+}
+
+TEST_CASE("the rules player stands while no arrow's path meets it, and with nowhere to go") {
+    const kinetra::ControlArray open{spot_at(0, 4, 0), spot_at(0, -4, 0)};
+    CHECK(dotio::rule_turn(shot_at({body(-12, 3, 0.68f, 0)}, open), only_paths(), {}).go == kinetra::Vec2{});
+    CHECK(dotio::rule_turn(shot_at({body(-12, 0, -0.68f, 0)}, open), only_paths(), {}).go == kinetra::Vec2{});
+    CHECK(dotio::rule_turn(shot_at({body(-12, 0, 0.68f, 0)}, {}), only_paths(), {}).go == kinetra::Vec2{});
+}
+
+TEST_CASE("without path_push the rules player does not weigh its directions") {
+    auto weights = only_paths();
+    weights.path_push = 0;
+    const auto turn = dotio::rule_turn(shot_at({body(-12, 0, 0.68f, 0)}, {spot_at(0, 4, 0)}), weights, {});
+    CHECK(turn.go == kinetra::Vec2{});
+}
+
+TEST_CASE("a diagonal way out holds the stick in its corner, where Dotio's player is at top speed") {
+    const auto side = std::sqrt(0.5);
+    const auto turn = dotio::rule_turn(shot_at({body(-12, 0, 0.68f, 0)}, {spot_at(4 * side, 4 * side, 0)}),
+                                       only_paths(), {});
+    CHECK(turn.go.x == doctest::Approx(1));
+    CHECK(turn.go.y == doctest::Approx(1));
+}

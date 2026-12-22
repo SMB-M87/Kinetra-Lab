@@ -20,5 +20,8 @@
     "mana_reserve": 0,
     "cover_push": 0,
     "cover_low": 0,
-    "recover_pull": 0
+    "recover_pull": 0,
+    "path_push": 0,
+    "path_margin": 0,
+    "path_ticks": 0
 }

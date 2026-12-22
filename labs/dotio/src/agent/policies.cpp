@@ -2,6 +2,7 @@
 
 #include <kinetra/control/value.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/physics.h>
 
 #include <algorithm>
 #include <array>
@@ -37,6 +38,10 @@ float command_part(float value) {
     return std::clamp(value, -1.f, 1.f);
 }
 
+kinetra::Vec2 stick_square(kinetra::Vec2 wanted) {
+    return {command_part(wanted.x), command_part(wanted.y)};
+}
+
 kinetra::Vec2 stick(kinetra::Vec2 wanted) {
     const auto held = kinetra::limited(wanted, 1);
     return {command_part(held.x), command_part(held.y)};
@@ -64,6 +69,52 @@ bool watches(const kinetra::ControlValue &enemy) {
 
 kinetra::Vec2 away_from(kinetra::Vec2 offset) {
     return kinetra::length(offset) > 0 ? kinetra::normalized(offset) : kinetra::Vec2{};
+}
+
+struct Run {
+    kinetra::Vec2 from{};
+    kinetra::Vec2 velocity{};
+};
+
+Run run_towards(const kinetra::ControlValue &player, kinetra::Vec2 go) {
+    const auto velocity = go * float(player.at("top_speed").number());
+    const auto settling = float(player.at("settle_ticks").number());
+    return {.from = point_of(player) + (velocity_of(player) - velocity) * settling, .velocity = velocity};
+}
+
+float danger_of(const kinetra::ControlValue &seen, const Run &run, const RuleWeights &weights) {
+    const auto radius = float(seen.at("player").at("radius").number()) + weights.path_margin;
+    float danger = 0;
+    for (const auto &arrow : seen.at("arrows").array()) {
+        const auto start = point_of(arrow);
+        const auto end = start + (velocity_of(arrow) - run.velocity) * weights.path_ticks;
+        if (const auto met = kinetra::segment_circle(start, end, run.from, radius))
+            danger += 1 - *met;
+    }
+    return danger;
+}
+
+kinetra::Vec2 safest(const kinetra::ControlValue &seen, const RuleWeights &weights, kinetra::Vec2 wanted) {
+    const auto &player = seen.at("player");
+    const auto me = point_of(player);
+    const auto worth = [&](kinetra::Vec2 direction) {
+        return kinetra::dot(wanted, direction) -
+               weights.path_push * danger_of(seen, run_towards(player, direction), weights);
+    };
+    auto best = wanted;
+    auto most = worth(wanted);
+    const auto consider = [&](kinetra::Vec2 direction, kinetra::Vec2 go) {
+        if (const auto value = worth(direction); value > most) {
+            most = value;
+            best = go;
+        }
+    };
+    consider({}, {});
+    for (const auto &spot : seen.at("spots").array()) {
+        const auto direction = away_from(point_of(spot) - me);
+        consider(direction, direction / std::max(std::abs(direction.x), std::abs(direction.y)));
+    }
+    return best;
 }
 
 std::string pair_line(std::string_view command, kinetra::Vec2 value) {
@@ -233,6 +284,8 @@ AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weight
     const auto wanted = push * weights.urgency;
     if (kinetra::length(wanted) >= weights.calm)
         turn.go = stick(wanted);
+    if (weights.path_push > 0 && seen.find("spots") && player.find("top_speed"))
+        turn.go = stick_square(safest(seen, weights, turn.go));
     if (soonest)
         turn.shoot = aim;
     return turn;

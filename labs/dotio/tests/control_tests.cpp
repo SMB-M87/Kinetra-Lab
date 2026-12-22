@@ -679,3 +679,25 @@ TEST_CASE("observe answers how many enemies see each open spot around the player
     for (const auto &spot : unwatched)
         CHECK(spot.at("watchers").number() == 0);
 }
+
+TEST_CASE("observe answers the speed the player settles at, along an axis and in the stick's corner") {
+    const std::vector<std::string> sticks{"go 1 0", "go -1 0", "go 1 1", "go -1 -1"};
+    for (const auto &stick : sticks) {
+        CAPTURE(stick);
+        dotio::ControlledRun run(7, dotio::Difficulty::easy);
+        kinetra::ControlInterpreter control(run.target());
+        const auto start = observed(control).at("player");
+        const double top = start.at("top_speed").number();
+        const double settle = start.at("settle_ticks").number();
+        CHECK(top == doctest::Approx(0.16));
+        CHECK(settle == doctest::Approx(4));
+        control.execute(stick);
+        double fastest = 0;
+        for (int frame = 0; frame < 30; ++frame) {
+            run.frame();
+            const auto player = observed(control).at("player");
+            fastest = std::max(fastest, std::hypot(player.at("vx").number(), player.at("vy").number()));
+        }
+        CHECK(fastest == doctest::Approx(top).epsilon(0.02));
+    }
+}

@@ -45,6 +45,9 @@ struct RuleWeights {
     float cover_push = 0.5f;
     float cover_low = 1;
     float recover_pull = 2;
+    float path_push = 8;
+    float path_margin = 0.1f;
+    float path_ticks = 60;
     friend bool operator==(const RuleWeights &, const RuleWeights &) = default;
 };
 
@@ -77,6 +80,9 @@ inline constexpr std::array rule_weight_fields{
     RuleWeightField{"cover_push", &RuleWeights::cover_push, 4},
     RuleWeightField{"cover_low", &RuleWeights::cover_low, 4},
     RuleWeightField{"recover_pull", &RuleWeights::recover_pull, 16},
+    RuleWeightField{"path_push", &RuleWeights::path_push, 32},
+    RuleWeightField{"path_margin", &RuleWeights::path_margin, 1},
+    RuleWeightField{"path_ticks", &RuleWeights::path_ticks, 120},
 };
 
 RuleWeights read_rule_weights(std::string_view json);

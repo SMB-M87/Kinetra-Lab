@@ -131,6 +131,8 @@ inline kinetra::ControlValue observation(Application &application, bool over) {
     seen.push_back({"mana", player.mana});
     seen.push_back({"max_mana", player.max_mana});
     seen.push_back({"cooldown", player.cooldown});
+    seen.push_back({"top_speed", world_length(player.settling_speed(player.speed))});
+    seen.push_back({"settle_ticks", player.settling_speed(1)});
     kinetra::ControlArray enemies;
     auto &tracked = world.get_enemies();
     for (std::size_t slot = 0; slot < tracked.get_size(); ++slot) {
