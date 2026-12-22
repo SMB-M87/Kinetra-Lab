@@ -1432,7 +1432,7 @@ TEST_CASE("Dotio's explain mode knows every wall on the floor of the window, to 
     }
 }
 
-TEST_CASE("Dotio's rings of a moment lie on the floor around their place in every view") {
+TEST_CASE("Dotio's rings of a moment lie at the tops of the bodies around their place in every view") {
     Runtime runtime("Dotio rings", int(desktop.x), int(desktop.y));
     runtime.reader().read_back(true);
     for (const bool calm : {false, true})
@@ -1457,13 +1457,13 @@ TEST_CASE("Dotio's rings of a moment lie on the floor around their place in ever
                               shown, view);
                 return runtime.reader().frame().rgba;
             };
-            const auto check_ring = [&](const dotio::Feedback &feedback, Vec2 at) {
+            const auto check_ring = [&](const dotio::Feedback &feedback, Vec2 at, float top) {
                 const auto ring = changed_area(drawn(nullptr), drawn(&feedback), desktop);
                 REQUIRE(ring);
-                const float across = ring->size.x / eye.pixels_per_unit(kinetra::at_height(at, 0)) / 2;
+                const float across = ring->size.x / eye.pixels_per_unit(kinetra::at_height(at, top)) / 2;
                 CHECK(across > 0.5f);
                 const auto wanted =
-                    kinetra::screen_bounds(eye, kinetra::Aabb{at, at}.expanded({across, across}), 0, 0);
+                    kinetra::screen_bounds(eye, kinetra::Aabb{at, at}.expanded({across, across}), top, 0);
                 REQUIRE(wanted);
                 CHECK(std::abs(ring->center().x - wanted->center().x) < 4);
                 CHECK(std::abs(ring->center().y - wanted->center().y) < 4);
@@ -1478,7 +1478,7 @@ TEST_CASE("Dotio's rings of a moment lie on the floor around their place in ever
                 feedback.advance(frame_seconds, world, theme.motion);
                 world.clear_moments();
                 feedback.advance(0.05, world, theme.motion);
-                check_ring(feedback, to_world(player + beside));
+                check_ring(feedback, to_world(player + beside), dotio::solid_height::enemy);
             }
             dotio::Feedback hit(42);
             hit.advance(0, world, theme.motion);
@@ -1488,7 +1488,7 @@ TEST_CASE("Dotio's rings of a moment lie on the floor around their place in ever
             for (int frame = 0; frame < 60 && hit.flash().intensity(theme.motion) > 0; ++frame)
                 hit.advance(0.01, world, theme.motion);
             REQUIRE(hit.shake().highlighted(theme.motion));
-            check_ring(hit, to_world(player));
+            check_ring(hit, to_world(player), dotio::solid_height::player);
         }
 }
 
