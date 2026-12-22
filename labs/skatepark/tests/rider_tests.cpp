@@ -625,6 +625,67 @@ TEST_CASE("A rider who holds a thin lip between the wheels falls after a second 
     }
 }
 
+TEST_CASE("A rider who comes down backwards on a thin lip and holds it falls after a second") {
+    Part west{.kind = PartKind::quarter,
+              .sizes = {{Size::radius, 2}, {Size::height, 1.6f}, {Size::width, 20}}};
+    Part east = west;
+    const float reach = ramp_run(west) / 2 + 2;
+    west.place = {-reach, 0};
+    east.place = {reach, 0};
+    east.turn = 4;
+    Ride ride({ground(), west, east});
+    const auto start = ride.rider.state();
+    std::mt19937 random{1475};
+    int held = 0;
+    for (int i = 0; i < 12; ++i) {
+        CAPTURE(i);
+        auto state = start;
+        state.board.rotation =
+            kinetra::rotation_about({0, 0, 1}, kinetra::uniform_between(random, -0.35f, 0.35f));
+        ride.rider.state(state);
+        ride.roll(-kinetra::uniform_between(random, 6.f, 8.f));
+        float seconds = 0;
+        for (int tick = 0; tick < 4 * feel::ticks_per_second && ride.rider.state().falls == 0 &&
+                           seconds < feel::hung_up_seconds / 2;
+             ++tick) {
+            ride.go(feel::tick_seconds, up);
+            const bool stuck =
+                around_a_wall(ride.rider.state().board) && ride.rider.speed() < feel::hung_up_speed;
+            seconds = stuck ? seconds + feel::tick_seconds : 0;
+        }
+        if (seconds < feel::hung_up_seconds / 2)
+            continue;
+        ++held;
+        ride.go(feel::hung_up_seconds / 2 - 3 * feel::tick_seconds, up);
+        CHECK(ride.rider.state().falls == 0);
+        ride.go(6 * feel::tick_seconds, up);
+        CHECK(ride.rider.state().falls == 1);
+        CHECK(ride.rider.state().stance == Stance::fallen);
+    }
+    CHECK(held >= 3);
+}
+
+TEST_CASE("A rider who stands on all wheels in a steep ditch holds no edge and does not fall") {
+    for (const float height : {1.f, 1.5f, 2.f}) {
+        for (const int turn : {0, 2}) {
+            CAPTURE(height);
+            CAPTURE(turn);
+            const Part west{.kind = PartKind::bank,
+                            .place = {-0.5f, 0},
+                            .sizes = {{Size::length, 1}, {Size::height, height}, {Size::width, 20}}};
+            Part east = west;
+            east.place = {0.5f, 0};
+            east.turn = 4;
+            Ride ride({ground(), west, east}, {.turn = turn});
+            ride.go(3 * feel::hung_up_seconds);
+            const auto &state = ride.rider.state();
+            CHECK(state.falls == 0);
+            CHECK(state.board.wheels_touching() == kinetra::RollingState::wheel_count);
+            CHECK(state.board.up().z > feel::safe_flatness);
+        }
+    }
+}
+
 TEST_CASE("A stick held almost sideways steers and neither pushes, pumps, brakes nor rolls back") {
     for (const float tilt : {-0.3f, -0.01f, 0.01f, 0.3f}) {
         CAPTURE(tilt);
