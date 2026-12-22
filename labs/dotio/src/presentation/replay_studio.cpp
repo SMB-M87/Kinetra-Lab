@@ -212,14 +212,20 @@ std::string divergence_text(const OpenedReplay &replay, const kinetra::RunDiverg
            replay_length(at - std::min(at, replay.first_tick)) + " on; it is shown up to there.";
 }
 
-std::string listed_text(const ListedReplay &listed) {
-    std::string text = listed.best ? "BEST  " : "";
-    text += std::string(difficulty_presets[static_cast<std::size_t>(listed.difficulty)].name) + "  " +
-            replay_length(listed.ticks) + "  " + std::to_string(listed.kills) +
-            (listed.kills == 1 ? " KILL" : " KILLS") + "  SEED " + std::to_string(listed.seed);
+std::array<std::string, 2> listed_lines(const ListedReplay &listed) {
+    std::string run = listed.best ? "BEST  " : "";
+    run += std::string(difficulty_presets[static_cast<std::size_t>(listed.difficulty)].name) + "  " +
+           replay_length(listed.ticks) + "  " + std::to_string(listed.kills) +
+           (listed.kills == 1 ? " KILL" : " KILLS");
+    std::string origin = "SEED " + std::to_string(listed.seed);
     if (!listed.date.empty())
-        text += "  " + listed.date;
-    return text;
+        origin += "  " + listed.date;
+    return {std::move(run), std::move(origin)};
+}
+
+std::string listed_text(const ListedReplay &listed) {
+    const auto lines = listed_lines(listed);
+    return lines[0] + "  " + lines[1];
 }
 
 ReplayStudio::ReplayStudio(OpenedReplay replay) : player_(std::move(replay)), pixels_per_unit_(initial_zoom) {
@@ -493,12 +499,29 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const float note_height = std::max(row, gap + static_cast<float>(hint_lines.size()) * line);
     const ui::Rect note{{content.left(), buttons.top() - gap - note_height}, {content.size.x, note_height}};
     const ui::Rect rows{content.corner, {content.size.x, std::max(0.f, note.top() - gap - content.top())}};
+    const float across = rows.size.x - 2 * theme.metrics.padding * scale;
+    const auto fits = [&](const std::string &text) {
+        return ui::text_width(theme, ui::TextRole::body, text) * scale <= across;
+    };
     std::vector<std::string> items;
     for (const auto &listed : replays_)
         items.push_back(listed_text(listed));
     if (items.empty())
         items.emplace_back("No replay kept yet: every run that counts for the record keeps one.");
-    ui::list(frame, rows, items, state_, replays_card);
+    const std::size_t lines = std::ranges::all_of(items, fits) ? 1 : 2;
+    if (lines == 2) {
+        const auto measure = [&](std::string_view text) {
+            return ui::text_width(theme, ui::TextRole::body, text) * scale;
+        };
+        for (std::size_t index = 0; index < replays_.size(); ++index) {
+            const auto parts = listed_lines(replays_[index]);
+            items[index] =
+                ui::elided(parts[0], across, measure) + "\n" + ui::elided(parts[1], across, measure);
+        }
+        if (replays_.empty())
+            items = {"No replay kept yet: every run that\ncounts for the record keeps one."};
+    }
+    ui::list(frame, rows, items, state_, replays_card, lines);
     if (auto *runtime = frame.runtime()) {
         kinetra::Vec2 at = note.corner + kinetra::Vec2{0, gap};
         for (const auto &text : hint_lines) {

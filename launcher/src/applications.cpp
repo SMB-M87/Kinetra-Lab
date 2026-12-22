@@ -62,6 +62,8 @@ std::string evo_world_text(std::size_t habitat) {
     return card.what + "\n" + card.why + "\nTry: " + card.try_this;
 }
 
+}
+
 std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     if (index >= std::size(evo_starts))
@@ -79,6 +81,8 @@ std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t inde
                                                                           : evo::one_line_settings(),
                                guide, std::nullopt);
 }
+
+namespace {
 std::vector<kinetra::LaunchEntry> evo_entries() {
     std::vector<kinetra::LaunchEntry> cards;
     for (const auto habitat : evo_cards) {
