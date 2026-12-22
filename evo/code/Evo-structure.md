@@ -34,11 +34,10 @@ flowchart TD
 
 - **Logic** (`kinetra_evo_logic`) holds creatures, brains, the world, camps, plants, duels, and the text formats. It also holds the stored schools and the stored open world, which is why the launcher can start a world without holding school.
 - **School** (`kinetra_evo_school`) runs the other labs and turns what it sees into [lessons](Evo-schools-and-duels-teachers).
-- **Presentation** (`kinetra_evo_presentation`) opens a session in the window, draws it with its panels and [the card at the end](Evo-playing-end#in-the-code), and records films. It never sees the school.
+- **Presentation** (`kinetra_evo_presentation`) opens a session in the window, draws it with its panels and [the card at the end](Evo-playing-end#in-the-code), and records films through the engine's GIF writer, [`Kinetra::Film`](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture-libraries#writing-a-gif). It never sees the school.
 - **Saves** (`kinetra_evo_saves`) writes to the store the labs share. The logic can turn a world into text but never opens a file.
-- **Film** (`kinetra_evo_film`) writes a GIF and depends on nothing at all.
 
-The headers are in [include/evo](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo), one per subject, with the school, the presentation and the film in folders of their own.
+The headers are in [include/evo](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo), one per subject, with the school and the presentation in folders of their own.
 
 ## The layers of a world
 

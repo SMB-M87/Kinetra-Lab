@@ -58,7 +58,7 @@ Whichever you use, make sure the test can fail. The crowd test for example runs 
 | The release's world, replays, observing | `open_world_tests`, `record_tests`, `observatory_tests` | [Files and the program](Evo-tests-storage) |
 | Options of the program | `CMakeLists.txt`, `*.cmake` | [Files and the program](Evo-tests-storage) |
 | Session, hand, groups, overlays | `application_tests`, `clusters_tests`, `overlays_tests` | [The window](Evo-tests-window) |
-| Drawing, films, explain cards, the map's places, the card at the end | `presentation_tests`, `film_tests`, `explain_tests`, `places_tests`, `end_screen_tests` | [The window](Evo-tests-window) |
+| Drawing, films, explain cards, the map's places, the card at the end | `presentation_tests`, `explain_tests`, `places_tests`, `end_screen_tests` | [The window](Evo-tests-window) |
 
 The names of the cases say what each one holds; `ctest --preset dev -N -R '^kinetra_evo'` lists them. Two cases run for a real program's time and are worth knowing: `kinetra_evo_arguments:one-founder-pace`, which guards the balance of the opening world, and `kinetra_evo_arguments:world`, which stores and continues an ordinary world, one of bodies and one of the closed ecology.
 
