@@ -133,7 +133,7 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
         drive(simulation);
         const auto text = snapshot_of(simulation);
         CHECK(
-            text.starts_with("kinetra-snapshot 1 i4sim 3 tick " + std::to_string(simulation.ticks()) + " "));
+            text.starts_with("kinetra-snapshot 1 i4sim 4 tick " + std::to_string(simulation.ticks()) + " "));
         auto again = restored(text);
         REQUIRE(again.fingerprint() == simulation.fingerprint());
         CHECK(again.ticks() == simulation.ticks());
@@ -203,6 +203,61 @@ TEST_CASE("an i4sim snapshot taken at any tick goes on as the run does") {
     }
 }
 
+TEST_CASE(
+    "an i4sim snapshot taken during a contact goes on with the same contact times, across STEP changes") {
+    i4sim::Blueprint blueprint;
+    blueprint.name = "overlapping movers";
+    blueprint.dimension = {2400, 1600};
+    blueprint.cell_size = {200, 200};
+    blueprint.mover_max_extent = 155;
+    blueprint.producer_max_queue = 2;
+    blueprint.movers = {{"left", i4sim::Model::apm4220, {1000, 700}},
+                        {"middle", i4sim::Model::apm4220, {1100, 700}},
+                        {"right", i4sim::Model::apm4220, {1200, 700}}};
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    for (std::size_t mover = 0; mover < blueprint.movers.size(); ++mover)
+        simulation.toggle_mover(mover);
+    simulation.run();
+    const auto go_on = [](Simulation &run, unsigned rate, int ticks) {
+        auto motion = run.motion_settings();
+        motion.steps_per_second = rate;
+        run.configure_motion(motion);
+        for (int tick = 0; tick < ticks; ++tick)
+            run.tick();
+    };
+    go_on(simulation, 200, 7);
+    go_on(simulation, 300, 11);
+    const auto text = snapshot_of(simulation);
+    auto again = restored(text);
+    CHECK(snapshot_of(again) == text);
+    for (Simulation *run : {&simulation, &again}) {
+        go_on(*run, 300, 5);
+        go_on(*run, 70, 13);
+    }
+    CHECK(snapshot_of(again) == snapshot_of(simulation));
+    const double seconds = 7.0 / 200 + 16.0 / 300 + 13.0 / 70;
+    CHECK(again.motion().contact_seconds() == doctest::Approx(2 * seconds));
+    CHECK(again.fleet().movers[0].contact_seconds == doctest::Approx(seconds));
+    CHECK(again.fleet().movers[1].contact_seconds == doctest::Approx(2 * seconds));
+    CHECK(again.fleet().movers[2].contact_seconds == doctest::Approx(seconds));
+}
+
+TEST_CASE("an i4sim snapshot from before the contact seconds is refused by its version") {
+    auto text = pinned_snapshot();
+    const std::string version = " i4sim " + std::to_string(i4sim::snapshot_version) + ' ';
+    const auto at = text.find(version);
+    REQUIRE(at != std::string::npos);
+    text.replace(at, version.size(), " i4sim 3 ");
+    CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("version 3 is not supported"), std::runtime_error);
+
+    auto state = pinned_state();
+    const auto heading = state.substr(0, state.find('\n'));
+    state.replace(0, heading.size(), "i4sim-state 4");
+    CHECK_THROWS_WITH_AS(restored_state(state), doctest::Contains("Not an i4sim state of version"),
+                         std::runtime_error);
+}
+
 TEST_CASE("an i4sim snapshot restores without running again: it costs no ticks") {
     auto simulation = showcase("corridor-passing");
     simulation.run();
@@ -247,11 +302,11 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
         REQUIRE(at != std::string::npos);
         return changed.replace(at, from.size(), to);
     };
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 3 ", " evo 3 ")), doctest::Contains("not of i4sim"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 4 ", " evo 4 ")), doctest::Contains("not of i4sim"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 3 ", " i4sim 1 ")), doctest::Contains("version 1"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 4 ", " i4sim 1 ")), doctest::Contains("version 1"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 4", "i4sim-state 9")),
+    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 5", "i4sim-state 9")),
                          doctest::Contains("i4sim state"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("end"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nseed 7\n", "\nseed seven\n")), doctest::Contains("seed"),
@@ -642,6 +697,36 @@ TEST_CASE("an i4sim snapshot keeps the outermost values of its blueprint and see
     CHECK(snapshot_of(read) == text);
 }
 
+TEST_CASE("an i4sim snapshot refuses contact seconds that no run can have") {
+    const auto text = pinned_state();
+    const auto joined = [](const std::vector<std::string> &words) {
+        std::string line;
+        for (const auto &word : words)
+            line += (line.empty() ? "" : " ") + word;
+        return line;
+    };
+    const auto fleet = text.find("\nfleet ");
+    REQUIRE(fleet != std::string::npos);
+    const struct {
+        std::string tag;
+        std::size_t from, word;
+    } places[]{{"contacts", 0, 2}, {"mover", fleet, 15}};
+    for (const auto &place : places)
+        for (const std::string seconds : {"7ff8000000000000", "7ff0000000000000", "bff0000000000000"}) {
+            CAPTURE(place.tag);
+            CAPTURE(seconds);
+            const auto part = text.substr(place.from);
+            auto words = words_of_line(part, place.tag);
+            const auto line = joined(words);
+            REQUIRE(words.at(place.word) == "0000000000000000");
+            words[place.word] = seconds;
+            auto changed = text;
+            changed.replace(text.find(line, place.from), line.size(), joined(words));
+            CHECK_THROWS_WITH_AS(restored_state(changed), doctest::Contains("contact seconds"),
+                                 std::runtime_error);
+        }
+}
+
 TEST_CASE("an i4sim snapshot refuses a seed, a count or a flag outside its range") {
     const auto text = pinned_state();
     const auto seed = "\nseed " + words_of_line(text, "seed").at(1) + '\n';
@@ -652,6 +737,8 @@ TEST_CASE("an i4sim snapshot refuses a seed, a count or a flag outside its range
         {"\nproducers 2\n", "\nproducers 1152921504606846976\n"},
         {"\nzones 1\n", "\nzones 1152921504606846976\n"},
         {"\nzones 1\n", "\nzones -1\n"},
+        {"\nrun 1 1 200 30 1\n", "\nrun 1 1 200 30 31\n"},
+        {"\nrun 1 1 200 30 1\n", "\nrun 1 1 200 18446744073709551615 1152921504606846976\n"},
         {" 1\nid ", " 2\nid "}};
     for (const auto &[from, to] : changes) {
         CAPTURE(to);
