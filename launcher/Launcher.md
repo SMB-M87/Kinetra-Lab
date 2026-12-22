@@ -48,7 +48,7 @@ At the start the launcher draws a random *seed*, the number that all chance in a
 - **Dotio** has its four difficulties, EASY to LEGENDARY, each with one line about what it means. A pick starts a round. Without one, it is the difficulty you played last.
 - **i4sim** has its showcases, short scenes that each show one behavior, and then its factory floors.
 - **Evo** has three worlds: ONE LINE, OPEN WORLD and RIVER. All three start at once, because the creatures that found them have been to school before the program was built.
-- **Reversi** has a card for each opponent, with one line about how it chooses its moves. There are six, from RANDOM to SOLVER, each stronger than the one before.
+- **Reversi** has a card for each opponent, with one line about how it chooses its moves. There are six, from RANDOM to SOLVER, each stronger than the one before. Once you have finished a game against one, its card also shows [your results](Reversi-ladder).
 
 ![The four difficulties of Dotio](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-difficulty.png)
 

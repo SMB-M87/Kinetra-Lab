@@ -1,8 +1,8 @@
 # Reversi: a board game against the computer
 
-Reversi is a board game for two. You place a disc, and every enemy disc caught in a line between it and another of yours changes color. Here you play it against the computer, in a window, on a phone or in the browser. This page tells how a game goes, how the screen helps you follow a turn, how the lab keeps a game, and which opponents you can choose.
+Reversi is a board game for two. You place a disc, and every enemy disc caught in a line between it and another of yours changes color. Here you play it against the computer, in a window, on a phone or in the browser. This page tells how a game goes, how the screen helps you follow a turn, what makes up a game, and which opponents you can choose.
 
-![A game of Reversi: the board, and beside it the score and whose turn it is](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/sketches/1303/built-desktop.png)
+![A game of Reversi: the board, and beside it the score, whose turn it is, the six opponents with your results, and three buttons](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/sketches/1304/built-desktop.png)
 
 ## Table of contents
 
@@ -18,7 +18,7 @@ Reversi is a board game for two. You place a disc, and every enemy disc caught i
 
 [Labs](Labs) · [Documentation index](Home)
 
-Subpages: [The rules](Reversi-rules) · [The computer opponents](Reversi-opponents)
+Subpages: [The rules](Reversi-rules) · [The computer opponents](Reversi-opponents) · [The ladder](Reversi-ladder)
 
 ## Playing a game
 
@@ -29,9 +29,11 @@ Choose REVERSI in [the launcher](Launcher) and pick an opponent, or start the la
 ./build/kinetra_reversi --seed 1
 ```
 
-You are Black and begin. A ring marks every square where you may place a disc; click or tap one. The discs you enclosed turn over, a dot marks the disc placed last, and it is the opponent's turn. Whoever has the most discs when neither side can move wins, and the end screen gives the final count. The count halfway says little, because one move can turn a whole line back. A corner is different: no line can enclose a disc there, so it stays yours.
+At first you are Black and begin; PLAY WHITE gives you [the other color](Reversi-ladder#choosing-your-color). A ring marks every square where you may place a disc; click or tap one. The discs you enclosed turn over, a dot marks the disc placed last, and it is the opponent's turn. Whoever has the most discs when neither side can move wins, and the end screen gives the final count. The count halfway says little, because one move can turn a whole line back. A corner is different: no line can enclose a disc there, so it stays yours.
 
-PLAY AGAIN on that screen starts the next game. NEW GAME or R does so at any moment. Ctrl opens the settings, where OPPONENTS leads back to the choice of opponent. Leave the lab and the game is gone.
+REMATCH on that screen starts the next game, with the same opponent and color. NEW GAME or R starts one at any moment, and GIVE UP ends a game you do not want to finish. Ctrl opens the settings, where OPPONENTS leads back to the choice of opponent.
+
+Leave the lab and the game is gone, but your results stay. [The ladder](Reversi-ladder) beside the board shows them for each opponent, and tells which games count.
 
 ## Whose turn it is
 
@@ -45,8 +47,9 @@ stateDiagram-v2
     Thinking --> Passing: the next side has no move
     Passing --> Choosing: your turn
     Passing --> Thinking: its turn
-    Choosing --> Over: nobody has a move
-    Thinking --> Over: nobody has a move
+    Choosing --> Over: nobody has a move, or you give up
+    Thinking --> Over: nobody has a move, or you give up
+    Passing --> Over: you give up
 ```
 
 *Takeaway:* the board takes your press in one stage only, and a pass is a stage you can see.
@@ -55,7 +58,7 @@ The opponent waits until your discs have turned and then half a second more, so 
 
 A side that cannot move has to pass. The screen says so for 1.8 seconds and then passes by itself, because a turn skipped without a word looks like a fault.
 
-A finger counts when it lifts, and by then the board may have changed. So a tap counts only in the turn in which the finger went down, and on NEW GAME and PLAY AGAIN only in that game. A press in the opponent's turn is not kept for later.
+A finger counts when it lifts, and by then the board may have changed. So a tap counts only in the turn in which the finger went down, and on a button only in that game. A press in the opponent's turn is not kept for later.
 
 The game and its effects stand still while the settings are open, and also in [explain mode](Shared-cards): you can read about a square without placing a disc on it.
 
@@ -70,7 +73,7 @@ One move can turn discs in several directions at once. If they all changed in th
 | A disc is placed | It glows and throws sparks | A knock | A steady glow, no sparks |
 | Its lines turn | Each disc flips, the nearest first | A tone per step, each one higher | The discs change at once, with a ring around them for as long as the flips would take |
 | A side passes | The line that says so | Two falling notes | The same |
-| The game ends | Sparks from your discs if you won, and the end screen after 1.2 seconds | A tune for won, lost or drawn | No sparks |
+| The game ends | Sparks from your discs if you won, and the end screen after 1.2 seconds | A tune for won, lost or drawn; giving up sounds as lost | No sparks |
 
 *Takeaway:* calm mode shows the same facts for the same time, so the game cannot differ.
 
@@ -80,21 +83,21 @@ The effects only watch. `Effects` in [effects.h](https://github.com/SMB-M87/Kine
 
 ## A game is its seed and its moves
 
-How do you store a game so that you can play it again? The lab keeps four things: a seed, the opponent, your color and the list of moves. That is a `Match` in [match.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/match.h), and the board follows from it.
+How do you store a game so that you can play it again? The lab keeps four things: a seed, the opponent, your color and the list of moves. Whether you gave up comes on top of that. That is a `Match` in [match.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/match.h), and the board follows from it.
 
 An opponent that plays by chance needs a random draw each turn. Its number for a turn is computed from the game's seed and how many moves were played. No random generator runs along that would have to be saved too. The same seed and the same presses therefore give the same game, passes included.
 
-NEW GAME adds one to the seed, and you can repeat any game with `--seed`. Only RANDOM and GREEDY use chance, so only they may choose differently in the new game. The others answer the same moves in the same way. The program prints the seed it starts with.
+Every new game adds one to the seed, and you can repeat any game with `--seed`. Only RANDOM and GREEDY use chance, so only they may choose differently in the new game. The others answer the same moves in the same way. The program prints the seed it starts with.
 
 ## The opponent
 
 There are six, each with one idea more than the one before: RANDOM, GREEDY, MINIMAX 2, ALPHA-BETA 4, STRATEGIST and SOLVER. The first places a disc on any square it may. The last looks as far ahead as its budget allows, and plays the end of the game almost always perfectly. [The computer opponents](Reversi-opponents) explains how each one chooses and how much stronger it is than the one below.
 
-Every opponent stands behind one function in [opponents.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/opponents.h): `answer` gets the opponent, the position and the number for this turn, and returns an `Answer` with the move and what the opponent saw. `opponent_cards` holds the name and the line of text of each, in the order of the `Opponent` values. The launcher makes its cards from that list.
+Every opponent stands behind one function in [opponents.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/opponents.h): `answer` gets the opponent, the position and the number for this turn, and returns an `Answer` with the move and what the opponent saw. `opponent_cards` holds the name, the line of text and the `key` of each, in the order of the `Opponent` values. The launcher makes its cards from that list; the key is the name on the command line and in saved files.
 
 ## The screen
 
-A wide window has the board with a panel beside it. A tall one, such as a phone held upright, has the score above the board and the button below it. `layout_for` in [layout.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/layout.h) decides which, by asking where the board can be larger. It also keeps an area free, `Layout::insight`, for showing what an opponent considers.
+A wide window has the board with a panel beside it. A tall one, such as a phone held upright, has the score above the board, and the buttons and the ladder below it. `layout_for` in [layout.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/layout.h) decides which, by asking where the board can be larger. The ladder stands at the top of `Layout::insight`; the rest of that area is free for showing what an opponent considers.
 
 The lab has no statistics and no debug mode, so [its settings](Launcher-overlays#settings-policy) leave those rows out.
 
@@ -114,6 +117,8 @@ The lab has no statistics and no debug mode, so [its settings](Launcher-overlays
 **Put something new on the screen.** Give it an explain card in [cards.md](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/docs/cards.md) and [make the header again](Shared-cards#writing-a-card).
 
 **Change a duration.** Do it in [pace.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/pace.h), or in [table.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/table.h) for the opponent's wait and the pass. The build fails if a pass leaves less than a second to read it on a still board.
+
+**Change what is counted or saved.** That is on the page of [the ladder](Reversi-ladder#common-changes).
 
 **Change the rules.** That is on the page of [the rules](Reversi-rules#common-changes).
 

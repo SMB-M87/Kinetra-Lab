@@ -20,6 +20,7 @@ If you turned the sound off yesterday you do not want to do it again today. But 
 | SOUND and VOLUME | All | `settings.json` |
 | The last difficulty | Dotio | `dotio/settings.json` |
 | Where the displays stand | Dotio | `dotio/hud.json` |
+| Your last color | Reversi | `reversi/settings.json` |
 
 Everything else starts fresh: STATISTICS, DEBUG MODE, FRAME TIMES, the choice of frame rate, and all rows and cheats of the debug menu. A run you want to investigate should not depend on what you switched on last week.
 
@@ -39,7 +40,7 @@ Those values are also the defaults. They stand in Kinetra, not here: whoever rea
 
 If the file cannot be read, or holds nonsense such as a volume of 3, it is set aside as `settings.json.unreadable` and the run starts from the defaults. A file from a newer version is left alone, and this run saves nothing in it.
 
-Dotio keeps its two files itself, because no other lab has any use for them: [the last difficulty](Dotio-playing#saved-difficulty) and [the displays](Dotio-hud).
+Dotio keeps its two files itself, because no other lab has any use for them: [the last difficulty](Dotio-playing#saved-difficulty) and [the displays](Dotio-hud). Reversi does the same with [your color](Reversi-ladder#choosing-your-color).
 
 ## When it is written
 

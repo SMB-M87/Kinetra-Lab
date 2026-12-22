@@ -240,6 +240,7 @@
 - [Reversi: a board game against the computer](Reversi)
 - [The rules of Reversi](Reversi-rules)
 - [The computer opponents of Reversi](Reversi-opponents)
+- [The ladder of Reversi: your results and your color](Reversi-ladder)
 
 </details>
 

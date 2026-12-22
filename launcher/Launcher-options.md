@@ -30,12 +30,14 @@ The first starts Evo with its default world. The second starts one scene of Demo
 | `--scenario` | `terrain`, `gravity`, `maze`, `doorway`, `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`, `rally` | `terrain` for Demo |
 | `--difficulty` | `easy`, `medium`, `hard`, `legendary` | The last one you played, else `medium` |
 | `--habitat` | `one-line`, `open-world`, `river` | `one-line` for Evo |
+| `--opponent` | `random`, `greedy`, `minimax-2`, `alpha-beta-4`, `strategist`, `solver` | `random` for Reversi |
+| `--color` | `black`, `white`: your color in Reversi | [The last one you had](Reversi-ladder#choosing-your-color), else `black` |
 | `--agents` | 0 to 300, for Demo's Terrain | 48 |
 | `--scene` | A scene file of Demo | None |
 
-`--scenario` and `--habitat` start their lab by themselves; you do not have to add `--variant`. `--difficulty` does not: it only says which difficulty counts when Dotio starts. Evo's habitat ONE LINE also still answers to its older name, `ada-s-line`. More worlds of Evo, those in which its schools were held, are only in `kinetra_evo` ([Evo](Evo)).
+`--scenario`, `--habitat`, `--opponent` and `--color` start their lab by themselves; you do not have to add `--variant`. `--difficulty` does not: it only says which difficulty counts when Dotio starts. Evo's habitat ONE LINE also still answers to its older name, `ada-s-line`. More worlds of Evo, those in which its schools were held, are only in `kinetra_evo` ([Evo](Evo)).
 
-`--scene` is a choice of its own and cannot be combined with `--variant`, `--scenario`, `--difficulty` or `--habitat`.
+`--scene` is a choice of its own and cannot be combined with `--variant`, `--scenario`, `--difficulty`, `--habitat`, `--opponent` or `--color`.
 
 ## The run itself
 
