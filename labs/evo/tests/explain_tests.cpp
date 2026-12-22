@@ -778,8 +778,11 @@ TEST_CASE("a running drought's countdown has its card at the top right, under th
         CHECK(countdown->corner.x + countdown->size.x <= viewport.x);
         if (viewport.x == 1280)
             CHECK(countdown->corner.y < 24);
-        else
-            CHECK_FALSE(overlap(*countdown, *rect_of(*session, "evo.lab.lab")));
+        else {
+            const float rows = evo::chrome_bottom(session->application(), viewport);
+            CHECK(countdown->top() >= rows);
+            CHECK(countdown->top() < rows + 24);
+        }
         CHECK(unexplained(*session) == 0);
 
         session->application().frame_times = true;
@@ -2995,6 +2998,8 @@ TEST_CASE("by mouse and by finger LAB and PLAY switch the view and move nothing:
             CHECK(application.lab() == (std::string_view(card) == "evo.lab.lab"));
             CHECK(seen.sees("evo.lab.panel") == application.lab());
             CHECK(seen.sees("evo.lab.see") == application.lab());
+            CHECK_MESSAGE(shows(*seen.session, "evo.object.reach", true) == application.lab(),
+                          "PLAY draws no senses around the followed creature");
             REQUIRE(application.chosen());
             CHECK(application.chosen()->id == chosen);
             CHECK(seen.camera.position == camera.position);
@@ -3952,9 +3957,10 @@ TEST_CASE("PLAY's and LAB's rows, panel, hand and map keep inside the window and
         }
 }
 
-TEST_CASE("the overlays' legend keeps its title and a row where the desktop's hand or LAB's SEE row "
-          "reaches into its column, with every overlay on and the statistics open, and the SEE row above it "
-          "still takes a press on each of its buttons (#1229, #1202)") {
+TEST_CASE(
+    "the overlays' legend keeps the height of its title and a row where the desktop's hand or LAB's SEE row "
+    "reaches into its column, with every overlay on and the statistics open, and the SEE row above it "
+    "still takes a press on each of its buttons (#1229, #1202)") {
     for (const Vec2 viewport : {Vec2{800, 800}, Vec2{1024, 800}, Vec2{1280, 800}, Vec2{1366, 768}}) {
         for (const auto &[lab, chosen] : {std::pair{false, false}, std::pair{false, true},
                                           std::pair{true, false}, std::pair{true, true}}) {

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <numeric>
 #include <random>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -275,10 +276,14 @@ TEST_CASE("the family links join every living child to its living parent, once (
             return std::ranges::any_of(world.creatures(),
                                        [id](const evo::Creature &creature) { return creature.id == id; });
         };
+        std::set<std::uint32_t> children;
         for (const auto &link : links) {
             CHECK(link.parent != link.child);
             CHECK(lives(link.parent));
-            CHECK(lives(link.child));
+            const auto child = std::ranges::find(world.creatures(), link.child, &evo::Creature::id);
+            REQUIRE(child != world.creatures().end());
+            CHECK(child->parent == link.parent);
+            CHECK_MESSAGE(children.insert(link.child).second, "no child is joined twice");
         }
         CHECK(static_cast<std::size_t>(std::ranges::count_if(world.creatures(), [&](const auto &creature) {
                   return creature.parent != creature.id && lives(creature.parent);

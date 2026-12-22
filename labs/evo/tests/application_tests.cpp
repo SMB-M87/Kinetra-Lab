@@ -1507,15 +1507,14 @@ TEST_CASE("switching between PLAY and LAB moves nothing: the tick, the camera, t
     still.advance(0, hand, other);
     for (int frame = 0; frame < 240; ++frame) {
         CAPTURE(frame);
+        const auto ticks = switching.world().ticks();
+        const auto place = camera.position;
+        const auto chosen = switching.selected() ? switching.selected()->id : 0;
         if (frame % 7 == 0)
             switching.set_view(switching.lab() ? evo::View::play : evo::View::lab);
         if (frame % 11 == 0)
             for (const auto layer : evo::see_layers)
                 switching.toggle(layer);
-        const auto ticks = switching.world().ticks();
-        const auto place = camera.position;
-        const auto chosen = switching.selected() ? switching.selected()->id : 0;
-        switching.set_view(switching.view());
         CHECK(switching.world().ticks() == ticks);
         CHECK(camera.position == place);
         CHECK((switching.selected() ? switching.selected()->id : 0) == chosen);
