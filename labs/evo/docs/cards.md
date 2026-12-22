@@ -40,7 +40,7 @@ try: In LAB, turn on GOALS and see which goals a wall stands in front of.
 title: Rift
 what: The same large world, begun before a closed gate; behind it lies a store of food.
 why: Twelve separate impacts break the gate: only creatures that keep pushing open it.
-try: Watch RIFT GATE in the statistics count the damage up to twelve.
+try: Watch Rift gate damage in the statistics count the damage up to twelve.
 ```
 
 ```card id=evo.start.river

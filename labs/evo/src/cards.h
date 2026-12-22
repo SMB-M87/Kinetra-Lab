@@ -1779,7 +1779,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Rift",
             "The same large world, begun before a closed gate; behind it lies a store of food.",
             "Twelve separate impacts break the gate: only creatures that keep pushing open it.",
-            "Watch RIFT GATE in the statistics count the damage up to twelve.",
+            "Watch Rift gate damage in the statistics count the damage up to twelve.",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
