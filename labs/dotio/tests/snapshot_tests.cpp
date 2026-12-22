@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -324,4 +325,34 @@ TEST_CASE("a dotio snapshot after a restart keeps the new seed and difficulty") 
     CHECK(again->simulation().seed() == 1234);
     CHECK(again->simulation().difficulty_settings().name == "HARD");
     run_on_beside(*run, *again, view, 150, 150, 1.0 / 60);
+}
+
+TEST_CASE("a gift taken before a snapshot stays away in the restored round, until the next round (#478)") {
+    auto run = busy_run(42, 1);
+    auto &world = run->simulation();
+    const auto home = world.get_player().body.position;
+    const auto taken = world.gifts().front();
+    world.get_player().body.position = taken.position;
+    world.get_player().*traits_of(taken.kind).value = 10;
+    world.take_gifts();
+    REQUIRE(world.taken_gifts().size() == 1);
+    world.get_player().body.position = home;
+    auto again = restored(snapshot_of(*run));
+    auto &kept = again->simulation();
+    const auto lies = [&] {
+        return std::ranges::count_if(kept.gifts(),
+                                     [&](const Gift &gift) { return gift.dead_end == taken.dead_end; });
+    };
+    CHECK(lies() == 0);
+    const auto left = kept.gifts().size();
+    for (const float away : {40000.f, -40000.f}) {
+        kept.get_player().body.position.x += away;
+        REQUIRE(kept.stream_around_player().x != 0);
+    }
+    REQUIRE(kept.window_corner() == world.window_corner());
+    CHECK(lies() == 0);
+    CHECK(kept.gifts().size() == left);
+    kept.reset();
+    CHECK(lies() == 1);
+    CHECK(kept.gifts().size() == left + 1);
 }

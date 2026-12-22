@@ -679,3 +679,22 @@ TEST_CASE("a moment's text stays on the screen and off the HUD wherever the bars
                     }
     }
 }
+
+TEST_CASE(
+    "a gift left lying at a full bar shows nothing, and a new round drops the text of a taken one (#478)") {
+    Arena arena;
+    arena.world->add_gift({.kind = GiftKind::mana, .position = arena.player()});
+    arena.world->take_gifts();
+    arena.frame();
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.gift().pop.started());
+    arena.world->get_player().mana = 10;
+    arena.world->take_gifts();
+    arena.frame();
+    CHECK(arena.rings() == 1);
+    REQUIRE(arena.feedback.gift().pop.started());
+    arena.world->reset();
+    arena.frame();
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.gift().pop.started());
+}
