@@ -77,6 +77,8 @@ template <typename T, size_t size> struct TrackerData {
     TrackerData() : tracker_(objects_, size, 0) {}
     TrackerData(const TrackerData &other) : TrackerData() { *this = other; }
     TrackerData &operator=(const TrackerData &other) {
+        if (this == &other)
+            return *this;
         std::copy(std::begin(other.objects_), std::end(other.objects_), std::begin(objects_));
         tracker_.set_next(other.next());
         return *this;
