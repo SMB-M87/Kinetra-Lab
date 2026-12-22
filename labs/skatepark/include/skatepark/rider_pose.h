@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 
 namespace skatepark {
 
@@ -133,6 +134,8 @@ class RiderFigure {
     bool strokes(std::size_t foot) const;
     static RiderPose joined(const Aim &aim, std::array<kinetra::Vec3, 2> &elbow_sides);
     static float room(const kinetra::SolidScene &scene, const Aim &aim);
+    static Aim on_its_feet(const kinetra::SolidScene &scene, std::optional<kinetra::Vec3> weight, Aim aim,
+                           float most);
     static Aim kept_out(const kinetra::SolidScene &scene, kinetra::Vec3 weight, Aim aim);
     static Bed lie_down(const kinetra::SolidScene &scene, kinetra::Vec3 from, float first,
                         const kinetra::Pose *level = nullptr);

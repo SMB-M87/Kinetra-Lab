@@ -40,6 +40,7 @@ class RiderModel {
     Drawn hips_, chest_, head_, helmet_, sleeve_, forearm_, trouser_, shoe_;
 };
 
+bool rider_fills_the_view(kinetra::Vec3 eye, const RiderPose &pose);
 std::optional<kinetra::ui::Rect> rider_on_screen(const kinetra::EyeCamera &eye, const RiderPose &pose);
 
 }

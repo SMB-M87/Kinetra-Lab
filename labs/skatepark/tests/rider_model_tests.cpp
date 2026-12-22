@@ -391,7 +391,8 @@ TEST_CASE("The shoe that pushes stays out of the ground, straight on and while s
     }
 }
 
-TEST_CASE("The shoes of a rider who falls against a wall stay out of the ground, all the way down") {
+TEST_CASE(
+    "The shoes of a rider who falls against a wall stay out of the ground, all the way down and up again") {
     const skatepark::RiderModel model;
     for (const float speed : {3.f, 5.f, 7.f}) {
         CAPTURE(speed);
@@ -410,5 +411,23 @@ TEST_CASE("The shoes of a rider who falls against a wall stay out of the ground,
         }
         CAPTURE(under);
         CHECK(lowest > -deepest_shoe);
+        for (int tick = 0; tick < skatepark::feel::ticks_per_second; ++tick) {
+            lowest = std::min(lowest, lowest_shoe(model, rider.figure.pose()));
+            rider.go(skatepark::feel::tick_seconds);
+        }
+        REQUIRE(rider.figure.pose().left_foot_on_board);
+        REQUIRE(rider.figure.pose().right_foot_on_board);
+        CHECK(lowest > -deepest_shoe);
     }
+}
+
+TEST_CASE("The rider fills the view of an eye inside or against the body, not of one an arm away") {
+    const Figured rider;
+    const auto &pose = rider.figure.pose();
+    for (const auto &limb : skatepark::limbs)
+        CHECK(
+            skatepark::rider_fills_the_view(kinetra::lerp(pose.at(limb.from), pose.at(limb.to), 0.5f), pose));
+    CHECK(skatepark::rider_fills_the_view(pose.at(Joint::chest) + Vec3{0, 0, 0.15f}, pose));
+    CHECK_FALSE(skatepark::rider_fills_the_view(pose.at(Joint::head) + Vec3{0, 0, 0.6f}, pose));
+    CHECK_FALSE(skatepark::rider_fills_the_view(pose.at(Joint::pelvis) + Vec3{-1.2f, 0, 0}, pose));
 }

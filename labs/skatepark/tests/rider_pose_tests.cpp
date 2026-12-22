@@ -928,6 +928,47 @@ void ride_at_random(unsigned first) {
 
 }
 
+TEST_CASE("Falls all over the park keep the hips out of it and the feet out of the ground, without a jerk" *
+          doctest::test_suite("long")) {
+    Watched watched(reference_park());
+    const auto &scene = watched.ride.place.scene;
+    const auto depth = [&scene](Vec3 point) {
+        const auto near = scene.nearest(point, 0.1f);
+        return near ? near->surface.distance : 0.1f;
+    };
+    std::mt19937 random(1);
+    int fallen_steps = 0, hips_inside = 0, feet_inside = 0;
+    float furthest = 0;
+    for (int fall = 0; fall < 150; ++fall) {
+        const kinetra::Vec2 place{kinetra::uniform_between(random, -18, 18),
+                                  kinetra::uniform_between(random, -13, 13)};
+        auto state = standing_on(scene, place, kinetra::uniform_index(random, turns));
+        state.board.velocity = state.board.forward() * kinetra::uniform_between(random, 3, 8);
+        watched.figure = RiderFigure(scene, state, footings[static_cast<std::size_t>(fall) % 2]);
+        state.stance = Stance::fallen;
+        watched.ride.rider.state(state);
+        Vec3 hips{};
+        bool started = false;
+        watched.go(0.7f, {}, {}, [&] {
+            const auto &pose = watched.pose();
+            const Vec3 now = pose.at(Joint::pelvis) - watched.state().board.position;
+            if (std::exchange(started, true)) {
+                ++fallen_steps;
+                hips_inside += depth(pose.at(Joint::pelvis)) < 0.03f;
+                feet_inside +=
+                    std::min(depth(pose.at(Joint::left_ankle)), depth(pose.at(Joint::right_ankle))) < -0.02f;
+                furthest = std::max(furthest, gap(now, hips));
+            }
+            hips = now;
+        });
+    }
+    CAPTURE(fallen_steps);
+    REQUIRE(fallen_steps > 10000);
+    CHECK(hips_inside == 0);
+    CHECK(feet_inside * 50 < fallen_steps);
+    CHECK(furthest < 0.12f);
+}
+
 TEST_CASE("Random rides in the park never tear, twist or jump the rider" * doctest::test_suite("long")) {
     ride_at_random(0);
 }
