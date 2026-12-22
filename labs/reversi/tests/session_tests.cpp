@@ -386,6 +386,21 @@ TEST_CASE("a result that could not be saved stays on the ladder when a later one
     CHECK(player.session->ladder().tally(Opponent::greedy) == Tally{.lost = 3});
 }
 
+TEST_CASE("results that could not be saved reach the file once, with the next result that is saved") {
+    const auto store = std::make_shared<StoreThatFills>();
+    Player player(desktop, {.seed = 4, .opponent = Opponent::greedy}, store);
+    store->full = true;
+    give_up_a_game(player);
+    give_up_a_game(player);
+    CHECK(load_ladder(*store).ladder == Ladder{});
+    store->full = false;
+    for (const int lost : {3, 4}) {
+        give_up_a_game(player);
+        CHECK(load_ladder(*store).ladder.tally(Opponent::greedy) == Tally{.lost = lost});
+        CHECK(player.session->ladder() == load_ladder(*store).ladder);
+    }
+}
+
 TEST_CASE("a game you gave up counts once, whichever way you leave it") {
     for (const bool ended : {false, true})
         for (const int way : {0, 1, 2}) {

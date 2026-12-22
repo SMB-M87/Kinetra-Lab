@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace reversi {
@@ -23,6 +24,11 @@ struct LoadedLadder {
     kinetra_lab::Document::Read status{kinetra_lab::Document::Read::fresh};
 };
 LoadedLadder load_ladder(kinetra_lab::Store &store);
+struct OpponentResult {
+    Opponent opponent{};
+    Result result{};
+};
+std::optional<Ladder> keep_results(kinetra_lab::Store &store, std::span<const OpponentResult> results);
 std::optional<Ladder> keep_result(kinetra_lab::Store &store, Opponent opponent, Result result);
 
 Side saved_color(kinetra_lab::Store &store);

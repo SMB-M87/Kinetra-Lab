@@ -93,14 +93,20 @@ LoadedLadder load_ladder(kinetra_lab::Store &store) {
     }
 }
 
-std::optional<Ladder> keep_result(kinetra_lab::Store &store, Opponent opponent, Result result) {
+std::optional<Ladder> keep_results(kinetra_lab::Store &store, std::span<const OpponentResult> results) {
     auto [ladder, status] = load_ladder(store);
     if (blocked(store, ladder_entry, status))
         return std::nullopt;
-    ladder.record(opponent, result);
+    for (const auto &[opponent, result] : results)
+        ladder.record(opponent, result);
     if (!ladder_format().write(store, ladder_entry, ladder_data(ladder)))
         return std::nullopt;
     return ladder;
+}
+
+std::optional<Ladder> keep_result(kinetra_lab::Store &store, Opponent opponent, Result result) {
+    const OpponentResult one{opponent, result};
+    return keep_results(store, {&one, 1});
 }
 
 Side saved_color(kinetra_lab::Store &store) {

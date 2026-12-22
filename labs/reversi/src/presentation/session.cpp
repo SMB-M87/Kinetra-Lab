@@ -55,6 +55,7 @@ class ReversiSession final : public Session {
     kinetra_lab::Guide guide_;
     std::shared_ptr<kinetra_lab::Store> store_;
     Ladder ladder_;
+    std::vector<OpponentResult> unsaved_;
     bool end_kept_{};
     std::uint64_t frames_{};
     std::uint64_t touches_before_game_{}, touches_before_turn_{};
@@ -132,10 +133,13 @@ class ReversiSession final : public Session {
             return;
         end_kept_ = true;
         const Opponent opponent = table_.match().settings().opponent;
-        if (const auto kept = keep_result(*store_, opponent, *result))
+        unsaved_.push_back({opponent, *result});
+        if (const auto kept = keep_results(*store_, unsaved_)) {
             ladder_ = *kept;
-        else
+            unsaved_.clear();
+        } else {
             ladder_.record(opponent, *result);
+        }
         log_end();
     }
 
