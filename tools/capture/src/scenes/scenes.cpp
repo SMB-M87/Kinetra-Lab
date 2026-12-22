@@ -226,8 +226,9 @@ void dotio_play(Stage &stage, int frame) {
 
 void dotio_sidestep(Stage &stage, int frame) {
     constexpr int period = 2 * clip_fps, step = clip_fps / 2;
+    const int leg = frame / period;
     if (frame % period < step)
-        stage.hold({dotio::scripted_walk(frame / period)});
+        stage.hold({dotio::scripted_walk(leg)});
     else
         stage.hold({});
 }

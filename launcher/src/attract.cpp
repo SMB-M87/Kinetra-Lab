@@ -24,11 +24,10 @@ Create preview_of(const kinetra::ApplicationRegistration &lab, std::string_view 
 Create played_dotio(Create preview) {
     return [preview = std::move(preview)](kinetra::Camera2D &camera) -> std::unique_ptr<kinetra::Session> {
         auto session = preview(camera);
-        auto *game = dynamic_cast<dotio::Session *>(session.get());
-        if (!game)
+        if (!dynamic_cast<dotio::Session *>(session.get()))
             return nullptr;
-        (void)session.release();
-        return std::make_unique<PlayedDotio>(std::unique_ptr<dotio::Session>(game));
+        std::unique_ptr<dotio::Session> game(dynamic_cast<dotio::Session *>(session.release()));
+        return std::make_unique<PlayedDotio>(std::move(game));
     };
 }
 }
