@@ -3017,7 +3017,7 @@ std::string live_values(const Application &application, const LiveObject &object
                   creature->role == Role::hunter ? "Hunter" : "Grazer",
                   tribe_origin(world, creature->tribe).c_str(), creature->generation,
                   static_cast<double>(creature->age), static_cast<double>(rules.lifespan),
-                  static_cast<double>(creature->energy), static_cast<double>(rules.energy_limit));
+                  static_cast<double>(creature->energy), static_cast<double>(most_energy(*creature, rules)));
     text += line;
     const int wood = creature->carried[static_cast<std::size_t>(Material::wood)],
               stone = creature->carried[static_cast<std::size_t>(Material::stone)];

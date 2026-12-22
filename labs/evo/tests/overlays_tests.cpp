@@ -140,6 +140,14 @@ TEST_CASE("a creature's energy share is its energy over what it can store, withi
     CHECK(evo::energy_share(creature, settings) == 1);
     creature.energy = -1;
     CHECK(evo::energy_share(creature, settings) == 0);
+    for (const float size : {0.7f, 1.5f}) {
+        CAPTURE(size);
+        creature.body.size = size;
+        CHECK(evo::most_energy(creature, settings) == doctest::Approx(settings.energy_limit * size * size));
+        creature.energy = evo::most_energy(creature, settings) / 2;
+        CHECK_MESSAGE(evo::energy_share(creature, settings) == doctest::Approx(0.5f),
+                      "what a creature can store grows with its mass, as in the world's own cap");
+    }
 }
 
 TEST_CASE("the territory marks where each tribe's grazers stood and forgets it after a minute") {

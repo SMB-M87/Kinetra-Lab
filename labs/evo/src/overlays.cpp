@@ -131,10 +131,13 @@ std::vector<HeardCall> heard_calls(const World &world) {
     return calls;
 }
 
+float most_energy(const Creature &creature, const WorldSettings &settings) {
+    return settings.energy_limit * scale_of(creature.body).mass;
+}
+
 float energy_share(const Creature &creature, const WorldSettings &settings) {
-    if (!(settings.energy_limit > 0))
-        return 0;
-    return std::clamp(creature.energy / settings.energy_limit, 0.f, 1.f);
+    const float most = most_energy(creature, settings);
+    return most > 0 ? std::clamp(creature.energy / most, 0.f, 1.f) : 0.f;
 }
 
 void Territory::observe(const World &world) {

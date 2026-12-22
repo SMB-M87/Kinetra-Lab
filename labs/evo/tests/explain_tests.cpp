@@ -1172,7 +1172,8 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         char age[96];
         std::snprintf(age, sizeof age, "Age %.0f of %.0f s, energy %.1f of %.1f",
                       static_cast<double>(grazer->age), static_cast<double>(rules.lifespan),
-                      static_cast<double>(grazer->energy), static_cast<double>(rules.energy_limit));
+                      static_cast<double>(grazer->energy),
+                      static_cast<double>(evo::most_energy(*grazer, rules)));
         CHECK(body.what.starts_with("Ada, Grazer of " + evo::tribe_origin(world, grazer->tribe)));
         CHECK(body.what.find(age) != std::string::npos);
         CHECK(body.what.find("Carries ") != std::string::npos);
@@ -3172,6 +3173,28 @@ TEST_CASE(
                 CHECK_FALSE_MESSAGE(seen.sees(panel), "the next press on x is its own again");
             }
         }
+}
+
+TEST_CASE("LAB's title and a creature's card name the most it can store, which grows with its mass (#1202)") {
+    for (const auto &[size, most] : {std::pair{1.f, "5"}, std::pair{0.8f, "3.2"}, std::pair{1.2f, "7.2"}}) {
+        CAPTURE(size);
+        auto settings = settings_of(evo::Configuration::meadow);
+        settings.mutate_founders = false;
+        std::mt19937 random(7);
+        const evo::Founder founder{
+            .brain = evo::Brain::random(random, 0.6f), .tribe = 0, .body = {.size = size}};
+        const auto session = evo::create_session(7, {founder}, settings);
+        const auto &application = session->application();
+        const auto &creature = application.world().creatures().front();
+        char energy[32];
+        std::snprintf(energy, sizeof energy, "%.1f", static_cast<double>(creature.energy));
+        const auto title = evo::lab_panel_title(application, creature, 1000);
+        CAPTURE(title);
+        CHECK(title.ends_with("ENERGY " + std::string(energy) + " OF " + most));
+        const auto card = evo::live_values(application, {.object = creature.id});
+        CAPTURE(card);
+        CHECK(card.find("energy " + std::string(energy) + " of " + most) != std::string::npos);
+    }
 }
 
 TEST_CASE("each SEE button turns its own layer on and off, by mouse and by finger (#1202)") {

@@ -191,14 +191,19 @@ std::optional<Rect> side_room(const Application &application, Vec2 viewport, con
     return Rect{{left, top}, {width, room}};
 }
 
+std::string one_decimal(float value) {
+    char digits[32];
+    std::snprintf(digits, sizeof digits, "%.1f", static_cast<double>(value));
+    return digits;
+}
+
 std::string energy_words(const WorldSettings &settings, const Creature &creature, bool whole) {
-    char words[48];
-    if (whole)
-        std::snprintf(words, sizeof words, "ENERGY %.1f OF %g", static_cast<double>(creature.energy),
-                      static_cast<double>(settings.energy_limit));
-    else
-        std::snprintf(words, sizeof words, "E %.1f", static_cast<double>(creature.energy));
-    return words;
+    if (!whole)
+        return "E " + one_decimal(creature.energy);
+    auto most = one_decimal(most_energy(creature, settings));
+    if (most.ends_with(".0"))
+        most.resize(most.size() - 2);
+    return "ENERGY " + one_decimal(creature.energy) + " OF " + most;
 }
 
 struct BrainGraph {
