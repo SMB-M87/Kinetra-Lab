@@ -387,6 +387,85 @@ TEST_CASE("MY DATA's rows of a memory: none without a memory or rows, and asked 
     CHECK(asked == 2);
 }
 
+TEST_CASE(
+    "MY DATA's rows are asked again when the settings panel opens, and renew it only when a text changed "
+    "(#475)") {
+    const auto memory = std::make_shared<GuideMemory>();
+    std::string info = "MAY CLEAR";
+    int asked = 0;
+    memory->data_rows = [&] {
+        ++asked;
+        return std::vector<kinetra::ActionRow>{{"THIS BROWSER", [] {}, info}};
+    };
+    kinetra_lab::DataRows data(memory);
+    CHECK(asked == 1);
+    const auto panel = [&data] { return kinetra::SettingsOverlay({data.rows().begin(), data.rows().end()}); };
+    auto settings = panel();
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    kinetra::SyntheticInput input;
+    const auto frame = [&](const kinetra::Input &now) {
+        const bool renewed = data.renewed(settings, now);
+        if (renewed)
+            settings = panel();
+        settings.update(now, camera);
+        return renewed;
+    };
+    CHECK_FALSE(frame(input.move_to({600, 400}).next_frame()));
+    CHECK_FALSE(frame(input.click().next_frame()));
+    CHECK(asked == 1);
+
+    info = "KEEPS IT";
+    CHECK(frame(input.press(kinetra::Key::control).next_frame()));
+    CHECK(asked == 2);
+    CHECK_FALSE(settings.visible());
+    CHECK_FALSE(frame(input.release(kinetra::Key::control).next_frame()));
+    CHECK_MESSAGE(settings.visible(), "a renewed panel still opens when CTRL is let go");
+    CHECK(settings.info_lines(0) == std::vector<std::string>{"KEEPS IT"});
+
+    info = "KEEPS MORE";
+    CHECK_FALSE(frame(input.press(kinetra::Key::control).next_frame()));
+    CHECK_FALSE(frame(input.release(kinetra::Key::control).next_frame()));
+    CHECK_FALSE(settings.visible());
+    CHECK_MESSAGE(asked == 2, "an open panel is not renewed under the pointer");
+
+    CHECK(frame(input.move_to({10, 10}).click().next_frame()));
+    CHECK_MESSAGE(settings.visible(), "a renewed panel opens with the tap that renewed it");
+    CHECK(settings.info_lines(0) == std::vector<std::string>{"KEEPS MORE"});
+    frame(input.tap(kinetra::Key::control).next_frame());
+    frame(input.next_frame());
+    REQUIRE_FALSE(settings.visible());
+    CHECK_FALSE(frame(input.move_to({10, 10}).click().next_frame()));
+    CHECK(settings.visible());
+    CHECK(asked == 4);
+}
+
+TEST_CASE("holding CTRL asks MY DATA's rows once, not on every frame (#475)") {
+    const auto memory = std::make_shared<GuideMemory>();
+    int asked = 0;
+    memory->data_rows = [&asked] {
+        return std::vector<kinetra::ActionRow>{{"THIS BROWSER", [] {}, std::to_string(++asked)}};
+    };
+    kinetra_lab::DataRows data(memory);
+    REQUIRE(asked == 1);
+    const kinetra::SettingsOverlay settings({});
+    kinetra::SyntheticInput input;
+    CHECK(data.renewed(settings, input.press(kinetra::Key::control).next_frame()));
+    for (int frame = 0; frame < 30; ++frame)
+        CHECK_FALSE(data.renewed(settings, input.next_frame()));
+    CHECK_FALSE(data.renewed(settings, input.release(kinetra::Key::control).next_frame()));
+    CHECK(asked == 2);
+    CHECK(data.rows().at(0).info == "2");
+}
+
+TEST_CASE("a panel without MY DATA's rows is never renewed") {
+    kinetra_lab::DataRows none(nullptr);
+    CHECK(none.rows().empty());
+    const kinetra::SettingsOverlay settings({});
+    kinetra::SyntheticInput input;
+    CHECK_FALSE(none.renewed(settings, input.press(kinetra::Key::control).next_frame()));
+}
+
 TEST_CASE("a guide memory holds the run's sound, on at volume 0.3, and a session without one gets its own") {
     const auto memory = std::make_shared<GuideMemory>();
     REQUIRE(memory->sound);

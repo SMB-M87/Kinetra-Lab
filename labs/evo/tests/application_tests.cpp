@@ -1490,6 +1490,7 @@ TEST_CASE("every row of every section and list of the debug menu has its own val
         FAIL_CHECK(problem);
     CHECK(found.labels.size() > 15);
     CHECK(found.labels.contains("evo.layers.terrain"));
+    CHECK(found.labels.contains("evo.systems.grow_food"));
 }
 
 TEST_CASE("switching between PLAY and LAB moves nothing: the tick, the camera, the chosen creature, the "
@@ -1649,4 +1650,32 @@ TEST_CASE("in LAB a tap on empty ground closes the panel and lets the creature g
     CHECK(application.panel_creature() == nullptr);
     CHECK(application.selected() == nullptr);
     CHECK(application.lab());
+}
+
+TEST_CASE("a refused touch changes nothing, also without a charge left, and FIRE still tells that it "
+          "found no cold hearth (#1203)") {
+    evo::Application application(evo::stored_open_world());
+    application.set_view(evo::View::lab);
+    std::vector<std::string> told;
+    application.executed = [&](std::string_view line) { told.emplace_back(line); };
+    REQUIRE_FALSE(application.world().camps().empty());
+    const auto camp = application.world().camps().front().center;
+    for (const auto tool : {evo::HandTool::food, evo::HandTool::wood, evo::HandTool::stone}) {
+        CAPTURE(evo::hand_tool_label(tool));
+        for (int charge = 0; charge < evo::HandCharges::full; ++charge)
+            application.touch(tool, camp);
+        REQUIRE(application.charges().left(tool) == 0);
+        CHECK(told.size() == static_cast<std::size_t>(evo::HandCharges::full));
+        told.clear();
+        const auto before = application.world().fingerprint();
+        application.touch(tool, camp);
+        CHECK(application.touch_refusal(tool, camp) == "NO CHARGE LEFT: IT REFILLS");
+        CHECK(application.world().fingerprint() == before);
+        CHECK(told.empty());
+    }
+    const auto before = application.world().fingerprint();
+    application.touch(evo::HandTool::fire, {100'000, 100'000});
+    CHECK(application.fire_feedback() == "FIND A COLD HEARTH");
+    CHECK(application.world().fingerprint() == before);
+    CHECK(told.empty());
 }
