@@ -53,6 +53,7 @@ TEST_CASE("The park is seen from above, whole, with each surface in its place") 
     CHECK(sand[0] > sand[2] + 30);
     CHECK(brightness(asphalt) < brightness(bowl));
     CHECK(brightness(bowl) < brightness(deck));
+    CHECK(brightness(seen_at(runtime, {5.94f, -21.6f})) > brightness(asphalt) + 100);
 }
 
 TEST_CASE("Every kind of part draws in every turn") {
