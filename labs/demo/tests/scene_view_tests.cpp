@@ -501,3 +501,36 @@ TEST_CASE("in a session a click on an agent's drawn top selects it, and one on t
         }
     CHECK(selected > 0);
 }
+
+TEST_CASE("every wall in a tilted window is drawn, on both sides of the edge of the loaded terrain") {
+    Runtime runtime("Demo edge of the terrain", int(desktop.x), int(desktop.y));
+    for (const auto &[name, view] : tilted_views)
+        for (const float side : {-1.f, 1.f}) {
+            CAPTURE(name);
+            CAPTURE(side);
+            open_window(runtime, desktop);
+            runtime.camera.position = {};
+            Application application(0, 7);
+            FrameCommands free_camera;
+            free_camera.debug = free_camera.ghost = true;
+            application.advance(0, free_camera, runtime.camera, view);
+            runtime.camera.position += Vec2{150, 90} * side;
+            application.advance(0, free_camera, runtime.camera, view);
+            demo::render(runtime, application, {}, {}, view);
+            const auto frame = runtime.reader().frame();
+            const auto &streamer = application.simulation().streamer();
+            int loaded = 0, unloaded = 0, missing = 0;
+            for (const auto &[coordinate, bodies] : streamer.preview().chunks())
+                for (std::size_t i = 0; i < bodies.size(); ++i) {
+                    const auto top = kinetra::SceneCamera{runtime.camera, view}.screen(
+                        kinetra::at_height(streamer.local(bodies[i]).position, demo::solid_height::fixed));
+                    if (!top || !in_window(runtime.camera, *top))
+                        continue;
+                    ++(streamer.loads(coordinate, i) ? loaded : unloaded);
+                    missing += !shows(frame.pixel(int(top->x), int(top->y)), demo::motion_color::fixed);
+                }
+            CHECK(loaded > 0);
+            CHECK(unloaded > 0);
+            CHECK(missing == 0);
+        }
+}
