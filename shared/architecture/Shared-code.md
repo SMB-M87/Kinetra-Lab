@@ -71,6 +71,7 @@ Test programs share a second folder, [labs/shared/tests/include/kinetra_lab/test
 - `test_support.h` counts the events of agents that let each other pass, and brings in the fingerprint of a run;
 - `menu_ids.h` walks every section of a debug menu and collects the names of its rows, to check that each is valid and unique;
 - `touch_session.h` plays a session with fingers;
+- `explain_session.h` plays a session and asks what its [explain cards](Shared-cards) cover: where a thing with a given card stands, whether the toolbar shows the right buttons in order without overlap, and what on the screen has no card. It can also click a thing by its card;
 - `page_storage.h` stands in for a [browser's storage](Shared-saved-data#stores), with as much room and the answer about keeping that a test wants;
 - `device_words.h` finds words such as the name of a key in the texts of cards and settings;
 - `path_measure.h` measures how smooth a path is, for the [experiments](Tools-bench): turning per length, sharpest curve and length per leg;
