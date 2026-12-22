@@ -19,6 +19,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/font.h>
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
@@ -463,6 +464,79 @@ TEST_CASE("Dotio's strip stands above bars the player moved into its corner (#12
         const auto hud = dotio::hud_layout(application, viewport, nullptr, places);
         CHECK(hud.strip.panel.bottom() <= hud.bars_group.top());
     }
+}
+
+TEST_CASE(
+    "Dotio's strip stays in the window under the toolbar and clear of the bars and the sticks, wherever the "
+    "player puts the bars (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    application.debug = true;
+    application.time().slower();
+    rates(application, 144);
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{640, 360}, Vec2{667, 375},
+                                Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}})
+        for (const bool touch : {false, true}) {
+            auto controls = dotio::touch_controls();
+            dotio::Actions read;
+            read.device = touch ? kinetra::Device::touch : kinetra::Device::keyboard;
+            controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), read, viewport);
+            REQUIRE(controls.shown() == touch);
+            const auto free = dotio::hud_layout(application, viewport, &controls);
+            const Vec2 room = viewport - free.bars_group.size;
+            for (int step = 0; step < 33 * 33; ++step) {
+                const int row = step / 33;
+                const Vec2 share{float(step % 33) / 32, float(row) / 32};
+                CAPTURE(viewport.x);
+                CAPTURE(touch);
+                CAPTURE(share.x);
+                CAPTURE(share.y);
+                dotio::HudPlaces places;
+                places.bars.placement = kinetra::ui::Placement{kinetra::ui::Anchor::top_left,
+                                                               Vec2{room.x * share.x, room.y * share.y} /
+                                                                   DebugMenu::scale(viewport)};
+                const auto hud = dotio::hud_layout(application, viewport, &controls, places);
+                const auto &panel = hud.strip.panel;
+                REQUIRE(panel.size.x > 0);
+                CHECK(panel.left() >= 0);
+                CHECK(panel.right() <= viewport.x);
+                CHECK(panel.top() >= kinetra::SettingsOverlay::toolbar_height);
+                CHECK(panel.bottom() <= viewport.y);
+                CHECK(apart(panel, hud.bars_group));
+                if (touch)
+                    for (const auto &state : controls.states()) {
+                        const Vec2 nearest{std::clamp(state.center.x, panel.left(), panel.right()),
+                                           std::clamp(state.center.y, panel.top(), panel.bottom())};
+                        CHECK(kinetra::length(state.center - nearest) >= state.radius);
+                    }
+            }
+        }
+}
+
+TEST_CASE("Dotio's strip stays clear of the corner map and of the inspector's space (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    application.debug = true;
+    application.time().slower();
+    rates(application, 144);
+    DebugMenu menu;
+    const auto theme = dotio::theme();
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}})
+        for (const bool touch : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(touch);
+            auto controls = dotio::touch_controls();
+            dotio::Actions read;
+            read.device = touch ? kinetra::Device::touch : kinetra::Device::keyboard;
+            controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), read, viewport);
+            const auto panel = dotio::hud_layout(application, viewport, &controls).strip.panel;
+            const auto map = dotio::map_layout(application, theme, viewport, false);
+            REQUIRE(map.corner.has_value());
+            CHECK(apart(panel, *map.corner));
+            if (!touch)
+                CHECK(panel.top() >=
+                      inspector_area(menu, viewport, true, kinetra_lab::statistics_space).max.y);
+        }
 }
 
 TEST_CASE("Dotio's UPS meter measures against the set rate times the slow motion's speed (#1237)") {
