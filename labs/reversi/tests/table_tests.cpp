@@ -1,12 +1,15 @@
+#include "reversi/presentation/pace.h"
 #include "reversi/presentation/screen.h"
 #include "reversi/presentation/table.h"
 #include "reversi/testing/positions.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 
 using namespace reversi;
@@ -141,4 +144,59 @@ TEST_CASE("a new game clears the board and takes the next seed") {
     CHECK(table.match().moves().empty());
     CHECK(table.match().settings() == MatchSettings{.seed = 10, .human = Side::white});
     CHECK(table.stage() == Stage::thinking);
+}
+
+TEST_CASE("the opponent is asked once a frame, may say not yet, and plays only after its beat") {
+    struct Asked {
+        int thoughts{}, questions{}, not_yet{};
+    };
+    for (const int not_yet : {0, 5, 200}) {
+        CAPTURE(not_yet);
+        Asked asked{.not_yet = not_yet};
+        Table table({.seed = 4}, [&asked](const Match &match) -> Thought {
+            ++asked.thoughts;
+            asked.questions = 0;
+            return [&asked, match]() -> std::optional<Answer> {
+                if (asked.questions++ < asked.not_yet)
+                    return std::nullopt;
+                return match.opponent_answer();
+            };
+        });
+        Table at_once({.seed = 4});
+        CHECK(asked.thoughts == 0);
+        REQUIRE(table.place(sq("d3")));
+        REQUIRE(at_once.place(sq("d3")));
+        CHECK(asked.thoughts == 1);
+        const double beat = turn_seconds(table.newest_turn()) + thinking_seconds;
+        int frames = 0;
+        while (table.stage() == Stage::thinking) {
+            table.advance(frame);
+            ++frames;
+            REQUIRE(asked.questions == std::min(frames, not_yet + 1));
+            REQUIRE(frames < 1000);
+        }
+        CHECK(frames * frame >= beat - 1e-9);
+        CHECK(frames >= not_yet + 1);
+        CHECK(frames * frame <= std::max(beat, not_yet * frame) + 2 * frame);
+        while (at_once.stage() == Stage::thinking)
+            at_once.advance(frame);
+        CHECK(table.match().moves() == at_once.match().moves());
+        CHECK(asked.thoughts == 1);
+    }
+}
+
+TEST_CASE("a new game drops the thought of the game before it") {
+    int thoughts = 0;
+    Table table({.seed = 4, .human = Side::white}, [&thoughts](const Match &match) -> Thought {
+        const bool first = ++thoughts == 1;
+        return [first, match]() -> std::optional<Answer> {
+            return first ? Answer{Move{0}} : match.opponent_answer();
+        };
+    });
+    table.advance(thinking_seconds / 2);
+    table.new_game();
+    CHECK(thoughts == 2);
+    CHECK_NOTHROW(table.advance(thinking_seconds));
+    CHECK(table.match().moves().size() == 1);
+    CHECK(table.stage() == Stage::choosing);
 }

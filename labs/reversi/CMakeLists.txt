@@ -13,7 +13,8 @@ if(BUILD_TESTING)
         SOURCES tests/perft_tests.cpp LIBRARIES kinetra_reversi_testing LABELS slow TIMEOUT 600)
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_reversi_presentation src/presentation/layout.cpp src/presentation/screen.cpp
+    add_library(kinetra_reversi_presentation src/presentation/effects.cpp
+        src/presentation/end_screen.cpp src/presentation/layout.cpp src/presentation/screen.cpp
         src/presentation/session.cpp src/presentation/table.cpp)
     target_link_libraries(kinetra_reversi_presentation
         PUBLIC kinetra_reversi_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
@@ -22,7 +23,7 @@ if(KINETRA_BUILD_RUNTIME)
     kinetra_executable_icon(kinetra_reversi)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_reversi_play_tests PREFIX kinetra_reversi_play
-            SOURCES tests/table_tests.cpp tests/layout_tests.cpp tests/session_tests.cpp
+            SOURCES tests/table_tests.cpp tests/layout_tests.cpp tests/session_tests.cpp tests/effects_tests.cpp
             LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing kinetra_lab_testing)
         if(KINETRA_TEST_GRAPHICS)
             kinetra_add_doctest(kinetra_reversi_presentation_tests PREFIX kinetra_reversi_graphics

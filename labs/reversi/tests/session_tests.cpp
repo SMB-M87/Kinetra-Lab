@@ -1,4 +1,6 @@
+#include "reversi/presentation/end_screen.h"
 #include "reversi/presentation/layout.h"
+#include "reversi/presentation/pace.h"
 #include "reversi/presentation/screen.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
@@ -33,13 +35,26 @@ struct Player {
     TouchSession touch;
     Layout layout;
 
-    Player(Vec2 viewport, MatchSettings settings)
-        : session(create_session(settings)), touch{.session = *session, .camera = {}},
+    Player(Vec2 viewport, MatchSettings settings, bool calm = false)
+        : session(create_session(settings, memory(calm))), touch{.session = *session, .camera = {}},
           layout(layout_for(viewport)) {
         touch.camera.viewport = viewport;
         touch.frames(1);
     }
+    static std::shared_ptr<kinetra_lab::GuideMemory> memory(bool calm) {
+        auto made = std::make_shared<kinetra_lab::GuideMemory>();
+        made->accessibility->calm = calm;
+        return made;
+    }
     const Table &table() const { return session->table(); }
+    void wait(double seconds) { touch.frames(static_cast<int>(seconds / touch.step) + 1); }
+    void reach_end_screen() {
+        int frames = 0;
+        while (!session->end_screen()) {
+            REQUIRE(++frames < 1000);
+            touch.frames(1);
+        }
+    }
     void click(Vec2 point) {
         touch.input.move_to(point).click();
         touch.frames(1);
@@ -184,5 +199,99 @@ TEST_CASE("the longest lines fit their places on a phone and a desktop") {
                 CHECK(width(ui::TextRole::heading, std::string(opponent.name) + said) <=
                       layout.status.size.x);
         CHECK(width(ui::TextRole::heading, "You have no move: you pass") <= layout.status.size.x);
+    }
+}
+
+TEST_CASE("the same presses give the same game with and without effects, in a hurry and at ease") {
+    const MatchSettings settings{.seed = 4};
+    Table plain(settings);
+    while (plain.stage() != Stage::over)
+        if (plain.stage() == Stage::choosing)
+            plain.place(static_cast<Square>(std::countr_zero(plain.match().choices())));
+        else
+            plain.advance(1.0 / 60);
+    Player hurried(desktop, settings), at_ease(desktop, settings), calm(phone, settings, true);
+    play_a_game(hurried, [&](Vec2 point) { hurried.click(point); });
+    play_a_game(at_ease, [&](Vec2 point) {
+        at_ease.wait(longest_turn_seconds);
+        at_ease.click(point);
+    });
+    play_a_game(calm, [&](Vec2 point) { calm.tap(point); });
+    CHECK(hurried.table().match().moves() == plain.match().moves());
+    CHECK(at_ease.table().match().moves() == plain.match().moves());
+    CHECK(calm.table().match().moves() == plain.match().moves());
+}
+
+TEST_CASE("a press on a legal square is taken at once while discs still fly or turn over") {
+    for (const Vec2 viewport : {desktop, phone}) {
+        Player player(viewport, {.seed = 4});
+        const auto &motion = theme().motion;
+        REQUIRE(player.session->effects().disc(sq("e5"), player.table(), motion).flight);
+        player.tap(player.center(sq("d3")));
+        CHECK(player.table().match().moves().size() == 1);
+        CHECK_FALSE(player.session->effects().disc(sq("e5"), player.table(), motion).flight);
+        const auto waiting = player.table().match().choices();
+        player.tap(player.center(static_cast<Square>(std::countr_zero(waiting))));
+        CHECK_MESSAGE(player.table().match().moves().size() == 1, "the opponent's turn takes no press");
+        int frames = 0;
+        while (player.table().stage() == Stage::thinking) {
+            REQUIRE(++frames < 1000);
+            player.touch.frames(1);
+        }
+        REQUIRE(player.table().stage() == Stage::choosing);
+        player.tap(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+        CHECK(player.table().match().moves().size() == 3);
+    }
+}
+
+TEST_CASE("the end screen comes after the last discs turned, and a press on it starts one new game") {
+    for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        Player player(viewport, {.seed = 4});
+        play_a_game(player, [&](Vec2 point) { player.tap(point); });
+        CHECK(player.session->end_screen() == nullptr);
+        const auto seed = [&] { return player.table().match().settings().seed; };
+        const double wait = turn_seconds(player.table().newest_turn()) + end_hold_seconds;
+        player.touch.frames(static_cast<int>(wait * 60) - 2);
+        CHECK(player.session->end_screen() == nullptr);
+        player.touch.frames(4);
+        REQUIRE(player.session->end_screen() != nullptr);
+        CHECK(player.touch.shows(end_screen_card));
+        CHECK(player.unexplained() == 0);
+        player.tap(viewport / 2);
+        CHECK_MESSAGE(seed() == 4, "a press at once is not meant for the end screen");
+        player.wait(1);
+        player.touch.tap_help();
+        REQUIRE(player.session->explaining());
+        player.tap(viewport / 2);
+        CHECK(seed() == 4);
+        player.touch.tap_help();
+        CHECK(seed() == 4);
+        player.tap(player.layout.actions.center());
+        CHECK(seed() == 5);
+        CHECK(player.session->end_screen() == nullptr);
+        CHECK(player.table().stage() == Stage::choosing);
+        CHECK(player.table().match().moves().empty());
+    }
+}
+
+TEST_CASE("Space, Enter and R leave the end screen, the settings panel holds it") {
+    for (const auto key : {kinetra::Key::space, kinetra::Key::enter, kinetra::Key::r}) {
+        Player player(desktop, {.seed = 4});
+        play_a_game(player, [&](Vec2 point) { player.click(point); });
+        player.reach_end_screen();
+        player.wait(1);
+        player.touch.input.tap(kinetra::Key::control);
+        player.touch.frames(2);
+        REQUIRE(player.touch.shows("reversi.settings.panel"));
+        player.touch.input.tap(key);
+        player.touch.frames(2);
+        CHECK(player.table().match().settings().seed == 4);
+        player.touch.input.tap(kinetra::Key::control);
+        player.touch.frames(2);
+        player.touch.input.tap(key);
+        player.touch.frames(2);
+        CHECK(player.table().match().settings().seed == 5);
+        CHECK(player.session->end_screen() == nullptr);
     }
 }
