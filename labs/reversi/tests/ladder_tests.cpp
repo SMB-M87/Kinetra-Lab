@@ -33,3 +33,13 @@ TEST_CASE("the solver proves a wide position with twelve empty squares within it
     CHECK(finished(end));
     CHECK(disc_difference(end) * final_disc_value == chosen.value);
 }
+
+TEST_CASE("the solver answers without a proof when its budget runs out in the last twelve squares") {
+    const Position position{.discs = {0x7f21974f2c060110ULL, 0x005c2830d2397e0fULL}, .to_move = Side::black};
+    REQUIRE(disc_count(position.empty()) == solver_endgame_empty);
+    const Answer chosen = answer(Opponent::solver, position, 1);
+    CHECK_FALSE(chosen.proven);
+    CHECK(chosen.nodes == search_plan(Opponent::solver, position)->settings.node_budget);
+    CHECK(chosen.values.size() == moves_of(position).size());
+    CHECK(legal(position, chosen.move));
+}

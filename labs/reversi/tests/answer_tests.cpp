@@ -19,16 +19,6 @@ using namespace reversi::testing;
 namespace {
 constexpr std::array<Opponent, 3> fixed_depth{Opponent::minimax, Opponent::alpha_beta, Opponent::strategist};
 
-Position random_position(int empty, std::uint32_t seed) {
-    std::mt19937 random(seed);
-    Position position;
-    while (disc_count(position.empty()) > empty && !finished(position)) {
-        const std::vector<Move> moves = moves_of(position);
-        position = play(position, moves[random() % moves.size()]);
-    }
-    return position;
-}
-
 Answer limited(Opponent opponent, const Position &position, std::uint64_t budget) {
     SearchPlan plan = search_plan(opponent, position).value();
     plan.settings.node_budget = budget;
@@ -44,18 +34,6 @@ kinetra::GameValue value_at_the_end_of_the_line(const Position &position, const 
     if (!result)
         CHECK(answer.principal_variation.size() == answer.depth);
     return result ? *result : evaluation(end).total();
-}
-
-kinetra::GameValue plain_minimax(const Game &game, Evaluate evaluation, const Position &position,
-                                 std::size_t depth) {
-    if (const std::optional<kinetra::GameValue> end = game.terminal_value(position))
-        return *end;
-    if (depth == 0)
-        return evaluation(position).total();
-    std::vector<kinetra::GameValue> values;
-    for (const Move move : moves_of(position))
-        values.push_back(plain_minimax(game, evaluation, play(position, move), depth - 1));
-    return game.maximizing(position) ? *std::ranges::max_element(values) : *std::ranges::min_element(values);
 }
 
 Move transposed(Move move) {

@@ -24,7 +24,7 @@ inline constexpr std::array<OpponentCard, 6> opponent_cards{{
     {"MINIMAX 2", "Looks at every answer you have to every move, and counts the discs after it."},
     {"ALPHA-BETA 4", "Looks four moves ahead, skips what cannot matter, and knows good squares."},
     {"STRATEGIST", "Looks six moves ahead for corners, stable discs and moves you no longer have."},
-    {"SOLVER", "Looks deeper as long as it may, and plays the last twelve squares perfectly."},
+    {"SOLVER", "Looks deeper as long as it may, and nearly always plays the last twelve squares perfectly."},
 }};
 inline constexpr std::size_t opponent_count = opponent_cards.size();
 static_assert(opponent_count == static_cast<std::size_t>(Opponent::solver) + 1);

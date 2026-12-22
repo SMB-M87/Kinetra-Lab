@@ -59,7 +59,7 @@ try: Leave your opponent without a move and you play twice in a row.
 ```card id=reversi.hud.new_game
 title: New game
 what: Clears the board and starts the next game; R does the same.
-why: Each game has its own seed, so the opponent makes other choices than before.
+why: Random and Greedy may choose differently; the others answer the same moves the same way.
 try: Start one when the result is on the screen.
 ```
 
