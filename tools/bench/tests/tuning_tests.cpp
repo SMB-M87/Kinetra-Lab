@@ -131,6 +131,8 @@ TEST_CASE("an invalid tuning file names its fault") {
     CHECK(fault(tuning_text(R"(, "constraints": {})")) == "constraints must be a list of gates");
     CHECK(fault(tuning_text(R"(, "constraints": [{"metric": "stuck", "rule": "maybe"}])"))
               .starts_with("The gate stuck: a gate's rule must be"));
+    CHECK(fault(tuning_text(R"(, "constraints": [{"metric": "stuck", "margin": 0, "scenarios": []}])")) ==
+          "The gate stuck: scenarios, when not \"each\", must be a list of at least one scenario");
     CHECK(parameter_fault("3") == "Every parameter must be an object {\"name\", \"path\", \"min\", \"max\"}");
     CHECK(parameter_fault(R"({"name": "a b", "path": "/a", "min": 0, "max": 1})") ==
           "A parameter's name uses letters, digits, - and _");
@@ -493,4 +495,67 @@ TEST_CASE("the bundled smoke tuning and its experiment load") {
     REQUIRE(tuning.parameters.size() == 1);
     CHECK(tuning.parameters[0].path == "/forces/pursue");
     CHECK(tuning.constraints.size() == 1);
+}
+
+TEST_CASE("a constraint per scenario names scenarios of the tuning, and the validation keeps the rest") {
+    const auto constrained = [](const std::string &scenarios) {
+        return tuning_text(R"(, "baseline": "steering", "scenarios": ["hard"], "constraints": [)"
+                           R"({"metric": "stuck", "margin": 0.1, "scenarios": )" +
+                           scenarios + "}]");
+    };
+    const auto each = bench::parse_tuning_file(constrained(R"("each")"));
+    REQUIRE(each.constraints.size() == 1);
+    REQUIRE(each.constraints[0].scenarios);
+    CHECK(bench::constraint_name(each.constraints[0]) == "`stuck` in each scenario");
+    const auto named = bench::parse_tuning_file(constrained(R"(["hard", "easy"])"));
+    CHECK(bench::constraint_name(named.constraints.at(0)) == "`stuck` in each scenario of (hard, easy)");
+    CHECK(bench::constraint_name({.metric = "stuck", .margin = 0.1}) == "`stuck`");
+
+    CHECK(training_fault(constrained(R"("each")"), experiment()).empty());
+    CHECK(training_fault(constrained(R"(["hard"])"), experiment()).empty());
+    CHECK(training_fault(constrained(R"(["hard", "easy"])"), experiment()) ==
+          "The gate stuck names the scenario easy, which does not run here");
+
+    const auto gated = [](const std::string &scenarios) {
+        return R"({"lab": "dotio", "seconds": 10, "scenarios": ["easy", "hard"], "seeds": [1], )"
+               R"("variants": {"steering": {}}, "gates": [{"metric": "stuck", "margin": 0.1}, )"
+               R"({"metric": "stuck", "margin": 0.1, "scenarios": )" +
+               scenarios + "}]}";
+    };
+    CHECK(
+        training_fault(constrained(R"("each")"), bench::parse_experiment_file(gated(R"(["easy"])"))) ==
+        "The experiment's gate stuck names no scenario of the tuning, so the validation could not judge it");
+    const auto validated = [&](const std::string &scenarios) {
+        const auto text = gated(scenarios);
+        const auto training = bench::training_experiment(each, bench::parse_experiment_file(text));
+        return bench::parse_experiment_file(bench::validation_experiment(each, training, text, "{}")).gates;
+    };
+    const auto kept = validated(R"(["easy", "hard"])");
+    REQUIRE(kept.size() == 2);
+    CHECK_FALSE(kept[0].scenarios);
+    CHECK(kept[1].scenarios == std::vector<std::string>{"hard"});
+    const auto every = validated(R"("each")");
+    REQUIRE(every.at(1).scenarios);
+    CHECK(every[1].scenarios->empty());
+}
+
+TEST_CASE("a time budget lets runs start only while the slowest pace seen leaves time for them") {
+    bench::TimeBudget budget{10.0};
+    CHECK(budget.fits(1000, 10));
+    CHECK_FALSE(budget.fits(1, 10.5));
+    budget.ran(4, 2);
+    CHECK(budget.needed(6) == 3);
+    CHECK(budget.fits(6, 7));
+    CHECK_FALSE(budget.fits(6, 7.5));
+    budget.ran(10, 1);
+    CHECK(budget.needed(6) == 3);
+    budget.ran(0, 100);
+    CHECK(budget.needed(6) == 3);
+    budget.ran(2, 2);
+    CHECK(budget.needed(6) == 6);
+    CHECK_FALSE(budget.fits(6, 7));
+
+    bench::TimeBudget endless{std::nullopt};
+    endless.ran(1, 1000);
+    CHECK(endless.fits(1000000, 1e9));
 }

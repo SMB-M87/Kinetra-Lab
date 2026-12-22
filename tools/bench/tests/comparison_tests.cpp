@@ -849,3 +849,116 @@ TEST_CASE("a gate per scenario fails on one scenario's loss that the pooled gate
                                                       bench::Rule::not_worse, 0, {"large"});
     CHECK(bench::verdict_status(bench::compare(large_only, pairings)) == 0);
 }
+
+TEST_CASE("a gate per scenario leaves out a scenario with zero in every run, and needs one to judge") {
+    using bench::Verdict;
+    const auto no_cuts_in = [](std::size_t first) {
+        return changed([first](std::vector<double> &v, std::size_t scenario, std::uint32_t) {
+            if (scenario >= first)
+                v[0] = 0;
+        });
+    };
+    const auto gated = bench::with_scenario_gate(objective(), "cuts", 0.1, bench::Rule::not_worse);
+    const auto judged = [&](std::size_t first) {
+        auto all = runs("base", no_cuts_in(first));
+        const auto candidate = runs("candidate", no_cuts_in(first));
+        all.insert(all.end(), candidate.begin(), candidate.end());
+        return bench::compare(gated, bench::pair_variants(all, "base"));
+    };
+    const auto small_only = judged(1);
+    CHECK(bench::verdict_status(small_only) == 0);
+    CHECK(small_only.at(0).gated);
+    CHECK(small_only.at(0).scenario_gate_verdicts.at(0) == Verdict::not_worse);
+    const auto report = bench::report_markdown(gated, small_only, {"Test", {}});
+    CHECK(
+        report.find("\nGate per scenario, cuts (`cuts`), lower is better, margin not worse: below max(0 per "
+                    "run, 10 % of the baseline):\n") != std::string::npos);
+    CHECK(report.find("| left out, zero in every run |") != std::string::npos);
+
+    const auto none = judged(0);
+    CHECK(none.at(0).verdict == Verdict::inconclusive);
+    CHECK_FALSE(none.at(0).scenario_gate_verdicts.at(0));
+    CHECK(none.at(0).failed_scenario_gates == std::vector<std::size_t>{0});
+    CHECK(bench::failing_scenarios(gated.scenario_gates.at(0), none.at(0)).empty());
+    CHECK(bench::verdict_status(none) == 3);
+    CHECK(bench::report_markdown(gated, none, {"Test", {}})
+              .find("cuts per scenario, a gate: no scenario to judge") != std::string::npos);
+}
+
+TEST_CASE("a gate per scenario orders several candidates by the scenario that is hardest to call") {
+    const auto split = changed([](std::vector<double> &v, std::size_t scenario, std::uint32_t seed) {
+        v[1] *= scenario == 0 ? 1.3 : seed % 2 == 0 ? 1.02 : 0.98;
+    });
+    const auto steady = changed([](std::vector<double> &v, std::size_t, std::uint32_t seed) {
+        v[1] *= seed % 6 == 0 ? 0.985 : 1.02;
+    });
+    auto all = runs("base", baseline_values);
+    for (const auto &candidate : {runs("split", split), runs("steady", steady)})
+        all.insert(all.end(), candidate.begin(), candidate.end());
+    const auto gated =
+        bench::with_scenario_gate(objective(), "products_per_hour", 0.05, bench::Rule::not_worse);
+    const auto results = bench::compare(gated, bench::pair_variants(all, "base"));
+    REQUIRE(results.size() == 2);
+    const auto row = [&](std::size_t candidate, std::string_view scenario, std::size_t metric) {
+        const auto &rows = results[candidate].rows;
+        return *std::find_if(rows.begin(), rows.end(), [&](const bench::ComparisonRow &entry) {
+            return entry.scenario == scenario && entry.metric == metric;
+        });
+    };
+    CHECK(row(0, "small", 1).p_value < row(1, "small", 1).p_value);
+    CHECK(row(1, "small", 1).p_value < row(0, "large", 1).p_value);
+    for (const std::string scenario : {"small", "large"}) {
+        CAPTURE(scenario);
+        CHECK(row(0, scenario, 1).confidence == doctest::Approx(0.95));
+        CHECK(row(1, scenario, 1).confidence == doctest::Approx(0.975));
+        CHECK(row(1, scenario, 2).confidence == doctest::Approx(0.95));
+    }
+    CHECK(bench::verdict_status(results) == 0);
+    const auto report = bench::report_markdown(gated, results, {"Test", {}});
+    CHECK(report.find("A gate *per scenario* judges each of its scenarios by itself") != std::string::npos);
+    CHECK(report.find(" at 97.5 % |") != std::string::npos);
+}
+
+TEST_CASE("a clear loss under one gate per scenario decides before an open one, and both are named") {
+    using bench::Verdict;
+    const auto candidate = changed([](std::vector<double> &v, std::size_t scenario, std::uint32_t seed) {
+        v[0] += seed % 2 == 0 ? 1 : -1;
+        if (scenario == 1)
+            v[1] *= 0.8;
+    });
+    auto all = runs("base", baseline_values);
+    const auto changed_runs = runs("candidate", candidate);
+    all.insert(all.end(), changed_runs.begin(), changed_runs.end());
+    const auto gated = bench::with_scenario_gate(
+        bench::with_scenario_gate(objective(), "cuts", 0.01, bench::Rule::not_worse), "products_per_hour",
+        0.05, bench::Rule::not_worse);
+    const auto results = bench::compare(gated, bench::pair_variants(all, "base"));
+    const auto &result = results.at(0);
+    CHECK(result.scenario_gate_verdicts.at(0) == Verdict::inconclusive);
+    CHECK(result.scenario_gate_verdicts.at(1) == Verdict::worse);
+    CHECK(result.verdict == Verdict::worse);
+    CHECK(result.deciding_scenario_gate == 1);
+    CHECK(result.failed_scenario_gates == std::vector<std::size_t>{0, 1});
+    CHECK(bench::verdict_status(results) == 1);
+    const auto report = bench::report_markdown(gated, results, {"Test", {}});
+    CHECK(
+        report.find("products per scenario, a gate: large (worse, -20.0 %); also cuts per scenario, a gate: "
+                    "small (inconclusive") != std::string::npos);
+    CHECK(report.find("worst seed per scenario in `products_per_hour`") != std::string::npos);
+
+    const auto csv = bench::comparison_csv(gated, results);
+    CHECK(csv.find(",509.583333333,worse,") != std::string::npos);
+}
+
+TEST_CASE("a gate per scenario is refused twice on a metric, under at_most and on an unknown metric") {
+    const auto once = bench::with_scenario_gate(objective(), "cuts", 0.1);
+    CHECK_THROWS_WITH_AS(bench::with_scenario_gate(once, "cuts", 0.2),
+                         "The gate cuts per scenario is given twice", std::invalid_argument);
+    CHECK_THROWS_WITH_AS(
+        bench::with_scenario_gate(objective(), "cuts", 0, bench::Rule::at_most),
+        "The gate cuts under the rule at_most already holds in every run, so not per scenario",
+        std::invalid_argument);
+    CHECK_THROWS_AS(bench::with_scenario_gate(objective(), "absent", 0.1), std::invalid_argument);
+    CHECK_THROWS_AS(bench::with_scenario_gate(objective(), "cuts", -0.1), std::invalid_argument);
+    CHECK(bench::with_gate(once, "cuts", 0.1).has_gates());
+}
