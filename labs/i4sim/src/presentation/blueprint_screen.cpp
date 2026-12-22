@@ -3,8 +3,11 @@
 #include "i4sim/blueprint/blueprint.h"
 
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/view/actions.h>
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -63,18 +66,30 @@ void BlueprintScreen::explain(kinetra::ui::Frame &frame, Vec2 viewport) const {
         frame.explain(layout.exit_button, "i4sim.screen.exit");
 }
 
+float load_error_scale(Vec2 viewport) {
+    return std::min(hud::text_scale, viewport.x / 270);
+}
+
+kinetra::ui::MessageCardLayout load_error_card(const kinetra::ui::Theme &theme, Vec2 viewport,
+                                               std::string_view message) {
+    const float top = hud::margin + hud::line_height;
+    return kinetra::ui::message_card_layout(theme, {"The blueprints did not load", std::string(message)},
+                                            {{0, top}, {viewport.x, std::max(0.f, viewport.y - top)}},
+                                            load_error_scale(viewport));
+}
+
 void BlueprintScreen::draw(Runtime &runtime, std::string_view message) const {
     if (menu_) {
         menu_->draw(runtime, message);
         return;
     }
+    const auto &theme = runtime.theme();
     runtime.begin();
-    const auto top = [](int row) { return hud::margin + static_cast<float>(row) * hud::line_height; };
-    draw_text(runtime, "I4SIM LOAD ERROR - ESC TO LAUNCHER", {hud::margin, top(0)}, hud::text_scale,
-              hud::error_color);
-    draw_text(runtime, "ENTER RETRIES BLUEPRINT DISCOVERY", {hud::margin, top(1)}, hud::text_scale,
-              runtime.theme().colors.bright);
-    hud::draw_error(runtime, message, 1, hud::lines_below(runtime.camera.viewport, top(2)));
+    kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::body,
+                           "Enter tries again, Esc goes to the launcher", {hud::margin, hud::margin},
+                           load_error_scale(runtime.camera.viewport), theme.colors.text);
+    kinetra::ui::draw_message_card(runtime, theme, load_error_card(theme, runtime.camera.viewport, message),
+                                   load_error_scale(runtime.camera.viewport), 1);
     runtime.end();
 }
 }

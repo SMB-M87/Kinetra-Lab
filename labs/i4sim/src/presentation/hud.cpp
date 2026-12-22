@@ -1,5 +1,7 @@
 #include "i4sim/presentation/detail/hud.h"
 
+#include "kinetra_lab/status.h"
+
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/font.h>
 #include <kinetra/runtime/hud_text.h>
@@ -9,7 +11,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <iomanip>
 #include <sstream>
@@ -24,9 +25,6 @@ using namespace kinetra;
 
 constexpr int description_gap = 2;
 constexpr std::string_view ups_card = "i4sim.hud.ups";
-constexpr float meter_gap = 2;
-constexpr float meter_height = 2;
-constexpr float meter_least = 2;
 
 template <typename... Parts> std::string counter(const Parts &...parts) {
     std::ostringstream text;
@@ -34,11 +32,15 @@ template <typename... Parts> std::string counter(const Parts &...parts) {
     return text.str();
 }
 
+kinetra::ui::StatusItem ups_item(const Simulation &simulation, double measured_ups) {
+    return kinetra_lab::ups_item(measured_ups, double(simulation.updates_per_second()));
+}
+
 std::vector<HudCounter> totals_counters(const Simulation &simulation, double measured_ups) {
     const auto &motion = simulation.motion_settings();
     std::vector<HudCounter> counters{
         {"Time", counter(std::fixed, std::setprecision(2), simulation.time(), " s"), "i4sim.hud.time"},
-        {"UPS", counter(std::llround(measured_ups), " / ", simulation.updates_per_second()), ups_card},
+        {"UPS", ups_item(simulation, measured_ups).value, ups_card},
         {"Contacts", counter(simulation.motion().collisions()), "i4sim.hud.contacts"},
         {"Duration",
          counter(std::fixed, std::setprecision(2),
@@ -90,7 +92,7 @@ std::string counter_text(const HudCounter &each) {
 }
 
 std::vector<kinetra::ui::StatusRow> status_rows(const std::vector<std::vector<HudCounter>> &groups,
-                                                const Simulation &simulation,
+                                                const Simulation &simulation, double measured_ups,
                                                 const kinetra::ui::Theme &theme) {
     std::vector<kinetra::ui::StatusRow> rows;
     for (const auto &group : groups) {
@@ -99,6 +101,8 @@ std::vector<kinetra::ui::StatusRow> status_rows(const std::vector<std::vector<Hu
             row.push_back({each.name, each.value});
             if (each.dot)
                 row.back().dot = simulation.running() ? theme.colors.on : theme.colors.dim;
+            if (each.card == ups_card)
+                row.back().meter = ups_item(simulation, measured_ups).meter;
         }
     }
     return rows;
@@ -109,21 +113,6 @@ kinetra::ui::StatusStripLayout strip_layout(Vec2 viewport, const HudPlace &place
                                             const kinetra::ui::Theme &theme) {
     return kinetra::ui::status_strip_layout(theme, rows, {place.left, viewport.y - hud::margin},
                                             place.width * place.scale, place.scale);
-}
-
-std::string sentence_case(std::string_view text) {
-    std::string result(text);
-    if (std::any_of(result.begin(), result.end(), [](unsigned char c) { return std::islower(c) != 0; }))
-        return result;
-    bool first = true;
-    for (auto &c : result) {
-        const auto letter = static_cast<unsigned char>(c);
-        if (!std::isalpha(letter))
-            continue;
-        c = static_cast<char>(first ? std::toupper(letter) : std::tolower(letter));
-        first = false;
-    }
-    return result;
 }
 
 std::string producer_text(const Simulation &simulation, std::size_t index) {
@@ -196,27 +185,23 @@ HudPlace hud_place(Vec2 viewport, const Simulation &simulation, const HudContent
 kinetra::ui::StatusMessage hud_message(std::string_view message) {
     const auto colon = message.find(": ");
     if (colon == std::string_view::npos)
-        return {sentence_case(message), {}};
-    return {sentence_case(message.substr(0, colon)), sentence_case(message.substr(colon + 2))};
+        return {kinetra_lab::sentence_case(message), {}};
+    return {kinetra_lab::sentence_case(message.substr(0, colon)),
+            kinetra_lab::sentence_case(message.substr(colon + 2))};
 }
 
-std::optional<UpsMeter> ups_meter(Vec2 viewport, const Simulation &simulation, const HudContent &content,
-                                  const kinetra::ui::Theme &theme) {
+std::optional<kinetra::ui::StatusMeter> ups_meter(Vec2 viewport, const Simulation &simulation,
+                                                  const HudContent &content,
+                                                  const kinetra::ui::Theme &theme) {
     if (!content.statistics)
         return std::nullopt;
     const auto place = hud_place(viewport, simulation, content);
     const auto groups = strip_counters(simulation, content.measured_ups);
-    const auto layout = strip_layout(viewport, place, status_rows(groups, simulation, theme), theme);
-    for (std::size_t i = 0; i < groups.front().size(); ++i) {
-        if (groups.front()[i].card != ups_card)
-            continue;
-        const auto &number = layout.rows.front()[i].value;
-        const float below = kinetra::ui::text_height(theme, kinetra::ui::TextRole::body) * place.scale;
-        const kinetra::ui::Rect track{{number.corner.x, number.corner.y + below + meter_gap * place.scale},
-                                      {number.size.x, std::max(meter_least, meter_height * place.scale)}};
-        const double reached = content.measured_ups / double(simulation.updates_per_second());
-        return UpsMeter{track, track.size.x * float(std::clamp(reached, 0.0, 1.0))};
-    }
+    const auto layout =
+        strip_layout(viewport, place, status_rows(groups, simulation, content.measured_ups, theme), theme);
+    for (const auto &item : layout.rows.front())
+        if (item.meter)
+            return item.meter;
     return std::nullopt;
 }
 
@@ -251,7 +236,8 @@ HudLines lines_above(Vec2 viewport, const Simulation &simulation, const HudConte
                      const HudPlace &place, const kinetra::ui::Theme &theme) {
     if (!content.statistics)
         return hud_lines(0);
-    const auto rows = status_rows(strip_counters(simulation, content.measured_ups), simulation, theme);
+    const auto rows = status_rows(strip_counters(simulation, content.measured_ups), simulation,
+                                  content.measured_ups, theme);
     return hud_lines(strip_lines(viewport, place, strip_layout(viewport, place, rows, theme)));
 }
 }
@@ -261,15 +247,10 @@ void draw_hud(Runtime &runtime, const Simulation &simulation, const HudContent &
     const auto &theme = runtime.theme();
     const auto place = hud_place(viewport, simulation, content);
     if (content.statistics) {
-        const auto rows = status_rows(strip_counters(simulation, content.measured_ups), simulation, theme);
+        const auto rows = status_rows(strip_counters(simulation, content.measured_ups), simulation,
+                                      content.measured_ups, theme);
         kinetra::ui::draw_status_strip(runtime, theme, rows, strip_layout(viewport, place, rows, theme),
                                        place.scale);
-        if (const auto meter = ups_meter(viewport, simulation, content, theme)) {
-            kinetra::overlay::draw_rectangle(runtime, meter->track.corner, meter->track.size,
-                                             theme.colors.border);
-            kinetra::overlay::draw_rectangle(runtime, meter->track.corner,
-                                             {meter->filled, meter->track.size.y}, theme.colors.accent);
-        }
     }
     kinetra::ui::draw_message_card(runtime, theme, message_card(viewport, place, content, theme), place.scale,
                                    kinetra::ui::message_opacity(content.message_age, theme.motion));
@@ -287,7 +268,8 @@ void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &sim
     const auto place = hud_place(viewport, simulation, content);
     if (content.statistics) {
         const auto groups = strip_counters(simulation, content.measured_ups);
-        const auto layout = strip_layout(viewport, place, status_rows(groups, simulation, theme), theme);
+        const auto layout = strip_layout(viewport, place,
+                                         status_rows(groups, simulation, content.measured_ups, theme), theme);
         for (std::size_t r = 0; r < groups.size(); ++r)
             for (std::size_t i = 0; i < groups[r].size(); ++i)
                 frame.explain(layout.rows[r][i].item, groups[r][i].card);
