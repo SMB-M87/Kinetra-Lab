@@ -188,7 +188,7 @@ try: Hold it on the way to a ledge and let go just before the edge.
 ```card id=skatepark.hud.trick
 title: TRICK
 what: In the air, hold it with left, right or down for a flip, or with up for a grab.
-why: The ride counts the trick, but the board does not show its turn yet.
+why: The board turns under your feet; the trick counts once it is round before the wheels land.
 try: Pop at speed, then hold TRICK and left; land too early and you fall.
 ```
 
@@ -217,8 +217,8 @@ try: Turn it on and ride down a bank.
 
 ```card id=skatepark.settings.sound
 title: Sound
-what: Plays short sound effects, at a low volume.
-why: The park itself is still silent; only the buttons sound.
+what: Plays the ride and the buttons, at a low volume.
+why: You hear what you roll or grind on, how fast you go and how hard you land.
 try: Turn it off, then open another lab: it stays off for the run.
 ```
 
