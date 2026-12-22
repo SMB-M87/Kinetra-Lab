@@ -200,7 +200,7 @@ try: Open it and read the controls.
 
 ```card id=skatepark.settings.calm_mode
 title: Calm mode
-what: Shows every lab without flashes, shake or quick fades; here the lens no longer widens with speed.
+what: Shows every lab without flashes, shake or quick fades; here the lens stays the same.
 why: A picture that stretches with speed can cause discomfort; the ride is the same either way.
 try: Turn it on and ride down a bank.
 ```
@@ -257,7 +257,7 @@ try: Press it to read what this browser answered, then EXPORT a copy.
 ```card id=skatepark.settings.controls
 title: Controls
 what: The keys, buttons and touches of the ride.
-why: The controller has a stick and two buttons here; the camera, restart and pause are keys and buttons on the screen.
+why: The controller has a stick and two buttons here; the rest are keys and screen buttons.
 try: Open it and read the lines.
 ```
 

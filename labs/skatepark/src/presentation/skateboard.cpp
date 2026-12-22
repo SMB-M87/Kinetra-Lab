@@ -70,7 +70,7 @@ kinetra::SurfaceMesh deck_layer(float bottom, float top) {
         auto &outline = outlines.emplace_back();
         const auto at = [&](int step, float height) {
             const float y = row.half * (2 * part_of(step, across) - 1), share = y / half_width;
-            outline.push_back({row.x, y, deck_bottom + rise(row.x) + height + hollow * share * share});
+            outline.emplace_back(row.x, y, deck_bottom + rise(row.x) + height + hollow * share * share);
         };
         for (int step = 0; step <= across; ++step)
             at(step, bottom);
@@ -90,7 +90,7 @@ kinetra::SurfaceMesh turned(std::initializer_list<Ring> rings, int corners, floa
         auto &outline = outlines.emplace_back();
         for (int corner = 0; corner < corners; ++corner) {
             const Vec2 at = around(part_of(corner, corners)) * ring.radius;
-            outline.push_back({at.y, ring.along, at.x});
+            outline.emplace_back(at.y, ring.along, at.x);
         }
     }
     return kinetra::loft_mesh(outlines, crease);

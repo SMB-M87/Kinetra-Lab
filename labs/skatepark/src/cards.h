@@ -201,7 +201,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
         kinetra::ui::ExplainCard{
             "skatepark.settings.calm_mode",
             "Calm mode",
-            "Shows every lab without flashes, shake or quick fades; here the lens no longer widens with speed.",
+            "Shows every lab without flashes, shake or quick fades; here the lens stays the same.",
             "A picture that stretches with speed can cause discomfort; the ride is the same either way.",
             "Turn it on and ride down a bank.",
             "labs/skatepark/docs/cards.md#the-settings-panel",
@@ -210,7 +210,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "skatepark.settings.controls",
             "Controls",
             "The keys, buttons and touches of the ride.",
-            "The controller has a stick and two buttons here; the camera, restart and pause are keys and buttons on the screen.",
+            "The controller has a stick and two buttons here; the rest are keys and screen buttons.",
             "Open it and read the lines.",
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },
