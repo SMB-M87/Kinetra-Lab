@@ -407,3 +407,39 @@ TEST_CASE("a shift-click means what is seen there: open floor as in 2D, a block 
             CHECK_MESSAGE(blocks.wrong == 0, blocks.wrong << " of " << blocks.tried << ", " << blocks.first);
         }
 }
+
+TEST_CASE(
+    "a click on open floor beside a body picks no body, and a producer's own block picks the producer") {
+    for (const auto &[name, view] : tilted_views) {
+        CAPTURE(name);
+        Factory factory(busy_floor(), desktop, view);
+        factory.camera.pixels_per_unit /= room_around;
+        const auto &simulation = factory.simulation();
+        const auto &grid = simulation.floor_plan().grid();
+        const auto &producers = simulation.production().producers();
+        const auto solids = i4sim::test::drawn_solids(simulation, true);
+        const kinetra::SceneCamera eye{factory.camera, view};
+        Tally floor, blocks;
+        across_window(desktop, 11, [&](Vec2 at) {
+            const auto seen = i4sim::test::plainly_seen_at(solids, eye, at, clear_of_edges);
+            if (!seen)
+                return;
+            const auto hit = i4sim::picked_target(simulation, eye, at, i4sim::mouse_pick_pixels);
+            if (seen->kind == Seen::Kind::floor)
+                floor.add(!hit, at);
+            if (seen->kind != Seen::Kind::cell)
+                return;
+            const auto standing = std::ranges::find(producers, int(seen->index), [&](const auto &producer) {
+                return grid.cell(producer.definition.position);
+            });
+            if (standing != producers.end())
+                blocks.add(hit && hit->kind == DisruptionKind::producer_stop &&
+                               hit->index == std::size_t(standing - producers.begin()),
+                           at);
+        });
+        CHECK(floor.tried > 1000);
+        CHECK(blocks.tried > 10);
+        CHECK_MESSAGE(floor.wrong == 0, floor.wrong << " of " << floor.tried << ", " << floor.first);
+        CHECK_MESSAGE(blocks.wrong == 0, blocks.wrong << " of " << blocks.tried << ", " << blocks.first);
+    }
+}

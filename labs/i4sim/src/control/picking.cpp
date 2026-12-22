@@ -22,7 +22,11 @@ Aabb around(Vec2 center, Vec2 half) {
 }
 
 ui::Rect solid_box(const SceneCamera &eye, Aabb footprint, float height) {
-    return kinetra::screen_bounds(eye, mirrored(footprint), 0, height).value_or(ui::Rect{});
+    if (const auto drawn = kinetra::screen_bounds(eye, mirrored(footprint), 0, height))
+        return *drawn;
+    const auto &camera = eye.camera();
+    const float across = camera.world_to_screen(kinetra::flip_y(footprint.center())).x;
+    return {{across, camera.viewport.y}, {}};
 }
 
 float floor_depth(const SceneCamera &eye, Vec2 position) {
