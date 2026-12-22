@@ -482,6 +482,22 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("the replay's VIEW rows have the replay's cards where the game's menu has the same label (#1277)") {
+    Desk desk({1280, 800});
+    for (auto &entry : desk.studio.debug_entries())
+        if (entry.label == "VIEW" && !entry.active())
+            entry.action();
+    const auto rows = desk.studio.debug_entries();
+    using RowCard = std::pair<std::string_view, std::string_view>;
+    for (const auto &[label, card] :
+         {RowCard{"ZOOM", "dotio.replay.zoom"}, {"GHOST CAMERA", "dotio.replay.ghost_camera"}}) {
+        CAPTURE(label);
+        const auto row = std::ranges::find(rows, label, &kinetra::DebugEntry::label);
+        REQUIRE(row != rows.end());
+        CHECK(row->card == card);
+    }
+}
+
 TEST_CASE("Shift+Ctrl opens the replay's panel, and DEBUG VIEW takes the layers away (#1171)") {
     Desk desk({1280, 800});
     desk.input.press(Key::control).press(Key::shift);

@@ -11,7 +11,7 @@
 namespace kinetra_lab::testing {
 
 struct MenuIds {
-    std::map<std::string, std::string> labels;
+    std::map<std::string, std::string> labels, cards;
     std::vector<std::string> problems;
 };
 
@@ -31,6 +31,10 @@ template <class Build> MenuIds menu_ids(Build build, std::size_t builds = 2000) 
             if (!added && at->second != row.label)
                 found.problems.push_back("the rows '" + at->second + "' and '" + row.label + "' share " +
                                          row.id);
+            const auto [card, first_card] = found.cards.emplace(row.id, row.card);
+            if (!first_card && card->second != row.card)
+                found.problems.push_back("the row " + row.id + " has the card '" + card->second +
+                                         "' and later '" + row.card + "'");
         }
         if (!found.problems.empty())
             return found;
@@ -61,6 +65,15 @@ template <class Build> MenuIds menu_ids(Build build, std::size_t builds = 2000) 
     }
     found.problems.push_back("the walk did not end within " + std::to_string(builds) + " builds");
     return found;
+}
+
+template <class Catalog>
+std::vector<std::string> rows_without_card(const MenuIds &menu, const Catalog &catalog) {
+    std::vector<std::string> missing;
+    for (const auto &[id, card] : menu.cards)
+        if (!catalog.contains(card))
+            missing.push_back("the row " + id + " has no card '" + card + "'");
+    return missing;
 }
 
 }

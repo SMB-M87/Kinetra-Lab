@@ -3356,8 +3356,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     explain_lab_panel(frame, application, viewport, controls, naming);
     explain_rule_panel(frame, application, viewport, controls);
     if (application.frame_times)
-        frame.explain({frame_times_origin(application, viewport) - Vec2{4, 4},
-                       {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
+        frame.explain(kinetra::FrameTimeGraph::bounds(frame_times_origin(application, viewport)),
                       "evo.hud.frame_times");
     if (!settings.visible() && !naming && !touch_shown(controls)) {
         const auto toolbar = placed_hand(application, viewport, controls, frame.theme());

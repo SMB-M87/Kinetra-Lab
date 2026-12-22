@@ -167,16 +167,11 @@ HudPlace hud_place(Vec2 viewport, const Simulation &simulation, const HudContent
     if (content.selected_producer)
         widen(producer_text(simulation, *content.selected_producer));
     widen(content.description);
-    float left = 0, right = viewport.x;
-    for (const auto &state : content.controls->states())
-        if (state.center.x < viewport.x / 2)
-            left = std::max(left, state.center.x + state.radius);
-        else
-            right = std::min(right, state.center.x - state.radius);
-    const float room = std::max(0.f, right - left - 2 * hud::margin);
+    const auto span = content.controls->free_span(viewport);
+    const float room = std::max(0.f, span.width() - 2 * hud::margin);
     const float scale = widest > 0 ? std::clamp(room / widest, 0.f, hud::text_scale) : hud::text_scale;
-    const float start = left + hud::margin;
-    const float width = scale > 0 ? std::max(0.f, (right - hud::margin - start) / scale) : 0;
+    const float start = span.left + hud::margin;
+    const float width = scale > 0 ? std::max(0.f, (span.right - hud::margin - start) / scale) : 0;
     return {start, scale, width};
 }
 
