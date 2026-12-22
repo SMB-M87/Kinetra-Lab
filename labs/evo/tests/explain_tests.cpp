@@ -2308,8 +2308,8 @@ TEST_CASE("on a phone the top row holds SETTINGS, ?, STATS and the title inside 
             INFO(card);
             const auto row = rect_of(*session, card);
             REQUIRE(row.has_value());
-            CHECK(row->size.y >=
-                  kinetra::hud::line_height * evo::statistics_smallest_scale / kinetra::hud::text_scale);
+            CHECK(row->size.y >= kinetra::ui::text_height(evo::theme(), kinetra::ui::TextRole::body) *
+                                     evo::statistics_smallest_scale);
             CHECK(inside(*row, *sheet));
         }
         const auto time = rect_of(*session, "evo.hud.time");
@@ -2396,10 +2396,10 @@ TEST_CASE("Evo's touch statistics keep their start when a line grows (#1156)") {
         const auto wide = evo::statistics_sheet(phone.application(), viewport, &controls, evo::theme());
         REQUIRE(narrow.has_value());
         REQUIRE(wide.has_value());
-        REQUIRE_FALSE(narrow->rows.empty());
-        REQUIRE_FALSE(wide->rows.empty());
+        REQUIRE_FALSE(narrow->strip.rows.empty());
+        REQUIRE_FALSE(wide->strip.rows.empty());
         CHECK(wide->bounds.left() == narrow->bounds.left());
-        CHECK(wide->rows.front().corner.x == narrow->rows.front().corner.x);
+        CHECK(wide->strip.layout.panel.left() == narrow->strip.layout.panel.left());
     }
 }
 
@@ -2479,6 +2479,84 @@ TEST_CASE("with the statistics closed a phone shows no sheet and no close button
     CHECK_FALSE(rect_of(*phone.session, "evo.hud.statistics_close").has_value());
     CHECK(rect_of(*phone.session, "evo.hud.stats").has_value());
     CHECK_FALSE(evo::statistics_sheet(phone.application(), phone.camera.viewport, nullptr).has_value());
+}
+
+TEST_CASE("Evo's statistics stand on the calm strip, clear of the panels beside it, on a phone and on a "
+          "desktop (#1237)") {
+    for (const auto world : {evo::Configuration::open_world, evo::Configuration::one_line})
+        for (const Vec2 viewport : {Vec2{390, 844}, Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{640, 480}}) {
+            CAPTURE(viewport.x);
+            const bool phone = viewport.x < viewport.y;
+            PhoneScreen screen(world, viewport);
+            if (!phone)
+                screen.input.move_to({viewport.x / 2, viewport.y / 2});
+            screen.application().statistics = true;
+            run(*screen.session, screen.input, screen.camera);
+            REQUIRE((screen.session->device() == kinetra::Device::touch) == phone);
+            auto controls = evo::touch_controls();
+            kinetra::Actions<evo::PlayAction> touched;
+            touched.device = kinetra::Device::touch;
+            touched.read = true;
+            controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
+            const auto sheet = evo::statistics_sheet(screen.application(), viewport,
+                                                     phone ? &controls : nullptr, evo::theme());
+            REQUIRE(sheet.has_value());
+            const auto &strip = sheet->strip;
+            CHECK(strip.scale >= evo::statistics_smallest_scale);
+            CHECK(inside(strip.layout.panel, sheet->bounds));
+            CHECK_FALSE(overlap(strip.layout.panel, sheet->close));
+            for (const std::string_view card :
+                 {"evo.hud.census", "evo.hud.history", "evo.hud.flows", "evo.hand.toolbar"})
+                if (const auto other = rect_of(*screen.session, card)) {
+                    INFO(card);
+                    CHECK_FALSE(overlap(strip.layout.panel, *other));
+                }
+            if (!phone)
+                CHECK(strip.layout.panel.left() == doctest::Approx(kinetra::hud::margin));
+            for (const auto &row : strip.rows)
+                for (const auto &item : row) {
+                    INFO(item.name);
+                    CHECK((item.name.empty() || item.name == "UPS" ||
+                           std::ranges::count_if(item.name,
+                                                 [](unsigned char c) { return std::isupper(c) != 0; }) == 1));
+                }
+        }
+}
+
+TEST_CASE("Evo's UPS meter shows the reached rate against the set rate, and slow motion lowers the set rate "
+          "(#1237)") {
+    PhoneScreen screen(evo::Configuration::meadow, {1280, 800});
+    auto &application = screen.application();
+    application.statistics = true;
+    const auto ups = [&] {
+        const auto strip = evo::desktop_statistics(application, {1280, 800}, evo::theme());
+        const auto &item = strip.rows.front()[1];
+        REQUIRE(item.name == "UPS");
+        REQUIRE(item.meter.has_value());
+        return item;
+    };
+    const auto play = [&] {
+        for (int frame = 0; frame < 120; ++frame)
+            application.advance(1. / 60, {}, screen.camera);
+    };
+    application.time().set_paused(true);
+    play();
+    CHECK(ups().value == "0 / 60");
+    CHECK(*ups().meter == 0);
+    application.time().set_paused(false);
+    play();
+    CHECK(ups().value == "60 / 60");
+    CHECK(*ups().meter == doctest::Approx(1).epsilon(0.05));
+    application.time().slower();
+    play();
+    CHECK(ups().value.ends_with(" / 30"));
+    CHECK(*ups().meter == doctest::Approx(1).epsilon(0.1));
+    application.time().faster();
+    application.ups = 600;
+    application.tick_limit = 5;
+    play();
+    CHECK(ups().value == "300 / 600");
+    CHECK(*ups().meter == doctest::Approx(0.5).epsilon(0.05));
 }
 
 TEST_CASE(
@@ -2617,13 +2695,14 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
     }
     SUBCASE("on a short screen the sheet stays below the top row, keeps its rows inside, and drops whole "
             "lines but never time and generations") {
-        const std::array<std::pair<std::string_view, std::string_view>, 6> labels{{
-            {"evo.hud.time", "TIME"},
-            {"evo.hud.generation", "GENERATION"},
-            {"evo.hud.rift", "RIFT"},
-            {"evo.hud.tools", "STONES"},
-            {"evo.hud.camps", "CAMPS"},
-            {"evo.hud.mines", "MINES"},
+        const std::array<std::pair<std::string_view, std::string_view>, 7> labels{{
+            {"evo.hud.rate", "Paused"},
+            {"evo.hud.time", "Time"},
+            {"evo.hud.generation", "Mean generation"},
+            {"evo.hud.rift", "Rift"},
+            {"evo.hud.tools", "Stones"},
+            {"evo.hud.camps", "Camps"},
+            {"evo.hud.mines", "Mines"},
         }};
         bool cut = false;
         for (const Vec2 viewport : {Vec2{320, 480}, Vec2{480, 320}, Vec2{320, 568}, Vec2{320, 440},
@@ -2650,22 +2729,23 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
             touched.device = kinetra::Device::touch;
             touched.read = true;
             controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
-            const auto rows = evo::statistics_sheet(application, viewport, &controls, evo::theme());
-            REQUIRE(rows.has_value());
+            const auto open = evo::statistics_sheet(application, viewport, &controls, evo::theme());
+            REQUIRE(open.has_value());
+            const auto &strip = open->strip;
             std::vector<std::string_view> cards;
-            for (const auto &row : rows->rows)
-                if (std::ranges::find(cards, row.card) == cards.end()) {
-                    cards.push_back(row.card);
+            for (std::size_t row = 0; row < strip.rows.size(); ++row)
+                for (std::size_t item = 0; item < strip.rows[row].size(); ++item) {
+                    const auto card = strip.cards[row][item];
+                    CHECK(inside(strip.layout.rows[row][item].item, open->bounds));
+                    if (std::ranges::find(cards, card) != cards.end())
+                        continue;
+                    cards.push_back(card);
                     const auto label = std::ranges::find(
-                        labels, row.card, &std::pair<std::string_view, std::string_view>::first);
+                        labels, card, &std::pair<std::string_view, std::string_view>::first);
                     REQUIRE(label != labels.end());
-                    CHECK_MESSAGE(row.text.starts_with(label->second),
-                                  "a line shows from its start: " << row.text);
+                    const auto &shown = strip.rows[row][item];
+                    CHECK((shown.name.empty() ? shown.value : shown.name) == label->second);
                 }
-            for (const auto &row : rows->rows)
-                CHECK_MESSAGE(row.corner.x + kinetra::text_width(row.text) * rows->scale <=
-                                  rows->bounds.right() + 0.5f,
-                              "a row stays inside the sheet: " << row.text);
             CHECK(std::ranges::find(cards, std::string_view{"evo.hud.time"}) != cards.end());
             CHECK(std::ranges::find(cards, std::string_view{"evo.hud.generation"}) != cards.end());
             cut = cut || std::ranges::find(cards, std::string_view{"evo.hud.camps"}) == cards.end();

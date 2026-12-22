@@ -25,6 +25,8 @@
 #include <vector>
 
 namespace {
+using Touches = std::vector<std::pair<evo::HandTool, std::uint64_t>>;
+
 std::vector<evo::Founder> wanderers() {
     std::mt19937 random(2);
     return {{evo::Brain::random(random, 0.6f), 0}};
@@ -603,7 +605,7 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE in LAB only in
     CHECK(food.radius == meadow.world().settings().hand_radius);
     CHECK(food.ready);
     CHECK(food.hint.empty());
-    CHECK(meadow.touched() == "TOUCHED BY HAND: FOOD " + std::to_string(meadow.world().tally().scattered));
+    CHECK(meadow.touched() == Touches{{evo::HandTool::food, meadow.world().tally().scattered}});
 
     evo::Application settling(evo::stored_open_world());
     settling.set_view(evo::View::lab);
@@ -684,7 +686,7 @@ TEST_CASE("the hand starts a drought anywhere, one at a time, and the counter na
     CHECK(world.drought_ticks() == 60 * 60);
     CHECK(world.tally().scattered == 0);
     CHECK(meadow.drought_countdown() == "DROUGHT 60 S");
-    CHECK(meadow.touched() == "TOUCHED BY HAND: DROUGHT 1");
+    CHECK(meadow.touched() == Touches{{evo::HandTool::drought, 1}});
     CHECK(meadow.status().find(" droughts 1") != std::string::npos);
     const auto running = meadow.hand_preview({0, 0});
     CHECK_FALSE(running.ready);
@@ -751,7 +753,7 @@ TEST_CASE("the hand releases a pack of hunters from the founder it was given, an
     CHECK(world.tally().rescued == 0);
     CHECK(std::ranges::none_of(
         world.founders(), [](const evo::Founder &founder) { return founder.role == evo::Role::hunter; }));
-    CHECK(meadow.touched() == "TOUCHED BY HAND: HUNTERS 3");
+    CHECK(meadow.touched() == Touches{{evo::HandTool::hunters, 3}});
     CHECK(meadow.status().find(" hunters by hand 3") != std::string::npos);
 
     meadow.restart();
@@ -828,7 +830,7 @@ TEST_CASE("the hand gives a camp five pieces of wood where the preview says read
     CHECK(camp.stock[wood] == pile + 5);
     CHECK(world.tally().hand_wood == 5);
     CHECK(world.tally().scattered == 0);
-    CHECK(settling.touched() == "TOUCHED BY HAND: WOOD 5");
+    CHECK(settling.touched() == Touches{{evo::HandTool::wood, 5}});
     CHECK(settling.status().find(" wood by hand 5") != std::string::npos);
     CHECK(settling.charges().left(evo::HandTool::wood) == evo::HandCharges::full - 1);
     std::ostringstream stored;
@@ -1112,7 +1114,7 @@ TEST_CASE("the hand gives stone where the preview says ready, and the counter na
     CHECK(world.tally().hand_stones == 4);
     CHECK(world.tally().scattered == 0);
     CHECK(world.tally().touched());
-    CHECK(settling.touched() == "TOUCHED BY HAND: STONE 4");
+    CHECK(settling.touched() == Touches{{evo::HandTool::stone, 4}});
     CHECK(settling.status().find(" stones by hand 4") != std::string::npos);
     CHECK(world.ticks() == evo::stored_open_world().ticks());
 

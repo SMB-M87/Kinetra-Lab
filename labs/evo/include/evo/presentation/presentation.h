@@ -9,6 +9,7 @@
 #include <kinetra/runtime/sound.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/minimap.h>
+#include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/accessibility.h>
@@ -86,7 +87,6 @@ struct FlowsPanel {
     std::array<kinetra::Aabb, 4> boxes;
     kinetra::Aabb litter, heat;
 };
-int statistics_lines(const World &world);
 inline constexpr float flows_panel_clear_top = 48;
 std::optional<FlowsPanel> flows_panel(float bottom, float clear_top = flows_panel_clear_top);
 float flows_band(double flow, double largest);
@@ -131,23 +131,19 @@ float statistics_top(const Application &application, kinetra::Vec2 viewport,
                      const HandControls *controls = nullptr,
                      const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 
-struct StatisticsPlace {
-    float left{};
-    float scale{};
-    float line_top(kinetra::Vec2 viewport, int line) const;
+struct StatisticsStrip {
+    std::vector<kinetra::ui::StatusRow> rows;
+    std::vector<std::vector<std::string_view>> cards;
+    kinetra::ui::StatusStripLayout layout;
+    float scale{1};
 };
-StatisticsPlace statistics_place();
+StatisticsStrip desktop_statistics(const Application &application, kinetra::Vec2 viewport,
+                                   const kinetra::ui::Theme &theme);
+float census_bottom(const Application &application, kinetra::Vec2 viewport, const kinetra::ui::Theme &theme);
 
-struct StatisticsRow {
-    std::string text;
-    kinetra::Vec2 corner{};
-    kinetra::Color color{};
-    std::string_view card;
-};
 struct StatisticsSheet {
     kinetra::ui::Rect bounds, close;
-    float scale{};
-    std::vector<StatisticsRow> rows;
+    StatisticsStrip strip;
 };
 inline constexpr float statistics_smallest_scale = 1, statistics_sheet_share = 1.f / 3;
 std::optional<StatisticsSheet>

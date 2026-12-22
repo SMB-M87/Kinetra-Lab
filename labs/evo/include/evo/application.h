@@ -11,6 +11,7 @@
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/time_control.h>
+#include <kinetra/view/timing.h>
 #include <kinetra/view/zoom_control.h>
 
 #include <array>
@@ -106,7 +107,8 @@ class Application {
     const HandCharges &charges() const { return charges_; }
     std::string_view fire_feedback() const;
     std::string drought_countdown() const;
-    std::string touched() const;
+    std::vector<std::pair<HandTool, std::uint64_t>> touched() const;
+    double update_rate() const { return update_rate_.rate(); }
     std::uint64_t ups{real_time_ups};
     std::uint64_t tick_limit{std::numeric_limits<std::uint64_t>::max()};
     kinetra::FrameRateSetting frame_rate_setting;
@@ -188,6 +190,7 @@ class Application {
     bool trails_{}, family_{}, density_{};
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     kinetra::TimeControl time_;
+    kinetra::RateCounter update_rate_;
     bool fitted_{}, camera_locked_{};
     bool return_to_overview_{};
     std::optional<bool> fire_lit_by_hand_;
