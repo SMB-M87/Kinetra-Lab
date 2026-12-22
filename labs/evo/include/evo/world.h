@@ -446,6 +446,7 @@ class World {
     void begin_trip(Creature &creature) const;
     void end_trip(Creature &creature, kinetra::Vec2 stone);
     void bring_across(Creature &creature, Camp &camp);
+    std::optional<Ford> sets_out(const Creature &creature, const Camp *home, int stone_wanted) const;
     std::optional<kinetra::Vec2> way_across(const Creature &creature, const Camp *home, int carrying,
                                             int stone_wanted) const;
     void lay_hearth_stones();
