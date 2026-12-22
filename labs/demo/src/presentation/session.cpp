@@ -164,7 +164,10 @@ class DemoSession final : public Session {
         choices_.zoom.observe(camera);
         kinetra::Camera2D drawn = camera;
         drawn.position = drawn.position + drawn_camera_shift(application_);
+        const kinetra::SceneView streamed = guide_.view();
         ui_frame(pointer, drawn, elapsed, &frame_time_stand_in_, nullptr);
+        if (guide_.view() != streamed)
+            application_.see(kinetra::SceneCamera{camera, guide_.view()});
         guide_.remember_shown(pointer);
     }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }

@@ -514,6 +514,40 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("while the view tips over, each picture shows every body that the next one shows at rest") {
+    for (const Vec2 window : {desktop, phone})
+        for (const bool calm : {false, true}) {
+            CAPTURE(window.x);
+            CAPTURE(calm);
+            Runtime runtime("Demo tipping over", int(window.x), int(window.y));
+            open_window(runtime, window);
+            Played played(Scenario::terrain, window);
+            played.memory->accessibility->calm = calm;
+            played.run(5);
+            const auto above_status = [&] {
+                auto picture = played.picture(runtime);
+                picture.resize(std::size_t(window.x) * std::size_t(window.y * 0.9f) * 4);
+                return picture;
+            };
+            int pictures = 0;
+            for (const auto mode : {kinetra::ViewMode::angled, kinetra::ViewMode::perspective,
+                                    kinetra::ViewMode::flat, kinetra::ViewMode::perspective}) {
+                played.memory->chosen_view->mode = mode;
+                do {
+                    CAPTURE(pictures);
+                    played.run(1);
+                    const auto tipping = above_status();
+                    const auto view = played.memory->view;
+                    played.session->advance(0, played.input.next_frame(), played.camera);
+                    REQUIRE(played.memory->view == view);
+                    CHECK((above_status() == tipping));
+                    ++pictures;
+                } while (played.memory->view != played.memory->settled_view());
+            }
+            CHECK(pictures >= (calm ? 4 : 90));
+        }
+}
+
 TEST_CASE("in a session a click on an agent's drawn top selects it, and one on the floor walks the player") {
     int selected = 0;
     for (const auto &[name, view] : scene_views)
