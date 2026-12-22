@@ -31,6 +31,14 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch();
 const context = await browser.newContext();
 const page = await context.newPage();
+await page.addInitScript(() => {
+  globalThis.handedTypes = [];
+  const create = URL.createObjectURL;
+  URL.createObjectURL = (blob) => {
+    globalThis.handedTypes.push(blob.type);
+    return create.call(URL, blob);
+  };
+});
 const lines = [];
 page.on('console', (message) => lines.push(message.text()));
 page.on('pageerror', (error) => lines.push(`store check: FAIL page error: ${error.message}`));
@@ -57,13 +65,21 @@ const exported = read && (await run('export'));
 const download = exported ? await downloaded : null;
 const bundle = download ? await download.path() : null;
 const named = download?.suggestedFilename() === 'kinetra-lab-data.json';
+const json_type = download !== null && (await page.evaluate(() => globalThis.handedTypes.join())) === 'application/json';
 const format = bundle ? JSON.parse(await readFile(bundle, 'utf8')).format : null;
 page.once('filechooser', (chooser) => chooser.setFiles(bundle));
-const imported = named && format === 'kinetra-lab.export' &&
+const imported = named && json_type && format === 'kinetra-lab.export' &&
   (await run('import', async () => {
     await page.mouse.click(5, 5);
     await page.evaluate(() => { globalThis.kinetraLabChoose = true; });
   }));
+const picture_downloaded = page.waitForEvent('download', { timeout: 60000 }).catch(() => null);
+const picture = (await run('bytes')) ? await picture_downloaded : null;
+const picture_path = picture ? await picture.path() : null;
+const every_byte = Buffer.from(Array.from({ length: 256 }, (_, value) => value));
+const bytes_kept = picture_path !== null && picture.suggestedFilename() === 'every-byte.gif' &&
+  every_byte.equals(await readFile(picture_path)) &&
+  (await page.evaluate(() => globalThis.handedTypes.join())) === 'image/gif';
 const scene = JSON.parse(await readFile(resolve('labs/demo/tests/data/two-groups.json'), 'utf8'));
 scene.name = 'Web Import';
 page.once('filechooser', (chooser) => chooser.setFiles({
@@ -77,10 +93,11 @@ const scene_listed = scene_imported && (await run('list', async () => {}, 'scene
 const record_kept = (await run('record', async () => {}, 'scenes')) && (await run('best', async () => {}, 'scenes'));
 const kept = (await page.evaluate((key) => localStorage.getItem(key), foreign[0])) === foreign[1];
 const left = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('kinetra-lab/')));
-const ok = wrote && read && imported && scene_listed && record_kept && kept && left.length === 0;
+const ok = wrote && read && imported && bytes_kept && scene_listed && record_kept && kept && left.length === 0;
 console.log(`${ok ? 'PASS' : 'FAIL'} web store: written, read back after a reload, ${room}` +
   `${imported ? ', exported and imported' : `; export and import failed (download ${download ? 'made' : 'missing'}, ` +
-    `file ${named ? 'named kinetra-lab-data.json' : 'misnamed'}, format ${format})`}` +
+    `file ${named ? 'named kinetra-lab-data.json' : 'misnamed'}, type ${json_type ? 'JSON' : 'wrong'}, format ${format})`}` +
+  `${bytes_kept ? ', bytes handed out as a GIF' : '; a file of bytes did not arrive as handed out'}` +
   `${scene_listed ? ', a scene imported, listed after a reload and run' : `; the scene was ${scene_imported ? 'imported but not listed or not run' : 'not imported'}`}` +
   `${record_kept ? ", Dotio's record kept across a reload" : "; Dotio's record was not kept across a reload"}` +
   `${kept ? '' : '; another key was changed'}${left.length === 0 ? '' : `; left behind: ${left.join(', ')}`}`);

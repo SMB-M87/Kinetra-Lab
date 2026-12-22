@@ -32,7 +32,7 @@ std::optional<std::string> WebStore::load(const std::string &name) const {
 
 bool WebStore::save(const std::string &name, std::string_view text) {
     if (!valid_utf8(text))
-        throw std::invalid_argument("A web store keeps only UTF-8 text: " + name);
+        return false;
     return storage_->set(key_of(name), text);
 }
 
@@ -161,9 +161,9 @@ class LocalStorage final : public PageStorage {
 };
 
 // clang-format off
-EM_JS(int, kinetra_lab_files_download, (const char *name, const char *text, int size), {
+EM_JS(int, kinetra_lab_files_download, (const char *name, const char *bytes, int size, const char *type), {
     try {
-        const blob = new Blob([UTF8ToString(text, size, true)], {type: "application/json"});
+        const blob = new Blob([HEAPU8.slice(bytes, bytes + size)], {type: UTF8ToString(type)});
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
@@ -229,9 +229,10 @@ EM_JS(void, kinetra_lab_files_restart, (), {
 
 class BrowserFiles final : public PageFiles {
   public:
-    bool download(std::string_view file_name, std::string_view text) override {
-        const std::string name(file_name);
-        return kinetra_lab_files_download(name.c_str(), text.data(), static_cast<int>(text.size())) != 0;
+    bool download(std::string_view file_name, std::string_view bytes, std::string_view media_type) override {
+        const std::string name(file_name), type(media_type);
+        return kinetra_lab_files_download(name.c_str(), bytes.data(), static_cast<int>(bytes.size()),
+                                          type.c_str()) != 0;
     }
     void choose() override { kinetra_lab_files_choose(); }
     Choice chosen(std::string &text) override {
