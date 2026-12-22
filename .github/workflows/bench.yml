@@ -94,7 +94,7 @@ jobs:
           if [ -f "$OUT/report.md" ]; then
             cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
           fi
-          for file in report.md summary.csv runs.csv; do
+          for file in report.md summary.csv statistics.csv floors.csv runs.csv; do
             if [ -f "$OUT/$file" ]; then
               echo "=== $file"
               cat "$OUT/$file"

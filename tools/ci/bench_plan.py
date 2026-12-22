@@ -12,15 +12,28 @@ VALUE = re.compile(r"[A-Za-z0-9_+][A-Za-z0-9_+.:-]*")
 SEED = re.compile(r"[0-9]{1,10}")
 LARGEST_SEED = 2**32 - 1
 FILTERS = {"--variant": VALUE, "--scenario": VALUE, "--seed": SEED}
-TRAILER = "Bench:"
+TRAILER = "bench:"
+
+
+def trailers(message: str) -> list[str]:
+    found: list[str] = []
+    inside = False
+    for line in message.splitlines():
+        if line.strip().lower().startswith(TRAILER):
+            found.append(line.strip()[len(TRAILER) :])
+            inside = True
+        elif inside and line.strip() and (line[0].isspace() or line.startswith("--")):
+            found[-1] += f" {line}"
+        else:
+            inside = False
+    return found
 
 
 def requests(text: str, message: str) -> list[str]:
     if text.strip():
         parts = text.split(";")
     else:
-        lines = (line.strip() for line in message.splitlines())
-        parts = [line[len(TRAILER) :] for line in lines if line.startswith(TRAILER)]
+        parts = trailers(message)
     return [" ".join(part.split()) for part in parts if part.strip()]
 
 
@@ -30,6 +43,12 @@ def job(request: str, number: int, root: Path) -> dict[str, str]:
         raise ValueError(f"{file}: not an experiment file, labs/<lab>/experiments/<name>.json")
     if not (root / file).is_file():
         raise ValueError(f"{file}: no such file in this commit")
+    try:
+        experiment = json.loads((root / file).read_text(encoding="utf-8"))
+    except ValueError:
+        raise ValueError(f"{file}: not valid JSON") from None
+    if not isinstance(experiment, dict) or "lab" not in experiment:
+        raise ValueError(f"{file}: names no lab, so it is no experiment for kinetra_bench run")
     if len(filters) % 2:
         raise ValueError(f"{request}: every filter needs a value")
     for option, value in zip(filters[::2], filters[1::2]):
@@ -44,7 +63,7 @@ def job(request: str, number: int, root: Path) -> dict[str, str]:
 def plan(text: str, message: str, root: Path) -> list[dict[str, str]]:
     asked = requests(text, message)
     if not asked:
-        raise ValueError(f"no experiment named: add a line '{TRAILER} <file> [filters]' to the commit message")
+        raise ValueError(f"no experiment named: add a line 'Bench: <file> [filters]' to the commit message")
     return [job(request, number, root) for number, request in enumerate(asked, 1)]
 
 

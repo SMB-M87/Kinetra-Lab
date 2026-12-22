@@ -29,7 +29,7 @@ class BenchPlan(unittest.TestCase):
         self.root = Path(folder.name)
         for file in (GUARANTEE, DEMO):
             (self.root / file).parent.mkdir(parents=True)
-            (self.root / file).write_text("{}")
+            (self.root / file).write_text('{"lab": "any"}')
 
     def run_plan(self, text: str = "", message: str = "") -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -80,6 +80,20 @@ class BenchPlan(unittest.TestCase):
         self.refused("not an experiment file", text="labs/i4sim/experiments/../../../x.json")
         self.refused("not an experiment file", text="/etc/passwd")
 
+    def test_a_file_that_kinetra_bench_run_cannot_read_is_refused(self) -> None:
+        (self.root / GUARANTEE).write_text('{"experiment": "standard.json"}')
+        self.refused("names no lab", text=GUARANTEE)
+        (self.root / GUARANTEE).write_text('{"lab": ')
+        self.refused("not valid JSON", text=GUARANTEE)
+
+    def test_a_wrapped_request_keeps_its_filters(self) -> None:
+        message = f"Bench: {GUARANTEE} --seed 1\n  --seed 2\n--seed 3\nBench: {DEMO}\n\n  --seed 9\n"
+        self.assertEqual([job["filters"] for job in self.jobs(message=message)], ["--seed 1 --seed 2 --seed 3", ""])
+
+    def test_the_trailer_counts_in_any_case(self) -> None:
+        jobs = self.jobs(message=f"bench: {DEMO}\nBENCH: {GUARANTEE}")
+        self.assertEqual([job["file"] for job in jobs], [DEMO, GUARANTEE])
+
     def test_filters_are_checked(self) -> None:
         self.refused("every filter needs a value", text=f"{GUARANTEE} --seed")
         self.refused("unknown filter", text=f"{GUARANTEE} --output x")
@@ -109,6 +123,8 @@ class EveryExperiment(unittest.TestCase):
         self.assertTrue(files)
         for path in files:
             experiment = json.loads(path.read_text(encoding="utf-8"))
+            if "lab" not in experiment:
+                continue
             for option, names in (("--scenario", experiment.get("scenarios", [])), ("--variant", experiment.get("variants", {}))):
                 file = path.relative_to(ROOT).as_posix()
                 filters = " ".join(f"{option} {name}" for name in names)
@@ -153,6 +169,10 @@ class Results(unittest.TestCase):
         log, summary = self.print_results({"report.md": "# R\n", "summary.csv": "s,1\n", "runs.csv": "r,2\n"})
         self.assertEqual(log, "=== report.md\n# R\n=== summary.csv\ns,1\n=== runs.csv\nr,2\n")
         self.assertEqual(summary, "# R\n")
+
+    def test_every_lab_prints_its_statistics(self) -> None:
+        log, _ = self.print_results({"statistics.csv": "a\n", "floors.csv": "b\n", "runs.csv": "c\n"})
+        self.assertEqual(log, "=== statistics.csv\na\n=== floors.csv\nb\n=== runs.csv\nc\n")
 
     def test_an_experiment_without_a_report_still_prints_its_runs(self) -> None:
         self.assertEqual(self.print_results({"runs.csv": "r,2\n"}), ("=== runs.csv\nr,2\n", ""))
