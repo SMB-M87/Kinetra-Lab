@@ -1842,7 +1842,7 @@ void World::turn_night() {
         const auto point = night_point(margin, around);
         if (!point)
             continue;
-        creatures_.push_back(make_founder_creature(*night_hunter_, true, *point,
+        creatures_.push_back(make_founder_creature(*night_hunter_, true, point,
                                                    has_regions() ? around.center() : kinetra::Vec2{}));
         ++night_pack_;
         ++tally_.night_hunters;
