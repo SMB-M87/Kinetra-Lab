@@ -234,9 +234,15 @@ void draw_disc_chart(ui::Frame &frame, ui::Rect area, const DiscChart &chart) {
     series(chart.human, "YOU", look.colors.accent);
 }
 
-GamesScreen::GamesScreen(std::vector<SavedGame> games, bool waiting)
+GamesScreen::GamesScreen(std::vector<SavedGame> games, bool waiting, std::string_view first_shown)
     : games_(std::move(games)), waiting_(waiting) {
     show_only(std::nullopt);
+    const auto first = std::ranges::find(games_, first_shown, &SavedGame::entry);
+    if (first == games_.end())
+        return;
+    list_.selected = static_cast<std::size_t>(first - games_.begin());
+    list_.scroll = static_cast<float>(list_.selected);
+    show_selected();
 }
 
 const SavedGame *GamesScreen::shown() const {
@@ -298,22 +304,32 @@ bool GamesScreen::seek_on_chart(ui::Frame &frame, ui::Rect area, bool live) {
     frame.explain(area, chart_card);
     const ui::WidgetId id = frame.id("", chart_card);
     const auto point = kinetra::ui_actions(frame.input()).point;
-    const bool started = live && point.started && frame.hovered(area, id);
-    if (started)
+    const auto &fingers = frame.input().fingers;
+    const auto held = std::ranges::find_if(fingers, [&](const kinetra::Finger &finger) {
+        return chart_finger_ ? finger.went_down == *chart_finger_
+                             : live && finger.started && area.contains(finger.start);
+    });
+    const bool by_finger = held != fingers.end();
+    const bool started =
+        by_finger ? !chart_finger_ : live && fingers.empty() && point.started && frame.hovered(area, id);
+    if (started && !by_finger)
         frame.activate(id);
-    if (live && replay_ && frame.active() == id && area.size.x > 0) {
-        const float share = std::clamp((point.position.x - area.left()) / area.size.x, 0.f, 1.f);
+    if (!frame.runtime())
+        chart_finger_ = by_finger && !held->ended ? std::optional(held->went_down) : std::nullopt;
+    if (live && replay_ && (by_finger || frame.active() == id) && area.size.x > 0) {
+        const float x = by_finger ? held->position.x : point.position.x;
+        const float share = std::clamp((x - area.left()) / area.size.x, 0.f, 1.f);
         replay_->go_to(static_cast<std::size_t>(snapped(share * static_cast<float>(replay_->last()))));
     }
     return started;
 }
 
-void GamesScreen::draw_rows(ui::Frame &frame, ui::Rect area) const {
+void GamesScreen::draw_rows(ui::Frame &frame, ui::Rect area, const ui::ListState &list) const {
     if (!frame.runtime())
         return;
     const float scale = frame.scale(), padding = frame.theme().metrics.padding * scale;
     for (std::size_t row = 0; row < listed_.size(); ++row) {
-        const ui::Rect place = ui::list_row(frame, area, list_, row, list_lines);
+        const ui::Rect place = ui::list_row(frame, area, list, row, list_lines);
         if (place.size.y <= 0)
             continue;
         const Match &match = games_[listed_[row]].match;
@@ -363,7 +379,7 @@ GamesScreen::Press GamesScreen::frame(ui::Frame &frame, const GamesLayout &layou
         ui::list(frame, layout.list, rows_, pressable ? list_ : still, list_card, list_lines);
     if (pressable && selected)
         show_selected();
-    draw_rows(frame, layout.list);
+    draw_rows(frame, layout.list, pressable ? list_ : still);
     frame.explain(layout.board, board_card);
     still_board(frame, layout.board, replay_ ? replay_->position() : Position{},
                 replay_ ? replay_->move().square : Move::no_square);

@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -49,7 +50,8 @@ class GamesScreen {
   public:
     static constexpr std::size_t list_lines = 3;
 
-    explicit GamesScreen(std::vector<SavedGame> games, bool waiting = false);
+    explicit GamesScreen(std::vector<SavedGame> games, bool waiting = false,
+                         std::string_view first_shown = {});
 
     struct Press {
         bool leave{};
@@ -69,7 +71,8 @@ class GamesScreen {
     void show_selected();
     bool step_buttons(kinetra::ui::Frame &frame, const GamesLayout &layout, bool live, bool pointed);
     bool seek_on_chart(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool live);
-    void draw_rows(kinetra::ui::Frame &frame, kinetra::ui::Rect area) const;
+    void draw_rows(kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                   const kinetra::ui::ListState &list) const;
     void draw_words(kinetra::ui::Frame &frame, const GamesLayout &layout, const Ladder &ladder) const;
 
     std::vector<SavedGame> games_;
@@ -78,6 +81,7 @@ class GamesScreen {
     std::vector<std::size_t> listed_;
     std::vector<std::string> rows_;
     kinetra::ui::ListState list_;
+    std::optional<std::uint64_t> chart_finger_;
     std::optional<Replay> replay_;
 };
 }

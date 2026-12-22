@@ -27,15 +27,25 @@ std::uint32_t seed_from(const nlohmann::json &number) {
 
 std::string date_from(const nlohmann::json &data) {
     const auto text = data.at("date").get<std::string>();
-    const bool plain = std::ranges::all_of(
-        text, [](char letter) { return (letter >= '0' && letter <= '9') || letter == '-'; });
-    if (text.size() > 10 || !plain)
+    constexpr std::string_view shape = "0000-00-00";
+    const bool dated = std::ranges::equal(text, shape, [](char letter, char place) {
+        return place == '-' ? letter == '-' : letter >= '0' && letter <= '9';
+    });
+    if (!dated)
         throw std::invalid_argument("A saved Reversi game needs a date such as 2026-12-22");
     return text;
 }
 
 bool newer_first(const SavedGame &a, const SavedGame &b) {
-    return a.entry > b.entry;
+    return kinetra_lab::older_entry(b.entry, a.entry);
+}
+
+kinetra_lab::Budget games_budget() {
+    auto budget = kinetra_lab::budgets::reversi_games();
+    budget.counted = [](const kinetra_lab::StoreEntry &entry) {
+        return entry.name.ends_with(game_file_end) && entry.size <= longest_game_file;
+    };
+    return budget;
 }
 
 std::optional<SavedGame> load_game(kinetra_lab::Store &store, const std::string &entry) {
@@ -91,7 +101,7 @@ bool keep_game(kinetra_lab::Store &store, const SavedGame &game) {
         return false;
     }
     try {
-        kinetra_lab::trim(store, kinetra_lab::budgets::reversi_games(), game.entry);
+        kinetra_lab::trim(store, games_budget(), game.entry);
     } catch (const std::exception &) {
         return true;
     }
@@ -99,12 +109,11 @@ bool keep_game(kinetra_lab::Store &store, const SavedGame &game) {
 }
 
 std::vector<SavedGame> load_games(kinetra_lab::Store &store) {
-    const auto budget = kinetra_lab::budgets::reversi_games();
+    const auto budget = games_budget();
     std::vector<std::string> entries;
     try {
         for (const auto &entry : store.entries())
-            if (entry.name.starts_with(budget.prefix) && entry.name.ends_with(game_file_end) &&
-                entry.size <= longest_game_file)
+            if (entry.name.starts_with(budget.prefix) && budget.counted(entry))
                 entries.push_back(entry.name);
     } catch (const std::exception &) {
         return {};

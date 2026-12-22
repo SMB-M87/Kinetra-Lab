@@ -105,7 +105,9 @@ TEST_CASE("a broken or foreign file is left out and the other games stay") {
                                           document(data_with("moves", "zz")),
                                           document(data_with("given_up", true)),
                                           document(data_with("given_up", "no")),
-                                          document(data_with("date", "<b>yesterday</b>"))};
+                                          document(data_with("date", "<b>yesterday</b>")),
+                                          document(data_with("date", "")),
+                                          document(data_with("date", "----------"))};
     for (const auto &text : broken) {
         CAPTURE(text);
         MemoryStore store;

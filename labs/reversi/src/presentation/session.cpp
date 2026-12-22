@@ -69,6 +69,7 @@ class ReversiSession final : public Session {
     std::uint64_t frames_{};
     std::uint64_t touches_before_game_{}, touches_before_turn_{};
     double moved_lock_{};
+    std::string ended_game_;
 
     kinetra::SettingsOverlay settings_panel() {
         return kinetra::SettingsOverlay(settings_rows(*accessibility_, sound_.settings(), my_data_.rows()),
@@ -160,7 +161,8 @@ class ReversiSession final : public Session {
 
     void open_games() {
         history_.load(*store_);
-        games_.emplace(history_.games(), history_.waiting());
+        games_.emplace(history_.games(), history_.waiting(),
+                       table_.match().result() ? std::string_view(ended_game_) : std::string_view());
     }
 
     void follow_end(double elapsed) {
@@ -213,7 +215,9 @@ class ReversiSession final : public Session {
         } else {
             ladder_.record(opponent, *result);
         }
-        history_.keep(*store_, saved_game(table_.match(), std::chrono::system_clock::now()));
+        SavedGame ended = saved_game(table_.match(), std::chrono::system_clock::now());
+        ended_game_ = ended.entry;
+        history_.keep(*store_, std::move(ended));
         log_end();
     }
 
@@ -276,12 +280,14 @@ class ReversiSession final : public Session {
         const bool opened = pressed && press.open_games;
         if (games_ && awake && press.games.leave) {
             games_.reset();
-            moved_lock_ = ui::EndScreenState{}.lock;
+            if (press.games.pressed)
+                moved_lock_ = ui::EndScreenState{}.lock;
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         } else if (opened || (playing && input.hit(kinetra::Key::g))) {
             keep_end();
             open_games();
-            moved_lock_ = ui::EndScreenState{}.lock;
+            if (opened)
+                moved_lock_ = ui::EndScreenState{}.lock;
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         } else if (again || swapped || (playing && input.hit(kinetra::Key::r))) {
             const Side human = table_.match().settings().human;

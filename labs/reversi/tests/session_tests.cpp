@@ -488,6 +488,13 @@ bool any_note(const Player &player, std::string_view words) {
         return notes && notes->lines.front().find(words) != std::string::npos;
     });
 }
+
+Vec2 end_games_button(const Player &player) {
+    const auto &entries = player.session->explained().entries();
+    const auto button = std::ranges::find(entries, games_card, [](const auto &entry) { return entry.card; });
+    REQUIRE(button != entries.end());
+    return button->rect.center();
+}
 }
 
 TEST_CASE("your games open by mouse, tap and G, step through a game and lead back to the same board") {
@@ -628,8 +635,8 @@ TEST_CASE("a second tap or click on the spot that opened or closed your games pr
         player.wait(1);
         const Match finished = player.table().match();
         const Vec2 leave = games_layout(viewport).leave.center();
-        player.touch.input.tap(kinetra::Key::g);
-        player.touch.frames(1);
+        const Vec2 open = end_games_button(player);
+        press(open);
         REQUIRE(player.session->games());
         press(leave);
         CHECK(player.session->games());

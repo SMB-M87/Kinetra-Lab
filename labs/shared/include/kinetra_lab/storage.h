@@ -298,7 +298,10 @@ struct Budget {
     std::size_t bytes{};
     std::size_t keep{};
     std::vector<std::string> pinned{};
+    std::function<bool(const StoreEntry &)> counted{};
 };
+
+bool older_entry(std::string_view a, std::string_view b);
 
 std::vector<std::string> trim(Store &store, const Budget &budget, std::string_view spare = {});
 
