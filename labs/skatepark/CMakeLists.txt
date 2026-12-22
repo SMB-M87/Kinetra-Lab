@@ -1,4 +1,4 @@
-add_library(kinetra_skatepark_logic src/park.cpp src/parts.cpp src/pieces.cpp
+add_library(kinetra_skatepark_logic src/builder.cpp src/park.cpp src/parts.cpp src/pieces.cpp
     src/reference_park.cpp src/rider.cpp src/rider_pose.cpp src/surroundings.cpp src/tricks.cpp)
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -7,7 +7,7 @@ add_library(kinetra_skatepark_saves src/park_file.cpp)
 target_link_libraries(kinetra_skatepark_saves PUBLIC kinetra_skatepark_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_tests PREFIX kinetra_skatepark
-        SOURCES tests/control_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
+        SOURCES tests/builder_tests.cpp tests/control_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
             tests/pieces_tests.cpp tests/reference_park_tests.cpp tests/rider_pose_tests.cpp
             tests/rider_tests.cpp tests/trick_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
