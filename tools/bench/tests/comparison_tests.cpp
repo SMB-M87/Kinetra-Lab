@@ -1154,3 +1154,44 @@ TEST_CASE("pooled gates and gates per scenario are read in the order the experim
         "waiting_s", 0.2);
     CHECK(bench::compare(products_first, pairings).at(0).verdict == Verdict::worse);
 }
+
+TEST_CASE("the verdict, the report and the exit code name the first gate that decides, of either kind") {
+    using bench::Verdict;
+    const auto pairings = paired(
+        baseline_values, {changed([](std::vector<double> &v, std::size_t scenario, std::uint32_t seed) {
+            v[0] += seed % 2 == 0 ? 1 : -1;
+            if (scenario == 0)
+                v[1] *= 0.8;
+            v[2] *= 0.5;
+        })});
+    const auto each = [](bench::Objective gated, std::string_view metric) {
+        return bench::with_scenario_gate(std::move(gated), metric, 0.05, bench::Rule::not_worse);
+    };
+    const auto products_first = bench::with_gate(each(objective(), "products_per_hour"), "waiting_s", 0.2);
+    const auto loss = bench::compare(products_first, pairings);
+    CHECK(loss.at(0).deciding_scenario_gate == 0);
+    CHECK_FALSE(loss.at(0).deciding_tier);
+    CHECK(loss.at(0).failed_gates == std::vector<std::size_t>{2});
+    CHECK(bench::verdict_status(loss) == 1);
+    const auto report = bench::report_markdown(products_first, loss, {"Test", {}});
+    CHECK(report.find("| **worse** | products per scenario, a gate: small (worse, -20.0 %); also not "
+                      "equivalent: tier 3, waiting (better) |") != std::string::npos);
+    CHECK(report.find("worst seed per scenario in `products_per_hour`") != std::string::npos);
+
+    const auto open_first = bench::with_gate(each(objective(), "cuts"), "speed", 0.01);
+    const auto open = bench::compare(open_first, pairings);
+    CHECK(open.at(0).verdict == Verdict::inconclusive);
+    CHECK(open.at(0).deciding_scenario_gate == 0);
+    CHECK(bench::verdict_status(open) == 3);
+
+    const auto two_open =
+        each(bench::with_gate(each(objective(), "cuts"), "cuts", 0.05, bench::Rule::not_worse), "speed");
+    const auto scenario_open = bench::compare(two_open, pairings);
+    CHECK(scenario_open.at(0).deciding_scenario_gate == 0);
+    CHECK_FALSE(scenario_open.at(0).deciding_tier);
+    CHECK(scenario_open.at(0).failed_gates == std::vector<std::size_t>{0});
+    const auto pooled_open = bench::compare(
+        each(bench::with_gate(objective(), "cuts", 0.05, bench::Rule::not_worse), "cuts"), pairings);
+    CHECK(pooled_open.at(0).deciding_tier == 0);
+    CHECK_FALSE(pooled_open.at(0).deciding_scenario_gate);
+}

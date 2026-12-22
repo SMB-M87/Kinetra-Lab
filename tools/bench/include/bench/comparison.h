@@ -48,6 +48,7 @@ struct ScenarioGate {
     Rule rule{Rule::equivalent};
     double floor{};
     std::vector<std::string> scenarios;
+    std::size_t pooled_before{};
 
     bool covers(std::string_view scenario) const;
 };
