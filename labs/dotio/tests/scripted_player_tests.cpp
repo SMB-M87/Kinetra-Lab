@@ -268,3 +268,42 @@ TEST_CASE("the scripted player keeps a round of Dotio going: it moves, it hits, 
     CHECK(session->request() == kinetra::SessionRequest::none);
     CHECK(memory->store->entries().empty());
 }
+
+TEST_CASE("the clips keep their rhythm: at 15 frames a second, 7 frames of fire in each leg of 15") {
+    using kinetra::Key;
+    constexpr int clip_fps = 15;
+    constexpr Key route[]{Key::d, Key::s, Key::a, Key::w};
+    for (int frame = 0; frame < 60 * clip_fps; ++frame) {
+        CAPTURE(frame);
+        const double seconds = double(frame) / clip_fps;
+        CHECK(dotio::scripted_walk(seconds) == route[(frame / clip_fps) % 4]);
+        CHECK(dotio::scripted_fire(seconds) == (frame % clip_fps < 7));
+    }
+}
+
+TEST_CASE("the player's aim leads by the speed its bolts really have, however many it has killed") {
+    OpenDotioWorld world;
+    world.camera.pixels_per_unit = 10;
+    for (const int kills : {0, 100}) {
+        CAPTURE(kills);
+        auto &player = world.player();
+        player.kills = kills;
+        player.cooldown = 0;
+        for (auto &bolt : world.world().get_bolts())
+            bolt.is_active = false;
+        const kinetra::Vec2 offset{200, 0}, velocity{0, 1.5f};
+        player.shoot(player.body.position + offset, true);
+        float bolt_speed = 0;
+        for (auto &bolt : world.world().get_bolts())
+            if (bolt.is_active)
+                bolt_speed = kinetra::length(bolt.body.velocity);
+        REQUIRE(bolt_speed > 0);
+        const auto &enemy = world.place(0, offset, velocity);
+        const auto aim = dotio::scripted_aim(world.application, world.camera);
+        REQUIRE(aim.has_value());
+        const auto point = world.camera.screen_to_world(*aim);
+        const float led = kinetra::length(point - dotio::to_world(enemy.body.position));
+        const float flown = kinetra::length(point - dotio::to_world(player.body.position));
+        CHECK(led / flown == doctest::Approx(kinetra::length(velocity) / bolt_speed).epsilon(0.02));
+    }
+}
