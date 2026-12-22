@@ -16,6 +16,7 @@
 #include <kinetra/simulation/random.h>
 #include <kinetra/simulation/state_text.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -65,6 +66,11 @@ void restore_coordination(StateReader &in, Coordination &c) {
         c.corridor_retreating >> c.passing >> c.right_of_way;
 }
 
+void check_contact_seconds(double seconds) {
+    if (!std::isfinite(seconds) || seconds < 0)
+        throw std::runtime_error("i4sim state: invalid contact seconds");
+}
+
 void store_mover(StateWriter &out, const Mover &m) {
     out.line("mover") << m.previous_position << m.parking << m.destination << m.lifecycle << m.goal_source
                       << m.operator_held << m.product << m.idle_ticks << m.transport_ticks << m.interactions
@@ -80,6 +86,7 @@ void restore_mover(StateReader &in, Mover &m) {
     m.goal_source = in.choice(GoalKind::making_way);
     in >> m.operator_held >> m.product >> m.idle_ticks >> m.transport_ticks >> m.interactions >>
         m.collision_ticks >> m.contact_seconds >> m.distance >> m.detour >> m.contacting;
+    check_contact_seconds(m.contact_seconds);
     const auto built = m.body;
     kinetra::restore_state(in, m.body);
     if (m.body.shape != built.shape || m.body.motion != built.motion ||
@@ -339,6 +346,7 @@ void ContactResolver::store_state(StateWriter &out) const {
 void ContactResolver::restore_state(StateReader &in) {
     tracker_.restore_state(in);
     in.line("contacts") >> contact_ticks_ >> contact_seconds_ >> border_contact_ticks_ >> collisions_;
+    check_contact_seconds(contact_seconds_);
 }
 
 void MoverSteering::store_state(StateWriter &out) const {

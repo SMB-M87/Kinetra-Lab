@@ -697,6 +697,36 @@ TEST_CASE("an i4sim snapshot keeps the outermost values of its blueprint and see
     CHECK(snapshot_of(read) == text);
 }
 
+TEST_CASE("an i4sim snapshot refuses contact seconds that no run can have") {
+    const auto text = pinned_state();
+    const auto joined = [](const std::vector<std::string> &words) {
+        std::string line;
+        for (const auto &word : words)
+            line += (line.empty() ? "" : " ") + word;
+        return line;
+    };
+    const auto fleet = text.find("\nfleet ");
+    REQUIRE(fleet != std::string::npos);
+    const struct {
+        std::string tag;
+        std::size_t from, word;
+    } places[]{{"contacts", 0, 2}, {"mover", fleet, 15}};
+    for (const auto &place : places)
+        for (const std::string seconds : {"7ff8000000000000", "7ff0000000000000", "bff0000000000000"}) {
+            CAPTURE(place.tag);
+            CAPTURE(seconds);
+            const auto part = text.substr(place.from);
+            auto words = words_of_line(part, place.tag);
+            const auto line = joined(words);
+            REQUIRE(words.at(place.word) == "0000000000000000");
+            words[place.word] = seconds;
+            auto changed = text;
+            changed.replace(text.find(line, place.from), line.size(), joined(words));
+            CHECK_THROWS_WITH_AS(restored_state(changed), doctest::Contains("contact seconds"),
+                                 std::runtime_error);
+        }
+}
+
 TEST_CASE("an i4sim snapshot refuses a seed, a count or a flag outside its range") {
     const auto text = pinned_state();
     const auto seed = "\nseed " + words_of_line(text, "seed").at(1) + '\n';
