@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -1616,25 +1617,22 @@ TEST_CASE("a frame draws a turning body leaning and a long one with its tail swu
     CHECK_FALSE(is_color(pixel_at(runtime, other), fill, brightness));
 }
 
-TEST_CASE("under flow the statistics show the flows panel of the last whole minute (#653)") {
+TEST_CASE(
+    "under flow the statistics show the flows panel of the last whole minute in debug mode (#653, #1071)") {
     kinetra::Runtime runtime("Evo flows", 1280, 800);
     runtime.reader().read_back(true);
-    CHECK_FALSE(evo::flows_panel(100));
-    const float below = kinetra::hud::line_top(runtime.camera.viewport, 2) - 200;
-    const auto placed = evo::flows_panel(below);
-    REQUIRE(placed);
-    CHECK(placed->bounds.max.y <= below);
-    CHECK(placed->bounds.min.y >= evo::flows_panel_clear_top);
+    const auto placed = evo::flows_panel({12, 300});
+    CHECK(placed.bounds.min == Vec2{12, 300 - evo::flows_panel_size.y});
+    CHECK(placed.bounds.max == Vec2{12 + evo::flows_panel_size.x, 300});
     const auto drawn = [&](const evo::Application &application) {
-        const auto viewport = runtime.camera.viewport;
-        const auto census = evo::census_layout(
-            evo::census_panel(application), kinetra::ui::overlay_theme(runtime),
-            kinetra::DebugMenu::scale(viewport),
-            evo::census_bottom(application, viewport, kinetra::ui::overlay_theme(runtime)));
-        const auto panel = evo::flows_panel(census.bounds.top());
-        REQUIRE(panel);
-        CHECK(panel->bounds.max.y <= census.bounds.top());
-        return *panel;
+        const auto sheet = evo::statistics_sheet(application, runtime.camera.viewport, nullptr,
+                                                 kinetra::ui::overlay_theme(runtime));
+        REQUIRE(sheet.has_value());
+        REQUIRE(sheet->flows.has_value());
+        REQUIRE(sheet->census.has_value());
+        CHECK_FALSE(sheet->flows->bounds.overlaps(
+            {sheet->census->bounds.corner, sheet->census->bounds.corner + sheet->census->bounds.size}));
+        return *sheet->flows;
     };
     const auto band_rows = [&](const evo::FlowsPanel &panel, std::size_t box, kinetra::Color color) {
         const auto &frame = runtime.reader().frame();
@@ -1661,7 +1659,7 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         auto session = evo::create_session(2, founders, settings);
         auto &application = session->application();
         application.ups = 600;
-        application.statistics = true;
+        application.statistics = application.debug = true;
         kinetra::SyntheticInput input;
         const auto frame = [&](double elapsed) {
             REQUIRE(runtime.poll(false));
@@ -1670,12 +1668,17 @@ TEST_CASE("under flow the statistics show the flows panel of the last whole minu
         };
         frame(0);
         CHECK_FALSE(application.minute_flows());
-        CHECK(band_rows(drawn(application), 0, evo::light_flow_color) == 0);
+        if (ecology == evo::Ecology::flow)
+            CHECK(band_rows(drawn(application), 0, evo::light_flow_color) == 0);
         while (application.world().seconds() < 61)
             frame(0.1);
         if (ecology == evo::Ecology::pieces) {
             CHECK_FALSE(application.minute_flows());
-            CHECK(band_rows(drawn(application), 0, evo::light_flow_color) == 0);
+            const auto sheet = evo::statistics_sheet(application, runtime.camera.viewport, nullptr,
+                                                     kinetra::ui::overlay_theme(runtime));
+            REQUIRE(sheet.has_value());
+            CHECK(sheet->census.has_value());
+            CHECK_FALSE_MESSAGE(sheet->flows.has_value(), "without plants nothing flows");
             continue;
         }
         const auto &minute = application.minute_flows();
@@ -1713,7 +1716,8 @@ TEST_CASE("the census bars follow a changed count over frames, and snap to it in
         kinetra::ui::FrameState state;
         const auto draw = [&] {
             runtime.begin();
-            evo::draw_census(runtime, application, state);
+            evo::draw_census(runtime, application,
+                             evo::census_layout(evo::census_panel(application), theme, 1, {12, 700}), state);
             runtime.end();
         };
         state.advance(1.0 / 60);
@@ -1814,11 +1818,12 @@ TEST_CASE(
 
     const auto &theme = kinetra::ui::default_theme();
     const float scale = kinetra::DebugMenu::scale(camera.viewport);
-    const auto layout = evo::census_layout(settled, theme, scale, 700);
+    const auto layout = evo::census_layout(settled, theme, scale, {12, 700});
     const auto inside = [&](const kinetra::ui::Rect &rect) {
         return rect.left() >= layout.bounds.left() && rect.right() <= layout.bounds.right() &&
                rect.top() >= layout.bounds.top() && rect.bottom() <= layout.bounds.bottom();
     };
+    CHECK(layout.bounds.left() == 12);
     CHECK(layout.bounds.bottom() == doctest::Approx(700));
     REQUIRE(layout.bars.size() == settled.tribes.size());
     for (std::size_t row = 0; row < layout.bars.size(); ++row) {
@@ -1833,10 +1838,12 @@ TEST_CASE(
     for (const auto &rate : layout.rates)
         CHECK(inside(rate));
     CHECK(layout.rates.front().top() >= layout.bars.back().bottom());
-    const auto placed =
-        evo::census_layout(settled, theme, scale, evo::census_bottom(open, camera.viewport, theme));
-    CHECK(placed.bounds.top() > kinetra::SettingsOverlay::toolbar_height);
-    CHECK(placed.bounds.right() < evo::brain_panel(camera.viewport).bounds.min.x);
+    open.statistics = open.debug = open.map_folded = true;
+    const auto sheet = evo::statistics_sheet(open, camera.viewport, nullptr, theme);
+    REQUIRE(sheet.has_value());
+    REQUIRE(sheet->census.has_value());
+    CHECK(sheet->census->bounds.top() > sheet->bounds.top());
+    CHECK(sheet->census->bounds.right() < evo::brain_panel(camera.viewport).bounds.min.x);
 }
 
 TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#629)") {
@@ -1845,7 +1852,7 @@ TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
     application.time().set_paused(true);
-    application.statistics = true;
+    application.statistics = application.debug = application.map_folded = true;
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
@@ -1854,9 +1861,10 @@ TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#
     const auto viewport = runtime.camera.viewport;
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const auto panel = evo::census_panel(application);
-    const auto layout =
-        evo::census_layout(panel, theme, kinetra::DebugMenu::scale(viewport),
-                           evo::census_bottom(application, viewport, kinetra::ui::overlay_theme(runtime)));
+    const auto sheet = evo::statistics_sheet(application, viewport, nullptr, theme);
+    REQUIRE(sheet.has_value());
+    REQUIRE(sheet->census.has_value());
+    const auto &layout = *sheet->census;
     const auto &frame = runtime.reader().frame();
     const float scale = static_cast<float>(frame.width) / viewport.x;
     const auto pixel = [&](Vec2 at) {
@@ -1872,13 +1880,14 @@ TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#
     CHECK(lit_pixels(runtime, layout.bounds.corner, layout.bounds.corner + layout.bounds.size) > 0);
 }
 
-TEST_CASE("the window draws Evo's statistics strip: a lit dot and a filled UPS bar while the world runs, a "
+TEST_CASE("in debug mode the window draws Evo's statistics strip: a lit dot and a filled UPS bar while the "
+          "world runs, a "
           "dim dot and an empty bar while it is paused (#1237)") {
     kinetra::Runtime runtime("Evo statistics", 1280, 800);
     runtime.reader().read_back(true);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
-    application.statistics = true;
+    application.statistics = application.debug = true;
     kinetra::SyntheticInput input;
     const auto viewport = runtime.camera.viewport;
     const auto &theme = kinetra::ui::overlay_theme(runtime);
@@ -1890,7 +1899,10 @@ TEST_CASE("the window draws Evo's statistics strip: a lit dot and a filled UPS b
             session->advance(1.0 / 60, input.next_frame(), runtime.camera);
         }
         session->render(runtime);
-        const auto strip = evo::desktop_statistics(application, viewport, theme);
+        const auto sheet = evo::statistics_sheet(application, viewport, nullptr, theme);
+        REQUIRE(sheet.has_value());
+        REQUIRE(sheet->strip.has_value());
+        const auto &strip = *sheet->strip;
         const auto &row = strip.layout.rows.front();
         REQUIRE(row[0].dot.has_value());
         REQUIRE(row[1].meter.has_value());
@@ -1903,6 +1915,82 @@ TEST_CASE("the window draws Evo's statistics strip: a lit dot and a filled UPS b
         CHECK(is_color(pixel(row[0].dot->center()), paused ? theme.colors.dim : theme.colors.on));
         CHECK(is_color(pixel(track.center()), theme.colors.accent) == !paused);
         CHECK(lit_pixels(runtime, row[2].value.corner, row[2].value.corner + row[2].value.size) > 0);
+    }
+}
+
+TEST_CASE("the window draws the lives as a bar of four colors, two rings from the top clockwise, lit icons "
+          "for what stands and dim ones for what does not (#1071)") {
+    for (const Vec2 viewport : {Vec2{1280, 720}, Vec2{390, 844}}) {
+        CAPTURE(viewport.x);
+        kinetra::Runtime runtime("Evo lives", static_cast<int>(viewport.x), static_cast<int>(viewport.y));
+        runtime.reader().read_back(true);
+        std::mt19937 random(7);
+        evo::WorldSettings settings;
+        settings.settling = true;
+        const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
+                                                 {evo::Brain::random(random, 0.6f), 1}};
+        evo::World lived(settings, 7, founders);
+        while (lived.tally().starved == 0)
+            lived.tick();
+        auto session = evo::create_session(std::move(lived));
+        auto &application = session->application();
+        application.time().set_paused(true);
+        application.statistics = true;
+        kinetra::SyntheticInput input;
+        input.move_to({viewport.x / 2, viewport.y / 3});
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto &theme = kinetra::ui::overlay_theme(runtime);
+        const auto sheet = evo::statistics_sheet(application, viewport, nullptr, theme);
+        REQUIRE(sheet.has_value());
+        const auto &picture = sheet->picture;
+        const auto pixel = [&](Vec2 at) {
+            const auto &frame = runtime.reader().frame();
+            const float scale = static_cast<float>(frame.width) / viewport.x;
+            return frame.pixel(static_cast<int>(at.x * scale), static_cast<int>(at.y * scale));
+        };
+        REQUIRE(picture.parts.size() >= 2);
+        for (const auto &part : picture.parts)
+            for (const auto end :
+                 {evo::LifeEnd::starved, evo::LifeEnd::aged, evo::LifeEnd::caught, evo::LifeEnd::alive})
+                CHECK(is_color(pixel(part.bar.corner + Vec2{2, 2}), evo::life_color(end)) ==
+                      (end == part.end));
+        REQUIRE(picture.rings.size() == 2);
+        for (const auto &ring : picture.rings) {
+            const auto lit = [&](float turn) {
+                const auto away =
+                    kinetra::rotated(Vec2{0, -ring.radius}, turn * 2 * std::numbers::pi_v<float>);
+                return is_color(pixel(ring.center + away), ring.color);
+            };
+            CAPTURE(ring.share);
+            REQUIRE(ring.share > 0.1f);
+            REQUIRE(ring.share < 0.9f);
+            CHECK(lit(ring.share / 2));
+            CHECK(lit(0.04f));
+            CHECK_FALSE(lit(0.96f));
+            CHECK_FALSE(lit((1 + ring.share) / 2));
+        }
+
+        const auto hue = [&](const evo::BuiltIcon &icon) {
+            int most = 0;
+            for (float y = icon.icon.top(); y < icon.icon.bottom(); ++y)
+                for (float x = icon.icon.left(); x < icon.icon.right(); ++x)
+                    most = std::max<int>(most, pixel({x, y})[0]);
+            return most;
+        };
+        REQUIRE(picture.icons.size() == 8);
+        bool lit = false, dim = false;
+        for (const auto &icon : picture.icons) {
+            CAPTURE(static_cast<int>(icon.built));
+            CHECK((hue(icon) > 100) == icon.lit);
+            lit = lit || icon.lit;
+            dim = dim || !icon.lit;
+        }
+        CHECK(lit);
+        CHECK(dim);
+        CHECK(lit_pixels(runtime, picture.curve->bounds.corner,
+                         picture.curve->bounds.corner + picture.curve->bounds.size) > 0);
     }
 }
 
@@ -2095,28 +2183,41 @@ TEST_CASE("a feed entry fades with age, and not at all under calm motion (#629)"
         CHECK(entry.alpha == 1);
 }
 
-TEST_CASE("the chronicle feed sits right above the population graph, clear of the brain (#629)") {
+TEST_CASE("the chronicle feed ends at its corner with a row per entry, and in debug mode stands on the sheet "
+          "above the picture, clear of the brain (#629, #1071)") {
     const auto &theme = kinetra::ui::default_theme();
     const Vec2 viewport{1280, 800};
     const float scale = kinetra::DebugMenu::scale(viewport);
-    const auto layout = evo::feed_layout(5, theme, scale, viewport, false);
-    REQUIRE(layout);
-    CHECK(layout->rows.size() == 5);
-    CHECK(layout->bounds.right() <= viewport.x);
-    CHECK(layout->bounds.bottom() < viewport.y - 48);
-    CHECK(layout->bounds.top() > evo::flows_panel_clear_top);
-    for (std::size_t row = 0; row < layout->rows.size(); ++row) {
-        CHECK(layout->bounds.contains(layout->rows[row].center()));
+    const auto layout = evo::feed_layout(5, theme, scale, {1268, 500});
+    CHECK(layout.rows.size() == 5);
+    CHECK(layout.bounds.right() == doctest::Approx(1268));
+    CHECK(layout.bounds.bottom() == doctest::Approx(500));
+    for (std::size_t row = 0; row < layout.rows.size(); ++row) {
+        CHECK(layout.bounds.contains(layout.rows[row].center()));
         if (row > 0)
-            CHECK(layout->rows[row].top() > layout->rows[row - 1].top());
+            CHECK(layout.rows[row].top() > layout.rows[row - 1].top());
     }
-    const auto beside = evo::feed_layout(5, theme, scale, viewport, true);
-    CHECK_FALSE(beside);
-    const Vec2 tall{1280, 1400};
-    const auto below = evo::feed_layout(5, theme, kinetra::DebugMenu::scale(tall), tall, true);
-    REQUIRE(below);
+    evo::Application application(evo::stored_open_world());
+    application.statistics = application.map_folded = true;
+    const auto feed = [&](Vec2 window) {
+        const auto sheet = evo::statistics_sheet(application, window, nullptr, theme);
+        REQUIRE(sheet.has_value());
+        if (sheet->chronicle)
+            CHECK(sheet->chronicle->bounds.bottom() <= sheet->picture.bounds.top());
+        return sheet->chronicle;
+    };
+    CHECK_FALSE(feed(viewport).has_value());
+    application.debug = true;
+    CHECK(feed(viewport).has_value());
+    application.follow(application.world().creatures().front().id);
+    REQUIRE(application.whole_brain() != nullptr);
+    const auto brain = evo::attention_panel(viewport);
+    if (const auto beside = feed(viewport))
+        CHECK((beside->bounds.top() >= brain.max.y || beside->bounds.left() >= brain.max.x));
+    const Vec2 tall{1280, 1800};
+    const auto below = feed(tall);
+    REQUIRE(below.has_value());
     CHECK(below->bounds.top() >= evo::attention_panel(tall).max.y);
-    CHECK_FALSE(evo::feed_layout(5, theme, scale, {1280, 200}, false));
 }
 
 TEST_CASE("Evo draws its touch controls only while touch is the device, and its statistics sheet across the "
@@ -2156,13 +2257,13 @@ TEST_CASE("Evo draws its touch controls only while touch is the device, and its 
     CHECK(sheet->bounds.left() == 0);
     CHECK(sheet->bounds.right() == runtime.camera.viewport.x);
     CHECK(sheet->bounds.bottom() == runtime.camera.viewport.y);
-    CHECK_FALSE(sheet->strip.rows.empty());
-    CHECK(sheet->bounds.contains(sheet->strip.layout.panel.center()));
+    CHECK_FALSE(sheet->strip.has_value());
+    CHECK_FALSE(sheet->picture.parts.empty());
+    CHECK(sheet->bounds.contains(sheet->picture.bounds.center()));
     const auto desk = evo::statistics_sheet(session->application(), runtime.camera.viewport, &layout);
     REQUIRE(desk.has_value());
-    CHECK(desk->strip.layout.panel.left() == kinetra::hud::margin);
-    CHECK(desk->strip.layout.panel.bottom() ==
-          doctest::Approx(runtime.camera.viewport.y - kinetra::hud::margin));
+    CHECK(desk->bounds.bottom() == runtime.camera.viewport.y);
+    CHECK(desk->picture.parts.size() == sheet->picture.parts.size());
     session->application().statistics = false;
 
     frame_at(input.move_to({430, 195}).next_frame());

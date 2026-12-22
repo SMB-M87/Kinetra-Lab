@@ -296,12 +296,15 @@ void Application::select(kinetra::Vec2 point) {
 
 void Application::sample() {
     const auto count = census(world_);
+    const auto night_hunters = count.population - census(world_, Counted::residents).population;
+    const auto held = [](std::size_t number) {
+        return static_cast<std::uint16_t>(std::min<std::size_t>(number, 0xffff));
+    };
     if (history_.size() == history_limit)
         history_.erase(history_.begin());
-    history_.push_back(
-        {static_cast<std::uint16_t>(std::min<std::size_t>(count.population, 0xffff)), count.mean_generation,
-         static_cast<std::uint16_t>(std::min<std::size_t>(count.hunters, 0xffff)), world_.tally().births,
-         world_.tally().starved + world_.tally().aged + world_.tally().caught});
+    history_.push_back({held(count.population), count.mean_generation, held(count.hunters),
+                        held(night_hunters), world_.tally().births,
+                        world_.tally().starved + world_.tally().aged + world_.tally().caught});
     next_sample_tick_ = world_.ticks() + real_time_ups;
 }
 

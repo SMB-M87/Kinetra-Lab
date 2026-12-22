@@ -351,6 +351,7 @@ class World {
     bool lit(kinetra::Vec2 point) const;
     bool sheltered(kinetra::Vec2 point) const;
     bool night() const;
+    bool night_hunter(const Creature &creature) const;
     struct NightClock {
         bool night{};
         bool moonlit{};
@@ -446,8 +447,10 @@ class World {
     void begin_trip(Creature &creature) const;
     void end_trip(Creature &creature, kinetra::Vec2 stone);
     void bring_across(Creature &creature, Camp &camp);
-    std::optional<kinetra::Vec2> way_across(const Creature &creature, const Camp *home, int carrying,
-                                            int stone_wanted) const;
+    float off_the_way(kinetra::Vec2 position, const Camp &camp) const;
+    const Camp *camp_whose_way(const Creature &creature) const;
+    std::optional<Ford> sets_out(const Creature &creature, int stone_wanted) const;
+    std::optional<kinetra::Vec2> way_across(const Creature &creature, int carrying, int stone_wanted) const;
     void lay_hearth_stones();
     void use_camp(Camp &camp, Creature &creature);
     bool tend_fire(Camp &camp, Creature &creature);
@@ -493,7 +496,6 @@ class World {
     kinetra::Vec2 clear_wall_step(std::span<const kinetra::Aabb> walls, kinetra::Vec2 position,
                                   kinetra::Vec2 step, float radius) const;
     void turn_night();
-    bool night_hunter(const Creature &creature) const;
     void tell_night_deaths();
     void grow_food();
     void grow_plants();
@@ -591,6 +593,7 @@ struct Census {
     float mutation_chance{1}, mutation_strength{1};
 };
 
-Census census(const World &world);
+enum class Counted : std::uint8_t { everyone, residents };
+Census census(const World &world, Counted counted = Counted::everyone);
 
 }

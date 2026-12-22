@@ -460,6 +460,28 @@ TEST_CASE("holding CTRL asks MY DATA's rows once, not on every frame (#475)") {
     CHECK(data.rows().at(0).info == "2");
 }
 
+TEST_CASE("a tap just below SETTINGS asks MY DATA's rows while a key goes down (Kinetra#731)") {
+    const auto memory = std::make_shared<GuideMemory>();
+    int asked = 0;
+    memory->data_rows = [&asked] {
+        return std::vector<kinetra::ActionRow>{{"THIS BROWSER", [] {}, std::to_string(++asked)}};
+    };
+    for (const bool key : {false, true}) {
+        CAPTURE(key);
+        kinetra_lab::DataRows data(memory);
+        kinetra::SettingsOverlay settings({});
+        kinetra::Camera2D camera;
+        camera.viewport = {390, 844};
+        kinetra::SyntheticInput input;
+        if (key)
+            input.press(kinetra::Key::d);
+        const auto now = input.touch_tap(1, {10, kinetra::SettingsOverlay::toolbar_height + 4}).next_frame();
+        CHECK(data.renewed(settings, now));
+        settings.update(now, camera);
+        CHECK(settings.visible());
+    }
+}
+
 TEST_CASE("a panel without MY DATA's rows is never renewed") {
     kinetra_lab::DataRows none(nullptr);
     CHECK(none.rows().empty());

@@ -144,6 +144,11 @@ class ReleaseShots(unittest.TestCase):
         takes, worlds = shots(RELEASES / "v0_3_0" / "shoot.sh")
         spec, options = {name: (spec_of(spec), options) for name, spec, options in takes}["energy"]
         self.assertEqual(spec["stats"], "1", "the panel shows with the statistics")
+        self.assertEqual(spec.get("debug"), "1", "the panel shows in debug mode only")
+        director = DIRECTOR.read_text(encoding="utf-8")
+        for key, member in {"stats": "statistics", "debug": "debug"}.items():
+            self.assertIn(f'app_.{member} = spec_.count("{key}")', director, "the director sets it")
+        self.assertRegex(director, FILM_WINDOW, "the window the layout test of the flows panel looks at")
         seconds, made = worlds[Path(options[options.index("--load-world") + 1]).stem]
         self.assertEqual(made[made.index("--ecology") + 1], "flow")
         self.assertEqual(float(seconds) % 60, 0)
@@ -172,6 +177,7 @@ class ReleaseShots(unittest.TestCase):
         self.assertGreater(line["stocks"]["hunters"], 0, "hunters live")
 
 
+FILM_WINDOW = r'getenv\("EVO_FILM"\) \? 1920 : 1280, std::getenv\("EVO_FILM"\) \? 1080 : 800'
 STREAM_GROUP, STREAM_SPEED, STREAM_REACH = 5, 1.0, 3.0
 
 
