@@ -274,7 +274,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "guarantee.json",
                              "guarantee-1600.json",
                              "guarantee-mutation.json",
-                             "guarantee-mutation-smoke.json"}) {
+                             "guarantee-mutation-smoke.json",
+                             "paths.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
@@ -388,7 +389,9 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         REQUIRE(next());
         CHECK(bench::unrecorded_columns(i4sim::test::BenchAdapter::columns, line) ==
               std::vector<std::string>{"border_stop_ticks", "infeasible_stop_ticks", "border_contact_ticks",
-                                       "infeasible_solves", "unguarded_solves"});
+                                       "infeasible_solves", "unguarded_solves", "turning_per_meter",
+                                       "peak_curvature", "path_length_ratio", "measured_legs",
+                                       "smoothing_fallbacks"});
         CHECK_NOTHROW(bench::compare_recordings(
             i4sim::test::BenchAdapter::columns, line + '\n',
             bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));
@@ -402,6 +405,10 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         }
         CHECK_FALSE(next());
     }
+    const auto paths = std::get<0>(load("paths.json"));
+    CHECK(paths.matrix.scenarios == standard.matrix.scenarios);
+    CHECK(paths.matrix.seeds.size() == 30);
+    CHECK(paths.gates.size() == 7);
     const auto [convergence_file, convergence] = load("convergence.json");
     CHECK(convergence_file.matrix.scenarios == standard.matrix.scenarios);
     std::vector<unsigned> steps;

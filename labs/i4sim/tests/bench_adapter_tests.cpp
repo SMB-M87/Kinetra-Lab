@@ -80,6 +80,11 @@ void check_same(const MotionRun &a, const MotionRun &b) {
     CHECK(a.violations == b.violations);
     CHECK(a.first_violation_tick == b.first_violation_tick);
     CHECK(a.first_violation == b.first_violation);
+    CHECK(a.turning_per_meter == b.turning_per_meter);
+    CHECK(a.peak_curvature == b.peak_curvature);
+    CHECK(a.path_length_ratio == b.path_length_ratio);
+    CHECK(a.measured_legs == b.measured_legs);
+    CHECK(a.smoothing_fallbacks == b.smoothing_fallbacks);
 }
 
 constexpr std::uint32_t touching_seed = 2;
@@ -366,7 +371,7 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.ticks = 300;
     std::ostringstream out;
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0,0");
     CHECK_FALSE(bench.violation(result));
     result.safety_cuts = 9;
     result.negligible_cuts = 4;
@@ -381,9 +386,15 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.border_contact_ticks = 1;
     result.infeasible_solves = 11;
     result.unguarded_solves = 5;
+    result.turning_per_meter = 0.1;
+    result.peak_curvature = 2.5;
+    result.path_length_ratio = 1.125;
+    result.measured_legs = 16;
+    result.smoothing_fallbacks = 7;
     out.str("");
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5,"
+                       "0.10000000000000001,2.5,1.125,16,7");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
     std::size_t columns = 1, values = 1;
@@ -485,44 +496,30 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     const std::vector<std::string> variants{"default", "fine"};
     const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
     const auto line = [](const std::string &variant) {
-        return std::vector<std::string>{variant,
-                                        "test-environment",
-                                        "1",
-                                        "18",
-                                        "3",
-                                        "100",
-                                        "2.5",
-                                        "1",
-                                        "4",
-                                        "0",
-                                        "0",
-                                        "0",
-                                        "6",
-                                        "2",
-                                        "50",
-                                        "72000",
-                                        "57",
-                                        "7",
-                                        "150",
-                                        "36",
-                                        "720",
-                                        "0",
-                                        "0",
-                                        "1",
-                                        "9000",
-                                        "10",
-                                        "20",
-                                        "40",
-                                        "400",
-                                        "60",
-                                        "250",
-                                        "288000",
-                                        "kinetra_bench run x.json"};
+        return std::vector<std::string>{variant,  "test-environment",
+                                        "1",      "18",
+                                        "3",      "100",
+                                        "2.5",    "1",
+                                        "4",      "0",
+                                        "0",      "0",
+                                        "6",      "2",
+                                        "50",     "72000",
+                                        "57",     "7",
+                                        "150",    "36",
+                                        "720",    "0",
+                                        "0",      "1",
+                                        "9000",   "10",
+                                        "20",     "40",
+                                        "400",    "60",
+                                        "1.5",    "4.25",
+                                        "1.125",  "16",
+                                        "7",      "250",
+                                        "288000", "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{0.75, 150, 180, 36,     1,   3,    57,  7,   2,   0.25, 0.5,
-                                       6,    4,   2.5, 288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2,    0.3};
+    const std::vector<double> expected{0.75, 150,    180, 36,   1,   3,   57,  7, 2,   0.25, 0.5,  6,     4,
+                                       2.5,  288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2, 0.3, 1.5,  4.25, 1.125, 7};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
@@ -593,6 +590,42 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
           "The warm-up must be at least 0 and shorter than seconds");
     CHECK(fault({"test-environment"}, {{"a", "{}"}}, 1, -1) ==
           "The warm-up must be at least 0 and shorter than seconds");
+}
+
+TEST_CASE("a run measures how its movers' paths look, and traffic is what makes them turn (#247)") {
+    const auto floor = load_blueprint(fixture_blueprint("test-environment"));
+    auto lone_floor = floor;
+    lone_floor.movers.resize(1);
+    const MotionRunOptions options{.ticks = 12000};
+    const auto alone = run_motion(lone_floor, 1, {}, options);
+    const auto crowd = run_motion(floor, 1, {}, options);
+    for (const auto *run : {&alone, &crowd}) {
+        CHECK(run->measured_legs >= run->completed);
+        CHECK(run->path_length_ratio >= 1);
+        CHECK(run->turning_per_meter > 0);
+        CHECK(run->peak_curvature > 0);
+        CHECK(run->smoothing_fallbacks == 0);
+    }
+    CHECK(alone.measured_legs < crowd.measured_legs);
+    CHECK(alone.turning_per_meter < 1);
+    CHECK(alone.peak_curvature < 0.1);
+    CHECK(alone.path_length_ratio < 1.1);
+    CHECK(crowd.turning_per_meter > 2 * alone.turning_per_meter);
+    CHECK(crowd.peak_curvature > 0.5);
+    CHECK(crowd.path_length_ratio > alone.path_length_ratio);
+}
+
+TEST_CASE("a lone mover's paths measure the same at a finer step (#247)") {
+    auto floor = load_blueprint(fixture_blueprint("test-environment"));
+    floor.movers.resize(1);
+    MotionSettings fine;
+    fine.steps_per_second = 800;
+    const auto run = run_motion(floor, 1, {}, {.ticks = 12000});
+    REQUIRE(run.measured_legs > 0);
+    const auto finer = run_motion(floor, 1, fine, {.ticks = 48000});
+    CHECK(finer.measured_legs == run.measured_legs);
+    CHECK(finer.path_length_ratio == doctest::Approx(run.path_length_ratio).epsilon(0.02));
+    CHECK(finer.turning_per_meter == doctest::Approx(run.turning_per_meter).epsilon(0.1));
 }
 
 TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers first touch") {
