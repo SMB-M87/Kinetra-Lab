@@ -963,6 +963,202 @@ TEST_CASE("on a dense display the replay's panel stays on the screen, off the ba
     }
 }
 
+namespace {
+struct ListButtons {
+    Rect panel, rows;
+    std::vector<Rect> buttons;
+};
+
+ListButtons list_buttons(Vec2 size, bool can_open) {
+    dotio::ReplayList list({}, can_open);
+    const auto theme = dotio::theme();
+    const auto input = SyntheticInput{}.next_frame();
+    kinetra::ui::FrameState state;
+    kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(size), state);
+    list.frame(frame, {{0, 0}, size}, true);
+    std::vector<Rect> rects;
+    for (const auto &entry : frame.explained().entries())
+        rects.push_back(entry.rect);
+    REQUIRE(rects.size() == (can_open ? 6 : 5));
+    return {rects[0], rects[1], {rects.begin() + 2, rects.end()}};
+}
+}
+
+TEST_CASE("on a phone 360 to 430 wide every label of the REPLAYS panel fits inside its button (#1290)") {
+    constexpr std::array<std::string_view, 4> labels{"BACK", "PLAY", "DOWNLOAD", "OPEN A FILE"};
+    const auto theme = dotio::theme();
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{360, 640}, Vec2{360, 800}, Vec2{412, 915}, Vec2{430, 932}}) {
+        for (const bool can_open : {true, false}) {
+            CAPTURE(size.x);
+            CAPTURE(can_open);
+            const float scale = kinetra::DebugMenu::scale(size);
+            const auto shown = list_buttons(size, can_open);
+            for (std::size_t each = 0; each < shown.buttons.size(); ++each) {
+                CAPTURE(labels[each]);
+                const Rect button = shown.buttons[each];
+                const float label =
+                    kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, labels[each]) * scale;
+                CHECK(label + 2 * theme.metrics.border_width * scale < button.size.x);
+                CHECK(button.left() >= shown.panel.left());
+                CHECK(button.right() <= shown.panel.right());
+                CHECK(button.bottom() <= shown.panel.bottom());
+                CHECK_FALSE(overlap(button, shown.rows));
+                for (std::size_t other = 0; other < each; ++other)
+                    CHECK_FALSE(overlap(button, shown.buttons[other]));
+            }
+        }
+    }
+}
+
+TEST_CASE("on a desktop window the buttons of the REPLAYS panel keep one row (#1290)") {
+    for (const Vec2 size : {Vec2{640, 480}, Vec2{980, 730}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        for (const bool can_open : {true, false}) {
+            CAPTURE(size.x);
+            CAPTURE(can_open);
+            const auto shown = list_buttons(size, can_open);
+            for (const Rect button : shown.buttons) {
+                CHECK(button.top() == shown.buttons.front().top());
+                CHECK(button.size == shown.buttons.front().size);
+            }
+        }
+    }
+}
+
+namespace {
+bool label_fits(std::string_view label, Rect button, const kinetra::ui::Theme &theme, float scale) {
+    const float width = kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, label) * scale;
+    return width + 2 * theme.metrics.border_width * scale <= button.size.x;
+}
+
+std::vector<dotio::ListedReplay> two_replays() {
+    std::vector<dotio::ListedReplay> replays(2);
+    replays[0].entry = "first";
+    replays[1].entry = "second";
+    return replays;
+}
+}
+
+TEST_CASE("at every width from a small phone to a desktop, upright or on its side, the REPLAYS labels fit "
+          "and take a second row only where one is too narrow (#1290)") {
+    constexpr std::array<std::string_view, 4> labels{"BACK", "PLAY", "DOWNLOAD", "OPEN A FILE"};
+    const auto theme = dotio::theme();
+    float widest = 0;
+    for (const auto label : labels)
+        widest = std::max(widest, kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, label));
+    int one_row = 0, two_rows = 0;
+    for (int width = 320; width <= 1100; ++width) {
+        for (const float height : {360.f, 430.f, 640.f, 932.f}) {
+            const Vec2 size{static_cast<float>(width), height};
+            CAPTURE(size.x);
+            CAPTURE(size.y);
+            const float scale = kinetra::DebugMenu::scale(size);
+            const auto shown = list_buttons(size, true);
+            const auto &buttons = shown.buttons;
+            for (std::size_t each = 0; each < buttons.size(); ++each) {
+                CAPTURE(labels[each]);
+                CHECK(label_fits(labels[each], buttons[each], theme, scale));
+                CHECK(buttons[each].bottom() <= shown.panel.bottom());
+                CHECK_FALSE(overlap(buttons[each], shown.rows));
+            }
+            const bool split = buttons.back().top() > buttons.front().top();
+            const float quarter = (shown.rows.size.x - 3 * theme.metrics.gap * scale) / 4;
+            const float needed = (widest + 2 * theme.metrics.padding) * scale;
+            if (std::abs(quarter - needed) > 0.01f)
+                CHECK(split == (quarter < needed));
+            ++(split ? two_rows : one_row);
+        }
+    }
+    CHECK(one_row > 0);
+    CHECK(two_rows > 0);
+}
+
+TEST_CASE("on a phone each REPLAYS button does what its label says, in both rows, and the space between them "
+          "does nothing (#1290)") {
+    using dotio::ListAction;
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{360, 640}}) {
+        CAPTURE(size.x);
+        const auto theme = dotio::theme();
+        dotio::ReplayList list(two_replays(), true);
+        kinetra::ui::FrameState state;
+        SyntheticInput input;
+        int finger = 0;
+        const auto step = [&] {
+            const auto now = input.next_frame();
+            kinetra::ui::Frame frame(now, theme, kinetra::DebugMenu::scale(size), state);
+            return list.frame(frame, {{0, 0}, size}, false).action;
+        };
+        const auto tap = [&](Vec2 at) {
+            input.touch_tap(++finger, at);
+            const auto action = step();
+            CHECK(step() == ListAction::none);
+            return action;
+        };
+        step();
+        const auto buttons = list_buttons(size, true).buttons;
+        const Rect back_button = buttons[0], play_button = buttons[1], download_button = buttons[2],
+                   open_button = buttons[3];
+        REQUIRE(download_button.top() > back_button.bottom());
+        CHECK(play_button.top() == back_button.top());
+        CHECK(open_button.top() == download_button.top());
+        CHECK(play_button.left() > back_button.right());
+        CHECK(open_button.left() > download_button.right());
+
+        constexpr std::array expected{ListAction::back, ListAction::play, ListAction::download,
+                                      ListAction::open};
+        for (std::size_t each = 0; each < buttons.size(); ++each) {
+            CAPTURE(each);
+            const Rect button = buttons[each];
+            CHECK(tap(button.center()) == expected[each]);
+            CHECK(tap({button.left() + 2, button.top() + 2}) == expected[each]);
+            CHECK(tap({button.right() - 2, button.bottom() - 2}) == expected[each]);
+        }
+        const float between = (back_button.bottom() + download_button.top()) / 2;
+        CHECK(tap({back_button.center().x, between}) == ListAction::none);
+        CHECK(tap({play_button.center().x, between}) == ListAction::none);
+    }
+}
+
+TEST_CASE("on a phone the REPLAYS list gives up the height of the second button row and no more (#1290)") {
+    const auto theme = dotio::theme();
+    for (const Vec2 size : {Vec2{320, 568}, Vec2{360, 640}, Vec2{390, 844}, Vec2{430, 932}}) {
+        CAPTURE(size.x);
+        const auto shown = [&](bool can_open) {
+            dotio::ReplayList list(two_replays(), can_open);
+            list.set_note({"Saved.", false});
+            const auto input = SyntheticInput{}.next_frame();
+            kinetra::ui::FrameState state;
+            kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(size), state);
+            list.frame(frame, {{0, 0}, size}, true);
+            std::vector<Rect> rects;
+            for (const auto &entry : frame.explained().entries())
+                rects.push_back(entry.rect);
+            REQUIRE(rects.size() == (can_open ? 6 : 5));
+            return rects;
+        };
+        const auto three = shown(false), four = shown(true);
+        const float gap = theme.metrics.gap * kinetra::DebugMenu::scale(size);
+        REQUIRE(four.back().top() > four[2].top());
+        CHECK(four[2].size.y == doctest::Approx(three[2].size.y));
+        CHECK(four[1].top() == doctest::Approx(three[1].top()));
+        CHECK(four[1].size.y == doctest::Approx(three[1].size.y - three[2].size.y - gap));
+    }
+}
+
+TEST_CASE("a page that cannot open files keeps its three REPLAYS buttons in one row on a phone (#1290)") {
+    constexpr std::array<std::string_view, 3> labels{"BACK", "PLAY", "DOWNLOAD"};
+    const auto theme = dotio::theme();
+    for (int width = 320; width <= 430; ++width) {
+        const Vec2 size{static_cast<float>(width), 800};
+        CAPTURE(width);
+        const auto shown = list_buttons(size, false);
+        REQUIRE(shown.buttons.size() == labels.size());
+        for (std::size_t each = 0; each < labels.size(); ++each) {
+            CHECK(shown.buttons[each].top() == shown.buttons.front().top());
+            CHECK(label_fits(labels[each], shown.buttons[each], theme, kinetra::DebugMenu::scale(size)));
+        }
+    }
+}
+
 TEST_CASE("an enemy that appears in a replay counts from its arrival, also after a jump back or ahead") {
     dotio::ReplayPlayer player(kept_replay());
     const auto arrivals = [&] {

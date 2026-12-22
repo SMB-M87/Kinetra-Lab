@@ -92,6 +92,8 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             set_tests_properties(kinetra_launcher:seed-${name} PROPERTIES
                 LABELS unit TIMEOUT 30 PASS_REGULAR_EXPRESSION "Kinetra: Invalid seed")
         endforeach()
+        kinetra_lab_add_argument_check(kinetra_launcher:usage-names-scenarios kinetra
+            "--scenario terrain[|]gravity[|].*[|]swarm[|]rally[]] [[]--habitat NAME" --unknown)
         kinetra_lab_add_argument_check(kinetra_launcher:frames-text kinetra
             "Kinetra: Argument outside supported range" --frames abc)
         kinetra_lab_add_argument_check(kinetra_launcher:agents-too-many kinetra

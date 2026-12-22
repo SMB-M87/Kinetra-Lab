@@ -1,5 +1,7 @@
 #pragma once
 #include "launcher/applications.h"
+#include "reversi/match.h"
+#include "reversi/presentation/session.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/session.h>
@@ -13,6 +15,7 @@
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -37,6 +40,8 @@ class Stage {
     static constexpr int steps_per_frame = 4;
     static constexpr int clip_fps = steps_per_second / steps_per_frame;
     static_assert(steps_per_second % steps_per_frame == 0, "a clip frame is a whole number of steps");
+    static constexpr int film_steps_per_frame = 2;
+    static constexpr int film_fps = steps_per_second / film_steps_per_frame;
     using FrameScript = std::function<void(int frame)>;
 
     Stage(kinetra::Runtime &runtime, std::filesystem::path output, std::string scene);
@@ -50,6 +55,8 @@ class Stage {
     const demo::Application &demo() const;
     evo::Application &evo();
     void start_i4sim(std::string_view blueprint);
+    void start_reversi(reversi::MatchSettings settings, std::span<const reversi::Match> played = {});
+    const reversi::Session &reversi() const;
     const kinetra::ui::ExplainRegistry &explained() const;
     std::string status();
 
@@ -72,7 +79,10 @@ class Stage {
     void click_debug_label(std::string_view label);
 
     void shot();
+    void film() { frame_steps_ = film_steps_per_frame; }
     void record(int frames, const FrameScript &script);
+    void record_until(int limit, const FrameScript &script, const std::function<bool()> &done);
+    int frames_per_second() const { return steps_per_second / frame_steps_; }
     void write_frame() const;
 
     std::filesystem::path clip_directory() const { return output_ / scene_; }
@@ -95,6 +105,7 @@ class Stage {
     std::unique_ptr<kinetra::Session> session_;
     dotio::Application *dotio_{};
     std::size_t settings_actions_{};
+    int frame_steps_{steps_per_frame};
     kinetra::SyntheticInput input_;
     kinetra::Vec2 pointer_;
     kinetra::ColorVision vision_{kinetra::ColorVision::normal};
