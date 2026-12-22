@@ -103,6 +103,14 @@ class BenchPlan(unittest.TestCase):
             ],
         )
 
+    def test_the_content_and_not_the_folder_decides_between_run_and_tune(self) -> None:
+        (self.root / MOTION).write_text('{"lab": "demo"}')
+        (self.root / DEMO).write_text(TUNING)
+        self.assertEqual(
+            [(job["command"], job["filters"]) for job in self.jobs(text=f"{MOTION} --seed 3; {DEMO}")],
+            [("run", "--seed 3"), ("tune", "")],
+        )
+
     def test_a_tuning_takes_no_filters(self) -> None:
         self.refused("a tuning takes no filters", text=f"{MOTION} --seed 1")
         self.refused("a tuning takes no filters", text=f"{TUNE_SMOKE} --scenario hard")
