@@ -1,10 +1,10 @@
 {
   "lab": "dotio",
-  "description": "Verdict on level 2's capture gap (#248, step 5): capture.json's gates with the tuned weights, on the two hundred seeds from 101, which no tuning saw. Thirty seeds cannot decide it: a single uncaptured start weighs as much as twenty others. It passes when the capture gap is better beyond 25 % and the uncaptured starts not worse than one in a hundred. The weights are today's until the tunings are done; the tuned ones go into every file that names the level",
+  "description": "Verdict on level 2's capture gap (#248, step 5): capture.json's gates with the tuned weights, on the two hundred seeds from 301, which no tuning and no probe saw. Thirty seeds cannot decide it: a single uncaptured start weighs as much as twenty others. It passes when the capture gap is better beyond 25 % and the uncaptured starts not worse than one in a hundred. The weights are today's until the tunings are done; the tuned ones go into every file that names the level",
   "seconds": 1,
   "budgetSeconds": 900,
   "scenarios": ["capture-1", "capture-2"],
-  "seeds": {"from": 101, "count": 200},
+  "seeds": {"from": 301, "count": 200},
   "baseline": "today",
   "gates": [
     {"metric": "capture_gap", "rule": "better", "margin": 0.25},

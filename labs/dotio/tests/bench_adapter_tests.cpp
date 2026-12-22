@@ -602,11 +602,11 @@ TEST_CASE(
         for (const char *seeds : {"seeds", "validationSeeds"}) {
             CAPTURE(seeds);
             CHECK_FALSE(holds_seed(tuning.at(seeds), 1, 30));
-            CHECK_FALSE(holds_seed(tuning.at(seeds), 101, 300));
+            CHECK_FALSE(holds_seed(tuning.at(seeds), 101, 500));
         }
     }
-    CHECK_FALSE(holds_seed(bundled("search-tuning").at("seeds"), 1, 300));
-    CHECK_FALSE(holds_seed(bundled("presets-sweep").at("seeds"), 1, 300));
+    CHECK_FALSE(holds_seed(bundled("search-tuning").at("seeds"), 1, 500));
+    CHECK_FALSE(holds_seed(bundled("presets-sweep").at("seeds"), 1, 500));
 }
 
 TEST_CASE("the verdict files name one variant per level, on the seeds held out for them (#248)") {
@@ -631,8 +631,9 @@ TEST_CASE("the verdict files name one variant per level, on the seeds held out f
         if (!std::string(name).starts_with("verdict-"))
             continue;
         const auto &seeds = experiment.at("seeds");
-        CHECK(seeds.at("from") == (std::string(name) == "verdict-strength-agreed" ? 1 : 101));
-        CHECK(seeds.at("count") == (std::string(name) == "verdict-capture" ? 200 : 30));
+        const bool capture = std::string(name) == "verdict-capture";
+        CHECK(seeds.at("from") == (std::string(name) == "verdict-strength-agreed" ? 1 : capture ? 301 : 101));
+        CHECK(seeds.at("count") == (capture ? 200 : 30));
     }
     CHECK(levels.size() == 4);
 }
