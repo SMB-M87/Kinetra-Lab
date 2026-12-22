@@ -72,11 +72,13 @@ std::vector<ParkProblem> park_problems(const Park &park) {
 
 kinetra::Aabb park_extent(const Park &park) {
     std::optional<kinetra::Aabb> whole;
-    for (const auto &part : park)
-        for (const auto corner : footprint(part).core()) {
+    for (const auto &part : park) {
+        const auto shape = footprint(part);
+        for (const auto corner : shape.core()) {
             const kinetra::Aabb point{corner, corner};
             whole = whole ? whole->merged(point) : point;
         }
+    }
     return whole.value_or(kinetra::Aabb{{-1, -1}, {1, 1}});
 }
 

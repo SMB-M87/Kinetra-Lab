@@ -8,6 +8,6 @@ namespace skatepark {
 
 inline constexpr kinetra::Color park_surroundings{0.20f, 0.27f, 0.18f, 1};
 
-void draw_from_above(kinetra::Renderer &renderer, const Park &park);
+void draw_from_above(kinetra::Renderer &renderer, const Park &park, float pixel);
 
 }

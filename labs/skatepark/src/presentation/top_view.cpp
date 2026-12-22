@@ -19,6 +19,7 @@ constexpr std::array<Color, static_cast<std::size_t>(Surface::count)> surface_co
 constexpr Color outline{0.10f, 0.11f, 0.13f, 0.75f};
 constexpr float outline_width = 0.04f, coping_width = 0.12f;
 constexpr float darkest = 0.72f, lighter_per_metre = 0.16f, lightest = 1.45f;
+constexpr float thinnest = 1.5f;
 constexpr int strips = 12;
 
 Color at_height(Surface surface, float height) {
@@ -33,6 +34,7 @@ constexpr Color metal = surface_colors[static_cast<std::size_t>(Surface::metal)]
 struct Pen {
     Renderer &renderer;
     const Part &part;
+    float pixel;
 
     void area(std::initializer_list<Vec2> corners, float height) const {
         std::vector<Vec2> placed;
@@ -45,7 +47,7 @@ struct Pen {
         area({box.min, {box.max.x, box.min.y}, box.max, {box.min.x, box.max.y}}, height);
     }
     void line(Vec2 from, Vec2 to, float width, Color color) const {
-        renderer.line(in_park(part, from), in_park(part, to), width, color);
+        renderer.line(in_park(part, from), in_park(part, to), std::max(width, thinnest * pixel), color);
     }
     void edge(kinetra::Aabb box) const {
         const Vec2 right_low{box.max.x, box.min.y}, left_high{box.min.x, box.max.y};
@@ -62,11 +64,12 @@ float share(int step, int steps) {
 }
 
 void ramp(const Pen &pen, kinetra::Aabb box, float from, float to) {
-    const float length = box.max.x - box.min.x;
-    for (int strip = 0; strip < strips; ++strip)
-        pen.box({{box.min.x + length * share(strip, strips), box.min.y},
-                 {box.min.x + length * share(strip + 1, strips), box.max.y}},
-                from + (to - from) * share(2 * strip + 1, 2 * strips));
+    const Vec2 start{box.min.x, from}, end{box.max.x, to};
+    for (int strip = 0; strip < strips; ++strip) {
+        const auto left = kinetra::lerp(start, end, share(strip, strips));
+        const auto right = kinetra::lerp(start, end, share(strip + 1, strips));
+        pen.box({{left.x, box.min.y}, {right.x, box.max.y}}, (left.y + right.y) / 2);
+    }
 }
 
 void draw_terrain(const Pen &pen) {
@@ -179,8 +182,8 @@ bool on_the_floor(PartKind kind) {
     return kind == PartKind::ground || kind == PartKind::terrain;
 }
 
-void draw(Renderer &renderer, const Part &part) {
-    const Pen pen{renderer, part};
+void draw(Renderer &renderer, const Part &part, float pixel) {
+    const Pen pen{renderer, part, pixel};
     const auto box = extent(part);
     switch (part.kind) {
     case PartKind::terrain:
@@ -229,7 +232,7 @@ void draw(Renderer &renderer, const Part &part) {
 
 }
 
-void draw_from_above(Renderer &renderer, const Park &park) {
+void draw_from_above(Renderer &renderer, const Park &park, float pixel) {
     std::vector<const Part *> order;
     order.reserve(park.size());
     for (const auto &part : park)
@@ -241,7 +244,7 @@ void draw_from_above(Renderer &renderer, const Park &park) {
         return layer(*a) != layer(*b) ? layer(*a) < layer(*b) : a->base < b->base;
     });
     for (const auto *part : order)
-        draw(renderer, *part);
+        draw(renderer, *part, pixel);
 }
 
 }

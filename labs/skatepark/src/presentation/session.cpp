@@ -40,7 +40,7 @@ class ParkSession final : public kinetra::Session {
 
     void render(kinetra::Runtime &runtime) override {
         runtime.begin(park_surroundings);
-        draw_from_above(runtime.renderer(), park_);
+        draw_from_above(runtime.renderer(), park_, runtime.camera.world_length(1));
         runtime.end();
     }
 
