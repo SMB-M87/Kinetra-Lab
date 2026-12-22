@@ -179,4 +179,8 @@ Park reference_park() {
          .sizes = {{Size::radius, 1.8f}, {Size::height, 1.8f}, {Size::width, 2.7f}, {Size::deck, 1.26f}}}};
 }
 
+Spot reference_start() {
+    return {.place = {4.4f, -17}, .turn = toward_south};
+}
+
 }
