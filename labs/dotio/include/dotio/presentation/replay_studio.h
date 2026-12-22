@@ -59,7 +59,7 @@ class ReplayStudio {
     explicit ReplayStudio(OpenedReplay replay);
 
     void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
-                 kinetra::SceneView view);
+                 kinetra::SceneView view, std::optional<kinetra::SceneView> settled = {});
     StudioChoice frame(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool drawn_only);
     void render(kinetra::Runtime &runtime, kinetra::SceneView view);
 
@@ -79,7 +79,7 @@ class ReplayStudio {
     kinetra::Vec2 dragged(const kinetra::Input &input) const;
     void seek_on_bar(kinetra::ui::Frame &frame, kinetra::ui::Rect bar);
     void move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
-                     kinetra::SceneView view);
+                     kinetra::SceneView view, kinetra::SceneView settled);
 
     ReplayPlayer player_;
     kinetra::DebugMenu menu_;

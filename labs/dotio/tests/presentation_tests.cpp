@@ -4811,3 +4811,34 @@ TEST_CASE("TAB while a Dotio replay plays goes one view on, tips the picture ove
     CHECK(run.session->application().ticks_total() == died);
     CHECK(run.session->application().fingerprint() == print);
 }
+
+TEST_CASE("FRAME SCENE right after TAB in a Dotio replay fits the scene in the view that TAB chose") {
+    Runtime runtime("Dotio replay frame after TAB", 1280, 800);
+    ReplaysRun run(runtime);
+    run.press(explained_rect(*run.session, dotio::studio_card));
+    REQUIRE(run.watching());
+    run.press(explained_rect(*run.session, dotio::studio_card, 7));
+    const auto frame_scene = [&] {
+        for (const auto &entry : run.session->explained().entries())
+            if (entry.card == "dotio.replay.frame_scene")
+                return entry.rect.center();
+        FAIL("no FRAME SCENE");
+        return Vec2{};
+    };
+    for (const auto &view : {SceneView{angled_view}, SceneView{perspective_view}, SceneView{}}) {
+        CAPTURE(view_name(view.mode));
+        run.input.move_to(frame_scene());
+        run.frame(run.input.next_frame());
+        run.frame(run.input.tap(Key::tab).click(MouseButton::left).next_frame());
+        run.frame(run.input.next_frame());
+        REQUIRE(run.memory->view != view);
+        for (int frame = 0; frame < 40; ++frame)
+            run.frame(run.input.next_frame());
+        REQUIRE(run.memory->view == view);
+        const float shown = runtime.camera.pixels_per_unit;
+        run.frame(run.input.click(MouseButton::left).next_frame());
+        run.frame(run.input.next_frame());
+        run.frame(run.input.next_frame());
+        CHECK(shown == doctest::Approx(runtime.camera.pixels_per_unit));
+    }
+}

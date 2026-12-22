@@ -301,7 +301,8 @@ class DotioSession final : public Session {
         if (studio_)
             guide_.take_next_view_key(pointer);
         if (studio_)
-            studio_->advance(elapsed, guide_.world_input(pointer, false), camera, guide_.view());
+            studio_->advance(elapsed, guide_.world_input(pointer, false), camera, guide_.view(),
+                             guide_.settled_view());
         studio_choice_ = {};
         list_choice_ = {};
         ui_frame(pointer, camera, elapsed, nullptr);

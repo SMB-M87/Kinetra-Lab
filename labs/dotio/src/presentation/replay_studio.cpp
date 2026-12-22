@@ -252,7 +252,7 @@ ReplayStudio::ReplayStudio(OpenedReplay replay) : player_(std::move(replay)), pi
 }
 
 void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
-                           kinetra::SceneView view) {
+                           kinetra::SceneView view, std::optional<kinetra::SceneView> settled) {
     using kinetra::Key;
     if (input.hit(Key::space))
         player_.set_playing(!player_.playing());
@@ -274,7 +274,7 @@ void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra:
         if (const auto divergence = player_.divergence())
             note_ = {divergence_text(player_.replay(), *divergence), true};
     player_.shown().mark_aided();
-    move_camera(elapsed, input, camera, view);
+    move_camera(elapsed, input, camera, view, settled.value_or(view));
 }
 
 void ReplayStudio::toggle_debug_panel() {
@@ -333,7 +333,7 @@ kinetra::Vec2 ReplayStudio::dragged(const kinetra::Input &input) const {
 }
 
 void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
-                               kinetra::SceneView view) {
+                               kinetra::SceneView view, kinetra::SceneView settled) {
     using kinetra::Key;
     kinetra::Input on_view = input;
     std::erase_if(on_view.fingers,
@@ -348,7 +348,7 @@ void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kine
 
     auto &world = player_.shown().simulation();
     const auto offset = world.world_offset();
-    const float scene = scene_zoom(camera.viewport, player_.recorded_view(), view);
+    const float scene = scene_zoom(camera.viewport, player_.recorded_view(), settled);
     if (std::exchange(frame_scene_, false)) {
         ghost_ = false;
         pixels_per_unit_ = scene;
