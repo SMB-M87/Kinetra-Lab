@@ -463,6 +463,39 @@ TEST_CASE("name_rows names every row by its place, keeps an id set before, and t
     CHECK(later[1].id == "demo.motion.speed");
 }
 
+TEST_CASE("a row that has only its label gets the card of its prefix and label, and a card it names itself "
+          "stays (#1277)") {
+    std::vector<kinetra::DebugEntry> rows{{.label = "SINGLE TICK", .depth = 1},
+                                          {.label = "FIRE LIGHT", .depth = 1, .card = "evo.overlay.light"},
+                                          {.label = "UPS (1/s)", .depth = 1}};
+    kinetra_lab::name_cards(rows, 0, "lab.menu");
+    CHECK(rows[0].card == "lab.menu.single_tick");
+    CHECK(rows[1].card == "evo.overlay.light");
+    CHECK(rows[2].card == "lab.menu.ups_1_s");
+    CHECK(rows[0].id.empty());
+    CHECK(rows[0].label == "SINGLE TICK");
+}
+
+TEST_CASE(
+    "name_cards leaves the rows before its first row alone, and a later call with another prefix leaves "
+    "the cards given before (#1277)") {
+    std::vector<kinetra::DebugEntry> rows{{.label = "LAYERS"}};
+    kinetra_lab::name_cards(rows, rows.size(), "lab.menu");
+    CHECK(rows[0].card.empty());
+    rows.push_back({.label = "SEPARATION", .depth = 1});
+    kinetra_lab::name_cards(rows, 1, "lab.layer");
+    CHECK(rows[0].card.empty());
+    CHECK(rows[1].card == "lab.layer.separation");
+    rows.push_back({.label = "SEPARATION", .depth = 1});
+    kinetra_lab::name_cards(rows, 0, "lab.menu");
+    CHECK(rows[0].card == "lab.menu.layers");
+    CHECK(rows[1].card == "lab.layer.separation");
+    CHECK(rows[2].card == "lab.menu.separation");
+    std::vector<kinetra::DebugEntry> none;
+    kinetra_lab::name_cards(none, 0, "lab.menu");
+    CHECK(none.empty());
+}
+
 namespace {
 class LoggedSession final : public kinetra_lab::Session {
   public:
