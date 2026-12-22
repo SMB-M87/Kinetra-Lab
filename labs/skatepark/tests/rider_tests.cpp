@@ -506,9 +506,9 @@ TEST_CASE("A rider who gets up after riding a turn stands on the wheels, not in 
 }
 
 TEST_CASE("A rider who pops too late against a ledge does not hang on it for good") {
-    Ride ride({ground(), ledge(0.4f)}, {.place = {0, -0.9f}, .turn = 2});
-    ride.roll(1.5f);
-    ride.go(0.2f, popping);
+    Ride ride({ground(), ledge(0.4f)}, {.place = {0, -1.05f}, .turn = 2});
+    ride.roll(1.75f);
+    ride.go(0.25f, popping);
     auto before = ride.rider.state();
     while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 600) {
         before = ride.rider.state();
