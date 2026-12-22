@@ -119,13 +119,13 @@ int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy
             bolt.is_active = false;
             if (--victim->hits_remaining > 0) {
                 if (!inert)
-                    moments.add(moment_of(MomentKind::enemy_hit, *victim));
+                    moments.add(moment_of(MomentKind::enemy_hit, *victim, enemies));
                 continue;
             }
             victim->is_active = false;
             if (inert)
                 continue;
-            moments.add(moment_of(MomentKind::kill, *victim));
+            moments.add(moment_of(MomentKind::kill, *victim, enemies));
             ++kills;
             const float health = victim->is<Recover>() ? 40.f : victim->is<Kamikaze>() ? 20.f : 10.f;
             player.health = std::min(player.max_health, player.health + health);

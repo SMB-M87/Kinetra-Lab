@@ -93,15 +93,17 @@ void Enemy::player_bumped_into_enemy() {
             else if (simulation_->get_player().health <= 0.0f)
                 simulation_->end_round(DeathCause::kamikaze,
                                        body.position - simulation_->get_player().body.position);
-            else if (!invulnerable)
-                simulation_->add_moment(
-                    {.kind = MomentKind::player_hit, .at = simulation_->get_player().body.position});
+            else if (!invulnerable) {
+                auto hit = moment_of(MomentKind::player_hit, *this, simulation_->get_enemies());
+                hit.at = simulation_->get_player().body.position;
+                simulation_->add_moment(hit);
+            }
         } else {
             if (simulation_->get_player().mana < simulation_->get_player().max_mana)
                 simulation_->get_player().mana += is<Recover>() ? 40.0f : 20.0f;
             if (is<Recover>() && simulation_->get_player().health < simulation_->get_player().max_health)
                 simulation_->get_player().health += 40.0f;
-            simulation_->add_moment(moment_of(MomentKind::touch, *this));
+            simulation_->add_moment(moment_of(MomentKind::touch, *this, simulation_->get_enemies()));
         }
         is_active = false;
     }

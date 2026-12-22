@@ -29,24 +29,33 @@ void Feedback::show(std::string_view text, double seconds) {
     pop_.start();
 }
 
+void Feedback::join_wave(Hunter hunter) {
+    if (std::ranges::find(wave_, hunter) == wave_.end())
+        wave_.push_back(hunter);
+}
+
 bool Feedback::wave_cleared(Simulation &simulation) {
+    bool cleared = false;
+    for (const auto &moment : simulation.moments()) {
+        if (!moment.hunting || moment.kind == MomentKind::enemy_hit)
+            continue;
+        join_wave({moment.slot, moment.generation});
+        if (moment.hunters_left > 0)
+            continue;
+        cleared = cleared || (moment.kind == MomentKind::kill && wave_.size() >= wave_enemies);
+        wave_.clear();
+    }
     bool hunted = false;
     std::size_t slot = 0;
     for (const auto &enemy : simulation.get_enemies()) {
         const Hunter hunter{slot++, enemy.generation()};
-        if (!enemy.is_active || enemy.frozen || !hunting(enemy))
+        if (!hunting(enemy))
             continue;
         hunted = true;
-        if (std::ranges::find(wave_, hunter) == wave_.end())
-            wave_.push_back(hunter);
+        join_wave(hunter);
     }
-    if (hunted)
-        return false;
-    const bool killed = std::ranges::any_of(simulation.moments(), [](const Moment &moment) {
-        return moment.kind == MomentKind::kill && moment.hunting;
-    });
-    const bool cleared = killed && wave_.size() >= wave_enemies;
-    wave_.clear();
+    if (!hunted)
+        wave_.clear();
     return cleared;
 }
 

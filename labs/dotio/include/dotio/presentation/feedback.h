@@ -73,6 +73,7 @@ class Feedback {
 
     void ring(kinetra::Vec2 at, kinetra::Color color);
     void show(std::string_view text, double seconds);
+    void join_wave(Hunter hunter);
     bool wave_cleared(Simulation &simulation);
 };
 

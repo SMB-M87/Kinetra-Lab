@@ -4,11 +4,13 @@
 #include <kinetra/view/input.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <vector>
 
 namespace dotio {
 class Enemy;
+template <typename T> struct Tracker;
 
 enum class MomentKind {
     player_hit,
@@ -23,10 +25,13 @@ struct Moment {
     kinetra::Vec2 at{};
     kinetra::Color color{};
     bool hunting{};
+    std::size_t slot{};
+    std::uint64_t generation{};
+    std::size_t hunters_left{};
 };
 
 [[nodiscard]] bool hunting(const Enemy &enemy);
-[[nodiscard]] Moment moment_of(MomentKind kind, const Enemy &enemy);
+[[nodiscard]] Moment moment_of(MomentKind kind, const Enemy &enemy, Tracker<Enemy> &enemies);
 
 class Moments {
   public:

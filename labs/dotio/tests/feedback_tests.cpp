@@ -424,6 +424,40 @@ TEST_CASE("a hunter that comes and falls within one frame counts for the wave") 
     CHECK(arena.feedback.text() == wave_text);
 }
 
+TEST_CASE(
+    "a last hunter that explodes on an invulnerable player after a kill in the same frame clears no wave") {
+    Arena arena(3);
+    for (std::size_t slot = 0; slot < 3; ++slot)
+        arena.enemy(slot, {200, 100 * static_cast<float>(slot)}, AiState::attack);
+    arena.frame();
+    arena.shoot(arena.world->get_enemies()[0]);
+    arena.shoot(arena.world->get_enemies()[1]);
+    auto &last = arena.enemy(2, {20, 0}, AiState::kamikaze);
+    last.invulnerable = true;
+    last.tick();
+    REQUIRE_FALSE(last.is_active);
+    REQUIRE(arena.kinds() == Kinds{MomentKind::kill, MomentKind::kill});
+    arena.frame();
+    CHECK_FALSE(arena.feedback.pop().started());
+}
+
+TEST_CASE("a hunter that comes after the last kill of a frame starts a new wave and hides no cleared one") {
+    Arena arena(4);
+    for (std::size_t slot = 0; slot < 3; ++slot)
+        arena.enemy(slot, {200, 100 * static_cast<float>(slot)}, AiState::attack);
+    arena.frame();
+    for (std::size_t slot = 0; slot < 3; ++slot)
+        arena.shoot(arena.world->get_enemies()[slot]);
+    auto &next = arena.enemy(3, {300, 0}, AiState::pursue);
+    arena.frame();
+    CHECK(arena.feedback.text() == wave_text);
+    arena.frame(full, wave_text_seconds + 0.1);
+    REQUIRE_FALSE(arena.feedback.pop().started());
+    arena.shoot(next);
+    arena.frame();
+    CHECK_MESSAGE(!arena.feedback.pop().started(), "the new wave counted the hunters of the last one");
+}
+
 TEST_CASE("only the first of two kamikazes that reach a dying player gives a moment, the death") {
     Arena arena(2);
     arena.world->get_player().health = 30;
