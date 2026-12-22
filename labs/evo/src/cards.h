@@ -689,7 +689,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hud.map",
             "Map",
-            "The explored ground, a dot per group and the view in mint. A place your line has not reached is an outline with a dim name; it fills once reached.",
+            "Explored ground, a dot per group, the view in mint. A place fills once your line reaches it.",
             "The world has no edge and creatures wander off; the map shows where each group lives.",
             "Click a dot or a place's name to look there, or drag across the map.",
             "labs/evo/docs/cards.md#the-statistics",
@@ -1657,7 +1657,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.start.maze",
             "Maze",
-            "The same large world, begun between the walls of its maze; grazers sense a wall and slide along.",
+            "The same large world, begun in its maze; grazers sense a wall and slide along it.",
             "Food out of sight behind a wall asks for more than walking straight at it.",
             "In LAB, turn on GOALS and see which goals a wall stands in front of.",
             "labs/evo/docs/cards.md#the-worlds",
