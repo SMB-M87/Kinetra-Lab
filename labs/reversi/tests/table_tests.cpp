@@ -1,6 +1,7 @@
 #include "reversi/presentation/pace.h"
 #include "reversi/presentation/screen.h"
 #include "reversi/presentation/table.h"
+#include "reversi/search.h"
 #include "reversi/testing/positions.h"
 #include "reversi/testing/thinking.h"
 
@@ -17,7 +18,9 @@
 
 using namespace reversi;
 using reversi::testing::check_sliced;
+using reversi::testing::frames_for;
 using reversi::testing::in_slices;
+using reversi::testing::random_position;
 using reversi::testing::sq;
 
 namespace {
@@ -34,7 +37,7 @@ bool reach_pass_of(Table &table, Turn side) {
         if (table.stage() == Stage::choosing)
             table.place(first_choice(table));
         else
-            table.advance(passing_seconds);
+            table.advance(longest_pass_seconds);
     }
     return false;
 }
@@ -105,10 +108,13 @@ TEST_CASE("a pass is shown before it is taken, for both sides") {
         CHECK(status_line(table) ==
               (side == Turn::human ? "You have no move: you pass" : "RANDOM has no move: it passes"));
         CHECK_FALSE(table.place(0));
-        table.advance(passing_seconds / 2);
+        const double shown = pass_seconds(table.newest_turn());
+        CHECK(shown >= turn_seconds(table.newest_turn()) + 1);
+        CHECK(shown <= longest_pass_seconds);
+        table.advance(0.9 * shown);
         CHECK(table.stage() == Stage::passing);
         CHECK(table.match().moves().size() == moves);
-        table.advance(passing_seconds / 2);
+        table.advance(0.11 * shown);
         REQUIRE(table.match().moves().size() == moves + 1);
         CHECK(table.match().moves().back() == pass_move);
         CHECK(table.stage() == (side == Turn::human ? Stage::thinking : Stage::choosing));
@@ -123,7 +129,7 @@ TEST_CASE("the end tells who won and with what count") {
             if (table.stage() == Stage::choosing)
                 table.place(first_choice(table));
             else
-                table.advance(passing_seconds);
+                table.advance(longest_pass_seconds);
         const int black = disc_count(table.match().position().of(Side::black));
         const int white = disc_count(table.match().position().of(Side::white));
         const std::string line = status_line(table);
@@ -187,6 +193,19 @@ TEST_CASE("the opponent is asked once a frame, may say not yet, and plays only a
             at_once.advance(frame);
         CHECK(table.match().moves() == at_once.match().moves());
         CHECK(asked.thoughts == 1);
+    }
+}
+
+TEST_CASE("no opponent may think for three seconds of sixty frames, at any stage of a game") {
+    constexpr std::uint64_t three_seconds = 180;
+    for (std::size_t index = 0; index < opponent_count; ++index) {
+        const auto opponent = static_cast<Opponent>(index);
+        CAPTURE(card_of(opponent).name);
+        for (int empty = 60; empty > 0; --empty) {
+            CAPTURE(empty);
+            if (const auto plan = search_plan(opponent, random_position(empty, 1308)))
+                CHECK(frames_for(plan->settings.node_budget) < three_seconds);
+        }
     }
 }
 
@@ -273,14 +292,14 @@ TEST_CASE("a new game out of any stage starts with a whole beat of its own") {
     Table thinking({.human = Side::white});
     thinking.advance(0.9 * thinking_seconds);
     Table passing = table_at_pass_of(Turn::opponent);
-    passing.advance(0.9 * passing_seconds);
+    passing.advance(0.9 * pass_seconds(passing.newest_turn()));
     Table over;
     while (over.stage() != Stage::over)
         if (over.stage() == Stage::choosing)
             over.place(first_choice(over));
         else
-            over.advance(passing_seconds);
-    over.advance(passing_seconds);
+            over.advance(longest_pass_seconds);
+    over.advance(longest_pass_seconds);
     thinking.new_game();
     CHECK(thinking.stage() == Stage::thinking);
     thinking.advance(0.9 * thinking_seconds);
@@ -319,11 +338,45 @@ TEST_CASE("one long frame makes one move, so a pass that follows it is still sho
             REQUIRE(table.match().moves().size() == moves + 1);
             if (answered && table.stage() == Stage::passing) {
                 CHECK(table.match().turn() == Turn::human);
-                table.advance(0.9 * passing_seconds);
+                table.advance(0.9 * pass_seconds(table.newest_turn()));
                 CHECK(table.stage() == Stage::passing);
                 return;
             }
         }
     }
     FAIL("no seed leaves the human without a move after an answer");
+}
+
+TEST_CASE("a take-back in the middle of a search drops it, and another move gets its own answer") {
+    const MatchSettings settings{.seed = 4, .opponent = Opponent::strategist};
+    const auto answered = [](Table &table) {
+        for (int frames = 0; table.stage() != Stage::choosing; ++frames) {
+            REQUIRE(frames < 1000);
+            table.advance(frame);
+        }
+    };
+    Table table(settings), fresh(settings);
+    for (Table *each : {&table, &fresh}) {
+        REQUIRE(each->place(sq("d3")));
+        answered(*each);
+    }
+    const Bitboard choices = table.match().choices();
+    const Square first = first_choice(table);
+    const auto other = static_cast<Square>(std::countr_zero(choices & ~square_bit(first)));
+    REQUIRE(table.place(first));
+    table.advance(frame);
+    REQUIRE(table.stage() == Stage::thinking);
+    REQUIRE(table.take_back());
+    CHECK(table.stage() == Stage::choosing);
+    CHECK(table.match().choices() == choices);
+    table.advance(10);
+    CHECK(table.match().moves().size() == 2);
+    for (Table *each : {&table, &fresh}) {
+        REQUIRE(each->place(other));
+        answered(*each);
+    }
+    CHECK(table.match().moves() == fresh.match().moves());
+    REQUIRE(table.newest_answer());
+    CHECK(table.newest_answer()->position == fresh.newest_answer()->position);
+    CHECK(table.newest_answer()->answer.nodes == fresh.newest_answer()->answer.nodes);
 }

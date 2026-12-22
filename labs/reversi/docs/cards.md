@@ -121,6 +121,13 @@ why: The game waits for you while you read: no disc is placed in explain mode.
 try: Press ? again to play on.
 ```
 
+```card id=reversi.hud.take_back
+title: Take back
+what: Takes your last move back, with everything played after it; U does the same.
+why: You learn by trying another move; the same move gets the same answer. The count is kept.
+try: Lose a corner, take the move back and find one that keeps it.
+```
+
 ```card id=reversi.hud.hint
 title: Hint
 what: Asks SOLVER, the strongest opponent, for your best move and marks that square; H does the same.
@@ -167,8 +174,8 @@ try: Compare MINIMAX 2 with STRATEGIST, which looks six moves ahead.
 
 ```card id=reversi.insight.endgame
 title: Depth, and the endgame solver
-what: How many moves ahead it looked: SOLVER goes one deeper each time until its positions run out.
-why: With twelve empty squares left it nearly always reaches the end, and then it cannot err.
+what: How many moves ahead it looked: SOLVER looks deeper as long as its positions last.
+why: From twelve empty squares on it goes straight to the end instead, and nearly always gets there.
 try: Ask for a hint with ten empty squares left: the value is then the exact result.
 ```
 
@@ -233,35 +240,42 @@ try: Come back before the opponent has moved.
 ```card id=reversi.games.filter
 title: Which opponent
 what: Shows the games against one opponent; each press goes to the next you have played.
-why: The line under the board, or beside it, then counts your games against that opponent.
+why: The line under the list then counts your games against that opponent.
 try: Compare your games against the lowest and the highest one you have played.
 ```
 
 ```card id=reversi.games.list
 title: Your games
 what: Each game with its result, your discs first, the opponent, your color and the final board.
-why: The newest 200 games are kept, each as its list of moves; the ladder counts them all.
+why: The newest 200 games are kept; "undone" counts the moves you took back in one.
 try: Press a game, or walk the list with the up and down keys.
 ```
 
 ```card id=reversi.games.board
 title: The board of this move
-what: The game you picked, after the move named beside it; the dot marks the newest disc.
+what: The game you picked, after the move with the dot; a frame marks a better square.
 why: A saved game is its moves, so every board is played again from the start.
 try: Go back to the last corner that was taken.
 ```
 
 ```card id=reversi.games.about
-title: Move and totals
-what: Which move you see and who made it, and all your games won, drawn and lost.
-why: The totals come from the ladder, so they also count games that are no longer kept.
-try: Choose an opponent above the list to see the totals against it.
+title: The move, and what SOLVER thinks of it
+what: Which move you see, who made it, and how many discs a better move would have been worth.
+why: The last twelve squares are searched to the end; before that, "about" marks an estimate.
+try: Wait until SOLVER has looked at every move: then your costliest one is marked.
+```
+
+```card id=reversi.games.judgement
+title: Your costliest move
+what: The move of yours that gave away the most discs; press here, or M, to go to it.
+why: In a lost game this is where it slipped away; "about" marks an estimate, not a proof.
+try: Look at the better square SOLVER names, and find what your move gave away.
 ```
 
 ```card id=reversi.games.chart
 title: Discs after each move
-what: Your discs and the opponent's after each move; the upright line is the move on the board.
-why: Both lines jump until the end, so the lead halfway says little about who wins.
+what: Both sides' discs after each move; a bar is what a move cost, yours down, the other's up.
+why: The lead jumps until the end, the bars say more; the marked line is your costliest move.
 try: Drag along the chart to run through the game.
 ```
 

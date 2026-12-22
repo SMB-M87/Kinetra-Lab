@@ -22,7 +22,7 @@ constexpr std::array<Opponent, 3> fixed_depth{Opponent::minimax, Opponent::alpha
 Answer limited(Opponent opponent, const Position &position, std::uint64_t budget) {
     SearchPlan plan = search_plan(opponent, position).value();
     plan.settings.node_budget = budget;
-    return answer_from(kinetra::alpha_beta_search(EvaluatedGame{plan.evaluation}, position, plan.settings));
+    return answer_from(kinetra::alpha_beta_search(EvaluatedGame{plan}, position, plan.settings));
 }
 
 kinetra::GameValue value_at_the_end_of_the_line(const Position &position, const Answer &answer,
@@ -150,7 +150,7 @@ TEST_CASE("the solver looks deeper than the strategist and keeps to its budget i
 TEST_CASE("one search kept for a whole game answers as a new one does") {
     const Opponent opponent = Opponent::alpha_beta;
     const SearchPlan plan = search_plan(opponent, Position{}).value();
-    const EvaluatedGame game{plan.evaluation};
+    const EvaluatedGame game{plan};
     kinetra::AlphaBetaSearch<EvaluatedGame> kept(plan.settings);
     Position position;
     while (!finished(position)) {

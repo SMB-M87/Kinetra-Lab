@@ -1,6 +1,6 @@
 add_library(kinetra_reversi_logic
     src/board.cpp src/evaluation.cpp src/game.cpp src/insight.cpp src/ladder.cpp src/match.cpp
-    src/opponents.cpp src/replay.cpp src/search.cpp)
+    src/opponents.cpp src/replay.cpp src/review.cpp src/search.cpp)
 target_compile_features(kinetra_reversi_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_reversi_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_reversi_logic PUBLIC Kinetra::Simulation kinetra_lab)
@@ -11,7 +11,8 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_reversi_tests PREFIX kinetra_reversi
         SOURCES tests/answer_tests.cpp tests/board_tests.cpp tests/evaluation_tests.cpp tests/game_tests.cpp
             tests/insight_tests.cpp tests/match_tests.cpp tests/opponents_tests.cpp tests/othello_tests.cpp
-            tests/replay_tests.cpp tests/tally_tests.cpp
+            tests/replay_tests.cpp tests/review_tests.cpp tests/take_back_tests.cpp
+            tests/tally_tests.cpp
         LIBRARIES kinetra_reversi_testing)
     kinetra_lab_label_long(kinetra_reversi_tests kinetra_reversi --test-suite=long)
     kinetra_add_doctest(kinetra_reversi_perft_tests PREFIX kinetra_reversi_perft
@@ -35,7 +36,7 @@ if(KINETRA_BUILD_RUNTIME)
         kinetra_add_doctest(kinetra_reversi_play_tests PREFIX kinetra_reversi_play
             SOURCES tests/ladder_file_tests.cpp tests/table_tests.cpp tests/layout_tests.cpp tests/session_tests.cpp
                 tests/effects_tests.cpp tests/game_files_tests.cpp tests/games_screen_tests.cpp
-                tests/insight_view_tests.cpp
+                tests/insight_view_tests.cpp tests/look_back_tests.cpp
             LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_reversi_play_tests kinetra_reversi_play --test-suite=long)
         kinetra_add_doctest(kinetra_reversi_thinking_tests PREFIX kinetra_reversi_thinking
