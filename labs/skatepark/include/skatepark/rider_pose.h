@@ -109,6 +109,11 @@ class RiderFigure {
         std::array<kinetra::Quaternion, 2> feet{};
     };
 
+    struct Bed {
+        Aim aim;
+        float heading{}, space{};
+    };
+
     Posture wanted(const RiderState &ride, const RiderMoves &moves) const;
     static void ease(Posture &posture, const Posture &to, float share);
     void follow_push(const RiderState &ride);
@@ -124,12 +129,16 @@ class RiderFigure {
     bool strokes(std::size_t foot) const;
     static RiderPose joined(const Aim &aim, std::array<kinetra::Vec3, 2> &elbow_sides);
     static float room(const kinetra::SolidScene &scene, const Aim &aim);
-    Aim lie_down(const kinetra::SolidScene &scene, kinetra::Vec3 from);
+    static Aim kept_out(const kinetra::SolidScene &scene, kinetra::Vec3 weight, Aim aim);
+    static Bed lie_down(const kinetra::SolidScene &scene, kinetra::Vec3 from, float first,
+                        const kinetra::Pose *level = nullptr);
+    Aim beside(const kinetra::SolidScene &scene, const kinetra::Pose &frame);
     void place();
 
     Footing footing_;
     Posture coming_, posture_;
     float push_phase_{1}, push_share_{}, push_toward_{1};
+    bool push_broken_{};
     float way_{1}, heading_{}, turn_wait_{};
     bool was_fallen_{};
     kinetra::Vec3 weight_{};

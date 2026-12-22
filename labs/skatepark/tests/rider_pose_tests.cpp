@@ -15,7 +15,6 @@
 
 using namespace skatepark;
 using namespace skatepark::testing;
-using doctest::Approx;
 using kinetra::Vec3;
 
 namespace {
@@ -24,7 +23,7 @@ constexpr RideControls up{.direction = {0, 1}}, down{.direction = {0, -1}}, left
     right{.direction = {1, 0}}, popping{.pop = true};
 constexpr std::array footings{Footing::regular, Footing::goofy};
 constexpr std::array grabs{Grab::nose, Grab::tail, Grab::toes, Grab::heels};
-constexpr float biggest_move = 0.2f, settled_elbow = 0.08f, moving_elbow = 0.2f;
+constexpr float biggest_move = 0.2f, elbow_in_front = 0.08f;
 
 Part wall() {
     return {.kind = PartKind::platform,
@@ -86,7 +85,7 @@ Vec3 out_of_line(const RiderPose &pose, Joint first) {
     return b - a - along * dot(b - a, along);
 }
 
-void check_body(const RiderPose &pose, float elbow_in_front = settled_elbow) {
+void check_body(const RiderPose &pose) {
     float worst = 0;
     const auto bone = [&](Joint a, Joint b, float length) {
         worst = std::max(worst, std::abs(gap(pose.at(a), pose.at(b)) - length));
@@ -222,7 +221,7 @@ TEST_CASE("A push takes the foot at the back to the ground and brings it back, t
             check_feet(watched, footing);
             check_body(pose);
         });
-        CHECK(lowest == Approx(body::ankle_height).epsilon(0.1));
+        CHECK(std::abs(lowest - body::ankle_height) < 0.01f);
         CHECK(furthest_back < -0.4f);
         watched.go(0.2f);
         CHECK(both_feet(watched.pose()));
@@ -237,7 +236,13 @@ TEST_CASE("A push that is broken off brings the foot back without a jump, and th
     watched.go(0.3f, up, {}, look);
     CHECK_FALSE(both_feet(watched.pose()));
     watched.go(feel::tick_seconds, down, {}, look);
+    float lowest = 1;
     watched.go(0.1f, up, {}, look);
+    watched.go(0.3f, up, {}, [&] {
+        look();
+        lowest = std::min(lowest, watched.pose().at(Joint::right_ankle).z);
+    });
+    CHECK(std::abs(lowest - body::ankle_height) < 0.01f);
     CHECK_FALSE(both_feet(watched.pose()));
     watched.go(0.05f, down, {}, look);
     watched.go(0.1f, down, {}, look);
@@ -571,7 +576,7 @@ TEST_CASE("Both feet stay planted in every way to ride and with every grab, howe
                     };
                     CHECK(from_home(Joint::left_ankle, true) < 2e-3f);
                     CHECK(from_home(Joint::right_ankle, false) < 2e-3f);
-                    check_body(figure.pose(), moving_elbow);
+                    check_body(figure.pose());
                 }
 }
 
@@ -678,6 +683,59 @@ TEST_CASE("A restart puts a rider who rides on the board at once, and one who li
     CHECK(both_feet(fallen.pose()));
 }
 
+TEST_CASE("A rider who falls in the air does not go into the ground, and ends lying on it") {
+    for (const auto footing : footings)
+        for (const float height : {0.3f, 0.8f, 1.5f, 2.5f}) {
+            CAPTURE(height);
+            Watched watched({ground()}, footing, 3);
+            auto state = watched.state();
+            state.board.position.z += height;
+            state.air_seconds = 0.2f;
+            watched.ride.rider.state(state);
+            watched.figure = RiderFigure(watched.ride.place.scene, state, footing);
+            state.stance = Stance::fallen;
+            state.stance_seconds = 0;
+            watched.ride.rider.state(state);
+            Moves moves(watched);
+            float lowest = 1;
+            watched.go(1.1f, {}, {}, [&] {
+                moves.check();
+                for (const auto joint : {Joint::pelvis, Joint::chest, Joint::neck, Joint::head})
+                    lowest = std::min(lowest, watched.pose().at(joint).z);
+            });
+            REQUIRE(watched.state().stance == Stance::fallen);
+            CHECK(lowest > 0);
+            CHECK(moves.biggest < biggest_move);
+            check_lying(watched);
+            check_body(watched.pose());
+        }
+}
+
+TEST_CASE("Getting up starts lying on the ground beside the board, near a wall and at an edge as well") {
+    const auto walled = park_scene({ground(), block(2)}), edged = park_scene({ground(), block(1.5f)});
+    const auto start = [&](const ParkScene &place, kinetra::Vec2 at, int turn, Footing footing) {
+        CAPTURE(at.x);
+        CAPTURE(turn);
+        auto state = standing_on(place.scene, at, turn);
+        state.stance = Stance::fallen;
+        Figure figure(place.scene, state, footing);
+        state.stance = Stance::riding;
+        figure.hold(state, 1);
+        const float board = state.board.pose().position.z;
+        CHECK(std::abs(figure.pose().at(Joint::pelvis).z - board - 0.09f) < 0.05f);
+        CHECK(figure.pose().at(Joint::head).z > board - 0.1f);
+        for (const Vec3 joint : figure.pose().joints)
+            CHECK(distance_to(place.scene, joint) > 0);
+    };
+    for (const auto footing : footings)
+        for (int turn = 0; turn < turns; ++turn) {
+            for (const float from_the_wall : {0.25f, 0.35f, 0.45f, 0.6f})
+                start(walled, {-2 - from_the_wall, 0}, turn, footing);
+            for (const float from_the_edge : {0.2f, 0.4f, 0.6f})
+                start(edged, {-2 + from_the_edge, 0}, turn, footing);
+        }
+}
+
 TEST_CASE("A rider who falls again while getting up lies down again without a jump") {
     const auto place = park_scene({ground()});
     const auto standing = standing_on(place.scene, {}, 0);
@@ -726,7 +784,7 @@ void ride_at_random(unsigned first) {
             const float seconds = kinetra::uniform_between(random, 0.05f, 0.9f);
             watched.go(seconds, controls, tricks, [&] {
                 moves.check();
-                check_body(watched.pose(), moving_elbow);
+                check_body(watched.pose());
                 check_feet(watched, footing);
                 const bool fallen = watched.state().stance == Stance::fallen;
                 falls += fallen && !was_fallen;
