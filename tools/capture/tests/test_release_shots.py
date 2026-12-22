@@ -5,6 +5,7 @@ import math
 import os
 import re
 import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.dont_write_bytecode = True
 RELEASES = ROOT / "tools" / "capture" / "releases"
 DIRECTOR = RELEASES / "v0_2_0" / "director.patch"
+SHORTS = ROOT / "tools" / "capture" / "shorts" / "shorts.patch"
 EVO_MAIN = ROOT / "labs" / "evo" / "src" / "main.cpp"
 
 
@@ -23,7 +25,7 @@ def director_words() -> tuple[set[str], set[str]]:
     text = DIRECTOR.read_text(encoding="utf-8")
     keys = set(re.findall(r'spec_(?:\.count\(|\.at\(|\[)"(\w+)"', text))
     keys |= set(re.findall(r'\bat\("(\w+)", frame\)', text))
-    modes = set(re.findall(r'follow_ == "(\w+)"', text))
+    modes = set(re.findall(r'(?:follow_|role) == "(\w+)"', text))
     return keys, modes
 
 
@@ -78,6 +80,18 @@ class ReleaseShots(unittest.TestCase):
         self.assertIn("point", self.modes)
         self.assertIn("--movement", self.options)
         self.assertGreaterEqual(len(self.scripts), 2)
+
+    @unittest.skipUnless(shutil.which("git"), "git applies the patches")
+    def test_the_director_and_the_shorts_patch_apply_to_the_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name in re.findall(r"^--- a/(\S+)", DIRECTOR.read_text(encoding="utf-8"), re.M):
+                (Path(directory) / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / name, Path(directory) / name)
+            for patch in (DIRECTOR, SHORTS):
+                with self.subTest(patch=patch.name):
+                    done = subprocess.run(["git", "apply", str(patch)], cwd=directory, capture_output=True, text=True,
+                                          env=dict(os.environ, GIT_CEILING_DIRECTORIES=str(Path(directory).parent)))
+                    self.assertEqual((done.returncode, done.stderr), (0, ""), "repair it before a video needs it")
 
     def test_every_take_asks_the_director_for_what_it_reads(self):
         for script in self.scripts:
