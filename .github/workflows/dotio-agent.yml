@@ -105,6 +105,13 @@ jobs:
               print(f"| {policy} | {s['median']:.1f} | {s['p10']:.1f} | {s['best']:.1f} | {s['best_seed']} | {s['capped']} of {s['episodes']} |")
           EOF
 
+      - name: Notices with the scores and the weights, which the API answers without the artifact
+        run: |
+          for policy in idle flee rules; do
+            echo "::notice title=$policy on $DIFFICULTY::$(cat "$OUT/evaluation/$policy-$DIFFICULTY-summary.json")"
+          done
+          echo "::notice title=weights for $DIFFICULTY::$(tr -d '\n' < "$OUT/weights-$DIFFICULTY.json")"
+
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
