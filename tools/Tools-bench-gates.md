@@ -75,7 +75,7 @@ A wrong gate stops the harness before the first run, so an hour of computing is 
 - `at_most` without a `limit` of zero or more;
 - the old single `gate` object; the list `gates` took its place, and the message says so.
 
-Dotio has no usual verdict, so its experiments compare only when they have gates. With a `baseline` and no gates such an experiment runs, but compares nothing, and `compare` refuses its outputs.
+Dotio and Evo have no usual verdict, so their experiments compare only when they have gates. With a `baseline` and no gates such an experiment runs, but compares nothing, and `compare` refuses its outputs.
 
 ## Checking that a gate can fail
 

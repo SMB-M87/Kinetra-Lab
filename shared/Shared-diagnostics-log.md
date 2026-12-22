@@ -47,6 +47,7 @@ Every lab and the launcher write the beginning, the options that shape the run, 
 | --- | --- |
 | `i4sim.events` | Who passes whom, contacts, movers that are stuck, making way, right of way, safety stops |
 | `evo.observatory` | With `--observe`, every event of a tribe; at `debug` also every observation |
+| `evo.command` | In a window: each use of the [hand](Evo-hand) and each [changed rule](Evo-rules), as the command a program would send |
 | `evo.world` | That the rift opened, and with how many hits |
 | `demo.inspect`, `dotio.inspect` | With `--inspect`, when the object appears and disappears |
 | `debug.swap` | What was changed in the debug menu ([below](#changes-made-by-hand)) |

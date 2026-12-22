@@ -54,26 +54,28 @@
 </details>
 
 <details>
-<summary><b>Evo</b> (47)</summary>
+<summary><b>Evo</b> (50)</summary>
 
 - [Overview](Evo)
 - [Playing Evo](Evo-playing)
 - [The hand](Evo-hand)
 - [Reading the world](Evo-window)
 - [Statistics and map](Evo-panels)
+- [Changing the rules while it runs](Evo-rules)
 - [The life of a creature](Evo-creature)
 - [How the code is laid out](Evo-structure)
 - [What must stay true](Evo-contracts)
 - [Changing Evo](Evo-changing)
 
 <details>
-<summary>The command line (5)</summary>
+<summary>The command line (6)</summary>
 
 - [Overview](Evo-reference)
 - [Options for a world](Evo-reference-world)
 - [Options for a run](Evo-reference-runs)
 - [Stored generations and worlds](Evo-reference-files)
 - [Observed runs](Evo-reference-observed)
+- [Steering Evo from a program](Evo-reference-control)
 
 </details>
 
@@ -117,7 +119,7 @@
 </details>
 
 <details>
-<summary>Evo: tests (6)</summary>
+<summary>Evo: tests (7)</summary>
 
 - [Overview](Evo-tests)
 - [Testing brains and schools](Evo-tests-minds)
@@ -125,6 +127,7 @@
 - [Testing camps, one line, night and river](Evo-tests-settling)
 - [Testing files, replays and the program](Evo-tests-storage)
 - [Testing the window and the hand](Evo-tests-window)
+- [Evo's experiments](Evo-tests-experiments)
 
 </details>
 

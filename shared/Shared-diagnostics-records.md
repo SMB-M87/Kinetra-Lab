@@ -33,7 +33,7 @@ flowchart LR
 
 *Takeaway:* one file serves both the person who saw a fault and the test that keeps it from coming back.
 
-A replay takes its seed and settings from the record. Give it a `--seed`, a scenario, a difficulty, a blueprint or `--ups` as well and it refuses, since that would be another run. Besides `--to` it accepts only `--record`, `--log` and `--log-level`.
+A replay takes its seed and settings from the record. Give it a `--seed`, a scenario, a difficulty, a blueprint or `--ups` as well and it refuses, since that would be another run. Besides `--to` it accepts only `--record`, `--log` and `--log-level`, and in Evo `--observe`.
 
 If the port you ask for is taken, the lab stops before it touches the file, so an older record is not lost.
 
@@ -72,7 +72,7 @@ Put the file in the lab's `tests/records/` and add one line to its `CMakeLists.t
 kinetra_lab_add_replay(kinetra_demo_control_replay:terrain-7 kinetra_demo labs/demo/tests/records/terrain-7.run 250)
 ```
 
-That is the name, the program, the record and the tick to reach. Name it `kinetra_<lab>_control_replay:<record>`, so that the [choice of tests by changed files](Tools-verify) finds it. Each lab keeps one: `terrain-7` for Demo to tick 250, `hard-11` for Dotio and `1680x960-5` for i4sim to tick 200.
+That is the name, the program, the record and the tick to reach. Name it `kinetra_<lab>_control_replay:<record>`, so that the [choice of tests by changed files](Tools-verify) finds it. Three labs keep one: `terrain-7` for Demo to tick 250, `hard-11` for Dotio and `1680x960-5` for i4sim to tick 200.
 
 These files must keep their line ends on every system, or Windows would read another file than Linux; `.gitattributes` takes care of that for this folder. Both systems replay the same file and must reach the same fingerprints.
 
@@ -92,6 +92,6 @@ Beside the seed, a record holds the words that a lab's own options take: a scena
 
 i4sim has two particulars. The blueprint is kept as the path you gave, so replay from the folder in which you recorded; when it is not found, the message names the folder it looked in. And `--to` counts the ticks of the whole run, also after a restart, while `run-to` and the answers of the channel count the ticks of the current simulation, which begin at 0 again.
 
-Evo has no such options yet, because its `--record` makes a film. Its recorded run is a test in C++ (`kinetra_evo_record`).
+Evo's `--record` makes a film, unless it stands beside `--control-port` or `--replay`; then it writes a record like the others. The record holds all words that founded the world, one `config argument` line each. [Steering Evo](Evo-reference-control#recording-and-replaying) has the details. Evo keeps no record as a test: its runs with every tool and rule are recorded and replayed in one go (`kinetra_evo_record`, `kinetra_evo_control`).
 
 To give a lab records, let its controlled run offer what [record.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/record.h) asks for (`RecordedRun`): its target, its clock, a function for one frame, its count of ticks and its fingerprint. The options, the checks and the output are shared. `kinetra_lab_record` tests that shared part, and `kinetra_<lab>_control_record_session` starts the real program, records a session and replays it, on Linux and macOS.

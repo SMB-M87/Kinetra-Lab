@@ -79,7 +79,7 @@ The winner was chosen *because* it did well on the training seeds, so its result
 
 - it passed every constraint during the search;
 - its worst new seed beats the baseline's in every scored scenario, and is not worse in the others;
-- the experiment's own [comparison](Tools-bench-compare) passes. Dotio without gates has none, so there the worst seeds alone decide.
+- the experiment's own [comparison](Tools-bench-compare) passes. Dotio and Evo without gates have none, so there the worst seeds alone decide.
 
 ## What it writes
 

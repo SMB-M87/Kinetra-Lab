@@ -13,7 +13,7 @@ The launcher shows three worlds of Evo. The lab also has a program of its own, w
 
 [Evo](Evo) · [Parent guide](Labs) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Options for a world](Evo-reference-world) · [Options for a run](Evo-reference-runs) · [Stored generations and worlds](Evo-reference-files) · [Observed runs](Evo-reference-observed)
+Subpages: [Options for a world](Evo-reference-world) · [Options for a run](Evo-reference-runs) · [Stored generations and worlds](Evo-reference-files) · [Observed runs](Evo-reference-observed) · [Steering Evo from a program](Evo-reference-control)
 
 ## Examples
 
@@ -46,6 +46,13 @@ kinetra_evo --seed 1 --seconds 600 --save generations        # a generation each
 kinetra_evo --load generations/evo-seed1-600s.evo
 kinetra_evo --graduates --habitat open --settle --seed 4 --seconds 600 --save-world open.world
 kinetra_evo --load-world open.world
+```
+
+**Steer a run from a program, and play it again:**
+
+```sh
+kinetra_evo --graduates --settle --one-founder --control-port 5000 --record family.run
+kinetra_evo --replay family.run
 ```
 
 **Let creatures compete:**

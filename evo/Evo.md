@@ -60,7 +60,7 @@ Press LAB, click a creature, and you can look into its head. Debug mode shows th
 
 ![A selected green creature with its sensing range on the left, its brain panel on the right with squares changing as it steers](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/evo-brain-clip.gif)
 
-Each square is a number in its brain at that moment, orange when positive and blue when negative. [Reading the world](Evo-window) explains every shape and sign, [Statistics and map](Evo-panels) the numbers behind the STATS button.
+Each square is a number in its brain at that moment, orange when positive and blue when negative. [Reading the world](Evo-window) explains every shape and sign, [Statistics and map](Evo-panels) the numbers behind STATS, and [Changing the rules](Evo-rules) the sliders behind RULES.
 
 ## One creature's life
 
@@ -84,7 +84,7 @@ flowchart LR
 
 **School.** A random brain cannot even walk straight. So a founder first watches the characters of Demo, Dotio or i4sim walk to where they are going, and learns to do the same. "Go to that point, around what is in the way" then works for food as well. A second kind of school lets creatures evolve in a maze or a meadow for a while and keeps the best. [Schools and duels](Evo-schools-and-duels) explains both, and how to send a friend a creature as a line of text and let it fight yours. The launcher's worlds start from creatures that have already been through this, so you never wait for a school.
 
-**The world** then runs by itself, sixty steps per simulated second. It can be [stored and continued](Evo-reference-files), or [observed](Evo-reference-observed) and analyzed later. The [world of the release](Evo-schools-and-duels-world), which OPEN WORLD shows, is a stored one that goes on from version to version.
+**The world** then runs by itself, sixty steps per simulated second. It can be [stored and continued](Evo-reference-files), [observed](Evo-reference-observed) and analyzed later, or [steered by a program](Evo-reference-control). The [world of the release](Evo-schools-and-duels-world), which OPEN WORLD shows, is a stored one that goes on from version to version.
 
 ## Settling: camps, fire and the crafts
 

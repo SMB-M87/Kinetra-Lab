@@ -54,6 +54,8 @@ A stored world holds everything, so it goes on tick for tick. A creature fits in
 
 The screen starts with one named creature. Numbers come when you ask for them, and the hand has a few charges, so that using it is a choice. What the window draws never influences the world. [Read the reasons](Evo-decisions-window).
 
+In LAB the rules of the world are sliders, and a changed rule is part of the world: stored, replayed and observed with it. [Read the reasons](Evo-rules#why-it-works-this-way).
+
 ## Options that stayed options
 
 Version 0.3.0 added several ways to live and learn. Each was then measured on eight seeds, one at a time, against a threshold written down beforehand. One became the default: bodies with momentum. The others are still there to try:

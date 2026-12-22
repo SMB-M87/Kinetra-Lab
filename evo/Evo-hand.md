@@ -68,6 +68,8 @@ A hold does nothing on top of a panel, the map or a button.
 
 Helping a tribe spoils a measurement. As soon as you use any tool the world is marked as *touched*, and the statistics say what you did: `TOUCHED BY HAND: FOOD 12 WOOD 5`. A stored world keeps those counts, so a run you helped is never mistaken for one that made it alone.
 
+Each touch that counted is written to the [run log](Shared-diagnostics-log) as a command, such as `hand wood 3 -4`. [A program](Evo-reference-control) can use the same six tools with these words.
+
 ## In the code
 
 What a tool may do, the panel's layout and its charges are plain logic in [hand.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/hand.h), and tests check them without a window. The amounts are settings of the world, such as `hand_wood`. The hold is timed by Kinetra's `LongPress`.

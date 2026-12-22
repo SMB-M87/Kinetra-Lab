@@ -5,6 +5,7 @@ These options decide what the program does with a world: show it, run it without
 ## Table of contents
 
 - [Window, time and film](#window-time-and-film)
+- [Steering and replaying](#steering-and-replaying)
 - [Storing and going on](#storing-and-going-on)
 - [Codes and competitions](#codes-and-competitions)
 - [Schools](#schools)
@@ -20,9 +21,19 @@ These options decide what the program does with a world: show it, run it without
 | `--seconds N` | No window: run N simulated seconds, 1 to 10,000,000, and print a census | a window |
 | `--report N` | Simulated seconds between two lines of the census | 30 |
 | `--frames N` | Close the window after N frames | no limit |
-| `--record FILE.gif` | [Film](Evo-reference#films) the run and exit; `--seconds` is then the time filmed | 120 seconds |
+| `--record FILE.gif` | [Film](Evo-reference#films) the run and exit; `--seconds` is then the time filmed. With `--control-port` or `--replay` it writes a run record instead | 120 seconds |
 | `--speed N` | Simulated seconds per second of film, 1 to 1,000 | 4 |
 | `--brain` | Show a brain at work in the film | off |
+
+## Steering and replaying
+
+A program can drive a run without a window, and a run can be played again. [Steering Evo from a program](Evo-reference-control) has the commands.
+
+| Option | Meaning |
+| --- | --- |
+| `--control-port N` | No window: stand still and wait for commands on this port; 0 picks a free one |
+| `--replay FILE` | Play a run record again and check every frame |
+| `--to TICK` | With `--replay`: stop at the first frame at or past this tick |
 
 ## Storing and going on
 
@@ -90,7 +101,9 @@ The program refuses a combination that has no meaning and names the options it d
 
 **`--speed-table`** takes `--seed`, `--seconds`, `--brain-kind`, `--reward`, `--movement` and `--ecology`. Under `flow` it times the meadow alone.
 
-**Storing needs a run without a window:** `--save`, `--save-world`, `--observe` and `--code` all ask for `--seconds`, and none of the first three goes with a film.
+**Storing needs a run without a window:** `--save`, `--save-world` and `--code` all ask for `--seconds`, and the first two do not go with a film. `--observe` does not go with a film either, but works in a window.
+
+**`--control-port`** takes the options that found a world, and `--record`, `--observe`, `--log` and `--log-level`. **`--replay`** takes its world from the record, so only `--to` and those last four.
 
 **`--save-world` stores only a world that lives by the lab's own rules**, so not a duel, a loaded generation or a world of one founder.
 

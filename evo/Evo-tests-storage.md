@@ -48,7 +48,9 @@ Before a release, tribes that have become too small get new members. The cases t
 
 **A recorded run replays** to a chosen tick with the same fingerprints. When a replay goes wrong on purpose, it names the frame and the reason ([record_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/record_tests.cpp)).
 
-**Observing changes nothing.** The release's world runs for 70 seconds while it is observed. Every birth and death must be in the files once, the totals must match the world's own tally, and the world must equal one that nobody observed. The same bytes must come out when the files go to memory ([observatory_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/observatory_tests.cpp)).
+**A steered run replays too.** One run uses every tool and every [rule](Evo-rules), on a new world and on the release's, and must come out the same frame by frame. Every bad command must be refused with its reason and leave the world as it was ([control_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/control_tests.cpp)). `kinetra_evo_control_record_session` does it with the real program, over a real connection.
+
+**Observing changes nothing.** The release's world runs for 70 seconds while it is observed. Every birth and death must be in the files once, the totals must match the world's own tally, and the world must equal one that nobody observed. The same bytes must come out when the files go to memory. A replay must write the same files as the session it repeats, and a restart a folder of its own ([observatory_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/observatory_tests.cpp)).
 
 ## The program
 
@@ -59,6 +61,6 @@ The cases named `kinetra_evo_arguments:` start the real program. Most check that
 - `hold-school` holds a very short school and duels with its graduate;
 - `one-line-ladder` prints the ladder of the measurement.
 
-`kinetra_evo_duel` prints a creature's code and lets it fight itself, once as text and once from a file. `kinetra_smoke:evo` opens the window for 120 frames, and `kinetra_smoke:evo-record` films six simulated seconds.
+`kinetra_evo_duel` prints a creature's code and lets it fight itself, once as text and once from a file. `kinetra_smoke:evo` opens the window for 120 frames, `kinetra_smoke:evo-observe` observes one, and `kinetra_smoke:evo-record` films six simulated seconds.
 
 The launcher has [its own tests](Launcher), which hold its three Evo cards: ONE LINE, OPEN WORLD and RIVER.

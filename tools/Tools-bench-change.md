@@ -53,7 +53,7 @@ The runner, the statistics and the search are Kinetra's [experiment library](htt
 
 ## Adding a lab
 
-A lab joins with an *adapter*, a class in its test helpers. i4sim's [bench_adapter.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/tests/include/i4sim/testing/bench_adapter.h), [Dotio's](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/tests/include/dotio/testing/bench_adapter.h) and [Demo's](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/include/demo/testing/bench_adapter.h) are the examples.
+A lab joins with an *adapter*, a class in its test helpers. i4sim's [bench_adapter.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/tests/include/i4sim/testing/bench_adapter.h), [Dotio's](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/tests/include/dotio/testing/bench_adapter.h) [Demo's](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/include/demo/testing/bench_adapter.h) and [Evo's](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/include/evo/testing/bench_adapter.h) are the examples.
 
 1. Write the adapter: a `Result` with at least `ticks` and `seconds`, and the functions `columns`, `run`, `write_values`, `event_file` and `report`. If the lab can check its own rules, give the result a `violation()`; the harness then fails a run that breaks one.
 2. Add the lab's name to `run_command()` in `main.cpp`, and link its adapter to `kinetra_bench`.
@@ -80,12 +80,12 @@ Check it by running one experiment twice: the outputs must be equal, and a compa
 | `kinetra_bench_tune_smoke` | The example tuning, on one thread and on two, with equal outputs |
 | `kinetra_bench_standard:<lab>` | A slice of each lab's standard experiment still equals its recording |
 | `kinetra_bench_guarantee_mutation:<lab>` | A [broken guarantee](Tools-bench-gates#checking-that-a-gate-can-fail) fails its gate |
-| `kinetra_<lab>_bench_adapter` | Each lab's side, with a smoke run for Dotio and Demo |
+| `kinetra_<lab>_bench_adapter` | Each lab's side, with a smoke run for Dotio, Demo and Evo |
 
 ```sh
 cmake --build --preset dev --target kinetra_bench kinetra_bench_tests kinetra_i4sim_bench_adapter_tests \
-    kinetra_dotio_bench_adapter_tests kinetra_demo_bench_adapter_tests
-ctest --preset dev -R '^kinetra_(bench|i4sim_bench_adapter|(dotio|demo)_bench_adapter:|(dotio|demo)_bench_smoke$)'
+    kinetra_dotio_bench_adapter_tests kinetra_demo_bench_adapter_tests kinetra_evo_bench_adapter_tests
+ctest --preset dev -R '^kinetra_(bench|i4sim_bench_adapter|(dotio|demo|evo)_bench_adapter:|(dotio|demo|evo)_bench_smoke$)'
 ```
 
 `compare_with_main.sh` builds a second copy of the project, so no test runs it. Try it by hand after changing it.
@@ -95,5 +95,6 @@ ctest --preset dev -R '^kinetra_(bench|i4sim_bench_adapter|(dotio|demo)_bench_ad
 - Dotio has measures but no order of importance, so its experiments compare only with gates. Its easy difficulties would have to stay within a band and not simply get harder, and no rule expresses that yet.
 - The labs' own rules are always checked and cost about a tenth of the running time; there is no option to switch them off.
 - The harness writes no summary of its own per variant, scenario and measure, although its design has one. Each lab writes its own form, and `comparison.csv` holds the rest when there is a baseline.
+- Evo has measures without an order too, on purpose: more creatures is not a better world.
 - Long [metamorphic runs](Tools-bench-relations#long-runs-in-the-harness) exist only for i4sim.
 - Two limits of the tuning stand [on its page](Tools-bench-tuning#what-it-writes).
