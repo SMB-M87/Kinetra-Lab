@@ -11,6 +11,7 @@
 #include "evo/presentation/rule_panel.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
+#include "evo/regions.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/device_words.h"
@@ -2946,8 +2947,9 @@ struct Window {
     std::int64_t finger{10};
 
     Window(evo::Configuration configuration, Screen screen)
-        : session(session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>())),
-          camera(window(screen.viewport)), touch(screen.touch) {
+        : Window(session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>()), screen) {}
+    Window(std::unique_ptr<evo::Session> given, Screen screen)
+        : session(std::move(given)), camera(window(screen.viewport)), touch(screen.touch) {
         application().time().set_paused(true);
         const Vec2 free = screen.viewport * 0.5f;
         if (touch)
@@ -4589,4 +4591,51 @@ TEST_CASE(
     CHECK(phone.session->shown_card()->id == "evo.lab.rule_food");
     phone.lift();
     CHECK(phone.application().rule(evo::LiveRule::food) == 1);
+}
+
+TEST_CASE("the large world's rows, clock, map, panel and hand keep clear of one another, and its water, "
+          "fords, walls and gate have their cards") {
+    const auto session = [] {
+        std::mt19937 random(7);
+        std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0}};
+        return evo::create_session(7, std::move(founders), evo::regions_settings(),
+                                   std::make_shared<kinetra_lab::GuideMemory>(),
+                                   evo::stored_open_world_hunter());
+    };
+    constexpr Screen shown[]{
+        {{390, 844}, true}, {{412, 915}, true}, {{1280, 800}, false}, {{1920, 1080}, false}};
+    for (const auto &screen : shown)
+        for (const bool lab : {false, true})
+            for (const bool statistics : {false, true}) {
+                Window seen(session(), screen);
+                auto &application = seen.application();
+                application.set_view(lab ? evo::View::lab : evo::View::play);
+                application.statistics = statistics;
+                application.follow(application.world().creatures().front().id);
+                check_chrome(seen, screen);
+                const auto clock = rect_of(*seen.session, "evo.hud.night_clock");
+                const auto map = evo::map_layout(application, evo::theme(), screen.viewport);
+                REQUIRE(clock.has_value());
+                REQUIRE(map.has_value());
+                CHECK_FALSE(overlap(*clock, map->bounds));
+            }
+
+    Window seen(session(), {{1280, 800}, false});
+    seen.application().debug = seen.application().layers.terrain = true;
+    const auto maze = evo::region_place(evo::Region::maze).start;
+    const auto stands = [&seen](Vec2 at, std::string_view card) {
+        seen.camera.position = at;
+        seen.frames(1);
+        CAPTURE(card);
+        CHECK(unexplained(*seen.session) == 0);
+        CHECK(shows(*seen.session, card, true));
+    };
+    const auto river = evo::region_river();
+    stands(river.ford_center(evo::Ford::narrow), "evo.object.river");
+    stands(river.ford_center(evo::Ford::narrow), "evo.object.narrow_ford");
+    stands(river.ford_center(evo::Ford::wide), "evo.object.wide_ford");
+    stands(maze, "evo.object.wall");
+    CHECK_FALSE(shows(*seen.session, "evo.object.river", true));
+    stands(evo::region_rift_gate().center(), "evo.object.rift_gate");
+    stands(evo::region_rift_gate().max, "evo.object.wall");
 }
