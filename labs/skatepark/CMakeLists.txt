@@ -41,6 +41,10 @@ kinetra_lab_add_argument_check(kinetra_skatepark_arguments:unknown kinetra_skate
     "^Usage: kinetra_skatepark" --unknown)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-frames kinetra_skatepark
     "^--parts prints without a window" --parts --frames 3)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-riders kinetra_skatepark
+    "^--parts prints without a window" --parts --riders 3)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:riders-text kinetra_skatepark
+    "^Invalid number of riders" --riders many)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts kinetra_skatepark
     "bowl: concrete.*Parts: 30" --parts)
 kinetra_lab_add_control_session(kinetra_skatepark_control_session kinetra_skatepark)

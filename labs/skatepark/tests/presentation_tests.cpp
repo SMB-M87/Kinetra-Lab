@@ -251,6 +251,41 @@ TEST_CASE("The rider is drawn where the rider is, riding and fallen in another c
     CHECK(fallen[1] + 50 < riding[1]);
 }
 
+TEST_CASE("The other riders are seen where they ride, in a color of their own, and stand still in a pause") {
+    Runtime runtime("Skatepark riders", 1280, 800);
+    runtime.reader().read_back(true);
+    const skatepark::Park park{skatepark::testing::ground(24, 24)};
+    const auto alone = skatepark::create_session(park, aside);
+    CHECK(alone->others().count() == 0);
+    const auto session = skatepark::create_session(park, aside, 4);
+    const auto &others = session->others();
+    REQUIRE(others.count() == 4);
+    SyntheticInput input;
+    look_from_above(*session, runtime, input);
+    for (int i = 0; i < 240; ++i)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    CHECK(others.ticks() == session->rider().state().ticks);
+    session->render(runtime);
+    const float pixel = runtime.camera.world_length(1);
+    for (std::size_t i = 0; i < others.count(); ++i) {
+        const auto at = others.rider(i).state().board.pose().position;
+        int bluest = 0;
+        for (int across = -3; across <= 3; ++across)
+            for (int along = -3; along <= 3; ++along) {
+                const auto offset =
+                    kinetra::Vec2{static_cast<float>(across), static_cast<float>(along)} * pixel;
+                const auto seen = seen_at(runtime, kinetra::Vec2{at.x, at.y} + offset);
+                bluest = std::max(bluest, seen[2] - seen[0]);
+            }
+        CHECK(bluest > 100);
+    }
+    input.tap(Key::p);
+    session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    const auto print = others.fingerprint();
+    session->advance(0.5, input.next_frame(), runtime.camera);
+    CHECK(others.fingerprint() == print);
+}
+
 TEST_CASE("The basin of a turned bowl is drawn where the part places it") {
     Runtime runtime("Skatepark basin", 640, 480);
     runtime.reader().read_back(true);

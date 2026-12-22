@@ -24,6 +24,7 @@ namespace ui = kinetra::ui;
 constexpr float margin = 2, closest_zoom = 120, metres_in_view = 14;
 constexpr float km_per_hour = 3.6f, strip_margin = 16;
 constexpr std::uint64_t most_ticks = 12;
+constexpr std::uint32_t others_seed = 1;
 
 float whole_park_zoom(const kinetra::Aabb &extent, kinetra::Vec2 viewport) {
     const auto room = extent.half_extents() + kinetra::Vec2{margin, margin};
@@ -55,9 +56,9 @@ std::string doing(const Rider &rider) {
 
 class ParkSession final : public RideSession {
   public:
-    ParkSession(Park park, const Spot &start)
+    ParkSession(Park park, const Spot &start, std::size_t others)
         : park_(std::move(park)), extent_(park_extent(park_)), place_(park_scene(park_)),
-          rider_(place_.scene, start) {}
+          rider_(place_.scene, start), others_(park_, others, others_seed) {}
 
     void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) override {
         actions_ = controls_.read(input, bindings(), actions_, camera.viewport);
@@ -72,7 +73,11 @@ class ParkSession final : public RideSession {
     void render(kinetra::Runtime &runtime) override {
         runtime.begin(park_surroundings);
         draw_from_above(runtime.renderer(), park_, runtime.camera.world_length(1));
-        draw_rider(runtime.renderer(), rider_, seen_at(), above_ground(), runtime.camera.world_length(1));
+        for (std::size_t i = 0; i < others_.count(); ++i)
+            draw_rider(runtime.renderer(), others_.rider(i), seen_at(others_.rider(i)),
+                       above_ground(others_.rider(i)), runtime.camera.world_length(1), others_color);
+        draw_rider(runtime.renderer(), rider_, seen_at(rider_), above_ground(rider_),
+                   runtime.camera.world_length(1));
         const auto &theme = runtime.theme();
         const auto rows = status();
         const auto span = controls_.free_span(runtime.camera.viewport);
@@ -95,12 +100,13 @@ class ParkSession final : public RideSession {
 
     std::string title() override { return "Skatepark"; }
     const Rider &rider() const override { return rider_; }
+    const Riders &others() const override { return others_; }
     bool paused() const override { return time_.paused(); }
 
     std::vector<ui::StatusRow> status() const override {
         return {{{"Speed", number(rider_.speed() * km_per_hour, 0, "km/h")},
                  {"Height", number(rider_.height(), 2, "m")},
-                 {"Air", number(above_ground(), 2, "m")}},
+                 {"Air", number(above_ground(rider_), 2, "m")}},
                 {kinetra_lab::running_item(ui::default_theme(), !paused()), {"", doing(rider_)}}};
     }
 
@@ -113,23 +119,24 @@ class ParkSession final : public RideSession {
         const auto ticks = clock_.advance(elapsed, most_ticks, time_.mode());
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
             rider_.step(place_.scene, controls);
+            others_.step();
             controls.restart = false;
         }
         waiting_ = ticks > 0 || paused() ? RideControls{.restart = ticks == 0 && controls.restart} : controls;
     }
 
-    kinetra::Vec2 seen_at() const {
-        const auto &board = rider_.state().board;
+    kinetra::Vec2 seen_at(const Rider &rider) const {
+        const auto &board = rider.state().board;
         const auto at = board.pose().position;
         const float behind = (static_cast<float>(clock_.interpolation()) - 1) * feel::tick_seconds;
         return kinetra::Vec2{at.x, at.y} + kinetra::Vec2{board.velocity.x, board.velocity.y} * behind;
     }
 
-    float above_ground() const {
-        const auto at = rider_.state().board.pose().position;
+    float above_ground(const Rider &rider) const {
+        const auto at = rider.state().board.pose().position;
         const auto ground = place_.scene.cast({at, {0, 0, -1}}, most_height);
         const float wheel = kinetra::RollingSettings{}.wheel_radius;
-        return ground && rider_.airborne() ? std::max(ground->distance - wheel, 0.f) : 0;
+        return ground && rider.airborne() ? std::max(ground->distance - wheel, 0.f) : 0;
     }
 
     void look(kinetra::Camera2D &camera) {
@@ -144,7 +151,7 @@ class ParkSession final : public RideSession {
         camera.pixels_per_unit = std::clamp(usual * zoom_, whole, closest);
         kinetra::zoom(camera, actions_.zoom, {whole, closest});
         zoom_ = camera.pixels_per_unit / usual;
-        camera.position = seen_at();
+        camera.position = seen_at(rider_);
     }
 
     static constexpr float most_height = 100;
@@ -153,6 +160,7 @@ class ParkSession final : public RideSession {
     kinetra::Aabb extent_;
     ParkScene place_;
     Rider rider_;
+    Riders others_;
     ui::TouchControls<RideAction> controls_{touch_controls()};
     Actions actions_{};
     RideControls waiting_{};
@@ -164,8 +172,8 @@ class ParkSession final : public RideSession {
 
 }
 
-std::unique_ptr<RideSession> create_session(Park park, const Spot &start) {
-    return std::make_unique<ParkSession>(std::move(park), start);
+std::unique_ptr<RideSession> create_session(Park park, const Spot &start, std::size_t others) {
+    return std::make_unique<ParkSession>(std::move(park), start, others);
 }
 
 }
