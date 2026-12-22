@@ -32,10 +32,12 @@ inline kinetra::ui::CardCatalog demo_cards() {
         },
         kinetra::ui::ExplainCard{
             "demo.hud.statistics",
-            "Statistics line",
-            "Frames per second, awake agents, chunks or scene, avoidance model, pause and slow motion.",
-            "It counts what costs time, so a slow frame can be traced to its cause.",
-            "Walk through Terrain and watch AGENTS and CHUNKS change.",
+            "Statistics strip",
+            "Frames and updates per second with the set rate, awake agents, chunks or scene, run state, "
+            "avoidance.",
+            "The bar under UPS fills to the share of the set rate this device reaches, and the counts say "
+            "why.",
+            "Walk through Terrain and watch Agents and Chunks change.",
             "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

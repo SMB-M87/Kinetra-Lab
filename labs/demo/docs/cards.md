@@ -551,10 +551,10 @@ try: Start the same scene with the same seed and see it repeat.
 The statistics line, the touch controls, the frame-time graph, the inspector and the `?` button.
 
 ```card id=demo.hud.statistics
-title: Statistics line
-what: Frames per second, awake agents, chunks or scene, avoidance model, pause and slow motion.
-why: It counts what costs time, so a slow frame can be traced to its cause.
-try: Walk through Terrain and watch AGENTS and CHUNKS change.
+title: Statistics strip
+what: Frames and updates per second with the set rate, awake agents, chunks or scene, run state, avoidance.
+why: The bar under UPS fills to the share of the set rate this device reaches, and the counts say why.
+try: Walk through Terrain and watch Agents and Chunks change.
 ```
 
 ```card id=demo.hud.move_stick
