@@ -33,10 +33,8 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.hud.statistics",
             "Statistics strip",
-            "Frames and updates per second with the set rate, awake agents, chunks or scene, run state, "
-            "avoidance.",
-            "The bar under UPS fills to the share of the set rate this device reaches, and the counts say "
-            "why.",
+            "Frames, updates reached of the rate set, awake agents, chunks or scene, run state, avoidance.",
+            "The bar under UPS fills to the share of the rate reached, and the counts say why.",
             "Walk through Terrain and watch Agents and Chunks change.",
             "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },

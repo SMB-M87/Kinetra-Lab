@@ -137,8 +137,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.hud.rates",
             "Rates",
-            "Frames, updates reached of the rate set, and enemy decisions per second, and slow motion's "
-            "speed.",
+            "Frames, updates of the rate set and enemy decisions per second, and slow motion's speed.",
             "Decisions run every third update, so TPS is a third of UPS at real time.",
             "Lower UPS in SIMULATION and watch TPS follow.",
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",

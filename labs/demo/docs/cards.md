@@ -552,8 +552,8 @@ The statistics strip, the touch controls, the frame-time graph, the inspector an
 
 ```card id=demo.hud.statistics
 title: Statistics strip
-what: Frames and updates per second with the set rate, awake agents, chunks or scene, run state, avoidance.
-why: The bar under UPS fills to the share of the set rate this device reaches, and the counts say why.
+what: Frames, updates reached of the rate set, awake agents, chunks or scene, run state, avoidance.
+why: The bar under UPS fills to the share of the rate reached, and the counts say why.
 try: Walk through Terrain and watch Agents and Chunks change.
 ```
 
