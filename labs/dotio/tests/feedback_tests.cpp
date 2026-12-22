@@ -2,16 +2,21 @@
 #include "dotio/moments.h"
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/theme.h"
 #include "dotio/testing/worlds.h"
 
+#include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/view/ui/theme.h>
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
+#include <sstream>
 #include <vector>
 
 using namespace dotio;
@@ -372,4 +377,240 @@ TEST_CASE("the world runs the same with its moments watched and unwatched") {
     }
     CHECK(seen > 0);
     CHECK(watched.fingerprint() == alone.fingerprint());
+}
+
+TEST_CASE("a frame of several ticks clears the wave only when its last hunter falls to a kill") {
+    enum class Last { killed, touched, exploded };
+    for (const Last last : {Last::killed, Last::touched, Last::exploded}) {
+        CAPTURE(static_cast<int>(last));
+        Arena arena(3);
+        for (std::size_t slot = 0; slot < 3; ++slot)
+            arena.enemy(slot, {200, 100 * static_cast<float>(slot)}, AiState::attack);
+        arena.frame();
+        auto &enemies = arena.world->get_enemies();
+        arena.shoot(enemies[0]);
+        arena.frame();
+        const auto reach_player = [&](AiState state) {
+            auto &enemy = arena.enemy(1, {20, 0}, state);
+            enemy.invulnerable = false;
+            enemy.tick();
+            REQUIRE_FALSE(enemy.is_active);
+        };
+        if (last == Last::killed) {
+            reach_player(AiState::attack);
+            arena.shoot(enemies[2]);
+            REQUIRE(arena.kinds() == Kinds{MomentKind::touch, MomentKind::kill});
+        } else {
+            arena.shoot(enemies[2]);
+            reach_player(last == Last::touched ? AiState::attack : AiState::kamikaze);
+            REQUIRE(arena.kinds() == Kinds{MomentKind::kill, last == Last::touched ? MomentKind::touch
+                                                                                   : MomentKind::player_hit});
+        }
+        arena.frame();
+        CHECK(arena.feedback.pop().started() == (last == Last::killed));
+    }
+}
+
+TEST_CASE("a hunter that comes and falls within one frame counts for the wave") {
+    Arena arena(3);
+    arena.enemy(0, {200, 0}, AiState::attack);
+    arena.enemy(1, {200, 100}, AiState::attack);
+    arena.frame();
+    arena.enemy(2, {200, 200}, AiState::pursue);
+    for (std::size_t slot = 0; slot < 3; ++slot)
+        arena.shoot(arena.world->get_enemies()[slot]);
+    REQUIRE(arena.kinds() == Kinds{MomentKind::kill, MomentKind::kill, MomentKind::kill});
+    arena.frame();
+    CHECK(arena.feedback.text() == wave_text);
+}
+
+TEST_CASE("only the first of two kamikazes that reach a dying player gives a moment, the death") {
+    Arena arena(2);
+    arena.world->get_player().health = 30;
+    for (std::size_t slot = 0; slot < 2; ++slot)
+        arena.enemy(slot, {20, 0}, AiState::kamikaze).invulnerable = false;
+    for (std::size_t slot = 0; slot < 2; ++slot)
+        arena.world->get_enemies()[slot].tick();
+    CHECK(arena.kinds() == Kinds{MomentKind::death});
+    CHECK(arena.world->moments()[0].at == arena.player());
+}
+
+TEST_CASE("a death that restarts the round at once leaves nothing of the old round to show") {
+    Arena arena;
+    arena.arrow();
+    arena.frame();
+    REQUIRE(arena.feedback.shake().trauma() > 0);
+    arena.shoot(arena.enemy(0, {300, 0}, AiState::attack));
+    arena.world->set_after_death(AfterDeath::restart);
+    arena.world->get_player().health = 5;
+    arena.arrow();
+    REQUIRE_FALSE(arena.world->round_over());
+    CHECK(arena.kinds().empty());
+    arena.frame();
+    CHECK(arena.feedback.shake().trauma() == 0);
+    CHECK(arena.feedback.flash().intensity(full) == 0);
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.pop().started());
+}
+
+TEST_CASE("moments change neither the fingerprint nor a snapshot, and a restore empties them") {
+    Application application(42);
+    auto &world = application.simulation();
+    const auto snapshot = [&] {
+        std::ostringstream out;
+        world.store(out);
+        return out.str();
+    };
+    const auto before = snapshot();
+    const auto fingerprint = world.fingerprint();
+    world.add_moment({.kind = MomentKind::kill, .at = {100, 200}, .hunting = true});
+    CHECK(snapshot() == before);
+    CHECK(world.fingerprint() == fingerprint);
+    std::istringstream in(before);
+    world.restore(in);
+    CHECK(world.moments().empty());
+}
+
+TEST_CASE("every kill of a played round is one moment, and the death is the last one") {
+    const auto nearest = [](Simulation &world) {
+        const Vec2 player = world.get_player().body.position;
+        Vec2 at = player + Vec2{100, 0};
+        float closest = std::numeric_limits<float>::infinity();
+        for (const auto &enemy : world.get_enemies()) {
+            const float distance = kinetra::length(enemy.body.position - player);
+            if (enemy.is_active && !enemy.frozen && distance < closest) {
+                closest = distance;
+                at = enemy.body.position;
+            }
+        }
+        return at;
+    };
+    for (const std::uint64_t steps : {std::uint64_t{1}, std::uint64_t{4}}) {
+        CAPTURE(steps);
+        int kills = 0, deaths = 0;
+        for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+            CAPTURE(seed);
+            Application application(seed, Difficulty::legendary);
+            auto &world = application.simulation();
+            world.set_after_death(AfterDeath::wait);
+            int counted = 0;
+            for (std::uint64_t tick = 0; tick < 2400 && !world.round_over(); tick += steps) {
+                application.run_frame({.commands = {.direction = {tick % 240 < 120 ? 1.f : -1.f, 0},
+                                                    .aim = to_world(nearest(world)),
+                                                    .shoot = true},
+                                       .viewport = {1280, 800},
+                                       .steps = steps});
+                const bool over = world.round_over();
+                const auto moments = world.moments();
+                const auto of = [&](MomentKind kind) {
+                    return static_cast<int>(std::ranges::count(moments, kind, &Moment::kind));
+                };
+                counted += of(MomentKind::kill);
+                REQUIRE(counted == world.round_kills());
+                REQUIRE(of(MomentKind::death) == (over ? 1 : 0));
+                if (over)
+                    CHECK(moments.back().kind == MomentKind::death);
+            }
+            kills += counted;
+            if (!world.round_over())
+                continue;
+            ++deaths;
+            for (int after = 0; after < 40; ++after) {
+                application.run_frame({.commands = {.shoot = true}, .viewport = {1280, 800}, .steps = steps});
+                REQUIRE(world.moments().empty());
+            }
+        }
+        CHECK(kills > 0);
+        CHECK(deaths > 0);
+    }
+}
+
+TEST_CASE("a storm of hits flashes at most three times a second, and a death within it still shows") {
+    Arena arena;
+    int flashes = 0;
+    float before = 0;
+    for (int frame = 0; frame < 180; ++frame) {
+        arena.world->get_player().health = arena.world->get_player().max_health;
+        arena.arrow();
+        arena.frame();
+        const float intensity = arena.feedback.flash().intensity(full);
+        flashes += intensity > before ? 1 : 0;
+        before = intensity;
+        CHECK(arena.feedback.shake().trauma() <= 1);
+    }
+    CHECK(flashes >= 2);
+    CHECK(flashes <= 9);
+    arena.world->get_player().health = 5;
+    arena.arrow();
+    arena.frame();
+    CHECK(arena.feedback.shake().trauma() == 1);
+    CHECK((arena.feedback.flash().intensity(full) > 0 || arena.feedback.flash().highlighted(full)));
+    CHECK(arena.feedback.text() == round_text);
+}
+
+TEST_CASE("the death's text takes the place of a cleared wave's and outlives its time") {
+    Arena arena(3);
+    for (std::size_t slot = 0; slot < 3; ++slot)
+        arena.enemy(slot, {200, 100 * static_cast<float>(slot)}, AiState::attack);
+    arena.frame();
+    for (std::size_t slot = 0; slot < 3; ++slot)
+        arena.shoot(arena.world->get_enemies()[slot]);
+    arena.frame();
+    REQUIRE(arena.feedback.text() == wave_text);
+    arena.world->get_player().health = 5;
+    arena.arrow();
+    arena.frame();
+    CHECK(arena.feedback.text() == round_text);
+    arena.frame(full, wave_text_seconds + 0.1);
+    CHECK(arena.feedback.text() == round_text);
+    CHECK(arena.feedback.pop().started());
+}
+
+TEST_CASE("a moment's text stays on the screen and off the HUD wherever the bars and the map stand") {
+    using kinetra::ui::Anchor;
+    for (const Vec2 size :
+         {Vec2{320, 568}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{2560, 1440}}) {
+        Application application(42);
+        application.debug = application.statistics = true;
+        kinetra::Camera2D camera;
+        camera.viewport = size;
+        camera.pixels_per_unit = initial_zoom;
+        application.advance(0, {}, camera);
+        for (const auto text : {wave_text, round_text})
+            for (const auto bars_at : {Anchor::top_left, Anchor::top, Anchor::top_right, Anchor::bottom})
+                for (const bool minimized : {false, true})
+                    for (const bool inspecting : {false, true}) {
+                        CAPTURE(size.x);
+                        CAPTURE(text);
+                        CAPTURE(static_cast<int>(bars_at));
+                        CAPTURE(minimized);
+                        CAPTURE(inspecting);
+                        HudPlaces places;
+                        places.map_minimized = minimized;
+                        places.bars.placement = kinetra::ui::Placement{.anchor = bars_at, .offset = {}};
+                        const float width = hud_text_width(text);
+                        const auto shown = moment_text_layout(application, theme(), camera, width, inspecting,
+                                                              nullptr, places);
+                        const Vec2 extent = Vec2{width, kinetra::font::cap_height} * shown.scale;
+                        const kinetra::ui::Rect place{shown.center - extent / 2, extent};
+                        CHECK(shown.scale > 0);
+                        CHECK(shown.center.x == size.x / 2);
+                        CHECK(place.left() >= 0);
+                        CHECK(place.right() <= size.x);
+                        CHECK(place.top() >= kinetra::SettingsOverlay::toolbar_height);
+                        CHECK(place.bottom() <= size.y / 3 + 1);
+                        const auto hud = hud_layout(application, size, hud_text_width, nullptr, places);
+                        const auto map = map_layout(application, theme(), size, inspecting, places).corner;
+                        const auto clear_of = [&](const kinetra::ui::Rect &other) {
+                            return other.size.x <= 0 || place.left() >= other.right() ||
+                                   other.left() >= place.right() || place.top() >= other.bottom() ||
+                                   other.top() >= place.bottom();
+                        };
+                        CHECK(clear_of(hud.bars_group));
+                        CHECK(clear_of(hud.rates_rect));
+                        CHECK(clear_of(hud.population_rect));
+                        if (map)
+                            CHECK(clear_of(*map));
+                    }
+    }
 }
