@@ -780,7 +780,8 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
     const float smell = settings_.sense.radii * radius_of(creature) * settings_.smell_ranges;
     if (const auto work = work_target(creature, smell))
         return work;
-    if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius))
+    if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius);
+        target && !walled_off(creature.position, *target))
         return target;
     const bool hunter = creature.role == Role::hunter;
     std::optional<kinetra::Vec2> attractor;

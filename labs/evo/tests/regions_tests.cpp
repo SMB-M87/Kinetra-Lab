@@ -301,7 +301,7 @@ TEST_CASE("a creature crosses the endless river only by a ford") {
     CHECK(across == 12);
 }
 
-TEST_CASE("founders, food, materials and camps start on clear ground from every start") {
+TEST_CASE("founders, food and materials start on clear ground from every start") {
     const auto founders = evo::graduate_founders(evo::stored_schools());
     for (const auto start : evo::all_regions)
         for (std::uint32_t seed = 1; seed <= 100; ++seed) {
@@ -334,7 +334,8 @@ TEST_CASE("founders, food, materials and camps start on clear ground from every 
         }
 }
 
-TEST_CASE("what grows, a camp and its fire stay off the walls, the water, the far bank and the shut rift") {
+TEST_CASE("what grows and each camp stay off the walls, the water and the shut rift, and no camp lies across "
+          "the river") {
     for (const auto start : evo::all_regions) {
         auto world = line_from(start, 3);
         const auto &settings = world.settings();
@@ -377,6 +378,7 @@ TEST_CASE("what grows, a camp and its fire stay off the walls, the water, the fa
 }
 
 TEST_CASE("a line keeps to its start until its first fire, and then founds camps round its hearths") {
+    std::size_t founded = 0, lit = 0;
     for (const auto start : evo::all_regions)
         for (std::uint32_t seed = 1; seed <= 3; ++seed) {
             CAPTURE(evo::region_name(start));
@@ -402,6 +404,7 @@ TEST_CASE("a line keeps to its start until its first fire, and then founds camps
                                (start != Region::meadow || food.x < world.river()->near_x)));
                 if (world.camps().size() <= camps)
                     continue;
+                ++founded;
                 const auto older = std::span(world.camps()).first(camps);
                 const bool awaits_stones = std::ranges::any_of(older, [&](const evo::Camp &camp) {
                     return !camp.hearth && camp.stock[static_cast<std::size_t>(evo::Material::stone)] <
@@ -414,7 +417,10 @@ TEST_CASE("a line keeps to its start until its first fire, and then founds camps
                     return holds(box(hearth).expanded(-glow), center);
                 }));
             }
+            lit += world.tally().fires_lit > 0 ? 1u : 0u;
         }
+    CHECK(founded > 12);
+    CHECK(lit >= 6);
 }
 
 TEST_CASE("a failed try at a hut in the large world costs its wood and keeps its stones") {
@@ -627,8 +633,8 @@ TEST_CASE("a stored large world of another layout, version or habitat is refused
         return changed.replace(at, from.size(), to);
     };
     CHECK(refusal(text).empty());
-    CHECK(refusal(swapped("regions 3 maze", "regions 2 maze")).find("layout 2") != std::string::npos);
-    CHECK(refusal(swapped("regions 3 maze", "regions 3 desert")).find("names no place") != std::string::npos);
+    CHECK(refusal(swapped("regions 4 maze", "regions 3 maze")).find("layout 3") != std::string::npos);
+    CHECK(refusal(swapped("regions 4 maze", "regions 4 desert")).find("names no place") != std::string::npos);
     CHECK(refusal(swapped("evo-world 11", "evo-world 10")).find("cannot be the large world") !=
           std::string::npos);
     CHECK(refusal(swapped("habitat regions", "habitat open")).find("must be the large world") !=
@@ -1111,7 +1117,7 @@ TEST_CASE("in the river map of today a failed try at a hut still uses up its sto
     CHECK(tried >= 1);
 }
 
-TEST_CASE("no creature is drawn to food or material behind a stone wall of the large world") {
+TEST_CASE("no creature is drawn to anything behind a stone wall of the large world, as a line lives on") {
     const auto walled_off = [](kinetra::Vec2 from, kinetra::Vec2 to) {
         constexpr int steps = 400;
         const auto walls = evo::region_stone_walls(kinetra::Aabb{from, from}.merged({to, to}));
@@ -1122,7 +1128,7 @@ TEST_CASE("no creature is drawn to food or material behind a stone wall of the l
         }
         return false;
     };
-    std::size_t to_food = 0, to_material = 0, past_hidden = 0, clipped = 0;
+    std::size_t to_food = 0, to_material = 0, to_known = 0, past_hidden = 0, clipped = 0;
     for (std::uint32_t seed = 1; seed <= 8; ++seed) {
         auto world = line_from(Region::maze, seed);
         while (world.seconds() < 60 && !world.creatures().empty()) {
@@ -1135,12 +1141,10 @@ TEST_CASE("no creature is drawn to food or material behind a stone wall of the l
                 const bool food = std::ranges::find(world.food(), *goal) != world.food().end();
                 const bool material = std::ranges::any_of(
                     world.materials(), [&](const evo::Loose &piece) { return piece.position == *goal; });
-                if (!food && !material)
-                    continue;
                 CAPTURE(seed);
                 CAPTURE(world.seconds());
                 CHECK_FALSE(hidden(*goal));
-                (food ? to_food : to_material) += 1;
+                (food ? to_food : material ? to_material : to_known) += 1;
                 if (!food)
                     continue;
                 const float away = kinetra::distance(*goal, creature.position);
@@ -1156,12 +1160,155 @@ TEST_CASE("no creature is drawn to food or material behind a stone wall of the l
     }
     CHECK(to_food > 100);
     CHECK(to_material > 100);
+    CHECK(to_known > 100);
     CHECK(past_hidden > 100);
     CHECK(clipped * 50 < past_hidden);
 }
 
+namespace {
+struct Placed {
+    kinetra::Vec2 position{};
+    evo::Role role{evo::Role::grazer};
+    std::uint8_t tribe{};
+    unsigned know_how{};
+    int wood{}, stone{};
+    bool cart{};
+    float energy{5};
+};
+
+std::string point_words(kinetra::Vec2 point) {
+    return hex(point.x) + ' ' + hex(point.y);
+}
+
+struct Settled {
+    std::optional<kinetra::Vec2> camp{};
+    bool hearth{}, fire{};
+    std::optional<kinetra::Vec2> hut{}, field{}, mine{};
+    int carts{};
+    bool ford{};
+    std::optional<kinetra::Vec2> food{}, wood{};
+};
+
+evo::World placed_world(const Settled &land, std::span<const Placed> creatures,
+                        evo::WorldSettings settings = walking()) {
+    settings.settling = true;
+    settings.founders = settings.population_limit = static_cast<int>(creatures.size());
+    std::vector<evo::Founder> founders;
+    for (const auto &creature : creatures)
+        founders.push_back({.brain = steady(0, 0), .tribe = creature.tribe});
+    auto text = edited(stored(evo::World(settings, 1, founders)), "c",
+                       [&](std::size_t index, std::vector<std::string> &parts) {
+                           const auto &creature = creatures[index];
+                           parts[5] = std::to_string(static_cast<unsigned>(creature.role));
+                           parts[7] = std::to_string(creature.know_how);
+                           parts[10] = std::to_string(creature.wood);
+                           parts[11] = std::to_string(creature.stone);
+                           parts[12] = creature.cart ? "1" : "0";
+                           parts[15] = hex(creature.position.x);
+                           parts[16] = hex(creature.position.y);
+                           parts[17] = parts[18] = hex(0);
+                           parts[21] = hex(creature.energy);
+                       });
+    const auto lay = [&text](const std::string &key, const std::string &lines) {
+        std::istringstream in(text);
+        std::string out;
+        for (std::string line; std::getline(in, line);) {
+            const bool counted = line.starts_with(key + ' ');
+            out += counted ? lines : line + '\n';
+            if (counted)
+                for (int pieces = std::stoi(line.substr(key.size())); pieces > 0; --pieces)
+                    std::getline(in, line);
+        }
+        text = out;
+    };
+    if (land.fire)
+        text = edited(text, "tally", [](std::size_t, std::vector<std::string> &parts) { parts[15] = "1"; });
+    lay("materials", land.wood ? "materials 1\nm " + point_words(*land.wood) + " 0\n" : "materials 0\n");
+    if (land.food)
+        lay("food", "food 1\np " + point_words(*land.food) + " 0\n");
+    if (land.camp) {
+        const auto none = point_words({}), zero = hex(0);
+        std::string camp = "camps 1\nk " + point_words(*land.camp) + " 0 0 0 " + (land.hearth ? "1 " : "0 ") +
+                           (land.fire ? "1 " : "0 ") + hex(1000) + " 0 " + (land.hut ? "1 " : "0 ") +
+                           point_words(land.hut.value_or(kinetra::Vec2{})) + ' ' + none + ' ' + none + ' ' +
+                           std::to_string(land.carts) + " 0 0 " + zero + " 0";
+        camp += land.field ? " 1 " + point_words(*land.field) + " 0 " + zero : " 0";
+        camp += " 0";
+        camp += land.mine ? " 1 " + point_words(*land.mine) + " 9 0000000000000000" : " 0";
+        camp += land.ford ? " 1 0 600\n" : " 0\n";
+        lay("camps", camp);
+    }
+    return again(text, settings);
+}
+
+constexpr unsigned knows_fire = 1, knows_building = 2, knows_farming = 4, knows_wheel = 8, knows_mining = 64;
+}
+
+TEST_CASE("a target that a grazer knows draws it only while no stone wall lies between") {
+    constexpr kinetra::Vec2 camp{-49, 110}, behind{-58.5f, 110}, clear{-51, 104};
+    struct Known {
+        std::string_view name;
+        Settled land;
+        Placed grazer;
+        kinetra::Vec2 goal;
+        kinetra::Vec2 clear;
+        bool hunted{};
+    };
+    const auto across = static_cast<unsigned>(evo::across_know_how);
+    const auto river = evo::region_river();
+    const std::array known{
+        Known{"the camp for its load", {.camp = camp}, {.wood = 1}, camp, clear},
+        Known{"the camp's fire",
+              {.camp = camp, .hearth = true, .fire = true},
+              {.know_how = knows_fire},
+              camp,
+              clear,
+              true},
+        Known{"the camp's hut",
+              {.camp = camp, .hearth = true, .hut = camp + kinetra::Vec2{0, 4}},
+              {.know_how = knows_building},
+              camp + kinetra::Vec2{0, 4},
+              {-51, 110},
+              true},
+        Known{"the camp's field",
+              {.camp = camp, .hearth = true, .field = camp + kinetra::Vec2{0, -4}},
+              {.know_how = knows_farming},
+              camp + kinetra::Vec2{0, -4},
+              clear},
+        Known{"the camp's mine",
+              {.camp = camp, .mine = camp + kinetra::Vec2{-4, 0}},
+              {.know_how = knows_mining, .cart = true},
+              camp + kinetra::Vec2{-4, 0},
+              clear},
+        Known{"the camp, with its cart", {.camp = camp, .hearth = true}, {.cart = true}, camp, clear},
+        Known{"the camp, for a cart",
+              {.camp = camp, .hearth = true, .carts = 1, .wood = kinetra::Vec2{-60, 94}},
+              {.know_how = knows_wheel},
+              camp,
+              {-51, 95}},
+        Known{"the ford",
+              {.camp = camp, .ford = true},
+              {.know_how = across},
+              river.ford_beyond(evo::Ford::narrow, false),
+              {0, 40}},
+    };
+    for (const auto &[name, land, grazer, goal, open, hunted] : known) {
+        CAPTURE(name);
+        for (const bool walled : {true, false}) {
+            CAPTURE(walled);
+            std::vector<Placed> creatures{grazer};
+            creatures[0].position = walled ? behind : open;
+            if (hunted)
+                creatures.push_back({creatures[0].position + kinetra::Vec2{0, 3}, evo::Role::hunter, 1});
+            REQUIRE(evo::region_wall_between(creatures[0].position, goal) == walled);
+            const auto world = placed_world(land, creatures);
+            CHECK(world.attractor_of(world.creatures()[0]) == (walled ? std::nullopt : std::optional(goal)));
+        }
+    }
+}
+
 TEST_CASE("a founder in the maze does not starve against a wall") {
-    for (const std::uint32_t seed : {7u, 24u, 37u, 38u, 52u, 67u, 83u, 88u}) {
+    for (const std::uint32_t seed : {7u, 24u, 37u, 38u, 52u, 67u, 72u, 83u, 88u}) {
         CAPTURE(seed);
         auto world = line_from(Region::maze, seed);
         while (world.seconds() < 100 && !world.creatures().empty())

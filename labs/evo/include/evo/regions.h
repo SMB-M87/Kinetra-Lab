@@ -19,7 +19,7 @@ inline constexpr std::size_t region_count = 4;
 inline constexpr std::array<Region, region_count> all_regions{Region::meadow, Region::maze, Region::rift,
                                                               Region::river};
 
-inline constexpr std::uint32_t region_layout = 3;
+inline constexpr std::uint32_t region_layout = 4;
 inline constexpr float region_wall_reach = 4;
 inline constexpr std::size_t region_walls_per_tile = 6;
 inline constexpr int rift_store = 40;
