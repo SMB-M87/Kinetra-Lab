@@ -1,4 +1,4 @@
-add_library(kinetra_reversi_logic src/board.cpp src/game.cpp)
+add_library(kinetra_reversi_logic src/board.cpp src/game.cpp src/match.cpp src/opponents.cpp)
 target_compile_features(kinetra_reversi_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_reversi_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_reversi_logic PUBLIC Kinetra::Simulation kinetra_lab)
@@ -7,7 +7,34 @@ if(BUILD_TESTING)
     target_include_directories(kinetra_reversi_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
     target_link_libraries(kinetra_reversi_testing INTERFACE kinetra_reversi_logic)
     kinetra_add_doctest(kinetra_reversi_tests PREFIX kinetra_reversi
-        SOURCES tests/board_tests.cpp tests/game_tests.cpp tests/othello_tests.cpp LIBRARIES kinetra_reversi_testing)
+        SOURCES tests/board_tests.cpp tests/game_tests.cpp tests/match_tests.cpp tests/othello_tests.cpp
+        LIBRARIES kinetra_reversi_testing)
     kinetra_add_doctest(kinetra_reversi_perft_tests PREFIX kinetra_reversi_perft
         SOURCES tests/perft_tests.cpp LIBRARIES kinetra_reversi_testing LABELS slow TIMEOUT 600)
+endif()
+if(KINETRA_BUILD_RUNTIME)
+    add_library(kinetra_reversi_presentation src/presentation/layout.cpp src/presentation/screen.cpp
+        src/presentation/session.cpp src/presentation/table.cpp)
+    target_link_libraries(kinetra_reversi_presentation
+        PUBLIC kinetra_reversi_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
+    add_executable(kinetra_reversi src/main.cpp)
+    target_link_libraries(kinetra_reversi PRIVATE kinetra_reversi_presentation kinetra_lab_storage)
+    kinetra_executable_icon(kinetra_reversi)
+    if(BUILD_TESTING)
+        kinetra_add_doctest(kinetra_reversi_play_tests PREFIX kinetra_reversi_play
+            SOURCES tests/table_tests.cpp tests/layout_tests.cpp tests/session_tests.cpp
+            LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing kinetra_lab_testing)
+        if(KINETRA_TEST_GRAPHICS)
+            kinetra_add_doctest(kinetra_reversi_presentation_tests PREFIX kinetra_reversi_graphics
+                SOURCES tests/presentation_tests.cpp
+                LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing LABELS graphics)
+        endif()
+    endif()
+    kinetra_lab_add_argument_check(kinetra_reversi_arguments:frames-text kinetra_reversi
+        "^Reversi: Invalid frame count" --frames abc)
+    kinetra_lab_add_argument_check(kinetra_reversi_arguments:seed-text kinetra_reversi
+        "^Reversi: Invalid seed" --seed abc)
+    kinetra_lab_add_argument_check(kinetra_reversi_arguments:unknown kinetra_reversi
+        "^Reversi: Usage: kinetra_reversi" --scenario maze)
+    kinetra_lab_add_smoke(reversi kinetra_reversi --seed 42)
 endif()

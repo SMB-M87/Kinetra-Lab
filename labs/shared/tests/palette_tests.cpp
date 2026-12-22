@@ -4,6 +4,7 @@
 #include "dotio/presentation/presentation.h"
 #include "evo/presentation/presentation.h"
 #include "i4sim/presentation/detail/world_view.h"
+#include "reversi/presentation/theme.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/view/color_vision.h>
@@ -116,4 +117,8 @@ TEST_CASE("Evo's positive and negative values stay apart at every size under eve
         const std::array pair{evo::signed_color(size), evo::signed_color(-size)};
         check_palette(pair);
     }
+}
+
+TEST_CASE("Reversi's board, discs and marks are told apart under every color vision") {
+    check_palette(reversi::board_color::all);
 }

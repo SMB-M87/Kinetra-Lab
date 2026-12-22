@@ -1097,7 +1097,8 @@ TEST_CASE("on a page that cannot end the program, a lab left through EXIT starts
 
 TEST_CASE("a lab started alone is the only entry of its menu, and starts fresh from it") {
     Runtime runtime("Alone registration", 160, 120);
-    for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo}) {
+    for (const auto variant :
+         {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi}) {
         CAPTURE(static_cast<int>(variant));
         const launcher::Options options{0, 42, dotio::default_difficulty};
         const auto all = launcher::applications(options);
