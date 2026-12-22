@@ -506,12 +506,7 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
     for (const auto &result : results) {
         std::cout << result.candidate << " against " << result.baseline << ": "
                   << bench::verdict_name(result.verdict);
-        for (const auto t : result.failed_gates) {
-            const auto &row = result.rows.at(objective.tiers[t].metric);
-            std::cout << "; gate " << objective.metrics[objective.tiers[t].metric].name << ": "
-                      << (row.verdict ? bench::verdict_name(*row.verdict) : "left out");
-        }
-        for (const auto g : result.failed_scenario_gates) {
+        const auto print_scenario_gate = [&](std::size_t g) {
             const auto &gate = objective.scenario_gates[g];
             const auto failing = bench::failing_scenarios(gate, result);
             std::cout << "; gate " << objective.metrics[gate.metric].name << " per scenario: ";
@@ -520,7 +515,17 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
                           << bench::verdict_name(*row->verdict);
             if (failing.empty())
                 std::cout << "no scenario to judge";
+        };
+        if (result.deciding_scenario_gate)
+            print_scenario_gate(*result.deciding_scenario_gate);
+        for (const auto t : result.failed_gates) {
+            const auto &row = result.rows.at(objective.tiers[t].metric);
+            std::cout << "; gate " << objective.metrics[objective.tiers[t].metric].name << ": "
+                      << (row.verdict ? bench::verdict_name(*row.verdict) : "left out");
         }
+        for (const auto g : result.failed_scenario_gates)
+            if (g != result.deciding_scenario_gate)
+                print_scenario_gate(g);
         for (const auto t : result.findings) {
             const auto &row = result.rows.at(objective.tiers[t].metric);
             std::cout << "; finding: " << bench::verdict_name(*row.verdict) << " on tier " << t + 1 << " ("
@@ -911,23 +916,9 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
     }
 
     std::vector<std::string> failed_constraints(std::span<const bench::RunValues> runs) const {
-        std::vector<std::string> failed;
         if (tuning_.constraints.empty())
-            return failed;
-        auto both = baseline_runs_;
-        both.insert(both.end(), runs.begin(), runs.end());
-        const auto results = bench::compare(constraints_, bench::pair_variants(both, "baseline"));
-        for (const auto t : results.at(0).failed_gates)
-            failed.push_back(constraints_.metrics[constraints_.tiers[t].metric].name);
-        for (const auto g : results.at(0).failed_scenario_gates) {
-            const auto &gate = constraints_.scenario_gates[g];
-            const auto failing = bench::failing_scenarios(gate, results.at(0));
-            for (const auto *row : failing)
-                failed.push_back(constraints_.metrics[gate.metric].name + ':' + row->scenario);
-            if (failing.empty())
-                failed.push_back(constraints_.metrics[gate.metric].name);
-        }
-        return failed;
+            return {};
+        return bench::failed_constraints(constraints_, baseline_runs_, runs);
     }
 
     int validate(bench::TuningReport &report) const {

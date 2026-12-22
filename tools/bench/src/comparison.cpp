@@ -232,7 +232,10 @@ void judge_tier(ComparisonRow &row, const Metric &metric, const Tier &tier) {
                          : row.baseline_mean != 0 ? tier.floor / std::abs(row.baseline_mean)
                                                   : 0;
     row.margin = std::max(floor, row.margin);
-    row.verdict = judge_not_worse(interval, row.margin);
+    const bool zero_on_both_sides = row.baseline_mean == 0 && row.candidate_nonzero == 0;
+    row.verdict = interval && zero_on_both_sides && metric.direction == Direction::lower_is_better
+                      ? Verdict::not_worse
+                      : judge_not_worse(interval, row.margin);
 }
 
 bool passes(Verdict verdict, Rule rule) {
@@ -245,6 +248,11 @@ bool passes(Verdict verdict, Rule rule) {
 bool runs_zero(const std::vector<Pair> &pairs, std::size_t m) {
     return std::all_of(pairs.begin(), pairs.end(),
                        [m](const Pair &pair) { return pair.baseline[m] == 0 && pair.candidate[m] == 0; });
+}
+
+bool zero_says_nothing(const Metric &metric) {
+    return metric.direction == Direction::higher_is_better ||
+           metric.pooling == Pooling::log_ratio_where_defined;
 }
 
 std::vector<std::size_t> covered_rows(const ScenarioGate &gate, const CandidateResult &result) {
@@ -279,7 +287,7 @@ std::optional<Verdict> judge_scenarios(const Objective &objective, const Scenari
     for (const auto r : covered_rows(gate, result)) {
         auto &row = result.rows[r];
         const auto &pairs = pairs_of(pairing, row.scenario);
-        if (runs_zero(pairs, gate.metric))
+        if (zero_says_nothing(objective.metrics[gate.metric]) && runs_zero(pairs, gate.metric))
             continue;
         set_interval(
             row,
@@ -293,6 +301,77 @@ std::optional<Verdict> judge_scenarios(const Objective &objective, const Scenari
             failed = row.verdict;
     }
     return failed ? failed : passed;
+}
+
+struct Judgement {
+    Verdict verdict{};
+    bool passed{};
+    std::optional<std::size_t> tier, scenario_gate;
+};
+
+std::vector<Judgement> judgements_in_order(const Objective &objective, const CandidateResult &result) {
+    std::vector<Judgement> judged;
+    const auto add_tier = [&](std::size_t t) {
+        const auto verdict = result.rows[objective.tiers[t].metric].verdict;
+        if (verdict || result.gated)
+            judged.push_back({.verdict = verdict.value_or(Verdict::inconclusive),
+                              .passed = result.gated && verdict && passes(*verdict, objective.tiers[t].rule),
+                              .tier = t,
+                              .scenario_gate = {}});
+    };
+    if (!result.gated) {
+        for (std::size_t t = 0; t < objective.tiers.size(); ++t)
+            add_tier(t);
+        return judged;
+    }
+    std::size_t pooled = 0;
+    for (std::size_t g = 0; g < objective.scenario_gates.size(); ++g) {
+        const auto &gate = objective.scenario_gates[g];
+        for (; pooled < std::min(gate.pooled_before, objective.gates.size()); ++pooled)
+            add_tier(objective.gates[pooled]);
+        const auto verdict = result.scenario_gate_verdicts[g].value_or(Verdict::inconclusive);
+        judged.push_back(
+            {.verdict = verdict, .passed = passes(verdict, gate.rule), .tier = {}, .scenario_gate = g});
+    }
+    for (; pooled < objective.gates.size(); ++pooled)
+        add_tier(objective.gates[pooled]);
+    return judged;
+}
+
+void decide(const Objective &objective, CandidateResult &result) {
+    result.gated = objective.has_gates();
+    const auto judged = judgements_in_order(objective, result);
+    auto deciding = std::find_if(judged.begin(), judged.end(), [](const Judgement &judgement) {
+        return !judgement.passed &&
+               (judgement.verdict == Verdict::better || judgement.verdict == Verdict::worse ||
+                judgement.verdict == Verdict::not_better);
+    });
+    if (deciding == judged.end())
+        deciding = std::find_if(judged.begin(), judged.end(), [](const Judgement &judgement) {
+            return judgement.verdict == Verdict::inconclusive;
+        });
+    if (deciding != judged.end()) {
+        result.verdict = deciding->verdict;
+        result.deciding_tier = deciding->tier;
+        result.deciding_scenario_gate = deciding->scenario_gate;
+    }
+    if (!result.gated)
+        return;
+    for (const auto &judgement : judged) {
+        if (judgement.passed)
+            continue;
+        if (judgement.tier)
+            result.failed_gates.push_back(*judgement.tier);
+        else
+            result.failed_scenario_gates.push_back(*judgement.scenario_gate);
+    }
+    std::stable_partition(result.failed_gates.begin(), result.failed_gates.end(),
+                          [&](std::size_t t) { return result.deciding_tier == t; });
+    for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
+        const auto verdict = result.rows[objective.tiers[t].metric].verdict;
+        if (!objective.gated(t) && (verdict == Verdict::better || verdict == Verdict::worse))
+            result.findings.push_back(t);
+    }
 }
 
 double largest_candidate(const Pairing &pairing, std::size_t m) {
@@ -551,7 +630,8 @@ void write_worst_seeds(std::ostream &out, const Objective &objective, const Cand
         return;
     const bool by_scenario =
         result.deciding_scenario_gate ||
-        (!result.deciding_tier && objective.gates.empty() && !objective.scenario_gates.empty());
+        (!result.deciding_tier && !objective.scenario_gates.empty() &&
+         (objective.gates.empty() || objective.scenario_gates.front().pooled_before == 0));
     const auto t = result.deciding_tier      ? *result.deciding_tier
                    : objective.gates.empty() ? std::size_t{0}
                                              : objective.gates.front();
@@ -701,8 +781,12 @@ Objective with_scenario_gate(Objective objective, std::string_view metric, doubl
     if (std::any_of(objective.scenario_gates.begin(), objective.scenario_gates.end(),
                     [&](const ScenarioGate &gate) { return gate.metric == m; }))
         throw std::invalid_argument("The gate " + std::string(metric) + " per scenario is given twice");
-    objective.scenario_gates.push_back(
-        {.metric = m, .margin = margin, .rule = rule, .floor = floor, .scenarios = std::move(scenarios)});
+    objective.scenario_gates.push_back({.metric = m,
+                                        .margin = margin,
+                                        .rule = rule,
+                                        .floor = floor,
+                                        .scenarios = std::move(scenarios),
+                                        .pooled_before = objective.gates.size()});
     return objective;
 }
 
@@ -797,64 +881,8 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
             results[k].scenario_gate_verdicts.push_back(
                 judge_scenarios(objective, gate, results[k], pairings[k], 1 - levels[k], settings));
     }
-    for (auto &result : results) {
-        result.gated = objective.has_gates();
-        std::vector<std::size_t> deciding = objective.gates;
-        if (!result.gated)
-            for (std::size_t t = 0; t < objective.tiers.size(); ++t)
-                deciding.push_back(t);
-        std::optional<std::size_t> open, open_scenarios;
-        for (const auto t : deciding) {
-            auto row_verdict = result.rows[objective.tiers[t].metric].verdict;
-            if (!row_verdict && result.gated)
-                row_verdict = Verdict::inconclusive;
-            if (!row_verdict)
-                continue;
-            const auto verdict = *row_verdict;
-            const bool passed = result.gated && passes(verdict, objective.tiers[t].rule);
-            if (result.gated && !passed)
-                result.failed_gates.push_back(t);
-            if (!passed &&
-                (verdict == Verdict::better || verdict == Verdict::worse || verdict == Verdict::not_better)) {
-                if (!result.deciding_tier) {
-                    result.verdict = verdict;
-                    result.deciding_tier = t;
-                }
-                if (!result.gated)
-                    break;
-            }
-            if (verdict == Verdict::inconclusive && !open)
-                open = t;
-        }
-        for (std::size_t g = 0; g < objective.scenario_gates.size(); ++g) {
-            const auto verdict = result.scenario_gate_verdicts[g].value_or(Verdict::inconclusive);
-            if (passes(verdict, objective.scenario_gates[g].rule))
-                continue;
-            result.failed_scenario_gates.push_back(g);
-            if (verdict == Verdict::inconclusive) {
-                if (!open_scenarios)
-                    open_scenarios = g;
-            } else if (!result.deciding_tier && !result.deciding_scenario_gate) {
-                result.verdict = verdict;
-                result.deciding_scenario_gate = g;
-            }
-        }
-        if (!result.deciding_tier && !result.deciding_scenario_gate && (open || open_scenarios)) {
-            result.verdict = Verdict::inconclusive;
-            result.deciding_tier = open;
-            if (!open)
-                result.deciding_scenario_gate = open_scenarios;
-        }
-        if (result.deciding_tier)
-            std::stable_partition(result.failed_gates.begin(), result.failed_gates.end(),
-                                  [&](std::size_t t) { return t == *result.deciding_tier; });
-        if (result.gated)
-            for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
-                const auto verdict = result.rows[objective.tiers[t].metric].verdict;
-                if (!objective.gated(t) && (verdict == Verdict::better || verdict == Verdict::worse))
-                    result.findings.push_back(t);
-            }
-    }
+    for (auto &result : results)
+        decide(objective, result);
     return results;
 }
 
@@ -986,7 +1014,8 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
             out << "A gate whose margin reads *not worse* asks only that: it passes, *not worse*, when the "
                    "upper "
                    "end of its interval stays below the larger of its floor and its share of the baseline, "
-                   "however far below zero the interval lies, so a smaller value never fails it; it is "
+                   "however far below zero the interval lies, so a smaller value never fails it, nor does a "
+                   "value that is best at zero and stays zero in every run; it is "
                    "*worse* "
                    "when its interval also lies wholly above zero.\n";
         if (std::any_of(objective.gates.begin(), objective.gates.end(),
@@ -1007,7 +1036,9 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
                "there, and passes only when every one passes: a gain in one scenario never pays for a loss "
                "in another. A pass needs all scenarios at once, so the number of scenarios takes no "
                "correction; the number of candidates takes Holm's, over each candidate's largest p value. A "
-               "scenario where the metric is zero in every run on both sides is left out.\n";
+               "scenario where the metric is zero in every run on both sides is left out when more is "
+               "better, or when the metric is not defined at zero. Otherwise zero is the best result: it "
+               "passes *not worse* and *equivalent*, and never *better*.\n";
     if (!objective.has_gates())
         out << "An equivalent or inconclusive tier passes to the next; when none is better or worse, the "
                "candidate is inconclusive if a tier is: more seeds, or the user decides.\n";

@@ -420,6 +420,26 @@ Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues>
     return score;
 }
 
+std::vector<std::string> failed_constraints(const Objective &constraints, std::span<const RunValues> baseline,
+                                            std::span<const RunValues> candidate) {
+    const std::string baseline_name = baseline.empty() ? "" : baseline.front().variant;
+    std::vector<RunValues> both(baseline.begin(), baseline.end());
+    both.insert(both.end(), candidate.begin(), candidate.end());
+    const auto result = compare(constraints, pair_variants(both, baseline_name)).at(0);
+    std::vector<std::string> failed;
+    for (const auto t : result.failed_gates)
+        failed.push_back(constraints.metrics[constraints.tiers[t].metric].name);
+    for (const auto g : result.failed_scenario_gates) {
+        const auto &gate = constraints.scenario_gates[g];
+        const auto failing = failing_scenarios(gate, result);
+        for (const auto *row : failing)
+            failed.push_back(constraints.metrics[gate.metric].name + ':' + row->scenario);
+        if (failing.empty())
+            failed.push_back(constraints.metrics[gate.metric].name);
+    }
+    return failed;
+}
+
 double ranking_value(double score, Direction direction, std::size_t failed) {
     const double oriented = direction == Direction::lower_is_better ? score : -score;
     return std::clamp(oriented, -ranking_bound, ranking_bound) + constraint_penalty * double(failed);

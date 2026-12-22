@@ -72,6 +72,9 @@ struct Score {
 Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
                  std::size_t metric, Direction direction);
 
+std::vector<std::string> failed_constraints(const Objective &constraints, std::span<const RunValues> baseline,
+                                            std::span<const RunValues> candidate);
+
 double ranking_value(double score, Direction direction, std::size_t failed);
 
 struct TuningRow {
