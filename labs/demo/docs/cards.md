@@ -450,7 +450,7 @@ try: Hide the menu and see that the layers stay on.
 
 ```card id=demo.settings.statistics
 title: Statistics
-what: Shows or hides the statistics line at the bottom.
+what: Shows or hides the statistics strip at the bottom.
 why: The line costs nothing to keep; hide it for a clean picture.
 try: Turn it off for a screenshot.
 ```
@@ -548,7 +548,7 @@ try: Start the same scene with the same seed and see it repeat.
 
 ## The rest of the screen
 
-The statistics line, the touch controls, the frame-time graph, the inspector and the `?` button.
+The statistics strip, the touch controls, the frame-time graph, the inspector and the `?` button.
 
 ```card id=demo.hud.statistics
 title: Statistics strip
