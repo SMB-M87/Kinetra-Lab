@@ -8,6 +8,7 @@
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/presentation/ride_screen.h"
 #include "skatepark/presentation/session.h"
+#include "skatepark/presentation/surroundings_model.h"
 
 #include <doctest/doctest.h>
 
@@ -214,14 +215,22 @@ bool as_built_whole(const skatepark::RideSession &session) {
             return false;
     const skatepark::ParkModel model(session.park());
     const auto same_mesh = [](const kinetra::LitPiece &a, const kinetra::LitPiece &b) {
-        return a.pose == b.pose && a.mesh->mesh().indices == b.mesh->mesh().indices &&
+        return a.pose == b.pose && a.surface.material == b.surface.material &&
+               a.surface.mural.has_value() == b.surface.mural.has_value() &&
+               a.mesh->mesh().indices == b.mesh->mesh().indices &&
                std::ranges::equal(a.mesh->mesh().vertices, b.mesh->mesh().vertices,
                                   [](const auto &one, const auto &other) {
                                       return one.position == other.position && one.normal == other.normal;
                                   });
     };
+    auto shown = model.pieces();
+    if (!session.build().open()) {
+        const auto around = skatepark::SurroundingsModel(skatepark::surroundings(session.park()))
+                                .pieces(skatepark::look::Hour::afternoon);
+        shown.insert(shown.end(), around.begin(), around.end());
+    }
     return std::ranges::equal(model.pieces(), session.model().pieces(), same_mesh) &&
-           std::ranges::equal(model.pieces(), session.scene().fixed, same_mesh);
+           std::ranges::equal(shown, session.scene().fixed, same_mesh);
 }
 
 }
@@ -763,16 +772,33 @@ TEST_CASE("After RIDE the camera and the board are together, also when the ride 
     CHECK(kinetra::length(shop.session->eye().place - now) < 8);
 }
 
+TEST_CASE("The surroundings are gone while BUILD is open, and follow the changed park after RIDE") {
+    Workshop shop(open_field(), desktop, false);
+    const auto riding = shop.session->scene().fixed.size();
+    const auto park = shop.session->model().pieces().size();
+    CHECK(riding > park);
+    shop.tap(Key::b);
+    CHECK(shop.session->scene().fixed.size() == park);
+    shop.choose(tool_of(PartKind::ground), Way::keys);
+    shop.go({25, 0}, Way::keys);
+    shop.tap(Key::space);
+    REQUIRE(shop.park().size() == 2);
+    CHECK(as_built_whole(*shop.session));
+    shop.tap(Key::b);
+    REQUIRE_FALSE(shop.build().open());
+    CHECK(as_built_whole(*shop.session));
+}
+
 TEST_CASE("Opening and closing without a change leaves the ride exactly as it was") {
     Workshop shop(open_field(), desktop, false);
     shop.touch.input.press(Key::w);
     shop.settle(60);
     shop.touch.input.release(Key::w);
     shop.touch.frames(1);
+    const auto pieces = shop.session->scene().fixed;
     shop.touch.input.tap(Key::b);
     shop.touch.frames(1);
     const auto before = shop.session->rider().state();
-    const auto pieces = shop.session->scene().fixed;
     shop.settle(30);
     shop.touch.input.tap(Key::b);
     shop.touch.frames(1);

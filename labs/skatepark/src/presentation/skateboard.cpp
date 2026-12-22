@@ -1,6 +1,7 @@
 #include "skatepark/presentation/skateboard.h"
 
 #include "skatepark/look.h"
+#include "skatepark/presentation/murals.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/solid3.h>
@@ -228,6 +229,8 @@ void SkateboardModel::show(const SeenBoard &board, float sky, std::vector<kinetr
     add(grip_, look::grip, {});
     add(plies_, look::plies, {});
     add(underside_, look::underside, {});
+    pieces.back().surface.mural = mural(Art::board, {0, 0, deck_bottom}, {2 * half_length, 0, 0},
+                                        {0, -2 * half_width, 0}, 2 * half_width);
     for (std::size_t axle = 0; axle < board.axle_lean.size(); ++axle) {
         const float end = axle == 0 ? 1.f : -1.f, lean = board.axle_lean[axle];
         const Vec3 at{end * truck_reach, 0, 0};

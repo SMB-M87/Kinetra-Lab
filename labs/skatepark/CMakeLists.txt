@@ -1,5 +1,6 @@
 add_library(kinetra_skatepark_logic src/builder.cpp src/grass.cpp src/offers.cpp src/park.cpp src/park_change.cpp
-    src/parts.cpp src/pieces.cpp src/reference_park.cpp src/rider.cpp src/rider_pose.cpp src/tricks.cpp)
+    src/parts.cpp src/pieces.cpp src/reference_park.cpp src/rider.cpp src/rider_pose.cpp src/surroundings.cpp
+    src/tricks.cpp)
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
@@ -20,16 +21,19 @@ if(BUILD_TESTING)
         SKATEPARK_TEST_RECORDS="${CMAKE_CURRENT_SOURCE_DIR}/tests/records")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_skatepark_presentation src/presentation/build_bar.cpp
-        src/presentation/build_camera.cpp src/presentation/build_ghost.cpp
-        src/presentation/build_mode.cpp src/presentation/park_model.cpp
+    add_library(kinetra_skatepark_presentation src/presentation/appearance.cpp
+        src/presentation/build_bar.cpp src/presentation/build_camera.cpp src/presentation/build_ghost.cpp
+        src/presentation/build_mode.cpp src/presentation/murals.cpp src/presentation/paints.cpp
+        src/presentation/park_model.cpp
         src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/rider_model.cpp
-        src/presentation/session.cpp src/presentation/skateboard.cpp src/presentation/top_view.cpp)
+        src/presentation/session.cpp src/presentation/skateboard.cpp
+        src/presentation/surroundings_model.cpp src/presentation/top_view.cpp)
     target_link_libraries(kinetra_skatepark_presentation
         PUBLIC kinetra_skatepark_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
-            SOURCES tests/build_screen_tests.cpp tests/play_tests.cpp tests/rider_model_tests.cpp
+            SOURCES tests/build_screen_tests.cpp tests/look_tests.cpp tests/play_tests.cpp
+                tests/rider_model_tests.cpp
             LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
     endif()

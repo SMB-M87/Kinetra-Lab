@@ -12,8 +12,6 @@
 
 namespace skatepark {
 
-kinetra::Daylight daylight();
-
 class ParkModel {
   public:
     explicit ParkModel(const Park &park);
@@ -29,7 +27,7 @@ class ParkModel {
   private:
     struct Shape {
         kinetra::SurfaceMesh mesh;
-        kinetra::Color color;
+        kinetra::Pose pose;
         std::vector<float> sky;
         bool lit{};
     };
@@ -38,8 +36,10 @@ class ParkModel {
         std::vector<kinetra::LitPiece> pieces;
     };
 
-    void add(kinetra::SurfaceMesh mesh, kinetra::Color color);
-    void add_slabs(const Part &part, kinetra::Color color);
+    void add(kinetra::SurfaceMesh mesh, const kinetra::Surface &surface, const kinetra::Pose &pose = {});
+    void add_painted(const Part &part, std::size_t which, const kinetra::Solid &solid,
+                     const kinetra::SurfaceMesh &mesh, const kinetra::Surface &surface);
+    void add_slabs(const Part &part, const kinetra::Surface &surface);
     void add_land(const Park &park);
     void add(Group group);
     Group taken(std::size_t first, std::size_t last);

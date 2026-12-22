@@ -30,7 +30,7 @@ std::optional<std::string> build_problem(const Part &part);
 struct ParkScene {
     kinetra::SolidScene scene;
     std::vector<std::vector<kinetra::SolidHandle>> parts;
-    std::vector<kinetra::SolidHandle> land;
+    std::vector<kinetra::SolidHandle> land, around;
 };
 
 ParkScene park_scene(const Park &park);
