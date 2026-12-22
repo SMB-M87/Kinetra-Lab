@@ -300,6 +300,7 @@
 
 - [Look and sound of the labs](Shared-look)
 - [Playing the labs by mouse, gamepad or touch](Shared-controls)
+- [Seeing a lab in 2D, 2.5D or 3D](Shared-views)
 - [Explain cards: how a lab explains itself](Shared-cards)
 
 </details>
