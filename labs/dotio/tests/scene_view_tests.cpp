@@ -357,7 +357,7 @@ TEST_CASE("one seed and one input give one run of Dotio in every view") {
     CHECK(fingerprints[2] == fingerprints[0]);
 }
 
-TEST_CASE("a Dotio shot goes to the floor point under the pointer in every view") {
+TEST_CASE("a Dotio shot over open floor goes to the point at body height under the pointer in every view") {
     Runtime runtime("Dotio aim", int(desktop.x), int(desktop.y));
     for (const auto &[name, view] : scene_views) {
         CAPTURE(name);
@@ -367,7 +367,13 @@ TEST_CASE("a Dotio shot goes to the floor point under the pointer in every view"
         int shots = 0;
         for (const Vec2 target : open_floor(played, view)) {
             const auto start = to_world(played.world().get_player().body.position);
-            const auto velocity = fired_along(played, pixel_at(played.camera, view, target));
+            const SceneCamera eye{played.camera, view};
+            const Vec2 pixel = pixel_at(played.camera, view, target, dotio::solid_height::enemy);
+            const Vec2 floor = eye.ground(pixel);
+            if (!in_window(played.camera, pixel) ||
+                kinetra::distance(dotio::pointed_at(played.world(), eye, pixel).at, floor) > 0.01f)
+                continue;
+            const auto velocity = fired_along(played, pixel);
             REQUIRE(velocity);
             CHECK(std::abs(kinetra::signed_angle(target - start, kinetra::flip_y(*velocity))) < 0.02f);
             ++shots;
