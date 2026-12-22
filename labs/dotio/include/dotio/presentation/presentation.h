@@ -23,6 +23,7 @@ class InspectorView;
 }
 
 namespace dotio {
+class Feedback;
 inline constexpr kinetra::Color player_color{0.4f, 0, 1};
 inline constexpr std::array hud_bar_colors{kinetra::Color{0.8f, 0, 0}, kinetra::Color{0, 0.3f, 1},
                                            kinetra::Color{0.3f, 0.9f, 0}};
@@ -53,7 +54,8 @@ void render_world(kinetra::Runtime &runtime, Application &application);
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector = nullptr,
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},
-            const kinetra::ui::TouchControls<Action> *controls = nullptr, const HudPlaces &places = {});
+            const kinetra::ui::TouchControls<Action> *controls = nullptr, const HudPlaces &places = {},
+            const Feedback *feedback = nullptr);
 
 enum class MapPlacement { corner, large, corner_and_large };
 enum class MapEnemies { none, on_screen, simulated };
@@ -115,6 +117,15 @@ float hud_grip_size(kinetra::Vec2 viewport);
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
                      const kinetra::ui::TouchControls<Action> *controls = nullptr,
                      const HudPlaces &places = {});
+
+struct MomentTextLayout {
+    kinetra::Vec2 center{};
+    float scale{};
+};
+MomentTextLayout moment_text_layout(Application &application, const kinetra::ui::Theme &theme,
+                                    const kinetra::Camera2D &camera, float text_width, bool inspecting,
+                                    const kinetra::ui::TouchControls<Action> *controls = nullptr,
+                                    const HudPlaces &places = {});
 
 std::string_view state_card(const Enemy &enemy);
 void explain_screen(kinetra::ui::Frame &frame, Application &application,

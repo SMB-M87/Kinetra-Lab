@@ -652,7 +652,7 @@ try: Rest the pointer on a creature, a line of statistics or a button.
 
 ## The hand
 
-The hand's toolbar is on the top row, right of STATS. In play it holds FOOD, WOOD and STONE, each with three charges that refill; in debug mode FIRE, DROUGHT and HUNTERS follow them.
+The hand's toolbar is at the bottom right and rides on the statistics sheet while that is open. In play it holds FOOD, WOOD and STONE, each with three charges that refill; in debug mode FIRE, DROUGHT and HUNTERS follow them.
 
 ```card id=evo.hand.toolbar
 title: Hand
