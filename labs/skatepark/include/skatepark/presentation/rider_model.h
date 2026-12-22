@@ -6,7 +6,6 @@
 #include <kinetra/view/eye_camera.h>
 #include <kinetra/view/ui/layout.h>
 
-#include <array>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -38,8 +37,7 @@ class RiderModel {
         kinetra::Color color;
     };
 
-    Drawn hips_, chest_, head_, helmet_, shoe_;
-    std::array<Drawn, 2> arm_, leg_;
+    Drawn hips_, chest_, head_, helmet_, sleeve_, forearm_, trouser_, shoe_;
 };
 
 std::optional<kinetra::ui::Rect> rider_on_screen(const kinetra::EyeCamera &eye, const RiderPose &pose);

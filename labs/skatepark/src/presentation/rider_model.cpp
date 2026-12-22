@@ -6,6 +6,7 @@
 #include <kinetra/view/surface_mesh.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <initializer_list>
 #include <span>
@@ -22,7 +23,7 @@ constexpr int corners = 16, dome_rows = 3;
 constexpr float crease = 1.2f;
 constexpr float sole = -body::ankle_height;
 constexpr float wrist = 0.8f, wrist_radius = 0.03f;
-constexpr float sleeve_length = 0.9f, sleeve_room = 0.009f;
+constexpr float sleeve_length = 0.9f, sleeve_room = 0.009f, wide_end = 0.077f;
 
 struct Ring {
     float height, deep, wide, forward{};
@@ -116,10 +117,6 @@ constexpr const Limb &limb_from(Joint joint) {
     return limbs.front();
 }
 
-Joint after(Joint joint, std::size_t steps) {
-    return static_cast<Joint>(static_cast<std::size_t>(joint) + steps);
-}
-
 }
 
 void RiderMotion::ticked(const RiderPose &pose) {
@@ -167,15 +164,13 @@ RiderModel::RiderModel()
                    {0.122f, 0.034f, 0.030f},
                    {0.126f, 0, 0}}),
               look::helmet},
+      sleeve_{lit(sleeve(limb_from(Joint::left_shoulder))), look::shirt},
+      forearm_{lit(bone(body::lower_arm, limb_from(Joint::left_elbow).from_radius, body::hand_radius,
+                        {{wrist * body::lower_arm, wrist_radius, wrist_radius}})),
+               look::skin},
+      trouser_{lit(bone(body::upper_leg, wide_end, limb_from(Joint::left_knee).from_radius)), look::trousers},
       shoe_{lit(shoe()), look::shoes} {
-    const auto &forearm = limb_from(Joint::left_elbow);
-    const auto &thigh = limb_from(Joint::left_hip), &shin = limb_from(Joint::left_knee);
-    arm_ = {{{lit(sleeve(limb_from(Joint::left_shoulder))), look::shirt},
-             {lit(bone(body::lower_arm, forearm.from_radius, forearm.to_radius,
-                       {{wrist * body::lower_arm, wrist_radius, wrist_radius}})),
-              look::skin}}};
-    leg_ = {{{lit(bone(body::upper_leg, thigh.from_radius, thigh.to_radius)), look::trousers},
-             {lit(bone(body::lower_leg, shin.from_radius, shin.to_radius)), look::trousers}}};
+    static_assert(body::upper_leg == body::lower_leg, "The thigh and the shin share one mesh");
 }
 
 void RiderModel::show(const RiderPose &pose, float sky, std::vector<kinetra::LitPiece> &pieces) const {
@@ -186,14 +181,17 @@ void RiderModel::show(const RiderPose &pose, float sky, std::vector<kinetra::Lit
     add(chest_, {pose.at(Joint::chest), pose.chest});
     add(head_, {pose.at(Joint::head), pose.head});
     add(helmet_, {pose.at(Joint::head), pose.head});
-    const auto add_limb = [&](const std::array<Drawn, 2> &limb, Joint first) {
-        for (std::size_t half = 0; half < limb.size(); ++half)
-            add(limb[half], along(pose.at(after(first, half)), pose.at(after(first, half + 1))));
+    const auto add_bone = [&](const Drawn &drawn, Joint from, Joint to) {
+        add(drawn, along(pose.at(from), pose.at(to)));
     };
-    for (const auto shoulder : {Joint::left_shoulder, Joint::right_shoulder})
-        add_limb(arm_, shoulder);
-    for (const auto hip : {Joint::left_hip, Joint::right_hip})
-        add_limb(leg_, hip);
+    add_bone(sleeve_, Joint::left_shoulder, Joint::left_elbow);
+    add_bone(sleeve_, Joint::right_shoulder, Joint::right_elbow);
+    add_bone(forearm_, Joint::left_elbow, Joint::left_hand);
+    add_bone(forearm_, Joint::right_elbow, Joint::right_hand);
+    add_bone(trouser_, Joint::left_hip, Joint::left_knee);
+    add_bone(trouser_, Joint::left_ankle, Joint::left_knee);
+    add_bone(trouser_, Joint::right_hip, Joint::right_knee);
+    add_bone(trouser_, Joint::right_ankle, Joint::right_knee);
     add(shoe_, {pose.at(Joint::left_ankle), pose.feet[0]});
     add(shoe_, {pose.at(Joint::right_ankle), pose.feet[1]});
 }

@@ -71,6 +71,10 @@ float away_from_bones(const skatepark::RiderPose &pose, Vec3 point) {
     return nearest;
 }
 
+bool shin(Joint from) {
+    return from == Joint::left_knee || from == Joint::right_knee;
+}
+
 void check_drawn(const skatepark::RiderModel &model, const skatepark::RiderPose &pose) {
     for (const auto &limb : skatepark::limbs) {
         CAPTURE(static_cast<int>(limb.from));
@@ -81,7 +85,10 @@ void check_drawn(const skatepark::RiderModel &model, const skatepark::RiderPose 
         model.show(pose, 1, near);
         std::erase_if(near, [&](const auto &piece) {
             const bool torso = limb.from == Joint::pelvis || limb.from == Joint::chest;
-            const Joint origin = torso ? Joint::chest : limb.from == Joint::neck ? Joint::head : limb.from;
+            const Joint origin = torso                      ? Joint::chest
+                                 : limb.from == Joint::neck ? Joint::head
+                                 : shin(limb.from)          ? limb.to
+                                                            : limb.from;
             return kinetra::length(piece.pose.position - pose.at(origin)) > 1e-4f;
         });
         const auto skin = triangles(near);
@@ -162,7 +169,8 @@ TEST_CASE("The soles of both shoes rest flat on the deck, regular and goofy") {
             model.show(figure.pose(), 1, pieces);
             const auto ankle = figure.pose().at(left ? Joint::left_ankle : Joint::right_ankle);
             std::erase_if(pieces, [&](const auto &piece) {
-                return kinetra::length(piece.pose.position - ankle) > 1e-4f;
+                return piece.surface.color.g != skatepark::look::shoes.g ||
+                       kinetra::length(piece.pose.position - ankle) > 1e-4f;
             });
             REQUIRE(pieces.size() == 1);
             int resting = 0;
@@ -233,5 +241,9 @@ TEST_CASE("Eight riders on boards in the park keep the frame budget, the oval sh
     CHECK(park.triangles() + triangles(pieces).size() < most_triangles);
     Pieces one;
     model.show(rider.figure.pose(), 1, one);
+    std::set<const kinetra::LitMesh *> own;
+    for (const auto &piece : one)
+        own.insert(piece.mesh.get());
+    CHECK(own.size() <= 8);
     CHECK(triangles(one).size() < 3000);
 }
