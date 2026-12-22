@@ -451,7 +451,7 @@ try: Hide the menu and see that the layers stay on.
 ```card id=demo.settings.statistics
 title: Statistics
 what: Shows or hides the statistics strip at the bottom.
-why: The line costs nothing to keep; hide it for a clean picture.
+why: The strip costs nothing to keep; hide it for a clean picture.
 try: Turn it off for a screenshot.
 ```
 

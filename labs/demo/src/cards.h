@@ -642,7 +642,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "demo.settings.statistics",
             "Statistics",
             "Shows or hides the statistics strip at the bottom.",
-            "The line costs nothing to keep; hide it for a clean picture.",
+            "The strip costs nothing to keep; hide it for a clean picture.",
             "Turn it off for a screenshot.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },
