@@ -225,7 +225,8 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a gam
     CHECK(differs);
 }
 
-TEST_CASE("a run's event log lists the events it counted and does not change the run") {
+TEST_CASE("a run's event log lists the events it counted and does not change the run" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"hard"}, {{"steering", "{}"}}, 20);
     const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_events";
     std::filesystem::remove_all(directory);
@@ -439,7 +440,8 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
     CHECK(files == 12);
 }
 
-TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)") {
+TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"hard"}, {{"plain", "{}"}, {"today", R"({"strength": 0})"}}, 20);
     const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 2}, std::nullopt);
     const auto today = bench.run({.variant = 1, .scenario = 0, .seed = 2}, std::nullopt);
@@ -593,7 +595,8 @@ TEST_CASE("a capture run takes no fewer rounds than the exact value, and is the 
 }
 
 TEST_CASE(
-    "three pursuers chase an evader that searches, the same per seed, and the tree search plays (#248)") {
+    "three pursuers chase an evader that searches, the same per seed, and the tree search plays (#248)" *
+    doctest::test_suite("long")) {
     for (std::uint32_t seed = 1; seed <= 3; ++seed) {
         CAPTURE(seed);
         for (const int strength : {0, 2, 3}) {

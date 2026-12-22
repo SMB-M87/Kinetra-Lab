@@ -232,11 +232,11 @@ TEST_CASE("the scene transforms turn about the arena's center and move by whole 
     CHECK(box.half_extents == Vec2{2, 1});
 }
 
-TEST_CASE("scenes turned by a quarter") {
+TEST_CASE("scenes turned by a quarter" * doctest::test_suite("long")) {
     check_every_scene("quarter turn", {1});
 }
 
-TEST_CASE("scenes turned by a half") {
+TEST_CASE("scenes turned by a half" * doctest::test_suite("long")) {
     check_every_scene("half turn", {2});
 }
 
@@ -244,11 +244,11 @@ TEST_CASE("scenes turned by three quarters" * doctest::test_suite("long")) {
     check_every_scene("three quarter turns", {3});
 }
 
-TEST_CASE("scenes moved by one and two chunks") {
+TEST_CASE("scenes moved by one and two chunks" * doctest::test_suite("long")) {
     check_every_scene("near move", {0, {chunk, 2 * chunk}});
 }
 
-TEST_CASE("scenes with their agents added in reverse order") {
+TEST_CASE("scenes with their agents added in reverse order" * doctest::test_suite("long")) {
     check_every_scene("reverse order", {0, {}, true});
 }
 

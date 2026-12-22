@@ -218,7 +218,7 @@ TEST_CASE("a larger top speed makes agents cover more distance in the same time"
     CHECK(fast_distance > slow_distance * 1.25f);
 }
 
-TEST_CASE("half the time scale runs half as many fixed ticks") {
+TEST_CASE("half the time scale runs half as many fixed ticks" * doctest::test_suite("long")) {
     constexpr double elapsed = 16.0 / 120;
     FrameCommands commands;
     commands.player.direction = {1, 0};
@@ -244,7 +244,8 @@ TEST_CASE("half the time scale runs half as many fixed ticks") {
                   "Two half ticks at half the UPS did not run exactly one tick");
 }
 
-TEST_CASE("the tick limit drops the backlog, and a high UPS runs the same ticks as real time") {
+TEST_CASE("the tick limit drops the backlog, and a high UPS runs the same ticks as real time" *
+          doctest::test_suite("long")) {
     FrameCommands commands;
     commands.player.direction = {1, 0};
     Camera2D camera;
@@ -714,7 +715,8 @@ TEST_CASE("a change of UPS draws the movers where they are, not a tick back") {
                   "After a change of UPS the player was drawn behind its simulated position");
 }
 
-TEST_CASE("recorded steering forces explain the acceleration and change no motion") {
+TEST_CASE("recorded steering forces explain the acceleration and change no motion" *
+          doctest::test_suite("long")) {
     for (const bool reciprocal : {true, false}) {
         CAPTURE(reciprocal);
         Simulation plain(24, 42), recording(24, 42);
@@ -766,7 +768,8 @@ TEST_CASE("recorded steering forces explain the acceleration and change no motio
         CHECK(scene.record().forces(id) == nullptr);
 }
 
-TEST_CASE("recorded motion aids change no motion and name what each body's steering answers") {
+TEST_CASE("recorded motion aids change no motion and name what each body's steering answers" *
+          doctest::test_suite("long")) {
     for (const bool reciprocal : {true, false}) {
         CAPTURE(reciprocal);
         Simulation plain(24, 42), aided(24, 42);

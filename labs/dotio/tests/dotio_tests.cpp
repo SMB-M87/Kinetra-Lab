@@ -563,7 +563,8 @@ TEST_CASE("a world restarted on a seed runs as a new world of that seed and diff
 }
 
 TEST_CASE(
-    "a world restarted on a tuned balance runs with that balance, not the old world's or its preset (#477)") {
+    "a world restarted on a tuned balance runs with that balance, not the old world's or its preset (#477)" *
+    doctest::test_suite("long")) {
     dotio::Balance tuned(dotio::Difficulty::hard);
     tuned.settings.active_spawn_limit = 3;
     tuned.settings.projectile_speed = 21;

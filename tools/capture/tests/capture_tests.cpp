@@ -492,7 +492,8 @@ static std::filesystem::path showcase_file(const std::string &name) {
            (name + ".json");
 }
 
-TEST_CASE("a showcase cycle holds the scene's pauses and is the same on every run") {
+TEST_CASE("a showcase cycle holds the scene's pauses and is the same on every run" *
+          doctest::test_suite("long")) {
     const auto pause = static_cast<int>(double(i4sim::steps_in(i4sim::shuttle_pause_seconds, {})) /
                                         capture::i4sim_updates_per_second / capture::Stage::step_seconds);
     const std::pair<const char *, int> scenes[]{{"junction-crossing", 2}, {"corridor-passing", 2},

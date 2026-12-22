@@ -527,7 +527,7 @@ TEST_CASE("Doorway with passing reproduces its recorded characterization") {
                   "walked=0 teleports=0 selected=0 locked=0 forces=14400 aids=14400 state=8cfed1e78265ea1c");
 }
 
-TEST_CASE("Circle with passing reproduces its recorded characterization") {
+TEST_CASE("Circle with passing reproduces its recorded characterization" * doctest::test_suite("long")) {
     check_passing(Scenario::circle, false,
                   "agents=16 bodies=21 renumbered=0 waypoints=28110 limited=1981 formed=21 ended=21 plans=44 "
                   "walked=0 teleports=0 selected=0 locked=0 forces=38400 aids=38400 state=e8d4dc10228d5462");

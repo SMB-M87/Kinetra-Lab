@@ -112,7 +112,8 @@ bool bends_between_cells(std::span<const kinetra::Vec2> route) {
 
 }
 
-TEST_CASE("the killcam re-runs a death among enemies on rounded routes (#1273)") {
+TEST_CASE("the killcam re-runs a death among enemies on rounded routes (#1273)" *
+          doctest::test_suite("long")) {
     for (const auto smoothing : {kinetra::PathSmoothing::chaikin, kinetra::PathSmoothing::fillet}) {
         CAPTURE(int(smoothing));
         Run run(42, Difficulty::hard);
@@ -154,7 +155,8 @@ TEST_CASE("the killcam plays again from its first tick after a short hold at the
     CHECK(run.killcam.shown()->ticks_total() <= run.killcam.first_tick());
 }
 
-TEST_CASE("the killcam keeps a bounded ring of snapshots however long the run (#477)") {
+TEST_CASE("the killcam keeps a bounded ring of snapshots however long the run (#477)" *
+          doctest::test_suite("long")) {
     Run run(7, Difficulty::medium);
     run.application.debug = true;
     run.application.invulnerable = true;
@@ -189,7 +191,8 @@ TEST_CASE("a cleared killcam, or one that saw no frame, has nothing to show (#47
     CHECK(run.killcam.snapshots() == 0);
 }
 
-TEST_CASE("starting and playing the killcam leaves the live run as it was at the death (#477)") {
+TEST_CASE("starting and playing the killcam leaves the live run as it was at the death (#477)" *
+          doctest::test_suite("long")) {
     Run run(42, Difficulty::medium);
     run.application.simulation().get_player().health = 3;
     REQUIRE(run.until_death(60 * 300));
@@ -223,7 +226,8 @@ TEST_CASE("a run with paused frames and frame hitches still re-runs to its own d
     CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
 }
 
-TEST_CASE("after a reset the killcam shows only the new round, from where it began (#477)") {
+TEST_CASE("after a reset the killcam shows only the new round, from where it began (#477)" *
+          doctest::test_suite("long")) {
     Run run(42, Difficulty::medium);
     run.application.debug = true;
     run.application.invulnerable = true;
@@ -243,7 +247,8 @@ TEST_CASE("after a reset the killcam shows only the new round, from where it beg
     CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
 }
 
-TEST_CASE("the killcam's progress only grows within one pass and stays between zero and one (#477)") {
+TEST_CASE("the killcam's progress only grows within one pass and stays between zero and one (#477)" *
+          doctest::test_suite("long")) {
     Run run(3, Difficulty::medium);
     run.application.simulation().get_player().health = 3;
     REQUIRE(run.until_death(60 * 300));

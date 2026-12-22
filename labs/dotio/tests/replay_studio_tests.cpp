@@ -145,7 +145,7 @@ bool overlap(Rect a, Rect b) {
 }
 }
 
-TEST_CASE("a pinch zooms a replay in and out and keeps following you (#1171)") {
+TEST_CASE("a pinch zooms a replay in and out and keeps following you (#1171)" * doctest::test_suite("long")) {
     for (const Vec2 size : screens) {
         CAPTURE(size.x);
         CAPTURE(size.y);

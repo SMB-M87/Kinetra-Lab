@@ -259,7 +259,8 @@ TEST_CASE("dotio offers its difficulties with the configured default") {
     CHECK(launcher::selection(Variant::demo, {0, 42, 2}).configuration == 0);
 }
 
-TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the last difficulty") {
+TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the last difficulty" *
+          doctest::test_suite("long")) {
     launcher::Options options{0, 42, dotio::default_difficulty};
     options.store = std::make_shared<kinetra_lab::MemoryStore>();
     options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
@@ -456,7 +457,7 @@ TEST_CASE("difficulty names parse and unknown names are rejected") {
     CHECK_THROWS_AS(dotio::difficulty_index("impossible"), std::invalid_argument);
 }
 
-TEST_CASE("Demo offers its twelve scenarios and starts the selected scene") {
+TEST_CASE("Demo offers its twelve scenarios and starts the selected scene" * doctest::test_suite("long")) {
     const launcher::Options options{0, 42, 0, 2};
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations[demo_row];
@@ -2115,7 +2116,8 @@ std::vector<std::string> help_sections(std::string_view lab) {
 }
 }
 
-TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)") {
+TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)" *
+          doctest::test_suite("long")) {
     for (const auto &start : lab_starts) {
         LabPage page(start, {1170, 2532}, 3);
         CAPTURE(page.lab);

@@ -477,7 +477,7 @@ TEST_CASE("the seed moves each showcase agent's start by at most the start offse
         CHECK(before[i] == terrain.bodies().body(terrain.bodies().movers()[i]).position);
 }
 
-TEST_CASE("a run counts the legs that arrive and the slots of a formation") {
+TEST_CASE("a run counts the legs that arrive and the slots of a formation" * doctest::test_suite("long")) {
     const auto bench = adapter({"circle", "fleet"}, {{"reciprocal", "{}"}}, 15);
     const auto circle = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     CHECK(circle.legs >= 16);
@@ -492,7 +492,8 @@ TEST_CASE("a run counts the legs that arrive and the slots of a formation") {
     CHECK(fleet.formation_error() < 3);
 }
 
-TEST_CASE("a run's event log lists the events it counted and does not change the run") {
+TEST_CASE("a run's event log lists the events it counted and does not change the run" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"chaos"}, {{"legacy", R"({"avoidance": "legacy"})"}}, 10);
     const auto directory = std::filesystem::temp_directory_path() / "kinetra_demo_bench_adapter_events";
     std::filesystem::remove_all(directory);
@@ -790,7 +791,8 @@ TEST_CASE("slot assignment off plays as before, and on holds Swarm's slots close
     CHECK(assigned.deep_overlaps == 0);
 }
 
-TEST_CASE("motion at its defaults plays as before, and another horizon changes the run (#248)") {
+TEST_CASE("motion at its defaults plays as before, and another horizon changes the run (#248)" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"bottleneck"},
                                {{"plain", "{}"},
                                 {"defaults", R"({"motion": {"responseTime": 0.25, "horizon": 1.5,

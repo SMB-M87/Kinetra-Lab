@@ -156,7 +156,8 @@ TEST_CASE("an episode of each policy gives the same result from the same seed, o
     }
 }
 
-TEST_CASE("an agent's episode record fixes the view and replays to the same fingerprints") {
+TEST_CASE("an agent's episode record fixes the view and replays to the same fingerprints" *
+          doctest::test_suite("long")) {
     const auto result = episodes(dotio::AgentPolicy::rules, dotio::Difficulty::hard, {1004}, 15).front();
     std::istringstream in(result.record);
     const auto record = kinetra::read_run_record(in, dotio::record_kind);

@@ -191,12 +191,12 @@ if(BUILD_TESTING)
         SOURCES tests/contact_tests.cpp LIBRARIES kinetra_i4sim_testing LABELS soak TIMEOUT 900)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_contact_tests)
     kinetra_add_doctest(kinetra_i4sim_pressure_tests PREFIX kinetra_i4sim_pressure
-        SOURCES tests/pressure_tests.cpp LIBRARIES kinetra_i4sim_testing)
+        SOURCES tests/pressure_tests.cpp LIBRARIES kinetra_i4sim_testing LABELS long)
     kinetra_add_doctest(kinetra_i4sim_metamorphic_tests PREFIX kinetra_i4sim_metamorphic
-        SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter)
-    kinetra_lab_label_long(kinetra_i4sim_metamorphic_tests kinetra_i4sim_metamorphic --test-suite=long)
+        SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter LABELS long)
     kinetra_add_doctest(kinetra_i4sim_controller_tests PREFIX kinetra_i4sim_controller
         SOURCES tests/controller_tests.cpp tests/compare_tests.cpp LIBRARIES kinetra_i4sim_testing)
+    kinetra_lab_label_long(kinetra_i4sim_controller_tests kinetra_i4sim_controller --test-suite=long)
     kinetra_add_doctest(kinetra_i4sim_control_tests PREFIX kinetra_i4sim_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_i4sim_testing Kinetra::Control)
     add_test(NAME kinetra_i4sim_relocation COMMAND ${CMAKE_COMMAND}

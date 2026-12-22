@@ -70,7 +70,8 @@ TEST_CASE("attract mode has a scene of each lab but Reversi, in the menu's order
     CHECK(dynamic_cast<evo::Session *>(scenes[3].get()));
 }
 
-TEST_CASE("attract mode plays every lab in turn from the untouched menu, and saves nothing") {
+TEST_CASE("attract mode plays every lab in turn from the untouched menu, and saves nothing" *
+          doctest::test_suite("long")) {
     const auto options = run_options();
     const auto before = options.store->entries();
     const auto registrations = launcher::applications(options);
@@ -173,7 +174,8 @@ TEST_CASE("a whole round takes its real times: a minute of rest, then 20 seconds
     }
 }
 
-TEST_CASE("a key, a click and a tap each stop every lab's scene, and the next minute plays the next lab") {
+TEST_CASE("a key, a click and a tap each stop every lab's scene, and the next minute plays the next lab" *
+          doctest::test_suite("long")) {
     const auto options = run_options();
     const auto registrations = launcher::applications(options);
     const std::size_t scenes = labs_that_play_alone(registrations).size();
@@ -245,7 +247,7 @@ TEST_CASE("the scenes are the same whatever the visitor chose, saved or opened")
     CHECK(options.store->entries() == before);
 }
 
-TEST_CASE("Dotio's second scene plays as its first did, from a new start") {
+TEST_CASE("Dotio's second scene plays as its first did, from a new start" * doctest::test_suite("long")) {
     const auto options = run_options();
     const auto settings = launcher::attract(options, launcher::applications(options));
     const auto &create = settings.scenes.at(static_cast<std::size_t>(Variant::dotio)).create;

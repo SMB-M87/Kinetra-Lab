@@ -787,7 +787,8 @@ TEST_CASE("stall diagnosis uses stationary obstacles and meaningful direction re
     }
 }
 
-TEST_CASE("corridor admission passes opposing movers one at a time in every orientation") {
+TEST_CASE("corridor admission passes opposing movers one at a time in every orientation" *
+          doctest::test_suite("long")) {
     const auto original = corridor_fixture();
     for (int orientation = 0; orientation < 4; ++orientation) {
         CAPTURE(orientation);
@@ -929,7 +930,8 @@ TEST_CASE("dead ends and overlong lanes are not registered as passing corridors"
                   "Corridor indexing budget was not bounded");
 }
 
-TEST_CASE("retreat recovery resolves a corridor standstill in every orientation") {
+TEST_CASE("retreat recovery resolves a corridor standstill in every orientation" *
+          doctest::test_suite("long")) {
     const auto original = recovery_fixture();
     for (int orientation = 0; orientation < 4; ++orientation) {
         CAPTURE(orientation);
@@ -3383,7 +3385,7 @@ TEST_CASE("the original blueprints have no scenario") {
     }
 }
 
-TEST_CASE("each showcase scene runs exactly like its hand-configured setup") {
+TEST_CASE("each showcase scene runs exactly like its hand-configured setup" * doctest::test_suite("long")) {
     struct Scene {
         const char *name;
         SteeringProfile profile;
@@ -3586,7 +3588,8 @@ TEST_CASE("every shuttling showcase scene repeats its traffic situation") {
     }
 }
 
-TEST_CASE("the h-crossing scene completes its legs without contacts when a mover starts late") {
+TEST_CASE("the h-crossing scene completes its legs without contacts when a mover starts late" *
+          doctest::test_suite("long")) {
     const auto file = i4sim::test::showcase_blueprint("h-crossing");
     const auto scenario = load_scenario(file);
     REQUIRE(scenario);
@@ -3798,7 +3801,7 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
     CHECK(with_policy.motion_settings().steps_per_second == 400);
 }
 
-TEST_CASE("every bundled blueprint expands its groups and starts paused") {
+TEST_CASE("every bundled blueprint expands its groups and starts paused" * doctest::test_suite("long")) {
     for (const auto &file : discover_blueprints(default_blueprint_directory())) {
         CAPTURE(file);
         const auto b = load_blueprint(file);
@@ -4566,7 +4569,7 @@ TEST_CASE("a stall detected after a step change shows its own moment, also after
     CHECK(inspection_value(inspect_mover(standstill, 0), "STALL DETECTED") == detected);
 }
 
-TEST_CASE("a stall's clock time and length follow the step rate it ran at") {
+TEST_CASE("a stall's clock time and length follow the step rate it ran at" * doctest::test_suite("long")) {
     Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "4320x2400.json"), 3);
     run.run();
     while (run.stalls().stall_count() < 4 && run.ticks() < 60000)
@@ -5352,7 +5355,8 @@ TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal"
             }));
 }
 
-TEST_CASE("a mover with the right of way is marked, and turning the policy off ends it") {
+TEST_CASE("a mover with the right of way is marked, and turning the policy off ends it" *
+          doctest::test_suite("long")) {
     auto [longest, simulation] = pushed_mover_run(true);
     (void)longest;
     std::optional<std::size_t> holder;
@@ -5422,7 +5426,7 @@ std::optional<std::size_t> first_holder(Simulation &simulation) {
 }
 }
 
-TEST_CASE("a held mover loses the right of way in the next tick") {
+TEST_CASE("a held mover loses the right of way in the next tick" * doctest::test_suite("long")) {
     auto [longest, simulation] = pushed_mover_run(true);
     (void)longest;
     const auto holder = first_holder(simulation);
@@ -5438,7 +5442,8 @@ TEST_CASE("a held mover loses the right of way in the next tick") {
     }));
 }
 
-TEST_CASE("a profile that ignores the right of way ends every right of way and grants none") {
+TEST_CASE("a profile that ignores the right of way ends every right of way and grants none" *
+          doctest::test_suite("long")) {
     auto [longest, simulation] = pushed_mover_run(true);
     (void)longest;
     const auto holder = first_holder(simulation);
@@ -6043,7 +6048,8 @@ TEST_CASE("a scenario's disruptions are read, named by ID or index, and refused 
     std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("recovery compares the throughput after a disruption with the minute before it") {
+TEST_CASE("recovery compares the throughput after a disruption with the minute before it" *
+          doctest::test_suite("long")) {
     Simulation s(load_blueprint(i4sim::test::fixture_blueprint("disruption-environment")), 1);
     apply_scenario(*load_scenario(i4sim::test::fixture_blueprint("disruption-environment")), s);
     s.run();
