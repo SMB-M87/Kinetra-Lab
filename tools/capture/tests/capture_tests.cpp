@@ -411,7 +411,7 @@ TEST_CASE("kinetra_capture --stills renders a committed still for every card of 
         CHECK(std::filesystem::is_regular_file(std::filesystem::path(KINETRA_LAB_SOURCE_DIR) / "launcher" /
                                                "previews" / (card.name + ".png")));
     }
-    CHECK(labs.size() == 4);
+    CHECK(labs.size() == 5);
     CHECK_THROWS_AS(
         capture::write_stills(std::filesystem::temp_directory_path(), std::vector<std::string>{"no-card"}),
         std::invalid_argument);

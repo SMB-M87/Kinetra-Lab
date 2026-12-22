@@ -87,6 +87,6 @@ add_subdirectory(reversi)
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_lab_palette_tests PREFIX kinetra_lab_palette
         SOURCES shared/tests/palette_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_dotio_presentation
-            kinetra_i4sim_presentation kinetra_evo_presentation)
+            kinetra_i4sim_presentation kinetra_evo_presentation kinetra_reversi_presentation)
 endif()
 add_subdirectory(evo)
