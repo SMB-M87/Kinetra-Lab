@@ -11,6 +11,8 @@ namespace skatepark {
 
 using Park = std::vector<Part>;
 
+inline constexpr std::size_t most_parts = 200;
+
 struct Spot {
     kinetra::Vec2 place{};
     int turn{};
