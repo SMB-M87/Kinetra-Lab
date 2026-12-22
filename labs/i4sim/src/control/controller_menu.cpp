@@ -52,30 +52,30 @@ void step_horizon(MotionSettings &motion, int delta) {
     motion.horizon = double(steps) / motion.steps_per_second;
 }
 
-constexpr std::pair<std::string_view, Layer> layer_rows[]{{"GRID", Layer::grid},
-                                                          {"HEATMAP", Layer::heatmap},
-                                                          {"PATHS", Layer::paths},
-                                                          {"ROUTES", Layer::routes},
-                                                          {"RETREAT TARGETS", Layer::retreat_targets},
-                                                          {"PASSING TARGETS", Layer::passing_targets},
-                                                          {"VELOCITY", Layer::velocity},
-                                                          {"FORCES", Layer::forces},
-                                                          {"SEEK", Layer::seek_force},
-                                                          {"COLLISION", Layer::collision_force},
-                                                          {"BORDER", Layer::border_force},
-                                                          {"PREDICTIVE", Layer::predictive_force},
-                                                          {"RESULT", Layer::result_force},
-                                                          {"AIDS", Layer::aids},
-                                                          {"ENCOUNTER", Layer::encounter},
-                                                          {"WANTED", Layer::wanted},
-                                                          {"TRAIL", Layer::trail},
-                                                          {"SENSING", Layer::sensing},
-                                                          {"ALL BODIES", Layer::all_movers},
-                                                          {"BORDERS", Layer::borders},
-                                                          {"WALLS", Layer::walls},
-                                                          {"TRAFFIC ZONES", Layer::traffic_zones},
-                                                          {"DETECTION", Layer::detection},
-                                                          {"CONTACT SHAPES", Layer::contact_shapes}};
+constexpr kinetra::LayerRow<Layer> layer_rows[]{{"GRID", Layer::grid},
+                                                {"HEATMAP", Layer::heatmap},
+                                                {"PATHS", Layer::paths},
+                                                {"ROUTES", Layer::routes},
+                                                {"RETREAT TARGETS", Layer::retreat_targets},
+                                                {"PASSING TARGETS", Layer::passing_targets},
+                                                {"VELOCITY", Layer::velocity},
+                                                {"FORCES", Layer::forces},
+                                                {"SEEK", Layer::seek_force},
+                                                {"COLLISION", Layer::collision_force},
+                                                {"BORDER", Layer::border_force},
+                                                {"PREDICTIVE", Layer::predictive_force},
+                                                {"RESULT", Layer::result_force},
+                                                {"AIDS", Layer::aids},
+                                                {"ENCOUNTER", Layer::encounter},
+                                                {"WANTED", Layer::wanted},
+                                                {"TRAIL", Layer::trail},
+                                                {"SENSING", Layer::sensing},
+                                                {"ALL BODIES", Layer::all_movers},
+                                                {"BORDERS", Layer::borders},
+                                                {"WALLS", Layer::walls},
+                                                {"TRAFFIC ZONES", Layer::traffic_zones},
+                                                {"DETECTION", Layer::detection},
+                                                {"CONTACT SHAPES", Layer::contact_shapes}};
 
 using kinetra_lab::RowCard;
 constexpr RowCard simulation_cards[]{{"RUNNING", "i4sim.menu.running"},
@@ -162,17 +162,11 @@ void ControllerMenu::add_simulation_entries(std::vector<kinetra::DebugEntry> &en
 
 void ControllerMenu::add_layer_entries(std::vector<kinetra::DebugEntry> &entries, const LayerColors &colors) {
     const auto first = entries.size();
-    for (const auto &[label, layer] : layer_rows) {
-        const Layer parent = parent_layer(layer);
-        if (parent != layer && !view_.layers().selected(parent))
-            continue;
-        entries.push_back({.label = std::string(label),
-                           .action = [this, layer] { view_.toggle_layer(layer); },
-                           .kind = kinetra::DebugEntryKind::check,
-                           .active = [this, layer] { return view_.layers().selected(layer); },
-                           .depth = parent == layer ? 1 : 2,
-                           .swatch = colors ? colors(layer) : std::nullopt});
-    }
+    std::vector<kinetra::LayerRow<Layer>> rows(std::begin(layer_rows), std::end(layer_rows));
+    if (colors)
+        for (auto &row : rows)
+            row.swatch = colors(row.layer);
+    kinetra::add_layer_rows(entries, view_.layers(), rows);
     kinetra_lab::name_cards(entries, first, layer_cards);
 }
 
