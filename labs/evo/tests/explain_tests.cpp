@@ -15,6 +15,7 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/device_words.h"
+#include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/hud_text.h>
@@ -44,9 +45,18 @@
 namespace {
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
+using kinetra_lab::testing::check_toolbar;
+using kinetra_lab::testing::click_card;
+using kinetra_lab::testing::count_shown;
+using kinetra_lab::testing::overlap;
+using kinetra_lab::testing::rect_of;
+using kinetra_lab::testing::run;
+using kinetra_lab::testing::toolbar;
+using kinetra_lab::testing::unexplained;
 
 constexpr Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
 constexpr Vec2 rest{640, 400};
+constexpr float toolbar_right = kinetra::SettingsOverlay::debug_button_right + evo::stats_button_width;
 
 kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
     kinetra::Camera2D camera;
@@ -113,31 +123,11 @@ std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
     return evo::create_session(7, std::move(founders), settings, guide, hunter);
 }
 
-std::size_t unexplained(const kinetra_lab::Session &session) {
-    const auto missing = kinetra::ui::unexplained(session.explained(), session.cards());
-    for (const auto &entry : missing)
-        MESSAGE("no card for '" << entry.card << "' at " << entry.rect.corner.x << ","
-                                << entry.rect.corner.y);
-    return missing.size();
-}
-
-std::size_t count_shown(const kinetra_lab::Session &session, std::string_view card) {
-    std::size_t count = 0;
-    for (const auto &entry : session.explained().entries())
-        count += !entry.world && entry.card == card ? std::size_t{1} : std::size_t{0};
-    return count;
-}
-
 bool shows(const kinetra_lab::Session &session, std::string_view card, bool world = false) {
     for (const auto &entry : session.explained().entries())
         if (entry.card == card && entry.world == world)
             return true;
     return false;
-}
-
-void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
-    for (int frame = 0; frame < frames; ++frame)
-        session.advance(1.0 / 60, input.next_frame(), camera);
 }
 
 template <class Done>
@@ -155,29 +145,6 @@ template <class Pick> const evo::Creature *follow(evo::Application &application,
             return application.selected();
         }
     return nullptr;
-}
-
-std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, std::string_view card) {
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.card == card)
-            return entry.rect;
-    return std::nullopt;
-}
-
-void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
-                std::string_view card) {
-    const auto rect = rect_of(session, card);
-    INFO(card);
-    REQUIRE(rect.has_value());
-    input.move_to(rect->center()).click();
-    run(session, input, camera, 1);
-    input.move_to(rest);
-    run(session, input, camera, 1);
-}
-
-bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
-    return a.corner.x < b.corner.x + b.size.x && b.corner.x < a.corner.x + a.size.x &&
-           a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
 }
 
 std::string stored_float(float value) {
@@ -335,31 +302,6 @@ std::string_view top_at(const kinetra_lab::Session &session, const kinetra::Came
     return top ? std::string_view{top->card} : std::string_view{};
 }
 
-std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
-    using Overlay = kinetra::SettingsOverlay;
-    std::vector<kinetra::ui::ExplainEntry> cells;
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.rect.corner.y < Overlay::toolbar_height &&
-            entry.rect.corner.x < Overlay::debug_button_right + evo::stats_button_width)
-            cells.push_back(entry);
-    std::ranges::sort(cells, {}, [](const kinetra::ui::ExplainEntry &entry) { return entry.rect.corner.x; });
-    return cells;
-}
-
-void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
-    const auto cells = toolbar(session);
-    std::string shown, expected;
-    for (const auto &cell : cells)
-        shown += cell.card + " ";
-    for (const auto &card : cards)
-        expected += card + " ";
-    CHECK(shown == expected);
-    for (std::size_t index = 1; index < cells.size(); ++index)
-        CHECK(cells[index - 1].rect.corner.x + cells[index - 1].rect.size.x <= cells[index].rect.corner.x);
-    if (!cells.empty())
-        CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
-              kinetra::SettingsOverlay::debug_button_right + evo::stats_button_width);
-}
 }
 
 TEST_CASE("the launcher's configurations are named, and a mix is named by the nearest") {
@@ -462,29 +404,29 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         application.debug = application.frame_times = true;
         application.layers = {true, true, true, true};
         run(*session, input, camera, 1);
-        click_card(*session, input, camera, "evo.settings.debug_button");
+        click_card(*session, input, camera, "evo.settings.debug_button", rest);
         CHECK(shows(*session, "evo.menu.panel"));
-        click_card(*session, input, camera, "evo.menu.layers");
+        click_card(*session, input, camera, "evo.menu.layers", rest);
         run(*session, input, camera);
         CHECK(shows(*session, "evo.layer.terrain"));
         CHECK(shows(*session, "evo.hud.frame_times"));
         CHECK(unexplained(*session) == 0);
 
         application.overlays = {true, true, true, true, true, true};
-        click_card(*session, input, camera, "evo.menu.overlays");
+        click_card(*session, input, camera, "evo.menu.overlays", rest);
         run(*session, input, camera);
         CHECK(shows(*session, "evo.overlay.energy"));
         CHECK(shows(*session, "evo.overlay.legend"));
         CHECK(shows(*session, "evo.overlay.territory", true));
         CHECK(unexplained(*session) == 0);
 
-        click_card(*session, input, camera, "evo.menu.systems");
+        click_card(*session, input, camera, "evo.menu.systems", rest);
         run(*session, input, camera);
         CHECK(shows(*session, "evo.system.decide"));
         CHECK(shows(*session, "evo.system.turn_night"));
         CHECK(unexplained(*session) == 0);
 
-        click_card(*session, input, camera, "evo.settings.settings_button");
+        click_card(*session, input, camera, "evo.settings.settings_button", rest);
         CHECK(shows(*session, "evo.settings.panel"));
         CHECK(shows(*session, "evo.settings.habitats"));
         CHECK_FALSE(shows(*session, "evo.hand.toolbar"));
@@ -996,7 +938,7 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
         application.rename_selected("ADA");
         run(*session, input, camera, 1);
         CHECK(shows(*session, "evo.object.name"));
-        click_card(*session, input, camera, "evo.brain.name");
+        click_card(*session, input, camera, "evo.brain.name", rest);
         CHECK(shows(*session, "evo.brain.naming"));
         CHECK_FALSE(shows(*session, "evo.hand.toolbar"));
         CHECK(unexplained(*session) == 0);
@@ -1545,7 +1487,7 @@ TEST_CASE("a mouse drag from the meadow keeps the grabbed point under the pointe
     application.clear_selection();
     application.debug = true;
     run(*session, input, camera, 1);
-    click_card(*session, input, camera, "evo.settings.debug_button");
+    click_card(*session, input, camera, "evo.settings.debug_button", rest);
     const auto menu = rect_of(*session, "evo.menu.panel");
     REQUIRE(menu.has_value());
     const Vec2 inside = menu->center();
@@ -1783,7 +1725,7 @@ TEST_CASE("Evo's toolbar holds SETTINGS, ? and STATS, DEBUG between ? and STATS 
         const auto check_hand = [&] {
             const auto hand = rect_of(*session, "evo.hand.toolbar");
             REQUIRE(hand.has_value());
-            for (const auto &cell : toolbar(*session)) {
+            for (const auto &cell : toolbar(*session, toolbar_right)) {
                 INFO(cell.card);
                 CHECK_FALSE(overlap(cell.rect, *hand));
             }
@@ -1791,14 +1733,14 @@ TEST_CASE("Evo's toolbar holds SETTINGS, ? and STATS, DEBUG between ? and STATS 
         {
             INFO("Evo starts without debug mode: SETTINGS, ? and STATS");
             REQUIRE_FALSE(application.debug);
-            check_toolbar(*session, two);
+            check_toolbar(*session, two, toolbar_right);
             check_hand();
         }
         application.debug = true;
         run(*session, input, camera, 1);
         {
             INFO("debug mode on: DEBUG between ? and STATS, all above the hand");
-            check_toolbar(*session, three);
+            check_toolbar(*session, three, toolbar_right);
             check_hand();
             CHECK(unexplained(*session) == 0);
         }
@@ -2880,12 +2822,12 @@ TEST_CASE("Evo's statistics say Paused with an empty UPS meter while SETTINGS ho
     run(*session, input, camera, 120);
     CHECK(first_row()[0].value == "Running");
     CHECK(first_row()[1].meter.value() >= 0.9);
-    click_card(*session, input, camera, "evo.settings.settings_button");
+    click_card(*session, input, camera, "evo.settings.settings_button", rest);
     run(*session, input, camera, 120);
     CHECK(first_row()[0].value == "Paused");
     CHECK(first_row()[1].value == "0 / 60");
     CHECK(first_row()[1].meter == 0);
-    click_card(*session, input, camera, "evo.settings.resume");
+    click_card(*session, input, camera, "evo.settings.resume", rest);
     run(*session, input, camera, 120);
     CHECK(first_row()[0].value == "Running");
     CHECK(first_row()[1].meter.value() >= 0.9);
@@ -3008,22 +2950,59 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
     SUBCASE("a second finger on the sheet beside a held tool places nothing") {
         PhoneScreen phone(evo::Configuration::open_world, {844, 390});
         auto &application = phone.application();
-        const auto hunters = rect_of(*phone.session, "evo.hand.stone_button");
-        REQUIRE(hunters.has_value());
+        const auto stone = rect_of(*phone.session, "evo.hand.stone_button");
+        REQUIRE(stone.has_value());
         application.statistics = true;
         run(*phone.session, phone.input, phone.camera);
         const auto sheet = rect_of(*phone.session, "evo.hud.statistics");
         REQUIRE(sheet.has_value());
-        REQUIRE_FALSE(sheet->contains(hunters->center()));
-        const auto scattered = application.world().tally().scattered;
-        phone.input.touch_down(5, hunters->center());
+        REQUIRE_FALSE(sheet->contains(stone->center()));
+        const Vec2 body{sheet->left() + 12, sheet->bottom() - 6};
+        REQUIRE_FALSE(application.world().camps().empty());
+        const Vec2 camp = application.world().camps().front().center;
+        phone.camera.position += camp - phone.camera.screen_to_world(body);
+        const auto hold_beside_stone = [&](std::int64_t finger) {
+            phone.input.touch_down(finger, stone->center());
+            run(*phone.session, phone.input, phone.camera, 2);
+            phone.input.touch_down(finger + 1, body);
+            run(*phone.session, phone.input, phone.camera, 40);
+            phone.input.touch_up(finger + 1);
+            phone.input.touch_up(finger);
+            run(*phone.session, phone.input, phone.camera, 2);
+        };
+        const auto given = application.world().tally().hand_stones;
+        hold_beside_stone(5);
+        CHECK(application.world().tally().hand_stones == given);
+        application.statistics = false;
+        run(*phone.session, phone.input, phone.camera);
+        hold_beside_stone(7);
+        CHECK_MESSAGE(application.world().tally().hand_stones > given,
+                      "without the sheet the same finger gives the camp stone");
+    }
+    SUBCASE("a second finger on the meadow above the open sheet still places what the first one holds") {
+        PhoneScreen phone(evo::Configuration::open_world, {844, 390});
+        auto &application = phone.application();
+        const auto stone = rect_of(*phone.session, "evo.hand.stone_button");
+        REQUIRE(stone.has_value());
+        application.statistics = true;
+        run(*phone.session, phone.input, phone.camera);
+        const auto sheet = rect_of(*phone.session, "evo.hud.statistics");
+        REQUIRE(sheet.has_value());
+        const Vec2 meadow{sheet->left() + 12, sheet->top() - 60};
+        REQUIRE_FALSE(sheet->contains(stone->center()));
+        REQUIRE_FALSE(application.world().camps().empty());
+        const Vec2 camp = application.world().camps().front().center;
+        phone.camera.position += camp - phone.camera.screen_to_world(meadow);
+        const auto given = application.world().tally().hand_stones;
+        phone.input.touch_down(5, stone->center());
         run(*phone.session, phone.input, phone.camera, 2);
-        phone.input.touch_down(6, {sheet->left() + 12, sheet->bottom() - 6});
+        phone.input.touch_down(6, meadow);
         run(*phone.session, phone.input, phone.camera, 40);
         phone.input.touch_up(6);
         phone.input.touch_up(5);
         run(*phone.session, phone.input, phone.camera, 2);
-        CHECK(application.world().tally().scattered == scattered);
+        CHECK(application.statistics);
+        CHECK(application.world().tally().hand_stones > given);
     }
     SUBCASE("on a short screen the sheet stays below the top row, keeps its rows inside, and drops whole "
             "lines but never time and generations") {
