@@ -21,7 +21,14 @@ decide nothing. Run it on the meadow start's directories for the same figures th
     tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output OUT \
         -- --graduates --settle --one-founder --habitat river
     tools/evo_observe/ford.py OUT
-    tools/evo_observe/ford.py OUT --control OUT_NO_ACROSS
+
+The large world, for `--control`:
+
+    tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output RUN \
+        -- --graduates --settle --one-founder --habitat regions --start river
+    tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output CONTROL \
+        -- --graduates --settle --one-founder --habitat regions --start river --no-across
+    tools/evo_observe/ford.py RUN --control CONTROL
 """
 
 from __future__ import annotations
