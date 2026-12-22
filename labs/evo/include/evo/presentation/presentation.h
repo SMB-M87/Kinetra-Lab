@@ -154,6 +154,9 @@ std::optional<StatisticsSheet>
 statistics_sheet(const Application &application, kinetra::Vec2 viewport,
                  const kinetra::ui::TouchControls<PlayAction> *controls,
                  const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
+HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport,
+                        const kinetra::ui::TouchControls<PlayAction> *controls = nullptr,
+                        const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 inline constexpr float stats_button_width = 48;
 kinetra::ui::Rect stats_button(bool debug);
 struct StatisticsPress {
