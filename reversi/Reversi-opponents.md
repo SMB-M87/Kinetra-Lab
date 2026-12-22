@@ -96,7 +96,7 @@ The Solver's usual budget takes 50 frames, less than a second, so you seldom not
 
 **Add an opponent.** Add a value to `Opponent`, its card to `opponent_cards`, with a `key` that [never changes afterwards](Reversi-ladder#common-changes), and its case to `search_plan`, or to `answer` if it does not search. Then make the picture for its card in the launcher ([cards and their pictures](Launcher-code#cards-and-their-pictures)); `kinetra_menu` fails without it.
 
-**Change a weight or an estimate.** The weights are in [evaluation.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/src/evaluation.cpp). Keep every estimate [well below a real win](Reversi-rules#invariants-and-contracts), and play the ladder again: each opponent must still beat the one below.
+**Change a weight or an estimate.** The weights are in [evaluation.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/src/evaluation.cpp). Keep every estimate [well below a real win](Reversi-rules#invariants-and-contracts), and play the ladder again: each opponent must still beat the one below. Another choice of moves also means other games in the pictures on these pages, so [record them again](Tools-capture-change#tests).
 
 **Make an opponent think harder.** A costlier estimate makes each position take longer. Measure the longest frame of the web build again, and lower `nodes_per_frame` if it passes 50 milliseconds on a slow device.
 
