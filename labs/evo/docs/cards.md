@@ -252,14 +252,14 @@ try: Follow the gold down: how many of the founder's children still have a famil
 ```card id=evo.end.again
 title: AGAIN
 what: Starts a new run with the next seed: another founder, and food and stones in other spots.
-why: The places of the large world stay where they are; what lies and grows there changes.
+why: The places of the large world and the rules set in LAB stay; what grows there changes.
 try: Press Space, Enter, or anywhere beside the buttons.
 ```
 
 ```card id=evo.end.try_again
 title: TRY AGAIN
-what: Starts the same seed once more, from the same founder in the same world.
-why: Left alone it would end the same way, so what goes better is the work of your hand.
+what: Starts the same seed once more, from the same founder, and keeps the rules set in LAB.
+why: Under the same rules and left alone it ends the same way; your hand or a rule changes it.
 try: Drop FOOD where the family was hungry last time.
 ```
 

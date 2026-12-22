@@ -346,6 +346,33 @@ TEST_CASE("a cart from before the first look at a world is told as earlier (#120
     CHECK(ladder.reached(Rung::field)->tick);
 }
 
+TEST_CASE("a new run keeps the rules changed in LAB, after a loss and after a win (#1206)") {
+    using evo::LiveRule;
+    auto camera = window();
+    for (const bool wins : {true, false}) {
+        CAPTURE(wins);
+        evo::Application application(wins ? field_seed : 7, line_founders(),
+                                     wins ? evo::one_line_settings() : starving_line());
+        application.stop_at_end = true;
+        const auto own = application.world().rules();
+        run_to_end(application, camera);
+        REQUIRE(application.run_end()->won() == wins);
+        application.set_view(evo::View::lab);
+        application.change_rule(LiveRule::food, 0.5f);
+        application.change_rule(LiveRule::mutation, 0.2f);
+        application.set_view(evo::View::play);
+        const auto changed = application.world().rules();
+        REQUIRE_FALSE(changed == own);
+        application.play_again();
+        CHECK(application.world().ticks() == 0);
+        CHECK(application.world().rules() == changed);
+        application.restart();
+        CHECK_MESSAGE(application.world().rules() == changed, "as RESTART does");
+        application.reset_rules();
+        CHECK(application.world().rules() == own);
+    }
+}
+
 TEST_CASE("a world loaded past its first field is not won by the field it already has (#1206)") {
     evo::World world(evo::one_line_settings(), field_seed, line_founders());
     evo::testing::run(world, 60 * 320);
