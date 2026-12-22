@@ -188,6 +188,39 @@ TEST_CASE("Fingers ride: the stick left, POP right") {
     CHECK(popped);
 }
 
+TEST_CASE("Two fingers ride and pop at once, and lifting both lets go of everything") {
+    Runtime runtime("Skatepark two fingers", 1280, 800);
+    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    SyntheticInput input;
+    const auto run = [&](int frames) {
+        for (int i = 0; i < frames; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    };
+    const auto &state = session->rider().state();
+    input.touch_tap(9, {640, 260});
+    run(3);
+    input.touch_down(1, {150, 650});
+    run(2);
+    input.touch_move(1, {150, 540});
+    run(40);
+    const float speed = session->rider().speed();
+    CHECK(speed > 3);
+    input.touch_down(2, {1240, 740});
+    run(20);
+    CHECK(state.stance == skatepark::Stance::crouching);
+    CHECK(session->rider().speed() > speed - 1);
+    input.touch_up(2);
+    run(10);
+    CHECK(state.pops == 1);
+    CHECK(session->rider().airborne());
+    input.touch_up(1);
+    run(90);
+    const float rolling = session->rider().speed();
+    run(60);
+    CHECK(session->rider().speed() < rolling);
+    CHECK(state.pops == 1);
+}
+
 TEST_CASE("The rider is drawn where the rider is, riding and fallen") {
     Runtime runtime("Skatepark rider", 1280, 800);
     runtime.reader().read_back(true);
