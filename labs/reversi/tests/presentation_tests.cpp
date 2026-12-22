@@ -1,8 +1,11 @@
 #include "reversi/opponents.h"
 #include "reversi/presentation/layout.h"
+#include "reversi/presentation/pace.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
 #include "reversi/testing/positions.h"
+
+#include "kinetra_lab/guide.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
@@ -14,6 +17,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 
 using namespace reversi;
 namespace ui = kinetra::ui;
@@ -52,6 +56,8 @@ TEST_CASE("the board shows its discs, its legal moves and the newest disc on a d
             return found;
         };
         frame(0);
+        CHECK(shows(runtime, middle("d5"), board_color::square));
+        frame(start_seconds);
         CHECK(shows(runtime, middle("d5"), board_color::black));
         CHECK(shows(runtime, middle("e4"), board_color::black));
         CHECK(shows(runtime, middle("d4"), board_color::white));
@@ -66,9 +72,44 @@ TEST_CASE("the board shows its discs, its legal moves and the newest disc on a d
         input.touch_tap(1, middle("d3"));
         frame(1.0 / 60);
         CHECK(shows(runtime, middle("d3"), board_color::newest));
-        CHECK(shows(runtime, middle("d4"), board_color::black));
+        CHECK(shows(runtime, middle("d4"), board_color::white));
         CHECK_FALSE(ring_at("c4"));
+        const Vec2 beside{side / 4, 0};
+        CHECK(shows(runtime, middle("d4") + beside, board_color::white));
+        frame(first_flip_seconds + flip_seconds / 2 - 1.0 / 60);
+        CHECK(shows(runtime, middle("d4") + beside, board_color::square));
+        CHECK_FALSE(shows(runtime, middle("d4"), board_color::square));
+        frame(flip_seconds / 2);
+        CHECK(shows(runtime, middle("d4") + beside, board_color::black));
     }
+}
+
+TEST_CASE("calm mode draws the start and a turn in their steady form at once") {
+    kinetra::Runtime runtime("Reversi calm", 1280, 800);
+    runtime.poll(false);
+    runtime.reader().read_back(true);
+    const Layout layout = layout_for(runtime.camera.viewport);
+    const auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    memory->accessibility->calm = true;
+    const auto session = create_session({.seed = 4}, memory);
+    kinetra::SyntheticInput input;
+    const auto frame = [&](double elapsed) {
+        session->advance(elapsed, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    const auto middle = [&](const char *square) { return layout.square(sq(square)).center(); };
+    const Vec2 edge{0.44f * layout.square(0).size.x, 0};
+    frame(0);
+    CHECK(shows(runtime, middle("d5"), board_color::black));
+    CHECK(shows(runtime, middle("d4"), board_color::white));
+    input.touch_tap(1, middle("d3"));
+    frame(1.0 / 60);
+    CHECK(shows(runtime, middle("d4"), board_color::black));
+    CHECK(shows(runtime, middle("d4") + edge, board_color::newest));
+    CHECK(shows(runtime, middle("d5") + edge, board_color::square));
+    frame(turn_seconds(session->table().newest_turn()));
+    CHECK(shows(runtime, middle("d4"), board_color::black));
+    CHECK(shows(runtime, middle("d4") + edge, board_color::square));
 }
 
 TEST_CASE("every opponent's name fits its score with the count, as it is drawn on the smallest phone") {

@@ -21,21 +21,21 @@ try: Count the discs you would turn over before you choose a square.
 
 ```card id=reversi.board.legal_move
 title: A move you can make
-what: A ring marks every square where your disc encloses at least one disc of the other color.
+what: A ring marks every square where your disc encloses a disc of the other color.
 why: A move that turns nothing over is not allowed, so only these squares take your disc.
-try: Click or tap a ring to place your disc there.
+try: Point at a ring, which grows, then click or tap to place your disc there.
 ```
 
 ```card id=reversi.board.disc
 title: Disc
 what: A disc shows the color of the side that has it now.
-why: It stays on its square for the whole game, but every line that encloses it turns it over.
-try: Take a corner: no line can enclose a disc there, so it is yours for good.
+why: Every line that encloses it turns it over; in a corner none can, so there it stays yours.
+try: Watch a line turn over from the new disc outward; calm mode rings those discs instead.
 ```
 
 ```card id=reversi.board.newest_disc
 title: The newest disc
-what: The dot marks the disc that was placed last.
+what: The dot and the glow mark the disc that was placed last.
 why: The discs it turned over changed color with it, so start here to see what a move did.
 try: Look from the dot along each line to find the discs it turned over.
 ```
@@ -63,6 +63,13 @@ why: Random and Greedy may choose differently; the others answer the same moves 
 try: Start one when the result is on the screen.
 ```
 
+```card id=reversi.hud.end_screen
+title: End screen
+what: Whether you won, lost or drew, and the final count of both sides.
+why: The game ends when neither side can move, also with empty squares left.
+try: Wait half a second, then press Space or Enter, click or tap to play the next game.
+```
+
 ```card id=reversi.hud.help
 title: Help
 what: Turns explain mode on: point at anything and its card appears.
@@ -88,7 +95,7 @@ try: Open it and turn the sound off.
 
 ```card id=reversi.settings.calm_mode
 title: Calm mode
-what: Shows every lab without flashes, screen shake or quick fades.
+what: Shows every lab without flashes, screen shake or quick fades; discs change at once.
 why: Flashes and fast motion can cause discomfort or seizures; the game plays the same either way.
 try: Turn it on, then open another lab: it stays on for the run.
 ```
@@ -96,14 +103,14 @@ try: Turn it on, then open another lab: it stays on for the run.
 ```card id=reversi.settings.sound
 title: Sound
 what: Plays short sound effects, at a low volume.
-why: A click sounds when a button or a square takes your press; the game is the same either way.
+why: You hear a disc placed, each step of a line that turns, a pass and how the game ends.
 try: Turn it off, then open another lab: it stays off for the run.
 ```
 
 ```card id=reversi.settings.volume
 title: Volume
 what: Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.
-why: Softer clicks, the same game.
+why: Softer sounds, the same game.
 try: Drag it to 0: everything is silent while SOUND stays on.
 ```
 
