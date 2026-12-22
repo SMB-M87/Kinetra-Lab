@@ -51,7 +51,7 @@ An enemy looks and decides twenty times per second. In between it only moves. In
 
 ## Colors and signs
 
-In normal play you cannot see what an enemy is up to. Every enemy is orange-red with a cross, except a kamikaze, which is violet with an exclamation mark. You have to judge the rest from how it moves.
+In normal play you cannot see what an enemy is up to. Every enemy is orange-red with a cross, except a kamikaze, which is violet with an exclamation mark. You have to judge the rest from how it moves. Only when you take one down does the [ring around it](Dotio-playing#hits-rings-and-cleared-waves) show the color of the state it was in.
 
 Debug mode shows each state:
 
