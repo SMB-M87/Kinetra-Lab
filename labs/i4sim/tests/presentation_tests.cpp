@@ -2038,6 +2038,97 @@ TEST_CASE("a press on `?` above the run report opens explain mode and leaves the
     }
 }
 
+namespace {
+struct OpenReport {
+    OpenReport() {
+        camera.viewport = {1280, 800};
+        frames(1);
+        input.move_to(i4sim::report_button_rect().center()).click();
+        frames(2);
+        REQUIRE(open());
+        frames(6);
+        REQUIRE(open());
+    }
+    void frames(int count) {
+        for (int frame = 0; frame < count; ++frame) {
+            auto now = input.next_frame();
+            now.density = density;
+            session->advance(0.1, now, camera);
+        }
+    }
+    void tap(kinetra::Vec2 at) {
+        input.touch_tap(++finger, at);
+        frames(2);
+    }
+    bool open() const { return shows_card(*session, i4sim::report_screen_card); }
+
+    std::unique_ptr<kinetra_lab::Session> session{running_factory("1680x960+.json")};
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+    int finger{};
+    float density{1};
+};
+}
+
+TEST_CASE("a finger that just misses a toolbar button leaves the run report open, with a key down and on a "
+          "dense screen (#731)") {
+    for (const float density : {1.f, 2.f}) {
+        const float y =
+            kinetra::SettingsOverlay::toolbar_height / 2 + density * kinetra::min_touch_target / 2 - 2;
+        for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f})
+            for (const bool key : {false, true}) {
+                CAPTURE(density);
+                CAPTURE(x);
+                CAPTURE(key);
+                OpenReport report;
+                report.density = density;
+                const auto aimed =
+                    kinetra::SettingsOverlay::toolbar_at({x, y}, kinetra::Device::touch, density);
+                REQUIRE(aimed);
+                if (key)
+                    report.input.press(kinetra::Key::d);
+                report.tap({x, y});
+                CHECK(report.open());
+                CHECK(report.session->explaining() == (aimed == kinetra::ToolbarButton::help));
+            }
+    }
+}
+
+TEST_CASE("a click just below the toolbar and a tap below its touch targets close the run report (#731)") {
+    for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f}) {
+        CAPTURE(x);
+        OpenReport clicked;
+        clicked.input.move_to({x, kinetra::SettingsOverlay::toolbar_height + 1}).click();
+        clicked.frames(2);
+        CHECK_FALSE(clicked.open());
+        OpenReport tapped;
+        tapped.tap({x, kinetra::SettingsOverlay::toolbar_height / 2 + kinetra::min_touch_target / 2 + 2});
+        CHECK_FALSE(tapped.open());
+    }
+}
+
+TEST_CASE("no key closes the run report while explain mode is open, and each does after it (#731)") {
+    for (const kinetra::Key key :
+         {kinetra::Key::p, kinetra::Key::escape, kinetra::Key::space, kinetra::Key::enter}) {
+        CAPTURE(static_cast<int>(key));
+        OpenReport report;
+        const auto request = report.session->request();
+        report.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE(report.session->explaining());
+        report.input.tap(key);
+        report.frames(2);
+        CHECK(report.open());
+        CHECK(report.session->request() == request);
+        report.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE_FALSE(report.session->explaining());
+        CHECK(report.open());
+        report.input.tap(key);
+        report.frames(2);
+        CHECK_FALSE(report.open());
+        CHECK(report.session->request() == request);
+    }
+}
+
 TEST_CASE("a run that reaches its time cap opens RUN COMPLETE by itself, once") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
