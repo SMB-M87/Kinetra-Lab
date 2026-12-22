@@ -1308,3 +1308,25 @@ TEST_CASE("a metric that is not defined at zero is left out there, also where lo
     const auto nothing = bench::compare(gated, paired(still(0), {still(0)}));
     CHECK(nothing.at(0).verdict == bench::Verdict::inconclusive);
 }
+
+TEST_CASE("a report without tiers has no empty table, and a gate per scenario is not called descriptive") {
+    auto no_tiers = objective();
+    no_tiers.tiers.clear();
+    const auto gated =
+        bench::with_scenario_gate(std::move(no_tiers), "products_per_hour", 0.05, bench::Rule::not_worse);
+    const auto report = bench::report_markdown(
+        gated, bench::compare(gated, paired(baseline_values, {baseline_values})), {"Test", {}});
+    CHECK(report.find("| Tier |") == std::string::npos);
+    CHECK(report.find("| Scenario | Metric |") == std::string::npos);
+    CHECK(report.find("Gate per scenario, products") != std::string::npos);
+    const auto descriptive = report.find("Descriptive, never decisive");
+    REQUIRE(descriptive != std::string::npos);
+    CHECK(report.find("| waiting (`waiting_s`) |", descriptive) != std::string::npos);
+    CHECK(report.find("`products_per_hour`", descriptive) == std::string::npos);
+    CHECK(report.find("the tiers' and the gates' per scenario at the confidence Holm's correction") !=
+          std::string::npos);
+    CHECK(bench::report_markdown(objective(),
+                                 bench::compare(objective(), paired(baseline_values, {baseline_values})),
+                                 {"Test", {}})
+              .find("the tiers' at the confidence Holm's correction") != std::string::npos);
+}

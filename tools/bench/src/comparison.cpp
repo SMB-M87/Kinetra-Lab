@@ -524,7 +524,10 @@ const ComparisonRow &pooled(const CandidateResult &result, std::size_t m) {
 }
 
 void write_tiers(std::ostream &out, const Objective &objective, const CandidateResult &result) {
-    out << "| Tier | Metric | Better | Margin | Baseline | Candidate | Change | Interval | Confidence | d_z "
+    if (objective.tiers.empty())
+        return;
+    out << "\n| Tier | Metric | Better | Margin | Baseline | Candidate | Change | Interval | Confidence | "
+           "d_z "
            "| "
            "Wins / ties / losses | Verdict |\n"
         << "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
@@ -579,6 +582,8 @@ void write_scenario_gates(std::ostream &out, const Objective &objective, const C
 
 void write_scenarios(std::ostream &out, const Objective &objective, const CandidateResult &result,
                      double confidence) {
+    if (objective.tiers.empty())
+        return;
     out << "\n| Scenario | Metric | Pairs | Baseline | Candidate | Change | 95 % interval | d_z | "
            "Correlation | "
            "Wins / ties / losses |\n"
@@ -668,7 +673,9 @@ void write_descriptive(std::ostream &out, const Objective &objective, const Cand
     bool any = false;
     for (std::size_t m = 0; m < objective.metrics.size(); ++m) {
         if (std::any_of(objective.tiers.begin(), objective.tiers.end(),
-                        [&](const Tier &tier) { return tier.metric == m; }))
+                        [&](const Tier &tier) { return tier.metric == m; }) ||
+            std::any_of(objective.scenario_gates.begin(), objective.scenario_gates.end(),
+                        [&](const ScenarioGate &gate) { return gate.metric == m; }))
             continue;
         if (!any)
             out << "\nDescriptive, never decisive, pooled over the scenarios:\n\n| Metric | Better | "
@@ -946,7 +953,9 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
         out << "- " << fact << '\n';
     out << "- Intervals: a paired bootstrap of " << settings.bootstrap.resamples
         << " resamples within each scenario (seed " << settings.bootstrap.seed << "), at least "
-        << settings.bootstrap.minimum_pairs << " pairs per scenario; the tiers' at the confidence Holm's "
+        << settings.bootstrap.minimum_pairs << " pairs per scenario; the tiers'"
+        << (objective.scenario_gates.empty() ? "" : " and the gates' per scenario")
+        << " at the confidence Holm's "
         << "correction over " << results.size() << " candidate" << (results.size() == 1 ? "" : "s")
         << " gives, the others at " << confidence_text(1 - settings.alpha) << ".\n";
     out << "\n## Verdict\n\n| Candidate | Baseline | Verdict | Decided by |\n| --- | --- | --- | --- |\n";
@@ -1043,7 +1052,7 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
         out << "An equivalent or inconclusive tier passes to the next; when none is better or worse, the "
                "candidate is inconclusive if a tier is: more seeds, or the user decides.\n";
     for (const auto &result : results) {
-        out << "\n## " << result.candidate << " against " << result.baseline << "\n\n";
+        out << "\n## " << result.candidate << " against " << result.baseline << '\n';
         write_tiers(out, objective, result);
         write_scenario_gates(out, objective, result);
         write_scenarios(out, objective, result, 1 - settings.alpha);
