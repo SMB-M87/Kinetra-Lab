@@ -5,8 +5,11 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace dotio {
+
+[[nodiscard]] bool valid_date(std::string_view text);
 
 struct RoundNumbers {
     Difficulty difficulty{Difficulty::easy};
