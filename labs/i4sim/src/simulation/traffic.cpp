@@ -160,7 +160,9 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
             continue;
         const auto &m = fleet.movers[id];
         const float backwards = axis(m.destination - m.body.position) > 0 ? -1.f : 1.f;
-        for (float side : {-1.f, 1.f}) {
+        const float right = shape.vertical ? -backwards : backwards;
+        const float first = route_ties_ == RouteTies::travel ? right : -1.f;
+        for (float side : {first, -first}) {
             Vec2 refuge = shape.center;
             if (shape.vertical) {
                 refuge.y += backwards * (shape.half_extents.y +
