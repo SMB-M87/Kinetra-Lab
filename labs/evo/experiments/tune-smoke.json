@@ -1,0 +1,11 @@
+{
+  "description": "Smoke tuning: the food rule over one generation of the smoke experiment in the meadow with hunters, for the CTest run",
+  "experiment": "smoke.json",
+  "baseline": "own",
+  "scenarios": ["meadow-with-hunters"],
+  "validationSeeds": [101, 102],
+  "parameters": [{"name": "food", "path": "/rules/food", "min": 0.5, "max": 2.5, "start": 1}],
+  "metric": "mean_grazers",
+  "seed": 1,
+  "generations": 1
+}

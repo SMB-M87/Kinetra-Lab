@@ -1,0 +1,13 @@
+{
+  "lab": "evo",
+  "description": "Smoke experiment: a world of its own rules, one of more food and more mutation and one of minds, on the line, the meadow with hunters, the settlers and the open world, two seeds of five seconds, for the CTest run",
+  "seconds": 5,
+  "budgetSeconds": 60,
+  "scenarios": ["one-line", "meadow-with-hunters", "settlers", "open-world"],
+  "seeds": [1, 2],
+  "variants": {
+    "own": {},
+    "fertile": {"rules": {"food": 2, "mutation": 0.2}},
+    "minds": {"founding": {"brain": "mind", "rewardRate": 0.02}}
+  }
+}

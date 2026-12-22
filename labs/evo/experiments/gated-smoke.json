@@ -1,0 +1,17 @@
+{
+  "lab": "evo",
+  "description": "Smoke of the gates: the same rules twice, which must pass, and a meadow where no food grows, which must not, ten seeds of twenty-five seconds, for the CTest run",
+  "seconds": 25,
+  "budgetSeconds": 60,
+  "scenarios": ["meadow"],
+  "seeds": {"from": 1, "count": 10},
+  "baseline": "own",
+  "gates": [
+    {"metric": "mean_grazers", "rule": "not_worse", "floor": 1, "relative": 0}
+  ],
+  "variants": {
+    "own": {},
+    "own-again": {},
+    "barren": {"rules": {"food": 0}}
+  }
+}

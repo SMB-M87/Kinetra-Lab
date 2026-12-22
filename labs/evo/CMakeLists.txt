@@ -44,6 +44,20 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_control_tests PREFIX kinetra_evo_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_evo_logic kinetra_lab_testing Kinetra::Control)
     target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    add_library(kinetra_evo_bench_adapter STATIC tests/bench_adapter.cpp)
+    target_include_directories(kinetra_evo_bench_adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
+    target_link_libraries(kinetra_evo_bench_adapter
+        PUBLIC kinetra_evo_logic Kinetra::Experiment PRIVATE nlohmann_json::nlohmann_json)
+    kinetra_add_doctest(kinetra_evo_bench_adapter_tests PREFIX kinetra_evo_bench_adapter
+        SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_evo_bench_adapter)
+    add_test(NAME kinetra_evo_bench_smoke COMMAND ${CMAKE_COMMAND}
+        "-DBENCH=$<TARGET_FILE:kinetra_bench>"
+        "-DEXPERIMENT=${CMAKE_CURRENT_SOURCE_DIR}/experiments/smoke.json"
+        "-DGATED=${CMAKE_CURRENT_SOURCE_DIR}/experiments/gated-smoke.json"
+        "-DTUNING=${CMAKE_CURRENT_SOURCE_DIR}/experiments/tune-smoke.json"
+        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
+    set_tests_properties(kinetra_evo_bench_smoke PROPERTIES LABELS unit TIMEOUT 300)
 endif()
 add_executable(kinetra_evo src/main.cpp)
 target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_evo_saves kinetra_lab kinetra_lab_storage
