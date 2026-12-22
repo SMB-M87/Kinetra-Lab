@@ -336,13 +336,11 @@ TEST_CASE(
                 const float aside = between(-1, 1), along = between(-0.3f, 1);
                 controls = {.direction = {aside, along}, .pop = between(0, 1) < 0.4f};
             }
-            const bool lay = rider.state().stance == Stance::fallen;
             rider.step(place.scene, controls);
             const bool lies = rider.state().stance == Stance::fallen;
             lying = lies ? lying + 1 : 0;
             longest = std::max(longest, lying);
-            if (lay == lies)
-                deepest = std::max(deepest, depth(rider));
+            deepest = std::max(deepest, depth(rider));
         }
         CHECK(deepest <= allowed);
         CHECK(longest <= longest_lie);
@@ -473,4 +471,21 @@ TEST_CASE("A stored ride with a number that is not finite is refused") {
     refused([&](RiderState &s) { s.safe.rotation = {0, 0, 0, 0}; });
     refused([&](RiderState &s) { s.next_safe.position.z = nothing; });
     refused([&](RiderState &s) { s.next_safe.rotation = {0, 0, 0, 0}; });
+}
+
+TEST_CASE("A rider who gets up after riding a turn stands on the wheels, not in the ground") {
+    Ride ride({ground()});
+    ride.go(3, {.direction = {0.5f, 1}});
+    REQUIRE(ride.rider.state().proven);
+    auto state = ride.rider.state();
+    state.board.position.x += 100;
+    ride.rider.state(state);
+    float lowest = 1;
+    const auto falls = state.falls;
+    while (ride.rider.state().falls == falls || ride.rider.state().stance == Stance::fallen)
+        ride.go(feel::tick_seconds);
+    const kinetra::RollingBody body{{}, ride.rider.state().board};
+    for (std::size_t i = 0; i < kinetra::RollingState::wheel_count; ++i)
+        lowest = std::min(lowest, body.wheel(i).z);
+    CHECK(lowest > 0.8f * body.settings().wheel_radius);
 }

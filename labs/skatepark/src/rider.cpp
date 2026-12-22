@@ -57,6 +57,11 @@ bool sound(const kinetra::Pose &pose) {
     return finite(pose.position) && std::isfinite(size) && size > 0;
 }
 
+kinetra::Pose upright(const kinetra::RollingState &board) {
+    const auto pose = board.pose();
+    return {pose.position, pose.rotation * kinetra::rotation_about({1, 0, 0}, board.axle_lean.front())};
+}
+
 bool flat_under(const kinetra::RollingState &board, float flatness) {
     return std::ranges::all_of(
         board.wheels, [flatness](const auto &wheel) { return !wheel || wheel->normal.z >= flatness; });
@@ -198,7 +203,7 @@ void Rider::remember_safe_place() {
     state_.safe_age = 0;
     state_.proven = state_.proven || state_.next_safe != state_.safe;
     state_.safe = state_.next_safe;
-    state_.next_safe = board.pose();
+    state_.next_safe = upright(board);
 }
 
 void Rider::push(const RideControls &controls, kinetra::RollingControls &out) {
