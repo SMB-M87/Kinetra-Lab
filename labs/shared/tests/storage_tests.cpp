@@ -1053,11 +1053,10 @@ TEST_CASE(
     CHECK(file_names(place_folder).empty());
     const auto outside = kinetra_lab::hand_out({"../../b.gif", "bytes", "image/gif"}, place);
     CHECK_FALSE(fs::exists(folder.path / "b.gif"));
-    if (!outside.refused) {
-        CHECK(outside.note ==
-              "Saved to " + kinetra_lab::utf8_text((place_folder / "b.gif").u8string()) + ".");
-        CHECK(file_text(place_folder / "b.gif") == "bytes");
-    }
+    CHECK_FALSE(outside.refused);
+    CHECK(outside.note == "Saved to " + kinetra_lab::utf8_text((place_folder / "b.gif").u8string()) + ".");
+    CHECK(file_names(place_folder) == std::vector<std::string>{"b.gif"});
+    CHECK(file_text(place_folder / "b.gif") == "bytes");
 }
 
 TEST_CASE("GIFs handed out into a folder store's gifs folder are its entries, trimmed by the budget (#475)") {
