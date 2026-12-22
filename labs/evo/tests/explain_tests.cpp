@@ -3074,6 +3074,106 @@ TEST_CASE("RENAME in LAB's panel takes a name by the keyboard (#1202)") {
     }
 }
 
+namespace {
+void hold_and_drag(Window &seen, Vec2 at, Vec2 along) {
+    const auto to = at + along;
+    if (seen.touch) {
+        seen.input.touch_down(seen.finger, at);
+        seen.frames(40);
+        seen.input.touch_move(seen.finger, to);
+        seen.frames();
+        seen.input.touch_up(seen.finger++);
+    } else {
+        seen.input.move_to(at).press_button(kinetra::MouseButton::left);
+        seen.frames(40);
+        seen.input.move_to(to);
+        seen.frames();
+        seen.input.release_button(kinetra::MouseButton::left);
+    }
+    seen.frames();
+}
+}
+
+TEST_CASE(
+    "a press beside the name being typed cancels it and does nothing else, by mouse and by finger: on x, "
+    "on PLAY, on LAB, on SETTINGS and on the world, held and dragged too (#1202)") {
+    for (const auto &screen : screens)
+        for (const bool debug : {false, true}) {
+            CAPTURE(screen.viewport.x);
+            CAPTURE(screen.touch);
+            CAPTURE(debug);
+            Window seen(evo::Configuration::meadow, screen);
+            auto &application = seen.application();
+            seen.open_lab();
+            application.lab_tab = evo::LabTab::goal;
+            application.debug = debug;
+            seen.press_creature();
+            const auto id = application.chosen()->id;
+            const auto place = seen.camera.position;
+            const auto food = application.world().food().size();
+            const std::string_view panel = debug ? "evo.brain.panel" : "evo.lab.panel",
+                                   rename = debug ? "evo.brain.name" : "evo.lab.rename";
+            const auto type = [&] {
+                seen.press(rename);
+                REQUIRE(seen.sees("evo.brain.naming"));
+                if (!seen.touch)
+                    seen.input.type("Ada");
+                seen.frames(1);
+            };
+            const auto cancelled = [&] {
+                CHECK_FALSE(seen.sees("evo.brain.naming"));
+                CHECK(application.selected_name().empty());
+                CHECK(application.lab());
+                CHECK(seen.sees(panel));
+                REQUIRE(application.chosen());
+                CHECK(application.chosen()->id == id);
+                CHECK(application.camera_locked());
+                CHECK(seen.camera.position == place);
+                CHECK(application.world().food().size() == food);
+                CHECK(application.time().paused());
+            };
+            for (const std::string_view card :
+                 {"evo.lab.close", "evo.lab.play", "evo.lab.lab", "evo.settings.settings_button"}) {
+                if (debug && card == "evo.lab.close")
+                    continue;
+                CAPTURE(card);
+                const auto button = rect_of(*seen.session, card);
+                REQUIRE(button.has_value());
+                type();
+                hold_and_drag(seen, button->center(), {});
+                cancelled();
+            }
+            const float top = evo::chrome_bottom(application, screen.viewport);
+            const Vec2 world{screen.viewport.x * 0.35f, top + 24};
+            CAPTURE(top_at(*seen.session, seen.camera, seen.camera.screen_to_world(world)));
+            type();
+            seen.press(world);
+            cancelled();
+            type();
+            hold_and_drag(seen, world, {40, 30});
+            cancelled();
+
+            type();
+            const auto field = rect_of(*seen.session, debug ? "evo.brain.name" : "evo.brain.naming");
+            REQUIRE(field.has_value());
+            seen.press(field->center());
+            CHECK_MESSAGE(seen.sees("evo.brain.naming"), "a press on the field itself keeps the draft");
+            if (seen.touch) {
+                seen.press(world);
+            } else {
+                seen.input.tap(kinetra::Key::enter);
+                seen.frames();
+                CHECK(application.selected_name() == "Ada");
+            }
+            CHECK_FALSE(seen.sees("evo.brain.naming"));
+
+            if (!debug) {
+                seen.press("evo.lab.close");
+                CHECK_FALSE_MESSAGE(seen.sees(panel), "the next press on x is its own again");
+            }
+        }
+}
+
 TEST_CASE("each SEE button turns its own layer on and off, by mouse and by finger (#1202)") {
     const std::array<std::string_view, 5> cards{"evo.lab.see_senses", "evo.lab.see_goals",
                                                 "evo.lab.see_trails", "evo.lab.see_family",

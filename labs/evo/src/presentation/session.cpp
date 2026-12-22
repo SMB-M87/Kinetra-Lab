@@ -50,7 +50,7 @@ class EvoSession final : public Session {
     kinetra::ui::FrameState census_state_;
     PlayActions actions_{};
     kinetra::LongPress long_press_;
-    std::vector<std::uint64_t> placing_touches_;
+    std::vector<std::uint64_t> spent_touches_;
 
     bool on_chrome(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const auto map = map_layout(application_, theme_, camera.viewport);
@@ -167,6 +167,26 @@ class EvoSession final : public Session {
         }
     }
 
+    bool on_name_field(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
+        if (application_.whole_brain())
+            return brain_panel(camera.viewport, brain_lowered(application_, camera.viewport))
+                .name_button.overlaps({at, at});
+        const auto panel = lab_panel(application_, camera.viewport, &controls_, theme_);
+        return panel && panel->name_field && panel->name_field->contains(at);
+    }
+
+    bool leave_name(const kinetra::Input &input, const kinetra::Camera2D &camera) {
+        bool leaves = (input.clicked || input.right_clicked) && !on_name_field(input.mouse, camera);
+        for (const auto &finger : input.fingers)
+            if (finger.started && !on_name_field(finger.position, camera)) {
+                spent_touches_.push_back(finger.went_down);
+                leaves = true;
+            }
+        if (leaves)
+            name_draft_.reset();
+        return leaves;
+    }
+
     bool on_legend(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
         const auto rows = overlay_legend_rows(application_, theme_, camera_view(camera));
         return !rows.empty() &&
@@ -224,7 +244,7 @@ class EvoSession final : public Session {
         }
         commands.zoom_steps = actions.zoom;
         if (long_pressed && on_meadow(long_pressed->at, camera)) {
-            placing_touches_.push_back(long_pressed->touch);
+            spent_touches_.push_back(long_pressed->touch);
             commands.hand = camera.screen_to_world(long_pressed->at);
             return commands;
         }
@@ -252,7 +272,7 @@ class EvoSession final : public Session {
                     held = hand_tools[index];
         }
         if (held) {
-            placing_touches_.push_back(landing_touch);
+            spent_touches_.push_back(landing_touch);
             commands.pick = held;
             commands.hand = camera.screen_to_world(*landing);
             return commands;
@@ -307,12 +327,12 @@ class EvoSession final : public Session {
         const kinetra::Input pointer = kinetra_lab::pointer_only(raw);
         const kinetra::Input world = guide_.world_input(pointer, settings_.visible());
         kinetra::Input input = world;
-        std::erase_if(placing_touches_, [&](std::uint64_t touch) {
+        std::erase_if(spent_touches_, [&](std::uint64_t touch) {
             return std::ranges::none_of(
                 input.fingers, [&](const kinetra::Finger &finger) { return finger.went_down == touch; });
         });
         std::erase_if(input.fingers, [&](const kinetra::Finger &finger) {
-            return std::ranges::find(placing_touches_, finger.went_down) != placing_touches_.end();
+            return std::ranges::find(spent_touches_, finger.went_down) != spent_touches_.end();
         });
         log_time(application_.world().ticks());
         Commands commands;
@@ -321,7 +341,8 @@ class EvoSession final : public Session {
         const bool naming = name_draft_.has_value();
         bool modal = false, captured = false;
         if (naming) {
-            edit_name(input);
+            if (!leave_name(input, camera))
+                edit_name(input);
         } else {
             modal = settings_.update(input, camera);
             const auto entries = logged(

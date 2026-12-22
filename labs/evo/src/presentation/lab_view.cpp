@@ -101,6 +101,7 @@ void lay_buttons(LabPanel &panel, float top) {
     const float left = panel.bounds.left() + panel_pad;
     panel.follow = Rect{{left, top}, {button_width, button_height}};
     panel.rename = Rect{{left + button_width + panel_gap, top}, {button_width, button_height}};
+    panel.name_field = Rect{{left, top}, {panel.bounds.size.x - 2 * panel_pad, button_height}};
 }
 
 void lay_bars(LabPanel &panel, float top, float step) {
@@ -563,7 +564,7 @@ void draw_lab_panel(Runtime &runtime, const Application &application, const Hand
         draw_cell(runtime, *panel->follow, "FOLLOW", text, application.camera_locked());
         draw_cell(runtime, *panel->rename, "RENAME", text, false);
     } else if (panel->follow) {
-        const Rect field{panel->follow->corner, {bounds.size.x - 2 * panel_pad, button_height}};
+        const Rect field = *panel->name_field;
         const auto draft = "NAME  " + std::string(*name_draft) + "_";
         const float scale = fitting(draft, field.size.x - 2 * see_pad);
         kinetra::overlay::draw_rectangle(runtime, field.corner, field.size, colors.button);
@@ -634,8 +635,7 @@ void explain_lab_panel(ui::Frame &frame, const Application &application, Vec2 vi
         for (std::size_t tab = 0; tab < lab_tab_count; ++tab)
             frame.explain(panel->tabs[tab], tab_cards[tab]);
     if (panel->follow && naming) {
-        frame.explain({panel->follow->corner, {panel->bounds.size.x - 2 * panel_pad, button_height}},
-                      "evo.brain.naming");
+        frame.explain(*panel->name_field, "evo.brain.naming");
         frame.explain(naming_keys_rect(*panel), "evo.brain.naming");
     } else if (panel->follow) {
         frame.explain(*panel->follow, "evo.lab.follow");

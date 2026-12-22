@@ -105,7 +105,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.brain.naming",
             "Typing a name",
-            "The name being typed: Enter saves it, Escape cancels, and an empty name clears it.",
+            "Enter saves the name, Escape or a press beside it cancels, and an empty one clears it.",
             "Up to 24 letters, digits, spaces or hyphens.",
             "Clear a name by saving it empty.",
             "labs/evo/docs/cards.md#a-creature-up-close",

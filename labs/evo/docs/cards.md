@@ -850,7 +850,7 @@ try: Click it, type a name and press Enter.
 
 ```card id=evo.brain.naming
 title: Typing a name
-what: The name being typed: Enter saves it, Escape cancels, and an empty name clears it.
+what: Enter saves the name, Escape or a press beside it cancels, and an empty one clears it.
 why: Up to 24 letters, digits, spaces or hyphens.
 try: Clear a name by saving it empty.
 ```
