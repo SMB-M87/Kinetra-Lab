@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <fstream>
 #include <optional>
@@ -55,15 +56,17 @@ struct Desk {
     kinetra::ui::Theme theme{dotio::theme()};
     kinetra::ui::ExplainRegistry explained;
     dotio::StudioChoice choice{};
+    float density{1};
 
-    explicit Desk(Vec2 viewport) {
+    explicit Desk(Vec2 viewport, float pixel_density = 1) : density(pixel_density) {
         camera.viewport = viewport;
         camera.pixels_per_unit = dotio::initial_zoom;
         run(30);
     }
     void run(int frames = 1) {
         for (int frame = 0; frame < frames; ++frame) {
-            const auto now = input.next_frame();
+            auto now = input.next_frame();
+            now.density = density;
             studio.advance(frame_seconds, now, camera);
             kinetra::ui::Frame ui(now, theme, kinetra::DebugMenu::scale(camera.viewport), state);
             choice = studio.frame(ui, {{0, 0}, camera.viewport}, false);
@@ -384,4 +387,308 @@ TEST_CASE("Shift+Ctrl opens the replay's panel, and DEBUG VIEW takes the layers 
     desk.tap(desk.row("dotio.replay.debug_view").center());
     CHECK_FALSE(desk.studio.player().shown().debug);
     CHECK(desk.studio.debug_open());
+}
+
+TEST_CASE("the maze moves exactly as far as the drag, at the zoom that was set (#1171)") {
+    Desk desk({844, 390});
+    desk.tap(desk.button(play).center());
+    desk.tap(desk.button(debug).center());
+    desk.tap(desk.row("dotio.replay.frame_scene").center());
+    desk.tap(desk.button(debug).center());
+    const Vec2 before = desk.camera.position;
+    const float zoom = desk.camera.pixels_per_unit;
+    desk.input.touch_down(1, {300, 200});
+    desk.run();
+    desk.input.touch_move(1, {240, 170});
+    desk.run();
+    desk.input.touch_up(1);
+    desk.run(3);
+    CHECK_FALSE(desk.studio.following());
+    CHECK_MESSAGE(desk.camera.pixels_per_unit == zoom, "looking around keeps the zoom");
+    CHECK(desk.camera.position.x == doctest::Approx(before.x + 60 / zoom).epsilon(1e-4));
+    CHECK(desk.camera.position.y == doctest::Approx(before.y - 30 / zoom).epsilon(1e-4));
+}
+
+TEST_CASE("WASD looks around in its own direction and frees the replay's camera (#1171)") {
+    constexpr std::array<std::pair<Key, Vec2>, 4> directions{
+        {{Key::w, {0, 1}}, {Key::a, {-1, 0}}, {Key::s, {0, -1}}, {Key::d, {1, 0}}}};
+    for (const auto &[key, direction] : directions) {
+        CAPTURE(direction.x);
+        CAPTURE(direction.y);
+        Desk desk({1280, 800});
+        desk.tap(desk.button(play).center());
+        const Vec2 before = desk.camera.position;
+        desk.input.press(key);
+        desk.run(10);
+        desk.input.release(key);
+        desk.run();
+        CHECK_FALSE(desk.studio.following());
+        const Vec2 moved = desk.camera.position - before;
+        CHECK(moved.x * direction.x + moved.y * direction.y > 1);
+        CHECK(std::abs(moved.x * direction.y) + std::abs(moved.y * direction.x) < 0.01f);
+    }
+}
+
+TEST_CASE("a tap and a trembling finger on the view leave the replay's camera on you (#1171)") {
+    Desk desk({390, 844});
+    desk.tap({200, 400});
+    CHECK(desk.studio.following());
+    desk.input.touch_down(1, {200, 400});
+    desk.run();
+    desk.input.touch_move(1, {205, 396});
+    desk.run(3);
+    desk.input.touch_up(1);
+    desk.run();
+    CHECK(desk.studio.following());
+    CHECK(desk.on_player());
+}
+
+TEST_CASE("a press that starts on the replay's buttons or panel moves no camera (#1171)") {
+    for (const bool touch : {true, false}) {
+        CAPTURE(touch);
+        Desk desk({1280, 800});
+        desk.tap(desk.button(debug).center());
+        for (const Vec2 from :
+             {desk.button(speed).center(), desk.rects(dotio::studio_debug_card).front().center()}) {
+            CAPTURE(from.x);
+            CAPTURE(from.y);
+            const Vec2 to{500, 350};
+            if (touch) {
+                desk.drag(from, to);
+            } else {
+                desk.input.move_to(from).press_button(MouseButton::left);
+                desk.run();
+                desk.input.move_to((from + to) / 2);
+                desk.run();
+                desk.input.move_to(to);
+                desk.run();
+                desk.input.release_button(MouseButton::left);
+                desk.run();
+            }
+            CHECK(desk.studio.following());
+            CHECK(desk.on_player());
+        }
+    }
+}
+
+TEST_CASE("a drag that starts on the view and ends on the replay's bar does not seek (#1171)") {
+    for (const bool touch : {true, false}) {
+        CAPTURE(touch);
+        Desk desk({390, 844});
+        desk.tap(desk.button(play).center());
+        const auto before = desk.studio.player().tick();
+        const Vec2 from{200, 400}, to{desk.bar().right() - 10, desk.bar().center().y};
+        if (touch) {
+            desk.drag(from, to);
+        } else {
+            desk.input.move_to(from).press_button(MouseButton::left);
+            desk.run();
+            desk.input.move_to(to);
+            desk.run(2);
+            desk.input.release_button(MouseButton::left);
+            desk.run();
+        }
+        desk.run(5);
+        CHECK(desk.studio.player().tick() == before);
+        CHECK_FALSE(desk.studio.following());
+    }
+}
+
+TEST_CASE("a finger dragged past either end of the replay's bar lands on its first and last tick (#1171)") {
+    Desk desk({390, 844});
+    desk.tap(desk.button(play).center());
+    const Rect bar = desk.bar();
+    const auto &replay = desk.studio.player().replay();
+    desk.drag(bar.center(), {bar.right() + 12, bar.center().y});
+    for (int frame = 0; frame < 600 && desk.studio.player().seeking(); ++frame)
+        desk.run();
+    CHECK(desk.studio.player().tick() == replay.last_tick);
+    desk.drag(bar.center(), {0, bar.center().y});
+    for (int frame = 0; frame < 600 && desk.studio.player().seeking(); ++frame)
+        desk.run();
+    CHECK(desk.studio.player().tick() == replay.first_tick);
+}
+
+TEST_CASE("the free camera and the chosen layers outlast a jump back in the replay (#1171)") {
+    Desk desk({390, 844});
+    desk.tap(desk.button(debug).center());
+    desk.tap(desk.row("dotio.menu.layers").center());
+    desk.tap(desk.row("dotio.layer.velocity").center());
+    desk.tap(desk.row("dotio.layer.ai_states").center());
+    desk.tap(desk.button(debug).center());
+    const auto chosen = desk.studio.player().shown().layers;
+    REQUIRE(chosen.selected(dotio::Layer::velocity));
+    REQUIRE_FALSE(chosen.selected(dotio::Layer::ai_states));
+    desk.run(300);
+    desk.pinch({195, 380}, 150, 60);
+    desk.drag({250, 400}, {120, 330});
+    const Vec2 place = desk.camera_in_maze();
+    const float zoom = desk.camera.pixels_per_unit;
+    const Vec2 player = desk.player();
+    const auto tick = desk.studio.player().tick();
+    const Rect bar = desk.bar();
+    desk.tap({bar.left() + 2, bar.center().y});
+    desk.run(5);
+    REQUIRE(desk.studio.player().tick() < tick);
+    REQUIRE(desk.player() != player);
+    CHECK_FALSE(desk.studio.following());
+    CHECK(kinetra::length(desk.camera_in_maze() - place) < 0.5f);
+    CHECK(desk.camera.pixels_per_unit == zoom);
+    CHECK(desk.studio.player().shown().debug);
+    CHECK(desk.studio.player().shown().layers == chosen);
+}
+
+TEST_CASE("AIDS switched on in a paused replay shows every enemy at once, and off again none (#1171)") {
+    Desk desk({390, 844});
+    desk.tap(desk.button(play).center());
+    REQUIRE_FALSE(desk.studio.player().playing());
+    desk.tap(desk.button(debug).center());
+    desk.tap(desk.row("dotio.menu.layers").center());
+    const auto count = [&desk](bool aided) {
+        std::size_t found = 0;
+        for (const auto &enemy : desk.studio.player().shown().simulation().get_enemies())
+            found += enemy.is_active && (enemy.aided || !aided);
+        return found;
+    };
+    REQUIRE(count(false) > 0);
+    CHECK(count(true) == 0);
+    const auto tick = desk.studio.player().tick();
+    desk.tap(desk.row("dotio.layer.aids").center());
+    CHECK(count(true) == count(false));
+    desk.tap(desk.row("dotio.layer.aids").center());
+    CHECK(count(true) == 0);
+    CHECK(desk.studio.player().tick() == tick);
+}
+
+TEST_CASE("the ZOOM row tells the zoom a pinch left (#1171)") {
+    Desk desk({390, 844});
+    desk.pinch({195, 380}, 150, 60);
+    const auto rows = desk.studio.debug_entries();
+    const auto zoom = std::ranges::find(rows, "ZOOM", &kinetra::DebugEntry::label);
+    REQUIRE(zoom != rows.end());
+    CHECK(zoom->value() == kinetra::debug_number_text(desk.camera.pixels_per_unit));
+    CHECK(zoom->value() != kinetra::debug_number_text(dotio::initial_zoom));
+}
+
+TEST_CASE("FRAME SCENE brings a camera that was left behind back to you and fits closely (#1171)") {
+    for (const Vec2 size : {Vec2{1280, 800}, Vec2{1024, 600}, Vec2{1920, 1080}}) {
+        CAPTURE(size.x);
+        Desk desk(size);
+        desk.tap(desk.button(play).center());
+        desk.drag({300, 300}, {500, 380});
+        REQUIRE_FALSE(desk.studio.following());
+        desk.tap(desk.button(debug).center());
+        desk.tap(desk.row("dotio.replay.frame_scene").center());
+        desk.run();
+        CHECK(desk.studio.following());
+        CHECK(desk.on_player());
+        const Vec2 half = desk.studio.player().recorded_view() * dotio::Application::active_view;
+        const float to_simulation = 1 / dotio::world_length(1);
+        const Vec2 shown = size * (to_simulation / (2 * desk.camera.pixels_per_unit));
+        REQUIRE(half.x > 0);
+        if (desk.camera.pixels_per_unit > dotio::debug_zoom_limits.minimum) {
+            CHECK(shown.x >= half.x * 0.999f);
+            CHECK(shown.y >= half.y * 0.999f);
+            CHECK_MESSAGE(std::min(shown.x / half.x, shown.y / half.y) < 1.01f, "no wider than needed");
+        }
+    }
+}
+
+TEST_CASE("looking around a replay with every layer on plays the very same run (#1171)") {
+    dotio::ReplayPlayer plain(kept_replay());
+    plain.set_playing(true);
+    plain.set_speed(8);
+    for (int frame = 0; frame < 5000 && !plain.finished(); ++frame)
+        plain.advance(frame_seconds);
+    REQUIRE(plain.finished());
+
+    Desk desk({844, 390});
+    auto &player = desk.studio.player();
+    player.set_speed(8);
+    player.shown().debug = true;
+    player.shown().layers = dotio::Layers::all();
+    desk.pinch({300, 180}, 150, 30);
+    desk.drag({400, 200}, {100, 100});
+    for (int frame = 0; frame < 5000 && !player.finished(); ++frame)
+        desk.run();
+    REQUIRE(player.finished());
+    CHECK_FALSE(player.divergence());
+    CHECK(player.tick() == plain.tick());
+    auto &expected = plain.shown().simulation();
+    auto &actual = player.shown().simulation();
+    CHECK(actual.get_player().body.position == expected.get_player().body.position);
+    REQUIRE(actual.get_enemies().get_size() == expected.get_enemies().get_size());
+    std::size_t aided = 0, active = 0;
+    for (std::size_t slot = 0; slot < expected.get_enemies().get_size(); ++slot) {
+        const auto &was = expected.get_enemies()[slot];
+        const auto &is = actual.get_enemies()[slot];
+        CHECK(is.is_active == was.is_active);
+        CHECK(is.body.position == was.body.position);
+        active += is.is_active;
+        aided += is.is_active && is.aided;
+    }
+    CHECK(active > 0);
+    CHECK_MESSAGE(aided == active, "AIDS shows every enemy");
+}
+
+TEST_CASE("on any phone or desktop the open panel leaves the replay's bar and buttons to press (#1171)") {
+    constexpr std::array<Vec2, 15> sizes{{{320, 568},
+                                          {568, 320},
+                                          {375, 667},
+                                          {375, 553},
+                                          {412, 450},
+                                          {667, 375},
+                                          {640, 360},
+                                          {740, 360},
+                                          {412, 915},
+                                          {915, 412},
+                                          {600, 600},
+                                          {768, 1024},
+                                          {1024, 768},
+                                          {1366, 768},
+                                          {1920, 1080}}};
+    for (const Vec2 size : sizes) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        for (const bool noted : {false, true}) {
+            CAPTURE(noted);
+            Desk desk(size);
+            if (noted)
+                desk.studio.set_note({std::string(dotio::not_kept_note)});
+            desk.tap(desk.button(debug).center());
+            desk.tap(desk.row("dotio.menu.layers").center());
+            for (const auto *part : {"dotio.layer.forces", "dotio.layer.aids"})
+                desk.tap(desk.row(part).center());
+            const Rect panel = desk.rects(dotio::studio_debug_card).front();
+            CHECK(inside(panel, size));
+            CHECK_FALSE(overlap(panel, desk.bar()));
+            const float widest =
+                kinetra::ui::text_width(desk.theme, kinetra::ui::TextRole::body, "DOWNLOAD") *
+                kinetra::DebugMenu::scale(size);
+            for (std::size_t each = 0; each < button_count; ++each) {
+                CAPTURE(each);
+                const Rect button = desk.button(static_cast<Button>(each));
+                CHECK(inside(button, size));
+                CHECK(button.size.x >= widest);
+                CHECK_FALSE(overlap(panel, button));
+            }
+            desk.tap(desk.button(debug).center());
+            CHECK_FALSE(desk.studio.debug_open());
+        }
+    }
+}
+
+TEST_CASE("on a dense display the replay's panel stays on the screen, off the bar and buttons (#1171)") {
+    for (const float density : {1.5f, 2.f}) {
+        CAPTURE(density);
+        const Vec2 size{3840, 2160};
+        Desk desk(size, density);
+        desk.tap(desk.button(debug).center());
+        desk.tap(desk.row("dotio.menu.layers").center());
+        const Rect panel = desk.rects(dotio::studio_debug_card).front();
+        CHECK(inside(panel, size));
+        CHECK_FALSE(overlap(panel, desk.bar()));
+        for (std::size_t each = 0; each < button_count; ++each)
+            CHECK_FALSE(overlap(panel, desk.button(static_cast<Button>(each))));
+    }
 }
