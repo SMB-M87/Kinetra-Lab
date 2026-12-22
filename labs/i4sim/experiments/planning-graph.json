@@ -1,0 +1,20 @@
+{
+  "lab": "i4sim",
+  "description": "Wait-for graph (#246, step 3): every traffic policy under Reciprocal with the guarantee, with and without `waitForGraph` (a cycle or a seal starts the remedy in the tick it closes) and `detourClearance` (a detour planned for the mover's box), one switch apart, five floors, 30 seeds of 600 s measured after 60 s of warm-up; the gates are #246's acceptance.",
+  "seconds": 660,
+  "warmupSeconds": 60,
+  "budgetSeconds": 2400,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "policies",
+  "gates": [
+    {"metric": "longest_standstill_s", "rule": "at_most", "limit": 10},
+    {"metric": "longest_wait_cycle_s", "rule": "at_most", "limit": 1}
+  ],
+  "variants": {
+    "policies": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true},
+    "detour": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "planning": {"detourClearance": true}},
+    "graph": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "planning": {"waitForGraph": true}},
+    "both": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "planning": {"waitForGraph": true, "detourClearance": true}}
+  }
+}

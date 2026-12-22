@@ -276,7 +276,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "guarantee-mutation.json",
                              "guarantee-mutation-smoke.json",
                              "planning.json",
-                             "planning-shut-in.json"}) {
+                             "planning-shut-in.json",
+                             "planning-graph.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
@@ -393,6 +394,22 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(i4sim::guaranteed_avoidance(variant.settings));
             CHECK(variant.settings.heatmap == (variant.name == "heat"));
             CHECK(variant.settings.make_way == (variant.name == "policies"));
+        }
+        const auto [graph, graph_adapter] = load("planning-graph.json");
+        CHECK(graph.matrix.scenarios == planning.matrix.scenarios);
+        CHECK(graph.matrix.seeds == planning.matrix.seeds);
+        CHECK(graph.seconds == planning.seconds);
+        CHECK(graph.warmup_seconds == planning.warmup_seconds);
+        REQUIRE(graph.baseline);
+        CHECK(graph.matrix.variants[*graph.baseline] == "policies");
+        CHECK(graph.gates.size() == planning.gates.size());
+        for (const auto &variant : graph_adapter.variants()) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(variant.settings.make_way);
+            const bool both = variant.name == "both";
+            CHECK(variant.settings.planning.wait_for_graph == (both || variant.name == "graph"));
+            CHECK(variant.settings.planning.detour_clearance == (both || variant.name == "detour"));
         }
         const auto [shut_in, shut_in_adapter] = load("planning-shut-in.json");
         CHECK(shut_in.matrix.seeds == std::vector<std::uint32_t>{93, 107});
