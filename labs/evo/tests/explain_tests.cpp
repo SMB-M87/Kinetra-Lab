@@ -3151,3 +3151,25 @@ TEST_CASE("the desktop's hand leaves the statistics sheet's close button free af
         CHECK_FALSE(application.statistics);
     }
 }
+
+TEST_CASE(
+    "the desktop's hand has a place with the statistics closed in a window lower than the hand (#1229)") {
+    for (const Vec2 viewport : {Vec2{640, 90}, Vec2{500, 150}}) {
+        for (const bool debug : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(debug);
+            auto camera = window(viewport);
+            SyntheticInput input;
+            auto session = desktop_session(evo::Configuration::meadow, camera, input);
+            auto &application = session->application();
+            application.debug = debug;
+            application.statistics = false;
+            run(*session, input, camera, 1);
+            const auto hand = rect_of(*session, "evo.hand.toolbar");
+            REQUIRE(hand.has_value());
+            CHECK(hand->top() >= kinetra::SettingsOverlay::toolbar_height);
+            CHECK(hand->right() == std::max(viewport.x, hand->size.x + 2 * evo::HandToolbar::margin) -
+                                       evo::HandToolbar::margin);
+        }
+    }
+}

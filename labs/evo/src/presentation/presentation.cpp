@@ -2687,7 +2687,9 @@ HandToolbar placed_hand(const Application &application, Vec2 viewport,
     const auto map = map_layout(application, theme, viewport);
     const float floor = sheet ? sheet->bounds.top() : viewport.y;
     const auto placed = [&](Vec2 far) {
-        const auto on_sheet = [&](const HandToolbar &toolbar) { return toolbar.bounds().max.y > floor; };
+        const auto on_sheet = [&](const HandToolbar &toolbar) {
+            return sheet && toolbar.bounds().max.y > floor;
+        };
         const auto on_map = [&](const HandToolbar &toolbar) {
             return map && toolbar.corner.x < map->bounds.right() && toolbar.corner.y < map->bounds.bottom();
         };
@@ -3144,6 +3146,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     if (chosen)
         explain_brain(frame, application, *chosen, viewport, naming);
+    if (application.frame_times)
+        frame.explain({kinetra::FrameTimeGraph::origin(viewport) - Vec2{4, 4},
+                       {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
+                      "evo.hud.frame_times");
     if (!settings.visible() && !naming && !touch_shown(controls)) {
         const auto toolbar = placed_hand(application, viewport, controls, frame.theme());
         frame.explain(rect_of(toolbar.bounds()), "evo.hand.toolbar");
@@ -3176,10 +3182,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const float top = drought_countdown_top(application);
         frame.explain({{viewport.x - width - 12, top}, {width, 8}}, "evo.hand.drought_countdown");
     }
-    if (application.frame_times)
-        frame.explain({kinetra::FrameTimeGraph::origin(viewport) - Vec2{4, 4},
-                       {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
-                      "evo.hud.frame_times");
     if (touch_shown(controls)) {
         constexpr std::array control_cards{"evo.hand.food_button", "evo.hand.wood_button",
                                            "evo.hand.stone_button", "evo.hud.next_group"};
