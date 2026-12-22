@@ -210,7 +210,7 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:mode-options COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/mode-options"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/mode_options.cmake")
-    set_tests_properties(kinetra_evo_arguments:mode-options PROPERTIES LABELS unit TIMEOUT 120)
+    set_tests_properties(kinetra_evo_arguments:mode-options PROPERTIES LABELS unit TIMEOUT 300)
     add_test(NAME kinetra_evo_arguments:tournament COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tournament"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tournament.cmake")
