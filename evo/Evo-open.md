@@ -52,6 +52,8 @@ How much learning during life helps over many seeds is open, and so is whether t
 - Only a run without a window can store a world or a generation. What you change by hand in the window is gone when you close it.
 - A world that was stored with changed rules for settling (`--crafts`, `--diligence`, `--drift`) goes on under the normal rules, because `--load-world` does not take those options.
 - A film is half as large as the window, too small to read the brain panel.
+- RESTART keeps the [rules you changed](Evo-rules). Whether it should begin with the world's own instead, whether x8 is fast enough and whether TAB, Q and E are the right keys is for those who play it to say.
+- Go from an observed session back to the launcher's menu, and the next session is not observed.
 
 ## Speed
 

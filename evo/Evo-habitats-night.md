@@ -25,7 +25,7 @@ You add hunters with `--hunters NAME`, where the name says which lab's pupil the
 
 The launcher's ONE LINE and RIVER have nights. Four minutes of day are followed by one minute of night, over and over. At nightfall a pack of hunters walks in from the edge of the world, and at dawn whoever is left of the pack leaves.
 
-The pack grows with the family it comes for. Each living grazer adds a hunter with a chance of one in six, with at least one and at most eight in all. A family of twelve can expect two. `--night-pack N` fixes the number instead.
+The pack grows with the family it comes for. Each living grazer adds a hunter with a chance of one in six, with at least one and at most eight in all. A family of twelve can expect two. `--night-pack N` fixes the number instead, and in LAB a [slider](Evo-rules) does so while the world runs.
 
 The hunters of the night are visitors: they pay no energy and have no children. What keeps them off is what keeps off every hunter, the light of a burning fire or the doorstep of a hut ([settling](Evo-settling#the-first-fire)). That gives a young tribe a deadline: find fire before the first night. The option `--night unsheltered` removes that protection, to measure what it is worth.
 

@@ -51,7 +51,7 @@ The four stored schools and the world of the release are compiled in from text f
 
 ## Observing a run
 
-`--observe` writes lines of JSON, one file per kind of line. Any language can read those without a library, also while the run is still going. A database would need a dependency and a fixed schema, for something whose shape is still being found.
+`--observe` writes lines of JSON, one file per kind of line. Any language can read those without a library, also while the run is still going: each line is written whole and at once. A database would need a dependency and a fixed schema, for something whose shape is still being found.
 
 - Tribes and camps are written once per simulated minute: often enough to see how a tribe fares, and the files do not grow with the ticks.
 - Births, deaths and events are written each time. A family tree needs every birth.

@@ -83,7 +83,7 @@ The [capture tool](Tools-capture) is built only where zlib is found.
 ```mermaid
 flowchart LR
     Bench["kinetra_bench"] --> Core["kinetra_bench_core"]
-    Bench --> Adapters["an adapter per lab:<br/>i4sim, Dotio, Demo"]
+    Bench --> Adapters["an adapter per lab:<br/>i4sim, Dotio, Demo, Evo"]
     Core --> Experiment["Kinetra::Experiment"]
     Adapters --> Experiment
     Adapters --> Testing["kinetra_*_testing:<br/>logic and test helpers"]
@@ -91,7 +91,7 @@ flowchart LR
 
 *Takeaway:* the bench runs a lab's logic on the engine's experiment runner and never sees a window.
 
-An *adapter* translates between the two: it tells the runner how to start one run of this lab and which numbers to read when it ends. The adapters live among a lab's test helpers, so the [bench](Tools-bench) is built together with the tests. Evo has no adapter; it measures itself.
+An *adapter* translates between the two: it tells the runner how to start one run of this lab and which numbers to read when it ends. The adapters live among a lab's test helpers, so the [bench](Tools-bench) is built together with the tests.
 
 ## Built without the runtime
 

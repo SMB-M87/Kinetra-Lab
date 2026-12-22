@@ -31,6 +31,8 @@ Each option adds one thing to the world and is off unless you ask for it. Off me
 
 That works because random numbers come from separate *streams*. Where things appear, how brains change, whether a try at a craft catches, how bodies drift: each draws from its own. If they shared one, a single extra draw anywhere would shift all that follows.
 
+The four [rules you change in LAB](Evo-rules) keep to this as well: a world whose rules never moved has the fingerprint and the file it always had. Moving one draws no random number.
+
 Files follow the same rule. A world that uses nothing new is written exactly as it always was ([versions](Evo-reference-files#versions)).
 
 The pages of the options say what "off" means for each: [bodies and genes](Evo-bodies-and-ecology#what-always-holds), [minds](Evo-minds#invariants), [settling](Evo-settling#what-always-holds) and [the river](Evo-habitats-river#what-always-holds).
@@ -47,7 +49,7 @@ A *snapshot* is the same thing in the form all labs share ([diagnostics](Shared-
 
 - **The index of places only makes things faster.** Lookups visit the same things in the same order as a pass over everything ([how](Evo-structure#the-index-of-places)). If you make a search reach farther, the list made ahead for it has to reach at least as far.
 - **The largest body alive sets the reach.** Searches for sensing, touching and hunting start from the largest radius at that moment, never less than the ordinary one.
-- **An observer only reads.** It gets the world as `const`. An [observed run](Evo-reference-observed) is the same as one that nobody observed.
+- **An observer only reads.** It gets the world as `const`. An [observed run](Evo-reference-observed) is the same as one that nobody observed. A `WorldWatcher` hears `begin`, a `tick` after each tick, `restart` with the old world and the new one, and `end`; `end` may not throw. It opens the new run before it ends the old one, so a restart that cannot be observed is refused and changes nothing.
 - **Drawing only reads.** Positions between two ticks, legs and tails exist in the window and nowhere else.
 
 ## Everyone is accounted for

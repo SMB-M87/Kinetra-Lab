@@ -62,7 +62,7 @@ Shift+Ctrl opens a menu with everything about the lab that can be changed while 
 
 ## Switching systems off
 
-What does the steering of the agents really add? Switch it off and look. In Demo, Dotio and i4sim the debug menu ends with a list of the parts a tick consists of, each with a check. It is a way to look, never a setting: no file and no option can do it, and a run with something switched off says so in its status and in its trace. [Which parts you can switch off](Launcher-overlays-debug#switching-systems-off) and what a developer has to do for it is on the debug menu's page.
+What does the steering of the agents really add? Switch it off and look. The debug menu of each lab ends with a list of the parts a tick consists of, each with a check. It is a way to look, never a setting: no option can do it, and a run with something switched off says so in its status and in its trace. [Which parts you can switch off](Launcher-overlays-debug#switching-systems-off) and what a developer has to do for it is on the debug menu's page.
 
 ## Tests
 

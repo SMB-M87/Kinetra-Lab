@@ -29,6 +29,8 @@ Subpages: [Evo experiments as files](Tools-evo_observe-experiments) · [Three st
 
 The first is the base of all others: they start it, or read what it wrote.
 
+A question about a rule, answered by many short runs, or "did anything change?", is for the [experiment harness](Evo-tests-experiments#the-harness-or-the-scripts) that all labs share.
+
 ## Use
 
 ```sh

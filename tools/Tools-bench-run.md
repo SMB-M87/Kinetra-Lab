@@ -33,7 +33,7 @@ This is Dotio's smoke experiment, shortened to two difficulties and two variants
 
 Two difficulties, two seeds and two variants make eight runs of ten simulated seconds. Every variant plays every scenario with every seed. That is what makes the comparison fair later: both variants met the same circumstances.
 
-- **`lab`** is `i4sim`, `dotio` or `demo`. The lab decides what a scenario name and a variant mean ([the labs' adapters](Tools-bench#the-labs-adapters)).
+- **`lab`** is `i4sim`, `dotio`, `demo` or `evo`. The lab decides what a scenario name and a variant mean ([the labs' adapters](Tools-bench#the-labs-adapters)).
 - **`seconds`** is simulated time per run, at each variant's own step.
 - **`seeds`** is a list, or a range such as `{"from": 1, "count": 30}`.
 - **`variants`** maps a name to an object that the lab reads. An empty object is the lab as it ships.
@@ -72,7 +72,7 @@ The summary per variant, the wall time and every failure go to the terminal. Wit
 
 - **`runs.csv`** has one line per run: the variant, scenario and seed, then the lab's own columns, and last the time it took and the command that repeats that run alone.
 - **`run.json`** says what was run: the experiment's text and a fingerprint of it, the commits of Lab and Kinetra, the build, the threads and the times.
-- **The lab's summary** is `summary.csv` and `floors.csv` for i4sim, `statistics.csv` for Dotio and Demo.
+- **The lab's summary** is `summary.csv` and `floors.csv` for i4sim, `statistics.csv` for Dotio, Demo and Evo.
 - **`comparison.csv` and `report.md`** appear when the experiment has a `baseline` ([comparing](Tools-bench-compare)).
 - **`events/` and `recording.csv`** appear with `--events`.
 

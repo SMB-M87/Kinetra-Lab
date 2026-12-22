@@ -34,7 +34,7 @@ The menus of Demo, Dotio and i4sim have the same shape. One section is open at a
 
 Below a line, Demo and Dotio have RESET PARAMETERS, which puts every value back. In i4sim it stands in MOTION.
 
-Evo's menu is shorter: pause, step, rates, restart and zoom at the top, then LAYERS and OVERLAYS. It has no values to tune and no SYSTEMS, because its creatures are meant to find out for themselves.
+Evo's menu is shorter: pause, step, rates, restart and zoom at the top, then LAYERS, OVERLAYS and SYSTEMS. It has no values to tune. The four rules of its world that you may change are [sliders in LAB](Evo-rules), outside debug mode.
 
 [Reading the debug layers](Shared-architecture-layers) explains what the drawn lines and arrows mean. What each row does in one lab is in that lab's page of cards, and on the screen itself when you turn on `?`.
 
@@ -72,6 +72,8 @@ Because the result is no longer the real lab, the run always admits it:
 With everything on, neither appears, so normal runs and their recordings stay exactly as they are.
 
 It is a tool for looking and never a setting. No scene file, experiment or option can do it. RESET PARAMETERS switches everything on again.
+
+Evo differs in two ways. It has no RESET PARAMETERS, and a RESTART keeps what is off. And a world that is stored with a system off [says so in its file](Evo-reference-files#versions), because it could not go on the same way otherwise.
 
 Not every system has a row. It gets one only when the systems after it can do without its output. A system that a normal setting already switches has none either, since two switches for one thing would contradict each other. The lab's own page says why each may be off.
 

@@ -27,7 +27,7 @@ Evo began as a world to look at. It is becoming a world to play in: you start wi
 | THEN AND NOW, the first generation beside the latest | Planned; waits for a rule that makes them differ |
 | An end screen | Planned |
 | Two views of one world, PLAY and LAB | [Built](Evo-playing#two-views-play-and-lab) |
-| The rules of the world as sliders in LAB | Planned |
+| The rules of the world as sliders in LAB | [Built](Evo-rules) |
 | One large world, with today's habitats as its regions | Planned |
 
 The pictures below are mockups. They were drawn, not captured, and the creature is called Ada in all of them. In the game the name depends on the seed.
@@ -76,6 +76,6 @@ So there is one running world with [two views](Evo-playing#two-views-play-and-la
 - **PLAY** is what this page has shown so far: the ladder, the family, a hand with three tools, and statistics only when you ask. The parts marked as planned above are still missing there too.
 - **LAB** makes looking inside part of the game. Tap a creature to see its senses, its goal and its brain. A row of buttons shows layers over the ground. DROUGHT, FIRE and HUNTERS join the hand.
 
-One part of LAB is still planned: the rules of the world become sliders you can move while it runs, recorded so that the run can be repeated.
+The rules of the world are sliders there too. You [move them while it runs](Evo-rules), and a recorded run can be repeated with them.
 
 The world itself is to become **one large open world**. The habitats of today are small and separate. In the plan they are regions of the same land: a meadow where the family starts, a maze, a rift with its gate, a river with its fords. Before any of it is drawn, a measurement without a window has to show that a phone can keep up.

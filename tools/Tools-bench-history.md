@@ -28,7 +28,7 @@ A step is not necessarily a fault. Most changes of behavior are intended and wer
 
 ## What is measured
 
-The standard experiment of i4sim, Demo and Dotio, the same files that guard a restructuring against unwanted change. [charts.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/bench/history/charts.json) lists them and says which measures are drawn. All three together take a few minutes on four cores.
+The standard experiment of i4sim, Demo and Dotio, the same files that guard a restructuring against unwanted change. [charts.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/bench/history/charts.json) lists them and says which measures are drawn. Evo's standard experiment is not among them. All three together take a few minutes on four cores.
 
 The results of such a run depend only on the code and the compiler, not on the machine or on luck. A line therefore moves only at a commit that really changed what a lab does.
 

@@ -72,7 +72,7 @@ The harness knows no lab. Each lab has a small *adapter* that says what the word
 | Seed | The orders and the robots | The game, the player and the enemies | Where bodies start and roam; 0 is the scene as drawn |
 | Normal verdict | Three measures in order | None; needs [gates](Tools-bench-gates) | Four measures in order |
 
-The full lists are with the labs' experiments: [i4sim](I4sim-tests#experiments), [Dotio](Dotio-tests-experiments) and [Demo](Demo-tests#experiments). Evo has no adapter; [its own scripts](Tools-evo_observe) do this work there. To add a lab, see [changing the harness](Tools-bench-change#adding-a-lab).
+The full lists are with the labs' experiments: [i4sim](I4sim-tests#experiments), [Dotio](Dotio-tests-experiments) and [Demo](Demo-tests#experiments). Evo's is on [a page of its own](Evo-tests-experiments): its scenarios are the eleven named worlds, its variants change the rules or what a world is founded with, and like Dotio it needs gates for a verdict. For long runs and stories of tribes it keeps [its own scripts](Tools-evo_observe). To add a lab, see [changing the harness](Tools-bench-change#adding-a-lab).
 
 ## Use
 

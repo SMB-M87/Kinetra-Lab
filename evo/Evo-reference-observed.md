@@ -23,7 +23,11 @@ kinetra_evo --open-world --seconds 7200 --observe observed
 
 That writes two simulated hours of the release's world to the folder `observed`, about 4 MB, and costs almost no extra time. To observe many seeds at once and sum them up, use [observe_seeds.py](Tools-evo_observe).
 
-It works with any run without a window, except a tournament or a school being held.
+It works with a run without a window, a run in a window, and one that is [steered by a program or replayed](Evo-reference-control). It does not work with a film, a tournament or a school being held. In a window the run ends when you close it. Go back to the launcher's menu, and the next session is not observed.
+
+RESTART begins a new world, and a new folder: the first free one of `observed-2`, `observed-3` and so on. Nothing that was measured is lost. If that folder cannot be made, the restart is refused.
+
+You may read the files while the run is going. Every line is written whole and at once, so you never find half a line.
 
 ## The files
 
@@ -37,7 +41,7 @@ It works with any run without a window, except a tournament or a school being he
 | `trips.jsonl` | On the river map: a grazer picks up its first stone across. Empty elsewhere |
 | `ledger.jsonl` | Only with plants under a star: the books, at the same moments |
 
-A `.jsonl` file holds one JSON object per line. `tick` counts from the beginning of the world, so a stored world that goes on also goes on counting. What a field means changes only together with `format` in `run.json`. That file also holds the rules a reader needs, such as the drift options, the lifespan and the length of a tick.
+A `.jsonl` file holds one JSON object per line. `tick` counts from the beginning of the world, so a stored world that goes on also goes on counting. What a field means changes only together with `format` in `run.json`. That file also holds the rules a reader needs, such as the drift options, the lifespan and the length of a tick. If the run began with [rules that were changed](Evo-rules), `rules` holds those.
 
 ## One line per creature
 
@@ -63,6 +67,8 @@ A tribe that has died out keeps its line, with nobody living. So every tribe tha
 `camps.jsonl` gives each camp's place `x` and `y`, its tribe, and what stands there: `hearth`, `fire`, `huts`, `field`, `carts`, `kiln`, `engine`, `mine`, `metal` and the `stock` of wood and stone. `camp` is its place in the list, and that number shifts when an earlier camp is left. Use the position to follow one camp.
 
 `events.jsonl` has a `kind`: `camp_founded`, `camp_left`, `craft_found`, `fire_lit`, `fire_out` or `built`; with nights also `night_lit`, `night_dark` and `died_in_night`; and on the river `crossed`. A craft that is found or built is named in `craft`.
+
+Why did the number of creatures jump? Perhaps somebody moved a slider. Each [changed rule](Evo-rules) is a line with `kind` `rule_changed`, the `rule`, its new `value` and the world's `own`. RESET writes one for each rule it puts back.
 
 ## One line per trip
 
