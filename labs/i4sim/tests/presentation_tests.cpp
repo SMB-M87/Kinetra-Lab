@@ -1985,34 +1985,59 @@ TEST_CASE("a stall line of the end report says why the mover stood still and who
     }
 }
 
-TEST_CASE("the end report keeps every section on a phone and a desktop with four long stalls (#1150)") {
+namespace {
+i4sim::RunReport stalled_report(std::size_t long_stalls) {
     i4sim::RunReport report;
     report.seconds = 1800;
     report.throughput = {.bin_seconds = 60, .finished = {1, 4, 2}};
     report.presence = {.width = 4, .height = 2, .cell_size = {100, 100}, .ticks = {0, 1, 2, 3, 4, 5, 6, 7}};
     for (std::size_t i = 0; i < 4; ++i) {
         report.movers.push_back({"APM4230_1" + std::to_string(i), 120, 0, 10});
-        report.stalls.push_back({.mover = i,
-                                 .started_seconds = 600,
-                                 .seconds = 100,
-                                 .ongoing = true,
-                                 .reason = i4sim::StallReason::pushed_back,
-                                 .blocker = 3 - i,
-                                 .near = "Staubli_12"});
+        const bool wide = i < long_stalls;
+        report.stalls.push_back(
+            {.mover = i,
+             .started_seconds = 600,
+             .seconds = wide ? 100. : 1.,
+             .ongoing = wide,
+             .reason = wide ? i4sim::StallReason::pushed_back : i4sim::StallReason::unknown,
+             .blocker = wide ? std::optional{3 - i} : std::nullopt,
+             .near = "Staubli_12"});
+    }
+    return report;
+}
+
+struct FittedReport {
+    kinetra::ui::EndScreen screen;
+    kinetra::ui::EndScreenLayout layout;
+    std::string stall;
+};
+
+FittedReport fitted_report(const i4sim::RunReport &report, Vec2 size) {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = i4sim::theme();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+    FittedReport fitted;
+    fitted.screen = i4sim::fitted_report_screen(frame, {{0, 0}, size}, report);
+    fitted.layout = kinetra::ui::end_screen_layout(frame, {{0, 0}, size}, fitted.screen);
+    fitted.stall = std::get<kinetra::ui::EndNotes>(fitted.screen.sections.at(3)).lines.at(1);
+    return fitted;
+}
+}
+
+TEST_CASE("the end report keeps every section, and the reasons of its stalls, on a phone and a desktop with "
+          "four long stalls (#1150)") {
+    auto report = stalled_report(4);
+    for (int i = 0; i < 4; ++i) {
         auto &disruption = report.disruptions.emplace_back();
         disruption.target = "APM4230_1";
         disruption.start_seconds = 20;
     }
-    const auto screen = i4sim::end_report_screen(report);
-    REQUIRE(screen.sections.size() == 5);
-    kinetra::SyntheticInput synthetic;
-    const auto none = synthetic.next_frame();
-    const auto theme = i4sim::theme();
     for (const Vec2 size : {Vec2{390, 844}, Vec2{1280, 720}}) {
         CAPTURE(size.x);
-        kinetra::ui::FrameState state;
-        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
-        const auto layout = kinetra::ui::end_screen_layout(frame, {{0, 0}, size}, screen);
+        const auto [screen, layout, stall] = fitted_report(report, size);
+        CHECK(stall.ends_with(" · pushed back by APM4230_13"));
         REQUIRE(layout.sections.size() == 5);
         for (const auto &section : layout.sections) {
             CHECK(section.size.y > 0);
@@ -2022,6 +2047,20 @@ TEST_CASE("the end report keeps every section on a phone and a desktop with four
         }
         CHECK(layout.action.bottom() <= size.y);
     }
+}
+
+TEST_CASE("on a small phone the end report leaves out the reasons of long stalls, not the stalls (#1150)") {
+    for (const std::size_t long_stalls : {3u, 4u}) {
+        CAPTURE(long_stalls);
+        const auto [screen, layout, stall] = fitted_report(stalled_report(long_stalls), {360, 640});
+        CHECK(stall == "0:10:00  APM4230_10 near Staubli_12 · 0:01:40, still on");
+        REQUIRE(layout.sections.size() == 4);
+        CHECK(layout.sections[3].size.y > 0);
+        CHECK(layout.sections[3].bottom() <= layout.action.top());
+    }
+    CHECK_MESSAGE(
+        fitted_report(stalled_report(1), {360, 640}).stall.ends_with(" · pushed back by APM4230_13"),
+        "the reasons stay where they fit");
 }
 
 TEST_CASE("P opens the report so far over a paused run, and P closes it so the run goes on") {

@@ -208,8 +208,8 @@ class FactorySession final : public kinetra_lab::Session {
         }
         if (my_data_.renewed(settings_, input))
             settings_ = settings_panel();
-        const bool modal = settings_.update(input, camera) || report_screen_.has_value();
-        controller_.suspend(settings_.visible() || report_screen_.has_value());
+        const bool modal = settings_.update(input, camera) || report_.has_value();
+        controller_.suspend(settings_.visible() || report_.has_value());
         if (settings_.request() == SessionRequest::configurations) {
             controller_.close_later();
             settings_.clear_request();
@@ -356,7 +356,7 @@ class FactorySession final : public kinetra_lab::Session {
             kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); });
         guide_.keep_clear(controls_.areas(guide_.theme()));
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            if (report_screen_) {
+            if (report_) {
                 report_frame(frame, {{0, 0}, camera.viewport}, runtime != nullptr || settings_.visible());
                 return;
             }
@@ -392,7 +392,7 @@ class FactorySession final : public kinetra_lab::Session {
         if (compare_.comparing())
             recovery_panel_.reset();
         chips_.clear();
-        if (settings_.visible() || report_screen_)
+        if (settings_.visible() || report_)
             return;
         const auto next = controller_.selected_disruptions();
         if (!compare_.comparing()) {
@@ -442,7 +442,7 @@ class FactorySession final : public kinetra_lab::Session {
                       [&](const kinetra::Finger &finger) { return button.contains(finger.start); });
         return button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
     }
-    bool toolbar_shown() const { return !settings_.visible() && !report_screen_; }
+    bool toolbar_shown() const { return !settings_.visible() && !report_; }
     static Vec2 compare_half(Vec2 viewport) {
         return kinetra_lab::side_by_side(compare_area(viewport)).a.size;
     }
@@ -541,12 +541,10 @@ class FactorySession final : public kinetra_lab::Session {
     }
     void open_report() {
         report_ = run_report(controller_.simulation());
-        report_screen_ = end_report_screen(*report_);
         report_state_ = {};
         report_closed_ = false;
     }
     void close_report() {
-        report_screen_.reset();
         report_.reset();
         report_state_.reset();
         report_asked_ = false;
@@ -556,7 +554,7 @@ class FactorySession final : public kinetra_lab::Session {
         const bool finished = controller_.simulation().state() == RunState::finished;
         if (!finished)
             finish_reported_ = false;
-        if (report_screen_) {
+        if (report_) {
             if (!settings_.visible())
                 report_state_.advance(elapsed);
             return;
@@ -572,9 +570,10 @@ class FactorySession final : public kinetra_lab::Session {
         report_asked_ = false;
     }
     void report_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
-        const bool go_on = ui::end_screen(frame, area, *report_screen_, report_state_);
+        const auto screen = fitted_report_screen(frame, area, *report_);
+        const bool go_on = ui::end_screen(frame, area, screen, report_state_);
         if (frame.runtime())
-            if (const auto view = busiest_view(frame, area, *report_screen_))
+            if (const auto view = busiest_view(frame, area, screen))
                 draw_busiest(frame, *view, report_->presence, report_state_.opacity(frame.theme().motion));
         if (drawn_only || !report_state_.unlocked())
             return;
@@ -664,7 +663,6 @@ class FactorySession final : public kinetra_lab::Session {
 
     FactoryController controller_;
     std::optional<RunReport> report_;
-    std::optional<ui::EndScreen> report_screen_;
     ui::EndScreenState report_state_;
     bool report_asked_{}, report_closed_{}, report_lit_{}, finish_reported_{};
     CompareView compare_;
