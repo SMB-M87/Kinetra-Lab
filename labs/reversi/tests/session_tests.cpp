@@ -1,0 +1,479 @@
+#include "reversi/presentation/layout.h"
+#include "reversi/presentation/screen.h"
+#include "reversi/presentation/session.h"
+#include "reversi/presentation/theme.h"
+#include "reversi/testing/positions.h"
+
+#include "kinetra_lab/guide.h"
+#include "kinetra_lab/testing/touch_session.h"
+
+#include <kinetra/runtime/debug_menu.h>
+#include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/explain_mode.h>
+#include <kinetra/simulation/log.h>
+
+#include <doctest/doctest.h>
+
+#include <bit>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace reversi;
+using kinetra::Vec2;
+using kinetra_lab::testing::TouchSession;
+using reversi::testing::sq;
+namespace ui = kinetra::ui;
+
+namespace {
+constexpr Vec2 desktop{1280, 800}, phone{390, 844};
+
+struct Player {
+    std::unique_ptr<Session> session;
+    TouchSession touch;
+    Layout layout;
+
+    Player(Vec2 viewport, MatchSettings settings)
+        : session(create_session(settings)), touch{.session = *session, .camera = {}},
+          layout(layout_for(viewport)) {
+        touch.camera.viewport = viewport;
+        touch.frames(1);
+    }
+    const Table &table() const { return session->table(); }
+    void click(Vec2 point) {
+        touch.input.move_to(point).click();
+        touch.frames(1);
+    }
+    void tap(Vec2 point) {
+        touch.input.touch_tap(1, point);
+        touch.frames(1);
+    }
+    Vec2 center(Square square) const { return layout.square(square).center(); }
+    int unexplained() const {
+        const auto missing = ui::unexplained(session->explained(), session->cards());
+        for (const auto &entry : missing)
+            MESSAGE("no card for '" << entry.card << "'");
+        return static_cast<int>(missing.size());
+    }
+};
+
+template <class Press> void play_a_game(Player &player, Press press) {
+    int frames = 0;
+    while (player.table().stage() != Stage::over) {
+        REQUIRE(++frames < 100000);
+        if (player.table().stage() == Stage::choosing) {
+            const auto before = player.table().match().moves().size();
+            press(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+            REQUIRE(player.table().match().moves().size() == before + 1);
+        } else {
+            player.touch.frames(1);
+        }
+    }
+}
+}
+
+TEST_CASE("a whole game is played by mouse, by tap, and gives the same game") {
+    const MatchSettings settings{.seed = 4};
+    Player mouse(desktop, settings), finger(phone, settings);
+    play_a_game(mouse, [&](Vec2 point) { mouse.click(point); });
+    play_a_game(finger, [&](Vec2 point) { finger.tap(point); });
+    CHECK(mouse.table().match().moves() == finger.table().match().moves());
+    CHECK(mouse.session->status().find(" to ") != std::string::npos);
+}
+
+TEST_CASE("a whole game that holds passes is played by mouse and by tap") {
+    struct Passes {
+        std::uint32_t seed;
+        int own, others;
+        std::size_t moves;
+    };
+    for (const auto &[seed, own, others, moves] : {Passes{1, 0, 5, 39}, Passes{7, 1, 0, 61}}) {
+        CAPTURE(seed);
+        const MatchSettings settings{.seed = seed};
+        Player mouse(desktop, settings), finger(phone, settings);
+        play_a_game(mouse, [&](Vec2 point) { mouse.click(point); });
+        play_a_game(finger, [&](Vec2 point) { finger.tap(point); });
+        for (const Player *player : {&mouse, &finger}) {
+            const Match &played = player->table().match();
+            CHECK(played.moves().size() == moves);
+            CHECK(finished(played.position()));
+            Match again(settings);
+            int own_passes = 0, other_passes = 0;
+            for (const Move move : played.moves()) {
+                if (move == pass_move)
+                    ++(again.turn() == Turn::human ? own_passes : other_passes);
+                again.play(move);
+            }
+            CHECK(own_passes == own);
+            CHECK(other_passes == others);
+        }
+    }
+}
+
+TEST_CASE("the game is the same at any frame rate") {
+    Player fast(desktop, {.seed = 4}), slow(desktop, {.seed = 4});
+    slow.touch.step = 0.25;
+    play_a_game(fast, [&](Vec2 point) { fast.click(point); });
+    play_a_game(slow, [&](Vec2 point) { slow.click(point); });
+    CHECK(fast.table().match().moves() == slow.table().match().moves());
+}
+
+TEST_CASE("NEW GAME answers a click, a tap and R") {
+    Player player(phone, {.seed = 4});
+    const auto seed = [&] { return player.table().match().settings().seed; };
+    const auto place = [&] {
+        player.tap(player.center(sq("d3")));
+        REQUIRE(player.table().match().moves().size() == 1);
+    };
+    place();
+    player.click(player.layout.actions.center());
+    CHECK(player.table().match().moves().empty());
+    CHECK(seed() == 5);
+    place();
+    player.tap(player.layout.actions.center());
+    CHECK(player.table().match().moves().empty());
+    CHECK(seed() == 6);
+    place();
+    player.touch.input.tap(kinetra::Key::r);
+    player.touch.frames(1);
+    CHECK(player.table().match().moves().empty());
+    CHECK(seed() == 7);
+}
+
+TEST_CASE("a press that takes something clicks, a press that does nothing is silent") {
+    Player player(phone, {.seed = 4});
+    player.tap(player.center(sq("a1")));
+    CHECK(player.session->sounds().empty());
+    player.tap(player.center(sq("d3")));
+    CHECK(player.session->sounds().size() == 1);
+}
+
+TEST_CASE("a finger that drags over the board places no disc") {
+    Player player(phone, {.seed = 4});
+    player.touch.input.touch_down(1, player.center(sq("a3")));
+    player.touch.frames(2);
+    player.touch.input.touch_move(1, player.center(sq("d3")));
+    player.touch.frames(2);
+    player.touch.input.touch_up(1);
+    player.touch.frames(2);
+    CHECK(player.table().match().moves().empty());
+}
+
+TEST_CASE("the settings panel holds the game, and no press reaches the board behind it") {
+    Player player(desktop, {.seed = 4});
+    player.click(player.center(sq("d3")));
+    REQUIRE(player.table().stage() == Stage::thinking);
+    player.touch.input.tap(kinetra::Key::control);
+    player.touch.frames(200);
+    CHECK(player.touch.shows("reversi.settings.panel"));
+    CHECK(player.unexplained() == 0);
+    CHECK(player.table().stage() == Stage::thinking);
+    player.click(player.layout.actions.center());
+    CHECK(player.table().match().moves().size() == 1);
+    player.touch.input.tap(kinetra::Key::control);
+    player.touch.frames(200);
+    CHECK(player.table().stage() == Stage::choosing);
+}
+
+TEST_CASE("explain mode has a card for everything drawn and places no disc") {
+    for (const Vec2 viewport : {desktop, phone}) {
+        Player player(viewport, {.seed = 4});
+        player.tap(player.center(sq("d3")));
+        player.touch.frames(60);
+        REQUIRE(player.table().stage() == Stage::choosing);
+        for (const char *card :
+             {"reversi.board.squares", "reversi.board.disc", "reversi.board.newest_disc",
+              "reversi.board.legal_move", "reversi.hud.score", "reversi.hud.turn", "reversi.hud.new_game",
+              "reversi.hud.help", "reversi.settings.settings_button"})
+            CHECK_MESSAGE(player.touch.shows(card), card);
+        CHECK(player.unexplained() == 0);
+        player.touch.tap_help();
+        REQUIRE(player.session->explaining());
+        const auto moves = player.table().match().moves().size();
+        player.tap(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+        player.tap(player.layout.actions.center());
+        CHECK(player.table().match().moves().size() == moves);
+        CHECK(player.table().match().settings().seed == 4);
+        player.touch.tap_help();
+        player.tap(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+        CHECK(player.table().match().moves().size() == moves + 1);
+    }
+}
+
+TEST_CASE("the longest lines fit their places on a phone and a desktop") {
+    for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        const Layout layout = layout_for(viewport);
+        const float scale = kinetra::DebugMenu::scale(viewport);
+        const auto width = [&](ui::TextRole role, std::string_view text) {
+            return ui::text_width(theme(), role, text) * scale;
+        };
+        for (const auto &opponent : opponent_cards)
+            for (const char *said : {" has no move: it passes", " wins, 64 to 0", " is thinking"})
+                CHECK(width(ui::TextRole::heading, std::string(opponent.name) + said) <=
+                      layout.status.size.x);
+        CHECK(width(ui::TextRole::heading, "You have no move: you pass") <= layout.status.size.x);
+    }
+}
+
+TEST_CASE("a tap where the touch target of `?` or SETTINGS meets the board opens it and places no disc") {
+    using kinetra::ToolbarButton;
+    struct Window {
+        Vec2 size;
+        float density;
+        std::uint32_t seed;
+    };
+    int on_settings = 0;
+    for (const auto &[viewport, density, seed] :
+         {Window{{640, 360}, 1, 4}, Window{{667, 375}, 1, 4}, Window{{1600, 1200}, 2, 1}}) {
+        CAPTURE(viewport.x);
+        Player player(viewport, {.seed = seed});
+        const auto frame = [&, density = density] {
+            auto input = player.touch.input.next_frame();
+            input.density = density;
+            player.session->advance(1.0 / 60, input, player.touch.camera);
+        };
+        const auto tap = [&](Vec2 point) {
+            player.touch.input.touch_tap(1, point);
+            frame();
+            frame();
+        };
+        const auto meeting = [&, density = density](ToolbarButton button) -> std::optional<Vec2> {
+            for (Square square = 0; square < board_side; ++square) {
+                if ((player.table().match().choices() & square_bit(square)) == 0)
+                    continue;
+                const ui::Rect place = player.layout.square(square);
+                for (float x = place.left() + 0.5f; x < place.right(); ++x)
+                    if (const Vec2 point{x, place.top() + 0.5f};
+                        kinetra::SettingsOverlay::toolbar_at(point, kinetra::Device::touch, density) ==
+                        button)
+                        return point;
+            }
+            return std::nullopt;
+        };
+        int on_help = 0, frames = 0;
+        while (player.table().stage() != Stage::over) {
+            REQUIRE(++frames < 100000);
+            if (player.table().stage() != Stage::choosing) {
+                frame();
+                continue;
+            }
+            const auto moves = player.table().match().moves().size();
+            if (const auto point = meeting(ToolbarButton::help)) {
+                ++on_help;
+                tap(*point);
+                CHECK(player.session->explaining());
+                REQUIRE(player.table().match().moves().size() == moves);
+                tap(*point);
+                CHECK_FALSE(player.session->explaining());
+                REQUIRE(player.table().match().moves().size() == moves);
+            }
+            if (const auto point = meeting(ToolbarButton::settings)) {
+                ++on_settings;
+                tap(*point);
+                CHECK(player.touch.shows("reversi.settings.panel"));
+                player.touch.input.tap(kinetra::Key::control);
+                frame();
+                frame();
+                CHECK_FALSE(player.touch.shows("reversi.settings.panel"));
+                REQUIRE(player.table().match().moves().size() == moves);
+            }
+            tap(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+            REQUIRE(player.table().match().moves().size() == moves + 1);
+        }
+        CHECK(on_help > 0);
+    }
+    CHECK(on_settings > 0);
+}
+
+TEST_CASE("the game waits in explain mode: the opponent places no disc while you read") {
+    Player player(phone, {.seed = 4});
+    player.tap(player.center(sq("d3")));
+    player.touch.tap_help();
+    REQUIRE(player.session->explaining());
+    REQUIRE(player.table().stage() == Stage::thinking);
+    player.touch.frames(300);
+    CHECK(player.table().match().moves().size() == 1);
+    CHECK(player.table().stage() == Stage::thinking);
+    player.touch.tap_help();
+    player.touch.frames(60);
+    CHECK(player.table().stage() == Stage::choosing);
+}
+
+TEST_CASE("a frame holds at most one move, also when you click before the opponent has answered") {
+    const MatchSettings settings{.seed = 4};
+    Player patient(desktop, settings), hasty(desktop, settings);
+    patient.click(patient.center(sq("d3")));
+    patient.touch.frames(60);
+    REQUIRE(patient.table().stage() == Stage::choosing);
+    const Vec2 next =
+        patient.center(static_cast<Square>(std::countr_zero(patient.table().match().choices())));
+    hasty.click(hasty.center(sq("d3")));
+    for (int frame = 0; frame < 60; ++frame) {
+        CAPTURE(frame);
+        const auto moves = hasty.table().match().moves().size();
+        hasty.click(next);
+        CHECK(hasty.table().match().moves().size() <= moves + 1);
+    }
+}
+
+TEST_CASE("only a left click and a tap of one finger place a disc") {
+    Player player(phone, {.seed = 4});
+    const auto untouched = [&] { return player.table().match().moves().empty(); };
+    const Vec2 ring = player.center(sq("d3"));
+    player.touch.input.move_to(ring).click(kinetra::MouseButton::right);
+    player.touch.frames(2);
+    CHECK(untouched());
+    player.touch.input.move_to(player.center(sq("a3"))).press_button(kinetra::MouseButton::left);
+    player.touch.frames(2);
+    player.touch.input.move_to(ring);
+    player.touch.frames(2);
+    player.touch.input.release_button(kinetra::MouseButton::left);
+    player.touch.frames(2);
+    CHECK(untouched());
+    player.touch.input.touch_down(1, ring).touch_down(2, player.center(sq("e6")));
+    player.touch.frames(2);
+    player.touch.input.touch_up(1);
+    player.touch.frames(2);
+    player.touch.input.touch_up(2);
+    player.touch.frames(2);
+    CHECK(untouched());
+    player.tap(ring);
+    CHECK(player.table().match().moves().size() == 1);
+}
+
+TEST_CASE("a phone that is turned keeps the game, and takes a tap where the ring now is") {
+    Player player(phone, {.seed = 4});
+    player.tap(player.center(sq("d3")));
+    player.touch.frames(60);
+    REQUIRE(player.table().stage() == Stage::choosing);
+    const auto ring = static_cast<Square>(std::countr_zero(player.table().match().choices()));
+    const auto moves = player.table().match().moves();
+    player.touch.camera.viewport = {844, 390};
+    player.layout = layout_for(player.touch.camera.viewport);
+    player.touch.frames(1);
+    CHECK(player.table().match().moves() == moves);
+    player.tap(player.center(ring));
+    REQUIRE(player.table().match().moves().size() == moves.size() + 1);
+    CHECK(player.table().match().moves().back() == Move{ring});
+}
+
+TEST_CASE("R starts no new game behind the settings panel or in explain mode") {
+    Player player(desktop, {.seed = 4});
+    player.click(player.center(sq("d3")));
+    const auto press_r = [&] {
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(1);
+    };
+    player.touch.input.tap(kinetra::Key::control);
+    player.touch.frames(2);
+    REQUIRE(player.touch.shows("reversi.settings.panel"));
+    press_r();
+    CHECK(player.table().match().settings().seed == 4);
+    player.touch.input.tap(kinetra::Key::control);
+    player.touch.frames(2);
+    player.touch.tap_help();
+    REQUIRE(player.session->explaining());
+    press_r();
+    CHECK(player.table().match().settings().seed == 4);
+    player.touch.tap_help();
+    press_r();
+    CHECK(player.table().match().settings().seed == 5);
+}
+
+TEST_CASE("the run's log tells each game's end once with its count, and the seed of the next") {
+    kinetra::Log log;
+    const auto &ring = log.add_sink<kinetra::RingLogSink>(1000);
+    Player player(phone, {.seed = 4, .human = Side::white});
+    player.session->attach_log(&log);
+    const auto told = [&](std::string_view message) {
+        std::vector<kinetra::LogRecord> found;
+        for (const auto &record : ring.records())
+            if (record.category == "reversi.match" && record.message == message)
+                found.push_back(record);
+        return found;
+    };
+    play_a_game(player, [&](Vec2 point) { player.tap(point); });
+    player.touch.frames(200);
+    const Match ended = player.table().match();
+    const auto over = told("over");
+    REQUIRE(over.size() == 1);
+    const std::vector<kinetra::LogField> counts{{"black", disc_count(ended.position().of(Side::black))},
+                                                {"white", disc_count(ended.position().of(Side::white))},
+                                                {"moves", ended.moves().size()}};
+    CHECK(over.front().fields == counts);
+    CHECK(told("new game").empty());
+    player.tap(player.layout.actions.center());
+    REQUIRE(told("new game").size() == 1);
+    CHECK(told("new game").front().fields == std::vector<kinetra::LogField>{{"seed", 5u}});
+    CHECK(told("over").size() == 1);
+}
+
+TEST_CASE("a side's name and its count never meet in the score, on a phone, a tablet and a small window") {
+    const auto look = theme();
+    for (const Vec2 viewport :
+         {desktop, phone, Vec2{320, 568}, Vec2{844, 390}, Vec2{768, 1024}, Vec2{1024, 768}, Vec2{800, 600}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const Layout layout = layout_for(viewport);
+        const float scale = kinetra::DebugMenu::scale(viewport);
+        const auto width = [&](ui::TextRole role, std::string_view text) {
+            return ui::text_width(look, role, text) * scale;
+        };
+        for (const ui::Rect score : {layout.human, layout.opponent}) {
+            const float disc = score.size.y / 2, inset = look.metrics.padding * scale;
+            for (const auto &opponent : opponent_cards)
+                CHECK(3 * inset + disc + width(ui::TextRole::body, opponent.name) +
+                          width(ui::TextRole::title, "64") <=
+                      score.size.x);
+        }
+    }
+}
+
+TEST_CASE(
+    "the longest opponent's name fits beside two digits, and its pass on the line, at any window size") {
+    constexpr std::string_view longest = "ALPHA-BETA 4";
+    const auto look = theme();
+    for (float width = 320; width <= 2000; width += 13)
+        for (float height = 390; height <= 1400; height += 17) {
+            CAPTURE(width);
+            CAPTURE(height);
+            const Layout layout = layout_for({width, height});
+            const float scale = kinetra::DebugMenu::scale({width, height});
+            const auto role = layout.beside ? ui::TextRole::body : ui::TextRole::small;
+            const float words = 4 * look.metrics.padding + ui::text_width(look, role, longest) +
+                                ui::text_width(look, ui::TextRole::title, "64");
+            for (const ui::Rect score : {layout.human, layout.opponent})
+                REQUIRE(score.size.y / 2 + words * scale <= score.size.x);
+            REQUIRE(ui::text_width(look, ui::TextRole::heading,
+                                   std::string(longest) + " has no move: it passes") *
+                        scale <=
+                    layout.status.size.x);
+        }
+}
+
+TEST_CASE("a shown pass waits while you read in explain mode, and is taken after it") {
+    Player player(phone, {.seed = 1});
+    int frames = 0;
+    while (player.table().stage() != Stage::passing) {
+        REQUIRE(++frames < 100000);
+        REQUIRE(player.table().stage() != Stage::over);
+        if (player.table().stage() == Stage::choosing)
+            player.tap(
+                player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+        else
+            player.touch.frames(1);
+    }
+    const auto moves = player.table().match().moves().size();
+    player.touch.tap_help();
+    REQUIRE(player.session->explaining());
+    player.touch.frames(600);
+    CHECK(player.table().stage() == Stage::passing);
+    CHECK(player.table().match().moves().size() == moves);
+    player.touch.tap_help();
+    player.touch.frames(130);
+    CHECK(player.table().match().moves().size() > moves);
+}

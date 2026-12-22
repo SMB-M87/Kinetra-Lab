@@ -29,10 +29,7 @@ HudGripLayout hud_grip_layout(Application &application, const ui::Theme &theme, 
     if (map.corner && !map.minimized)
         layout.map = *map.corner;
     if (!map.large)
-        layout.bars = hud_layout(
-                          application, viewport, [](std::string_view text) { return hud_text_width(text); },
-                          controls, places)
-                          .bars_group;
+        layout.bars = hud_layout(application, viewport, controls, places).bars_group;
     return layout;
 }
 

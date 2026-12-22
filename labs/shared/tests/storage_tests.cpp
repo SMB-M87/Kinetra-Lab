@@ -1,4 +1,5 @@
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/page_storage.h"
 
 #include <doctest/doctest.h>
 
@@ -27,6 +28,7 @@ using kinetra_lab::MemoryStore;
 using kinetra_lab::Store;
 using kinetra_lab::StoreEntry;
 using kinetra_lab::WebStore;
+using kinetra_lab::testing::FakePageStorage;
 
 struct TemporaryFolder {
     explicit TemporaryFolder(const std::string &name)
@@ -71,43 +73,6 @@ Document test_format() {
 std::string stored(const std::string &format, int version, const nlohmann::json &data) {
     return nlohmann::json{{"format", format}, {"version", version}, {"data", data}}.dump();
 }
-
-class FakePageStorage final : public kinetra_lab::PageStorage {
-  public:
-    using Keys = std::map<std::string, std::string>;
-
-    explicit FakePageStorage(std::shared_ptr<Keys> keys, std::size_t room = 1 << 20)
-        : keys_(std::move(keys)), room_(room) {}
-
-    std::optional<std::string> get(const std::string &key) const override {
-        const auto found = keys_->find(key);
-        if (found == keys_->end())
-            return std::nullopt;
-        return found->second;
-    }
-    bool set(const std::string &key, std::string_view value) override {
-        std::size_t used = key.size() + value.size();
-        for (const auto &[other, text] : *keys_)
-            if (other != key)
-                used += other.size() + text.size();
-        if (used > room_)
-            return false;
-        (*keys_)[key] = std::string(value);
-        return true;
-    }
-    void remove(const std::string &key) override { keys_->erase(key); }
-    std::vector<std::string> keys() const override {
-        std::vector<std::string> result;
-        for (const auto &[key, text] : *keys_)
-            result.push_back(key);
-        std::ranges::reverse(result);
-        return result;
-    }
-
-  private:
-    std::shared_ptr<Keys> keys_;
-    std::size_t room_;
-};
 
 std::unique_ptr<WebStore> web_store(const std::shared_ptr<FakePageStorage::Keys> &keys,
                                     std::size_t room = 1 << 20) {
@@ -217,6 +182,19 @@ TEST_CASE("line files make their folder, start each file empty and append one li
     CHECK(!fs::exists(folder.path / "outside.jsonl"));
 }
 
+TEST_CASE("line files write each line whole at once, so another program can read them (#1203)") {
+    const TemporaryFolder folder("kinetra_lab_storage_line_files_whole");
+    kinetra_lab::LineFiles files(folder.path);
+    files.open("run.jsonl");
+    std::string expected;
+    for (const std::size_t length : {1u, 700u, 5000u, 20000u, 3u}) {
+        const std::string text(length, 'x');
+        files.line("run.jsonl", text);
+        expected += text + '\n';
+        CHECK(file_text(folder.path / "run.jsonl") == expected);
+    }
+}
+
 TEST_CASE("line files refuse a folder or a file they cannot make") {
     const TemporaryFolder folder("kinetra_lab_storage_line_files_refused");
     put_file(folder.path / "file", "not a folder");
@@ -303,6 +281,42 @@ TEST_CASE("a web store keeps entry a/b as the page's key kinetra-lab/a/b and lea
     store->remove("settings.json");
     CHECK(*keys == before);
     CHECK_THROWS_AS(WebStore{nullptr}, std::invalid_argument);
+}
+
+TEST_CASE(
+    "a web store asks its page once to keep the data, and works the same whatever the answer is (#475)") {
+    using kinetra_lab::Keeping;
+    const auto answer = std::make_shared<kinetra_lab::testing::KeepAnswer>();
+    const auto keys = std::make_shared<FakePageStorage::Keys>();
+    WebStore store(std::make_unique<FakePageStorage>(keys, 1 << 20, answer));
+    CHECK(answer->asked == 1);
+    CHECK(store.keeping() == Keeping::unknown);
+    for (const auto keeping : {Keeping::unknown, Keeping::may_clear, Keeping::kept}) {
+        CAPTURE(static_cast<int>(keeping));
+        answer->keeping = keeping;
+        CHECK(store.keeping() == keeping);
+        CHECK(store.write("settings.json", "{}"));
+        CHECK(store.read("settings.json") == "{}");
+        CHECK(store.entries() == std::vector<StoreEntry>{{"settings.json", 2}});
+        store.remove("settings.json");
+        CHECK(keys->empty());
+    }
+    CHECK(answer->asked == 1);
+}
+
+TEST_CASE("the bytes a store keeps are those of its own entries (#475)") {
+    const TemporaryFolder folder("kinetra-lab-kept-bytes");
+    for (const auto &store : stores(folder)) {
+        CHECK(kinetra_lab::kept_bytes(*store) == 0);
+        REQUIRE(store->write("a.txt", "12345"));
+        REQUIRE(store->write("b/c.txt", "\xc3\xbc"));
+        CHECK(kinetra_lab::kept_bytes(*store) == 7);
+        store->remove("a.txt");
+        CHECK(kinetra_lab::kept_bytes(*store) == 2);
+    }
+    const auto shared =
+        web_store(std::make_shared<FakePageStorage::Keys>(FakePageStorage::Keys{{"other-app", "theirs"}}));
+    CHECK(kinetra_lab::kept_bytes(*shared) == 0);
 }
 
 TEST_CASE("a web store keeps any UTF-8 text, NULs included, and refuses other bytes") {
@@ -1053,11 +1067,10 @@ TEST_CASE(
     CHECK(file_names(place_folder).empty());
     const auto outside = kinetra_lab::hand_out({"../../b.gif", "bytes", "image/gif"}, place);
     CHECK_FALSE(fs::exists(folder.path / "b.gif"));
-    if (!outside.refused) {
-        CHECK(outside.note ==
-              "Saved to " + kinetra_lab::utf8_text((place_folder / "b.gif").u8string()) + ".");
-        CHECK(file_text(place_folder / "b.gif") == "bytes");
-    }
+    CHECK_FALSE(outside.refused);
+    CHECK(outside.note == "Saved to " + kinetra_lab::utf8_text((place_folder / "b.gif").u8string()) + ".");
+    CHECK(file_names(place_folder) == std::vector<std::string>{"b.gif"});
+    CHECK(file_text(place_folder / "b.gif") == "bytes");
 }
 
 TEST_CASE("GIFs handed out into a folder store's gifs folder are its entries, trimmed by the budget (#475)") {

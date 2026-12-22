@@ -132,6 +132,8 @@ jobs:
             --namespace dotio --function dotio_cards labs/dotio/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h \
             --namespace evo --function evo_cards labs/evo/docs/cards.md --check
+          python3 external/Kinetra/tools/make_cards.py --root . --out labs/reversi/src/cards.h \
+            --namespace reversi --function reversi_cards labs/reversi/docs/cards.md --check
 
       - name: No comments in own source
         if: ${{ !cancelled() }}
@@ -267,7 +269,7 @@ jobs:
         run: >-
           python3 external/Kinetra/tools/check_test_input.py
           launcher/tests labs/demo/tests labs/dotio/tests labs/i4sim/tests labs/reversi/tests
-          labs/shared/tests tools/capture
+          labs/skatepark/tests labs/shared/tests tools/capture
 
       - name: Folder for a failed test's evidence
         if: matrix.check == 'build'

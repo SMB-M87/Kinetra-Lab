@@ -4,6 +4,7 @@
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/status.h"
 #include <kinetra/runtime/body_view.h>
 #include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/effects.h>
@@ -132,29 +133,6 @@ std::string_view action_text(ActionResult result) {
         return "agent goals set";
     }
     return "";
-}
-
-std::string statistics_text(const Application &application, const FrameOverlays &overlays) {
-    const auto &simulation = application.simulation();
-    const auto active =
-        std::count_if(simulation.population().agents().begin(), simulation.population().agents().end(),
-                      [](const auto &agent) { return agent.active(); });
-    const auto layout = simulation.scenario() == Scenario::terrain
-                            ? "CHUNKS " + std::to_string(simulation.streamer().terrain().chunks().size())
-                            : simulation.name();
-    auto text =
-        "FPS " + std::to_string(int(overlays.fps)) + " AGENTS " + std::to_string(active) + "/" +
-        std::to_string(simulation.population().agents().size()) + " " + layout +
-        (simulation.reciprocal_avoidance() ? " AVOID LIMIT " + std::to_string(simulation.avoidance_limited())
-                                           : " AVOID LEGACY");
-    if (application.paused())
-        text += " PAUSED";
-    if (application.time().speed() != 1)
-        text += " SLOW " + std::string(application.time().speed_label());
-    if (!application.paused() && overlays.target_ups != real_time_ups)
-        text +=
-            " UPS " + std::to_string(std::llround(overlays.ups)) + "/" + std::to_string(overlays.target_ups);
-    return text;
 }
 
 std::vector<BodyHandle> drawing_order(const Simulation &simulation) {
@@ -351,12 +329,10 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
     shaken.reset();
 
     if (overlays.statistics) {
-        const auto text = statistics_text(application, overlays);
-        const auto place = statistics_place(runtime.camera.viewport, text, overlays.controls);
-        runtime.renderer().box(runtime.camera.screen_to_world(place.band.center()),
-                               place.band.size / 2 / runtime.camera.pixels_per_unit, 0,
-                               {0.025f, 0.035f, 0.06f});
-        draw_text(runtime, text, place.origin, place.scale, hud::statistics_color);
+        const auto &theme = runtime.theme();
+        const auto rows = statistics_rows(application, overlays, theme);
+        const auto place = statistics_place(theme, runtime.camera.viewport, rows, overlays.controls);
+        ui::draw_status_strip(runtime, theme, rows, place.strip, place.scale);
     }
     if (overlays.controls)
         overlays.controls->draw(runtime, runtime.theme());
@@ -380,25 +356,50 @@ ui::TouchControls<Action> touch_controls() {
          ui::action_button(Action::turn_left, "<", ui::TouchCorner::bottom_right)}};
 }
 
-StatisticsPlace statistics_place(Vec2 viewport, std::string_view text,
+std::vector<ui::StatusRow> statistics_rows(const Application &application, const FrameOverlays &overlays,
+                                           const ui::Theme &theme) {
+    const auto &simulation = application.simulation();
+    const auto &agents = simulation.population().agents();
+    const auto active =
+        std::count_if(agents.begin(), agents.end(), [](const auto &agent) { return agent.active(); });
+    const auto &time = application.time();
+    std::vector<ui::StatusRow> rows{
+        {{"FPS", std::to_string(int(overlays.fps))},
+         kinetra_lab::ups_item(overlays.ups, time.rate(double(overlays.target_ups))),
+         {"Agents", std::to_string(active) + " / " + std::to_string(agents.size())},
+         simulation.scenario() == Scenario::terrain
+             ? ui::StatusItem{"Chunks", std::to_string(simulation.streamer().terrain().chunks().size())}
+             : ui::StatusItem{"Scene", kinetra_lab::sentence_case(simulation.name())}},
+        {kinetra_lab::running_item(theme, !application.paused())}};
+    if (time.speed() != 1)
+        rows.back().push_back({"Speed", std::string(time.speed_label())});
+    rows.back().push_back(simulation.reciprocal_avoidance()
+                              ? ui::StatusItem{"Avoid limit", std::to_string(simulation.avoidance_limited())}
+                              : ui::StatusItem{"Avoidance", "Legacy"});
+    return rows;
+}
+
+StatisticsPlace statistics_place(const ui::Theme &theme, Vec2 viewport,
+                                 const std::vector<ui::StatusRow> &rows,
                                  const ui::TouchControls<Action> *controls) {
-    const float width = kinetra::text_width(text);
-    if (!controls || !controls->shown())
-        return {{{0, viewport.y - 28}, {std::min(viewport.x, 2 * hud::margin + width * hud::text_scale), 26}},
-                {hud::margin, hud::line_top(viewport, 1)},
-                hud::text_scale};
     float left = 0, right = viewport.x;
-    for (const auto &state : controls->states())
-        if (state.center.x < viewport.x / 2)
-            left = std::max(left, state.center.x + state.radius);
-        else
-            right = std::min(right, state.center.x - state.radius);
-    const float room = std::max(0.f, right - left);
-    const float scale =
-        width > 0 ? std::clamp((room - 2 * hud::margin) / width, 0.f, hud::text_scale) : hud::text_scale;
-    const float band_width = std::min(room, 2 * hud::margin + width * scale);
-    const ui::Rect band{{left, viewport.y - 28}, {band_width, 26}};
-    return {band, {band.corner.x + hud::margin, band.center().y - 3.5f * scale}, scale};
+    if (controls && controls->shown()) {
+        for (const auto &state : controls->states()) {
+            if (state.center.x < viewport.x / 2)
+                left = std::max(left, state.center.x + state.radius);
+            else
+                right = std::min(right, state.center.x - state.radius);
+        }
+    }
+    const float room = std::max(0.f, right - left - 2 * hud::margin);
+    float widest = 0;
+    for (const auto &row :
+         ui::status_strip_layout(theme, rows, {}, std::numeric_limits<float>::max(), 1).rows)
+        for (const auto &item : row)
+            widest = std::max(widest, item.item.size.x);
+    const float scale = std::min(hud::text_scale, room / (widest + 2 * theme.metrics.padding));
+    return {ui::status_strip_layout(theme, rows, {left + hud::margin, viewport.y - hud::margin}, room, scale),
+            scale};
 }
 
 Vec2 drawn_camera_shift(const Application &application) {
@@ -443,9 +444,11 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
         }
     const auto viewport = camera.viewport;
     if (overlays.statistics)
-        frame.explain(
-            statistics_place(viewport, statistics_text(application, overlays), overlays.controls).band,
-            "demo.hud.statistics");
+        frame.explain(statistics_place(frame.theme(), viewport,
+                                       statistics_rows(application, overlays, frame.theme()),
+                                       overlays.controls)
+                          .strip.panel,
+                      "demo.hud.statistics");
     if (overlays.controls && overlays.controls->shown()) {
         constexpr std::array control_cards{"demo.hud.move_stick", "demo.hud.turn_right",
                                            "demo.hud.turn_left"};
