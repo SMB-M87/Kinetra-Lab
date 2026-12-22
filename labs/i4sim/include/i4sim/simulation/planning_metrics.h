@@ -65,7 +65,7 @@ class PlanningMetrics {
         StandstillCount count(double now, const PlanningLimits &limits) const;
     };
     struct Track {
-        std::uint64_t waiting_windows{};
+        std::uint64_t waiting_windows{}, standing_windows{};
         double distance{};
         std::array<std::uint32_t, wait_cause_count> ticks{};
     };

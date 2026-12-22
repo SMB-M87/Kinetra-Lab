@@ -94,6 +94,7 @@ void PlanningMetrics::start(const Simulation &simulation, const ProgressWindows 
     *this = PlanningMetrics(limits_);
     now_ = simulation.time();
     clock_.emplace(waiting.settings());
+    clock_->observe(std::array{always_waiting}, 0);
     clock_->observe(std::array{always_waiting}, now_);
     tracks_.resize(movers.size());
     for (std::size_t i = 0; i < movers.size(); ++i) {
@@ -158,10 +159,12 @@ void PlanningMetrics::observe_waiting(const ProgressWindows &waiting, std::span<
         if (waiting.waiting_windows(i) != track.waiting_windows) {
             const auto most = std::max_element(track.ticks.begin() + 1, track.ticks.end());
             waiting_[*most > 0 ? std::size_t(most - track.ticks.begin()) : 0] += window;
+            ++track.standing_windows;
+        } else {
+            track.standing_windows = 0;
         }
         track.waiting_windows = waiting.waiting_windows(i);
-        longest_standstill_ =
-            std::max(longest_standstill_, double(waiting.current_waiting_windows(i)) * window);
+        longest_standstill_ = std::max(longest_standstill_, double(track.standing_windows) * window);
         track.ticks = {};
     }
 }

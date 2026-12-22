@@ -593,7 +593,7 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
         CHECK(result.waiting_seconds * 10 == doctest::Approx(std::round(result.waiting_seconds * 10)));
         const auto &causes = result.planning.waiting_seconds;
         CHECK(std::accumulate(causes.begin(), causes.end(), 0.0) == doctest::Approx(result.waiting_seconds));
-        CHECK(result.planning.longest_standstill <= 6);
+        CHECK(result.planning.longest_standstill <= doctest::Approx(4));
         CHECK(result.safety_cuts - result.negligible_cuts == result.safety_stop_ticks);
         CHECK(result.violations == std::array<std::uint64_t, 3>{});
         CHECK_FALSE(result.first_violation_tick);
