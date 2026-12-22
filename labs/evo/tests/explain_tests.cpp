@@ -16,6 +16,7 @@
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/device_words.h"
 #include "kinetra_lab/testing/explain_session.h"
+#include "kinetra_lab/testing/menu_ids.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/hud_text.h>
@@ -1302,14 +1303,41 @@ TEST_CASE("every row of the debug menu has an explain card") {
     const auto cards = evo::evo_cards();
     std::mt19937 random(7);
     evo::Application application(7, {{evo::Brain::random(random, 0.6f), 0}}, {});
-    for (const auto &row : application.debug_entries())
-        if (row.label == "LAYERS" && row.depth == 0 && !row.active())
-            row.action();
-    const auto rows = application.debug_entries();
-    CHECK(rows.size() > 8);
-    for (const auto &row : rows) {
-        INFO(row.label);
-        CHECK(cards.contains(row.card));
+    using Section = std::pair<std::string_view, std::string_view>;
+    for (const auto &[section, last] :
+         {Section{"LAYERS", "TERRAIN"}, {"OVERLAYS", "ENERGY"}, {"SYSTEMS", "TURN NIGHT"}}) {
+        for (const auto &row : application.debug_entries())
+            if (row.label == section && row.depth == 0 && !row.active())
+                row.action();
+        const auto rows = application.debug_entries();
+        CHECK(std::ranges::find(rows, last, &kinetra::DebugEntry::label) != rows.end());
+        for (const auto &row : rows) {
+            INFO(row.label);
+            CHECK(cards.contains(row.card));
+        }
+    }
+}
+
+TEST_CASE("in every state of Evo's debug menu a row has a card, and FIRE LIGHT, KILN SMOKE and the headings "
+          "keep the cards they name (#1277)") {
+    std::mt19937 random(7);
+    evo::Application application(7, {{evo::Brain::random(random, 0.6f), 0}}, {});
+    const auto menu = kinetra_lab::testing::menu_ids([&] { return application.debug_entries(); });
+    for (const auto &problem : menu.problems)
+        FAIL_CHECK(problem);
+    CHECK(menu.cards.size() > 15);
+    for (const auto &missing : kinetra_lab::testing::rows_without_card(menu, evo::evo_cards()))
+        FAIL_CHECK(missing);
+    using RowCard = std::pair<std::string_view, std::string_view>;
+    for (const auto &[row, card] : {RowCard{"evo.overlays.fire_light", "evo.overlay.light"},
+                                    {"evo.overlays.kiln_smoke", "evo.overlay.smoke"},
+                                    {"evo.sections.layers", "evo.menu.layers"},
+                                    {"evo.sections.overlays", "evo.menu.overlays"},
+                                    {"evo.sections.systems", "evo.menu.systems"}}) {
+        CAPTURE(row);
+        const auto found = menu.cards.find(std::string(row));
+        REQUIRE(found != menu.cards.end());
+        CHECK(found->second == card);
     }
 }
 

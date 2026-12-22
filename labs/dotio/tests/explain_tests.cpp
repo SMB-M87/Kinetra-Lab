@@ -6,6 +6,7 @@
 #include "dotio/presentation/session.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/testing/explain_session.h"
+#include "kinetra_lab/testing/menu_ids.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/settings_view.h>
@@ -22,6 +23,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -335,6 +337,27 @@ TEST_CASE("every row of the debug menu has an explain card") {
                 check(application.debug_entries());
                 row.action();
             }
+    }
+}
+
+TEST_CASE("in every state of the debug menu a row has a card, and a label that Dotio's sections share gets "
+          "its own section's card (#1277)") {
+    dotio::Application application(42);
+    const auto menu = kinetra_lab::testing::menu_ids([&] { return application.debug_entries(); });
+    for (const auto &problem : menu.problems)
+        FAIL_CHECK(problem);
+    CHECK(menu.cards.size() > 30);
+    for (const auto &missing : kinetra_lab::testing::rows_without_card(menu, dotio::dotio_cards()))
+        FAIL_CHECK(missing);
+    using RowCard = std::pair<std::string_view, std::string_view>;
+    for (const auto &[row, card] : {RowCard{"dotio.layers.paths.wander", "dotio.layer.wander"},
+                                    {"dotio.enemies.wander", "dotio.menu.wander"},
+                                    {"dotio.layers.forces.passing", "dotio.layer.passing"},
+                                    {"dotio.enemies.passing", "dotio.menu.passing"}}) {
+        CAPTURE(row);
+        const auto found = menu.cards.find(std::string(row));
+        REQUIRE(found != menu.cards.end());
+        CHECK(found->second == card);
     }
 }
 
