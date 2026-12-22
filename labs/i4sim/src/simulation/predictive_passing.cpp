@@ -162,7 +162,7 @@ void PredictivePassing::coordinate(const FloorPlan &floor, Fleet &fleet, const P
     }
     const auto contact = motion.contact();
     const auto lanes_clear = [&](std::size_t, Vec2 from, Vec2 to, Vec2 half) {
-        if (!floor.grid().clear(from, to, half))
+        if (!floor.grid().clear(from, to, half, route_ties(motion.settings)))
             return false;
         Body moving;
         moving.shape = Shape::box;
