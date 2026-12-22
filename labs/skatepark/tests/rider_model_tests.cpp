@@ -89,7 +89,9 @@ void check_drawn(const skatepark::RiderModel &model, const skatepark::RiderPose 
                                  : limb.from == Joint::neck ? Joint::head
                                  : shin(limb.from)          ? limb.to
                                                             : limb.from;
-            return kinetra::length(piece.pose.position - pose.at(origin)) > 1e-4f;
+            const bool foot = limb.from == Joint::left_ankle || limb.from == Joint::right_ankle;
+            return kinetra::length(piece.pose.position - pose.at(origin)) > 1e-4f ||
+                   (foot && piece.surface.color.g != skatepark::look::shoes.g);
         });
         const auto skin = triangles(near);
         REQUIRE_FALSE(skin.empty());
@@ -235,8 +237,6 @@ TEST_CASE("Eight riders on boards in the park keep the frame budget, the oval sh
         meshes.insert(piece.mesh.get());
     }
     const std::size_t with_cast_shadows = 2 * (meshes.size() + 1) + park_and_sky;
-    MESSAGE("draws " << meshes.size() + park_and_sky << ", with cast shadows " << with_cast_shadows
-                     << ", triangles " << park.triangles() + triangles(pieces).size());
     CHECK(with_cast_shadows <= most_draws);
     CHECK(park.triangles() + triangles(pieces).size() < most_triangles);
     Pieces one;

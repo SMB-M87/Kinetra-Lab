@@ -23,7 +23,7 @@ constexpr int corners = 16, dome_rows = 3;
 constexpr float crease = 1.2f;
 constexpr float sole = -body::ankle_height;
 constexpr float wrist = 0.8f, wrist_radius = 0.03f;
-constexpr float sleeve_length = 0.9f, sleeve_room = 0.009f, wide_end = 0.077f;
+constexpr float sleeve_length = 0.9f, sleeve_room = 0.009f, wide_end = 0.072f;
 
 struct Ring {
     float height, deep, wide, forward{};
@@ -82,9 +82,9 @@ struct Slice {
 
 kinetra::SurfaceMesh shoe() {
     constexpr std::array slices{Slice{-0.075f, 0.026f, -0.03f}, Slice{-0.06f, 0.041f, 0.01f},
-                                Slice{-0.01f, 0.046f, 0.03f},   Slice{0.05f, 0.046f, 0.005f},
-                                Slice{0.12f, 0.050f, -0.02f},   Slice{0.19f, 0.046f, -0.033f},
-                                Slice{0.225f, 0.030f, -0.048f}, Slice{0.236f, 0.012f, -0.062f}};
+                                Slice{-0.01f, 0.046f, 0.03f},   Slice{0.05f, 0.046f, 0.02f},
+                                Slice{0.12f, 0.050f, -0.002f},  Slice{0.19f, 0.046f, -0.024f},
+                                Slice{0.225f, 0.030f, -0.042f}, Slice{0.236f, 0.012f, -0.062f}};
     std::vector<Outline> outlines;
     for (const auto &slice : slices) {
         auto &outline = outlines.emplace_back();

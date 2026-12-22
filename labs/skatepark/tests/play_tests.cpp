@@ -10,6 +10,7 @@
 #include "skatepark/presentation/skateboard.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/explain_mode.h>
 
 #include <doctest/doctest.h>
 
@@ -350,17 +351,17 @@ TEST_CASE("Explain mode names the rider under the pointer, and the ground beside
         player.click(kinetra_lab::Guide::help_rect().center());
         const auto at = player.state().board.pose().position;
         const kinetra::EyeCamera eye{player.session->eye(), viewport};
-        const auto look_at = [&](Vec3 place) {
+        const auto card_at = [&](Vec3 place) {
             const auto seen = eye.screen(place);
             REQUIRE(seen);
             player.touch.input.move_to(*seen);
             player.touch.frames();
+            const auto *entry =
+                kinetra::ui::explained_at(player.session->explained(), *seen, player.touch.camera);
+            return entry ? entry->card : std::string{};
         };
-        look_at(at + Vec3{0, 0, 1});
-        CHECK(player.touch.shows("skatepark.ride.rider"));
-        look_at(at + Vec3{0, 1.2f, 0});
-        CHECK_FALSE(player.touch.shows("skatepark.ride.rider"));
-        CHECK(player.touch.shows(skatepark::card_of(skatepark::PartKind::ground)));
+        CHECK(card_at(at + Vec3{0, 0, 1}) == "skatepark.ride.rider");
+        CHECK(card_at(at + Vec3{0, 1.2f, 0}) == skatepark::card_of(skatepark::PartKind::ground));
     }
 }
 
