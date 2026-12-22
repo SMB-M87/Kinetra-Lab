@@ -3127,8 +3127,11 @@ TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again 
 namespace {
 struct FakePage final : kinetra_lab::PageFiles {
     std::vector<std::string> names, texts, media_types;
+    bool refuses{};
 
     bool download(std::string_view name, std::string_view bytes, std::string_view media_type) override {
+        if (refuses)
+            return false;
         names.emplace_back(name);
         texts.emplace_back(bytes);
         media_types.emplace_back(media_type);
@@ -3187,6 +3190,57 @@ TEST_CASE("on a page, DOWNLOAD in Dotio's studio and in its list hands out the k
     CHECK(page->media_types == std::vector<std::string>{"text/plain", "text/plain"});
     CHECK(page->names[0] == page->names[1]);
     CHECK(page->names[0].starts_with("dotio-replay-42-"));
+}
+
+TEST_CASE("a page that refuses a download shows the refusal in the studio's note, until a download is made "
+          "(#475)") {
+    Runtime runtime("Dotio replay refused", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+    const auto page = std::make_shared<FakePage>();
+    page->refuses = true;
+    memory->files = page;
+    auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
+    SyntheticInput input;
+    play_to_death(*session, input, runtime.camera);
+    session->render(runtime);
+    const auto watch = explained_rect(*session, dotio::studio_card);
+    REQUIRE(watch);
+    click(*session, input, runtime.camera, watch->center());
+    session->render(runtime);
+
+    const auto refusal_pixels = [&] {
+        const auto card = explained_rect(*session, dotio::studio_card);
+        REQUIRE(card);
+        const auto danger = dotio::theme().colors.danger;
+        const auto &frame = runtime.reader().frame();
+        const auto near = [](std::uint8_t channel, float value) {
+            return std::abs(float(channel) - value * 255) <= 8;
+        };
+        int count = 0;
+        for (int y = int(card->top()); y < int(card->bottom()); ++y)
+            for (int x = int(card->left()); x < int(card->right()); ++x) {
+                const auto pixel = frame.pixel(x, y);
+                count += near(pixel[0], danger.r) && near(pixel[1], danger.g) && near(pixel[2], danger.b);
+            }
+        return count;
+    };
+    const auto press_download = [&] {
+        const auto button = last_explained_rect(*session, dotio::studio_card);
+        REQUIRE(button);
+        click(*session, input, runtime.camera, button->center());
+        session->render(runtime);
+    };
+    CHECK(refusal_pixels() == 0);
+    press_download();
+    CHECK(page->texts.empty());
+    CHECK(refusal_pixels() > 50);
+
+    page->refuses = false;
+    press_download();
+    CHECK(page->texts.size() == 1);
+    CHECK(refusal_pixels() == 0);
 }
 
 #ifndef _WIN32

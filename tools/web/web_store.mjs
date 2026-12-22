@@ -38,6 +38,24 @@ await page.addInitScript(() => {
     globalThis.handedTypes.push(blob.type);
     return create.call(URL, blob);
   };
+  globalThis.persistAsked = 0;
+  const [step, answer] = new URLSearchParams(location.search).getAll('arg');
+  const persist = StorageManager.prototype.persist;
+  const answers = new Map(Object.entries({
+    kept: () => Promise.resolve(true),
+    slow: () => new Promise((agree) => setTimeout(() => agree(true), 500)),
+    refused: () => Promise.resolve(false),
+    rejected: () => Promise.reject(new Error('rejected')),
+    throws: () => { throw new Error('thrown'); },
+    silent: () => new Promise(() => {}),
+  }));
+  StorageManager.prototype.persist = function () {
+    ++globalThis.persistAsked;
+    const answered = step === 'keeps' ? answers.get(answer) : undefined;
+    return typeof answered === 'function' ? answered() : persist.call(this);
+  };
+  if (step === 'keeps' && answer === 'missing')
+    Object.defineProperty(Navigator.prototype, 'storage', { get: () => undefined });
 });
 const lines = [];
 page.on('console', (message) => lines.push(message.text()));
@@ -91,19 +109,35 @@ const scene_imported = await run('import', async () => {
 }, 'scenes');
 const scene_listed = scene_imported && (await run('list', async () => {}, 'scenes'));
 const record_kept = (await run('record', async () => {}, 'scenes')) && (await run('best', async () => {}, 'scenes'));
+const keep_failures = [];
+for (const answer of ['kept', 'slow', 'refused', 'rejected', 'throws', 'silent', 'missing', 'real']) {
+  const passed = await run(`keeps&arg=${answer}`, async () => {}, 'scenes');
+  const asked = await page.evaluate(() => globalThis.persistAsked);
+  if (!passed || asked !== (answer === 'missing' ? 0 : 1)) keep_failures.push(`${answer} (persist() asked ${asked} times)`);
+}
+const counted = await page.evaluate(async () => {
+  const before = (await navigator.storage.estimate()).usage;
+  localStorage.setItem('other-app-size', 'x'.repeat(1 << 20));
+  const after = (await navigator.storage.estimate()).usage;
+  localStorage.removeItem('other-app-size');
+  return after - before;
+});
+console.log(`  navigator.storage.estimate() counts ${counted} of 1048576 bytes written to localStorage`);
+const keeps_told = keep_failures.length === 0;
 const kept = (await page.evaluate((key) => localStorage.getItem(key), foreign[0])) === foreign[1];
 const left = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('kinetra-lab/')));
-const ok = wrote && read && imported && bytes_kept && scene_listed && record_kept && kept && left.length === 0;
+const ok = wrote && read && imported && bytes_kept && scene_listed && record_kept && keeps_told && kept && left.length === 0;
 console.log(`${ok ? 'PASS' : 'FAIL'} web store: written, read back after a reload, ${room}` +
   `${imported ? ', exported and imported' : `; export and import failed (download ${download ? 'made' : 'missing'}, ` +
     `file ${named ? 'named kinetra-lab-data.json' : 'misnamed'}, type ${json_type ? 'JSON' : 'wrong'}, format ${format})`}` +
   `${bytes_kept ? ', bytes handed out as a GIF' : '; a file of bytes did not arrive as handed out'}` +
   `${scene_listed ? ', a scene imported, listed after a reload and run' : `; the scene was ${scene_imported ? 'imported but not listed or not run' : 'not imported'}`}` +
   `${record_kept ? ", Dotio's record kept across a reload" : "; Dotio's record was not kept across a reload"}` +
+  `${keeps_told ? ', persist() asked once per page and its answer shown' : `; persist() went wrong for ${keep_failures.join(', ')}`}` +
   `${kept ? '' : '; another key was changed'}${left.length === 0 ? '' : `; left behind: ${left.join(', ')}`}`);
 
 await browser.close();
 server.close();
 if (process.env.GITHUB_STEP_SUMMARY)
-  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\nWeb store check: ${ok ? 'pass' : 'FAIL'}, ${room}; scenes ${scene_listed ? 'listed and run' : 'FAIL'}; record ${record_kept ? 'kept' : 'FAIL'}.\n`);
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\nWeb store check: ${ok ? 'pass' : 'FAIL'}, ${room}; scenes ${scene_listed ? 'listed and run' : 'FAIL'}; record ${record_kept ? 'kept' : 'FAIL'}; persist() ${keeps_told ? 'asked once and told' : 'FAIL'}.\n`);
 process.exit(ok ? 0 : 1);
