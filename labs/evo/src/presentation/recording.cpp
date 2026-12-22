@@ -1,8 +1,8 @@
 #include "evo/presentation/recording.h"
 
 #include "evo/application.h"
-#include "evo/film/gif.h"
 
+#include <kinetra/film/gif.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <cmath>
@@ -36,7 +36,7 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording 
     if (recording.brain)
         application.set_view(View::lab);
     kinetra::SyntheticInput input;
-    std::optional<film::GifWriter> gif;
+    std::optional<kinetra::GifWriter> gif;
     std::size_t written = 0;
     for (std::size_t frame = 0; frame <= frames; ++frame) {
         if (!runtime.poll(false))
@@ -50,7 +50,7 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording 
         const int width = pixels.width / recording.shrink, height = pixels.height / recording.shrink;
         if (!gif)
             gif.emplace(out, width, height, 100 / recording.frames_per_second);
-        gif->frame(film::shrunk(pixels.rgba, pixels.width, pixels.height, recording.shrink));
+        gif->frame(kinetra::shrunk(pixels.rgba, pixels.width, pixels.height, recording.shrink));
         ++written;
     }
     if (gif)
