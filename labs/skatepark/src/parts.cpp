@@ -112,12 +112,6 @@ kinetra::Aabb centered(float length, float width) {
     return {half * -1, half};
 }
 
-kinetra::ConvexShape outline(const Part &part, const kinetra::Aabb &box) {
-    const std::array corners{in_park(part, box.min), in_park(part, {box.max.x, box.min.y}),
-                             in_park(part, box.max), in_park(part, {box.min.x, box.max.y})};
-    return kinetra::convex_hull(corners);
-}
-
 }
 
 std::string_view name(PartKind kind) {
@@ -256,6 +250,17 @@ Vec2 heading(int turn) {
 Vec2 in_park(const Part &part, Vec2 local) {
     const Vec2 forward = heading(part.turn);
     return part.place + forward * local.x + kinetra::perpendicular(forward) * local.y;
+}
+
+Vec2 in_part(const Part &part, Vec2 place) {
+    const Vec2 forward = heading(part.turn), away = place - part.place;
+    return {kinetra::dot(away, forward), kinetra::dot(away, kinetra::perpendicular(forward))};
+}
+
+kinetra::ConvexShape outline(const Part &part, const kinetra::Aabb &box) {
+    const std::array corners{in_park(part, box.min), in_park(part, {box.max.x, box.min.y}),
+                             in_park(part, box.max), in_park(part, {box.min.x, box.max.y})};
+    return kinetra::convex_hull(corners);
 }
 
 kinetra::ConvexShape footprint(const Part &part) {
