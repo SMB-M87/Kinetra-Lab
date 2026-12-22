@@ -60,9 +60,11 @@ namespace {
 kinetra::SettingsOverlay settings_for(dotio::Application &application) {
     static kinetra::Accessibility accessibility;
     static kinetra::SoundSettings sound;
+    static kinetra::ViewSettings view;
     return kinetra::SettingsOverlay(
         kinetra_lab::settings_rows(application.statistics, application.debug, application.frame_times,
-                                   accessibility, sound, {}, {}, {kinetra::ActionRow{"RESET HUD", [] {}}}),
+                                   accessibility, sound, {}, {}, {kinetra::ActionRow{"RESET HUD", [] {}}},
+                                   kinetra::view_row(view)),
         &application.debug);
 }
 }
@@ -4676,4 +4678,105 @@ TEST_CASE("the end screen takes over from ROUND OVER in a Dotio session: its pla
     const auto left = std::ranges::count_if(letters, bright);
     CAPTURE(letters.size());
     CHECK_MESSAGE(left < std::ssize(letters) / 10, "ROUND OVER stays under the end screen");
+}
+
+TEST_CASE("Dotio aims at the height of the bodies over open floor, and teleports to the floor itself") {
+    dotio::Application application(42);
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    application.advance(dotio::Application::tick_seconds, {}, camera);
+    for (auto &enemy : application.simulation().get_enemies())
+        enemy.is_active = false;
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        const SceneCamera eye{camera, view};
+        int open = 0;
+        for (float y = 50; y < camera.viewport.y; y += 100)
+            for (float x = 50; x < camera.viewport.x; x += 100) {
+                const auto pointed = dotio::pointed_at(application.simulation(), eye, {x, y});
+                const Vec2 ground = eye.ground({x, y});
+                if (distance(pointed.at, ground) > 0) {
+                    CHECK(pointed.aim == pointed.at);
+                    continue;
+                }
+                CHECK(pointed.aim == eye.ground({x, y}, dotio::solid_height::enemy));
+                CHECK((pointed.aim == pointed.at) == (view.mode == ViewMode::flat));
+                ++open;
+            }
+        CHECK(open > 10);
+    }
+}
+
+TEST_CASE("a Dotio shot aimed at the drawn top of an enemy hits it in every view") {
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        const auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+        memory->view = view;
+        const auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+        session->run_every_due_tick();
+        auto &application = session->application();
+        application.invulnerable = true;
+        Camera2D camera;
+        camera.viewport = {1280, 800};
+        camera.pixels_per_unit = dotio::initial_zoom;
+        SyntheticInput input;
+        session->advance(dotio::Application::tick_seconds, input.next_frame(), camera);
+        auto &world = application.simulation();
+        for (auto &enemy : world.get_enemies())
+            enemy.is_active = false;
+        const Vec2 player = world.get_player().body.position;
+        std::optional<Vec2> stand;
+        for (int turn = 0; turn < 16 && !stand; ++turn) {
+            const Vec2 at = player + rotated(Vec2{170, 0}, 0.3927f * float(turn));
+            const auto cell = grid_cell(at, dotio::Grid::cell_size);
+            Vec2 hit{};
+            if (!world.terrain_cell(cell.row, cell.column) &&
+                !world.grid().is_intersecting_any_cell({player, at}, hit))
+                stand = at;
+        }
+        REQUIRE(stand);
+        auto &enemy = dotio::testing::wake(world, 0, *stand);
+        enemy.frozen = true;
+        const Vec2 pixel = kinetra_lab::testing::pixel_at(camera, view, dotio::to_world(*stand),
+                                                          dotio::standing_height(enemy));
+        auto &shooter = world.get_player();
+        shooter.cooldown = 0;
+        shooter.mana = shooter.max_mana;
+        input.move_to(pixel).click();
+        for (int frame = 0; frame < 60 && enemy.is_active; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        CHECK_FALSE(enemy.is_active);
+    }
+}
+
+TEST_CASE("the mark of an active enemy lies on its top in Dotio's tilted views") {
+    Runtime runtime("Dotio tops", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    dotio::Application application(42);
+    auto &camera = runtime.camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = dotio::zoom_limits.maximum;
+    application.debug = true;
+    application.layers = {};
+    for (const auto layer : {dotio::Layer::active_agents})
+        if (!application.layers.selected(layer))
+            application.layers.toggle(layer);
+    application.advance(dotio::Application::tick_seconds, {}, camera);
+    auto &world = application.simulation();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    const auto &enemy = dotio::testing::wake(world, 0, world.get_player().body.position + Vec2{60, 0});
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        dotio::render_world(runtime, application, view);
+        runtime.end();
+        const Vec2 at = kinetra_lab::testing::pixel_at(camera, view, dotio::to_world(enemy.body.position),
+                                                       dotio::standing_height(enemy));
+        const auto pixel = runtime.reader().frame().pixel(int(at.x), int(at.y));
+        CHECK(pixel[0] > 250);
+        CHECK(pixel[1] > 250);
+        CHECK(pixel[2] < 5);
+    }
 }

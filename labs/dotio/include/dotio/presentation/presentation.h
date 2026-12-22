@@ -38,7 +38,7 @@ enum class Action { fire, map, count };
 using Actions = kinetra::Actions<Action>;
 const kinetra::Bindings<Action> &bindings();
 kinetra::ui::TouchControls<Action> touch_controls();
-Commands read_commands(const Actions &actions, const kinetra::Input &input, kinetra::Vec2 pointed,
+Commands read_commands(const Actions &actions, const kinetra::Input &input, const Pointed &pointed,
                        kinetra::Vec2 player);
 Commands read_commands(const kinetra::Input &input, const kinetra::Camera2D &camera);
 class PresentedPositions {

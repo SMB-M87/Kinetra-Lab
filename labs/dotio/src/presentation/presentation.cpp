@@ -55,18 +55,18 @@ ui::TouchControls<Action> touch_controls() {
          ui::floating(ui::action_stick(Action::fire, ui::TouchCorner::bottom_right, "FIRE"))}};
 }
 
-Commands read_commands(const Actions &actions, const Input &input, Vec2 pointed, Vec2 player) {
+Commands read_commands(const Actions &actions, const Input &input, const Pointed &pointed, Vec2 player) {
     Commands commands;
     commands.direction = actions.move;
     commands.camera_pan = commands.direction;
     const Vec2 stick = actions.stick[static_cast<std::size_t>(Action::fire)];
     constexpr float stick_aim_distance = 1000;
     commands.aim =
-        stick.x != 0 || stick.y != 0 ? player + kinetra::normalized(stick) * stick_aim_distance : pointed;
+        stick.x != 0 || stick.y != 0 ? player + kinetra::normalized(stick) * stick_aim_distance : pointed.aim;
     commands.shoot = actions[Action::fire].held || actions[Action::fire].started;
 
     commands.teleport = input.clicked;
-    commands.teleport_target = pointed;
+    commands.teleport_target = pointed.at;
 
     commands.zoom_steps = input.wheel;
 
@@ -74,7 +74,8 @@ Commands read_commands(const Actions &actions, const Input &input, Vec2 pointed,
 }
 
 Commands read_commands(const Input &input, const Camera2D &camera) {
-    return read_commands(read_actions(input, bindings()), input, camera.screen_to_world(input.mouse), {});
+    const Vec2 floor = camera.screen_to_world(input.mouse);
+    return read_commands(read_actions(input, bindings()), input, {std::nullopt, floor, floor}, {});
 }
 
 namespace {
@@ -109,22 +110,13 @@ class RuntimeRenderer {
         const auto delta = center - runtime_.camera.position;
         return std::abs(delta.x) <= half_view_.x + half.x && std::abs(delta.y) <= half_view_.y + half.y;
     }
-    void draw_line(Vec2 from, Vec2 to, float width, SolidHeight rise, Color color) const {
-        if (flat()) {
-            runtime_.renderer().line(from, to, width, color);
-            return;
-        }
-        const Vec2 along = to - from;
-        runtime_.solids().box((from + to) / 2, {length(along) / 2, width / 2}, signed_angle({1, 0}, along),
-                              rise, color);
-    }
 
   public:
     RuntimeRenderer(Runtime &runtime, const SceneCamera &eye)
         : runtime_(runtime), eye_(eye),
           half_view_(runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit)) {
         if (!flat())
-            floor_ = visible_floor(eye).expanded({solid_height::player, solid_height::player});
+            floor_ = visible_floor(eye, solid_height::player);
     }
     bool flat() const { return eye_.view().mode == ViewMode::flat; }
     void draw_circle(kinetra::Vec2 center, float radius, SolidHeight rise, kinetra::Color color) const {
@@ -148,7 +140,7 @@ class RuntimeRenderer {
         const SolidHeight rise{top, kinetra::distinct_height_in_view_heights *
                                         runtime_.camera.world_length(runtime_.camera.viewport.y)};
         const auto stroke = [&](Vec2 from, Vec2 to) {
-            draw_line(at + from * size, at + to * size, width, rise, ink);
+            runtime_.solids().line(at + from * size, at + to * size, width, rise, ink);
         };
         switch (glyph) {
         case dotio::StateGlyph::wave:
@@ -183,7 +175,7 @@ class RuntimeRenderer {
         const Vec2 half{std::abs(end.x - start.x) / 2 + arrow_width / 2,
                         std::abs(end.y - start.y) / 2 + arrow_width / 2};
         if (visible((start + end) / 2, half))
-            draw_line(start, end, arrow_width, arrow_rise, color);
+            runtime_.solids().line(start, end, arrow_width, arrow_rise, color);
     }
 };
 
@@ -226,7 +218,7 @@ void for_each_wall(dotio::Simulation &world, const SceneCamera &eye,
     const auto &camera = eye.camera();
     Vec2 first = camera.screen_to_world({0, 0}), last = camera.screen_to_world(camera.viewport);
     if (eye.view().mode != ViewMode::flat) {
-        const Aabb floor = visible_floor(eye);
+        const Aabb floor = visible_floor(eye, solid_height::wall);
         first = {floor.min.x, floor.max.y};
         last = {floor.max.x, floor.min.y};
     }
@@ -310,22 +302,25 @@ class WorldDrawing {
         if (!debug_)
             return;
         auto &enemies = world_.get_enemies();
-        if (renderer_.flat()) {
+        const bool flat = renderer_.flat();
+        if (flat)
             for (auto &enemy : enemies) {
-                draw_marks(enemy);
+                {
+                    const auto scene = runtime_.scene(eye_.view());
+                    draw_marks(enemy);
+                }
                 draw_label(enemy);
             }
-            draw_last_marks();
-            return;
-        }
         {
             const auto scene = runtime_.scene(eye_.view());
-            for (auto &enemy : enemies)
-                draw_marks(enemy);
+            if (!flat)
+                for (auto &enemy : enemies)
+                    draw_marks(enemy);
             draw_last_marks();
         }
-        for (auto &enemy : enemies)
-            draw_label(enemy);
+        if (!flat)
+            for (auto &enemy : enemies)
+                draw_label(enemy);
     }
 
   private:
@@ -342,17 +337,21 @@ class WorldDrawing {
     void draw_arrow(Vec2 position, Vec2 vector, Color color, const kinetra::ArrowStyle &style) const {
         kinetra::draw_debug_arrow(runtime_, to_world(position), vector, arrow_reference, color, style);
     }
-    const dotio::PhysicsObject *partner_of(std::size_t slot) const {
+    struct Partner {
+        const dotio::PhysicsObject *body;
+        float top;
+    };
+    std::optional<Partner> partner_of(std::size_t slot) const {
         auto &enemies = world_.get_enemies();
         for (const auto &plan : plans_)
             for (std::size_t side = 0; side < 2; ++side)
                 if (plan.movers[side] == slot) {
                     const auto other = plan.movers[1 - side];
                     if (other < enemies.get_size())
-                        return &enemies[other];
-                    return &world_.get_player();
+                        return Partner{&enemies[other], standing_height(enemies[other])};
+                    return Partner{&world_.get_player(), solid_height::player};
                 }
-        return nullptr;
+        return std::nullopt;
     }
 
     void draw_walls(Run run) const {
@@ -365,8 +364,10 @@ class WorldDrawing {
             if (run.solids)
                 runtime_.solids().box(center, wall_half, 0, {0, solid_height::wall},
                                       wall_color(row + row_offset, column + column_offset));
-            if (shapes)
+            if (shapes) {
+                const auto on_top = runtime_.raised(solid_height::wall);
                 draw_debug_box(runtime_, center, wall_half, 0, {0.6f, 0.8f, 1});
+            }
         });
     }
 
@@ -395,9 +396,10 @@ class WorldDrawing {
                     draw_debug_circle(runtime_, to_world(contact.position), world_length(contact.radius),
                                       layer_color::sensing);
             }
-            if (const auto *partner = layers_.selected(Layer::encounter) ? partner_of(slot) : nullptr)
-                runtime_.renderer().line(to_world(enemy.body.position), to_world(partner->body.position),
-                                         aid_width, layer_color::encounter);
+            if (const auto partner = layers_.selected(Layer::encounter) ? partner_of(slot) : std::nullopt)
+                runtime_.renderer().line(to_world(enemy.body.position),
+                                         to_world(partner->body->body.position), aid_width,
+                                         layer_color::encounter);
         }
     }
 
@@ -406,9 +408,11 @@ class WorldDrawing {
             if (run.solids)
                 renderer_.draw_circle(prop.body.position, prop.body.radius, {0, solid_height::crate},
                                       {0.65f, 0.45f, 0.2f, 1});
-            if (run.over && debug_ && layers_.selected(Layer::collision_shapes))
+            if (run.over && debug_ && layers_.selected(Layer::collision_shapes)) {
+                const auto on_top = runtime_.raised(solid_height::crate);
                 draw_debug_circle(runtime_, to_world(prop.body.position), world_length(prop.body.radius),
                                   {1, 0.8f, 0.2f});
+            }
         }
     }
 
@@ -430,6 +434,7 @@ class WorldDrawing {
                 const auto start =
                     kinetra::polyline_within(enemy.body.position, enemy.route.route(),
                                              enemy.body.radius - from_world({path_width / 2, 0}).x);
+                const auto on_top = runtime_.raised(standing_height(enemy));
                 draw_path(start.front(), std::span(start).subspan(1), color_of_state(enemy));
             }
         }
@@ -456,20 +461,26 @@ class WorldDrawing {
             return share_arrow(velocity, enemy.settling_speed(enemy.steering_limit()));
         };
         if (vectors) {
-            for (const auto &prop : world_.get_objects())
+            for (const auto &prop : world_.get_objects()) {
+                const auto on_top = runtime_.raised(solid_height::crate);
                 draw_arrow(prop.body.position, share_arrow(prop.body.velocity, player_top_speed_),
                            prop_vector_color, kinetra::velocity_arrow);
+            }
             for (auto &enemy : enemies)
-                if (enemy.is_active)
+                if (enemy.is_active) {
+                    const auto on_top = runtime_.raised(standing_height(enemy));
                     draw_arrow(enemy.body.position, enemy_arrow(enemy, enemy.body.velocity),
                                layer_color::vectors, kinetra::velocity_arrow);
+                }
             const auto &player = world_.get_player();
+            const auto on_top = runtime_.raised(solid_height::player);
             draw_arrow(player.body.position, share_arrow(player.body.velocity, player_top_speed_),
                        layer_color::vectors, kinetra::velocity_arrow);
         }
         for (auto &enemy : enemies) {
             if (!enemy.is_active)
                 continue;
+            const auto on_top = runtime_.raised(standing_height(enemy));
             if (forces)
                 for (const auto &force : force_arrows(enemy, layers_))
                     draw_arrow(enemy.body.position, force.vector, force.color, *force.style);
@@ -480,10 +491,14 @@ class WorldDrawing {
         for (std::size_t slot = 0; aids_ && layers_.selected(Layer::encounter) && slot < enemies.get_size();
              ++slot)
             if (enemies[slot].is_active && enemies[slot].aided)
-                if (const auto *partner = partner_of(slot))
-                    draw_debug_circle(runtime_, to_world(partner->body.position),
-                                      world_length(partner->body.radius) + 0.1f, layer_color::encounter);
+                if (const auto partner = partner_of(slot)) {
+                    const auto &body = partner->body->body;
+                    const auto on_top = runtime_.raised(partner->top);
+                    draw_debug_circle(runtime_, to_world(body.position), world_length(body.radius) + 0.1f,
+                                      layer_color::encounter);
+                }
         if (const auto *enemy = application_.selected_enemy()) {
+            const auto on_top = runtime_.raised(standing_height(*enemy));
             draw_debug_circle(runtime_, to_world(enemy->body.position),
                               world_length(enemy->body.radius) + 0.1f, {1, 1, 0});
             if (vectors || forces || wanted)
@@ -496,6 +511,7 @@ class WorldDrawing {
         if (!enemy.is_active)
             return;
         const auto position = to_world(enemy.body.position);
+        const auto on_top = runtime_.raised(standing_height(enemy));
         if (layers_.selected(Layer::active_agents) && !enemy.frozen)
             runtime_.renderer().circle(position, 0.18f, {1, 1, 0});
         if (layers_.selected(Layer::collision_shapes))
@@ -524,9 +540,13 @@ class WorldDrawing {
 
     void draw_last_marks() const {
         if (layers_.selected(Layer::collision_shapes)) {
-            const auto &player = world_.get_player();
-            draw_debug_circle(runtime_, to_world(player.body.position), world_length(player.body.radius),
-                              layer_color::collisions);
+            {
+                const auto &player = world_.get_player();
+                const auto on_top = runtime_.raised(solid_height::player);
+                draw_debug_circle(runtime_, to_world(player.body.position), world_length(player.body.radius),
+                                  layer_color::collisions);
+            }
+            const auto on_top = runtime_.raised(bolt_rise.top());
             for (const auto &bolt : world_.get_bolts())
                 if (bolt.is_active)
                     draw_debug_circle(runtime_, to_world(bolt.body.position),
@@ -565,14 +585,17 @@ void draw_world(Runtime &runtime, Application &application, SceneView view, floa
 }
 
 Pointed pointed_at(Application &application, const Camera2D &camera, SceneView view, Vec2 pixel) {
-    if (view.mode == ViewMode::flat)
-        return {std::nullopt, camera.screen_to_world(pixel)};
+    if (view.mode == ViewMode::flat) {
+        const Vec2 floor = camera.screen_to_world(pixel);
+        return {std::nullopt, floor, floor};
+    }
     const Vec2 shift = drawn_camera_shift(application);
     Camera2D drawn = camera;
     drawn.position += shift;
     const PresentedPositions presented(application);
     auto pointed = pointed_at(application.simulation(), SceneCamera{drawn, view}, pixel);
     pointed.at = pointed.at - shift;
+    pointed.aim = pointed.aim - shift;
     return pointed;
 }
 
@@ -588,12 +611,15 @@ namespace {
 void draw_moments(Runtime &runtime, Simulation &world, const Feedback &feedback, SceneView view) {
     const auto scene = runtime.scene(view);
     const auto offset = world.world_offset();
-    for (const auto &shown : feedback.rings())
+    for (const auto &shown : feedback.rings()) {
+        const auto on_top = runtime.raised(solid_height::enemy);
         kinetra::draw_pulse_ring(runtime, to_world(shown.at - offset), world_length(feedback_ring_radius),
                                  shown.pulse, shown.color);
+    }
     if (feedback.shake().highlighted(runtime.theme().motion)) {
         const auto &player = world.get_player();
         const float width = runtime.camera.world_length(kinetra::highlight_width(runtime.theme()));
+        const auto on_top = runtime.raised(solid_height::player);
         draw_debug_circle(runtime, to_world(player.body.position),
                           world_length(player.body.radius) + 2 * width, feedback_color::hurt);
     }
@@ -831,9 +857,9 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
                     const DebugMenu &menu, const InspectorView *inspector, const Camera2D &camera,
                     const ui::TouchControls<Action> *controls, const HudPlaces &places, SceneView view) {
     auto &world = application.simulation();
-    const auto circle = [&frame](Vec2 center, float radius, std::string_view card) {
+    const auto circle = [&frame](Vec2 center, float radius, SolidHeight rise, std::string_view card) {
         const std::array core{to_world(center)};
-        frame.explain_world(core, world_length(radius), card);
+        frame.explain_world(core, world_length(radius), rise, card);
     };
     {
         const PresentedPositions presented(application);
@@ -841,25 +867,26 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
             const std::array core{center + Vec2{-wall_half.x, -wall_half.y},
                                   center + Vec2{wall_half.x, -wall_half.y}, center + wall_half,
                                   center + Vec2{-wall_half.x, wall_half.y}};
-            frame.explain_world(core, 0, "dotio.object.wall");
+            frame.explain_world(core, 0, {0, solid_height::wall}, "dotio.object.wall");
         });
         for (const auto &prop : world.get_objects())
-            circle(prop.body.position, prop.body.radius, "dotio.object.crate");
+            circle(prop.body.position, prop.body.radius, {0, solid_height::crate}, "dotio.object.crate");
         for (auto &enemy : world.get_enemies())
             if (enemy.is_active)
-                circle(enemy.body.position, enemy.body.radius, state_card(enemy));
+                circle(enemy.body.position, enemy.body.radius, {0, standing_height(enemy)},
+                       state_card(enemy));
         for (auto &arrow : world.get_arrows())
             if (arrow.is_active) {
                 const std::array core{
                     to_world(arrow.body.position),
                     to_world(arrow.body.position - kinetra::normalized(arrow.body.velocity) * 30.0f)};
-                frame.explain_world(core, 0.1f, "dotio.object.arrow");
+                frame.explain_world(core, 0.1f, arrow_rise, "dotio.object.arrow");
             }
         for (auto &bolt : world.get_bolts())
             if (bolt.is_active)
-                circle(bolt.body.position, dotio::Bolt::radius, "dotio.object.bolt");
+                circle(bolt.body.position, dotio::Bolt::radius, bolt_rise, "dotio.object.bolt");
         const auto &player = world.get_player();
-        circle(player.body.position, player.body.radius, "dotio.object.player");
+        circle(player.body.position, player.body.radius, {0, solid_height::player}, "dotio.object.player");
     }
     const auto viewport = camera.viewport;
     const auto hud = hud_layout(application, viewport, controls, places);
