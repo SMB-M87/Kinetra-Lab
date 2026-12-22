@@ -67,6 +67,7 @@ void Crates::update(float delta, Player &player, Tracker<Enemy> &enemies, const 
         if (enemy.is_active && !enemy.frozen)
             moving.push_back(&enemy);
     std::vector<bool> clear_of_walls(crates_.size());
+    bool moved = true;
     const auto touch = [&](kinetra::Body &other, std::size_t crate) {
         auto &body = crates_[crate].body;
         if (kinetra::length(other.position - body.position) > contact_reach)
@@ -75,10 +76,12 @@ void Crates::update(float delta, Player &player, Tracker<Enemy> &enemies, const 
         if (hit) {
             kinetra::resolve_contact(other, body, *hit);
             clear_of_walls[crate] = false;
+            moved = true;
         }
         return hit.has_value();
     };
-    for (int pass = 0; pass < 6; ++pass) {
+    for (int pass = 0; pass < 6 && moved; ++pass) {
+        moved = false;
         for (std::size_t i = 0; i < crates_.size(); ++i) {
             auto &body = crates_[i].body;
             touch(player.body, i);
@@ -92,8 +95,11 @@ void Crates::update(float delta, Player &player, Tracker<Enemy> &enemies, const 
             const auto before = body;
             kinetra::collide_grid(body, grid.collision_view());
             clear_of_walls[i] = same_motion(before, body);
+            moved = moved || !clear_of_walls[i];
         }
+        const auto before = player.body;
         grid.handle_grid_collision(player);
+        moved = moved || !same_motion(before, player.body);
     }
 }
 

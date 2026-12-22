@@ -192,6 +192,7 @@ kinetra::ControlValue generation_value(const TrainingGeneration &generation, Dif
 
 inline constexpr std::array<std::uint64_t, 4> agent_check_seeds{1001, 1002, 1003, 1004};
 inline constexpr double agent_check_cap_seconds = 60;
+inline constexpr double agent_check_lookahead_seconds = 5;
 
 std::vector<std::string> agent_check_lines(unsigned jobs = 1);
 std::string_view committed_check_text();

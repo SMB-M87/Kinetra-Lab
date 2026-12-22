@@ -575,10 +575,15 @@ TEST_CASE("training refuses no seeds and no generations") {
                          std::invalid_argument);
 }
 
-TEST_CASE("the recorded check table names every difficulty on the four check seeds") {
+TEST_CASE(
+    "the recorded check table names every difficulty on the four check seeds, and one that looks ahead") {
     const auto lines = dotio::committed_check_lines();
-    REQUIRE(lines.size() == dotio::difficulty_count * dotio::agent_check_seeds.size());
-    for (std::size_t i = 0; i < lines.size(); ++i) {
+    const auto ruled = dotio::difficulty_count * dotio::agent_check_seeds.size();
+    REQUIRE(lines.size() == ruled + 1);
+    CHECK(kinetra::parse_json(lines.back()).at("policy").text() == "lookahead");
+    CHECK(kinetra::parse_json(lines.back()).at("ticks").integer() ==
+          std::int64_t(dotio::agent_check_lookahead_seconds * 60));
+    for (std::size_t i = 0; i < ruled; ++i) {
         const auto value = kinetra::parse_json(lines[i]);
         const auto difficulty = static_cast<dotio::Difficulty>(i / dotio::agent_check_seeds.size());
         CHECK(value.at("difficulty").text() == dotio::difficulty_word(difficulty));

@@ -3,6 +3,11 @@ name: Dotio agent
 on:
   workflow_dispatch:
     inputs:
+      player:
+        description: "rules: train the rules player and evaluate it. lookahead: evaluate the player that looks ahead, with the committed weights, its seeds split over eight jobs"
+        type: choice
+        options: [rules, lookahead]
+        default: rules
       difficulty:
         description: "Difficulty to train, or all four"
         type: choice
@@ -34,11 +39,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: dotio-agent-${{ github.ref }}-${{ inputs.difficulty }}
+  group: dotio-agent-${{ github.ref }}-${{ inputs.player }}-${{ inputs.difficulty }}
   cancel-in-progress: true
 
 jobs:
   train:
+    if: inputs.player == 'rules'
     name: train (${{ matrix.difficulty }})
     runs-on: ubuntu-24.04
     timeout-minutes: 300
@@ -118,4 +124,58 @@ jobs:
           name: dotio-agent-${{ matrix.difficulty }}
           path: ${{ env.OUT }}
           if-no-files-found: error
+          retention-days: 30
+
+  look-ahead:
+    if: inputs.player == 'lookahead'
+    name: look ahead (part ${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      DIFFICULTY: ${{ inputs.difficulty == 'all' && 'legendary' || inputs.difficulty }}
+      EVALUATION_SEEDS: ${{ inputs.evaluation_seeds }}
+      PART: ${{ matrix.part }}
+      OUT: dist/dotio-look-ahead-${{ matrix.part }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Install Ubuntu's packages
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ccache ninja-build nlohmann-json3-dev
+
+      - name: Build the agent, Release
+        run: |
+          cmake --preset headless
+          cmake --build --preset headless --target kinetra_dotio_agent
+
+      - name: Play this part of the evaluation seeds
+        run: |
+          first=${EVALUATION_SEEDS%-*} last=${EVALUATION_SEEDS#*-}
+          size=$(( (last - first + 8) / 8 ))
+          from=$(( first + PART * size )) to=$(( first + (PART + 1) * size - 1 ))
+          to=$(( to < last ? to : last ))
+          if [ "$from" -gt "$to" ]; then echo "No seeds for this part"; exit 0; fi
+          build-headless/kinetra_dotio_agent --policy lookahead --difficulty "$DIFFICULTY" \
+            --seeds "$from-$to" --jobs "$(nproc)" --out "$OUT" > "$RUNNER_TEMP/scores.jsonl"
+          head -n -1 "$RUNNER_TEMP/scores.jsonl" | while read -r line; do
+            echo "::notice title=lookahead on $DIFFICULTY::$line"
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: dotio-look-ahead-${{ matrix.part }}
+          path: ${{ env.OUT }}
+          if-no-files-found: ignore
           retention-days: 30
