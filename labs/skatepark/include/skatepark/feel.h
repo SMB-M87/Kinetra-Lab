@@ -32,7 +32,7 @@ inline constexpr float air_turn = 5, left_the_ground = 0.15f;
 
 inline constexpr float bump_speed = 2.5f, bump_lean = 0.6f;
 inline constexpr float lie_seconds = 1.2f;
-inline constexpr float hung_up_speed = 0.25f, hung_up_seconds = 1;
+inline constexpr float hung_up_speed = 0.25f, hung_up_seconds = 1, hung_up_flatness = 0.5f;
 inline constexpr float lost_seconds = 2;
 inline constexpr float safe_flatness = 0.97f, safe_seconds = 0.5f;
 

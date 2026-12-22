@@ -57,6 +57,11 @@ bool sound(const kinetra::Pose &pose) {
     return finite(pose.position) && std::isfinite(size) && size > 0;
 }
 
+bool lies_on_the_weight(const kinetra::RollingState &board) {
+    return board.wheels_touching() < kinetra::RollingState::wheel_count && board.weight_contact &&
+           board.weight_contact->normal.z > feel::hung_up_flatness;
+}
+
 kinetra::Pose upright(const kinetra::RollingState &board) {
     const auto pose = board.pose();
     return {pose.position, pose.rotation * kinetra::rotation_about({1, 0, 0}, board.axle_lean.front())};
@@ -181,12 +186,13 @@ void Rider::lie() {
 
 void Rider::notice_ground() {
     const auto &board = state_.board;
+    const bool hangs = (airborne() || lies_on_the_weight(board)) && speed() < feel::hung_up_speed;
+    state_.still_seconds = hangs ? state_.still_seconds + feel::tick_seconds : 0;
     if (airborne()) {
         state_.air_seconds += feel::tick_seconds;
-        state_.still_seconds = speed() < feel::hung_up_speed ? state_.still_seconds + feel::tick_seconds : 0;
         return;
     }
-    state_.air_seconds = state_.still_seconds = 0;
+    state_.air_seconds = 0;
     const float along = board.forward_speed();
     if (std::abs(along) > feel::travel_speed)
         state_.travel = along > 0 ? 1.f : -1.f;

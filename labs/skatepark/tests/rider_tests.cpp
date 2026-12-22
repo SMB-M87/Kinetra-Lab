@@ -489,3 +489,32 @@ TEST_CASE("A rider who gets up after riding a turn stands on the wheels, not in 
         lowest = std::min(lowest, body.wheel(i).z);
     CHECK(lowest > 0.8f * body.settings().wheel_radius);
 }
+
+TEST_CASE("A rider who pops too late against a ledge does not hang on it for good") {
+    Ride ride({ground(), ledge(0.4f)}, {.place = {0, -1.15f}, .turn = 2});
+    ride.roll(2);
+    ride.go(0.2f, popping);
+    ride.go(4);
+    const auto falls = ride.rider.state().falls;
+    const auto hung = ride.at();
+    for (const auto &controls : {up, down, left, right, popping, RideControls{}})
+        ride.go(2, controls);
+    const bool freed = ride.rider.state().falls > falls || kinetra::length(ride.at() - hung) > 0.3f;
+    CHECK(freed);
+}
+
+TEST_CASE("A rider who stands on the wheels and leans over a ledge is not thrown off") {
+    for (const auto &[height, pop] : {std::pair{0.5f, false}, std::pair{0.36f, true}}) {
+        CAPTURE(height);
+        Ride ride({ground(), ledge(height)}, {.place = {-1, -0.86f}});
+        int leaning = 0;
+        for (int i = 0; i < 5 * feel::ticks_per_second; ++i) {
+            ride.go(feel::tick_seconds, {.direction = {i < 240 ? -0.6f : 0, 0}, .pop = pop});
+            const auto &board = ride.rider.state().board;
+            const bool on_top = board.weight_contact && board.weight_contact->normal.z > 0.5f;
+            leaning += on_top && board.wheels_touching() == kinetra::RollingState::wheel_count ? 1 : 0;
+        }
+        CHECK(static_cast<float>(leaning) > feel::hung_up_seconds * feel::ticks_per_second);
+        CHECK(ride.rider.state().falls == 0);
+    }
+}
