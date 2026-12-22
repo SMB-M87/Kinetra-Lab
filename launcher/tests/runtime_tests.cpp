@@ -13,6 +13,7 @@
 #include "kinetra_lab/testing/page_storage.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
+#include "launcher/attract.h"
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include <SDL2/SDL.h>
@@ -1262,4 +1263,146 @@ TEST_CASE("a preview renders without touching the run's audio") {
     session->advance(1.0 / 60.0, input.next_frame(), runtime.camera);
     session->render(runtime);
     CHECK(runtime.audio().settings().volume == 0.3f);
+}
+
+TEST_CASE("every attract scene draws above its caption, on a desktop and a phone, without a sound") {
+    for (const auto &[width, height] : {std::pair{1280, 720}, std::pair{390, 844}}) {
+        CAPTURE(width);
+        Runtime runtime("Launcher attract", width, height);
+        runtime.reader().read_back(true);
+        runtime.poll(false);
+        runtime.audio().apply({.on = true, .volume = 0.5f});
+        const launcher::Options options{demo::default_agent_count, 42, dotio::default_difficulty};
+        auto settings = launcher::attract(options, launcher::applications(options));
+        const std::size_t scenes = settings.scenes.size();
+        settings.idle_seconds = 0.5;
+        settings.scene_seconds = 0.5;
+        AttractMode attract(std::move(settings));
+        const Vec2 viewport = runtime.camera.viewport;
+        const AttractLayout layout(viewport);
+        const Color bar = runtime.theme().colors.title_bar, text = runtime.theme().colors.bright;
+        attract.step(0, {}, viewport);
+        std::vector<std::size_t> drawn;
+        for (int frame = 0; frame < 200 && drawn.size() < scenes; ++frame) {
+            const auto step = attract.step(1.0 / 30, {}, viewport);
+            if (!attract.session())
+                continue;
+            attract.draw(runtime);
+            if (step != AttractStep::started && step != AttractStep::changed)
+                continue;
+            drawn.push_back(attract.scene().value());
+            CAPTURE(drawn.back());
+            runtime.poll(false);
+            attract.draw(runtime);
+            const Aabb strip{{0, layout.bar.top() + 1}, {viewport.x, viewport.y - 1}};
+            CHECK_MESSAGE(inked(runtime, strip, text) > 100, "the caption is in the bar");
+            const Aabb left{strip.min, {4, strip.max.y}}, right{{viewport.x - 4, strip.min.y}, strip.max};
+            CHECK_MESSAGE(inked(runtime, left, text) + inked(runtime, right, text) == 0,
+                          "and fits between its edges");
+            const Aabb picture{{0, 0}, layout.picture.size};
+            const auto channels = pixels(runtime, picture);
+            CHECK_MESSAGE(inked(runtime, picture, bar, 0) < int(channels.size() / 3), "the scene is drawn");
+        }
+        CHECK(drawn == std::vector<std::size_t>{0, 1, 2, 3});
+        CHECK(runtime.audio().settings().volume == 0.5f);
+        CHECK_FALSE(runtime.audio().available());
+        CHECK(glGetError() == GL_NO_ERROR);
+    }
+}
+
+TEST_CASE("no attract scene stands still for four seconds, on a desktop and a phone") {
+    for (const auto &[width, height] : {std::pair{1280, 720}, std::pair{390, 844}}) {
+        CAPTURE(width);
+        Runtime runtime("Launcher attract motion", width, height);
+        runtime.reader().read_back(true);
+        runtime.poll(false);
+        const launcher::Options options{demo::default_agent_count, 42, dotio::default_difficulty};
+        const auto settings = launcher::attract(options, launcher::applications(options));
+        const AttractLayout layout(runtime.camera.viewport);
+        const Vec2 size = layout.picture.size;
+        const Aabb middle{{size.x * 0.2f, size.y * 0.25f}, {size.x * 0.8f, size.y * 0.75f}};
+        for (std::size_t lab = 0; lab < settings.scenes.size(); ++lab) {
+            CAPTURE(lab);
+            Camera2D camera;
+            camera.viewport = size;
+            const auto scene = settings.scenes[lab].create(camera);
+            REQUIRE(scene);
+            scene->advance(0, {}, camera);
+            std::vector<std::uint8_t> last;
+            int still = 0;
+            for (int second = 0; second <= int(settings.scene_seconds); ++second) {
+                CAPTURE(second);
+                for (int frame = 0; second > 0 && frame < 15; ++frame)
+                    scene->advance(1.0 / 15, {}, camera);
+                runtime.poll(false);
+                runtime.begin();
+                runtime.draw_into(layout.picture, camera, [&] { scene->render(runtime); });
+                runtime.end();
+                const auto now = pixels(runtime, middle);
+                if (!last.empty()) {
+                    REQUIRE(now.size() == last.size());
+                    int changed = 0;
+                    for (std::size_t i = 0; i < now.size(); i += 3)
+                        changed += std::abs(int(now[i]) - int(last[i])) +
+                                       std::abs(int(now[i + 1]) - int(last[i + 1])) +
+                                       std::abs(int(now[i + 2]) - int(last[i + 2])) >
+                                   60;
+                    still = changed > 50 ? 0 : still + 1;
+                    CHECK(still < 4);
+                }
+                last = now;
+            }
+        }
+    }
+}
+
+TEST_CASE("CALM MODE set in the menu reaches every attract scene, the ones not started yet too") {
+    Runtime runtime("Launcher attract calm", 640, 480);
+    launcher::Options options{demo::default_agent_count, 42, dotio::default_difficulty};
+    options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
+    const auto settings = launcher::attract(options, launcher::applications(options));
+    for (const bool calm : {false, true}) {
+        CAPTURE(calm);
+        options.settings->accessibility()->calm = calm;
+        for (std::size_t lab = 0; lab < settings.scenes.size(); ++lab) {
+            CAPTURE(lab);
+            runtime.poll(false);
+            const auto scene = settings.scenes[lab].create(runtime.camera);
+            REQUIRE(scene);
+            scene->advance(0, {}, runtime.camera);
+            scene->render(runtime);
+            CHECK((runtime.theme().motion.flashes == ui::calm_motion.flashes) == calm);
+        }
+    }
+}
+
+TEST_CASE("the Enter that stops an attract scene starts no lab, and the menu is back") {
+    Runtime runtime("Launcher attract stop", 640, 480);
+    launcher::Options options{demo::default_agent_count, 42, dotio::default_difficulty};
+    auto registrations = launcher::applications(options);
+    auto bindings = launcher::launcher_bindings(options);
+    bindings.attract = launcher::attract(options, registrations);
+    bindings.attract.idle_seconds = 1e-9;
+    bindings.attract.scene_seconds = 1e9;
+    int scenes = 0, labs = 0;
+    for (auto &scene : bindings.attract.scenes)
+        scene.create = [&scenes, create = std::move(scene.create)](Camera2D &camera) {
+            ++scenes;
+            SDL_Event enter{};
+            enter.type = SDL_KEYDOWN;
+            enter.key.keysym.sym = SDLK_RETURN;
+            REQUIRE(SDL_PushEvent(&enter) == 1);
+            enter.type = SDL_KEYUP;
+            REQUIRE(SDL_PushEvent(&enter) == 1);
+            return create(camera);
+        };
+    for (auto &registration : registrations)
+        registration.create = [&labs, create = std::move(registration.create)](Camera2D &camera,
+                                                                               std::size_t configuration) {
+            ++labs;
+            return create(camera, configuration);
+        };
+    CHECK(run_launcher(runtime, std::move(registrations), std::nullopt, 12, std::move(bindings)) == 12);
+    CHECK(scenes >= 2);
+    CHECK_MESSAGE(labs == 0, "the press that stops a scene does not reach the menu");
 }
