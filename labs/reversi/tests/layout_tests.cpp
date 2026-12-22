@@ -36,8 +36,8 @@ TEST_CASE("the board is square, whole and on the screen, and nothing lies over a
         const Layout layout = layout_for(window);
         CHECK(layout.board.size.x == layout.board.size.y);
         CHECK(layout.square(0).size.x == std::floor(layout.square(0).size.x));
-        const std::array parts{layout.board,  layout.human,   layout.opponent,
-                               layout.status, layout.insight, layout.actions};
+        const std::array parts{layout.board,   layout.human,   layout.opponent,   layout.status,
+                               layout.insight, layout.actions, layout.swap_color, layout.give_up};
         for (std::size_t one = 0; one < parts.size(); ++one) {
             CAPTURE(one);
             CHECK(parts[one].left() >= 0);
@@ -49,7 +49,10 @@ TEST_CASE("the board is square, whole and on the screen, and nothing lies over a
                 CHECK_FALSE(overlap(parts[one], parts[other]));
             }
         }
-        CHECK(layout.actions.size.y >= kinetra::min_touch_target);
+        for (const Rect button : {layout.actions, layout.swap_color, layout.give_up}) {
+            CHECK(button.size.x >= kinetra::min_touch_target);
+            CHECK(button.size.y >= kinetra::min_touch_target);
+        }
     }
 }
 
@@ -100,8 +103,8 @@ TEST_CASE("while a window is dragged from small to large, every part stays whole
             CAPTURE(height);
             const Layout layout = layout_for({width, height});
             REQUIRE(layout.board.size.x == layout.board.size.y);
-            const std::array parts{layout.board,  layout.human,   layout.opponent,
-                                   layout.status, layout.insight, layout.actions};
+            const std::array parts{layout.board,   layout.human,   layout.opponent,   layout.status,
+                                   layout.insight, layout.actions, layout.swap_color, layout.give_up};
             for (std::size_t one = 0; one < parts.size(); ++one) {
                 CAPTURE(one);
                 REQUIRE(parts[one].size.x > 0);
@@ -112,6 +115,7 @@ TEST_CASE("while a window is dragged from small to large, every part stays whole
                 for (std::size_t other = one + 1; other < parts.size(); ++other)
                     REQUIRE_FALSE(overlap(parts[one], parts[other]));
             }
-            REQUIRE(layout.actions.size.y >= kinetra::min_touch_target);
+            for (const Rect button : {layout.actions, layout.swap_color, layout.give_up})
+                REQUIRE(button.size.y >= kinetra::min_touch_target);
         }
 }

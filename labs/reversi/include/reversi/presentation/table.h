@@ -19,7 +19,9 @@ class Table {
 
     void advance(double elapsed);
     bool place(Square square);
-    void new_game();
+    void new_game() { new_game(match_.settings().human); }
+    void new_game(Side human);
+    bool give_up();
 
   private:
     void play(Move move);

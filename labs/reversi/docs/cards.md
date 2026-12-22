@@ -59,8 +59,29 @@ try: Leave your opponent without a move and you play twice in a row.
 ```card id=reversi.hud.new_game
 title: New game
 what: Clears the board and starts the next game; R does the same.
-why: Random and Greedy may choose differently; the others answer the same moves the same way.
-try: Start one when the result is on the screen.
+why: Only a finished or given-up game counts, so a game you leave this way is not on the ladder.
+try: After the end the button says REMATCH: the same opponent and color again.
+```
+
+```card id=reversi.hud.swap_color
+title: Play the other color
+what: Starts a new game in the other color; the next games keep it.
+why: Black places the first disc, so with White you answer from the start.
+try: Beat an opponent with both colors.
+```
+
+```card id=reversi.hud.give_up
+title: Give up
+what: Ends the game you are in; it counts as lost.
+why: You need not play a lost game to its end, but the ladder remembers it.
+try: Look for a move that takes a corner before you do.
+```
+
+```card id=reversi.hud.ladder
+title: The ladder
+what: The six opponents, the strongest on top, with your games won, drawn and lost.
+why: Each knows one idea more than the one below; a filled mark is one you have beaten.
+try: Beat the lowest one without a mark, then climb: OPPONENTS is in the settings panel.
 ```
 
 ```card id=reversi.hud.help
@@ -109,7 +130,7 @@ try: Drag it to 0: everything is silent while SOUND stays on.
 
 ```card id=reversi.settings.data_folder
 title: Data folder
-what: Names the folder where the launcher keeps your settings, Dotio's records and your scene files.
+what: Names the folder where the launcher keeps your settings, records, Reversi's ladder and scene files.
 why: They are plain files: copy the folder to the same place on another computer to take them along.
 try: Press it to read how to move or forget them.
 ```

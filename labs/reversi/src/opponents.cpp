@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <random>
 #include <stdexcept>
+#include <string>
 
 namespace reversi {
 namespace {
@@ -35,6 +36,18 @@ Answer greedy_answer(const Position &position, const std::vector<Move> &moves, s
     result.principal_variation = {result.move};
     return result;
 }
+}
+
+Opponent opponent_named(std::string_view key) {
+    std::string names;
+    for (std::size_t rung = 0; rung < opponent_count; ++rung) {
+        const std::string_view known = opponent_cards.at(rung).key;
+        if (key == known)
+            return static_cast<Opponent>(rung);
+        names += rung == 0 ? "" : rung + 1 == opponent_count ? " or " : ", ";
+        names += known;
+    }
+    throw std::invalid_argument("Opponent must be " + names);
 }
 
 Answer answer(Opponent opponent, const Position &position, std::uint32_t seed) {

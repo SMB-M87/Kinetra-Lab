@@ -22,6 +22,7 @@
 #include "launcher/png_reader.h"
 #include "launcher/stills.h"
 #include "reversi/opponents.h"
+#include "reversi/presentation/ladder_file.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
 
@@ -337,6 +338,43 @@ TEST_CASE("REVERSI plays the seed the launcher was given, with Black for you, at
                   .seed = 1234, .opponent = reversi::Opponent::random, .human = reversi::Side::black});
         CHECK(game->table().match().moves().empty());
     }
+}
+
+TEST_CASE("REVERSI starts the opponent and color it was given, and the color you chose last after that") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.reversi_opponent = reversi::Opponent::strategist;
+    options.reversi_color = reversi::Side::white;
+    CHECK(launcher::selection(Variant::reversi, options).configuration ==
+          std::size_t(reversi::Opponent::strategist));
+    const auto registrations = launcher::applications(options);
+    CHECK(registrations[reversi_row].choice.default_configuration ==
+          std::size_t(reversi::Opponent::strategist));
+    const auto human = [&] {
+        kinetra::Camera2D camera;
+        const auto session = registrations[reversi_row].create(camera, 0);
+        const auto *game = dynamic_cast<const reversi::Session *>(session.get());
+        REQUIRE(game);
+        return game->table().match().settings().human;
+    };
+    CHECK(human() == reversi::Side::white);
+    CHECK(human() == reversi::Side::white);
+    CHECK(reversi::save_color(*options.store, reversi::Side::black));
+    CHECK(human() == reversi::Side::black);
+}
+
+TEST_CASE("each opponent's card tells your games against it, and the menu reads them again") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    for (const auto &card : reversi_lab.choice.entries)
+        CHECK(card.text.ends_with("Not played yet."));
+    REQUIRE(reversi::keep_result(*options.store, reversi::Opponent::greedy, reversi::Result::won));
+    REQUIRE(reversi::keep_result(*options.store, reversi::Opponent::greedy, reversi::Result::lost));
+    REQUIRE(reversi_lab.refresh);
+    const auto again = reversi_lab.refresh();
+    REQUIRE(again.entries.size() == reversi::opponent_count);
+    CHECK(again.entries.at(1).text.ends_with("1 won, 0 drawn, 1 lost."));
+    CHECK(again.entries.at(0).text.ends_with("Not played yet."));
 }
 
 TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and starts the one named") {

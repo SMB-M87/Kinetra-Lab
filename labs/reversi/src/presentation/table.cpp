@@ -24,11 +24,20 @@ bool Table::place(Square square) {
     return true;
 }
 
-void Table::new_game() {
+void Table::new_game(Side human) {
     auto settings = match_.settings();
     ++settings.seed;
+    settings.human = human;
     match_ = Match(settings);
     enter_stage();
+}
+
+bool Table::give_up() {
+    if (!match_.under_way())
+        return false;
+    match_.give_up();
+    enter_stage();
+    return true;
 }
 
 void Table::play(Move move) {

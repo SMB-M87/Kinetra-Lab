@@ -13,7 +13,7 @@ struct Layout {
     kinetra::ui::Rect human{}, opponent{};
     kinetra::ui::Rect status{};
     kinetra::ui::Rect insight{};
-    kinetra::ui::Rect actions{};
+    kinetra::ui::Rect actions{}, swap_color{}, give_up{};
     bool beside{};
 
     kinetra::ui::Rect square(Square square) const;

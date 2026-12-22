@@ -1,3 +1,4 @@
+#include "reversi/presentation/ladder_file.h"
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/screen.h"
 #include "reversi/presentation/session.h"
@@ -20,6 +21,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace reversi;
@@ -36,9 +38,10 @@ struct Player {
     TouchSession touch;
     Layout layout;
 
-    Player(Vec2 viewport, MatchSettings settings)
-        : session(create_session(settings)), touch{.session = *session, .camera = {}},
-          layout(layout_for(viewport)) {
+    Player(Vec2 viewport, MatchSettings settings, std::shared_ptr<kinetra_lab::Store> store = {})
+        : session(create_session(settings,
+                                 store ? kinetra_lab::guide_memory(std::move(store), "reversi") : nullptr)),
+          touch{.session = *session, .camera = {}}, layout(layout_for(viewport)) {
         touch.camera.viewport = viewport;
         touch.frames(1);
     }
@@ -143,6 +146,124 @@ TEST_CASE("NEW GAME answers a click, a tap and R") {
     CHECK(seed() == 7);
 }
 
+TEST_CASE("PLAY WHITE and PLAY BLACK start a game in the other color, by mouse and tap, and it is kept") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        Player player(viewport, {.seed = 4}, store);
+        player.click(player.layout.swap_color.center());
+        CHECK(player.table().match().settings().human == Side::white);
+        CHECK(player.table().match().settings().seed == 5);
+        CHECK(player.table().stage() == Stage::thinking);
+        CHECK(saved_color(*store) == Side::white);
+        CHECK(player.session->sounds().size() == 1);
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(1);
+        CHECK(player.table().match().settings().human == Side::white);
+        player.tap(player.layout.swap_color.center());
+        CHECK(player.table().match().settings().human == Side::black);
+        CHECK(saved_color(*store) == Side::black);
+    }
+}
+
+TEST_CASE("a finished game is on the ladder once, and still there after a restart") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    Ladder expected;
+    for (const Side human : {Side::black, Side::white}) {
+        Player player(phone, {.seed = 4, .human = human}, store);
+        CHECK(player.session->ladder() == expected);
+        play_a_game(player, [&](Vec2 point) { player.tap(point); });
+        player.touch.frames(30);
+        const auto result = player.table().match().result();
+        REQUIRE(result);
+        expected.record(Opponent::random, *result);
+        CHECK(player.session->ladder() == expected);
+        CHECK(load_ladder(*store).ladder == expected);
+        player.tap(player.layout.give_up.center());
+        CHECK(player.session->ladder() == expected);
+    }
+    CHECK(expected.tally(Opponent::random).games() == 2);
+}
+
+TEST_CASE("a game that ends in the frame that starts the next one counts") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    bool seen = false;
+    for (std::uint32_t seed = 0; seed < 40 && !seen; ++seed) {
+        Player player(desktop, {.seed = seed}, store);
+        while (player.table().stage() != Stage::over && !seen) {
+            const bool last = player.table().match().position().empty() != 0 &&
+                              std::popcount(player.table().match().position().empty()) == 1;
+            if (player.table().stage() == Stage::choosing) {
+                player.click(
+                    player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+            } else if (last && player.table().stage() == Stage::thinking) {
+                const int before = player.session->ladder().tally(Opponent::random).games();
+                player.touch.step = 10;
+                player.touch.input.tap(kinetra::Key::r);
+                player.touch.frames(1);
+                CHECK(player.table().match().moves().empty());
+                CHECK(player.session->ladder().tally(Opponent::random).games() == before + 1);
+                seen = true;
+            } else {
+                player.touch.frames(1);
+            }
+        }
+    }
+    CHECK(seen);
+}
+
+TEST_CASE("GIVE UP loses the game that is under way, and does nothing without one") {
+    for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        Player player(viewport, {.seed = 4, .opponent = Opponent::greedy}, store);
+        player.tap(player.layout.give_up.center());
+        CHECK(player.session->sounds().empty());
+        CHECK(player.table().stage() == Stage::choosing);
+        player.tap(player.center(sq("d3")));
+        REQUIRE(player.table().stage() == Stage::thinking);
+        player.tap(player.layout.give_up.center());
+        CHECK(player.table().stage() == Stage::over);
+        CHECK(status_line(player.table()) == "You gave up, GREEDY wins");
+        CHECK(player.session->ladder().tally(Opponent::greedy) == Tally{.lost = 1});
+        CHECK(load_ladder(*store).ladder == player.session->ladder());
+        player.touch.frames(60);
+        CHECK(player.table().match().moves().size() == 1);
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(1);
+        CHECK(player.table().stage() == Stage::choosing);
+        CHECK(player.table().match().settings().opponent == Opponent::greedy);
+        CHECK(player.session->ladder().tally(Opponent::greedy) == Tally{.lost = 1});
+    }
+}
+
+TEST_CASE("a game left for a new one is not on the ladder") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    Player player(desktop, {.seed = 4}, store);
+    for (const Vec2 button : {player.layout.actions.center(), player.layout.swap_color.center()}) {
+        player.click(player.center(sq("d3")));
+        REQUIRE(player.table().match().under_way());
+        player.click(button);
+        CHECK(player.table().match().moves().empty());
+    }
+    CHECK(player.session->ladder() == Ladder{});
+    CHECK_FALSE(store->read(ladder_entry));
+}
+
+TEST_CASE("results still count in the run when the store keeps nothing") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    const std::string newer = R"({"format": "reversi.ladder", "version": 2, "data": {}})";
+    store->write(ladder_entry, newer);
+    Player player(desktop, {.seed = 4}, store);
+    for (int game = 1; game <= 2; ++game) {
+        player.click(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+        player.click(player.layout.give_up.center());
+        CHECK(player.session->ladder().tally(Opponent::random).lost == game);
+        player.click(player.layout.actions.center());
+    }
+    CHECK(store->read(ladder_entry) == newer);
+}
+
 TEST_CASE("a press that takes something clicks, a press that does nothing is silent") {
     Player player(phone, {.seed = 4});
     player.tap(player.center(sq("a1")));
@@ -187,7 +308,8 @@ TEST_CASE("explain mode has a card for everything drawn and places no disc") {
         for (const char *card :
              {"reversi.board.squares", "reversi.board.disc", "reversi.board.newest_disc",
               "reversi.board.legal_move", "reversi.hud.score", "reversi.hud.turn", "reversi.hud.new_game",
-              "reversi.hud.help", "reversi.settings.settings_button"})
+              "reversi.hud.swap_color", "reversi.hud.give_up", "reversi.hud.ladder", "reversi.hud.help",
+              "reversi.settings.settings_button"})
             CHECK_MESSAGE(player.touch.shows(card), card);
         CHECK(player.unexplained() == 0);
         player.touch.tap_help();
@@ -216,6 +338,11 @@ TEST_CASE("the longest lines fit their places on a phone and a desktop") {
                 CHECK(width(ui::TextRole::heading, std::string(opponent.name) + said) <=
                       layout.status.size.x);
         CHECK(width(ui::TextRole::heading, "You have no move: you pass") <= layout.status.size.x);
+        CHECK(width(ui::TextRole::heading, "You gave up, ALPHA-BETA 4 wins") <= layout.status.size.x);
+        const float border = 2 * theme().metrics.gap * scale;
+        CHECK(width(ui::TextRole::body, "NEW GAME") + border <= layout.actions.size.x);
+        CHECK(width(ui::TextRole::body, "PLAY WHITE") + border <= layout.swap_color.size.x);
+        CHECK(width(ui::TextRole::body, "GIVE UP") + border <= layout.give_up.size.x);
     }
 }
 
@@ -403,12 +530,14 @@ TEST_CASE("the run's log tells each game's end once with its count, and the seed
     REQUIRE(over.size() == 1);
     const std::vector<kinetra::LogField> counts{{"black", disc_count(ended.position().of(Side::black))},
                                                 {"white", disc_count(ended.position().of(Side::white))},
-                                                {"moves", ended.moves().size()}};
+                                                {"moves", ended.moves().size()},
+                                                {"given_up", false}};
     CHECK(over.front().fields == counts);
     CHECK(told("new game").empty());
     player.tap(player.layout.actions.center());
     REQUIRE(told("new game").size() == 1);
-    CHECK(told("new game").front().fields == std::vector<kinetra::LogField>{{"seed", 5u}});
+    CHECK(told("new game").front().fields ==
+          std::vector<kinetra::LogField>{{"seed", 5u}, {"color", std::string("white")}});
     CHECK(told("over").size() == 1);
 }
 
