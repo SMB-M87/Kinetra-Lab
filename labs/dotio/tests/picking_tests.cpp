@@ -292,3 +292,35 @@ TEST_CASE("one pointer costs Dotio little work, however close to the horizon or 
             }
         }
 }
+
+TEST_CASE(
+    "while the view tips over Dotio points at the first body the sight meets, and at the floor beside") {
+    Crowded crowded(desktop);
+    int enemies = 0;
+    for (const auto view : kinetra_lab::testing::views_on_the_way()) {
+        CAPTURE(int(view.mode));
+        CAPTURE(view.tilt);
+        CAPTURE(view.field_of_view);
+        const SceneCamera eye{crowded.camera, view};
+        int others = 0, floors = 0, wrong = 0;
+        for (float y = 5.5f; y < desktop.y; y += 41)
+            for (float x = 5.5f; x < desktop.x; x += 41) {
+                const Vec2 pixel{x, y};
+                const auto pointed = dotio::pointed_at(crowded.world(), eye, pixel);
+                const auto seen = walked_along_the_sight(crowded.world(), eye, pixel);
+                enemies += seen.enemy.has_value();
+                others += seen.solid && !seen.enemy;
+                floors += !seen.solid;
+                const auto same = [&](const Seen &other) {
+                    return pointed.enemy == other.enemy && kinetra::distance(pointed.at, other.at) < 0.1f;
+                };
+                wrong += !same(seen) && !std::ranges::any_of(beside, [&](Vec2 step) {
+                    return same(walked_along_the_sight(crowded.world(), eye, pixel + step));
+                });
+            }
+        CHECK(others > 20);
+        CHECK(floors > 20);
+        CHECK(wrong == 0);
+    }
+    CHECK(enemies > 100);
+}

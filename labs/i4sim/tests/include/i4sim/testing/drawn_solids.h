@@ -34,15 +34,15 @@ inline std::optional<float> distance_along(const kinetra::Ray3 &ray, const Solid
     const auto &[from, along] = ray;
     float enter = (solid.top - from.z) / along.z, leave = (solid.base - from.z) / along.z;
     if (solid.round) {
-        const Vec2 offset = Vec2{from.x, from.y} - solid.center, step{along.x, along.y};
-        const float a = dot(step, step), b = dot(offset, step),
-                    c = dot(offset, offset) - solid.half.x * solid.half.x, inside = b * b - a * c;
+        const double x = double(from.x) - solid.center.x, y = double(from.y) - solid.center.y;
+        const double a = double(along.x) * along.x + double(along.y) * along.y, b = x * along.x + y * along.y,
+                     c = x * x + y * y - double(solid.half.x) * solid.half.x, inside = b * b - a * c;
         if (a == 0)
             return c <= 0 && enter <= leave ? std::optional{enter} : std::nullopt;
         if (inside < 0)
             return std::nullopt;
-        enter = std::max(enter, (-b - std::sqrt(inside)) / a);
-        leave = std::min(leave, (-b + std::sqrt(inside)) / a);
+        enter = std::max(enter, float((-b - std::sqrt(inside)) / a));
+        leave = std::min(leave, float((-b + std::sqrt(inside)) / a));
     } else {
         for (const auto &[start, step, center, half] :
              {std::array{from.x, along.x, solid.center.x, solid.half.x},

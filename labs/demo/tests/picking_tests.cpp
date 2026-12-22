@@ -605,3 +605,37 @@ TEST_CASE("in 3D Demo points at the floor ahead with the pointer at the horizon 
             CHECK_MESSAGE(away == 0, away, " of ", compared, " pointers point far from their floor point");
         }
 }
+
+TEST_CASE("while the view tips over Demo points at the first body on the line of sight") {
+    constexpr float margin = 0.02f;
+    for (const auto scenario : {Scenario::terrain, Scenario::rally}) {
+        CAPTURE(demo::scenario_name(scenario));
+        Application application(demo::default_agent_count, 7, scenario);
+        auto camera = window_camera(desktop);
+        for (int frame = 0; frame < 45; ++frame)
+            application.advance(1.0 / 60, {}, camera);
+        const auto &simulation = application.simulation();
+        for (const auto view : kinetra_lab::testing::views_on_the_way()) {
+            CAPTURE(int(view.mode));
+            CAPTURE(view.tilt);
+            CAPTURE(view.field_of_view);
+            const SceneCamera eye{camera, view};
+            int bodies = 0, floors = 0, wrong_body = 0, wrong_place = 0;
+            for (float y = 9; y < desktop.y; y += 37)
+                for (float x = 7; x < desktop.x; x += 29) {
+                    const Seen wide = first_seen(simulation, eye, {x, y}, margin);
+                    const Seen narrow = first_seen(simulation, eye, {x, y}, -margin);
+                    if (wide.body != narrow.body || wide.height - narrow.height > 0.1f)
+                        continue;
+                    const auto pointed = demo::pointed_at(simulation, eye, {x, y});
+                    ++(wide.body ? bodies : floors);
+                    wrong_place += distance(pointed.at, narrow.at) > 0.2f;
+                    wrong_body += pointed.body != narrow.body;
+                }
+            CHECK(bodies > 0);
+            CHECK(floors > 0);
+            CHECK(wrong_body == 0);
+            CHECK(wrong_place == 0);
+        }
+    }
+}

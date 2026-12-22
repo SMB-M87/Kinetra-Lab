@@ -464,3 +464,89 @@ TEST_CASE(
         CHECK_MESSAGE(blocks.wrong == 0, blocks.wrong << " of " << blocks.tried << ", " << blocks.first);
     }
 }
+
+TEST_CASE("while the view tips over a click still means the mover or producer seen under it") {
+    Factory factory(busy_floor(), desktop, {});
+    factory.camera.pixels_per_unit /= room_around;
+    for (int i = 0; i < 240; ++i)
+        factory.frame(1.0 / 60);
+    const auto solids = i4sim::test::drawn_solids(factory.simulation(), true);
+    for (const auto view : kinetra_lab::testing::views_on_the_way()) {
+        CAPTURE(int(view.mode));
+        CAPTURE(view.tilt);
+        CAPTURE(view.field_of_view);
+        const kinetra::SceneCamera eye{factory.camera, view};
+        Tally movers, producers;
+        across_window(desktop, 9, [&](Vec2 at) {
+            const auto seen = i4sim::test::plainly_seen_at(solids, eye, at, clear_of_edges);
+            if (!seen || i4sim::test::plainly_seen_at(solids, eye, at, near_an_edge) ||
+                (seen->kind != Seen::Kind::mover && seen->kind != Seen::Kind::producer))
+                return;
+            const bool mover = seen->kind == Seen::Kind::mover;
+            const auto hit = i4sim::picked_target(factory.simulation(), eye, at, i4sim::mouse_pick_pixels);
+            const auto kind = mover ? DisruptionKind::mover_failure : DisruptionKind::producer_stop;
+            (mover ? movers : producers).add(hit && hit->kind == kind && hit->index == seen->index, at);
+        });
+        CHECK(movers.tried > 3);
+        CHECK(producers.tried > 10);
+        CHECK_MESSAGE(movers.wrong == 0, movers.wrong << " of " << movers.tried << ", " << movers.first);
+        CHECK_MESSAGE(producers.wrong == 0,
+                      producers.wrong << " of " << producers.tried << ", " << producers.first);
+    }
+}
+
+TEST_CASE("a click on either standing barrier of a closed aisle selects that aisle, and B opens it again") {
+    for (const auto &[name, view] : tilted_views)
+        for (const std::size_t side : {std::size_t{0}, std::size_t{1}}) {
+            CAPTURE(name);
+            CAPTURE(side);
+            Factory factory(busy_floor(), desktop, view);
+            const auto &plan = factory.simulation().floor_plan();
+            const auto &grid = plan.grid();
+            for (int cell = 0; cell < grid.width() * grid.height() && plan.closed_aisles().empty(); ++cell)
+                if (plan.aisle_origin(cell))
+                    factory.controller.disrupt({DisruptionKind::aisle_block, std::size_t(cell), true});
+            REQUIRE(plan.closed_aisles().size() == 1);
+            const auto barrier = i4sim::aisle_barriers(plan, plan.closed_aisles().front()).at(side);
+            const Vec2 top = pixel_at(factory.camera, view, flip_y((barrier.from + barrier.to) / 2),
+                                      factory.height(i4sim::solid_share::barrier));
+            factory.click(top);
+            CHECK(factory.controller.selected_aisle());
+            factory.input.tap(i4sim::bindings()[FactoryAction::disrupt].chords.front().front());
+            factory.frame();
+            factory.frame();
+            CHECK(plan.closed_aisles().empty());
+        }
+}
+
+TEST_CASE("the first picture shows the whole floor of every blueprint, in every tilted view and window") {
+    std::vector<std::filesystem::path> blueprints;
+    for (const auto &entry :
+         std::filesystem::recursive_directory_iterator(i4sim::test::blueprint_directory()))
+        if (entry.path().extension() == ".json")
+            blueprints.push_back(entry.path());
+    REQUIRE(blueprints.size() > 5);
+    for (const auto &blueprint : blueprints)
+        for (const Vec2 viewport : {desktop, phone, Vec2{844, 390}, Vec2{640, 800}})
+            for (const auto &[name, view] : tilted_views) {
+                CAPTURE(blueprint.filename().string());
+                CAPTURE(viewport.x);
+                CAPTURE(name);
+                FactoryController controller(42, false, 200);
+                REQUIRE(controller.load(blueprint));
+                Camera2D camera;
+                camera.viewport = viewport;
+                SyntheticInput input;
+                REQUIRE(controller.run_frame(0, input.next_frame(), camera, {}, view));
+                const auto &plan = controller.simulation().blueprint();
+                const float producer = i4sim::solid_height(plan, i4sim::solid_share::producer);
+                for (const Vec2 corner :
+                     {Vec2{0, 0}, Vec2{plan.dimension.x, 0}, Vec2{0, plan.dimension.y}, plan.dimension})
+                    for (const float height : {0.f, producer}) {
+                        const Vec2 at = pixel_at(camera, view, flip_y(corner), height);
+                        CAPTURE(at.x);
+                        CAPTURE(at.y);
+                        CHECK(in_window(camera, at));
+                    }
+            }
+}
