@@ -4963,7 +4963,8 @@ TEST_CASE(
                     const auto &pixel = drawn[kind][i];
                     return std::max({pixel[0], pixel[1], pixel[2]}) > 200;
                 };
-                const Vec2 pixel{static_cast<float>(i % wide), static_cast<float>(i / wide)};
+                const std::size_t column = i % wide, row = i / wide;
+                const Vec2 pixel{static_cast<float>(column), static_cast<float>(row)};
                 apart += length(pixel - center) < reach / 2 && lit(0) != lit(1);
             }
             CHECK_MESSAGE(apart > 40, "mana and health have the same shape");

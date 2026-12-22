@@ -305,7 +305,7 @@ TEST_CASE("a run that fetches a gift replays to its end, also after a jump back 
     live.camera.viewport = {1280, 720};
     auto &world = live.application.simulation();
     std::uint64_t taken = 0;
-    while (live.application.ticks_total() < taken + 60 * 5) {
+    while (live.application.ticks_total() < taken + 300) {
         const auto from = world.get_player().body.position;
         const auto far = [from](const Gift &gift) { return kinetra::length(gift.position - from); };
         auto route = plan_route(world.grid(), from, std::ranges::min(world.gifts(), {}, far).position);
