@@ -1,4 +1,5 @@
 #include "dotio/presentation/presentation.h"
+#include "../../sketch/plan_sketch.h"
 #include "dotio/ai/wander.h"
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/hud_grips.h"
@@ -289,6 +290,9 @@ void draw_world(Runtime &runtime, Application &application, float player_scale =
     const auto draw_path = [&](Vec2 start, std::span<const Vec2> route, Color color) {
         kinetra_lab::draw_route(runtime, start, route, color, [](Vec2 point) { return to_world(point); });
     };
+    const bool plan = application.debug && application.layers.selected(Layer::plan);
+    if (plan)
+        draw_plan_sketch_under(runtime, application);
     for (auto &enemy : world.get_enemies())
         if (shows_path(enemy))
             draw_path(enemy.body.position, enemy.route.route(), color_of_state(enemy));
@@ -406,6 +410,8 @@ void draw_world(Runtime &runtime, Application &application, float player_scale =
             }
         }
     }
+    if (plan)
+        draw_plan_sketch_over(runtime, application);
     if (application.debug && application.layers.selected(Layer::collision_shapes)) {
         draw_debug_circle(runtime, to_world(world.get_player().body.position),
                           world_length(world.get_player().body.radius), layer_color::collisions);

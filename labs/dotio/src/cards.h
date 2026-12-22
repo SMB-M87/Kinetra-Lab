@@ -255,6 +255,15 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
+            "dotio.layer.plan",
+            "Plan",
+            "The pursuers that hunt together, ringed in rose, the way each takes to its goal, and your "
+            "expected way out, dashed.",
+            "From STRENGTH 2 up they search one small game together; equal numbers are the same round.",
+            "Set STRENGTH to 3, break sight with a few pursuers and see which corridors they close.",
+            "labs/dotio/docs/cards.md#layers",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.layer.pursue",
             "Pursue paths",
             "The routes of pursuing enemies, in yellow.",

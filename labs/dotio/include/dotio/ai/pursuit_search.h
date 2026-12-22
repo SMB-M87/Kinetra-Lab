@@ -137,7 +137,13 @@ class NoisyPursuitGame {
     kinetra::ZobristKeys keys_;
 };
 
+struct SketchStep {
+    std::size_t who, round;
+    std::size_t vertex;
+};
+
 struct PursuitPlan {
+    std::vector<SketchStep> steps;
     std::vector<std::size_t> goals;
     std::vector<std::vector<std::size_t>> paths;
     std::vector<std::size_t> line;
@@ -162,7 +168,18 @@ class PursuitSearch {
     std::optional<kinetra::MonteCarloSearch<NoisyPursuitGame>> tree_;
 };
 
+struct SketchPoint {
+    kinetra::Vec2 at;
+    std::size_t round{};
+};
+struct SketchTrack {
+    std::size_t slot{};
+    std::vector<SketchPoint> points;
+};
+
 struct PursuitGroup {
+    std::vector<SketchTrack> hunters;
+    std::vector<SketchPoint> prey;
     std::vector<std::size_t> slots;
     math::GridEntry player_cell;
     std::vector<kinetra::Vec2> goals;

@@ -132,6 +132,7 @@ if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/end_screen.cpp src/presentation/feedback.cpp
         src/presentation/hud_file.cpp
         src/presentation/hud_grips.cpp src/presentation/map.cpp src/presentation/presentation.cpp
+        sketch/plan_sketch.cpp
         src/presentation/record_file.cpp src/presentation/replay_file.cpp src/presentation/replay_studio.cpp
         src/presentation/scripted_player.cpp src/presentation/session.cpp
         src/presentation/settings_file.cpp)
@@ -233,4 +234,11 @@ if(KINETRA_BUILD_RUNTIME)
     kinetra_lab_add_non_ascii_folder(kinetra_smoke:dotio-data-non-ascii kinetra_dotio --data dotio/settings.json ON
         --difficulty hard --seed 42 --frames 30)
     kinetra_lab_add_smoke(dotio-legendary kinetra_dotio --difficulty legendary --seed 42)
+endif()
+
+if(KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
+    find_package(ZLIB REQUIRED)
+    add_executable(plan_sketch sketch/plan_sketch_main.cpp ${PROJECT_SOURCE_DIR}/tools/capture/src/png.cpp)
+    target_include_directories(plan_sketch PRIVATE ${PROJECT_SOURCE_DIR}/tools/capture/include)
+    target_link_libraries(plan_sketch PRIVATE kinetra_dotio_presentation ZLIB::ZLIB)
 endif()

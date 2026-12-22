@@ -198,6 +198,15 @@ PursuitPlan PursuitSearch::search(const kinetra::PursuitGame &game, const kinetr
     plan.paths.resize(game.pursuer_count());
     for (std::size_t i = 0; i < game.pursuer_count(); ++i)
         plan.paths[i].push_back(root.pursuers[i]);
+    {
+        auto step = root.step;
+        std::size_t round = 1;
+        for (const auto move : plan.line) {
+            plan.steps.push_back({game.mover(step), round, move});
+            round += game.closes_round(step) ? std::size_t{1} : std::size_t{0};
+            step = (step + 1) % game.cycle_length();
+        }
+    }
     std::size_t closed = 0;
     for (const auto move : plan.line) {
         if (closed >= rounds)
@@ -383,7 +392,9 @@ void PursuitPlanner::plan(Simulation &world) {
             planned_slots_.push_back(candidate.slot);
     }
 
-    PursuitGroup group{.slots = {},
+    PursuitGroup group{.hunters = {},
+                       .prey = {{Grid::center_of(*seen), 0}},
+                       .slots = {},
                        .player_cell = *seen,
                        .goals = {},
                        .depth = plan_.depth,
@@ -397,6 +408,14 @@ void PursuitPlanner::plan(Simulation &world) {
         enemies[candidate.slot].pursuit_goal = goal;
         group.goals.push_back(goal);
         goals_set_ = true;
+    }
+    for (std::size_t i = 0; i < planned_slots_.size(); ++i) {
+        const auto start = plan_.paths.at(i).front();
+        group.hunters.push_back({planned_slots_[i], {{Grid::center_of(window_->cell(start)), 0}}});
+    }
+    for (const auto &step : plan_.steps) {
+        auto &points = step.who == 0 ? group.prey : group.hunters.at(step.who - 1).points;
+        points.push_back({Grid::center_of(window_->cell(step.vertex)), step.round});
     }
     group_ = std::move(group);
 }

@@ -94,6 +94,7 @@ class Application {
     void explore(kinetra::Vec2 viewport);
 
   public:
+    int plan_sketch{1};
     bool debug{}, ghost{};
     bool invulnerable{};
     Layers layers = starting_layers;
