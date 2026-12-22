@@ -71,41 +71,6 @@ void draw_marks(kinetra::Runtime &runtime, ui::Rect bar, const std::vector<std::
     }
 }
 
-void two_line_list(ui::Frame &frame, ui::Rect rect, const std::vector<std::array<std::string, 2>> &items,
-                   ui::ListState &state, ui::FrameState &frame_state, std::string_view card) {
-    const auto &theme = frame.theme();
-    const float scale = frame.scale();
-    const float padding = theme.metrics.padding * scale;
-    const float height = ui::text_height(theme, ui::TextRole::body);
-    const float line = height + theme.metrics.gap;
-    ui::Theme tall = theme;
-    tall.metrics.row_height += line;
-    ui::Frame rows(frame.input(), tall, scale, frame_state, frame.runtime());
-    if (frame.covered(kinetra::ui_actions(frame.input()).point.position))
-        rows.cover(rect);
-    frame.explain(rect, card);
-    ui::list(rows, rect, std::vector<std::string>(items.size()), state, card);
-    auto *runtime = frame.runtime();
-    if (!runtime)
-        return;
-    const auto measure = [&](std::string_view text) {
-        return ui::drawn_text_width(*runtime, theme, ui::TextRole::body, text) * scale;
-    };
-    for (std::size_t item = 0; item < items.size(); ++item) {
-        const ui::Rect at = ui::list_row(rows, rect, state, item);
-        if (at.size.y <= 0)
-            continue;
-        kinetra::Vec2 origin{at.left() + padding, at.center().y - (height + line) * scale / 2};
-        for (const auto &text : items[item]) {
-            ui::draw_text(*runtime, theme, ui::TextRole::body,
-                          ui::elided(text, at.size.x - 2 * padding, measure), origin, scale,
-                          item == state.selected ? theme.colors.bright
-                                                 : theme.style(ui::TextRole::body).color);
-            origin.y += line * scale;
-        }
-    }
-}
-
 }
 
 std::string speed_text(double speed) {
@@ -307,24 +272,29 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const ui::Rect buttons{{content.left(), content.bottom() - row}, {content.size.x, row}};
     const ui::Rect note{{content.left(), buttons.top() - gap - row}, {content.size.x, row}};
     const ui::Rect rows{content.corner, {content.size.x, std::max(0.f, note.top() - gap - content.top())}};
-    std::vector<std::string> items;
-    std::vector<std::array<std::string, 2>> lines;
-    for (const auto &listed : replays_) {
-        items.push_back(listed_text(listed));
-        lines.push_back(listed_lines(listed));
-    }
-    if (items.empty()) {
-        lines.push_back({"No replay kept yet: every run that", "counts for the record keeps one."});
-        items.push_back(lines.front()[0] + " " + lines.front()[1]);
-    }
     const float across = rows.size.x - 2 * theme.metrics.padding * scale;
-    const bool one_line = std::ranges::all_of(items, [&](const std::string &item) {
-        return ui::text_width(theme, ui::TextRole::body, item) * scale <= across;
-    });
-    if (one_line)
-        ui::list(frame, rows, items, state_, replays_card);
-    else
-        two_line_list(frame, rows, lines, state_, rows_state_, replays_card);
+    const auto fits = [&](const std::string &text) {
+        return ui::text_width(theme, ui::TextRole::body, text) * scale <= across;
+    };
+    std::vector<std::string> items;
+    for (const auto &listed : replays_)
+        items.push_back(listed_text(listed));
+    if (items.empty())
+        items.emplace_back("No replay kept yet: every run that counts for the record keeps one.");
+    const std::size_t lines = std::ranges::all_of(items, fits) ? 1 : 2;
+    if (lines == 2) {
+        const auto measure = [&](std::string_view text) {
+            return ui::text_width(theme, ui::TextRole::body, text) * scale;
+        };
+        for (std::size_t index = 0; index < replays_.size(); ++index) {
+            const auto parts = listed_lines(replays_[index]);
+            items[index] =
+                ui::elided(parts[0], across, measure) + "\n" + ui::elided(parts[1], across, measure);
+        }
+        if (replays_.empty())
+            items = {"No replay kept yet: every run that\ncounts for the record keeps one."};
+    }
+    ui::list(frame, rows, items, state_, replays_card, lines);
     if (auto *runtime = frame.runtime()) {
         const std::string text = !note_.text.empty() ? note_.text
                                  : can_open_         ? "OPEN A FILE adds a replay someone sent you."

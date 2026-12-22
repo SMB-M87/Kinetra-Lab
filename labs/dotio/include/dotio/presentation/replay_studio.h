@@ -90,7 +90,6 @@ class ReplayList {
     std::vector<ListedReplay> replays_;
     bool can_open_{};
     kinetra::ui::ListState state_;
-    kinetra::ui::FrameState rows_state_;
     StudioNote note_;
 };
 
