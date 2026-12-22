@@ -1,4 +1,4 @@
-foreach(variant demo dotio i4sim evo)
+foreach(variant demo dotio i4sim evo reversi)
     set(log_dir "${LOG_DIR}/${variant}")
     file(REMOVE_RECURSE "${log_dir}")
     execute_process(COMMAND "${LAUNCHER}" --variant ${variant} --seed 42 --data memory --frames 1 --log "${log_dir}"
