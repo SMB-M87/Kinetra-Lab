@@ -61,7 +61,6 @@ ui::EndScreen end_screen_of(const Match &match, const Tally &tally, Kept kept) {
         screen.sections.emplace_back(
             ui::EndNotes{{"Its moves could not be saved: you can replay it until you leave for the menu."}});
     ui::EndSeries moves;
-    moves.label = "DISCS AFTER EACH MOVE";
     screen.sections.emplace_back(std::move(moves));
     screen.action = "REMATCH";
     screen.hint = "Space, Enter, click or tap";

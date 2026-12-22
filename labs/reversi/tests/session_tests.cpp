@@ -680,6 +680,47 @@ TEST_CASE("a finger held while your games open or close presses nothing when it 
     CHECK(player.table().match().moves().size() == 1);
 }
 
+TEST_CASE("the up and down keys walk your games after a press anywhere, and at once after opening") {
+    for (const Vec2 viewport : {desktop, phone}) {
+        CAPTURE(viewport.x);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        for (std::uint32_t seed = 0; seed < 8; ++seed) {
+            Match match({.seed = seed, .opponent = Opponent::greedy});
+            match.play(Move{sq("d3")});
+            match.give_up();
+            REQUIRE(
+                keep_game(*store, saved_game(match, std::chrono::sys_seconds{std::chrono::seconds{seed}})));
+        }
+        Player player(viewport, {.seed = 4}, store);
+        const auto press = [&](Vec2 point) {
+            viewport.x == desktop.x ? player.click(point) : player.tap(point);
+        };
+        press(games_button(viewport));
+        REQUIRE(player.session->games());
+        const GamesScreen &games = *player.session->games();
+        const GamesLayout places = games_layout(viewport);
+        const auto walks = [&](kinetra::Key key, std::uint32_t seed) {
+            player.touch.input.tap(key);
+            player.touch.frames(2);
+            CHECK(games.shown()->match.settings().seed == seed);
+        };
+        walks(kinetra::Key::down, 6);
+        press(places.list.corner + Vec2{40, 12});
+        CHECK(games.shown()->match.settings().seed == 6);
+        walks(kinetra::Key::down, 5);
+        player.wait(1);
+        press(places.steps[1].center());
+        walks(kinetra::Key::down, 4);
+        press(places.chart.center());
+        walks(kinetra::Key::down, 3);
+        press(places.board.center());
+        walks(kinetra::Key::up, 4);
+        press(places.filter.center());
+        REQUIRE(games.filter() == Opponent::greedy);
+        walks(kinetra::Key::down, 6);
+    }
+}
+
 TEST_CASE("your games without a game show an empty list, and nothing in it breaks") {
     Player player(phone, {.seed = 4}, std::make_shared<kinetra_lab::MemoryStore>());
     player.tap(games_button(phone));

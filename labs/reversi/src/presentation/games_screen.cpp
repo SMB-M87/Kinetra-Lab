@@ -375,11 +375,13 @@ GamesScreen::Press GamesScreen::frame(ui::Frame &frame, const GamesLayout &layou
     if (filtered)
         show_only(next_filter());
     ui::ListState still = list_;
-    const bool selected =
-        ui::list(frame, layout.list, rows_, pressable ? list_ : still, list_card, list_lines);
-    if (pressable && selected)
+    const bool list_live = live && (pointed || !kinetra::ui_actions(frame.input()).point.started);
+    ui::ListState &list = list_live ? list_ : still;
+    const bool selected = ui::list(frame, layout.list, rows_, list, list_card, list_lines) && list_live;
+    list.focused = true;
+    if (selected)
         show_selected();
-    draw_rows(frame, layout.list, pressable ? list_ : still);
+    draw_rows(frame, layout.list, list);
     frame.explain(layout.board, board_card);
     still_board(frame, layout.board, replay_ ? replay_->position() : Position{},
                 replay_ ? replay_->move().square : Move::no_square);
@@ -394,7 +396,7 @@ GamesScreen::Press GamesScreen::frame(ui::Frame &frame, const GamesLayout &layou
                          .step = replay_->step()});
     draw_words(frame, layout, ladder);
     ladder_table(frame, layout.ladder, ladder, filter_);
-    press.pressed = press.leave || filtered || (pressable && selected) || sought || stepped;
+    press.pressed = press.leave || filtered || selected || sought || stepped;
     if (live && (frame.input().hit(kinetra::Key::escape) || frame.input().hit(kinetra::Key::g)))
         press.leave = true;
     return press;
