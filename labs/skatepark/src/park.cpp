@@ -199,8 +199,12 @@ std::vector<ParkProblem> park_problems(const Park &park, std::span<const std::si
         for (std::size_t b = a + 1; b < park.size(); ++b)
             if ((asked[a] || asked[b]) && !may_share_a_place(park[a], taken[a], park[b], taken[b]))
                 problems.push_back({a, b, shared_place(park[a], park[b])});
+    const auto over_a_changed_slope = [&](const Part &part) {
+        return part.sizes[Size::drop] > 0 &&
+               std::ranges::any_of(changed, [&](std::size_t at) { return runs_down(part, park[at]); });
+    };
     for (std::size_t at = 0; at < park.size(); ++at)
-        if (asked[at])
+        if (asked[at] || over_a_changed_slope(park[at]))
             if (auto problem = footing_problem(park, at, [](std::size_t) { return true; }))
                 problems.push_back(std::move(*problem));
     return problems;

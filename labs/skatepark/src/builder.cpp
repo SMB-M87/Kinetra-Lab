@@ -23,7 +23,8 @@ int turned(int turn, int steps) {
 
 Part carried_along(const Part &part, const Part &before, const Part &after) {
     auto moved = part;
-    moved.place = in_park(after, in_part(before, part.place));
+    moved.place = after.turn == before.turn ? part.place + (after.place - before.place)
+                                            : in_park(after, in_part(before, part.place));
     moved.base += after.base - before.base;
     moved.turn = turned(part.turn, after.turn - before.turn);
     return moved;
