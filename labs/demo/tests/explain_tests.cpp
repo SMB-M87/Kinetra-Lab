@@ -22,6 +22,7 @@
 namespace {
 using kinetra::Key;
 using kinetra::SyntheticInput;
+using kinetra_lab::testing::check_place;
 using kinetra_lab::testing::check_toolbar;
 using kinetra_lab::testing::click_card;
 using kinetra_lab::testing::overlap;
@@ -32,16 +33,6 @@ using kinetra_lab::testing::toggle_debug_mode;
 using kinetra_lab::testing::unexplained;
 
 constexpr kinetra::Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
-
-void check_place(const kinetra_lab::Session &session, std::string_view card, kinetra::ui::Rect place) {
-    CAPTURE(card);
-    const auto shown = rect_of(session, card);
-    REQUIRE(shown.has_value());
-    CHECK(shown->left() == doctest::Approx(place.left()));
-    CHECK(shown->top() == doctest::Approx(place.top()));
-    CHECK(shown->size.x == doctest::Approx(place.size.x));
-    CHECK(shown->size.y == doctest::Approx(place.size.y));
-}
 
 }
 

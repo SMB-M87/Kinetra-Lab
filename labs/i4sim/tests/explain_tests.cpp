@@ -44,6 +44,7 @@ using kinetra::Key;
 using kinetra::MouseButton;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
+using kinetra_lab::testing::check_place;
 using kinetra_lab::testing::check_toolbar;
 using kinetra_lab::testing::click_card;
 using kinetra_lab::testing::count_shown;
@@ -61,16 +62,6 @@ kinetra::Camera2D window() {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
     return camera;
-}
-
-void check_place(const kinetra_lab::Session &session, std::string_view card, kinetra::ui::Rect place) {
-    CAPTURE(card);
-    const auto shown = kinetra_lab::testing::rect_of(session, card);
-    REQUIRE(shown.has_value());
-    CHECK(shown->left() == doctest::Approx(place.left()));
-    CHECK(shown->top() == doctest::Approx(place.top()));
-    CHECK(shown->size.x == doctest::Approx(place.size.x));
-    CHECK(shown->size.y == doctest::Approx(place.size.y));
 }
 
 std::optional<Vec2> world_point(const kinetra_lab::Session &session, const kinetra::Camera2D &camera,

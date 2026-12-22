@@ -27,6 +27,7 @@
 namespace {
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
+using kinetra_lab::testing::check_place;
 using kinetra_lab::testing::check_toolbar;
 using kinetra_lab::testing::click_card;
 using kinetra_lab::testing::count_shown;
@@ -43,16 +44,6 @@ kinetra::Camera2D window() {
     camera.viewport = {1280, 800};
     camera.pixels_per_unit = dotio::initial_zoom;
     return camera;
-}
-
-void check_place(const kinetra_lab::Session &session, std::string_view card, kinetra::ui::Rect place) {
-    CAPTURE(card);
-    const auto shown = rect_of(session, card);
-    REQUIRE(shown.has_value());
-    CHECK(shown->left() == doctest::Approx(place.left()));
-    CHECK(shown->top() == doctest::Approx(place.top()));
-    CHECK(shown->size.x == doctest::Approx(place.size.x));
-    CHECK(shown->size.y == doctest::Approx(place.size.y));
 }
 
 bool inspect_nearest(dotio::Application &application) {
