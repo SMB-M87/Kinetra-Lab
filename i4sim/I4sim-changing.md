@@ -101,6 +101,6 @@ A stored run also carries a *fingerprint*, one number computed from what decides
 
 **What is drawn later lies on top.** The order of drawing is the order of the layers.
 
-**No test looks at every pixel.** To see whether a change in drawing is right, save a frame with the environment variable `I4SIM_CAPTURE` and compare it yourself.
+**No test knows how the picture should look.** To see whether a change in drawing is right, save a frame with the environment variable `I4SIM_CAPTURE` and compare.
 
 **Diagnostics cost time.** Forces and aids are computed only when shown. If you add one, make sure it can also be filled in while the factory is paused, as `RefillDiagnostics` does.

@@ -50,6 +50,7 @@ You can also make a scene of your own, in a text file. [Your own scenes](Demo-sc
 | Click on the ground | Sends the selected agent there; without a selection, you walk there yourself |
 | Shift + click | You walk there, whatever is selected |
 | Ctrl / Shift + Ctrl | Opens the settings, and pauses / opens the debug menu |
+| TAB | Shows the world in the [next view](Shared-views): 2D, 2.5D or 3D |
 | Wheel or pinch | In debug mode: zooms |
 | Space, T, V | In debug mode: pause, one tick, slow motion |
 

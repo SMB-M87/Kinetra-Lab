@@ -67,6 +67,6 @@ It counts the enemies near you, but not all equally. One within five cells count
 
 The game never saves up. If no enemy was allowed in for a while, there is no sudden rush afterwards; at most one appears at a time.
 
-A new enemy never appears in view. It starts on a free cell outside your screen, not too near another enemy. In the first minutes that is never far past the edge. Over five minutes the area grows until it covers everything the game computes, so later in a round they may also start far away. Pausing stops this clock and dying sets it back.
+In 2D a new enemy never appears in view. It starts on a free cell outside what the 2D window shows, not too near another enemy. The tilted [views](Shared-views) show more floor than that, so there you can see one arrive: it grows from a dot to its full size in 0.4 seconds, or stands there at once in calm mode. Keeping it out of sight there too would give another round in each view. In the first minutes that is never far past the edge. Over five minutes the area grows until it covers everything the game computes, so later in a round they may also start far away. Pausing stops this clock and dying sets it back.
 
 How far from you enemies are still computed, and when they are thrown away, is part of [the endless maze](Dotio-maze#what-is-awake-around-you).

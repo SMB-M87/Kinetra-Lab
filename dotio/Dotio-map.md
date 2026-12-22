@@ -13,7 +13,7 @@ The maze has no end and no landmarks, so the way back is easy to lose. That is w
 
 ## The small map and the large one
 
-The **small map** sits at the top right. It shows a piece of the maze around the camera, 40 cells wide and 28 high. You are a dot in it, and so is every enemy that is on your screen at that moment. An enemy behind the edge of the screen is not on the map either, so the map never warns you early. A thin outline marks the part of the maze you are looking at.
+The **small map** sits at the top right. It shows a piece of the maze around the camera, 40 cells wide and 28 high. You are a dot in it, and so is every enemy that is on your screen at that moment. An enemy behind the edge of the screen is not on the map either, so the map never warns you early. A thin outline marks the part of the maze you are looking at. The map itself stays flat in [every view](Shared-views). In 3D you see a floor that is wide at the top and narrow at the bottom, and the outline is the box around it, so near the bottom it is wider than what you see.
 
 The **large map** opens with M or a click on the small one. It shows everything you have seen in this life at once. The game does not pause for it: enemies keep coming while you read. M or any click closes it, and that click does not count as a shot.
 

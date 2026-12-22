@@ -25,9 +25,9 @@ A file that cannot be loaded leaves the floor you had, and the screen says what 
 
 ## Moving around
 
-The camera follows the pointer only. Drag with the left button or one finger to move the floor: the spot under the pointer stays under it. The wheel or a pinch zooms, but only in debug mode. `F` fits the whole floor in the window again.
+The camera follows the pointer only. Drag with the left button or one finger to move the floor: the spot under the pointer stays under it. The wheel or a pinch zooms, but only in debug mode. `F` fits the whole floor in the window again, also after you changed the view.
 
-The arrow keys, WASD and a gamepad do nothing here, because there is no player to steer. A press that begins on a panel, on the debug menu or on the inspector never moves the floor.
+The arrow keys, WASD and a gamepad do not move the floor, because there is no player to steer. A press that begins on a panel, on the debug menu or on the inspector never moves the floor.
 
 ## Controls
 
@@ -44,6 +44,7 @@ The arrow keys, WASD and a gamepad do nothing here, because there is no player t
 | R | Restarts with the same seed and settings |
 | G | Turns the stream of new products on or off |
 | F | Fits the floor in the window |
+| TAB | Shows the factory in the [next view](Shared-views): 2D, 2.5D or 3D |
 | P | Opens the report of the run so far |
 | C | Compares two runs side by side |
 | Ctrl / Shift + Ctrl | Opens the settings / the debug menu |
@@ -97,7 +98,7 @@ Every time on screen is in simulated seconds, never in ticks. How finely the sim
 
 With a traffic policy on, the strip counts the movers that wait for it: `Park wait`, `Cross wait` for junctions, `Lane wait` for corridors, `Exit` for movers that wait until there is room behind a zone. `Retreat` counts the movers backing out of a corridor.
 
-A closed aisle is drawn dark with grey hatching and a striped barrier at both ends, a mover with a rushed product with a double frame and a double chevron. Shapes carry the meaning, so it does not depend on seeing color. The [colors](I4sim-docs-cards#colors) that do carry meaning are chosen to stay apart for every kind of color vision.
+A closed aisle is drawn dark with grey hatching and a striped barrier at both ends, which stands up in 2.5D and 3D; a mover with a rushed product with a double frame and a double chevron. Shapes carry the meaning, so it does not depend on seeing color. The [colors](I4sim-docs-cards#colors) that do carry meaning are chosen to stay apart for every kind of color vision.
 
 ## Messages
 

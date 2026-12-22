@@ -103,4 +103,4 @@ The program reads the PNG files with a small reader of its own, so no build need
 - **`kinetra_launcher:*`** starts the program with wrong options and checks the message and the exit code, before a window opens.
 - **`kinetra_smoke:launcher*`** starts the program normally, each lab with seed 42, and lets it draw 120 pictures. One of them runs it twice over the same data folder, to see that Dotio's last difficulty is still there.
 
-On the panel's height: Kinetra sizes the settings panel so that 440 of its own pixels fit in the window. i4sim's is the tallest, 425 with every section open. If you add a row there, that test tells you when it no longer fits.
+On the panel's height: Kinetra sizes the settings panel so that 440 of its own pixels fit in the window, and draws a taller panel smaller. The tallest, with every section open, takes at most 443 on the desktop and 479 in the browser, where it has more rows about your data. If you add a row, that test tells you when it grows past that.

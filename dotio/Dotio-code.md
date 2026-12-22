@@ -42,10 +42,10 @@ All of this is in [labs/dotio](https://github.com/SMB-M87/Kinetra-Lab/tree/main/
 - `ai/`: the states, wandering, the kamikaze rule, stepping aside and the group hunt.
 - `navigation/`: the maze, routes, hiding places and what you have seen.
 - `entities/`: you, the enemies, shots and crates, and how they bump.
-- `frame/`: the order within an update.
+- `frame/`: the order within an update, and which enemies have just appeared, so that the tilted views can let them grow in.
 - `debug/`: the debug menu and its layers.
 - `presentation/`: everything on the screen, and the saved files.
-- The top level holds what does not belong to one of these, such as the difficulties, the killcam, the replay and the record.
+- The top level holds what does not belong to one of these, such as the difficulties, the killcam, the replay, the record, and what the pointer [points at](Shared-views#what-a-click-means).
 
 Beside them, `agent/` holds the agent's weights, `experiments/` the [experiments](Dotio-tests-experiments), `docs/` the texts of the help cards, and `tests/` the [tests](Dotio-tests).
 

@@ -37,6 +37,7 @@ Dotio remembers the difficulty you last started, and starts there when you name 
 | --- | --- |
 | WASD or the arrow keys | Walk |
 | Hold the left mouse button | Aim at the pointer and shoot |
+| TAB | See the maze in the [next view](Shared-views): 2D, 2.5D or 3D |
 | M, or a click on the small map | Open the [large map](Dotio-map); M or a click closes it |
 | Drag the grip beside the map or the bars | [Move](Dotio-hud#moving-and-fading) the map or the bars |
 | `-` and `%` at the map, `%` at the bars | Fold the map, or fade the map or the bars |

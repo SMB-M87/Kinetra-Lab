@@ -14,7 +14,7 @@ A lab is a small program built on the Kinetra engine to try something out: a cro
 
 [Parent guide](Project-overview) · [Documentation index](Home)
 
-Subpages: [Explain cards](Shared-cards) · [Touch and pointer](Shared-controls) · [Look and sound](Shared-look) · [Shared code](Shared-code)
+Subpages: [Explain cards](Shared-cards) · [Touch and pointer](Shared-controls) · [The three views](Shared-views) · [Look and sound](Shared-look) · [Shared code](Shared-code)
 
 The labs: [Demo](Demo) · [Dotio](Dotio) · [i4sim](I4sim) · [Evo](Evo) · [Reversi](Reversi) · [Skatepark](Skatepark)
 
@@ -47,7 +47,8 @@ What goes where follows from one question: is it a mechanism or a habit? Finding
 
 Learn these once and they work everywhere:
 
-- **Settings.** The SETTINGS button or Ctrl opens a panel, and the lab stands still while it is open. The same rows stand in the same order everywhere; Reversi leaves out those it has no use for ([panels in every lab](Launcher-overlays)).
+- **Settings.** The SETTINGS button or Ctrl opens a panel, and the lab stands still while it is open. The rows that labs share stand in the same order everywhere; a lab leaves out those it has no use for ([panels in every lab](Launcher-overlays)).
+- **Three views.** In Demo, Dotio and i4sim, TAB shows the running world in 2D, 2.5D or 3D ([the three views](Shared-views)).
 - **Debug mode.** Shift+Ctrl opens a menu that shows what the lab is thinking and lets you change its values while it runs ([debug menu](Launcher-overlays-debug)). In debug mode Space pauses, T takes one step and V slows time down ([time and speed](Launcher-overlays-time)). Reversi has no debug mode: its board waits for you anyway.
 - **Help on request.** The `?` button explains whatever you point at ([below](#explain-cards)).
 - **Touch.** Every lab can be played with fingers. In Demo and Dotio you steer someone; in Evo and i4sim you only move the camera; in Reversi you tap a square ([touch and pointer](Shared-controls)).
