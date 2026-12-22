@@ -63,6 +63,8 @@ Beside them, `agent/` holds the agent's weights, `experiments/` the [experiments
 
 **Let something new happen in a frame.** If it changes the world, it belongs in `Application::run_frame`; otherwise the killcam and the replays go wrong. If it needs a new kind of input, the replay needs a command for that as well, in `replay_commands()`.
 
+**Show something at another moment.** The [rings, shakes and texts](Dotio-playing#hits-rings-and-cleared-waves) start in the logic, because only a tick knows which shot took down whom, and where. It adds a `Moment` to a list in the `Simulation`, and after the frame `Feedback` in the presentation turns that list into effects. So add a `MomentKind` in [moments.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/moments.h), add the moment where it happens, and give it its effect in `Feedback::advance`. A new ring color goes into `feedback_color::rings`, so that the [check for color vision](Shared-look) sees it. How strong everything is comes from `feedback_playful`, a preset in Kinetra; how many enemies make a wave is `wave_enemies` in [feedback.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/feedback.h).
+
 **Change the agent.** A new weight is a member of `RuleWeights` and a line in `rule_weight_fields`, and it must be in all four weight files. If the player needs to see something new, add it to `observe` first. After every change to either, record the [check table](Dotio-agent-training#keeping-the-result) again.
 
 One trap in C++ that has caught people here: if the parameter of a constructor has the same name as the member, then `velocity = velocity` assigns the parameter to itself and the member stays empty. Give it another name.
@@ -74,6 +76,7 @@ Most agreements are explained on the page of their subject: [one seed, one run](
 - **Slots stay where they are.** Enemies and shots live in fixed slots, and other parts keep pointers to them. Never move one.
 - **A body has one owner.** Every thing in the world holds its own `kinetra::Body`, and Kinetra changes it in place. Do not keep a copy of its place or speed.
 - **A death ends a round once.** While a round is over, a second hit does nothing, and `end_round()` draws no random number, so that recorded rounds stay the same.
+- **Moments are only for showing.** The list holds one frame: `Application::run_frame` empties it first, and past 32 the oldest goes. It is in no snapshot, fingerprint or replay, so no rule may read it. A place in it counts from the loaded part of the maze and shifts along with it; add `world_offset()` to keep it longer than a frame.
 - **Settings are not checked when you write them.** The debug menu stays within the limits by itself; code that sets them has to do so too.
 - **Dotio's look is one theme**, `dotio::theme()` in [theme.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/theme.h). Take colors and sizes from there, [as in every lab](Shared-look#its-look-is-its-theme).
 

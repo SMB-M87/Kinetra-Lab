@@ -57,6 +57,7 @@ A *suite* is a group of tests with one name in CTest. The name in the second col
 | What it guards | Suite |
 | --- | --- |
 | The end screen: its words, its buttons and its fit on many screen sizes | `kinetra_dotio_end_screen` |
+| The [rings, shakes and texts](Dotio-playing#hits-rings-and-cleared-waves): when they come, what counts as a wave, calm mode, and never a change to the round | `kinetra_dotio_feedback` |
 | Everything on screen has a help card; the map and moving the bars | `kinetra_dotio_explain` |
 | Everything that has to be drawn for real, with touch included; needs a graphics driver | `kinetra_dotio_graphics` |
 | The saved files: record, difficulty, places on screen and replays, also when a file is damaged | `kinetra_dotio_record_file`, `kinetra_dotio_settings_file`, `kinetra_dotio_hud_file`, `kinetra_dotio_replay_file` |

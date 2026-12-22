@@ -8,6 +8,7 @@ You walk through a maze without an end, enemies hunt you with bows, and you try 
 - [Saved difficulty](#saved-difficulty)
 - [Keyboard and mouse](#keyboard-and-mouse)
 - [Touch](#touch)
+- [Hits, rings and cleared waves](#hits-rings-and-cleared-waves)
 - [Debug mode](#debug-mode)
 
 [Dotio](Dotio) · [Documentation index](Home)
@@ -55,6 +56,23 @@ Two sticks appear at your first touch and hide again as soon as you use a key or
 Landing alone does nothing. You never fire a shot just because your thumb happened to come down off the middle of the stick. While the sticks are on screen, the bars for health, mana and bullet speed sit between them, unless you have moved the bars yourself.
 
 Everything else is a tap: the small map, the buttons, the end screen. How the sticks work in every lab is under [touch controls](Shared-controls#on-screen-controls).
+
+## Hits, rings and cleared waves
+
+In a busy corridor you cannot watch your bars as well. So the picture itself tells what just happened, at the place where it happened:
+
+- **You are hit:** the view shakes and flashes red.
+- **You hit an enemy and it stays standing:** a white ring grows around it for a moment.
+- **You take an enemy down:** the ring has the [color of its state](Dotio-enemies#colors-and-signs), so you learn whether it was still wandering or already after you.
+- **You walk into an enemy** that is not a kamikaze: a blue ring, and your own dot swells.
+- **You clear a wave:** WAVE CLEARED stands in the upper part of the screen for a second and a half.
+- **You die:** the hardest shake, a red flash, and ROUND OVER until the [card](Dotio-rounds#the-last-second) takes its place.
+
+Dotio sends no waves; enemies simply find you. What counts as one is a hunt: from the moment the first enemy comes after you until none is left. You cleared it if at least three different enemies took part and the last one fell to your shot. If the last one gives up, or you walk into it, the hunt just ends. The harder the difficulty, the rarer the text, because somebody is nearly always still after you.
+
+While you are invulnerable, a hit on you shows nothing. The killcam and the replays show none of these effects either.
+
+In calm mode nothing shakes, flashes or grows. A red border around the screen and a red outline around your dot tell that you were hit, the rings stand still, and the texts are there at once.
 
 ## Debug mode
 

@@ -15,7 +15,7 @@ A round ends when your health reaches zero. The world slows down and stops, and 
 
 ## The last second
 
-If the card appeared at once, it would cover the very arrow that killed you. So the world first plays on, slower and slower, for one second, stands still for a moment, and only then does the card fade in.
+If the card appeared at once, it would cover the very arrow that killed you. So the world first plays on, slower and slower, for one second, stands still for a moment, and only then does the card fade in. Until then the words ROUND OVER tell that this was the end, and not just [another hit](Dotio-playing#hits-rings-and-cleared-waves).
 
 ```mermaid
 flowchart LR
@@ -29,7 +29,7 @@ flowchart LR
 
 During that second you do nothing any more. You cannot walk, shoot or be hurt, and your shots still in the air earn nothing. The time you survived stopped at the hit.
 
-With CALM MODE on, the world stands still at once and the card is simply there, without a fade.
+With CALM MODE on, the world stands still at once. ROUND OVER shows for the short moment before the card, and then the card is simply there, without a fade.
 
 ## The card
 
