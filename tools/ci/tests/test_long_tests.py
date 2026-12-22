@@ -10,7 +10,7 @@ AREAS = ("labs", "launcher", "tools")
 PRESETS = json.loads((ROOT / "CMakePresets.json").read_text(encoding="utf-8"))["testPresets"]
 
 PROJECT = f"""\
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.16)
 project(long_tests CXX)
 set(CMAKE_CXX_STANDARD 20)
 enable_testing()
@@ -35,7 +35,7 @@ def case(name: str, decorator: str = "") -> str:
 
 def labels_of(build: Path) -> dict[str, set[str]]:
     listing = subprocess.run(
-        ["ctest", "--test-dir", str(build), "--show-only=json-v1"], capture_output=True, text=True, check=True
+        ["ctest", "--show-only=json-v1"], cwd=build, capture_output=True, text=True, check=True
     )
     labels = {}
     for test in json.loads(listing.stdout)["tests"]:
@@ -56,9 +56,11 @@ class LabelLongTests(unittest.TestCase):
         for name in ("first", "second", "third"):
             (cls.source / f"{name}.cpp").write_text(INCLUDE + case(f"of the {name} file"), encoding="utf-8")
         cls.write_cases(case("long", LONG))
-        subprocess.run(
-            ["cmake", "-G", "Ninja", "-S", str(cls.source), "-B", str(cls.build)], capture_output=True, check=True
+        result = subprocess.run(
+            ["cmake", "-S", str(cls.source), "-B", str(cls.build)], capture_output=True, text=True, check=False
         )
+        if result.returncode != 0:
+            raise AssertionError(result.stdout + result.stderr)
 
     @classmethod
     def write_cases(cls, cases: str) -> None:
