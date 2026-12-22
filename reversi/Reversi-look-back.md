@@ -2,6 +2,8 @@
 
 You lost this board game by thirty discs, but which move did it? The count of discs does not tell, because it jumps until the end. So the strongest computer opponent, SOLVER, goes through your finished game and says for each move whether another was better, and by how much. This page tells how to read its judgement, how far you can trust it, and how it is made without holding up the screen.
 
+![YOUR GAMES at move 50 of a game lost 30 to 34: a dot on the disc placed on g7, a frame around a7, the line "a7 was better by 26 discs", and a chart with a bar for each move and a line at the costliest one](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/reversi-games.png)
+
 ## Table of contents
 
 - [Finding the move](#finding-the-move)
@@ -16,13 +18,15 @@ You lost this board game by thirty discs, but which move did it? The count of di
 
 ## Finding the move
 
-Open [YOUR GAMES](Reversi-games) and pick a game. SOLVER starts by itself, whoever you played against, and the block under the board counts how many moves it has looked at. After a few seconds that line changes into, for example, "LOST AT MOVE 27, about 12 discs". Press the block, or M, to go to that move. In a game you won or drew, it says "COSTLIEST" instead of "LOST AT".
+Open [YOUR GAMES](Reversi-games) and pick a game. SOLVER starts by itself, whoever you played against, and the block under the board counts how many moves it has looked at. After a few seconds that line changes into, for example, "LOST AT MOVE 50, 26 discs". Press the block, or M, to go to that move. In a game you won or drew, it says "COSTLIEST" instead of "LOST AT".
 
 That is the move of yours that gave away the most. When two cost the same, it is the first. A game in which no move cost you a disc has none.
 
+The costliest move need not be the one after which you were behind. In the picture you play White and lose by 4 discs in the end. Yet at move 50 you could have won by 38 with a7, and after g7 still by 12. The smaller bars after it took the rest.
+
 You can also step through the game and read the judgement of each move, the opponent's too:
 
-- **Under the board** stands the better square and what it was worth, such as "b5 looked better by about 12 discs".
+- **Under the board** stands the better square and what it was worth, such as "a7 was better by 26 discs".
 - **On the board** a frame marks that square. You see the board after the move, with a dot on the disc that was placed.
 - **In the chart** each bar is what one move cost: yours go down from the middle, the opponent's go up. A bar reaches the edge at 16 discs. The line with a dot on top is your costliest move.
 
@@ -38,7 +42,7 @@ A move without a choice costs nothing: a pass, or the only square there was.
 
 In the last twelve empty squares SOLVER [calculates to the end](Reversi-opponents#work-is-counted-not-timed). The cost is then exact: it is what the move gives away when both sides play perfectly after it.
 
-Before that it is an estimate, and the screen says "about". SOLVER's estimate counts points for [mobility, corners and more](Reversi-opponents#what-makes-a-position-good), not discs. About 100 points go with one disc at the end of a game; measured over a hundred games it was 60 to 127, depending on how full the board is. Take such a number as large or small, not as a count.
+Before that it is an estimate, and the screen says "about", as in "b5 looked better by about 12 discs". SOLVER's estimate counts points for [mobility, corners and more](Reversi-opponents#what-makes-a-position-good), not discs. About 100 points go with one disc at the end of a game; measured over a hundred games it was 60 to 127, depending on how full the board is. Take such a number as large or small, not as a count.
 
 It also looks less far than when it plays: 20,000 positions a move instead of 400,000. That keeps the wait short. In 13 of 16 games it named the same costliest move as with ten times as many positions.
 

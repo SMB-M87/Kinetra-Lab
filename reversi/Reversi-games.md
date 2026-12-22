@@ -2,7 +2,7 @@
 
 You lost by thirty discs, and halfway you were still ahead. Where did it turn? Reversi keeps the games you finish, so you can walk through them again, move by move, with a chart of both sides' discs. This page tells how to look back at a game, which games are kept, and what a file with a game holds.
 
-![The screen YOUR GAMES: on the left the list of finished games with a small final board each, in the middle the board after move 35, on the right the chart of both sides' discs, four buttons to step and the ladder](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/sketches/1307/built-desktop.png)
+![The screen YOUR GAMES: on the left six finished games with a small final board each, in the middle the board after move 50 with a frame around a7, on the right the judgement, the chart, four buttons to step and the ladder](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/reversi-games.png)
 
 ## Table of contents
 

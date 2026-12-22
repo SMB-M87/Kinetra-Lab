@@ -20,6 +20,16 @@ This video is still being made. While version 0.3.0 grows, each new thing that i
 
 Both are described in [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh).
 
+**Five shots of [Reversi](Reversi)**, the board game that is new in this version. They have a script of their own, [reversi.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/reversi.sh), because [the capture tool](Tools-capture-scenes#a-player-for-reversi) films them and Evo's camera is not needed:
+
+| Shot | Shows | About |
+| --- | --- | ---: |
+| `turn` | Three turns: the enclosed discs turn over one after another, and the opponent thinks | 7 s |
+| `take-back` | A disc beside a corner loses the corner; TAKE BACK, and another move | 11 s |
+| `inside` | LOOK INSIDE, then your own moves judged, then a hint | 15 s |
+| `ladder` | The last moves of a won game, the end screen, and the count on the ladder one higher | 11 s |
+| `look-back` | SOLVER goes through a lost game and points at the move that cost most | 16 s |
+
 ## Make it
 
 ```sh
@@ -29,13 +39,21 @@ tools/capture/releases/v0_3_0/footage.sh build-graphics .docs/v0.3.0          # 
 tools/capture/releases/v0_3_0/footage.sh build-graphics .docs/v0.3.0 stream   # one
 ```
 
-You need ffmpeg. Each shot becomes a video, `stream.mp4`, and a file with data for every picture, `stream.jsonl`. The film stays out of Git.
+Reversi's shots need only the capture tool:
+
+```sh
+cmake --build --preset graphics --target kinetra_capture
+tools/capture/releases/v0_3_0/reversi.sh build-graphics .docs/v0.3.0             # all five
+tools/capture/releases/v0_3_0/reversi.sh build-graphics .docs/v0.3.0 take-back   # one
+```
+
+You need ffmpeg. Each shot of Reversi becomes a video, such as `reversi-turn.mp4`, 1920 by 1080 at 30 pictures per second. Each shot of Evo becomes a video, `stream.mp4`, and a file with data for every picture, `stream.jsonl`. The film stays out of Git.
 
 The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works). The script adds it to Evo, films, and takes it out again.
 
 ## Why a shot can go stale
 
-Both worlds grow from creatures that were taught in Evo's schools. If anyone changes what those schools teach, other creatures come out, and perhaps nobody passes the rock at second 92.
+The two worlds of Evo grow from creatures that were taught in Evo's schools. If anyone changes what those schools teach, other creatures come out, and perhaps nobody passes the rock at second 92.
 
 So before filming, `footage.sh` grows both worlds without a window and looks. Do at least five creatures pass the rock? Does the minute in the energy shot contain light, meals and a catch? If not, it stops and tells you to pick the scene again.
 
@@ -53,12 +71,13 @@ ctest --preset dev -L release-shot
 | Add a shot | A `take` line in `shoot.sh`, with a `world` line if it starts from a stored world, and a paragraph above |
 | Film the stream elsewhere | Its `world` line and the place, `at`, in its `take`; then run `kinetra_capture_release_stream` |
 | Pick the energy scene again | Its `world` line; then run `kinetra_capture_release_energy` |
+| Change a shot of Reversi | Its list of beats in [reversi.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp) |
 | Change the camera | `director.patch` of v0.2.0, as [its page](Tools-capture-releases-v0_2_0#change-it) says. Both videos use it |
 
 A [test](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/tests/test_release_shots.py) in the ordinary set reads `shoot.sh` and fails when a shot uses an option that Evo or the camera does not know.
 
 ## Invariants
 
-- **The film is what Evo draws.** The camera only moves and sets the speed.
+- **The film is what the lab draws.** In Evo the camera only moves and sets the speed.
 - **Two runs give the same film** on the same machine.
 - **No recording is kept in the repository.**

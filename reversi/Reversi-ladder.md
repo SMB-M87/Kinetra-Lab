@@ -2,7 +2,7 @@
 
 Reversi has six opponents, each stronger than the one before. Beat one and you want to know that tomorrow too, and see which one comes next. This page tells what the ladder beside the board shows, how you choose your color, which games count, and what happens when a result cannot be saved.
 
-![Reversi on a phone: under the board three buttons, and below them the six opponents with the games won, drawn and lost](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/sketches/1304/built-phone.png)
+![Reversi on a phone: under the board six buttons, and below them the six opponents with the games won, drawn and lost, three of them with a filled mark](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/reversi-phone.png)
 
 ## Table of contents
 

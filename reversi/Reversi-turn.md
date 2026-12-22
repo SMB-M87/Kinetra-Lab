@@ -2,6 +2,8 @@
 
 In this board game one disc can turn many others, and the computer answers at once. Without some care you would lose track of who did what. This page tells which stages a turn has, what you see and hear in each, and how you take a move back to try another.
 
+![A few turns of Reversi: discs turn one after the other, a disc beside the corner loses that corner, TAKE BACK is pressed, and another square is chosen](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/reversi-clip.gif)
+
 ## Table of contents
 
 - [Whose turn it is](#whose-turn-it-is)
