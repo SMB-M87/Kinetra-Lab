@@ -15,6 +15,7 @@
 namespace dotio {
 class Crates;
 class Grid;
+class Moments;
 
 class Projectiles {
   public:
@@ -34,9 +35,9 @@ class Projectiles {
     void clear();
 
     std::optional<kinetra::Vec2> update_arrows(float delta, bool invulnerable, bool inert, Player &player,
-                                               const Grid &grid, Crates &crates);
+                                               const Grid &grid, Crates &crates, Moments &moments);
     int update_bolts(float delta, bool inert, Tracker<Enemy> &enemies, Player &player, const Grid &grid,
-                     Crates &crates);
+                     Crates &crates, Moments &moments);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);
