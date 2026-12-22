@@ -161,6 +161,7 @@ TEST_CASE("a taken gift rings in its color and names what it gave where it lay, 
             Arena arena;
             const Vec2 at = arena.player() + Vec2{25, 0};
             arena.world->add_gift({.kind = kind, .position = at});
+            arena.world->get_player().*traits_of(kind).value -= traits_of(kind).amount;
             arena.world->take_gifts();
             REQUIRE(arena.kinds() == Kinds{MomentKind::gift});
             arena.frame(motion);

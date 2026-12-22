@@ -66,9 +66,10 @@ void Pickups::shift(kinetra::Vec2 shift) {
 
 void Pickups::take(Player &player, Moments &moments) {
     std::erase_if(gifts_, [&](const Gift &gift) {
-        if (kinetra::length(gift.position - player.body.position) > radius + player.body.radius)
-            return false;
         const auto &given = traits_of(gift.kind);
+        if (player.*given.value >= player.*given.most ||
+            kinetra::length(gift.position - player.body.position) > radius + player.body.radius)
+            return false;
         player.*given.value = std::min(player.*given.most, player.*given.value + given.amount);
         if (gift.dead_end)
             taken_.push_back(*gift.dead_end);

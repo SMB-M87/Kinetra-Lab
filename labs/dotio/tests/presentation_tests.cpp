@@ -4939,6 +4939,7 @@ TEST_CASE(
                 auto &player = scene.world().get_player();
                 const Vec2 home = player.body.position;
                 player.body.position = at;
+                player.*gift.value -= gift.amount;
                 scene.world().take_gifts();
                 player.body.position = home;
                 scene.advance(1.0 / 60);
@@ -4983,6 +4984,7 @@ TEST_CASE("a Dotio gift and the text of its pickup show in every view (#478)") {
         CHECK(lying.size.x > 25);
         CHECK(lying.size.x < 90);
         scene.world().get_player().body.position += Vec2{60, 0};
+        scene.world().get_player().mana -= dotio::traits_of(dotio::GiftKind::mana).amount;
         scene.world().take_gifts();
         scene.world().get_player().body.position -= Vec2{60, 0};
         scene.advance(1.0 / 60);

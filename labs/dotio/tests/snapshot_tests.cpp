@@ -199,8 +199,10 @@ TEST_CASE("a dotio snapshot keeps the gifts in the world, the taken ones and a g
     const auto home = world.get_player().body.position;
     const auto taken = world.gifts().front();
     world.get_player().body.position = taken.position;
+    world.get_player().*traits_of(taken.kind).value -= traits_of(taken.kind).amount;
     world.take_gifts();
     world.get_player().body.position = home;
+    world.get_player().health = 50;
     world.add_gift({.kind = GiftKind::health, .position = home, .lasts = 900, .ticks_left = 600});
     const auto text = snapshot_of(*run);
     auto again = restored(text);

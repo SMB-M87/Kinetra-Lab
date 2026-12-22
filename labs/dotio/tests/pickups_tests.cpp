@@ -62,7 +62,7 @@ TEST_CASE("touching a gift gives mana or health up to the player's most, once (#
     };
     for (const auto &[kind, value, before, after] :
          {Case{GiftKind::mana, &Player::mana, 20, 50}, Case{GiftKind::mana, &Player::mana, 85, 100},
-          Case{GiftKind::mana, &Player::mana, 100, 100}, Case{GiftKind::health, &Player::health, 20, 45},
+          Case{GiftKind::health, &Player::health, 20, 45},
           Case{GiftKind::health, &Player::health, 90, 100}}) {
         CAPTURE(static_cast<int>(kind));
         CAPTURE(before);
@@ -84,6 +84,25 @@ TEST_CASE("touching a gift gives mana or health up to the player's most, once (#
         player.*value = before;
         world->take_gifts();
         CHECK(player.*value == before);
+        CHECK(world->moments().size() == 1);
+    }
+}
+
+TEST_CASE("a gift stays for later while the player's bar is full (#478)") {
+    for (const auto &[kind, value] :
+         {std::pair{GiftKind::mana, &Player::mana}, {GiftKind::health, &Player::health}}) {
+        CAPTURE(static_cast<int>(kind));
+        auto world = testing::fixture();
+        auto &player = world->get_player();
+        player.health = player.max_health;
+        player.mana = player.max_mana;
+        world->add_gift({.kind = kind, .position = player.body.position});
+        world->take_gifts();
+        CHECK(world->gifts().size() == 1);
+        CHECK(world->moments().empty());
+        player.*value -= 1;
+        world->take_gifts();
+        CHECK(world->gifts().empty());
         CHECK(world->moments().size() == 1);
     }
 }
@@ -196,6 +215,7 @@ TEST_CASE("a taken gift stays away after its part of the maze was unloaded, unti
     const auto all = placed(*world);
     const auto gift = world->gifts().front();
     player.body.position = gift.position;
+    player.*traits_of(gift.kind).value -= traits_of(gift.kind).amount;
     world->take_gifts();
     auto left = all;
     left.erase({gift.dead_end->row, gift.dead_end->column, gift.kind});
