@@ -53,7 +53,7 @@ constexpr std::size_t most_debug_rows() {
     return 2 + groups + most_parts;
 }
 
-float scene_zoom(kinetra::Vec2 viewport, kinetra::Vec2 recorded) {
+float scene_zoom(kinetra::Vec2 viewport, kinetra::Vec2 recorded, kinetra::SceneView scene) {
     if (viewport.x <= 0 || viewport.y <= 0)
         return debug_zoom_limits.minimum;
     const auto view = recorded.x > 0 && recorded.y > 0 ? recorded : viewport;
@@ -61,8 +61,22 @@ float scene_zoom(kinetra::Vec2 viewport, kinetra::Vec2 recorded) {
         const float widest = std::max(watched, studio_widest_view);
         return world_length(2 * Application::active_view * std::min(pixels, widest));
     };
-    return ui::fit_scale(viewport, {reach(view.x, viewport.x), reach(view.y, viewport.y)},
-                         debug_zoom_limits.maximum);
+    const kinetra::Vec2 whole{reach(view.x, viewport.x), reach(view.y, viewport.y)}, middle = viewport / 2;
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    camera.pixels_per_unit = ui::fit_scale(viewport, whole, debug_zoom_limits.maximum);
+    if (scene.mode == kinetra::ViewMode::flat)
+        return camera.pixels_per_unit;
+    constexpr int rounds = 12;
+    for (int round = 0; round < rounds; ++round) {
+        const auto seen = screen_bounds(kinetra::SceneCamera{camera, scene}, {whole / -2, whole / 2}, 0, 0);
+        if (!seen)
+            break;
+        const kinetra::Vec2 farthest{std::max(middle.x - seen->left(), seen->right() - middle.x),
+                                     std::max(middle.y - seen->top(), seen->bottom() - middle.y)};
+        camera.pixels_per_unit *= ui::fit_scale(middle, farthest, debug_zoom_limits.maximum);
+    }
+    return std::min(camera.pixels_per_unit, debug_zoom_limits.maximum);
 }
 
 constexpr kinetra_lab::RowCard view_cards[]{{"DEBUG VIEW", "dotio.replay.debug_view"},
@@ -334,7 +348,7 @@ void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kine
 
     auto &world = player_.shown().simulation();
     const auto offset = world.world_offset();
-    const float scene = scene_zoom(camera.viewport, player_.recorded_view());
+    const float scene = scene_zoom(camera.viewport, player_.recorded_view(), view);
     if (std::exchange(frame_scene_, false)) {
         ghost_ = false;
         pixels_per_unit_ = scene;

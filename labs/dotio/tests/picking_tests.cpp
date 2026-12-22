@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -191,5 +192,96 @@ TEST_CASE("the visible floor holds every floor point of the window, and a far ho
             const auto capped = dotio::visible_floor(SceneCamera{camera, view});
             CHECK(capped.max.x - capped.min.x <= 2 * dotio::farthest_floor);
             CHECK(capped.max.y - capped.min.y <= 2 * dotio::farthest_floor);
+        }
+}
+
+TEST_CASE("Dotio points at the walls and enemies it shows after the maze moved along with the player") {
+    for (const auto &[name, view] : tilted_views) {
+        CAPTURE(name);
+        Crowded crowded(desktop);
+        auto &world = crowded.world();
+        const auto before = world.world_offset();
+        int column = 120;
+        while (world.terrain_cell(120, column))
+            ++column;
+        world.get_player().body.position = dotio::Grid::center_of({120, column});
+        world.get_player().body.velocity = {};
+        crowded.application.advance(dotio::Application::tick_seconds, {}, crowded.camera);
+        REQUIRE(kinetra::distance(world.world_offset(), before) > 1000);
+        for (std::size_t slot = 0; slot < world.get_enemies().get_size(); ++slot)
+            world.get_enemies()[slot].is_active = false;
+        const SceneCamera eye{crowded.camera, view};
+        const auto home = dotio::Grid::cell_of(world.get_player().body.position);
+        int walls = 0, enemies = 0;
+        for (int row = home.row - 3; row <= home.row + 3; ++row)
+            for (int beside = home.column - 5; beside <= home.column + 5; ++beside) {
+                const Vec2 center = dotio::Grid::center_of({row, beside});
+                const bool wall = world.terrain_cell(row, beside) != 0;
+                const bool crate = std::ranges::any_of(world.get_objects(), [&](const auto &object) {
+                    return kinetra::distance(object.body.position, center) < 120;
+                });
+                if (crate || kinetra::distance(center, world.get_player().body.position) < 120)
+                    continue;
+                CAPTURE(row);
+                CAPTURE(beside);
+                auto &enemy = dotio::testing::wake(world, 0, center);
+                enemy.is_active = !wall;
+                const float top = wall ? dotio::solid_height::wall : dotio::standing_height(enemy);
+                const auto pointed = dotio::pointed_at(
+                    world, eye, pixel_at(crowded.camera, view, dotio::to_world(center), top));
+                CHECK(pointed.enemy.has_value() == !wall);
+                CHECK(kinetra::distance(pointed.at, dotio::to_world(center)) < 0.05f);
+                walls += wall;
+                enemies += !wall;
+            }
+        CHECK(walls > 5);
+        CHECK(enemies > 5);
+    }
+}
+
+TEST_CASE("in 3D Dotio aims at the floor ahead with the pointer at the horizon, above it and beside it") {
+    for (const Vec2 window : {desktop, phone}) {
+        CAPTURE(window.x);
+        Crowded crowded(window);
+        const SceneCamera eye{crowded.camera, kinetra::perspective_view};
+        const Vec2 player = dotio::to_world(crowded.world().get_player().body.position);
+        int behind = 0, away = 0, compared = 0;
+        for (const float x : {-300.f, 0.f, window.x / 2, window.x - 1, window.x + 300})
+            for (float y = 0; y > -3 * window.y; y -= 1) {
+                const Vec2 floor = eye.ground({x, y});
+                const Vec2 at = dotio::pointed_at(crowded.world(), eye, {x, y}).at;
+                behind += at.y < player.y + 10;
+                away += kinetra::distance(at, floor) > 40;
+                ++compared;
+            }
+        CHECK_MESSAGE(behind == 0, behind, " of ", compared, " pointers aim backwards");
+        CHECK_MESSAGE(away == 0, away, " of ", compared, " pointers aim far from their floor point");
+    }
+}
+
+TEST_CASE("one pointer costs Dotio little work, however close to the horizon or far beside the window") {
+    using Clock = std::chrono::steady_clock;
+    for (const Vec2 window : {desktop, phone})
+        for (const auto &[name, view] : tilted_views) {
+            CAPTURE(window.x);
+            CAPTURE(name);
+            Crowded crowded(window);
+            const SceneCamera eye{crowded.camera, view};
+            std::vector<Vec2> pointers{{-300, -433}, {-1e6f, 100}, {1e6f, -1e6f}, {1e6f, 1e6f}, {200, 1e6f}};
+            for (float y = -380; y > -440; y -= 4)
+                for (const float x : {-300.f, window.x - 1})
+                    pointers.push_back({x, y});
+            for (const Vec2 pixel : pointers) {
+                CAPTURE(pixel.x);
+                CAPTURE(pixel.y);
+                auto fastest = Clock::duration::max();
+                for (int attempt = 0; attempt < 3; ++attempt) {
+                    const auto start = Clock::now();
+                    const auto pointed = dotio::pointed_at(crowded.world(), eye, pixel);
+                    fastest = std::min(fastest, Clock::now() - start);
+                    CHECK(kinetra::finite(pointed.at));
+                }
+                CHECK(std::chrono::duration<double, std::milli>(fastest).count() < 20);
+            }
         }
 }

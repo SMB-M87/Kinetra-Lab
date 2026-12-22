@@ -21,6 +21,7 @@
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/simulation/math3.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/motion.h>
 #include <kinetra/view/scene_camera.h>
 
 #include <algorithm>
@@ -94,6 +95,7 @@ std::span<const Run> drawing_runs(SceneView view) {
 
 constexpr SolidHeight bolt_rise{solid_height::player / 2 - world_length(Bolt::radius),
                                 2 * world_length(Bolt::radius)};
+constexpr double arrival_seconds = 0.4;
 constexpr float arrow_width = 0.06f, arrow_length = 30, arrow_height = 0.1f;
 constexpr SolidHeight arrow_rise{(solid_height::enemy - arrow_height) / 2, arrow_height};
 
@@ -416,18 +418,28 @@ class WorldDrawing {
         }
     }
 
+    float arrived_share(std::size_t slot) const {
+        const auto passed = renderer_.flat() ? std::nullopt : application_.seconds_since_arrival(slot);
+        const double wanted = kinetra::transition_seconds(arrival_seconds, runtime_.theme().motion);
+        return passed && *passed < wanted ? kinetra::ease_out_cubic(float(*passed / wanted)) : 1;
+    }
+
     void draw_bodies(Run run) const {
         if (!run.solids && !run.over)
             return;
-        for (auto &enemy : world_.get_enemies()) {
+        auto &enemies = world_.get_enemies();
+        for (std::size_t slot = 0; slot < enemies.get_size(); ++slot) {
+            auto &enemy = enemies[slot];
             if (!enemy.is_active)
                 continue;
             const bool own = debug_ || enemy.is<dotio::Kamikaze>();
             if (run.solids) {
-                renderer_.draw_circle(enemy.body.position, enemy.body.radius, {0, standing_height(enemy)},
+                const float grown = arrived_share(slot);
+                const float radius = enemy.body.radius * grown, top = standing_height(enemy) * grown;
+                renderer_.draw_circle(enemy.body.position, radius, {0, top},
                                       own ? enemy.state_traits().color : dotio::state_color::attack);
                 renderer_.draw_glyph(own ? enemy.state_traits().glyph : dotio::Attack::traits.glyph,
-                                     enemy.body.position, enemy.body.radius, standing_height(enemy));
+                                     enemy.body.position, radius, top);
             }
             if (run.over && shows_path(enemy)) {
                 const float path_width = runtime_.camera.world_length(kinetra_lab::route_line_pixels);

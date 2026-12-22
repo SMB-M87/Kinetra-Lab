@@ -6,6 +6,7 @@ add_library(kinetra_dotio_logic
     src/application.cpp
     src/debug/menu.cpp
     src/debug/trails.cpp
+    src/frame/arrivals.cpp
     src/frame/snapshots.cpp
     src/frame/tick.cpp
     src/ai/wander.cpp
@@ -142,7 +143,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     target_compile_definitions(kinetra_dotio_replay_file_tests PRIVATE
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_replay_studio_tests PREFIX kinetra_dotio_replay_studio
-        SOURCES tests/replay_studio_tests.cpp LIBRARIES kinetra_dotio_presentation)
+        SOURCES tests/replay_studio_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_lab_testing)
     target_compile_definitions(kinetra_dotio_replay_studio_tests PRIVATE
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file

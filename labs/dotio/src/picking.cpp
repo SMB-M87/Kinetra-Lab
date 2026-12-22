@@ -3,6 +3,7 @@
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/view/solid_picker.h>
+#include <kinetra/view/ui/layout.h>
 
 #include <algorithm>
 #include <vector>
@@ -90,6 +91,9 @@ Pointed pointed_at(Simulation &simulation, const SceneCamera &eye, Vec2 pixel) {
     const Vec2 floor = eye.ground(pixel);
     if (eye.view().mode == ViewMode::flat)
         return {std::nullopt, floor, floor};
+    const Pointed open{std::nullopt, floor, eye.ground(pixel, solid_height::enemy)};
+    if (!ui::Rect{{}, eye.camera().viewport}.contains(pixel))
+        return open;
     StandingBodies bodies;
     stand_walls(bodies, simulation, eye, pixel);
     for (const auto &crate : simulation.get_objects())
@@ -99,8 +103,7 @@ Pointed pointed_at(Simulation &simulation, const SceneCamera &eye, Vec2 pixel) {
         if (enemies[slot].is_active)
             bodies.stand(enemies[slot].body, standing_height(enemies[slot]), slot);
     bodies.stand(simulation.get_player().body, solid_height::player);
-    return bodies.nearest(eye, pixel)
-        .value_or(Pointed{std::nullopt, floor, eye.ground(pixel, solid_height::enemy)});
+    return bodies.nearest(eye, pixel).value_or(open);
 }
 
 }

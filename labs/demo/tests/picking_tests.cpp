@@ -583,3 +583,25 @@ TEST_CASE("a run stored in a tilted view goes on as it does, with the same terra
         CHECK(restored.fingerprint() == simulation.fingerprint());
     }
 }
+
+TEST_CASE("in 3D Demo points at the floor ahead with the pointer at the horizon and above it") {
+    for (const Vec2 window : {desktop, phone})
+        for (const auto scenario : {Scenario::doorway, Scenario::terrain}) {
+            CAPTURE(window.x);
+            CAPTURE(demo::scenario_name(scenario));
+            Application application(demo::default_agent_count, 7, scenario);
+            auto camera = window_camera(window);
+            application.advance(0, {}, camera, kinetra::perspective_view);
+            const SceneCamera eye{camera, kinetra::perspective_view};
+            int behind = 0, away = 0, compared = 0;
+            for (const float x : {-300.f, window.x / 2, window.x + 300})
+                for (float y = 0; y > -2 * window.y; y -= 3) {
+                    const Vec2 at = demo::pointed_at(application.simulation(), eye, {x, y}).at;
+                    behind += at.y < camera.position.y;
+                    away += distance(at, eye.ground({x, y})) > 40;
+                    ++compared;
+                }
+            CHECK_MESSAGE(behind == 0, behind, " of ", compared, " pointers point backwards");
+            CHECK_MESSAGE(away == 0, away, " of ", compared, " pointers point far from their floor point");
+        }
+}
