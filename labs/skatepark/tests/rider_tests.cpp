@@ -590,7 +590,7 @@ TEST_CASE("A rider who stands on the wheels and leans over a ledge is not thrown
         Ride ride({ground(), ledge(height)}, {.place = {-1, -0.86f}});
         int leaning = 0;
         for (int i = 0; i < 5 * feel::ticks_per_second; ++i) {
-            ride.go(feel::tick_seconds, {.direction = {i < 240 ? -0.6f : 0, 0}, .pop = pop});
+            ride.go(feel::tick_seconds, {.direction = {i < 360 ? -0.6f : 0, 0}, .pop = pop});
             const auto &board = ride.rider.state().board;
             const bool on_top = board.weight_contact && board.weight_contact->normal.z > 0.5f;
             leaning += on_top && board.wheels_touching() == kinetra::RollingState::wheel_count ? 1 : 0;

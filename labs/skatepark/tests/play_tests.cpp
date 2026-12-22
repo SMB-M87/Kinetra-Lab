@@ -622,7 +622,7 @@ TEST_CASE("A restart close to the start puts the camera behind the board again")
 TEST_CASE("Whoever rolls back down a ramp and falls off its platform gets up in front of the camera") {
     int near = 0;
     for (const float radius : {1.35f, 1.8f})
-        for (const float height : {0.8f, 1.f}) {
+        for (const float height : {0.5f, 1.f}) {
             CAPTURE(radius);
             CAPTURE(height);
             const float flat = radius < 1.5f ? 3 : 4, length = flat + 4;
