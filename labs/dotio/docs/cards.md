@@ -717,7 +717,7 @@ try: Watch it fill as you clear a crowd.
 
 ```card id=dotio.hud.rates
 title: Rates
-what: Frames, updates and enemy decisions per second, and slow motion's factor.
+what: Frames, updates of the rate set and enemy decisions per second, and slow motion's speed.
 why: Decisions run every third update, so TPS is a third of UPS at real time.
 try: Lower UPS in SIMULATION and watch TPS follow.
 ```
