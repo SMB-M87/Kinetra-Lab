@@ -30,6 +30,7 @@
 #include <array>
 #include <bit>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -2689,6 +2690,58 @@ std::vector<std::string> icons_of(const evo::StatisticsPicture &picture) {
     return values;
 }
 
+void check_foot(const evo::StatisticsPicture &picture, const evo::World &world) {
+    CHECK_FALSE(picture.curve.has_value());
+    CHECK(says(picture, "Generation " + std::to_string(evo::census(world).max_generation)));
+    const auto births = evo::count_text(world.tally().births);
+    CHECK(std::ranges::any_of(picture.texts, [&](const auto &text) {
+        return text.words.starts_with(births + " birth") || text.words == "No births yet";
+    }));
+    for (const std::string_view card : {"evo.hud.generation", "evo.hud.time", "evo.hud.lives"}) {
+        CAPTURE(card);
+        CHECK(std::ranges::count(picture.cards, card, &evo::PictureCard::card) >= 1);
+    }
+}
+
+bool finite(const kinetra::ui::Rect &rect) {
+    return std::ranges::all_of(std::array{rect.corner.x, rect.corner.y, rect.size.x, rect.size.y},
+                               [](float value) { return std::isfinite(value); });
+}
+
+void check_finite(const evo::StatisticsSheet &sheet) {
+    const auto &picture = sheet.picture;
+    std::vector<kinetra::ui::Rect> places{sheet.bounds, sheet.close, picture.bounds, picture.band};
+    for (const auto &text : picture.texts) {
+        CHECK(std::isfinite(text.size));
+        places.push_back(text.rect);
+    }
+    for (const auto &part : picture.parts)
+        places.insert(places.end(), {part.bar, part.label});
+    for (const auto &icon : picture.icons)
+        places.insert(places.end(), {icon.icon, icon.cell});
+    for (const auto &ring : picture.rings)
+        places.push_back({ring.center, {ring.radius, ring.width}});
+    for (const auto &card : picture.cards)
+        places.push_back(card.rect);
+    if (picture.curve) {
+        places.push_back(picture.curve->bounds);
+        for (const auto &line : {picture.curve->living, picture.curve->hunters})
+            for (const auto point : line)
+                places.push_back({point, {}});
+    }
+    if (sheet.strip) {
+        places.push_back(sheet.strip->layout.panel);
+        for (const auto &row : sheet.strip->layout.rows)
+            for (const auto &item : row)
+                places.insert(places.end(), {item.item, item.value});
+    }
+    for (const auto &place : places) {
+        CHECK(finite(place));
+        CHECK(place.size.x >= 0);
+        CHECK(place.size.y >= 0);
+    }
+}
+
 evo::Application &open_statistics(evo::Application &application) {
     application.statistics = true;
     return application;
@@ -2927,17 +2980,24 @@ TEST_CASE("the statistics keep every part readable, inside the sheet and clear o
     const auto crafted = crafted_world(settings).first;
     for (const std::uint64_t unit : {std::uint64_t{0}, std::uint64_t{1000}, std::uint64_t{1'000'000}})
         for (const bool phone : {false, true})
-            for (const Vec2 viewport :
-                 phone ? std::vector<Vec2>{{390, 844}, {844, 390}, {360, 640}, {320, 568}, {568, 320}}
-                       : std::vector<Vec2>{{640, 480},
-                                           {480, 900},
-                                           {800, 600},
-                                           {719, 800},
-                                           {1024, 768},
-                                           {1280, 720},
-                                           {1920, 1080},
-                                           {2560, 600},
-                                           {2560, 1440}})
+            for (const Vec2 viewport : phone ? std::vector<Vec2>{{390, 844},
+                                                                 {844, 390},
+                                                                 {360, 640},
+                                                                 {320, 568},
+                                                                 {568, 320},
+                                                                 {640, 360},
+                                                                 {740, 360},
+                                                                 {667, 375},
+                                                                 {812, 375}}
+                                             : std::vector<Vec2>{{640, 480},
+                                                                 {480, 900},
+                                                                 {800, 600},
+                                                                 {719, 800},
+                                                                 {1024, 768},
+                                                                 {1280, 720},
+                                                                 {1920, 1080},
+                                                                 {2560, 600},
+                                                                 {2560, 1440}})
                 for (const bool lab : {false, true}) {
                     CAPTURE(unit);
                     CAPTURE(phone);
@@ -2964,12 +3024,14 @@ TEST_CASE("the statistics keep every part readable, inside the sheet and clear o
                     REQUIRE((session->device() == kinetra::Device::touch) == phone);
                     const auto sheet = sheet_of(application, viewport, phone);
                     check_picture(sheet);
-                    const bool thumbs_need_it = lab && phone && viewport.y <= 320;
-                    CHECK((thumbs_need_it || sheet.picture.curve.has_value()));
-                    CHECK((thumbs_need_it || sheet.picture.icons.size() >= 8));
+                    if (lab && phone && viewport.y <= 360 && viewport.x > viewport.y)
+                        check_foot(sheet.picture, application.world());
+                    else {
+                        CHECK(sheet.picture.curve.has_value());
+                        CHECK(sheet.picture.icons.size() >= 8);
+                    }
                     CHECK(sheet.bounds.size.y >= viewport.y * evo::statistics_sheet_share - 0.5f);
-                    if (!lab)
-                        CHECK(sheet.picture.scale >= evo::statistics_smallest_scale);
+                    CHECK(sheet.picture.scale >= evo::statistics_smallest_scale);
                     for (const auto &part : sheet.picture.parts)
                         CHECK(part.label.size.y >=
                               kinetra::ui::text_height(evo::theme(), kinetra::ui::TextRole::body) * 0.99f);
@@ -2977,6 +3039,71 @@ TEST_CASE("the statistics keep every part readable, inside the sheet and clear o
                     if (const auto hand = rect_of(*session, "evo.hand.toolbar"); hand && viewport.x > 1000)
                         CHECK_FALSE(overlap(*hand, sheet.bounds));
                 }
+}
+
+TEST_CASE("in a window too low for the picture the statistics draw less, never smaller, and nothing gets a "
+          "place that is no number (#1071)") {
+    for (const auto configuration : {evo::Configuration::open_world, evo::Configuration::one_line})
+        for (const bool lab : {false, true})
+            for (const bool debug : {false, true})
+                for (const Vec2 viewport : {Vec2{640, 200}, Vec2{480, 160}, Vec2{300, 200}, Vec2{400, 180},
+                                            Vec2{480, 80}, Vec2{640, 240}, Vec2{640, 280}}) {
+                    CAPTURE(evo::configuration_label(configuration));
+                    CAPTURE(lab);
+                    CAPTURE(debug);
+                    CAPTURE(viewport.x);
+                    CAPTURE(viewport.y);
+                    PhoneScreen phone(configuration, viewport);
+                    auto &application = phone.application();
+                    application.set_view(lab ? evo::View::lab : evo::View::play);
+                    application.debug = debug;
+                    application.statistics = true;
+                    run(*phone.session, phone.input, phone.camera);
+                    const auto sheet = sheet_of(application, viewport, true);
+                    check_finite(sheet);
+                    check_picture(sheet);
+                    CHECK(sheet.bounds.bottom() == doctest::Approx(viewport.y));
+                    CHECK(sheet.picture.scale >= evo::statistics_smallest_scale);
+                    for (const auto &text : sheet.picture.texts) {
+                        CAPTURE(text.words);
+                        CHECK(text.size >= 0.8f);
+                    }
+                    if (viewport == Vec2{640, 200} && lab) {
+                        CHECK(sheet.picture.texts.empty());
+                        CHECK(sheet.picture.parts.empty());
+                    }
+                }
+}
+
+TEST_CASE("on a low landscape phone the statistics keep the births and the generation in LAB, where the "
+          "thumbs leave no room for the curve and the village (#1071)") {
+    int without_curve = 0;
+    for (const auto configuration : {evo::Configuration::open_world, evo::Configuration::one_line})
+        for (const Vec2 viewport :
+             {Vec2{568, 320}, Vec2{600, 340}, Vec2{640, 360}, Vec2{667, 375}, Vec2{740, 360}, Vec2{780, 370},
+              Vec2{812, 375}, Vec2{820, 380}, Vec2{844, 390}}) {
+            CAPTURE(evo::configuration_label(configuration));
+            CAPTURE(viewport.x);
+            CAPTURE(viewport.y);
+            PhoneScreen phone(configuration, viewport);
+            auto &application = phone.application();
+            application.set_view(evo::View::lab);
+            application.statistics = true;
+            run(*phone.session, phone.input, phone.camera);
+            const auto sheet = sheet_of(application, viewport, true);
+            check_picture(sheet);
+            CHECK(sheet.picture.parts.size() > 0);
+            CHECK(unexplained(*phone.session) == 0);
+            if (sheet.picture.curve) {
+                CHECK(sheet.picture.icons.size() == 8);
+                CHECK(shows(*phone.session, "evo.hud.generation"));
+                CHECK(shows(*phone.session, "evo.hud.time"));
+                continue;
+            }
+            ++without_curve;
+            check_foot(sheet.picture, application.world());
+        }
+    CHECK(without_curve > 0);
 }
 
 TEST_CASE("at 1280x720 and on a 390x844 phone the statistics cover the lower third (#1071)") {

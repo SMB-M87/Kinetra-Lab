@@ -2757,8 +2757,9 @@ std::optional<StatisticsSheet> statistics_sheet(const Application &application, 
         strip_height = strip_at(0).layout.panel.size.y + padding;
     const float highest = ceiling + bar + padding + strip_height, foot = viewport.y - padding;
     sheet.picture = statistics_picture(
-        application, theme, {{side, highest}, {viewport.x - 2 * side, std::max(0.f, foot - highest)}}, scale,
-        viewport.y * statistics_sheet_share - inside);
+        application, theme,
+        {{side, std::min(highest, viewport.y)}, {viewport.x - 2 * side, std::max(0.f, foot - highest)}},
+        scale, viewport.y * statistics_sheet_share - inside);
     float content = sheet.picture.bounds.top();
     if (application.debug) {
         sheet.strip = strip_at(content - padding);
@@ -2770,7 +2771,7 @@ std::optional<StatisticsSheet> statistics_sheet(const Application &application, 
             content = details_top(sheet, content);
         }
     }
-    const float top = std::max(ceiling, content - bar - padding);
+    const float top = std::min(std::max(ceiling, content - bar - padding), viewport.y);
     sheet.bounds = {{0, top}, {viewport.x, viewport.y - top}};
     const kinetra::Input none{};
     kinetra::ui::FrameState state;

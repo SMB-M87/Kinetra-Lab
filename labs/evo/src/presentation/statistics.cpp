@@ -27,7 +27,7 @@ constexpr float wide_curve = 47, tall_curve = 38;
 constexpr float wide_height = curve_top + wide_curve + 3;
 constexpr float tall_lower = curve_top + tall_curve, tall_village = tall_lower + 45,
                 tall_foot = tall_village + 19;
-constexpr float tail = 3;
+constexpr float tail = 3, foot_row = tall_foot - tall_village;
 constexpr float part_gap = 1.5f, least_part = 4, label_gap = 6, inside_pad = 6, least_inside = 0.8f;
 constexpr float column_gap = 14, least_curve = 96, most_curve = 420, least_wide = 420;
 constexpr float least_ring = 52, wide_ring = 73, tall_ring = 55, least_tall_ring = 44;
@@ -213,8 +213,7 @@ void spread(std::vector<OutsideLabel> &labels, float room) {
     }
 }
 
-void lay_lives(Page &page, StatisticsPicture &picture, const Lives &lives, float width,
-               const ui::Theme &theme) {
+void lay_bar(Page &page, StatisticsPicture &picture, const Lives &lives, float width) {
     picture.band = page.rect(0, band_top, width, band_height);
     for (const auto &[end, count] :
          {std::pair{LifeEnd::starved, lives.starved}, std::pair{LifeEnd::aged, lives.aged},
@@ -266,7 +265,14 @@ void lay_lives(Page &page, StatisticsPicture &picture, const Lives &lives, float
         part.label =
             page.write(std::move(label.words), label.left, below_line, size, look_of(part.end).label);
     }
+}
 
+struct FreeLine {
+    float left{}, right{};
+};
+
+FreeLine lay_heading(Page &page, StatisticsPicture &picture, const Lives &lives, float width, bool bar,
+                     const ui::Theme &theme) {
     float room = width;
     const bool alive_inside =
         !picture.parts.empty() && picture.parts.back().inside && picture.parts.back().end == LifeEnd::alive;
@@ -274,9 +280,9 @@ void lay_lives(Page &page, StatisticsPicture &picture, const Lives &lives, float
         const auto &look = look_of(LifeEnd::alive);
         const auto label = count_text(lives.alive) + " " + std::string(look.outside);
         const float wide = page.width(label, 1);
-        const auto place =
-            page.write(label, width - wide, band_top - 5, 1, lives.alive > 0 ? look.label : theme.colors.dim);
-        if (lives.alive > 0)
+        const auto place = page.write(label, width - wide, bar ? band_top - 5 : heading_line, 1,
+                                      lives.alive > 0 ? look.label : theme.colors.dim);
+        if (!picture.parts.empty() && lives.alive > 0)
             picture.parts.back().label = place;
         else
             page.explain(place, look.card);
@@ -288,12 +294,14 @@ void lay_lives(Page &page, StatisticsPicture &picture, const Lives &lives, float
     const float heading_fit = page.fitted(heading, heading_size, room);
     const auto placed = page.write(std::move(heading), 0, heading_line, heading_fit, theme.colors.bright);
     page.explain(placed, "evo.hud.lives");
-    page.explain(picture.band, "evo.hud.lives");
+    if (bar)
+        page.explain(picture.band, "evo.hud.lives");
     for (const auto &part : picture.parts) {
         page.explain(part.bar, look_of(part.end).card);
         if (!part.inside)
             page.explain(part.label, look_of(part.end).card);
     }
+    return {placed.size.x / page.scale() + 14, room};
 }
 
 std::string births_text(const World &world) {
@@ -411,7 +419,7 @@ void lay_icons(Page &page, StatisticsPicture &picture, const std::vector<BuiltCo
 }
 
 struct Sections {
-    bool lower{true}, village{true}, foot{true};
+    bool heading{true}, bar{true}, lower{true}, village{true}, foot{true};
 };
 
 struct Shape {
@@ -420,14 +428,27 @@ struct Shape {
     float scale{};
 };
 
-Shape wide_shape(float scale, float room) {
-    Shape shape{wide_height, {}, scale};
-    if (wide_height * statistics_smallest_scale > room) {
-        shape.sections.lower = false;
-        shape.height = below_line + tail;
-    }
+bool fits(float height, float room) {
+    return height * statistics_smallest_scale <= room;
+}
+
+Shape low_shape(float scale, float room) {
+    constexpr float line = heading_line + tail, bar = below_line + tail, foot = bar + foot_row;
+    Shape shape{0, {false, false, false, false, false}, scale};
+    if (!fits(line, room))
+        return shape;
+    shape.sections.heading = true;
+    shape.sections.bar = fits(bar, room);
+    shape.sections.foot = fits(foot, room);
+    shape.height = shape.sections.foot ? foot : shape.sections.bar ? bar : line;
     shape.scale = std::min(scale, room / shape.height);
     return shape;
+}
+
+Shape wide_shape(float scale, float room) {
+    if (!fits(wide_height, room))
+        return low_shape(scale, room);
+    return {wide_height, {true, true, true, true, false}, std::min(scale, room / wide_height)};
 }
 
 Shape tall_shape(float scale, float room, bool village) {
@@ -435,18 +456,16 @@ Shape tall_shape(float scale, float room, bool village) {
         const float missing = village ? 0 : tall_village - tall_lower;
         return tail + (sections.foot      ? tall_foot - missing
                        : sections.village ? tall_village - missing
-                       : sections.lower   ? tall_lower
-                                          : below_line);
+                                          : tall_lower);
     };
-    Shape shape{0, {true, village, true}, scale};
-    const auto short_of = [&] { return height(shape.sections) * statistics_smallest_scale > room; };
-    if (short_of())
+    Shape shape{0, {true, true, true, village, true}, scale};
+    if (!fits(height(shape.sections), room))
         shape.sections.foot = false;
-    if (short_of())
+    if (!fits(height(shape.sections), room))
         shape.sections.village = false;
-    if (short_of())
-        shape.sections.lower = false;
     shape.height = height(shape.sections);
+    if (!fits(shape.height, room))
+        return low_shape(scale, room);
     shape.scale = std::min(scale, room / shape.height);
     return shape;
 }
@@ -533,7 +552,9 @@ StatisticsPicture statistics_picture(const Application &application, const ui::T
 
     StatisticsPicture picture;
     picture.wide = room.size.x >= least * statistics_smallest_scale;
-    const auto grown = [&](float height) { return std::clamp(wanted_height / height, scale, most_scale); };
+    const auto grown = [&](float height) {
+        return height > 0 ? std::clamp(wanted_height / height, scale, most_scale) : scale;
+    };
     Shape shape;
     if (picture.wide) {
         shape = wide_shape(std::min(grown(wide_height), room.size.x / least), room.size.y);
@@ -548,20 +569,29 @@ StatisticsPicture statistics_picture(const Application &application, const ui::T
     picture.bounds = {{room.left(), room.bottom() - taken}, {room.size.x, taken}};
     Page page(theme, {room.left(), room.bottom() - (taken + drawn) / 2}, shape.scale, picture);
     const float width = room.size.x / shape.scale;
-    lay_lives(page, picture, lives, width, theme);
+    const auto &sections = shape.sections;
+    if (!sections.heading)
+        return picture;
+    if (sections.bar)
+        lay_bar(page, picture, lives, width);
+    auto free = lay_heading(page, picture, lives, width, sections.bar, theme);
 
     const auto births = births_text(world);
     const auto nobody = count.population == 0;
-    if (picture.wide) {
-        const float after_heading = (picture.texts.back().rect.right() - room.left()) / shape.scale + 14;
-        const bool label_above = lives.total() > 0 && (lives.alive == 0 || !picture.parts.back().inside);
-        const float alive_width =
-            label_above ? page.width(count_text(lives.alive) + " alive", 1) + 2 * label_gap : 0;
-        if (after_heading + page.width(births, 1) <= width - alive_width)
-            page.explain(page.write(births, after_heading, heading_line, 1, theme.colors.dim),
-                         "evo.hud.time");
-        if (!shape.sections.lower)
-            return picture;
+    const auto generation =
+        nobody ? std::string("Nobody lives") : "Generation " + std::to_string(count.max_generation);
+    const auto beside_heading = [&](const std::string &words, std::string_view card) {
+        const float wide = page.width(words, 1);
+        if (free.left + wide > free.right)
+            return;
+        page.explain(page.write(words, free.left, heading_line, 1, theme.colors.dim), card);
+        free.left += wide + 14;
+    };
+    if (sections.lower ? picture.wide : !sections.foot)
+        beside_heading(births, "evo.hud.time");
+    if (!sections.lower && !sections.foot)
+        beside_heading(generation, "evo.hud.generation");
+    if (picture.wide && sections.lower) {
         const auto columns = wide_columns(width, gauges.size(), built.size(), widest_name(page, built));
         const float bottom = curve_top + wide_curve;
         lay_curve(page, picture, history, 0, columns.curve, wide_curve, theme);
@@ -582,7 +612,7 @@ StatisticsPicture statistics_picture(const Application &application, const ui::T
         return picture;
     }
 
-    if (shape.sections.lower) {
+    if (sections.lower) {
         const auto rings = static_cast<float>(gauges.size());
         const float ring = std::clamp((width - 110) / rings - 4, least_tall_ring, tall_ring);
         const float curve = width - rings * ring - 8;
@@ -593,16 +623,14 @@ StatisticsPicture statistics_picture(const Application &application, const ui::T
             left += ring;
         }
     }
-    float line = tall_lower;
-    if (shape.sections.village) {
+    float line = sections.lower ? tall_lower : below_line;
+    if (sections.village) {
         const float step = width / static_cast<float>(std::max(built.size(), fewest_cells));
         lay_icons(page, picture, built, 0, step, tall_lower + 11, 10.5f, tall_village, std::nullopt, theme);
         line = tall_village;
     }
-    if (shape.sections.foot) {
-        line += tall_foot - tall_village;
-        const auto generation =
-            nobody ? std::string("Nobody lives") : "Generation " + std::to_string(count.max_generation);
+    if (sections.foot) {
+        line += foot_row;
         const float needed = page.width(generation, 1) + page.width(births, 1) + 14;
         const float size = std::min(1.f, width / needed);
         page.explain(page.write(generation, 0, line, size, theme.colors.text), "evo.hud.generation");
