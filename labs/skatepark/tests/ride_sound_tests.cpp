@@ -336,3 +336,13 @@ TEST_CASE("A kickflip by key ends up in the strip, and a grind is told while it 
         ride.go(feel::tick_seconds);
     CHECK(doing(ride.rider) == "Grinding");
 }
+
+TEST_CASE("A grind is louder than rolling at the same speed, on every surface") {
+    for (int each = 0; each < static_cast<int>(Surface::count); ++each)
+        for (const float speed : {1.f, 3.f, 6.f}) {
+            const auto surface = static_cast<Surface>(each);
+            CHECK(grinding_tone(surface, speed).controls.volume >
+                  rolling_tone(surface, speed, 1).controls.volume);
+            CHECK(grinding_tone(surface, speed).controls.volume <= 1);
+        }
+}

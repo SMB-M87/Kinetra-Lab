@@ -16,7 +16,7 @@ using kinetra::HeldTone;
 using kinetra::Tone;
 using kinetra::Waveform;
 
-constexpr float still = 0.1f, full_speed = 9, hard_landing = 5;
+constexpr float still = 0.1f, full_speed = 9, full_grind_speed = 5, hard_landing = 5;
 
 struct Rough {
     float volume, grain_hz, cutoff_hz, cutoff_per_speed, resonance;
@@ -32,9 +32,9 @@ constexpr std::array<Rough, static_cast<std::size_t>(Surface::count)> rolling_on
 }};
 
 constexpr Rough on_metal{
-    .volume = 0.6f, .grain_hz = 16000, .cutoff_hz = 1900, .cutoff_per_speed = 170, .resonance = 5};
+    .volume = 1, .grain_hz = 7000, .cutoff_hz = 1900, .cutoff_per_speed = 170, .resonance = 2.5f};
 constexpr Rough on_stone{
-    .volume = 0.75f, .grain_hz = 8000, .cutoff_hz = 900, .cutoff_per_speed = 120, .resonance = 1.6f};
+    .volume = 0.9f, .grain_hz = 5000, .cutoff_hz = 900, .cutoff_per_speed = 120, .resonance = 1.2f};
 
 constexpr Tone knock(float from, float to, float volume, float ring, float delay = 0) {
     return {.wave = Waveform::sine,
@@ -60,8 +60,8 @@ constexpr Tone burst(Filter filter, float cutoff_hz, float volume, float ring, f
             .cutoff_hz = cutoff_hz};
 }
 
-float share_of_full(float speed) {
-    return std::clamp((speed - still) / (full_speed - still), 0.f, 1.f);
+float share_of(float full, float speed) {
+    return std::clamp((speed - still) / (full - still), 0.f, 1.f);
 }
 
 }
@@ -71,7 +71,7 @@ HeldTone rolling_tone(Surface surface, float speed, float wheels_down) {
     return {.wave = Waveform::noise,
             .filter = Filter::lowpass,
             .controls = {.hz = sound.grain_hz,
-                         .volume = sound.volume * share_of_full(speed) * wheels_down,
+                         .volume = sound.volume * share_of(full_speed, speed) * wheels_down,
                          .cutoff_hz = sound.cutoff_hz + sound.cutoff_per_speed * speed,
                          .resonance = sound.resonance}};
 }
@@ -81,7 +81,7 @@ HeldTone grinding_tone(Surface surface, float speed) {
     return {.wave = Waveform::noise,
             .filter = Filter::bandpass,
             .controls = {.hz = sound.grain_hz,
-                         .volume = sound.volume * share_of_full(speed),
+                         .volume = sound.volume * share_of(full_grind_speed, speed),
                          .cutoff_hz = sound.cutoff_hz + sound.cutoff_per_speed * speed,
                          .resonance = sound.resonance}};
 }
