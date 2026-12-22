@@ -474,11 +474,14 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         auto hurt = feedback_color::hurt;
         hurt.a = kinetra::feedback_playful.flash_opacity;
         kinetra::draw_flash(runtime, feedback->flash(), hurt, {{0, 0}, runtime.camera.viewport});
-        const auto place = moment_text_layout(application, theme, runtime.camera,
-                                              kinetra::drawn_text_width(runtime, feedback->text()),
-                                              snapshot.has_value(), controls, places);
-        kinetra::draw_text_pop(runtime, feedback->text(), place.center, place.scale, theme.colors.bright,
-                               feedback->pop(), {.outline = dotio::state_color::floor}, theme.colors.accent);
+        if (feedback->pop().started()) {
+            const auto place = moment_text_layout(application, theme, runtime.camera,
+                                                  kinetra::drawn_text_width(runtime, feedback->text()),
+                                                  snapshot.has_value(), controls, places);
+            kinetra::draw_text_pop(runtime, feedback->text(), place.center, place.scale, theme.colors.bright,
+                                   feedback->pop(), {.outline = dotio::state_color::floor},
+                                   theme.colors.accent);
+        }
     } else {
         draw_world(runtime, application);
     }
