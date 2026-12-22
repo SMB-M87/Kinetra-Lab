@@ -31,6 +31,19 @@ bool TerrainStreamer::loads(Terrain::Coordinate chunk, std::size_t body) const {
     return std::ranges::binary_search(sources_, std::optional(Source{chunk, body}));
 }
 
+std::vector<Body> TerrainStreamer::unloaded(Aabb area) const {
+    std::vector<Body> found;
+    for (const auto &[coordinate, bodies] : preview_.chunks())
+        for (std::size_t i = 0; i < bodies.size(); ++i) {
+            if (loads(coordinate, i))
+                continue;
+            Body body = local(bodies[i]);
+            if (area.overlaps(bounds(body)))
+                found.push_back(std::move(body));
+        }
+    return found;
+}
+
 void TerrainStreamer::index_loaded() {
     std::vector<Aabb> terrain_bounds;
     terrain_bounds.reserve(loaded_.size());

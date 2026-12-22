@@ -39,6 +39,7 @@ class TerrainStreamer {
     std::span<const kinetra::Body> loaded() const { return loaded_; }
     std::span<const kinetra::BodyHandle> handles() const { return handles_; }
     bool loads(Terrain::Coordinate chunk, std::size_t body) const;
+    std::vector<kinetra::Body> unloaded(kinetra::Aabb area) const;
     std::vector<std::size_t> loaded_near(kinetra::Aabb area) const { return index_.query(area); }
 
     void sample_preview(kinetra::Aabb view) { preview_.update(world(view), 0); }

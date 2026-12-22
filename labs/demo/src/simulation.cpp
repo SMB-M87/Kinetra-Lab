@@ -99,6 +99,10 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
     steering_inputs_ = {};
 }
 
+std::vector<Body> Simulation::unloaded_terrain() const {
+    return scenario_ == Scenario::terrain ? streamer_.unloaded(view_) : std::vector<Body>{};
+}
+
 void Simulation::stream(const Camera2D &camera, std::optional<Aabb> visible_floor) {
     camera.validate();
     const Vec2 half_view = camera.viewport / (2 * camera.pixels_per_unit);

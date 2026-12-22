@@ -252,7 +252,7 @@ TEST_CASE("everywhere in the window a click means the body or the floor that the
                 const auto &world = simulation.bodies().world();
                 const kinetra::SceneCamera eye{runtime.camera, view};
                 const auto background = frame.pixel(0, 0);
-                int bodies = 0, floors = 0, wrong = 0;
+                int bodies = 0, floors = 0, wrong = 0, unloaded = 0;
                 for (int y = 2; y < frame.height - 2; y += 5)
                     for (int x = 2; x < frame.width - 2; x += 5) {
                         const auto pixel = frame.pixel(x, y);
@@ -266,15 +266,19 @@ TEST_CASE("everywhere in the window a click means the body or the floor that the
                             wrong += pointed.body || distance(pointed.at, eye.ground(at)) > 0;
                             continue;
                         }
-                        if (!pointed.body && scenario == Scenario::terrain && at.y < window.y / 3)
-                            continue;
                         ++bodies;
-                        if (!pointed.body) {
+                        const bool unloaded_wall = !pointed.body && scenario == Scenario::terrain &&
+                                                   distance(pointed.at, eye.ground(at)) > 0;
+                        if (!pointed.body && !unloaded_wall) {
                             ++wrong;
                             continue;
                         }
-                        const bool is_player = *pointed.body == simulation.bodies().player();
-                        const Color top = color_of(world.body(*pointed.body), is_player);
+                        unloaded += unloaded_wall;
+                        kinetra::Body wall;
+                        wall.motion = kinetra::Motion::fixed;
+                        const bool is_player = pointed.body == simulation.bodies().player();
+                        const Color top =
+                            color_of(pointed.body ? world.body(*pointed.body) : wall, is_player);
                         const bool another_top =
                             std::ranges::any_of(demo::motion_color::all,
                                                 [&](Color color) { return shows(pixel, color); }) &&
@@ -284,6 +288,8 @@ TEST_CASE("everywhere in the window a click means the body or the floor that the
                 CHECK(bodies > 0);
                 CHECK(floors > 1000);
                 CHECK(wrong == 0);
+                if (scenario == Scenario::terrain && view.mode == kinetra::ViewMode::perspective)
+                    CHECK(unloaded > 0);
             }
     }
 }
