@@ -92,6 +92,95 @@ constexpr const char *usage =
     "       --save and --save-world without a directory or file keep it in the run's store (--data), "
     "under evo/, within 200 MB, the oldest removed first";
 
+constexpr auto founding_options = std::to_array<std::string_view>({
+    "--seed",
+    "--school",
+    "--unschooled",
+    "--graduates",
+    "--school-cells",
+    "--school-debug-layers",
+    "--school-boids",
+    "--hunters",
+    "--hunter-count",
+    "--duel",
+    "--imitation",
+    "--experience",
+    "--habitat",
+    "--start",
+    "--no-across",
+    "--tools",
+    "--patches",
+    "--no-bodies",
+    "--body-drift",
+    "--temperament-drift",
+    "--evolve-mutation",
+    "--brain-kind",
+    "--reward",
+    "--movement",
+    "--ecology",
+    "--one-founder",
+    "--night",
+    "--night-pack",
+    "--settle",
+    "--crafts",
+    "--diligence",
+    "--drift",
+    "--handicap",
+    "--load",
+    "--load-world",
+    "--open-world",
+});
+constexpr auto stored_schools_options = std::to_array<std::string_view>({"--stored-schools"});
+constexpr auto speed_table_options = std::to_array<std::string_view>(
+    {"--speed-table", "--seed", "--seconds", "--brain-kind", "--reward", "--movement", "--ecology"});
+constexpr auto hold_hunter_options = std::to_array<std::string_view>({"--hold-hunter", "--seed"});
+constexpr auto tournament_options =
+    std::to_array<std::string_view>({"--tournament", "--seconds", "--seed", "--habitat", "--imitation",
+                                     "--experience", "--tools", "--patches"});
+constexpr auto school_exam_options =
+    std::to_array<std::string_view>({"--school-exam", "--seed", "--school", "--school-cells",
+                                     "--school-boids", "--school-debug-layers", "--brain-kind"});
+constexpr auto hold_school_options = std::to_array<std::string_view>(
+    {"--hold-school", "--habitat", "--seed", "--classes", "--seconds", "--exam-seconds", "--school-cells",
+     "--school-boids", "--school", "--unschooled"});
+constexpr auto stored_world_options = std::to_array<std::string_view>({
+    "--load-world",
+    "--open-world",
+    "--admit-graduates",
+    "--seconds",
+    "--report",
+    "--save",
+    "--save-every",
+    "--save-world",
+    "--observe",
+    "--code",
+    "--frames",
+    "--record",
+    "--speed",
+    "--brain",
+    "--imitation",
+    "--experience",
+    "--no-bodies",
+    "--body-drift",
+    "--temperament-drift",
+    "--evolve-mutation",
+    "--brain-kind",
+    "--reward",
+    "--movement",
+    "--ecology",
+    "--data",
+    "--log",
+    "--log-level",
+    "--control-port",
+});
+
+void refuse_others(std::span<const std::string_view> given, std::span<const std::string_view> allowed,
+                   const char *message) {
+    for (const auto option : given)
+        if (std::ranges::find(allowed, option) == allowed.end())
+            throw std::invalid_argument(message);
+}
+
 constexpr std::array<std::string_view, 2> first_columns{"seconds", "creatures"};
 constexpr std::array<std::string_view, 14> last_columns{
     "food",  "mean gen", "max gen", "energy", "births",  "starved",  "aged",
@@ -932,7 +1021,7 @@ int main(int argc, char **argv) {
         auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         const auto replayed = replayed_arguments(arguments);
         std::uint32_t seed = 1;
-        bool seed_given = false, habitat_given = false;
+        std::vector<std::string_view> given;
         std::optional<std::string> keep_world, from_world;
         bool open_world = false, admit_graduates = false;
         std::optional<std::uint64_t> seconds;
@@ -972,10 +1061,10 @@ int main(int argc, char **argv) {
         kinetra_lab::ControlOptions control_options;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
-            if (option == "--seed" && i + 1 < arguments.size()) {
+            given.push_back(option);
+            if (option == "--seed" && i + 1 < arguments.size())
                 seed = kinetra_lab::number_argument<std::uint32_t>(arguments[++i], "Invalid seed");
-                seed_given = true;
-            } else if (option == "--save-world")
+            else if (option == "--save-world")
                 keep_world = has_value(arguments, i) ? arguments[++i] : std::string{};
             else if (option == "--load-world" && i + 1 < arguments.size())
                 from_world = arguments[++i];
@@ -1043,10 +1132,9 @@ int main(int argc, char **argv) {
             else if (option == "--hunter-count" && i + 1 < arguments.size())
                 hunter_count =
                     kinetra_lab::number_argument<int>(arguments[++i], "Invalid hunter count", 1, 1000);
-            else if (option == "--habitat" && i + 1 < arguments.size()) {
+            else if (option == "--habitat" && i + 1 < arguments.size())
                 habitat = habitat_of(arguments[++i]);
-                habitat_given = true;
-            } else if (option == "--start" && i + 1 < arguments.size())
+            else if (option == "--start" && i + 1 < arguments.size())
                 start_region = region_of(arguments[++i]);
             else if (option == "--duel" && i + 2 < arguments.size()) {
                 duel = {arguments[i + 1], arguments[i + 2]};
@@ -1120,25 +1208,25 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument(usage);
         }
         const bool commanded = control_options.port || replayed.record;
-        if (commanded && (stored_schools || speed_table || tournament || school_file || hunter_file ||
-                          school_exam || seconds || frames || report || speed || brain || keep ||
-                          keep_every || keep_world || code || data || (replayed.record && record)))
-            throw std::invalid_argument("--control-port and --replay run a world without a window by the "
-                                        "commands they get: they take only the options that found a world, "
-                                        "--record, --observe, --log and --log-level");
+        if (commanded) {
+            std::vector<std::string_view> allowed(founding_options.begin(), founding_options.end());
+            allowed.insert(allowed.end(), {"--observe", "--log", "--log-level"});
+            if (!replayed.record)
+                allowed.insert(allowed.end(), {"--control-port", "--record"});
+            refuse_others(given, allowed,
+                          "--control-port and --replay run a world without a window by the "
+                          "commands they get: they take only the options that found a world, "
+                          "--record, --observe, --log and --log-level");
+        }
         if (stored_schools) {
-            if (arguments.size() != 2)
-                throw std::invalid_argument("--stored-schools takes no other option");
+            refuse_others(given, stored_schools_options, "--stored-schools takes no other option");
             print_stored_schools();
             return 0;
         }
         if (speed_table) {
-            const int given = 2 + (seed_given ? 2 : 0) + (seconds ? 2 : 0) + (brain_kind ? 2 : 0) +
-                              (reward ? 2 : 0) + (movement ? 2 : 0) + (ecology ? 2 : 0);
-            if (arguments.size() != static_cast<std::size_t>(given))
-                throw std::invalid_argument(
-                    "--speed-table takes only --seed, --seconds, --brain-kind, --reward, "
-                    "--movement and --ecology");
+            refuse_others(given, speed_table_options,
+                          "--speed-table takes only --seed, --seconds, --brain-kind, --reward, "
+                          "--movement and --ecology");
             if (reward.value_or(0.f) > 0 && brain_kind != evo::BrainKind::mind)
                 throw std::invalid_argument("--reward needs --brain-kind mind");
             print_speed_table(seed, seconds.value_or(default_speed_seconds),
@@ -1171,23 +1259,14 @@ int main(int argc, char **argv) {
         if (admit_graduates && (!open_world || !keep_world))
             throw std::invalid_argument("--admit-graduates requires --open-world and --save-world FILE");
         if (hunter_file) {
-            if (tournament || school_file || school_exam || keep_world || from_world || open_world ||
-                graduates || duel || load || hunters || hunter_count || seconds || frames || record ||
-                report || speed || brain || keep || keep_every || code || handicap || settle || tools ||
-                patches || imitation || experience || no_bodies || body_drift || temperament_drift ||
-                evolve_mutation || observe || brain_kind || reward || movement || ecology || habitat_given ||
-                schools || school_cells || school_debug_layers || school_boids || classes || exam_seconds)
-                throw std::invalid_argument("--hold-hunter only takes --seed");
+            refuse_others(given, hold_hunter_options, "--hold-hunter only takes --seed");
             hold_hunter(seed, *hunter_file);
             return 0;
         }
         if (tournament) {
-            if (keep_world || from_world || open_world || graduates || duel || load || schools || hunters ||
-                hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
-                handicap || settle || no_bodies || body_drift || temperament_drift || evolve_mutation ||
-                observe || brain_kind || reward || movement || ecology)
-                throw std::invalid_argument("--tournament only takes --seconds, --seed, --habitat, "
-                                            "--imitation, --experience, --tools and --patches");
+            refuse_others(given, tournament_options,
+                          "--tournament only takes --seconds, --seed, --habitat, "
+                          "--imitation, --experience, --tools and --patches");
             if (!seconds)
                 throw std::invalid_argument("--tournament requires --seconds N");
             if (tournament->size() < 3)
@@ -1199,14 +1278,10 @@ int main(int argc, char **argv) {
         if ((classes || exam_seconds) && !school_file)
             throw std::invalid_argument("--classes and --exam-seconds are for --hold-school FILE");
         if (school_exam) {
-            if (school_file || keep_world || from_world || open_world || graduates || duel || load ||
-                hunters || hunter_count || seconds || frames || record || report || speed || brain || keep ||
-                keep_every || code || handicap || settle || tools || patches || imitation || experience ||
-                no_bodies || body_drift || temperament_drift || evolve_mutation || observe || reward ||
-                movement || ecology || habitat_given || schools == Schools::none)
-                throw std::invalid_argument("--school-exam only takes --seed, --school demo|dotio|i4sim|all, "
-                                            "--school-cells, --school-boids, --school-debug-layers and "
-                                            "--brain-kind");
+            refuse_others(given, school_exam_options,
+                          "--school-exam only takes --seed, --school demo|dotio|i4sim|all, "
+                          "--school-cells, --school-boids, --school-debug-layers and "
+                          "--brain-kind");
             print_school_exam(
                 seed, schools.value_or(Schools::all), brain_kind.value_or(evo::BrainKind::reflex),
                 {school_cells.value_or(evo::school::default_cells), school_debug_layers, school_boids},
@@ -1214,14 +1289,9 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (school_file) {
-            if (keep_world || from_world || open_world || graduates || duel || load || hunters ||
-                hunter_count || frames || record || report || speed || brain || keep || keep_every || code ||
-                handicap || settle || tools || patches || imitation || experience || no_bodies ||
-                body_drift || temperament_drift || evolve_mutation || observe || brain_kind || reward ||
-                movement || ecology || school_debug_layers)
-                throw std::invalid_argument(
-                    "--hold-school only takes --habitat, --seed, --classes, --seconds, "
-                    "--exam-seconds, --school-cells, --school-boids and --school or --unschooled");
+            refuse_others(given, hold_school_options,
+                          "--hold-school only takes --habitat, --seed, --classes, --seconds, "
+                          "--exam-seconds, --school-cells, --school-boids and --school or --unschooled");
             evo::Course course;
             course.habitat = habitat;
             course.class_seconds = seconds.value_or(course.class_seconds);
@@ -1247,17 +1317,16 @@ int main(int argc, char **argv) {
         if (from_world && open_world)
             throw std::invalid_argument("--open-world is the stored world of the release and --load-world "
                                         "one of a file: pass one of them");
-        if ((from_world || open_world) &&
-            (seed_given || habitat_given || schools || graduates || load || duel || hunters || hunter_count ||
-             settle || tools || patches || handicap || crafts || diligence || drift))
-            throw std::invalid_argument("--load-world and --open-world go on with a stored world, which has "
-                                        "its own seed, habitat, founders and shape: they only take "
-                                        "--seconds, --report, "
-                                        "--save, --save-every, --save-world, --observe, --code, --frames, "
-                                        "--record, --speed, --brain, --imitation, --experience, "
-                                        "--no-bodies, --body-drift, --temperament-drift, "
-                                        "--evolve-mutation, --brain-kind, --reward, --movement and "
-                                        "--ecology");
+        if (from_world || open_world)
+            refuse_others(given, stored_world_options,
+                          "--load-world and --open-world go on with a stored world, which has "
+                          "its own seed, habitat, founders and shape: they only take "
+                          "--seconds, --report, "
+                          "--save, --save-every, --save-world, --admit-graduates, --observe, --code, "
+                          "--frames, --record, --speed, --brain, --imitation, --experience, "
+                          "--no-bodies, --body-drift, --temperament-drift, "
+                          "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, "
+                          "--data, --log, --log-level and --control-port");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
