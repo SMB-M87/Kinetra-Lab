@@ -260,7 +260,8 @@ RiderFigure::Aim RiderFigure::lie_down(const kinetra::SolidScene &scene, Vec3 fr
     Aim best = lying(scene, from, first);
     float most = room(scene, best);
     for (int i = 1; i <= 2 * headings_each_way && most < free_of_the_park; ++i) {
-        const float turn = static_cast<float>((i + 1) / 2) * (i % 2 == 0 ? -heading_step : heading_step);
+        const int steps_away = (i + 1) / 2;
+        const float turn = static_cast<float>(i % 2 == 0 ? -steps_away : steps_away) * heading_step;
         const Aim aim = lying(scene, from, first + turn);
         if (const float space = room(scene, aim); space > most + worth_turning || space >= free_of_the_park) {
             best = aim;
