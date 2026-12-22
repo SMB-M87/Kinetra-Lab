@@ -48,10 +48,11 @@ A replay or a saved world is a large block of bytes, and there is a new one afte
 | --- | --- |
 | Dotio's replays | The last 10, and the best of each difficulty. At most 200 MB on a desktop, 2 MB in a browser |
 | Evo's generations and worlds | At most 200 MB together, however many |
+| GIFs (planned: the budget is there, but no lab makes them yet) | The last 50, at most 200 MB |
 
-A new file is stored first; then the oldest are removed until the family fits again (`write_within()`). Two kinds are never removed: the one just written, and those that are *pinned*, such as your best round. A file that is larger than the whole budget is refused.
+A new file is stored first; then the oldest are removed until the family fits again (`write_within()`). Two kinds are never removed: the one just written, and those that are *pinned*, such as your best round. A file that is larger than the whole budget is refused, and so is one that [the store refuses](Shared-saved-data#stores).
 
-"Oldest" is read from the name, not from the date of the file, because a date changes when you copy a folder. The names must therefore start with the time: `kinetra_lab::time_stamp()` gives it as `YYYYMMDD-HHMMSS`, in UTC. The numbers of the table stand in one place, `kinetra_lab::budgets`.
+"Oldest" is read from the name, not from the date of the file, because a date changes when you copy a folder. The names must therefore start with the time: `kinetra_lab::time_stamp()` gives it as `YYYYMMDD-HHMMSS`, in UTC. Numbers in a name count by their value, so of the copies made in one second `-2` goes before `-10`. The numbers of the table stand in one place, `kinetra_lab::budgets`.
 
 ## Line files
 

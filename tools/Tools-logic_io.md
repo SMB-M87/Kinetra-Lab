@@ -110,5 +110,4 @@ python3 -B -m unittest discover -s tools/logic_io/tests -v
 
 ## Open points
 
-- The check misses the bare system calls `open` and `write`, `std::remove(path)`, which looks like the algorithm of that name, and a short name for `std::filesystem` that a header gives and another file uses.
-- The script and the allowlist still send you to the [agent guide](Work-agent-guide#lab-boundaries) for their format. They could point to this page.
+The check misses the bare system calls `open` and `write`, `std::remove(path)`, which looks like the algorithm of that name, and a short name for `std::filesystem` that a header gives and another file uses.
