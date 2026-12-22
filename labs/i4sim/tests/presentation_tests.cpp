@@ -2,6 +2,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/view_control.h"
 #include "i4sim/controller.h"
+#include "i4sim/presentation/detail/blueprint_screen.h"
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/feedback.h"
@@ -234,6 +235,21 @@ TEST_CASE("a load error shows in a panel over the blueprint menu that its X clos
     session->advance(0, click_at(input, (close.min + close.max) / 2), camera);
     CHECK(session->status() == "Loadscreen");
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("the page without blueprints shows its error on a card inside the window, under its keys (#1237)") {
+    const auto theme = kinetra::ui::default_theme();
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 720}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        const auto card =
+            i4sim::load_error_card(theme, viewport, "No JSON blueprints found in /home/op/floors");
+        REQUIRE(card.lines.size() >= 2);
+        CHECK(card.lines.front().title);
+        CHECK(card.card.left() >= 0);
+        CHECK(card.card.right() <= viewport.x);
+        CHECK(card.card.top() >= hud::margin + hud::line_height);
+        CHECK(card.card.bottom() <= viewport.y);
+    }
 }
 
 TEST_CASE("a rejected goal expires on the blueprint screen") {
