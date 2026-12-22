@@ -102,6 +102,27 @@ TEST_CASE("a new demo simulation stores and restores before its first tick") {
     }
 }
 
+TEST_CASE("a demo snapshot restores with every path smoothing the tuning accepts") {
+    for (int value = int(kinetra::PathSmoothing::none); value <= int(kinetra::PathSmoothing::fillet);
+         ++value) {
+        CAPTURE(value);
+        Simulation simulation(40, 7, Scenario::terrain);
+        simulation.set_passing(true);
+        simulation.tuning().paths.smoothing = kinetra::PathSmoothing(value);
+        for (int at = 0; at < 60; ++at)
+            frame(simulation, walk(at));
+        auto again = restored(snapshot_of(simulation, 59));
+        CHECK(again.tuning().paths.smoothing == kinetra::PathSmoothing(value));
+        REQUIRE(state_of(again) == state_of(simulation));
+        for (int at = 60; at < 120; ++at) {
+            frame(simulation, walk(at));
+            frame(again, walk(at));
+        }
+        CHECK(again.fingerprint() == simulation.fingerprint());
+        CHECK(state_of(again) == state_of(simulation));
+    }
+}
+
 TEST_CASE("the demo fingerprint changes with what decides how the simulation goes on") {
     Simulation simulation(20, 3, Scenario::terrain);
     frame(simulation, {1, 0});

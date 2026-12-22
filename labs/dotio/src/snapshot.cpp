@@ -125,7 +125,7 @@ Balance restore_balance(StateReader &in) {
     in.line("tuning");
     t.wander = in.choice(WanderMode::path);
     in >> t.wander_force >> t.attack_force >> t.pursue_force >> t.recover_force >> t.kamikaze_force;
-    t.paths.smoothing = in.choice(kinetra::PathSmoothing::funnel_catmull_rom);
+    t.paths.smoothing = in.choice(kinetra::PathSmoothing::fillet);
     in >> t.paths.pursuit >> t.strength;
     try {
         validate(s);
