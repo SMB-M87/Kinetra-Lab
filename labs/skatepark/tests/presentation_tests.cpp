@@ -286,6 +286,34 @@ TEST_CASE("The other riders are seen where they ride, in a color of their own, a
     CHECK(others.fingerprint() == print);
 }
 
+TEST_CASE("The player's own ride does not change when others are in the park") {
+    Runtime runtime("Skatepark company", 640, 480);
+    const auto alone = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    const auto together =
+        skatepark::create_session(skatepark::reference_park(), skatepark::reference_start(), 4);
+    REQUIRE(together->others().count() == 4);
+    for (auto *session : {alone.get(), together.get()}) {
+        SyntheticInput input;
+        input.press(Key::w).press(Key::d);
+        for (int i = 0; i < 180; ++i) {
+            if (i == 120)
+                input.tap(Key::r);
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        }
+    }
+    CHECK(alone->rider().state().ticks > 0);
+    CHECK(together->rider().state() == alone->rider().state());
+}
+
+TEST_CASE("A park without a floor has no others to draw, however many are asked for") {
+    Runtime runtime("Skatepark nobody", 640, 480);
+    const auto session = skatepark::create_session({}, {}, 8);
+    CHECK(session->others().count() == 0);
+    SyntheticInput input;
+    session->advance(0.1, input.next_frame(), runtime.camera);
+    CHECK_NOTHROW(session->render(runtime));
+}
+
 TEST_CASE("The basin of a turned bowl is drawn where the part places it") {
     Runtime runtime("Skatepark basin", 640, 480);
     runtime.reader().read_back(true);

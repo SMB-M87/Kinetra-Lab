@@ -2,6 +2,7 @@
 
 #include <kinetra/simulation/math.h>
 
+#include <cmath>
 #include <set>
 
 using namespace skatepark;
@@ -142,4 +143,48 @@ TEST_CASE("A rider who starts lined up crosses the part and says so") {
     for (int tick = 0; tick < 4 * feel::ticks_per_second; ++tick)
         rider.step(place.scene, hold_still(rider));
     CHECK(rider.speed() < 0.05f);
+}
+
+TEST_CASE("Riders ask for no more than a player's keys, buttons and stick can give") {
+    const Park park{ground(12, 12)};
+    Riders riders(park, 8, 2);
+    REQUIRE(riders.count() > 0);
+    std::vector<bool> restarted(riders.count());
+    const auto a_stick_reaches = [](float share) { return std::isfinite(share) && std::abs(share) <= 1; };
+    for (int tick = 0; tick < 8 * feel::ticks_per_second; ++tick) {
+        riders.step();
+        for (std::size_t i = 0; i < riders.count(); ++i) {
+            const auto &controls = riders.controls(i);
+            REQUIRE(a_stick_reaches(controls.direction.x));
+            REQUIRE(a_stick_reaches(controls.direction.y));
+            REQUIRE_FALSE((controls.restart && restarted[i]));
+            restarted[i] = controls.restart;
+        }
+    }
+}
+
+TEST_CASE("A part counts as ridden once the rider has been over it, not before") {
+    const auto park = small_park();
+    Riders riders(park, 3, 1);
+    REQUIRE(riders.count() == 3);
+    std::vector<std::set<std::size_t>> been(riders.count());
+    std::uint32_t rides = 0;
+    for (int tick = 0; tick < 12 * feel::ticks_per_second; ++tick) {
+        riders.step();
+        for (std::size_t i = 0; i < riders.count(); ++i) {
+            const auto here = place_of(riders.rider(i));
+            for (std::size_t part = 1; part < park.size(); ++part) {
+                const auto box = park_extent({park[part]});
+                if (here.x >= box.min.x && here.y >= box.min.y && here.x <= box.max.x && here.y <= box.max.y)
+                    been[i].insert(part);
+                CAPTURE(tick);
+                CAPTURE(i);
+                CAPTURE(name(park[part].kind));
+                if (riders.rides(i)[part] > 0)
+                    REQUIRE(been[i].contains(part));
+                rides += riders.rides(i)[part];
+            }
+        }
+    }
+    CHECK(rides > 0);
 }
