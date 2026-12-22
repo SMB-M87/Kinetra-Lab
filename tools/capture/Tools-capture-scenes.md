@@ -9,6 +9,7 @@ Every clip in the documentation is a small script: open this lab, press these ke
 - [Pressing buttons by name](#pressing-buttons-by-name)
 - [Choosing the moment](#choosing-the-moment)
 - [A player for Dotio](#a-player-for-dotio)
+- [A player for Reversi](#a-player-for-reversi)
 - [Clips through the launcher](#clips-through-the-launcher)
 - [Pictures for the launcher's cards](#pictures-for-the-launchers-cards)
 - [Seeing with other eyes](#seeing-with-other-eyes)
@@ -25,7 +26,7 @@ Take a clip of Demo's Doorway, in which two groups of bodies pass through one op
 4. After eight seconds both groups have crossed and paused. The clip ends there, so that it can start again without a jump.
 5. The shell script turns the pictures into a GIF, with one palette for the whole clip and only the part of each picture that changed.
 
-A screenshot works the same way, except that it is 1920 by 1080 and saves one moment. The tool only chooses what is pressed and when. The lab itself draws everything you see.
+A screenshot works the same way, except that it is 1920 by 1080 and saves one moment. Those of Reversi are 1280 by 800, and one has the size of a phone. The tool only chooses what is pressed and when. The lab itself draws everything you see.
 
 ## Why two runs give the same pixels
 
@@ -60,6 +61,14 @@ Before each picture it picks the nearest living enemy on screen that an arrow ca
 
 Some clips wait for a situation. The debug clip starts when an enemy is running for cover. The clip of a round's end is played twice: once to find the second in which the player dies, and once more from the start to film the moments around it.
 
+## A player for Reversi
+
+Reversi needs somebody on your side of the board. The lab already has [opponents that can choose a move](Reversi-opponents), so one of them, ALPHA-BETA 4, plays for you. The tool asks it for a move and clicks that square, once the screen says that it is your turn. It never waits a fixed time, because SOLVER thinks longer about one move than about another.
+
+A ladder full of zeros and an empty list of games would show little. So before the lab opens, the tool plays six whole games without a window and stores them with their results, as if you had played them on the days before (`earlier_games` in [reversi.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp)). Their dates are fixed, because today's date would make every refresh differ.
+
+A clip is a list of *beats*: place a disc, press a button, press a key, or rest, each with the seconds that follow it. For the clip of a taken-back move, the tool searches the game for the first disc of yours that would give a corner away, and plays that one on purpose.
+
 ## Clips through the launcher
 
 Kinetra's README shows how to go from the start menu into a scene. For those clips a scripted user moves the pointer through the launcher, with the pressed keys and a caption drawn over the picture. Nothing is saved until the script has checked that the scene is really running. Demo's Doorway serves as the example there, because its calm background keeps the file small.
@@ -68,7 +77,7 @@ Kinetra's README shows how to go from the start menu into a scene. For those cli
 
 Each card in the launcher shows a still of its scene, 480 by 270. They come from `kinetra_capture --stills`: start the card's scene with seed 42, let it run for a few seconds, and keep the middle of the picture, where no panel of the lab lies.
 
-How long to wait and how far to zoom out is set per lab in `framing()` in [stills.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/stills.cpp). The moment matters more than it seems. At 20 seconds, Dotio's LEGENDARY player has just died and started again exactly where HARD starts, and both cards would show the same picture. Reversi's board does not move by itself, so there the tool plays 26 moves and shows the board after them (`play_reversi()`).
+How long to wait and how far to zoom out is set per lab in `framing()` in [stills.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/stills.cpp). The moment matters more than it seems. At 20 seconds, Dotio's LEGENDARY player has just died and started again exactly where HARD starts, and both cards would show the same picture. Reversi's board does not move by itself, so there the tool plays 26 moves and shows the board after them (`play_reversi_until()`).
 
 ## Seeing with other eyes
 

@@ -2,7 +2,7 @@
 
 The computer places a disc and you wonder why there. Reversi can show you: what every other move was worth to it, which moves it expects next, and how much work that took. It can judge your own moves the same way, or tell you the best one. This page explains how to read that view, where its numbers come from, and how the screen makes room for it.
 
-![Reversi with your moves judged: a value on each square you may choose, numbered see-through discs for the expected moves, a frame around the hint, and beside the board the counts and the bars](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/sketches/1306/built-desktop.png)
+![Reversi with your moves judged: a value on each square you may choose, numbered see-through discs for the expected moves, a frame around the hint on g1, and beside the board the counts and the bars](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/reversi-look-inside.png)
 
 ## Table of contents
 
@@ -41,7 +41,7 @@ HINT, or the H key, asks SOLVER, the strongest opponent, for your best move, who
 
 ## Reading the board
 
-Suppose the square g3 says -480 and the square beside it -970. Both are bad for you, but g3 is the better choice. **Plus is always good for you,** whichever color you play. So you pick the highest value and the opponent the lowest. That is the whole idea of [minimax](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation-game-search), the search behind these numbers.
+In the picture above, the square g1 says -720 and h2 says -2080. Both are bad for you, but g1 is the better choice. **Plus is always good for you,** whichever color you play. So you pick the highest value and the opponent the lowest. That is the whole idea of [minimax](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation-game-search), the search behind these numbers.
 
 A value that ends the game is written out: "win 12" or "lose 12", with the lead in discs. "Draw" appears only when the search has calculated the game to its end.
 

@@ -30,12 +30,12 @@ The pictures land in `docs/media`, and those of the engine in `external/Kinetra/
 
 ## What it can make
 
-- **Screenshots**, 1920 by 1080.
+- **Screenshots**, 1920 by 1080, and smaller ones of Reversi.
 - **Clips**, GIFs of 960 by 540 at 15 pictures per second.
 - **The small pictures on the launcher's cards**, with `tools/capture/capture_stills.sh`.
 - **Parts for videos**: a [version's video](Tools-capture-video) of a few minutes, and vertical [shorts](Tools-capture-shorts) of under a minute.
 
-It films Demo, Dotio, i4sim and the launcher. Evo films itself, because its camera has to follow creatures that nobody can predict; this tool only makes stills of it. Of Reversi too it makes only the still for its card.
+It films Demo, Dotio, i4sim, Reversi and the launcher. Evo films itself, because its camera has to follow creatures that nobody can predict; this tool only makes stills of it.
 
 ## How it works
 
@@ -68,7 +68,7 @@ Scenes belong to a gallery, which says where their files go:
 | Kinetra | `external/Kinetra/docs/media` | `capture_media.sh` |
 | Study | `labs/evo/docs/ui-study/`, beside Evo's study of its panels | Name only |
 | Shorts | None; parts of the [shorts](Tools-capture-shorts) | Name only |
-| Style | None; pictures of one feature each: the explain layer, and Dotio's end screen and movable HUD parts | Name only |
+| Style | None; pictures of one feature each: the explain layer, Dotio's end screen and movable HUD parts, and Reversi's shots for [the v0.3.0 video](Tools-capture-releases-v0_3_0) | Name only |
 
 "Name only" means that `capture_media.sh` skips them, and you ask the tool for them by name.
 

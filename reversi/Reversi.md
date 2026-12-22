@@ -1,11 +1,12 @@
 # Reversi: a board game against the computer
 
-Reversi is a board game for two. You place a disc, and every enemy disc caught in a line between it and another of yours changes color. Here you play it against the computer, in a window, on a phone or in the browser. This page tells how a game goes, what makes up a game, and which opponents you can choose.
+Reversi is a board game for two. You place a disc, and every enemy disc caught in a line between it and another of yours changes color. Here you play it against the computer, in a window, on a phone or in the browser. The lab also shows how the computer chooses, so you can learn to beat it and see how such a program works. This page tells what you can learn here, how a game goes, what makes up a game, and which opponents you can choose.
 
-![A game of Reversi: the board, and beside it the score, whose turn it is, the six opponents with your results, and three buttons](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/sketches/1304/built-desktop.png)
+![A game of Reversi: the board with a ring on each of your four moves, and beside it the score, whose turn it is, the six opponents with your results, and six buttons](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/reversi.png)
 
 ## Table of contents
 
+- [What it teaches](#what-it-teaches)
 - [Playing a game](#playing-a-game)
 - [A game is its seed and its moves](#a-game-is-its-seed-and-its-moves)
 - [The opponent](#the-opponent)
@@ -17,6 +18,17 @@ Reversi is a board game for two. You place a disc, and every enemy disc caught i
 [Labs](Labs) · [Documentation index](Home)
 
 Subpages: [The rules](Reversi-rules) · [A turn](Reversi-turn) · [The computer opponents](Reversi-opponents) · [The ladder](Reversi-ladder) · [Your games](Reversi-games) · [Where a game was lost](Reversi-look-back) · [Looking inside the opponent](Reversi-look-inside)
+
+## What it teaches
+
+A strong game program can feel like magic. This lab takes it apart, in two directions:
+
+- **How a program chooses.** Six opponents each add one idea to the one below, from a random square to calculating the end of the game. Climb [the ladder](Reversi-ladder) and you feel what every idea is worth; [the computer opponents](Reversi-opponents) explains them. With [LOOK INSIDE](Reversi-look-inside) you see what the opponent looked at before it moved.
+- **How you play better.** HINT names your best move. If a move goes wrong, [take it back](Reversi-turn#taking-a-move-back) and try another. After the game, the strongest opponent points at [the move that cost you most](Reversi-look-back).
+
+Reversi suits this well. Its rules fit in one paragraph, yet counting discs is a bad way to play it, so the difference between a simple idea and a better one shows quickly.
+
+You need no knowledge of programming for any of this. Each page starts with what you see on the screen, and explains the code further down. To change the lab, begin with [the rules](Reversi-rules).
 
 ## Playing a game
 
