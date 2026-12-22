@@ -115,8 +115,10 @@ std::optional<kinetra::Vec2> World::way_across(const Creature &creature, const C
 
 void World::lay_hearth_stones() {
     const auto bank = river_->near_bank();
-    const kinetra::Vec2 center = creatures_.empty() ? bank.center() : creatures_.front().position;
     const kinetra::Vec2 reach{settings_.camp_spacing / 4, settings_.camp_spacing / 4};
+    kinetra::Vec2 center = creatures_.empty() ? bank.center() : creatures_.front().position;
+    if (has_regions())
+        center.x = std::min(center.x, river_->near_x - reach.x);
     const kinetra::Aabb around{
         {std::max(center.x - reach.x, bank.min.x), std::max(center.y - reach.y, bank.min.y)},
         {std::min(center.x + reach.x, bank.max.x), std::min(center.y + reach.y, bank.max.y)}};

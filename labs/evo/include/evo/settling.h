@@ -1,5 +1,6 @@
 #pragma once
 
+#include "evo/regions.h"
 #include "evo/river.h"
 
 #include <kinetra/simulation/math.h>
@@ -87,6 +88,7 @@ enum class EventKind : std::uint8_t {
     night_dark,
     died_in_night,
     crossed,
+    reached,
 };
 
 struct Event {
@@ -94,6 +96,7 @@ struct Event {
     EventKind kind{EventKind::camp_founded};
     std::uint8_t tribe{};
     Craft craft{Craft::fire};
+    Region region{Region::meadow};
 };
 
 struct BuiltWords {

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <stdexcept>
 
 namespace evo {
 namespace {
@@ -14,8 +15,10 @@ kinetra::Vec2 limit_coordinates(kinetra::Vec2 point) {
 }
 }
 
-OpenTerrain::OpenTerrain(std::uint32_t seed, float clearance, float smallest_rock, float largest_rock)
-    : seed_(seed), clearance_(clearance), smallest_rock_(smallest_rock), largest_rock_(largest_rock) {
+OpenTerrain::OpenTerrain(std::uint32_t seed, float clearance, float smallest_rock, float largest_rock,
+                         bool with_regions)
+    : seed_(seed), clearance_(clearance), smallest_rock_(smallest_rock), largest_rock_(largest_rock),
+      with_regions_(with_regions) {
 }
 
 kinetra::GridCell OpenTerrain::cell(kinetra::Vec2 point) {
@@ -35,6 +38,15 @@ OpenTile OpenTerrain::generate(kinetra::GridCell grid) const {
         const kinetra::Vec2 offset{kinetra::uniform_between(random, -room, room),
                                    kinetra::uniform_between(random, -room, room)};
         tile.rock = {center + offset, radius};
+    }
+    if (with_regions_) {
+        const auto walls = region_walls(tile.area.expanded({region_wall_reach, region_wall_reach}));
+        if (walls.size() > tile.wall_boxes.size())
+            throw std::logic_error("A tile of the large world lists more walls than it holds");
+        std::ranges::copy(walls, tile.wall_boxes.begin());
+        tile.wall_count = walls.size();
+        if (!walls.empty())
+            tile.rock = {};
     }
     return tile;
 }

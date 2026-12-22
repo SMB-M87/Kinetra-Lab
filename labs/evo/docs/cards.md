@@ -595,6 +595,13 @@ why: Stone grows only across the river; from now on the camp keeps the ford of i
 try: Watch which ford the next grazers take.
 ```
 
+```card id=evo.chronicle.reached
+title: Reached a place
+what: A grazer of the tribe came within sight of the meadow, the maze, the rift or the river.
+why: The places lie far apart, so a line only finds one as its camps spread towards it.
+try: Watch how long the line takes to the next place.
+```
+
 ```card id=evo.hud.mines
 title: Mines
 what: Mines and stone mined; a tribe's pick icon in the census shows it knows mining.

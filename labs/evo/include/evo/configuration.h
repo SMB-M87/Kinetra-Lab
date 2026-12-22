@@ -44,6 +44,7 @@ kinetra::ui::ExplainCard configuration_explain_card(Configuration configuration)
 void found_one_line(WorldSettings &settings);
 WorldSettings one_line_settings();
 WorldSettings river_settings();
+WorldSettings regions_settings(Region start = Region::meadow);
 inline constexpr float one_line_food_per_second = 2;
 inline constexpr int one_line_food_at_start = 60, one_line_food_limit = 160;
 

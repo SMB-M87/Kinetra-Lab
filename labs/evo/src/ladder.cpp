@@ -12,7 +12,7 @@ std::string_view rung_name(Rung rung) {
 
 std::span<const Rung> rungs_of(Habitat habitat) {
     const std::span<const Rung> all{all_rungs};
-    return habitat == Habitat::river ? all : all.first(rung_count - 1);
+    return has_river(habitat) ? all : all.first(rung_count - 1);
 }
 
 std::optional<Rung> rung_of(const Event &event) {
@@ -35,6 +35,7 @@ std::optional<Rung> rung_of(const Event &event) {
     case EventKind::night_lit:
     case EventKind::night_dark:
     case EventKind::died_in_night:
+    case EventKind::reached:
         return std::nullopt;
     }
     return std::nullopt;

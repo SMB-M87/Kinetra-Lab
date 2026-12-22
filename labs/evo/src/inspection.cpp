@@ -131,13 +131,24 @@ std::array<SenseBar, sense_bar_count> sense_bars(const World &world, const Creat
     const auto count_fixed = [&](const kinetra::ConvexShape &obstacle) {
         fixed += kinetra::distance(body, obstacle).distance < settings.sense.radii * radius ? 1u : 0u;
     };
-    if (const auto *terrain = world.open_terrain())
-        terrain->each(kinetra::Aabb{creature.position, creature.position}.expanded({reach, reach}),
-                      [&](const OpenTile &tile) {
-                          if (tile.rock.radius > 0)
-                              count_fixed(disc(tile.rock.position, tile.rock.radius));
-                      });
-    else
+    const auto count_box = [&](const kinetra::Aabb &box) {
+        const std::array corners{box.min, kinetra::Vec2{box.max.x, box.min.y}, box.max,
+                                 kinetra::Vec2{box.min.x, box.max.y}};
+        count_fixed(kinetra::convex_hull(corners));
+    };
+    if (const auto *terrain = world.open_terrain()) {
+        const auto around = kinetra::Aabb{creature.position, creature.position}.expanded({reach, reach});
+        terrain->each(around, [&](const OpenTile &tile) {
+            if (tile.rock.radius > 0)
+                count_fixed(disc(tile.rock.position, tile.rock.radius));
+        });
+        if (world.has_regions()) {
+            for (const auto &box : region_walls(around))
+                count_box(box);
+            if (const auto gate = world.rift_gate())
+                count_box(*gate);
+        }
+    } else
         for (const auto &obstacle : world.obstacles())
             count_fixed(obstacle);
     const float heard = felt[senses::heard_loud];
