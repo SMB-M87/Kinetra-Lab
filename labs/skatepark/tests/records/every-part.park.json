@@ -195,7 +195,7 @@
           30
         ],
         "sizes": {
-          "drop": 0.6,
+          "drop": 1.35,
           "height": 0.3,
           "length": 0.3,
           "run": 1.7,
@@ -260,7 +260,7 @@
         "sizes": {
           "drop": 1.1,
           "height": 0.6,
-          "run": 3.3,
+          "run": 3.6,
           "width": 0.05
         },
         "surface": "metal",

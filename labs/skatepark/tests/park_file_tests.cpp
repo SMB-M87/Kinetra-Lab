@@ -110,7 +110,7 @@ KeptPark every_part() {
                    {Size::run, 1.7f},
                    {Size::width, 0.4f},
                    {Size::height, 0.3f},
-                   {Size::drop, 0.6f}}},
+                   {Size::drop, 1.35f}}},
         {.kind = PartKind::stairs,
          .place = {-40, 0},
          .turn = 7,
@@ -128,7 +128,7 @@ KeptPark every_part() {
          .place = {-19.682f, 30.318f},
          .base = 1.1f,
          .turn = 1,
-         .sizes = {{Size::run, 3.3f}, {Size::width, 0.05f}, {Size::height, 0.6f}, {Size::drop, 1.1f}}},
+         .sizes = {{Size::run, 3.6f}, {Size::width, 0.05f}, {Size::height, 0.6f}, {Size::drop, 1.1f}}},
         {.kind = PartKind::speed_bump,
          .place = {40, 0},
          .sizes = {{Size::length, 2.1f},
@@ -208,7 +208,11 @@ class FailingStore final : public kinetra_lab::Store {
     explicit FailingStore(bool full) : full_(full) {}
 
   private:
-    std::optional<std::string> load(const std::string &) const override { throw std::runtime_error("disk"); }
+    std::optional<std::string> load(const std::string &) const override {
+        if (full_)
+            return std::nullopt;
+        throw std::runtime_error("disk");
+    }
     bool save(const std::string &, std::string_view) override {
         if (full_)
             return false;
@@ -653,4 +657,80 @@ TEST_CASE("A park on disk opens in a later session, and a refused save leaves it
         check_same(file.kept, every_part());
     }
     std::filesystem::remove_all(root);
+}
+
+TEST_CASE("Every park that is called ridable can also be built, at and near the limits of its sizes") {
+    std::minstd_rand random(1410);
+    std::uniform_real_distribution<float> share(0, 1);
+    for (std::size_t at = 0; at < static_cast<std::size_t>(PartKind::count); ++at) {
+        const auto kind = static_cast<PartKind>(at);
+        if (kind == PartKind::terrain)
+            continue;
+        CAPTURE(name(kind));
+        int ridable = 0;
+        for (int round = 0; round < 150; ++round) {
+            Part part{.kind = kind};
+            for (const auto &limit : size_limits(kind)) {
+                const auto choice = random() % 4;
+                const float along = choice == 0   ? 0
+                                    : choice == 1 ? 1
+                                    : choice == 2 ? share(random) * 0.01f
+                                                  : share(random);
+                part.sizes[limit.size] = std::lerp(limit.minimum, limit.maximum, along);
+            }
+            if (kind == PartKind::stairs)
+                part.sizes[Size::steps] = std::round(part.sizes[Size::steps]);
+            Park park{part};
+            if (kind == PartKind::down_ledge || kind == PartKind::down_rail) {
+                part.base = part.sizes[Size::drop];
+                const float run = part.sizes[Size::run], width = std::max(part.sizes[Size::width], 0.5f);
+                park = {part,
+                        {.kind = PartKind::bank,
+                         .place = {part.sizes[Size::length] / 2, 0},
+                         .sizes = {{Size::length, run}, {Size::width, width}, {Size::height, part.base}}}};
+            }
+            const KeptPark kept{.name = "Limits", .park = park, .start = {}};
+            const auto written = write_park(kept);
+            if (!written.message.empty())
+                continue;
+            const auto file = read_park(written.text);
+            REQUIRE(file.ridable());
+            CHECK_NOTHROW(park_scene(file.kept.park));
+            ++ridable;
+        }
+        CHECK(ridable > 0);
+    }
+}
+
+TEST_CASE("A part whose sizes are allowed but cannot be built is refused with the reason") {
+    const Part rail{.kind = PartKind::square_rail,
+                    .surface = Surface::metal,
+                    .sizes = {{Size::length, 2}, {Size::width, 0.2f}, {Size::height, 0.1f}}};
+    REQUIRE_FALSE(size_problem(rail));
+    CHECK_THROWS_AS(park_scene({rail}), std::invalid_argument);
+    CHECK(build_problem(rail) == "square rail cannot be built in these sizes");
+    const std::string message =
+        "This park cannot be ridden: square rail cannot be built in these sizes (part 2)";
+    CHECK(write_park({.name = "Low rail", .park = {ground(20, 20), rail}, .start = {}}).message == message);
+    auto high = rail;
+    high.sizes[Size::height] = 0.5f;
+    CHECK_FALSE(build_problem(high));
+    auto document = json::parse(text_of({.name = "Low rail", .park = {ground(20, 20), high}, .start = {}}));
+    document["data"]["parts"][1]["sizes"]["height"] = 0.1;
+    CHECK(message_of(document.dump()) == message);
+}
+
+TEST_CASE("A park of a newer version is not replaced, and a damaged one is") {
+    kinetra_lab::MemoryStore store;
+    const auto entry = park_entry("Shared");
+    auto newer = json::parse(text_of(every_part()));
+    newer["version"] = park_version + 1;
+    store.write(entry, newer.dump());
+    CHECK(holds(save_park(store, entry, reference()), "newer version of Skatepark"));
+    CHECK(store.read(entry) == newer.dump());
+    for (const auto &text : {std::string("damaged"), std::string(1000, '['), text_of(every_part())}) {
+        store.write(entry, text);
+        CHECK(save_park(store, entry, reference()).empty());
+        CHECK(load_park(store, entry).ridable());
+    }
 }

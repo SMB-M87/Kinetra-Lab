@@ -1,4 +1,5 @@
 #include "skatepark/park_file.h"
+#include "skatepark/pieces.h"
 
 #include <algorithm>
 #include <array>
@@ -166,6 +167,9 @@ std::optional<Refusal> refusal(const KeptPark &kept) {
                                                                  std::to_string(*first.other + 1) + ")"
                                                            : first.text + " (part " + number + ")"};
     }
+    for (std::size_t at = 0; at < kept.park.size(); ++at)
+        if (const auto problem = build_problem(kept.park[at]))
+            return Refusal{part_place(at), *problem + " (part " + std::to_string(at + 1) + ")"};
     if (kept.start.turn < 0 || kept.start.turn >= turns)
         return Refusal{"/data/start", "its start has an unknown turn"};
     if (!starts_in(kept.park, kept.start.place))
@@ -198,6 +202,11 @@ bool nested_too_deep(std::string_view text) {
 std::string shown(std::string_view text) {
     auto brief = kinetra_lab::shortened(text, longest_detail);
     return kinetra_lab::valid_utf8(brief) ? brief : "is not readable text";
+}
+
+bool from_newer_version(std::string_view text) {
+    return text.size() <= park_file_limit && !nested_too_deep(text) &&
+           kinetra_lab::decode_scene(text, park_format).status == kinetra_lab::Document::Read::newer;
 }
 
 ParkFile refused_file(std::string message, std::string problem) {
@@ -272,6 +281,9 @@ std::string save_park(kinetra_lab::Store &store, std::string_view entry, const K
     if (!written.message.empty())
         return written.message;
     try {
+        if (const auto there = store.read(entry); there && from_newer_version(*there))
+            return "A park of this name was made with a newer version of Skatepark: update Skatepark or "
+                   "choose another name";
         return store.write(entry, written.text) ? "" : "There is no room left to keep this park";
     } catch (const std::runtime_error &error) {
         return std::string("This park could not be kept: ") + error.what();
