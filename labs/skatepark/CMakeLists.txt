@@ -3,6 +3,8 @@ add_library(kinetra_skatepark_logic src/park.cpp src/parts.cpp src/pieces.cpp
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
+add_library(kinetra_skatepark_saves src/park_file.cpp)
+target_link_libraries(kinetra_skatepark_saves PUBLIC kinetra_skatepark_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_tests PREFIX kinetra_skatepark
         SOURCES tests/control_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
@@ -12,6 +14,10 @@ if(BUILD_TESTING)
     kinetra_lab_label_long(kinetra_skatepark_tests kinetra_skatepark --test-suite=long)
     kinetra_add_doctest(kinetra_skatepark_hole_tests PREFIX kinetra_skatepark_holes
         SOURCES tests/hole_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS slow TIMEOUT 600)
+    kinetra_add_doctest(kinetra_skatepark_park_file_tests PREFIX kinetra_skatepark_park_file
+        SOURCES tests/park_file_tests.cpp LIBRARIES kinetra_skatepark_saves Kinetra::Control)
+    target_compile_definitions(kinetra_skatepark_park_file_tests PRIVATE
+        SKATEPARK_TEST_RECORDS="${CMAKE_CURRENT_SOURCE_DIR}/tests/records")
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_skatepark_presentation src/presentation/session.cpp src/presentation/top_view.cpp)
