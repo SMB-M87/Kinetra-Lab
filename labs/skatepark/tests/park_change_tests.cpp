@@ -53,6 +53,9 @@ std::vector<kinetra::Vec3> ride_through(const skatepark::ParkScene &place, const
     return line;
 }
 
+skatepark::Part offered(PartKind kind) {
+    return *std::ranges::find(skatepark::parts_on_offer(), kind, &skatepark::Part::kind);
+}
 }
 
 TEST_CASE("Every part on offer can stand in every turn, on the grid, and be built") {
@@ -78,9 +81,6 @@ TEST_CASE("Every part on offer can stand in every turn, on the grid, and be buil
 }
 
 TEST_CASE("Ramps, stairs and their rails on offer fit against the platform on offer") {
-    const auto offered = [](PartKind kind) {
-        return *std::ranges::find(skatepark::parts_on_offer(), kind, &skatepark::Part::kind);
-    };
     skatepark::Builder builder({skatepark::testing::wide_ground()});
     REQUIRE(builder.place(offered(PartKind::platform)).allowed());
     for (const auto kind : {PartKind::bank, PartKind::stairs}) {
@@ -185,11 +185,11 @@ TEST_CASE("Whoever is left alone rides on, and whoever gets a part over them beg
     ride.go(1, {.direction = {0, 1}});
     REQUIRE(ride.rider.speed() > 1);
     const auto before = ride.rider.state();
-    const auto room = skatepark::room_around(ride.place.scene, before);
+    const auto room = skatepark::room_around(park, ride.place, before);
     const auto changed = [&](const Park &after) {
         auto place = skatepark::park_scene(park);
         skatepark::change_scene(place, after, skatepark::park_change(park, after));
-        return skatepark::ride_on(place, ride.rider, start, room).state();
+        return skatepark::ride_on(after, place, ride.rider, start, room).state();
     };
     auto away = park;
     away.push_back(block({0, 10}));
@@ -209,4 +209,38 @@ TEST_CASE("Whoever is left alone rides on, and whoever gets a part over them beg
         CHECK(kinetra::length(anew.board.velocity) == 0);
     }
     CHECK(changed({}).board.pose().position.x == doctest::Approx(-8));
+    for (const auto kind : {PartKind::square_rail, PartKind::round_rail})
+        for (int turn = 0; turn < skatepark::turns; ++turn) {
+            CAPTURE(int(kind));
+            CAPTURE(turn);
+            auto over = park;
+            over.push_back(offered(kind));
+            over.back().place = {before.board.position.x, before.board.position.y};
+            over.back().turn = turn;
+            CHECK(changed(over).board.pose().position.x == doctest::Approx(-8));
+        }
+}
+
+TEST_CASE("The start gives way to a part on it or close beside it, and goes no further than it must") {
+    const auto ground = skatepark::testing::ground(40, 40);
+    const auto start = [&](skatepark::Part part, Vec2 at, Vec2 flag) {
+        part.place = at;
+        const Park park{ground, part};
+        const auto place = skatepark::park_scene(park);
+        const auto found = skatepark::nearest_start(park, place, {.place = flag}).place;
+        const auto under = skatepark::part_under(place, found);
+        CHECK(under == 0u);
+        return kinetra::distance(found, flag);
+    };
+    for (const Vec2 flag : {Vec2{-9, 0}, Vec2{0, 0}, Vec2{6, -7}}) {
+        CAPTURE(flag.x);
+        for (const auto kind : {PartKind::kicker, PartKind::ledge, PartKind::round_rail}) {
+            CAPTURE(int(kind));
+            const float gone = start(offered(kind), flag, flag);
+            CHECK(gone > 0.4f);
+            CHECK(gone < 2.5f);
+        }
+    }
+    CHECK(start(offered(PartKind::round_rail), {4.4f, 3.1f}, {4.4f, 3}) > 0.3f);
+    CHECK(start(offered(PartKind::round_rail), {4.4f, 4}, {4.4f, 3}) == 0);
 }

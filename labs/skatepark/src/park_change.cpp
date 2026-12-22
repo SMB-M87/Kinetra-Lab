@@ -13,7 +13,8 @@ using kinetra::Vec3;
 
 constexpr float above_everything = 100, straight_up = 0.99f;
 constexpr float beside_the_start = 0.5f, off_the_edge = 1;
-constexpr float room_seen = 1, head_height = 1.5f;
+constexpr float room_seen = 1, head_height = 1.5f, foot_room = 0.1f;
+constexpr float searched_around = 12;
 
 const Part *first_terrain(const Park &park) {
     const auto found = std::ranges::find(park, PartKind::terrain, &Part::kind);
@@ -35,19 +36,55 @@ std::optional<kinetra::SceneHit> below(const ParkScene &place, Vec2 at) {
     return place.scene.cast({kinetra::at_height(at, above_everything), {0, 0, -1}}, 2 * above_everything);
 }
 
-bool can_start(const Park &park, const ParkScene &place, Vec2 at) {
-    const auto floor = below(place, at);
-    const auto part = floor ? part_of(place, floor->solid) : std::nullopt;
-    if (!part || park[*part].kind == PartKind::terrain)
-        return false;
-    constexpr std::array around{Vec2{0, 0}, Vec2{beside_the_start, 0}, Vec2{-beside_the_start, 0},
-                                Vec2{0, beside_the_start}, Vec2{0, -beside_the_start}};
-    return std::ranges::all_of(around, [&](Vec2 aside) {
-        const auto near = below(place, at + aside);
-        return near && near->surface.normal.z > straight_up &&
-               std::abs(near->point().z - floor->point().z) <= touching;
+bool meets(const std::vector<Place> &taken, const kinetra::ConvexShape &body, float from, float to) {
+    return std::ranges::any_of(taken, [&](const Place &each) {
+        return each.top > from && each.bottom < to && kinetra::penetration(body, each.footprint);
     });
 }
+
+kinetra::ConvexShape standing_room(Vec2 at) {
+    return kinetra::convex_hull(std::array{at}, beside_the_start);
+}
+
+class StartSearch {
+  public:
+    StartSearch(const Park &park, const ParkScene &place) : park_(park), place_(place) {
+        taken_.reserve(park.size());
+        for (const auto &part : park)
+            taken_.push_back(places(part));
+        grass_ = place.land;
+        for (std::size_t part = 0; part < park.size(); ++part)
+            if (park[part].kind == PartKind::terrain)
+                grass_.insert(grass_.end(), place.parts[part].begin(), place.parts[part].end());
+    }
+
+    bool fits(Vec2 at) const {
+        const auto floor = below(place_, at);
+        if (!floor || std::ranges::find(grass_, floor->solid) != grass_.end() ||
+            floor->surface.normal.z <= straight_up)
+            return false;
+        const float height = floor->point().z;
+        for (int turn = 0; turn < turns; ++turn) {
+            const auto near = below(place_, at + heading(turn) * beside_the_start);
+            if (!near || near->surface.normal.z <= straight_up ||
+                std::abs(near->point().z - height) > touching)
+                return false;
+        }
+        const auto part = part_of(place_, floor->solid);
+        const auto body = standing_room(at);
+        for (std::size_t other = 0; other < park_.size(); ++other)
+            if (other != part && park_[other].kind != PartKind::terrain &&
+                meets(taken_[other], body, height + touching, height + head_height))
+                return false;
+        return true;
+    }
+
+  private:
+    const Park &park_;
+    const ParkScene &place_;
+    std::vector<std::vector<Place>> taken_;
+    std::vector<kinetra::SolidHandle> grass_;
+};
 
 Vec2 closest_inside(const Part &part, Vec2 at) {
     const auto box = extent(part);
@@ -57,6 +94,19 @@ Vec2 closest_inside(const Part &part, Vec2 at) {
         return std::clamp(value, std::min(low + off_the_edge, middle), std::max(high - off_the_edge, middle));
     };
     return in_park(part, {inside(own.x, box.min.x, box.max.x), inside(own.y, box.min.y, box.max.y)});
+}
+
+const std::vector<Vec2> &steps_around() {
+    static const std::vector<Vec2> steps = [] {
+        constexpr int far = static_cast<int>(searched_around / beside_the_start);
+        std::vector<Vec2> found;
+        for (int x = -far; x <= far; ++x)
+            for (int y = -far; y <= far; ++y)
+                found.push_back(Vec2{static_cast<float>(x), static_cast<float>(y)} * beside_the_start);
+        std::ranges::stable_sort(found, {}, [](Vec2 aside) { return kinetra::length(aside); });
+        return found;
+    }();
+    return steps;
 }
 
 float room_at(const kinetra::SolidScene &scene, Vec3 at) {
@@ -126,29 +176,44 @@ std::optional<std::size_t> part_under(const ParkScene &place, Vec2 at) {
 }
 
 Spot nearest_start(const Park &park, const ParkScene &place, const Spot &wanted) {
-    if (can_start(park, place, wanted.place))
+    const StartSearch search(park, place);
+    if (search.fits(wanted.place))
         return wanted;
     std::optional<Vec2> best;
     for (const auto &part : park)
         for (const Vec2 at : {closest_inside(part, wanted.place), part.place})
             if ((!best || kinetra::distance(at, wanted.place) < kinetra::distance(*best, wanted.place)) &&
-                can_start(park, place, at))
+                search.fits(at))
                 best = at;
+    const float reach =
+        best ? std::min(kinetra::distance(*best, wanted.place), searched_around) : searched_around;
+    for (const Vec2 aside : steps_around())
+        if (kinetra::length(aside) >= reach)
+            break;
+        else if (search.fits(wanted.place + aside))
+            return {wanted.place + aside, wanted.turn};
     return {best.value_or(wanted.place), wanted.turn};
 }
 
-Room room_around(const kinetra::SolidScene &scene, const RiderState &ride) {
+Room room_around(const Park &park, const ParkScene &place, const RiderState &ride) {
     const Vec3 board = ride.board.pose().position;
-    return {room_at(scene, board), room_at(scene, board + Vec3{0, 0, head_height})};
+    Room room{room_at(place.scene, board), room_at(place.scene, board + Vec3{0, 0, head_height}), {}};
+    const auto body = standing_room({board.x, board.y});
+    for (const auto &part : park)
+        if (part.kind != PartKind::terrain &&
+            meets(places(part), body, board.z - foot_room, board.z + head_height))
+            room.parts.push_back(part);
+    return room;
 }
 
-Rider ride_on(const ParkScene &place, const Rider &rider, const Spot &start, const Room &before) {
+Rider ride_on(const Park &park, const ParkScene &place, const Rider &rider, const Spot &start,
+              const Room &before) {
     Rider next(place.scene, start);
     auto ride = rider.state();
-    const auto now = room_around(place.scene, ride);
+    const auto now = room_around(park, place, ride);
     const auto same = [](float one, float other) { return std::abs(one - other) <= touching; };
-    if (!same(before.at_board, now.at_board) || !same(before.at_head, now.at_head) ||
-        !holds_only(place.scene, ride.board)) {
+    if (before.parts != now.parts || !same(before.at_board, now.at_board) ||
+        !same(before.at_head, now.at_head) || !holds_only(place.scene, ride.board)) {
         auto anew = next.state();
         anew.ticks = ride.ticks;
         anew.falls = ride.falls;

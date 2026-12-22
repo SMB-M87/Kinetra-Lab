@@ -112,7 +112,8 @@ class ParkSession final : public RideSession {
         };
         if (asked(RideAction::build) && build_.enter({park_, place_, model_}, rider_.state(), camera_.view(),
                                                      guide_.device(), accessibility_->calm)) {
-            room_ = room_around(place_.scene, rider_.state());
+            stand_up();
+            room_ = room_around(park_, place_, rider_.state());
             built_ = false;
             shade();
             sound_.click_if(heard);
@@ -192,6 +193,15 @@ class ParkSession final : public RideSession {
         return build_.open() ? build_.eye(viewport) : camera_.eye(viewport);
     }
 
+    void stand_up() {
+        auto ride = rider_.state();
+        if (ride.stance != Stance::crouching)
+            return;
+        ride.stance = Stance::riding;
+        ride.stance_seconds = 0;
+        rider_.state(ride);
+    }
+
     void build_on(const kinetra::Input &input, const BarPress &pressed, double elapsed,
                   kinetra::Vec2 viewport) {
         const auto done = build_.advance(input, pressed, elapsed, viewport, {park_, place_, model_});
@@ -203,7 +213,7 @@ class ParkSession final : public RideSession {
         if (!done.ride)
             return;
         if (built_)
-            rider_ = ride_on(place_, rider_, build_.start(), room_);
+            rider_ = ride_on(park_, place_, rider_, build_.start(), room_);
         if (paused())
             time_.toggle_pause();
         motion_.put(rider_.state().board);

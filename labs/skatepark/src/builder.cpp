@@ -56,6 +56,20 @@ Attempt refused(std::vector<std::size_t> at, std::vector<Part> parts, std::strin
     return {std::move(at), std::move(parts), std::move(why), std::nullopt};
 }
 
+bool sinks(const Park &park, const Park &before, const std::vector<std::size_t> &together,
+           std::size_t stood) {
+    const bool new_grass = std::ranges::any_of(together, [&](std::size_t at) {
+        return park[at].kind == PartKind::terrain && park[at] != before[at];
+    });
+    if (new_grass)
+        for (std::size_t at = 0; at < park.size(); ++at)
+            if (under_the_grass(park, park[at]) && !under_the_grass(before, before[at]))
+                return true;
+    return std::ranges::any_of(together, [&](std::size_t at) {
+        return (at >= stood || park[at] != before[at]) && under_the_grass(park, park[at]);
+    });
+}
+
 Attempt stand(Park park, std::size_t part, const Part &changed, const std::vector<std::size_t> &together,
               std::size_t stood) {
     const auto before = park;
@@ -70,10 +84,7 @@ Attempt stand(Park park, std::size_t part, const Part &changed, const std::vecto
             attempt.parts.push_back(park[at]);
         }
         const auto problems = park_problems(park, together);
-        const bool sunk =
-            problems.empty() && std::ranges::any_of(together, [&](std::size_t at) {
-                return (at >= stood || park[at] != before[at]) && under_the_grass(park, park[at]);
-            });
+        const bool sunk = problems.empty() && sinks(park, before, together, stood);
         if (problems.empty() && !sunk)
             return attempt;
         if (!first && sunk) {

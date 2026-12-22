@@ -459,7 +459,7 @@ TEST_CASE("The start goes to the nearest level place when its part goes, and com
     REQUIRE(shop.build().pointed() == 1u);
     shop.tap(Key::g);
     REQUIRE(shop.park().size() == 1);
-    CHECK(shop.build().start().place.x == doctest::Approx(19));
+    CHECK(shop.build().start().place.x == doctest::Approx(19.5));
     CHECK(shop.says().find("The start moved") != std::string::npos);
     shop.tap(Key::u);
     CHECK(shop.build().start().place.x == doctest::Approx(30));
@@ -467,7 +467,7 @@ TEST_CASE("The start goes to the nearest level place when its part goes, and com
     shop.tap(Key::g);
     shop.tap(Key::b);
     shop.settle(5);
-    CHECK(shop.session->rider().state().board.pose().position.x == doctest::Approx(19).epsilon(0.02));
+    CHECK(shop.session->rider().state().board.pose().position.x == doctest::Approx(19.5).epsilon(0.02));
 }
 
 TEST_CASE("The ride goes on where it was, in the changed park, unless a part now stands there") {
@@ -496,6 +496,26 @@ TEST_CASE("The ride goes on where it was, in the changed park, unless a part now
             CHECK(after.board.pose().position.x == doctest::Approx(-9).epsilon(0.02));
         else
             CHECK(after.board == before.board);
+    }
+}
+
+TEST_CASE("A controller opens BUILD whichever button goes down last, without a pop after RIDE") {
+    const std::array buttons{Key::pad_down, Key::pad_a, Key::pad_b};
+    for (std::size_t last = 0; last < buttons.size(); ++last) {
+        CAPTURE(last);
+        Workshop shop(open_field(), desktop, false);
+        for (std::size_t each = 1; each <= buttons.size(); ++each) {
+            shop.touch.input.press(buttons[(last + each) % buttons.size()]);
+            shop.settle(6);
+        }
+        REQUIRE(shop.build().open());
+        for (const auto button : buttons)
+            shop.touch.input.release(button);
+        shop.settle(20);
+        shop.tap(Key::b);
+        shop.settle(60);
+        CHECK_FALSE(shop.build().open());
+        CHECK(shop.session->rider().state().pops == 0);
     }
 }
 
