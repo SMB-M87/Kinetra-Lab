@@ -18,7 +18,7 @@ using kinetra_lab::SceneProblem;
 using kinetra_lab::SceneValue;
 using nlohmann::json;
 
-constexpr double farthest = 1000;
+constexpr double farthest = 2000;
 constexpr std::size_t deepest_nesting = 64;
 constexpr std::size_t most_numbers = std::size_t{256} * 256;
 constexpr std::size_t most_problems = 20;
