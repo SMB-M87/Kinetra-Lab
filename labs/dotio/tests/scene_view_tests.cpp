@@ -286,7 +286,8 @@ TEST_CASE("one seed and one input give one run of Dotio in every view") {
         played.input.touch_down(1, move.center).touch_down(2, fire.center);
         played.run(1);
         for (int frame = 0; frame < 600; ++frame) {
-            const Vec2 turned = kinetra::rotated(Vec2{0.9f, 0}, float(frame / 30));
+            const int turn = frame / 30;
+            const Vec2 turned = kinetra::rotated(Vec2{0.9f, 0}, float(turn));
             played.input.touch_move(1, move.center + turned * move.radius);
             played.input.touch_move(2, fire.center - turned * fire.radius);
             played.run(1);
