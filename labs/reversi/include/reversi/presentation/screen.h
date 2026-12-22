@@ -26,6 +26,10 @@ struct ScreenPress {
 std::string status_line(const Table &table);
 std::string status_line(const Table &table, const Insight &insight);
 
+void ladder_table(kinetra::ui::Frame &frame, kinetra::ui::Rect area, const Ladder &ladder,
+                  std::optional<Opponent> lit);
+void still_board(kinetra::ui::Frame &frame, kinetra::ui::Rect area, const Position &position, Square newest);
+
 ScreenPress play_screen(kinetra::ui::Frame &frame, const Layout &layout, const Table &table,
                         const Effects &effects, const Ladder &ladder, const Insight &insight, bool live);
 }

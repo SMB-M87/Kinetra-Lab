@@ -676,6 +676,19 @@ TEST_CASE("time stamps sort by name as their times sort, across a year and befor
     CHECK(kinetra_lab::time_stamp(system_clock::time_point{} - 1ms) == "19691231-235959");
 }
 
+TEST_CASE("a limit that says what it counts leaves every other file alone, and orders names by number") {
+    kinetra_lab::MemoryStore store;
+    for (const char *name : {"r/9.json", "r/10.json", "r/11.json"})
+        REQUIRE(store.write(name, "0123456789"));
+    REQUIRE(store.write("r/1.txt", std::string(1000, 'x')));
+    kinetra_lab::Budget budget{"r/", 25, 0, {}};
+    budget.counted = [](const kinetra_lab::StoreEntry &entry) { return entry.name.ends_with(".json"); };
+    CHECK(kinetra_lab::trim(store, budget) == std::vector<std::string>{"r/9.json"});
+    CHECK(store.read("r/1.txt"));
+    CHECK(kinetra_lab::older_entry("r/9.json", "r/10.json"));
+    CHECK_FALSE(kinetra_lab::older_entry("r/10.json", "r/9.json"));
+}
+
 TEST_CASE("a budget's bytes and count are bounds it may reach, and a count of 0 bounds nothing") {
     kinetra_lab::MemoryStore store;
     for (const auto *name : {"r/1", "r/2", "r/3"})

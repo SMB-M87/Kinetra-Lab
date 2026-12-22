@@ -1,5 +1,17 @@
 #include "reversi/presentation/end_screen.h"
 
+#include "reversi/presentation/games_screen.h"
+
+#include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/widgets.h>
+#include <kinetra/view/actions.h>
+#include <kinetra/view/ui/touch_target.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <variant>
+
 #include <string>
 #include <utility>
 
@@ -45,10 +57,64 @@ ui::EndScreen end_screen_of(const Match &match, const Tally &tally, Kept kept) {
     if (kept == Kept::for_now)
         screen.sections.emplace_back(
             ui::EndNotes{{"This result could not be saved: it counts until you leave for the menu."}});
+    if (kept == Kept::without_moves)
+        screen.sections.emplace_back(
+            ui::EndNotes{{"Its moves could not be saved: you can replay it until you leave for the menu."}});
+    ui::EndSeries moves;
+    screen.sections.emplace_back(std::move(moves));
     screen.action = "REMATCH";
     screen.hint = "Space, Enter, click or tap";
     screen.card = std::string(end_screen_card);
     screen.max_width = 420;
     return screen;
+}
+
+ui::EndRow games_button_row(const ui::Frame &frame) {
+    const ui::Theme &look = frame.theme();
+    return {.widths = {(ui::text_width(look, ui::TextRole::body, games_label) + 4 * look.metrics.padding) *
+                       frame.scale()},
+            .action = 1};
+}
+
+EndExtras end_extras(const ui::Frame &frame, ui::Rect area, const ui::EndScreen &screen) {
+    const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
+    EndExtras places;
+    for (std::size_t index = 0; index < screen.sections.size(); ++index)
+        if (std::holds_alternative<ui::EndSeries>(screen.sections[index]))
+            places.chart = layout.sections[index];
+    if (!layout.row.empty())
+        places.games = layout.row.front();
+    return places;
+}
+
+bool end_extras_frame(ui::Frame &frame, const EndExtras &places, const Replay &replay,
+                      const MatchSettings &settings, const ui::EndScreenState &state) {
+    std::optional<kinetra::ScopedOpacity> fade;
+    if (kinetra::Runtime *runtime = frame.runtime()) {
+        fade.emplace(runtime->renderer(), state.opacity(frame.theme().motion));
+        if (places.chart.size.y > 0)
+            ui::draw_frame(*runtime, places.chart, {.fill = frame.theme().colors.surface}, 1);
+    }
+    if (places.chart.size.y > 0) {
+        frame.explain(places.chart, end_chart_card);
+        draw_disc_chart(frame, places.chart,
+                        {.positions = replay.positions(),
+                         .human = settings.human,
+                         .opponent = settings.opponent,
+                         .step = replay.last()});
+    }
+    if (places.games.size.x <= 0)
+        return false;
+    const bool pressed = ui::button(frame, places.games, games_label, games_card);
+    const auto actions = kinetra::ui_actions(frame.input());
+    const ui::Rect reach =
+        ui::touch_target(places.games, ui::touch_minimum(actions.device, frame.input().density));
+    const bool locked = std::ranges::any_of(state.locked_fingers, [&](std::int64_t id) {
+        return std::ranges::any_of(frame.input().fingers, [id](const kinetra::Finger &finger) {
+            return finger.id == id && finger.ended;
+        });
+    });
+    return state.unlocked() && !locked &&
+           (pressed || (actions.point.started && reach.contains(actions.point.position)));
 }
 }

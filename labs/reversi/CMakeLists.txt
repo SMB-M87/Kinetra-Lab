@@ -1,6 +1,6 @@
 add_library(kinetra_reversi_logic
     src/board.cpp src/evaluation.cpp src/game.cpp src/insight.cpp src/ladder.cpp src/match.cpp
-    src/opponents.cpp src/search.cpp)
+    src/opponents.cpp src/replay.cpp src/search.cpp)
 target_compile_features(kinetra_reversi_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_reversi_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_reversi_logic PUBLIC Kinetra::Simulation kinetra_lab)
@@ -11,7 +11,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_reversi_tests PREFIX kinetra_reversi
         SOURCES tests/answer_tests.cpp tests/board_tests.cpp tests/evaluation_tests.cpp tests/game_tests.cpp
             tests/insight_tests.cpp tests/match_tests.cpp tests/opponents_tests.cpp tests/othello_tests.cpp
-            tests/tally_tests.cpp
+            tests/replay_tests.cpp tests/tally_tests.cpp
         LIBRARIES kinetra_reversi_testing)
     kinetra_lab_label_long(kinetra_reversi_tests kinetra_reversi --test-suite=long)
     kinetra_add_doctest(kinetra_reversi_perft_tests PREFIX kinetra_reversi_perft
@@ -21,8 +21,9 @@ if(BUILD_TESTING)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_reversi_presentation src/presentation/effects.cpp
-        src/presentation/end_screen.cpp src/presentation/insight.cpp src/presentation/insight_view.cpp
-        src/presentation/ladder_file.cpp
+        src/presentation/end_screen.cpp src/presentation/game_files.cpp
+        src/presentation/games_screen.cpp src/presentation/insight.cpp
+        src/presentation/insight_view.cpp src/presentation/ladder_file.cpp
         src/presentation/layout.cpp src/presentation/screen.cpp
         src/presentation/session.cpp src/presentation/table.cpp)
     target_link_libraries(kinetra_reversi_presentation
@@ -33,7 +34,8 @@ if(KINETRA_BUILD_RUNTIME)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_reversi_play_tests PREFIX kinetra_reversi_play
             SOURCES tests/ladder_file_tests.cpp tests/table_tests.cpp tests/layout_tests.cpp tests/session_tests.cpp
-                tests/effects_tests.cpp tests/insight_view_tests.cpp
+                tests/effects_tests.cpp tests/game_files_tests.cpp tests/games_screen_tests.cpp
+                tests/insight_view_tests.cpp
             LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_reversi_play_tests kinetra_reversi_play --test-suite=long)
         kinetra_add_doctest(kinetra_reversi_thinking_tests PREFIX kinetra_reversi_thinking
