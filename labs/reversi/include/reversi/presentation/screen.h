@@ -3,6 +3,7 @@
 #include "reversi/board.h"
 #include "reversi/ladder.h"
 #include "reversi/presentation/effects.h"
+#include "reversi/presentation/insight.h"
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/table.h"
 
@@ -18,10 +19,13 @@ struct ScreenPress {
     bool new_game{};
     bool swap_color{};
     bool give_up{};
+    bool hint{};
+    bool turn_view{};
 };
 
 std::string status_line(const Table &table);
+std::string status_line(const Table &table, const Insight &insight);
 
 ScreenPress play_screen(kinetra::ui::Frame &frame, const Layout &layout, const Table &table,
-                        const Effects &effects, const Ladder &ladder, bool live);
+                        const Effects &effects, const Ladder &ladder, const Insight &insight, bool live);
 }

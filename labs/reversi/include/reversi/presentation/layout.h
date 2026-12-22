@@ -11,19 +11,24 @@
 
 namespace reversi {
 inline constexpr std::size_t ladder_lines = opponent_count + 1;
-inline constexpr float least_ladder_line = 12;
+inline constexpr std::size_t folded_ladder_lines = opponent_count / 2 + 1;
+inline constexpr float least_ladder_line = 12, folded_ladder_width = 280;
 
 struct Layout {
     kinetra::ui::Rect board{};
     kinetra::ui::Rect human{}, opponent{};
     kinetra::ui::Rect status{};
     kinetra::ui::Rect insight{};
-    kinetra::ui::Rect actions{}, swap_color{}, give_up{};
+    kinetra::ui::Rect hint{}, look_inside{};
+    kinetra::ui::Rect new_game{}, swap_color{}, give_up{};
     bool beside{};
+    bool game_buttons{true};
 
     kinetra::ui::Rect square(Square square) const;
     std::optional<Square> square_at(kinetra::Vec2 point) const;
+    friend constexpr bool operator==(const Layout &, const Layout &) = default;
 };
 
-Layout layout_for(kinetra::Vec2 viewport);
+std::size_t ladder_lines_in(kinetra::ui::Rect area, float scale);
+Layout layout_for(kinetra::Vec2 viewport, bool looking = false);
 }
