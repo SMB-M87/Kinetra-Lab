@@ -1,5 +1,6 @@
 #include "ride_helpers.h"
 
+#include "skatepark/look.h"
 #include "skatepark/presentation/session.h"
 #include "skatepark/presentation/top_view.h"
 
@@ -134,7 +135,7 @@ TEST_CASE("Behind the board, sky, grass, asphalt and the board are drawn where t
             return runtime.reader().frame().pixel(static_cast<int>(at->x), static_cast<int>(at->y));
         };
         const auto board = session->rider().state().board.pose();
-        const auto on_deck = drawn(board.position);
+        const auto on_deck = drawn(board.position + kinetra::Vec3{0, 0, 0.0635f});
         const auto beside = drawn({board.position.x, board.position.y + 1.2f, 0});
         CHECK(brightness(on_deck) + 40 < brightness(beside));
         CHECK(std::abs(beside[0] - beside[2]) < 30);
@@ -145,6 +146,188 @@ TEST_CASE("Behind the board, sky, grass, asphalt and the board are drawn where t
             runtime.reader().frame().pixel(static_cast<int>(size.x / 2), static_cast<int>(size.y / 8));
         CHECK(sky[2] > sky[0] + 20);
     }
+}
+
+TEST_CASE("The rider is drawn on the board, and a restart does not smear the rider") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Skatepark figure", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        const auto session = skatepark::create_session({skatepark::testing::ground()}, {.place = {-9, 0}});
+        const auto chest = [&] {
+            session->render(runtime);
+            for (const auto &piece : session->scene().moving)
+                if (piece.surface.color.g == skatepark::look::shirt.g)
+                    return piece.pose.position;
+            FAIL("no shirt is drawn");
+            return kinetra::Vec3{};
+        };
+        SyntheticInput input;
+        input.press(Key::w);
+        for (int i = 0; i < 90; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        input.release(Key::w);
+        const auto riding = chest();
+        const auto board = session->rider().state().board.pose().position;
+        CHECK(kinetra::length(riding - board) < 1.8f);
+        CHECK(riding.z > board.z + 0.8f);
+        const kinetra::EyeCamera eye{session->eye(), runtime.camera.viewport};
+        const auto at = eye.screen(riding - kinetra::Vec3{0, 0, 0.15f});
+        REQUIRE(at);
+        const auto shirt = runtime.reader().frame().pixel(static_cast<int>(at->x), static_cast<int>(at->y));
+        CHECK(shirt[0] > shirt[2] + 40);
+        input.tap(Key::r);
+        session->advance(1.5 / skatepark::feel::ticks_per_second, input.next_frame(), runtime.camera);
+        const auto start = session->rider().state().board.pose().position;
+        REQUIRE(kinetra::length(start - board) > 2);
+        CHECK(kinetra::length(chest() - start) < 1.8f);
+    }
+}
+
+TEST_CASE("A rider who gets up is drawn beside the board at once, not on the way from where the rider lay") {
+    Runtime runtime("Skatepark getting up", 640, 400);
+    const auto session = skatepark::create_session({skatepark::testing::ground(),
+                                                    {.kind = skatepark::PartKind::platform,
+                                                     .place = {4, 0},
+                                                     .sizes = {{skatepark::Size::length, 2},
+                                                               {skatepark::Size::width, 10},
+                                                               {skatepark::Size::height, 2}}}},
+                                                   {.place = {-9, 0}});
+    const auto stance = [&] { return session->rider().state().stance; };
+    const auto board = [&] { return session->rider().state().board.pose().position; };
+    SyntheticInput input;
+    input.press(Key::w);
+    for (int i = 0; i < 1200 && stance() != skatepark::Stance::fallen; ++i)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    input.release(Key::w);
+    REQUIRE(stance() == skatepark::Stance::fallen);
+    auto lay = board();
+    for (int i = 0; i < 2400 && stance() == skatepark::Stance::fallen; ++i) {
+        lay = board();
+        session->advance(0.5 / skatepark::feel::ticks_per_second, input.next_frame(), runtime.camera);
+    }
+    REQUIRE(stance() == skatepark::Stance::riding);
+    const float moved = kinetra::length(board() - lay);
+    CAPTURE(moved);
+    REQUIRE(moved > 2);
+    session->render(runtime);
+    int shirts = 0;
+    for (const auto &piece : session->scene().moving)
+        if (piece.surface.color.g == skatepark::look::shirt.g) {
+            CHECK(kinetra::length(piece.pose.position - board()) < 1.8f);
+            CHECK(kinetra::length(piece.pose.position - lay) > moved - 1.8f);
+            ++shirts;
+        }
+    CHECK(shirts > 0);
+}
+
+TEST_CASE("TRICK with up in the air brings a drawn hand to the board, a plain jump does not") {
+    for (const bool grabs : {true, false}) {
+        CAPTURE(grabs);
+        Runtime runtime("Skatepark grab", 640, 400);
+        const auto session = skatepark::create_session({skatepark::testing::ground()}, {.place = {-9, 0}});
+        SyntheticInput input;
+        const auto run = [&](int frames) {
+            for (int i = 0; i < frames; ++i)
+                session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        };
+        input.press(Key::w);
+        run(40);
+        input.release(Key::w);
+        input.press(Key::space);
+        run(24);
+        input.release(Key::space);
+        for (int i = 0; i < 30 && !session->rider().airborne(); ++i)
+            run(1);
+        REQUIRE(session->rider().airborne());
+        if (grabs) {
+            input.press(Key::w);
+            input.press(Key::f);
+        }
+        float nearest = 10;
+        for (int i = 0; i < 30 && session->rider().airborne(); ++i) {
+            run(1);
+            session->render(runtime);
+            const auto board = session->rider().state().board.pose().position;
+            for (const auto &piece : session->scene().moving)
+                if (piece.surface.color.g == skatepark::look::skin.g)
+                    for (const auto &vertex : piece.mesh->mesh().vertices)
+                        nearest = std::min(
+                            nearest, kinetra::length(kinetra::to_world(piece.pose, vertex.position) - board));
+        }
+        CHECK((nearest < 0.2f) == grabs);
+    }
+}
+
+TEST_CASE("A restart in the middle of a grab puts both hands back at the rider's sides at once") {
+    Runtime runtime("Skatepark restart in a grab", 640, 400);
+    const auto session = skatepark::create_session({skatepark::testing::ground()}, {.place = {-9, 0}});
+    SyntheticInput input;
+    const auto hand_to_board = [&] {
+        session->render(runtime);
+        const auto board = session->rider().state().board.pose().position;
+        float nearest = 10;
+        for (const auto &piece : session->scene().moving)
+            if (piece.surface.color.g == skatepark::look::skin.g)
+                for (const auto &vertex : piece.mesh->mesh().vertices)
+                    nearest = std::min(
+                        nearest, kinetra::length(kinetra::to_world(piece.pose, vertex.position) - board));
+        return nearest;
+    };
+    const auto run = [&](int frames) {
+        for (int i = 0; i < frames; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    };
+    const float standing = hand_to_board();
+    input.press(Key::w);
+    run(40);
+    input.press(Key::space);
+    run(24);
+    input.release(Key::space);
+    for (int i = 0; i < 30 && !session->rider().airborne(); ++i)
+        run(1);
+    input.press(Key::f);
+    for (int i = 0; i < 30 && session->rider().airborne() && hand_to_board() >= 0.2f; ++i)
+        run(1);
+    REQUIRE(hand_to_board() < 0.2f);
+    input.release(Key::w);
+    input.release(Key::f);
+    input.tap(Key::r);
+    run(1);
+    CHECK(hand_to_board() == doctest::Approx(standing).epsilon(0.1));
+}
+
+TEST_CASE("The rider is left out of the picture while a wall pushes the camera into the body") {
+    Runtime runtime("Skatepark camera at a wall", 640, 400);
+    const auto session = skatepark::create_session({skatepark::testing::ground(),
+                                                    {.kind = skatepark::PartKind::platform,
+                                                     .place = {-3.6f, 0},
+                                                     .sizes = {{skatepark::Size::length, 6},
+                                                               {skatepark::Size::width, 10},
+                                                               {skatepark::Size::height, 2.5f}}}},
+                                                   {.place = {0, 0}});
+    SyntheticInput input;
+    const auto shirts = [&] {
+        session->render(runtime);
+        return std::ranges::count_if(session->scene().moving, [](const auto &piece) {
+            return piece.surface.color.g == skatepark::look::shirt.g;
+        });
+    };
+    const auto from_the_chest = [&] {
+        return kinetra::length(session->eye().place -
+                               (session->rider().state().board.pose().position + kinetra::Vec3{0, 0, 1}));
+    };
+    int hidden = 0;
+    for (int i = 0; i < 60; ++i) {
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        hidden += shirts() == 0;
+    }
+    CHECK(hidden > 0);
+    input.press(Key::w);
+    for (int i = 0; i < 180; ++i)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    REQUIRE(from_the_chest() > 2);
+    CHECK(shirts() > 0);
 }
 
 TEST_CASE("The open sky worked out in the first seconds darkens what lies under the concrete's edges") {
