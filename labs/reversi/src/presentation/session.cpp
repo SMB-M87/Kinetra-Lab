@@ -19,6 +19,7 @@
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/theme.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -52,6 +53,7 @@ class ReversiSession final : public Session {
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
     std::uint64_t frames_{};
+    std::uint64_t touches_before_game_{}, touches_before_turn_{};
 
     kinetra::SettingsOverlay settings_panel() {
         return kinetra::SettingsOverlay(settings_rows(*accessibility_, sound_.settings(), my_data_.rows()),
@@ -102,6 +104,12 @@ class ReversiSession final : public Session {
         }
     }
 
+    static bool lifts_from_before(std::uint64_t touches, const kinetra::Input &input) {
+        return std::ranges::any_of(input.fingers, [touches](const kinetra::Finger &finger) {
+            return finger.ended && finger.went_down <= touches;
+        });
+    }
+
     void new_game() {
         table_.new_game();
         end_screen_.reset();
@@ -128,6 +136,7 @@ class ReversiSession final : public Session {
     ReversiSession &operator=(const ReversiSession &) = delete;
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
+        const bool unseen = frames_ == 0;
         log_time(frames_++);
         const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
         if (my_data_.renewed(settings_, input))
@@ -139,18 +148,25 @@ class ReversiSession final : public Session {
         const ui::Motion motion = ui::theme_for(*accessibility_, theme()).motion;
         effects_.advance(played, table_, motion);
         table_.advance(played);
+        if (unseen || !live)
+            touches_before_game_ = touches_before_turn_ = pointer.touch_events;
+        else if (table_.stage() != before)
+            touches_before_turn_ = pointer.touch_events;
         effects_.follow(table_);
         follow_end(played);
         const Press press = ui_frame(pointer, camera, elapsed, live, nullptr);
         guide_.remember_shown(pointer);
         effects_.point_at(press.screen.pointed);
         const bool playing = live && !guide_.explaining();
-        bool taken = false;
-        if (playing && (press.screen.new_game || press.play_again || input.hit(kinetra::Key::r))) {
+        const bool taken = playing && (press.screen.new_game || press.play_again) &&
+                           !lifts_from_before(touches_before_game_, pointer);
+        if (taken || (playing && input.hit(kinetra::Key::r))) {
+            log_end(before);
             new_game();
-            taken = press.screen.new_game || press.play_again;
-        } else if (playing && press.screen.square && before == Stage::choosing) {
-            table_.place(*press.screen.square);
+            touches_before_game_ = touches_before_turn_ = pointer.touch_events;
+        } else if (playing && press.screen.square && before == Stage::choosing &&
+                   !lifts_from_before(touches_before_turn_, pointer) && table_.place(*press.screen.square)) {
+            touches_before_turn_ = pointer.touch_events;
         }
         effects_.follow(table_);
         effects_.throw_sparks(table_, layout_for(camera.viewport), camera, motion);

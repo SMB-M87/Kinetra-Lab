@@ -14,6 +14,7 @@
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/simulation/log.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -742,6 +743,134 @@ TEST_CASE("a finger put down in the opponent's turn and lifted in yours places n
     CHECK(player.table().match().moves().size() == 3);
 }
 
+TEST_CASE("a finger that went down before the turn, the game or a held screen takes nothing when it lifts") {
+    Player player(phone, {.seed = 4});
+    auto &input = player.touch.input;
+    const auto first_choice = [&] {
+        return static_cast<Square>(std::countr_zero(player.table().match().choices()));
+    };
+    const auto moves = [&] { return player.table().match().moves().size(); };
+    const auto seed = [&] { return player.table().match().settings().seed; };
+    const auto key = [&](kinetra::Key pressed) {
+        input.tap(pressed);
+        player.touch.frames(3);
+    };
+    const auto toggle = [&](bool panel) {
+        if (panel)
+            key(kinetra::Key::control);
+        else
+            player.click(kinetra_lab::Guide::help_rect().center());
+    };
+    const auto down = [&](Vec2 point) {
+        input.touch_down(1, point);
+        player.touch.frames(2);
+    };
+    const auto lift = [&] {
+        input.touch_up(1);
+        player.touch.frames(2);
+    };
+    SUBCASE("a finger held for a second of your own turn places its disc") {
+        down(player.center(first_choice()));
+        player.wait(1);
+        lift();
+        CHECK(moves() == 1);
+    }
+    SUBCASE("your turn before this one, ended by the mouse") {
+        Player ahead(phone, {.seed = 4});
+        ahead.click(ahead.center(sq("d3")));
+        frames_until_answered(ahead);
+        const auto later = static_cast<Square>(std::countr_zero(ahead.table().match().choices()));
+        down(player.center(later));
+        player.click(player.center(sq("d3")));
+        REQUIRE(moves() == 1);
+        frames_until_answered(player);
+        REQUIRE(first_choice() == later);
+        lift();
+        CHECK(moves() == 2);
+    }
+    SUBCASE("the game before this one") {
+        down(player.center(first_choice()));
+        key(kinetra::Key::r);
+        REQUIRE(seed() == 5);
+        lift();
+        CHECK(moves() == 0);
+    }
+    SUBCASE("NEW GAME, when R has started one already") {
+        down(player.layout.actions.center());
+        key(kinetra::Key::r);
+        lift();
+        CHECK(seed() == 5);
+    }
+    SUBCASE("NEW GAME in the opponent's turn stays yours to press") {
+        player.tap(player.center(sq("d3")));
+        down(player.layout.actions.center());
+        frames_until_answered(player);
+        lift();
+        CHECK(seed() == 5);
+    }
+    SUBCASE("explain mode closed by the mouse and the settings panel closed by its key") {
+        for (const bool panel : {false, true})
+            for (const bool new_game : {true, false}) {
+                CAPTURE(panel);
+                CAPTURE(new_game);
+                toggle(panel);
+                REQUIRE((player.session->explaining() || player.touch.shows("reversi.settings.panel")));
+                down(new_game ? player.layout.actions.center() : player.center(first_choice()));
+                toggle(panel);
+                REQUIRE_FALSE(player.session->explaining());
+                REQUIRE_FALSE(player.touch.shows("reversi.settings.panel"));
+                lift();
+                CHECK(moves() == 0);
+                CHECK(seed() == 4);
+            }
+        player.tap(player.center(first_choice()));
+        CHECK(moves() == 1);
+    }
+    SUBCASE("PLAY AGAIN, by a finger from the settings panel, explain mode or the game before") {
+        play_a_game(player, [&](Vec2 point) { player.tap(point); });
+        player.reach_end_screen();
+        player.wait(1);
+        for (const bool panel : {false, true}) {
+            CAPTURE(panel);
+            toggle(panel);
+            down(phone / 2);
+            toggle(panel);
+            lift();
+            CHECK(seed() == 4);
+            CHECK(player.session->end_screen() != nullptr);
+        }
+        down(player.center(sq("d3")));
+        key(kinetra::Key::enter);
+        REQUIRE(seed() == 5);
+        lift();
+        CHECK(seed() == 5);
+        CHECK(moves() == 0);
+        player.tap(player.center(first_choice()));
+        CHECK(moves() == 1);
+    }
+}
+
+TEST_CASE("a finger held since before the lab opened places no disc, the next tap does") {
+    const auto session = create_session({.seed = 4});
+    kinetra::SyntheticInput fingers;
+    kinetra::Camera2D camera;
+    camera.viewport = phone;
+    const Vec2 ring = layout_for(phone).square(sq("d3")).center();
+    const auto frames = [&](int count) {
+        for (int frame = 0; frame < count; ++frame)
+            session->advance(1.0 / 60, fingers.next_frame(), camera);
+    };
+    fingers.touch_down(1, ring);
+    fingers.next_frame();
+    frames(5);
+    fingers.touch_up(1);
+    frames(2);
+    CHECK(session->table().match().moves().empty());
+    fingers.touch_tap(1, ring);
+    frames(1);
+    CHECK(session->table().match().moves().size() == 1);
+}
+
 TEST_CASE("a press in the opponent's turn is not kept for yours, on a square you may take then") {
     for (const Vec2 viewport : {desktop, phone}) {
         CAPTURE(viewport.x);
@@ -819,6 +948,72 @@ TEST_CASE("a new game tells nothing of the game it ends, on whatever frame it st
                 check_quiet(leaving, seed);
             }
         }
+    }
+}
+
+TEST_CASE("NEW GAME by mouse and by tap in the frame of a placement gives only its click") {
+    for (const Vec2 viewport : {desktop, phone})
+        for (const bool calm : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(calm);
+            const MatchSettings settings{.seed = 4};
+            Player ahead(viewport, settings, calm), player(viewport, settings, calm);
+            ahead.click(ahead.center(sq("d3")));
+            const int answered = frames_until_answered(ahead);
+            player.click(player.center(sq("d3")));
+            player.touch.frames(answered - 1);
+            REQUIRE(player.table().stage() == Stage::thinking);
+            const auto heard = player.session->sounds().size();
+            if (viewport.x == desktop.x)
+                player.click(player.layout.actions.center());
+            else
+                player.tap(player.layout.actions.center());
+            CHECK(player.table().match().settings().seed == 5);
+            CHECK(player.table().match().moves().empty());
+            CHECK(player.session->effects().moments().empty());
+            CHECK(player.session->effects().sparks().empty());
+            CHECK(player.session->sounds().size() == heard + 1);
+        }
+}
+
+TEST_CASE("the log tells the end of a game that R leaves in the frame in which it ends") {
+    const auto play = [](Player &player, std::size_t until) {
+        int since_press = 0;
+        while (player.table().stage() != Stage::over && player.table().match().moves().size() < until)
+            if (player.table().stage() == Stage::choosing) {
+                player.click(
+                    player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+                since_press = 0;
+            } else {
+                player.touch.frames(1);
+                ++since_press;
+            }
+        return since_press;
+    };
+    for (std::uint32_t seed = 0;; ++seed) {
+        REQUIRE(seed < 100);
+        Player ahead(desktop, {.seed = seed});
+        const int last = play(ahead, 1000);
+        const std::size_t moves = ahead.table().match().moves().size();
+        if (last == 0)
+            continue;
+        CAPTURE(seed);
+        kinetra::Log log;
+        const auto &ring = log.add_sink<kinetra::RingLogSink>(1000);
+        Player player(desktop, {.seed = seed});
+        player.session->attach_log(&log);
+        const int waited = play(player, moves - 1);
+        player.touch.frames(last - waited - 1);
+        REQUIRE(player.table().stage() == Stage::thinking);
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(1);
+        REQUIRE(player.table().match().settings().seed == seed + 1);
+        std::vector<std::string> told;
+        for (const auto &record : ring.records())
+            if (record.category == "reversi.match")
+                told.push_back(record.message);
+        CHECK(told == std::vector<std::string>{"over", "new game"});
+        return;
     }
 }
 
