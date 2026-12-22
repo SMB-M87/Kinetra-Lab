@@ -193,3 +193,47 @@ TEST_CASE("the visible floor holds every floor point of the window, and a far ho
             CHECK(capped.max.y - capped.min.y <= 2 * dotio::farthest_floor);
         }
 }
+
+TEST_CASE("Dotio points at the walls and enemies it shows after the maze moved along with the player") {
+    for (const auto &[name, view] : tilted_views) {
+        CAPTURE(name);
+        Crowded crowded(desktop);
+        auto &world = crowded.world();
+        const auto before = world.world_offset();
+        int column = 120;
+        while (world.terrain_cell(120, column))
+            ++column;
+        world.get_player().body.position = dotio::Grid::center_of({120, column});
+        world.get_player().body.velocity = {};
+        crowded.application.advance(dotio::Application::tick_seconds, {}, crowded.camera);
+        REQUIRE(kinetra::distance(world.world_offset(), before) > 1000);
+        for (std::size_t slot = 0; slot < world.get_enemies().get_size(); ++slot)
+            world.get_enemies()[slot].is_active = false;
+        const SceneCamera eye{crowded.camera, view};
+        const auto home = dotio::Grid::cell_of(world.get_player().body.position);
+        int walls = 0, enemies = 0;
+        for (int row = home.row - 3; row <= home.row + 3; ++row)
+            for (int beside = home.column - 5; beside <= home.column + 5; ++beside) {
+                const Vec2 center = dotio::Grid::center_of({row, beside});
+                const bool wall = world.terrain_cell(row, beside) != 0;
+                const bool crate = std::ranges::any_of(world.get_objects(), [&](const auto &object) {
+                    return kinetra::distance(object.body.position, center) < 120;
+                });
+                if (crate || kinetra::distance(center, world.get_player().body.position) < 120)
+                    continue;
+                CAPTURE(row);
+                CAPTURE(beside);
+                auto &enemy = dotio::testing::wake(world, 0, center);
+                enemy.is_active = !wall;
+                const float top = wall ? dotio::solid_height::wall : dotio::standing_height(enemy);
+                const auto pointed = dotio::pointed_at(
+                    world, eye, pixel_at(crowded.camera, view, dotio::to_world(center), top));
+                CHECK(pointed.enemy.has_value() == !wall);
+                CHECK(kinetra::distance(pointed.at, dotio::to_world(center)) < 0.05f);
+                walls += wall;
+                enemies += !wall;
+            }
+        CHECK(walls > 5);
+        CHECK(enemies > 5);
+    }
+}

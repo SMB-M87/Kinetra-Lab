@@ -776,3 +776,262 @@ TEST_CASE("Dotio's moment text keeps clear of the drawn player in every view") {
             CHECK(place.center.y + 7 * place.scale / 2 < player.y - radius / 2);
         }
 }
+
+TEST_CASE("the enemy drawn under the pointer is the one Dotio points at, also between two ticks") {
+    enum class Follows { player, enemy, ghost };
+    Runtime runtime("Dotio drawn and pointed", int(desktop.x), int(desktop.y));
+    runtime.reader().read_back(true);
+    for (const auto &[name, view] : tilted_views)
+        for (const auto follows : {Follows::player, Follows::enemy, Follows::ghost}) {
+            CAPTURE(name);
+            CAPTURE(int(follows));
+            Played played(desktop, view);
+            auto &application = played.application();
+            application.debug = application.invulnerable = true;
+            for (std::size_t i = 0; i < dotio::layer_count; ++i)
+                if (application.layers.selected(dotio::Layer(i)))
+                    application.layers.toggle(dotio::Layer(i));
+            played.camera.pixels_per_unit = dotio::zoom_limits.maximum;
+            auto &world = played.world();
+            std::size_t slot = 0;
+            for (const Vec2 at : open_floor(played, view))
+                dotio::testing::wake(world, slot++, dotio::from_world(at));
+            REQUIRE(slot >= 4);
+            if (follows == Follows::enemy) {
+                application.select_enemy_in(0);
+                application.camera_locked = true;
+            }
+            if (follows == Follows::ghost) {
+                world.get_ghost().body.position = world.get_player().body.position;
+                application.ghost = true;
+            }
+            played.input.press(Key::d);
+            played.run(6);
+            played.run(1, frame_seconds / 2);
+            REQUIRE(application.interpolation() < 0.9);
+            if (follows != Follows::ghost)
+                REQUIRE(kinetra::length(dotio::drawn_camera_shift(application)) * 50 > 1);
+            runtime.camera = played.camera;
+            dotio::render_world(runtime, application, view);
+            runtime.end();
+            const auto agrees = [&](Vec2 pixel, Pixel drawn) {
+                const auto pointed = dotio::pointed_at(application, played.camera, view, pixel);
+                return pointed.enemy &&
+                       shows(drawn, world.get_enemies()[*pointed.enemy].state_traits().color);
+            };
+            std::vector<Color> colors;
+            for (auto &enemy : world.get_enemies())
+                if (enemy.is_active)
+                    colors.push_back(enemy.state_traits().color);
+            int bodies = 0, wrong = 0;
+            for (int y = 2; y < int(desktop.y) - 2; y += 3)
+                for (int x = 2; x < int(desktop.x) - 2; x += 3) {
+                    const Vec2 pixel{float(x) + 0.5f, float(y) + 0.5f};
+                    const auto drawn = drawn_at(runtime, pixel);
+                    if (std::ranges::none_of(colors, [&](Color color) { return shows(drawn, color); }))
+                        continue;
+                    ++bodies;
+                    wrong +=
+                        !agrees(pixel, drawn) &&
+                        std::ranges::none_of(std::array{Vec2{1, 0}, Vec2{-1, 0}, Vec2{0, 1}, Vec2{0, -1}},
+                                             [&](Vec2 step) { return agrees(pixel + step, drawn); });
+                }
+            CHECK(bodies > 200);
+            CHECK_MESSAGE(wrong == 0, wrong, " of ", bodies, " drawn pixels point at something else");
+        }
+}
+
+TEST_CASE("a Dotio enemy whose foot is just below the window still shows its top at the bottom edge") {
+    Runtime runtime("Dotio bottom edge", int(desktop.x), int(desktop.y));
+    runtime.reader().read_back(true);
+    for (const auto &[name, view] : tilted_views) {
+        CAPTURE(name);
+        Played played(desktop, view);
+        played.clear_enemies();
+        auto &world = played.world();
+        auto &enemy = dotio::testing::wake(world, 0, world.get_player().body.position);
+        const float radius = dotio::world_length(enemy.body.radius), top = dotio::standing_height(enemy);
+        const SceneCamera eye{played.camera, view};
+        int peeking = 0;
+        for (int x = 20; x < int(desktop.x); x += 60) {
+            const Vec2 edge{float(x), desktop.y - 1};
+            const auto sight = eye.ray(edge);
+            const auto above = sight.at((top - sight.origin.z) / sight.direction.z);
+            const Vec2 foot = Vec2{above.x, above.y} + Vec2{0, -radius * 0.7f};
+            const Vec2 shown = pixel_at(played.camera, view, foot + Vec2{0, radius * 0.85f}, top);
+            REQUIRE(in_window(played.camera, shown));
+            REQUIRE(pixel_at(played.camera, view, foot + Vec2{0, radius}).y > desktop.y);
+            enemy.body.position = dotio::from_world(foot);
+            runtime.camera = played.camera;
+            dotio::render_world(runtime, played.application(), view);
+            runtime.end();
+            CHECK(shows(drawn_at(runtime, shown), dotio::state_color::attack));
+            ++peeking;
+        }
+        CHECK(peeking > 15);
+    }
+}
+
+TEST_CASE("a Dotio shot with the pointer on the player's own drawn top leaves on that side of the player") {
+    Runtime runtime("Dotio aim close by", int(desktop.x), int(desktop.y));
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Played played(desktop, view);
+        played.clear_enemies();
+        played.application().debug = played.application().invulnerable = true;
+        const float height = view.mode == kinetra::ViewMode::flat ? 0 : dotio::solid_height::player;
+        for (int turn = 0; turn < 8; ++turn) {
+            CAPTURE(turn);
+            const auto &body = played.world().get_player().body;
+            const Vec2 side = kinetra::rotated(Vec2{1, 0}, 0.2f + float(turn) * 0.7854f);
+            const auto velocity = fired_along(
+                played,
+                pixel_at(played.camera, view,
+                         to_world(body.position) + side * (0.7f * dotio::world_length(body.radius)), height));
+            REQUIRE(velocity);
+            CHECK(std::abs(kinetra::signed_angle(side, kinetra::flip_y(*velocity))) < 0.05f);
+        }
+    }
+}
+
+TEST_CASE("shift and right-click beside every Dotio enemy keep the selection, in every view") {
+    Runtime runtime("Dotio selection kept", int(desktop.x), int(desktop.y));
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Played played(desktop, view);
+        played.clear_enemies();
+        const auto floor = open_floor(played, view);
+        REQUIRE(floor.size() >= 3);
+        const auto &enemy = dotio::testing::wake(played.world(), 3, dotio::from_world(floor.front()));
+        played.application().select_enemy_in(3);
+        int beside = 0;
+        for (const Vec2 point : floor) {
+            if (kinetra::distance(point, floor.front()) < 3)
+                continue;
+            played.input.press(Key::shift);
+            played.click(pixel_at(played.camera, view, point), MouseButton::right);
+            played.input.release(Key::shift);
+            CHECK(played.application().selected_enemy() == &enemy);
+            ++beside;
+        }
+        CHECK(beside >= 2);
+    }
+}
+
+TEST_CASE("Dotio's explain mode explains the floor under the pointer in every view") {
+    Runtime runtime("Dotio explained floor", int(desktop.x), int(desktop.y));
+    runtime.reader().read_back(true);
+    for (const auto &[name, view] : tilted_views) {
+        CAPTURE(name);
+        Played played(desktop, view);
+        played.clear_enemies();
+        auto &world = played.world();
+        const auto stands_on = [&](Vec2 at, float margin) {
+            const Vec2 local = dotio::from_world(at);
+            const auto cell = kinetra::grid_cell(local, dotio::Grid::cell_size);
+            return world.terrain_cell(cell.row, cell.column) ||
+                   kinetra::distance(local, world.get_player().body.position) <
+                       world.get_player().body.radius + margin ||
+                   std::ranges::any_of(
+                       world.get_objects(),
+                       [&](const auto &crate) {
+                           return kinetra::distance(local, crate.body.position) < crate.body.radius + margin;
+                       });
+        };
+        const SceneCamera eye{played.camera, view};
+        std::vector<Vec2> on_body, on_floor;
+        for (float y = 200; y < 560; y += 10)
+            for (float x = 350; x < 930; x += 10) {
+                const Vec2 seen = eye.ground({x, y}), flat = played.camera.screen_to_world({x, y});
+                if (stands_on(seen, -5) && !stands_on(flat, 5))
+                    on_body.push_back({x, y});
+                if (!stands_on(seen, 5) && stands_on(flat, -5))
+                    on_floor.push_back({x, y});
+            }
+        REQUIRE(on_body.size() >= 4);
+        REQUIRE(on_floor.size() >= 4);
+        played.application().time().set_paused(true);
+        played.run(1);
+        const auto bare = played.picture(runtime);
+        played.click(kinetra_lab::Guide::help_rect().center());
+        REQUIRE(played.session->explaining());
+        const auto changed = [&](Vec2 pixel) {
+            played.input.move_to(pixel);
+            played.run(90);
+            const auto now = played.picture(runtime);
+            int different = 0;
+            for (std::size_t i = 0; i < now.size(); i += 4)
+                different += !std::equal(now.begin() + std::ptrdiff_t(i), now.begin() + std::ptrdiff_t(i) + 3,
+                                         bare.begin() + std::ptrdiff_t(i));
+            return different;
+        };
+        for (std::size_t i = 0; i < 4; ++i) {
+            const int with_card = changed(on_body[i * (on_body.size() - 1) / 3]);
+            const int without = changed(on_floor[i * (on_floor.size() - 1) / 3]);
+            CAPTURE(with_card);
+            CAPTURE(without);
+            CHECK(with_card > without + 4000);
+        }
+    }
+}
+
+TEST_CASE("a finger drags a Dotio replay by the floor point it holds, after a zoom too, in every view") {
+    Runtime runtime("Dotio replay finger", int(phone.x), int(phone.y));
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Played played(phone, view);
+        played.fight(120);
+        played.die();
+        played.open_studio();
+        played.input.tap(Key::space);
+        played.run(2);
+        for (const float notches : {0.f, 2.f}) {
+            CAPTURE(notches);
+            played.input.move_to({195, 300}).scroll(notches);
+            played.run(2);
+            Vec2 at{120, 420};
+            played.input.touch_down(1, at);
+            played.run(1);
+            played.input.touch_move(1, at += {60, 0});
+            played.run(1);
+            const Vec2 held = SceneCamera{played.camera, view}.ground(at);
+            const Vec2 stood = played.camera.position;
+            for (const Vec2 step : {Vec2{30, -80}, Vec2{-70, -40}, Vec2{20, 90}}) {
+                played.input.touch_move(1, at += step);
+                played.run(1);
+                CHECK(kinetra::distance(SceneCamera{played.camera, view}.ground(at), held) < 0.02f);
+            }
+            CHECK(kinetra::distance(played.camera.position, stood) > 0.5f);
+            played.input.touch_up(1);
+            played.run(2);
+        }
+    }
+}
+
+TEST_CASE("Dotio's killcam shows the player at its place in the frame in every view") {
+    Runtime runtime("Dotio killcam player", int(desktop.x), int(desktop.y));
+    runtime.reader().read_back(true);
+    Played played(desktop);
+    played.clear_enemies();
+    const ui::Rect frame_rect{{300, 200}, {640, 360}};
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        runtime.camera = played.camera;
+        runtime.begin({});
+        const kinetra::Input none{};
+        ui::FrameState state;
+        const auto theme = dotio::theme();
+        ui::Frame frame(none, theme, 1, state, &runtime);
+        dotio::draw_killcam(frame, frame_rect, played.application(), played.camera, 0.5, view);
+        runtime.end();
+        const auto camera = dotio::killcam_camera(played.application(), frame_rect, played.camera);
+        const auto &body = played.world().get_player().body;
+        const float radius = dotio::world_length(body.radius);
+        const float height = view.mode == kinetra::ViewMode::flat ? 0 : dotio::solid_height::player;
+        for (const Vec2 side : {Vec2{}, Vec2{0.8f, 0}, Vec2{-0.8f, 0}, Vec2{0, 0.8f}, Vec2{0, -0.8f}})
+            CHECK(shows(drawn_at(runtime,
+                                 frame_rect.corner +
+                                     pixel_at(camera, view, to_world(body.position) + side * radius, height)),
+                        dotio::player_color));
+    }
+}
