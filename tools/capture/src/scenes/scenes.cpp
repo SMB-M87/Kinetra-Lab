@@ -1,6 +1,7 @@
 #include "capture/scenes/scenes.h"
 
 #include "capture/scenes/busy_stretch.h"
+#include "capture/scenes/reversi.h"
 #include "capture/scenes/shorts.h"
 #include "capture/scenes/showcase.h"
 #include "capture/scenes/style.h"
@@ -673,6 +674,8 @@ const std::vector<Scene> &scenes() {
             ui_clip("ui-inspector", ui_inspector),
             ui_clip("ui-debug-layers", ui_debug_layers),
         };
+        const auto reversi = reversi_scenes();
+        list.insert(list.end(), reversi.begin(), reversi.end());
         const auto shorts = short_scenes();
         list.insert(list.end(), shorts.begin(), shorts.end());
         const Scene study_list[]{

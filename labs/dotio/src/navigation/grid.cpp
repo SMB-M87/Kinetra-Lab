@@ -37,7 +37,7 @@ int Grid::terrain_cell(std::uint32_t seed, int row, int column) const {
     const auto key = std::tuple{seed, dy, dx};
     if (const auto found = cache.find(key); found != cache.end())
         return found->second[slot(y * size + x)];
-    if (cache.size() > 128)
+    if (cache.size() > 512)
         cache.clear();
     Cells cells;
     cells.fill(1);

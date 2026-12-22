@@ -15,6 +15,8 @@
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/route.h"
+#include "kinetra_lab/testing/explain_session.h"
+#include "kinetra_lab/testing/scene_views.h"
 
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
@@ -85,8 +87,10 @@ const SettingsOverlay &settings_mirror() {
     static bool statistics{}, debug{}, frame_times{};
     static kinetra::Accessibility accessibility;
     static kinetra::SoundSettings sound;
-    static const SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"}));
+    static kinetra::ViewSettings view;
+    static const SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times,
+                                                                   accessibility, sound, {"LINE"}, {"LINE"},
+                                                                   {}, kinetra::view_row(view)));
     return mirror;
 }
 
@@ -341,8 +345,9 @@ TEST_CASE("BLUEPRINTS in the settings panel closes the blueprint, and the next o
     SyntheticInput input;
     session->advance(0, input.next_frame(), camera);
     REQUIRE_FALSE(session->status().starts_with("Loadscreen"));
-    click_in_settings(*session, input, camera,
-                      settings_mirror().row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE")));
+    click_in_settings(
+        *session, input, camera,
+        settings_mirror().row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", 0, true)));
     session->advance(0, click_at(input, settings_action(camera.viewport, SettingsOverlay::resume_x)), camera);
     click_in_settings(*session, input, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
     CHECK_MESSAGE(session->request() == SessionRequest::none, "BLUEPRINTS stays in i4sim");
@@ -2521,6 +2526,177 @@ TEST_CASE("the REPORT button opens the report by mouse and by touch, and the wor
     CHECK_MESSAGE(!shows_card(*touched, i4sim::report_screen_card), "a tap after the lock continues");
 }
 
+TEST_CASE("a press on `?` above the run report opens explain mode and leaves the report open") {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto help = kinetra_lab::Guide::help_rect();
+    const kinetra::Vec2 below{help.center().x, kinetra::SettingsOverlay::toolbar_height + 6};
+    REQUIRE(kinetra_lab::Guide::on_help(below, kinetra::Device::touch));
+    for (const auto &[touch, at] :
+         {std::pair{false, help.center()}, std::pair{true, help.center()}, std::pair{true, below}}) {
+        CAPTURE(touch);
+        CAPTURE(at.y);
+        auto session = running_factory("1680x960+.json");
+        kinetra::SyntheticInput input;
+        int finger = 0;
+        const auto press = [&, touch = touch](kinetra::Vec2 point) {
+            if (touch)
+                input.touch_tap(++finger, point);
+            else
+                input.move_to(point).click();
+            session->advance(0.1, input.next_frame(), camera);
+            session->advance(0.1, input.next_frame(), camera);
+        };
+        session->advance(0.1, input.next_frame(), camera);
+        press(i4sim::report_button_rect().center());
+        REQUIRE(shows_card(*session, i4sim::report_screen_card));
+        session->advance(0.6, input.next_frame(), camera);
+        press(at);
+        CHECK(session->explaining());
+        CHECK(shows_card(*session, i4sim::report_screen_card));
+        press({640, 760});
+        CHECK_MESSAGE(shows_card(*session, i4sim::report_screen_card), "a press that reads a card");
+        press(at);
+        CHECK_FALSE(session->explaining());
+        CHECK(shows_card(*session, i4sim::report_screen_card));
+        press({640, 760});
+        CHECK_FALSE(shows_card(*session, i4sim::report_screen_card));
+    }
+}
+
+namespace {
+struct OpenReport {
+    explicit OpenReport(bool debug = true) {
+        camera.viewport = {1280, 800};
+        frames(1);
+        if (!debug)
+            kinetra_lab::testing::toggle_debug_mode(*session, input, camera, {640, 760}, true);
+        input.move_to(i4sim::report_button_rect().center()).click();
+        frames(2);
+        REQUIRE(open());
+        frames(6);
+        REQUIRE(open());
+    }
+    void frames(int count) {
+        for (int frame = 0; frame < count; ++frame) {
+            auto now = input.next_frame();
+            now.density = density;
+            session->advance(0.1, now, camera);
+        }
+    }
+    void tap(kinetra::Vec2 at) {
+        input.touch_tap(++finger, at);
+        frames(2);
+    }
+    bool open() const { return shows_card(*session, i4sim::report_screen_card); }
+
+    std::unique_ptr<kinetra_lab::Session> session{running_factory("1680x960+.json")};
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+    int finger{};
+    float density{1};
+};
+}
+
+TEST_CASE("a finger that just misses a toolbar button leaves the run report open, with a key down and on a "
+          "dense screen (#731)") {
+    for (const float density : {1.f, 2.f}) {
+        const float y =
+            kinetra::SettingsOverlay::toolbar_height / 2 + density * kinetra::min_touch_target / 2 - 2;
+        for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f})
+            for (const bool key : {false, true}) {
+                CAPTURE(density);
+                CAPTURE(x);
+                CAPTURE(key);
+                OpenReport report;
+                report.density = density;
+                const auto aimed =
+                    kinetra::SettingsOverlay::toolbar_at({x, y}, kinetra::Device::touch, density);
+                REQUIRE(aimed);
+                if (key)
+                    report.input.press(kinetra::Key::d);
+                report.tap({x, y});
+                CHECK(report.open());
+                CHECK(report.session->explaining() == (aimed == kinetra::ToolbarButton::help));
+            }
+    }
+}
+
+TEST_CASE("a click just below the toolbar and a tap below its touch targets close the run report (#731)") {
+    for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f}) {
+        CAPTURE(x);
+        OpenReport clicked;
+        clicked.input.move_to({x, kinetra::SettingsOverlay::toolbar_height + 1}).click();
+        clicked.frames(2);
+        CHECK_FALSE(clicked.open());
+        OpenReport tapped;
+        tapped.tap({x, kinetra::SettingsOverlay::toolbar_height / 2 + kinetra::min_touch_target / 2 + 2});
+        CHECK_FALSE(tapped.open());
+    }
+}
+
+TEST_CASE("DEBUG above the run report opens no menu behind it, and its place closes the report while DEBUG "
+          "is not drawn (#731)") {
+    const kinetra::Vec2 at{112, kinetra::SettingsOverlay::toolbar_height / 2};
+    const kinetra::Vec2 beside{640, 760};
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        const auto press = [touch](OpenReport &report, kinetra::Vec2 point) {
+            if (touch) {
+                report.tap(point);
+            } else {
+                report.input.move_to(point).click();
+                report.frames(2);
+            }
+        };
+        OpenReport report;
+        press(report, at);
+        CHECK(report.open());
+        press(report, beside);
+        CHECK_FALSE(report.open());
+        CHECK_FALSE(shows_card(*report.session, "i4sim.menu.panel"));
+        press(report, at);
+        CHECK_MESSAGE(shows_card(*report.session, "i4sim.menu.panel"), "DEBUG reacts without the report");
+
+        OpenReport hidden(false);
+        press(hidden, at);
+        CHECK_FALSE(hidden.open());
+    }
+}
+
+TEST_CASE("SHIFT with CTRL opens no debug menu behind the run report (#731)") {
+    OpenReport report;
+    report.input.tap(kinetra::Key::shift).tap(kinetra::Key::control);
+    report.frames(2);
+    CHECK(report.open());
+    report.input.move_to({640, 760}).click();
+    report.frames(2);
+    REQUIRE_FALSE(report.open());
+    CHECK_FALSE(shows_card(*report.session, "i4sim.menu.panel"));
+}
+
+TEST_CASE("no key closes the run report while explain mode is open, and each does after it (#731)") {
+    for (const kinetra::Key key :
+         {kinetra::Key::p, kinetra::Key::escape, kinetra::Key::space, kinetra::Key::enter}) {
+        CAPTURE(static_cast<int>(key));
+        OpenReport report;
+        const auto request = report.session->request();
+        report.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE(report.session->explaining());
+        report.input.tap(key);
+        report.frames(2);
+        CHECK(report.open());
+        CHECK(report.session->request() == request);
+        report.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE_FALSE(report.session->explaining());
+        CHECK(report.open());
+        report.input.tap(key);
+        report.frames(2);
+        CHECK_FALSE(report.open());
+        CHECK(report.session->request() == request);
+    }
+}
+
 TEST_CASE("a run that reaches its time cap opens RUN COMPLETE by itself, once") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -3311,4 +3487,72 @@ TEST_CASE(
         finger_drag(*session, input, runtime.camera, {card->center().x, card->top() + 30}, 150);
     CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
     CHECK(runtime.camera.position == camera);
+}
+
+TEST_CASE("the selection dot lies on the top of its mover, and a barrier stands up, in the tilted views") {
+    i4sim::Simulation simulation(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"),
+                                 42);
+    simulation.run();
+    const auto &floor = simulation.floor_plan();
+    const auto &grid = floor.grid();
+    for (int cell = 0; cell < grid.width() * grid.height() && floor.closed_aisles().empty(); ++cell)
+        if (floor.aisle_origin(cell))
+            simulation.disrupt({i4sim::DisruptionKind::aisle_block, std::size_t(cell), true});
+    REQUIRE_FALSE(floor.closed_aisles().empty());
+    const auto barrier = i4sim::aisle_barriers(floor, floor.closed_aisles().front()).front();
+    const Vec2 mover = flip_y(simulation.fleet().movers.at(0).body.position);
+    const Vec2 stripe = flip_y((barrier.from + barrier.to) / 2);
+    const float mover_top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::mover),
+                barrier_top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::barrier);
+    Runtime runtime("i4sim tops", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    runtime.camera.viewport = {1280, 800};
+    runtime.camera.pixels_per_unit = 1;
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        const auto drawn_at = [&](Vec2 place, float height) {
+            runtime.camera.position = place;
+            runtime.begin(i4sim::world_background);
+            i4sim::draw_world(runtime, simulation, i4sim::ViewLayers::none(), 0, 1, {}, view);
+            runtime.end();
+            const Vec2 at = kinetra_lab::testing::pixel_at(runtime.camera, view, place, height);
+            return runtime.reader().frame().pixel(int(at.x), int(at.y));
+        };
+        CHECK(shows_color(drawn_at(mover, mover_top), i4sim::mover_color::selection));
+        CHECK_FALSE(shows_color(drawn_at(mover, 0), i4sim::mover_color::selection));
+        CHECK(shows_color(drawn_at(stripe, barrier_top), i4sim::disruption_color::barrier));
+    }
+}
+
+TEST_CASE("i4sim's wall lines run along the tops of the blocked cells in the tilted views") {
+    const auto simulation = corridor_simulation();
+    const float top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::blocked_cell);
+    const auto color = i4sim::layer_color(i4sim::Layer::walls);
+    REQUIRE(color);
+    auto layers = i4sim::ViewLayers::none();
+    layers.toggle(i4sim::Layer::walls);
+    if (i4sim::parent_layer(i4sim::Layer::walls) != i4sim::Layer::walls)
+        layers.toggle(i4sim::parent_layer(i4sim::Layer::walls));
+    Runtime runtime("i4sim wall lines", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    runtime.camera.viewport = {1280, 800};
+    runtime.camera.pixels_per_unit = 1;
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views)
+        for (const auto &border : simulation.floor_plan().borders()) {
+            CAPTURE(name);
+            const Vec2 middle = flip_y((border.start + border.end) / 2);
+            runtime.camera.position = middle;
+            runtime.begin(i4sim::world_background);
+            i4sim::draw_world(runtime, simulation, layers, std::nullopt, 1, {}, view);
+            runtime.end();
+            const Vec2 at = kinetra_lab::testing::pixel_at(runtime.camera, view, middle, top);
+            bool found = false;
+            for (int y = -2; y <= 2; ++y)
+                for (int x = -2; x <= 2; ++x)
+                    found = found ||
+                            shows_color(runtime.reader().frame().pixel(int(at.x) + x, int(at.y) + y), *color);
+            CHECK(found);
+        }
 }

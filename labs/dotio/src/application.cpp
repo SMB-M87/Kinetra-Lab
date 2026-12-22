@@ -50,6 +50,7 @@ void Application::restart(std::uint32_t seed, const dotio::Balance &balance) noe
     system_times_ = {};
     slowest_decision_ = 0;
     trails_ = AidTrails{trail_seconds};
+    arrivals_.clear();
     explored_.clear();
     explored_life_ = 0;
 }
@@ -148,15 +149,24 @@ void Application::follow_trails() {
                    interpolation());
 }
 
+std::optional<double> Application::seconds_since_arrival(std::size_t slot) const {
+    const auto arrived = arrivals_.tick(slot);
+    if (!arrived)
+        return std::nullopt;
+    return (double(ticks_total_ - *arrived) - 1 + interpolation()) * tick_seconds;
+}
+
 void Application::run_frame(const FrameInput &frame, bool restart_motion) {
     simulation_->clear_moments();
     const auto initial_shift = simulation_->stream_around_player();
     const auto center = simulation_->get_player().body.position;
     const auto steps = frame.steps;
     const kinetra::Vec2 viewport = frame.viewport;
+    arrivals_.before_streaming(*simulation_);
     simulation_->stream_enemies(
         center, {viewport.x * 0.5f, viewport.y * 0.5f}, {viewport.x * active_view, viewport.y * active_view},
         {viewport.x * 6.25f, viewport.y * 6.25f}, float(double(steps) * tick_seconds));
+    arrivals_.after_streaming(*simulation_, ticks_total_);
     auto aim = from_world(frame.commands.aim) - initial_shift;
     if (restart_motion)
         before_tick_ = after_tick_ = moving_positions();
