@@ -5,6 +5,7 @@ The explain cards of everything the skatepark draws, as `card` blocks: Kinetra's
 ## Table of contents
 
 - [The park](#the-park)
+- [The rider](#the-rider)
 - [The screen](#the-screen)
 - [The builder](#the-builder)
 - [The settings panel](#the-settings-panel)
@@ -123,6 +124,15 @@ title: Speed bump
 what: A round hump in the ground.
 why: Going over it slowly is a roll, going over it fast is a jump.
 try: Ride over it twice, at 5 and at 15 km/h.
+```
+
+## The rider
+
+```card id=skatepark.ride.rider
+title: The rider
+what: The person on the board: crouches, leans, pushes, falls and gets up.
+why: Bent knees and spread arms show what the ride does; the figure never moves the board.
+try: Hold POP to see the knees bend, then let go.
 ```
 
 ## The screen

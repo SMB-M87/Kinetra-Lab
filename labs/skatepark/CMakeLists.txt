@@ -23,13 +23,13 @@ if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_skatepark_presentation src/presentation/build_bar.cpp
         src/presentation/build_camera.cpp src/presentation/build_ghost.cpp
         src/presentation/build_mode.cpp src/presentation/park_model.cpp
-        src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/session.cpp
-        src/presentation/skateboard.cpp src/presentation/top_view.cpp)
+        src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/rider_model.cpp
+        src/presentation/session.cpp src/presentation/skateboard.cpp src/presentation/top_view.cpp)
     target_link_libraries(kinetra_skatepark_presentation
         PUBLIC kinetra_skatepark_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
-            SOURCES tests/build_screen_tests.cpp tests/play_tests.cpp
+            SOURCES tests/build_screen_tests.cpp tests/play_tests.cpp tests/rider_model_tests.cpp
             LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
     endif()

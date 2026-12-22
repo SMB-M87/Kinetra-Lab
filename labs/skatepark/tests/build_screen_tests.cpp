@@ -519,6 +519,23 @@ TEST_CASE("A controller opens BUILD whichever button goes down last, without a p
     }
 }
 
+TEST_CASE("After RIDE the camera and the board are together, also when the ride begins at the start") {
+    Workshop shop(open_field(), desktop, false);
+    shop.touch.input.press(Key::w);
+    shop.settle(90);
+    shop.touch.input.release(Key::w);
+    shop.tap(Key::b);
+    shop.choose(tool_of(PartKind::pad), Way::keys);
+    const auto board = shop.session->rider().state().board.position;
+    shop.go(skatepark::on_grid({board.x, board.y}), Way::keys);
+    shop.tap(Key::space);
+    REQUIRE(shop.park().size() == 2);
+    shop.tap(Key::b);
+    const auto now = shop.session->rider().state().board.position;
+    CHECK(kinetra::length(now - board) > 1);
+    CHECK(kinetra::length(shop.session->eye().place - now) < 8);
+}
+
 TEST_CASE("Opening and closing without a change leaves the ride exactly as it was") {
     Workshop shop(open_field(), desktop, false);
     shop.touch.input.press(Key::w);

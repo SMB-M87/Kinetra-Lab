@@ -65,6 +65,8 @@ inline constexpr kinetra::Color fits_here{0.16f, 0.58f, 0.95f, 0.55f},
     pointed_at{0.98f, 0.80f, 0.22f, 0.45f}, start_flag{0.96f, 0.44f, 0.30f};
 inline constexpr float build_near = 9, build_middle = 16, build_far = 30, build_tilt = 0.85f;
 inline constexpr float build_lens = 0.9f, build_upright_lens = 1.2f;
+inline constexpr kinetra::Color skin{0.78f, 0.56f, 0.42f}, shirt{0.93f, 0.72f, 0.20f},
+    trousers{0.16f, 0.22f, 0.34f}, shoes{0.90f, 0.88f, 0.84f}, helmet{0.12f, 0.45f, 0.50f};
 inline constexpr kinetra::Color board_shadow{0.02f, 0.02f, 0.03f};
 inline constexpr std::array shadow_strengths{0.36f, 0.29f, 0.21f, 0.13f, 0.06f};
 

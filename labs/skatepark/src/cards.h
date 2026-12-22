@@ -287,6 +287,14 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "labs/skatepark/docs/cards.md#the-park",
         },
         kinetra::ui::ExplainCard{
+            "skatepark.ride.rider",
+            "The rider",
+            "The person on the board: crouches, leans, pushes, falls and gets up.",
+            "Bent knees and spread arms show what the ride does; the figure never moves the board.",
+            "Hold POP to see the knees bend, then let go.",
+            "labs/skatepark/docs/cards.md#the-rider",
+        },
+        kinetra::ui::ExplainCard{
             "skatepark.settings.building",
             "Building",
             "The keys and controller buttons that change the park.",
