@@ -1,8 +1,10 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/control/view_control.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/disruption_view.h"
+#include "i4sim/presentation/detail/feedback.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/end_report.h"
@@ -43,6 +45,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1673,6 +1676,129 @@ std::unique_ptr<kinetra_lab::Session> running_factory(const std::string &bluepri
 
 }
 
+TEST_CASE("a moment's ring is drawn at its mover, grows in motion and stands still in calm") {
+    Runtime runtime("i4sim feedback ring", 640, 480);
+    runtime.reader().read_back(true);
+    i4sim::Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
+    const auto &mover = simulation.fleet().movers.at(0);
+    const float radius = length(mover.body.half_extents);
+    runtime.camera.pixels_per_unit = 50 / radius;
+    runtime.camera.position = kinetra::flip_y(mover.body.position);
+    using Pixels = std::vector<std::array<std::uint8_t, 4>>;
+    const auto drawn = [&](const i4sim::Feedback &feedback) {
+        runtime.begin(i4sim::world_background);
+        i4sim::draw_world(runtime, simulation, i4sim::ViewLayers::none(), std::nullopt);
+        i4sim::draw_feedback(runtime, simulation, feedback);
+        runtime.end();
+        const auto &frame = runtime.reader().frame();
+        Pixels pixels;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x)
+                pixels.push_back(frame.pixel(x, y));
+        return pixels;
+    };
+    for (const bool calm : {false, true}) {
+        CAPTURE(calm);
+        auto theme = runtime.theme();
+        theme.motion = calm ? kinetra::ui::calm_motion : kinetra::ui::Motion{};
+        runtime.set_theme(theme);
+        for (const bool failed : {true, false}) {
+            CAPTURE(failed);
+            i4sim::Feedback feedback;
+            feedback.advance(0, simulation, 1);
+            simulation.toggle_mover(0);
+            feedback.advance(0, simulation, 1);
+            const auto without = drawn({});
+            const auto extent = [&](const Pixels &shown) {
+                float nearest = 1000, farthest = 0;
+                for (std::size_t i = 0; i < shown.size(); ++i)
+                    if (shown[i] != without[i]) {
+                        const std::size_t column = i % 640, row = i / 640;
+                        const Vec2 at{float(column) + 0.5f, float(row) + 0.5f};
+                        const float distance = length(at - Vec2{320, 240});
+                        nearest = std::min(nearest, distance);
+                        farthest = std::max(farthest, distance);
+                    }
+                return Vec2{nearest, farthest};
+            };
+            const auto first = drawn(feedback);
+            const Vec2 start = extent(first);
+            CHECK(start.x > 45);
+            CHECK(start.y < 65);
+            const int side = 240 * 640 + 320;
+            CHECK(std::ranges::any_of(std::span(first).subspan(side + 45, 20), [&](const auto &pixel) {
+                return shows_color(pixel,
+                                   failed ? i4sim::feedback_color::blocked : i4sim::feedback_color::freed);
+            }));
+            feedback.advance(kinetra::feedback_tight.pulse_seconds / 3, simulation, 1);
+            const auto later = drawn(feedback);
+            if (calm)
+                CHECK((later == first));
+            else
+                CHECK(extent(later).x > start.x + 10);
+            feedback.advance(1, simulation, 1);
+            CHECK((drawn(feedback) == without));
+        }
+    }
+}
+
+TEST_CASE("the ring of a finished order is drawn in its own color and follows its mover between ticks") {
+    Runtime runtime("i4sim order ring", 640, 480);
+    runtime.reader().read_back(true);
+    auto theme = runtime.theme();
+    theme.motion = kinetra::ui::calm_motion;
+    runtime.set_theme(theme);
+    i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"));
+    simulation.run();
+    i4sim::Feedback feedback;
+    feedback.advance(0, simulation, 1);
+    while (simulation.ticks() < 60000 && simulation.production().completed_products().empty()) {
+        simulation.tick();
+        feedback.advance(1, simulation, 1);
+    }
+    REQUIRE(simulation.production().completed_products().size() == 1);
+    REQUIRE(simulation.production().completed_products().front().mover);
+    const auto &mover =
+        simulation.fleet().movers.at(*simulation.production().completed_products().front().mover);
+    const Vec2 finished_at = mover.body.position;
+    const float radius = length(mover.body.half_extents);
+    runtime.camera.pixels_per_unit = 200 / radius;
+    const float scale = runtime.camera.pixels_per_unit;
+    const auto shown_at = [&] {
+        return kinetra::lerp(mover.previous_position, mover.body.position, float(simulation.interpolation()));
+    };
+    const double tick = 1.0 / simulation.updates_per_second();
+    simulation.advance(tick / 4);
+    for (int step = 0; step < 400 && (length(shown_at() - finished_at) * scale < 40 ||
+                                      length(shown_at() - mover.body.position) * scale < 2);
+         ++step) {
+        simulation.advance(tick);
+        feedback.advance(0, simulation, 1);
+    }
+    REQUIRE(length(shown_at() - finished_at) * scale >= 40);
+    REQUIRE(length(shown_at() - mover.body.position) * scale >= 2);
+    runtime.camera.position = kinetra::flip_y(shown_at());
+    const auto drawn = [&](const i4sim::Feedback &rings) {
+        runtime.begin(i4sim::world_background);
+        i4sim::draw_feedback(runtime, simulation, rings);
+        runtime.end();
+        const auto &frame = runtime.reader().frame();
+        Vec2 least{1000, 1000}, most{};
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x)
+                if (shows_color(frame.pixel(x, y), i4sim::feedback_color::order_done)) {
+                    least = {std::min(least.x, float(x)), std::min(least.y, float(y))};
+                    most = {std::max(most.x, float(x) + 1), std::max(most.y, float(y) + 1)};
+                }
+        return std::pair{least, most};
+    };
+    CHECK(drawn({}).second.x == 0);
+    const auto [least, most] = drawn(feedback);
+    CHECK(most.x - least.x > 400);
+    CHECK(length((least + most) * 0.5f - Vec2{320, 240}) < 1);
+}
+
 TEST_CASE("the end report names the run and shows its numbers, its throughput beside the busiest places") {
     i4sim::RunReport report;
     report.blueprint = "1680x960-";
@@ -2119,6 +2245,63 @@ TEST_CASE(
             session->advance(1.0 / 60, input.next_frame(), camera);
         CHECK(session->status().find(" | COMPARE ") != std::string::npos);
     }
+}
+
+TEST_CASE("breaking a mover in a session draws its ring, and one broken while comparing draws none after") {
+    Runtime runtime("i4sim session ring", 1280, 800);
+    runtime.reader().read_back(true);
+    auto &camera = runtime.camera;
+    const auto simulation = corridor_simulation();
+    const auto &body = simulation.fleet().movers.at(0).body;
+    const Vec2 world = kinetra::flip_y(body.position);
+    const auto ring_pixels = [&](kinetra_lab::Session &session) {
+        session.render(runtime);
+        const auto &frame = runtime.reader().frame();
+        const Vec2 center = camera.world_to_screen(world);
+        const float radius = length(body.half_extents) * camera.pixels_per_unit;
+        const Vec2 half = body.half_extents * camera.pixels_per_unit + Vec2{3, 3};
+        int count = 0;
+        for (int y = int(center.y - radius) - 6; y < int(center.y + radius) + 6; ++y)
+            for (int x = int(center.x - radius) - 6; x < int(center.x + radius) + 6; ++x) {
+                const Vec2 offset = Vec2{float(x) + 0.5f, float(y) + 0.5f} - center;
+                const bool on_body = std::abs(offset.x) < half.x && std::abs(offset.y) < half.y;
+                count += !on_body && shows_color(frame.pixel(x, y), i4sim::feedback_color::blocked);
+            }
+        return count;
+    };
+    auto session = corridor_session();
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    CHECK(ring_pixels(*session) == 0);
+    session->advance(0, click_at(input, camera.world_to_screen(world)), camera);
+    session->advance(0, input.tap(Key::b).next_frame(), camera);
+    CHECK(ring_pixels(*session) > 40);
+    session->advance(1, input.next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    CHECK(ring_pixels(*session) == 0);
+
+    session = corridor_session();
+    session->advance(0, input.next_frame(), camera);
+    session->render(runtime);
+    session->advance(0, input.tap(Key::c).next_frame(), camera);
+    session->advance(0, input.tap(Key::enter).next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+    session->render(runtime);
+    const auto side = kinetra_lab::side_by_side(i4sim::compare_area(camera.viewport)).a;
+    Camera2D half = camera;
+    half.viewport = side.size;
+    i4sim::ViewControl view;
+    view.fit_later();
+    view.update_camera(half, simulation.blueprint().dimension);
+    session->advance(0, click_at(input, half.world_to_screen(world) + side.corner), camera);
+    session->advance(0, input.next_frame(), camera);
+    REQUIRE(card_rect(*session, i4sim::disruption_chip_card));
+    session->advance(0, input.tap(Key::b).next_frame(), camera);
+    session->advance(0, input.tap(Key::c).next_frame(), camera);
+    session->advance(0, input.next_frame(), camera);
+    REQUIRE(session->status().find(" | COMPARE ") == std::string::npos);
+    CHECK(ring_pixels(*session) == 0);
 }
 
 TEST_CASE(
