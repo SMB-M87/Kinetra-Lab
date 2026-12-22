@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kinetra_lab/gif_button.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/saved_settings.h"
 #include "kinetra_lab/storage.h"
@@ -45,6 +46,7 @@ struct GuideMemory {
     bool silent{};
     std::function<std::vector<kinetra::ActionRow>()> data_rows{};
     std::shared_ptr<PageFiles> files{};
+    std::shared_ptr<GifPress> gif{};
     std::shared_ptr<kinetra::ViewSettings> chosen_view{std::make_shared<kinetra::ViewSettings>()};
     kinetra::ViewSwitch view_switch{chosen_view->mode};
     kinetra::SceneView view{view_switch.view()};
@@ -154,6 +156,10 @@ inline std::shared_ptr<kinetra::ViewSettings> chosen_view_of(const std::shared_p
     return memory ? memory->chosen_view : std::make_shared<kinetra::ViewSettings>();
 }
 
+inline std::shared_ptr<GifPress> gif_press_of(const std::shared_ptr<GuideMemory> &memory) {
+    return memory ? memory->gif : nullptr;
+}
+
 inline std::vector<kinetra::ActionRow> data_rows_of(const std::shared_ptr<GuideMemory> &memory) {
     return memory && memory->data_rows ? memory->data_rows() : std::vector<kinetra::ActionRow>{};
 }
@@ -184,7 +190,8 @@ class DataRows {
         const auto actions = kinetra::ui_actions(input);
         return actions[kinetra::UiAction::settings].started ||
                (actions.point.started &&
-                kinetra::SettingsOverlay::toolbar_at(actions.point.position, actions.device, input.density) ==
+                kinetra::SettingsOverlay::toolbar_at(actions.point.position, actions.device, input.density,
+                                                     settings.gif_button(), settings.debug_button()) ==
                     kinetra::ToolbarButton::settings);
     }
 
@@ -214,6 +221,12 @@ inline std::shared_ptr<GuideMemory> guide_memory(std::shared_ptr<Store> store, s
     return lab_memory(std::make_shared<RunSettings>(std::move(store)), std::move(lab));
 }
 
+inline std::shared_ptr<GuideMemory> window_guide_memory(std::shared_ptr<Store> store, std::string lab) {
+    auto memory = guide_memory(std::move(store), std::move(lab));
+    memory->gif = std::make_shared<GifPress>();
+    return memory;
+}
+
 inline kinetra::Input without_presses(kinetra::Input input) {
     input.clicked = input.mouse_down = input.right_clicked = input.right_mouse_down = false;
     return input;
@@ -232,25 +245,31 @@ class Guide {
 
     static constexpr kinetra::ui::Rect help_rect() { return kinetra::SettingsOverlay::help_rect(); }
 
-    static constexpr std::array<kinetra::ui::Rect, 2> help_rivals() {
-        const auto targets = kinetra::SettingsOverlay::toolbar_targets();
-        return {targets[0], targets[2]};
+    static constexpr std::array<kinetra::ui::Rect, 2>
+    help_rivals(kinetra::GifButton gif = kinetra::GifButton::hidden) {
+        const auto targets = kinetra::SettingsOverlay::toolbar_targets(gif);
+        return {targets[0], gif == kinetra::GifButton::shown ? targets[3] : targets[2]};
     }
 
-    static bool on_help(kinetra::Vec2 point, kinetra::Device device, float density = 1) {
-        return kinetra::SettingsOverlay::toolbar_at(point, device, density) == kinetra::ToolbarButton::help;
+    static bool on_help(kinetra::Vec2 point, kinetra::Device device, float density = 1,
+                        kinetra::GifButton gif = kinetra::GifButton::hidden) {
+        return kinetra::SettingsOverlay::toolbar_at(point, device, density, gif) ==
+               kinetra::ToolbarButton::help;
     }
+
+    kinetra::GifButton gif_button() const { return gif_button_for(memory_->gif); }
 
     kinetra::Input world_input(const kinetra::Input &pointer, bool panel = false) const {
         if (panel)
             return pointer;
         kinetra::Input input = pointer;
         const float density = pointer.density;
-        std::erase_if(input.fingers, [density](const kinetra::Finger &finger) {
+        const auto gif = gif_button();
+        std::erase_if(input.fingers, [density, gif](const kinetra::Finger &finger) {
             const bool tap = finger.farthest <= kinetra::GestureThresholds{}.tap_slop_at(density);
-            return on_help(tap ? finger.position : finger.start, kinetra::Device::touch, density);
+            return on_help(tap ? finger.position : finger.start, kinetra::Device::touch, density, gif);
         });
-        return on_help(pointer.mouse, kinetra::Device::mouse, density) ? without_presses(input) : input;
+        return on_help(pointer.mouse, kinetra::Device::mouse, density, gif) ? without_presses(input) : input;
     }
 
     const kinetra::SceneView &view() const { return memory_->view; }
@@ -282,7 +301,7 @@ class Guide {
                                  runtime);
         screen(frame);
         if (!panel)
-            kinetra::ui::help_button(frame, help_rect(), explain_, help_card_, help_rivals());
+            kinetra::ui::help_button(frame, help_rect(), explain_, help_card_, help_rivals(gif_button()));
         const kinetra::ui::CardCatalog *catalog = &catalog_;
         kinetra::ui::CardCatalog with_live;
         if (explain_.on && live) {
