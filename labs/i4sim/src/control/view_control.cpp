@@ -23,13 +23,16 @@ void ViewControl::update_camera(kinetra::Camera2D &camera, Vec2 floor) {
     fit_pending_ = false;
 }
 
-void ViewControl::move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 drag) {
+void ViewControl::move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 drag, Vec2 pointer,
+                              kinetra::SceneView view) {
     kinetra::zoom(camera, wheel_steps + zoom_.take_steps(), zoom_limits);
     zoom_.observe(camera);
     if (drag == Vec2{})
         return;
     camera_locked_ = false;
-    camera.position += camera.screen_to_world({}) - camera.screen_to_world(drag);
+    const kinetra::SceneCamera eye{camera, view};
+    const Vec2 from = view.mode == kinetra::ViewMode::flat ? Vec2{} : pointer - drag;
+    camera.position += eye.ground(from) - eye.ground(from + drag);
 }
 
 void ViewControl::follow_selected(kinetra::Camera2D &camera, const Simulation &simulation) const {

@@ -14,6 +14,7 @@ namespace {
 using kinetra::Camera2D;
 using kinetra::Input;
 using kinetra::Key;
+using kinetra::SceneCamera;
 
 constexpr Vec2 start_button_size{200, 40};
 constexpr float start_button_margin = 16;
@@ -94,11 +95,12 @@ bool FactoryController::begin_frame(double elapsed) {
     return true;
 }
 
-bool FactoryController::run_frame(double elapsed, const Input &input, Camera2D &camera, PanelState panels) {
+bool FactoryController::run_frame(double elapsed, const Input &input, Camera2D &camera, PanelState panels,
+                                  kinetra::SceneView view) {
     if (!begin_frame(elapsed))
         return false;
     suspend(false);
-    handle_input(elapsed, input, camera, panels);
+    handle_input(elapsed, input, camera, panels, view);
     return true;
 }
 
@@ -142,46 +144,6 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
         blueprint_.double_update_rate();
 }
 
-kinetra::ui::Rect target_screen_box(const Simulation &simulation, const Camera2D &camera, DisruptionKind kind,
-                                    std::size_t target) {
-    Vec2 low, high;
-    const auto mover_box = [&](std::size_t index) {
-        const auto box = bounds(simulation.fleet().movers.at(index).body);
-        low = box.min;
-        high = box.max;
-    };
-    switch (kind) {
-    case DisruptionKind::mover_failure:
-        mover_box(target);
-        break;
-    case DisruptionKind::producer_stop: {
-        const auto cell = simulation.blueprint().cell_size;
-        const float half = std::max(cell.x, cell.y) / 2;
-        const auto center = simulation.production().producers().at(target).definition.position;
-        low = center - Vec2{half, half};
-        high = center + Vec2{half, half};
-        break;
-    }
-    case DisruptionKind::aisle_block: {
-        const auto box = simulation.floor_plan().aisle_bounds(int(target));
-        low = box.min;
-        high = box.max;
-        break;
-    }
-    case DisruptionKind::rush_order: {
-        const auto &movers = simulation.fleet().movers;
-        const auto carrier = std::ranges::find(movers, std::optional<std::uint64_t>(target), &Mover::product);
-        if (carrier == movers.end())
-            return {};
-        mover_box(std::size_t(carrier - movers.begin()));
-        break;
-    }
-    }
-    const Vec2 a = camera.world_to_screen(flip_y(low)), b = camera.world_to_screen(flip_y(high));
-    const Vec2 corner{std::min(a.x, b.x), std::min(a.y, b.y)};
-    return {corner, Vec2{std::max(a.x, b.x), std::max(a.y, b.y)} - corner};
-}
-
 std::optional<Disruption> FactoryController::selected_disruption() const {
     if (!loaded())
         return std::nullopt;
@@ -222,30 +184,20 @@ bool FactoryController::disrupt(Disruption disruption) {
     return loaded() && blueprint_.simulation().disrupt(disruption);
 }
 
-void FactoryController::pick(Vec2 at, const Camera2D &camera, kinetra::Device device, bool toggle) {
+void FactoryController::pick(Vec2 at, const SceneCamera &eye, kinetra::Device device, bool toggle) {
     auto &simulation = blueprint_.simulation();
-    const auto &movers = simulation.fleet().movers;
-    const auto &producers = simulation.production().producers();
-    std::vector<kinetra::ui::Rect> rects;
-    rects.reserve(movers.size() + producers.size());
-    for (std::size_t i = 0; i < movers.size(); ++i)
-        rects.push_back(target_screen_box(simulation, camera, DisruptionKind::mover_failure, i));
-    for (std::size_t i = 0; i < producers.size(); ++i)
-        rects.push_back(target_screen_box(simulation, camera, DisruptionKind::producer_stop, i));
     const float minimum =
         device == kinetra::Device::touch ? kinetra::ui::touch_minimum(device, density_) : mouse_pick_pixels;
-    const auto hit = kinetra::ui::touch_hit(rects, at, minimum);
-    if (hit && *hit < movers.size()) {
-        view_.select_mover(*hit);
-        if (toggle)
-            simulation.toggle_mover(*hit);
-        return;
-    }
-    if (hit) {
-        const auto index = *hit - movers.size();
-        view_.select_producer(index);
-        if (toggle)
-            simulation.toggle_producer(index);
+    if (const auto target = picked_target(simulation, eye, at, minimum)) {
+        if (target->kind == DisruptionKind::mover_failure) {
+            view_.select_mover(target->index);
+            if (toggle)
+                simulation.toggle_mover(target->index);
+        } else {
+            view_.select_producer(target->index);
+            if (toggle)
+                simulation.toggle_producer(target->index);
+        }
         return;
     }
     if (toggle)
@@ -258,49 +210,49 @@ void FactoryController::pick(Vec2 at, const Camera2D &camera, kinetra::Device de
     if (view_.selected_mover())
         return;
     const auto &floor = simulation.floor_plan();
-    const int cell = floor.grid().cell(flip_y(camera.screen_to_world(at)));
+    const int cell = floor.grid().cell(pointed_floor(simulation, eye, at));
     if (!floor.aisle_origin(cell))
         return;
     const auto closed = floor.closed_aisles_at(floor.grid().center(cell));
     view_.select_aisle(closed.empty() ? cell : closed.back());
 }
 
-void FactoryController::handle_pointer(const FactoryActions &actions, const Camera2D &camera,
+void FactoryController::handle_pointer(const FactoryActions &actions, const SceneCamera &eye,
                                        bool start_shown) {
     const bool clicked = actions.point.started;
     const bool right_clicked = actions[FactoryAction::hold].started;
     if (!clicked && !right_clicked)
         return;
     const Vec2 at = clicked ? actions.point.position : actions.mouse;
-    if (start_shown && awaiting_start() && start_button(camera.viewport).overlaps({at, at})) {
+    if (start_shown && awaiting_start() && start_button(eye.camera().viewport).overlaps({at, at})) {
         if (clicked)
             blueprint_.toggle_pause();
         return;
     }
-    const auto point = flip_y(camera.screen_to_world(at));
     const bool shift = actions[FactoryAction::shift].held;
     if (shift && clicked && view_.selected_mover()) {
+        const Vec2 point = pointed_floor(simulation(), eye, at);
         if (const auto result = blueprint_.simulation().move_to(*view_.selected_mover(), point))
             clear_message();
         else
             blueprint_.show_for_a_while(goal_rejection_message(*result.rejection));
     } else {
-        pick(at, camera, actions.device, right_clicked && !shift);
+        pick(at, eye, actions.device, right_clicked && !shift);
     }
 }
 
-void FactoryController::handle_input(double elapsed, const Input &input, Camera2D &camera,
-                                     PanelState panels) {
+void FactoryController::handle_input(double elapsed, const Input &input, Camera2D &camera, PanelState panels,
+                                     kinetra::SceneView view) {
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
     kinetra_lab::read_time_keys(input, time(), panels.debug_mode);
     density_ = input.density;
     read_ = kinetra::read_actions(input, bindings(), read_);
-    handle_input(elapsed, read_, camera, panels);
+    handle_input(elapsed, read_, camera, panels, view);
 }
 
 void FactoryController::handle_input(double elapsed, const FactoryActions &actions, Camera2D &camera,
-                                     PanelState panels) {
+                                     PanelState panels, kinetra::SceneView view) {
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
     update_camera(camera);
@@ -309,9 +261,10 @@ void FactoryController::handle_input(double elapsed, const FactoryActions &actio
         return;
     const bool wheel_zooms = panels.debug_mode && !panels.pointer_captured;
     const bool pans = actions.panning && (panels.world_drag || !panels.pointer_captured);
-    view_.move_camera(camera, wheel_zooms ? actions.zoom : 0, pans ? actions.pan : Vec2{});
+    view_.move_camera(camera, wheel_zooms ? actions.zoom : 0, pans ? actions.pan : Vec2{},
+                      actions.point.position, view);
     if (!panels.pointer_captured)
-        handle_pointer(actions, camera, panels.start_button);
+        handle_pointer(actions, SceneCamera{camera, view}, panels.start_button);
     blueprint_.simulation().keep_steering(true);
     blueprint_.simulation().diagnose_forces(panels.debug_mode || view_.selected_mover().has_value());
     blueprint_.simulation().record_aids(view_.aided_movers(panels.debug_mode), view_.selected_mover());

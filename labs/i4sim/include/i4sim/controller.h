@@ -1,6 +1,7 @@
 #pragma once
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/control/controller_menu.h"
+#include "i4sim/control/picking.h"
 #include "i4sim/control/view_control.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/view.h"
@@ -10,6 +11,7 @@
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/trail.h>
 #include <kinetra/view/ui/layout.h>
@@ -56,9 +58,6 @@ struct PanelState {
 kinetra::Aabb start_button(Vec2 viewport);
 
 inline constexpr float mouse_pick_pixels = 12;
-
-kinetra::ui::Rect target_screen_box(const Simulation &simulation, const kinetra::Camera2D &camera,
-                                    DisruptionKind kind, std::size_t target);
 
 std::string goal_rejection_message(GoalRejection rejection);
 
@@ -107,19 +106,19 @@ class FactoryController {
     void limit_ticks(std::uint64_t ticks) { blueprint_.limit_ticks(ticks); }
     kinetra::FrameRateSetting &frame_rate() { return menu_.frame_rate(); }
     void handle_input(double elapsed, const FactoryActions &actions, kinetra::Camera2D &camera,
-                      PanelState panels);
+                      PanelState panels, kinetra::SceneView view = {});
     void handle_input(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
-                      PanelState panels);
+                      PanelState panels, kinetra::SceneView view = {});
     void update_camera(kinetra::Camera2D &camera);
     bool run_frame(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
-                   PanelState panels = {});
+                   PanelState panels = {}, kinetra::SceneView view = {});
 
   private:
     friend struct test::SessionAccess;
 
     void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera);
-    void handle_pointer(const FactoryActions &actions, const kinetra::Camera2D &camera, bool start_shown);
-    void pick(Vec2 at, const kinetra::Camera2D &camera, kinetra::Device device, bool toggle);
+    void handle_pointer(const FactoryActions &actions, const kinetra::SceneCamera &eye, bool start_shown);
+    void pick(Vec2 at, const kinetra::SceneCamera &eye, kinetra::Device device, bool toggle);
 
     BlueprintSession blueprint_;
     ViewControl view_;
