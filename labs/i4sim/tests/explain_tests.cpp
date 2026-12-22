@@ -63,6 +63,16 @@ kinetra::Camera2D window() {
     return camera;
 }
 
+void check_place(const kinetra_lab::Session &session, std::string_view card, kinetra::ui::Rect place) {
+    CAPTURE(card);
+    const auto shown = kinetra_lab::testing::rect_of(session, card);
+    REQUIRE(shown.has_value());
+    CHECK(shown->left() == doctest::Approx(place.left()));
+    CHECK(shown->top() == doctest::Approx(place.top()));
+    CHECK(shown->size.x == doctest::Approx(place.size.x));
+    CHECK(shown->size.y == doctest::Approx(place.size.y));
+}
+
 std::optional<Vec2> world_point(const kinetra_lab::Session &session, const kinetra::Camera2D &camera,
                                 std::string_view prefix) {
     const auto &registry = session.explained();
@@ -457,6 +467,38 @@ TEST_CASE("a tap on the debug menu or the inspector reaches nothing, and a tap b
     tap_producer_at(inspector->center());
     CHECK_FALSE_MESSAGE(shows(*session, "i4sim.hud.producer"), "a tap on the inspector must not select");
     CHECK(shows(*session, "i4sim.inspector.panel"));
+}
+
+TEST_CASE("i4sim's frame graph has its card in the corner, and under the inspector with room for the "
+          "statistics while a mover is selected (#1275)") {
+    auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200,
+                                         std::make_shared<kinetra_lab::GuideMemory>());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK_FALSE(shows(*session, "i4sim.hud.frame_times"));
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    click_card(*session, input, camera, "i4sim.settings.frame_times", rest);
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    CHECK_FALSE(shows(*session, "i4sim.inspector.panel"));
+    check_place(*session, "i4sim.hud.frame_times", {{1024, 4}, {248, 92}});
+
+    const auto mover = world_point(*session, camera, "i4sim.object.mover");
+    REQUIRE(mover.has_value());
+    input.move_to(*mover).click();
+    run(*session, input, camera, 1);
+    input.move_to({640, 290});
+    camera.viewport = {1280, 300};
+    run(*session, input, camera, 1);
+    const auto inspector = rect_of(*session, "i4sim.inspector.panel");
+    REQUIRE(inspector.has_value());
+    CHECK(shows(*session, "i4sim.inspector.close"));
+    CHECK(shows(*session, "i4sim.inspector.lock"));
+    check_place(*session, "i4sim.hud.frame_times", {{1024, inspector->bottom() + 8}, {248, 92}});
+    CHECK(rect_of(*session, "i4sim.hud.frame_times")->bottom() <= 300 - kinetra_lab::statistics_space);
 }
 
 TEST_CASE("a drag pans by where it began: one from the inspector pans nothing, and one from the floor keeps "
