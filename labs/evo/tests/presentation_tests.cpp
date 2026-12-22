@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <iterator>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -2503,7 +2504,7 @@ TEST_CASE("the large world shows its water, fords, walls and the rift with its g
     CHECK(shown(world, gate.center()) != stone);
     CHECK(shown(world, rift.center()) != shown(world, passage));
 
-    const auto day = shown(world, near);
+    const auto day = shown(world, near), shut_by_day = shown(world, rift.center());
     const auto until = [&world](bool moonlit) {
         while (!world.night_clock()->night || world.night_clock()->moonlit != moonlit)
             world.tick();
@@ -2512,7 +2513,8 @@ TEST_CASE("the large world shows its water, fords, walls and the rift with its g
     const auto moonlit = shown(world, near);
     CHECK(moonlit[2] > day[2]);
     until(false);
-    const auto dark = shown(world, near);
+    const auto dark = shown(world, near), shut_by_night = shown(world, rift.center());
+    CHECK(shut_by_night[0] < shut_by_day[0]);
     CHECK(dark[1] < day[1]);
     CHECK(dark[1] > 0);
 }
@@ -2545,4 +2547,69 @@ TEST_CASE(
     runtime.camera.pixels_per_unit = 3;
     session->render(runtime);
     CHECK(is_color(pixel_at(runtime, at), body, 0.7f));
+}
+
+TEST_CASE(
+    "far zoomed out a grazer keeps its spark and a camp its hearth stones, and a phone's view its eye") {
+    kinetra::Runtime runtime("Evo details", 1280, 800);
+    runtime.reader().read_back(true);
+    const auto frame_of = [&](const evo::World &world, float zoom) {
+        auto session = evo::create_session(world);
+        session->application().time().set_paused(true);
+        session->application().statistics = false;
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = world.creatures().front().position;
+        runtime.camera.pixels_per_unit = zoom;
+        session->render(runtime);
+        return runtime.reader().frame().rgba;
+    };
+    auto settings = evo::testing::bare(1, 0);
+    const auto grazer = [&](std::uint8_t know_how) {
+        const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1, .know_how = know_how}};
+        return evo::World(settings, 1, founders);
+    };
+    const auto knowing = grazer(static_cast<std::uint8_t>(evo::Craft::fire)), unknowing = grazer(0);
+    for (const float zoom : {2.f, 3.f, 5.3f}) {
+        CAPTURE(zoom);
+        CHECK(frame_of(knowing, zoom) != frame_of(unknowing, zoom));
+    }
+    static_cast<void>(frame_of(unknowing, 5.3f));
+    const auto &creature = unknowing.creatures().front();
+    const auto eye = creature.position + creature.facing * (0.55f * settings.creature_radius);
+    CHECK(pixel_at(runtime, eye)[0] > 120);
+
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    evo::World camped(settings, 5, std::array{evo::Founder{.brain = evo::testing::chaser(), .tribe = 1}});
+    while (camped.seconds() < 300 && (camped.camps().empty() || !camped.camps()[0].hearth))
+        camped.tick();
+    REQUIRE_FALSE(camped.camps().empty());
+    REQUIRE(camped.camps()[0].hearth);
+    std::istringstream lines(evo::testing::stored(camped));
+    std::ostringstream bare_ground;
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream words(line);
+        std::vector<std::string> parts{std::istream_iterator<std::string>(words), {}};
+        if (!parts.empty() && parts[0] == "k") {
+            constexpr std::size_t hearth_word = 6;
+            REQUIRE(parts.at(hearth_word) == "1");
+            parts[hearth_word] = "0";
+            line.clear();
+            for (const auto &part : parts)
+                line += (line.empty() ? "" : " ") + part;
+        }
+        bare_ground << line << '\n';
+    }
+    std::istringstream edited(bare_ground.str());
+    const auto without_stones = evo::World::restored(edited, settings);
+    for (const float zoom : {2.f, 3.f}) {
+        CAPTURE(zoom);
+        CHECK(frame_of(camped, zoom) != frame_of(without_stones, zoom));
+        CHECK(frame_of(camped, zoom) == frame_of(camped, zoom));
+    }
 }

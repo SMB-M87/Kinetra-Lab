@@ -133,8 +133,12 @@ void draw_circle_line(Runtime &runtime, Vec2 center, float radius, Color color) 
         kinetra::draw_debug_circle(runtime, center, radius, color);
 }
 
+bool shows_detail(const Runtime &runtime, float radius) {
+    return 2 * radius * runtime.camera.pixels_per_unit >= smallest_detail;
+}
+
 void draw_detail(Runtime &runtime, Vec2 center, float radius, Color color) {
-    if (radius * runtime.camera.pixels_per_unit >= smallest_detail)
+    if (shows_detail(runtime, radius))
         draw_disc(runtime, center, radius, color);
 }
 
@@ -326,12 +330,13 @@ void draw_camps(Runtime &runtime, const World &world) {
         }
         if (camp.hearth)
             for (const auto direction : around)
-                draw_detail(runtime, camp.center + direction * (parts::hearth_ring * unit),
-                            parts::hearth_stone * unit, cobble_color);
+                draw_disc(runtime, camp.center + direction * (parts::hearth_ring * unit),
+                          parts::hearth_stone * unit, cobble_color);
         if (camp.fire) {
             const float flicker = flame_flicker(world.ticks(), runtime.theme().motion.flashes);
             draw_disc(runtime, camp.center, parts::flame * unit * flicker, flame_color);
-            draw_detail(runtime, camp.center, .40f * unit * flicker, flame_core);
+            if (shows_detail(runtime, .40f * unit))
+                draw_disc(runtime, camp.center, .40f * unit * flicker, flame_core);
         }
         for (std::size_t hut = 0; hut < camp.hut_count; ++hut) {
             renderer.box(camp.huts[hut], parts::hut_walls * unit, 0, hut_wall);
@@ -413,7 +418,8 @@ void draw_region_ground(Runtime &runtime, const World &world, kinetra::Aabb view
         renderer.box(far.center(), far.half_extents(), 0, ground_by_night(world, far_floor));
     const auto &rift = region_place(Region::rift).area;
     if (world.rift_gate() && rift.overlaps(view))
-        renderer.box(rift.center(), rift.half_extents(), 0, scaled(rift_floor, shut_rift));
+        renderer.box(rift.center(), rift.half_extents(), 0,
+                     ground_by_night(world, scaled(rift_floor, shut_rift)));
 }
 
 void draw_open_ground(Runtime &runtime, const World &world) {
@@ -462,7 +468,8 @@ void draw_meadow(Runtime &runtime, const Application &application) {
     else
         draw_bounded_ground(runtime, world);
     if (const auto beyond = world.beyond_rift())
-        renderer.box(beyond->center(), beyond->half_extents(), 0, rift_floor);
+        renderer.box(beyond->center(), beyond->half_extents(), 0,
+                     world.has_regions() ? ground_by_night(world, rift_floor) : rift_floor);
     if (const auto gate = world.rift_gate()) {
         const float damage = static_cast<float>(world.rift_damage()) / rift_hits_to_open;
         renderer.box(gate->center(), gate->half_extents(), 0, scaled(rift_color, .4f + .6f * damage));
@@ -569,8 +576,8 @@ void draw_meadow(Runtime &runtime, const Application &application) {
                              (radius + core) * (call_circle + call_spread * creature.action.call),
                              scaled(call_color, 0.5f + 0.5f * creature.action.call));
         if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
-            draw_detail(runtime, back + behind * (radius * parts::spark_behind), radius * parts::spark,
-                        flame_color);
+            draw_disc(runtime, back + behind * (radius * parts::spark_behind), radius * parts::spark,
+                      flame_color);
         if (creature.cart)
             draw_cart(runtime, back + behind * (parts::cart_behind * radius), -behind, radius);
         draw_carried(runtime, creature, pose.position, radius);
