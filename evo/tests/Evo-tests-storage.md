@@ -58,6 +58,7 @@ Before a release, tribes that have become too small get new members. The cases t
 
 The cases named `kinetra_evo_arguments:` start the real program. Most check that a senseless combination of options is refused with a clear message. These do more:
 
+- `mode-options` gives each mode every option of the usage text that it does not take, and each must be refused; an option that is in the usage text but not in this test fails it;
 - `world` stores a world, goes on from the file, and compares the result byte for byte with one long run;
 - `tournament` compares each pairing with two separate duels, and checks points and ties;
 - `hold-school` holds a very short school and duels with its graduate;

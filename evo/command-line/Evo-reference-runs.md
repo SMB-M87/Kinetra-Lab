@@ -89,15 +89,17 @@ For `--hold-school`, `--seed` is the seed of the first class and `--seconds` the
 
 ## What goes together
 
-The program refuses a combination that has no meaning and names the options it does take. The ones people run into:
+The program refuses a combination that has no meaning. A stored world, a tournament, the school commands, `--speed-table`, `--control-port` and `--replay` each have a list of the options they take. They refuse every other one, and the message names that list. The combinations people run into:
 
-**A stored world brings its own seed, habitat, founders and rules of shape.** So `--load-world` and `--open-world` refuse the options that set those, among them `--settle`, `--crafts`, `--hunters`, `--patches` and `--start`. They do take learning, drift, `--brain-kind`, `--reward` and `--movement`. `--ecology` may only repeat what the world already has. A world stored under `--crafts`, `--diligence` or `--drift` goes on under the lab's own values.
+**A stored world brings its own seed, habitat, founders and rules of shape.** So `--load-world` and `--open-world` refuse the options that set those, among them `--settle`, `--crafts`, `--hunters`, `--patches`, `--start` and `--night`, and the school options, because nobody goes to school in a stored world. They do take learning, drift, `--brain-kind`, `--reward` and `--movement`. `--ecology` may only repeat what the world already has. A world stored under `--crafts`, `--diligence` or `--drift` goes on under the lab's own values.
 
 **A duel has no school.** It refuses `--school`, `--hunters` and `--load`.
 
-**A tournament** takes `--seed`, `--seconds`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches`, and nothing else. Like `--hold-school` it refuses the [large world](Evo-habitats-regions).
+**A tournament** takes `--seed`, `--seconds`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches`. Like `--hold-school` it refuses the [large world](Evo-habitats-regions).
 
-**`--hold-school`** takes, besides its own options, the seed, the habitat, the time, `--school` or `--unschooled`, `--school-cells` and `--school-boids`. `--school-exam` takes the same school options plus `--school-debug-layers` and `--brain-kind`.
+**`--hold-school`** takes, besides its own options, the seed, the habitat, the time, `--school` or `--unschooled`, `--school-cells` and `--school-boids`. `--school-exam` takes `--seed`, `--school`, `--school-cells`, `--school-boids`, `--school-debug-layers` and `--brain-kind`; `--hold-hunter` takes only `--seed`.
+
+**A tournament and the school commands keep no store and write no log**, so they refuse `--data`, `--log` and `--log-level`.
 
 **`--speed-table`** takes `--seed`, `--seconds`, `--brain-kind`, `--reward`, `--movement` and `--ecology`. Under `flow` it times the meadow alone.
 

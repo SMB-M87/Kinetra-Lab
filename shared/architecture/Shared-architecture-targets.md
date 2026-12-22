@@ -49,13 +49,12 @@ Demo is the picture above and nothing more. The others add something, each for a
 - `kinetra_dotio_replay` records a round and plays it back. It needs the engine's record format from `Kinetra::Control`, which logic may not link, so it stands beside the logic. The presentation uses it for [the replay](Dotio-replay).
 - `kinetra_dotio_agent_logic` is [the player that plays by itself](Dotio-agent). It builds on the replay library and on `Kinetra::Experiment`, and has a program of its own, `kinetra_dotio_agent`.
 
-**Evo** has three more:
+**Evo** has two more:
 
 - `kinetra_evo_school` watches agents of Demo, Dotio and i4sim to teach creatures. It is the only library that links another lab's logic. It does so privately and changes nothing there.
 - `kinetra_evo_saves` writes generations and worlds to disk, beside the logic, which stays free of files.
-- `kinetra_evo_film` writes a GIF and is used only by the presentation.
 
-Evo's program links the school and the saves as well.
+Evo's program links the school and the saves as well. Its presentation links the engine's [`Kinetra::Film`](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture-libraries#writing-a-gif) to write a GIF of a run.
 
 **Reversi** leaves something out: its program has no control channel, so it does not link `Kinetra::Control`.
 

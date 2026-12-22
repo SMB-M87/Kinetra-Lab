@@ -35,7 +35,7 @@ Hunters, patches and the tools of the rift are all rules that one kind of world 
 
 1. Make it a field of `WorldSettings`, off by default, and check its value where the constructor of `World` checks the others.
 2. If it needs chance, give it a random stream of its own.
-3. Give it an option in [main.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/main.cpp).
+3. Give it an option in [main.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/main.cpp), and add it to `founding_options` there, or `--control-port` and `--replay` refuse it. If a stored world takes it too, it also goes into `stored_world_options` and that mode's message. `mode_options.cmake` fails until it knows the option.
 4. Record a fingerprint with it switched on, and measure over several seeds what it does.
 5. If it should have a name of its own, add it to `Configuration` with a label and an explain card, and to the launcher's cards if it belongs there.
 

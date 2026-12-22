@@ -96,7 +96,7 @@ kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain
 
 Those four minutes become 401 frames, about 6 MB, and took some eight seconds to film. At half size the small text of LAB's panel cannot be read.
 
-The window stays on the screen while it films. On a machine without one, `SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1` films just the same. The GIF is written by the lab's own writer, which stores a color table per frame and only the pixels that changed. A recording keeps no memory of earlier runs, so it never depends on them.
+The window stays on the screen while it films. On a machine without one, `SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1` films just the same. The GIF is written by the engine's [writer](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture-libraries#writing-a-gif), which stores a color table per frame and only the pixels that changed. A recording keeps no memory of earlier runs, so it never depends on them.
 
 ## The census
 

@@ -45,7 +45,7 @@ Legs must stand still when the body does, and turn twice as far for twice the di
 
 The suite `kinetra_evo_graphics:` needs OpenGL. It draws a frame and looks at the colors ([presentation_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/presentation_tests.cpp)): a creature in its tribe's color, a hunter with a ring and a dark core, nothing outside the walls. It goes on with a camp's fire and light, a kiln's smoke, a drought's band at the edges, the plants at noon and at midnight, and the green flash after a meal.
 
-Films are tested against a decoder written for the test, so that a GIF is known to hold the frames that went in.
+A film must be, byte for byte, the GIF of what the window showed. It has one picture for the start and one per frame, each shown for the right time, and the same world films to the same file. Whether a GIF holds the pictures that went in is the engine's to test, because the engine writes it.
 
 ## Everything has a card
 
