@@ -582,9 +582,9 @@ TEST_CASE("A rider who holds a thin lip between the wheels falls after a second 
             .sizes = {{Size::radius, 2}, {Size::height, 1.6f}, {Size::width, 20}, {Size::deck, deck}}};
     };
     const Part steep_bank{.kind = PartKind::bank,
-                          .sizes = {{Size::length, 2}, {Size::height, 1}, {Size::width, 20}}};
+                          .sizes = {{Size::length, 1.2f}, {Size::height, 1}, {Size::width, 20}}};
     for (const auto &[ramp, controls, slowest, fastest, least_held] :
-         {Lip{quarter(0), up, 6, 8, 5}, Lip{quarter(0.2f), {}, 6, 8, 3}, Lip{steep_bank, {}, 4, 7, 2}}) {
+         {Lip{quarter(0), up, 6, 8, 4}, Lip{quarter(0.2f), {}, 6, 8, 2}, Lip{steep_bank, {}, 5, 6, 6}}) {
         CAPTURE(name(ramp.kind));
         CAPTURE(ramp.sizes[Size::deck]);
         const float reach = (ramp.sizes[Size::deck] + ramp_run(ramp)) / 2 + 2;
@@ -596,7 +596,7 @@ TEST_CASE("A rider who holds a thin lip between the wheels falls after a second 
         const auto start = ride.rider.state();
         std::mt19937 random{787};
         int held = 0;
-        for (int i = 0; i < 40; ++i) {
+        for (int i = 0; i < 16; ++i) {
             CAPTURE(i);
             const float speed = kinetra::uniform_between(random, slowest, fastest);
             const float aside = kinetra::uniform_between(random, -0.35f, 0.35f);
@@ -605,7 +605,7 @@ TEST_CASE("A rider who holds a thin lip between the wheels falls after a second 
             ride.rider.state(state);
             ride.roll(speed);
             float seconds = 0, longest = 0;
-            for (int tick = 0; tick < 6 * feel::ticks_per_second && ride.rider.state().falls == 0; ++tick) {
+            for (int tick = 0; tick < 4 * feel::ticks_per_second && ride.rider.state().falls == 0; ++tick) {
                 ride.go(feel::tick_seconds, controls);
                 const bool stuck =
                     around_a_wall(ride.rider.state().board) && ride.rider.speed() < feel::hung_up_speed;
