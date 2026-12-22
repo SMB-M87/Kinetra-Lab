@@ -143,13 +143,6 @@ Vec2 BuildMode::held_place(const Park &park) const {
     return stood + on_grid(marker_ - grip_ - stood);
 }
 
-bool BuildMode::under_the_grass(const BuiltPark &built) const {
-    const auto &part = attempt_->parts.front();
-    const auto over = part_under(built.place, part.place);
-    return over && built.park[*over].kind == PartKind::terrain &&
-           height_at(built.place, part.place) > top(part) + touching;
-}
-
 void BuildMode::point(const kinetra::Input &input, const BuildActions &before, double elapsed, Vec2 viewport,
                       const BuiltPark &built) {
     camera_.zoom(actions_.zoom);
@@ -419,7 +412,6 @@ void BuildMode::ask(const BuiltPark &built) {
         if (attempt_->allowed() && drawn_ + own > most_park_triangles)
             attempt_->refusal = "the park is full: remove a part first";
     }
-    buried_ = attempt_->allowed() && !is_floor(attempt_->parts.front()) && under_the_grass(built);
     removable_ = removable(built);
     holding_ = holding(built.park);
 }
@@ -450,9 +442,6 @@ BuildTold BuildMode::told() const {
         told.refused = note_.refused;
     } else if (refused) {
         told.message = "Not here: " + attempt_->refusal + '.';
-        told.refused = true;
-    } else if (attempt_ && buried_) {
-        told.message = "The grass is higher here and would cover it.";
         told.refused = true;
     } else if (actions_.device == kinetra::Device::touch) {
         told.message =

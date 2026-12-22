@@ -98,7 +98,6 @@ class BuildMode {
     void pass();
     std::optional<std::size_t> removable(const BuiltPark &built) const;
     void ask(const BuiltPark &built);
-    bool under_the_grass(const BuiltPark &built) const;
     void measure(const BuiltPark &built);
     bool on_screen_controls(kinetra::Vec2 pixel) const;
     kinetra::Vec2 held_place(const Park &park) const;
@@ -130,7 +129,7 @@ class BuildMode {
     std::size_t parts_{}, drawn_{};
     std::string holding_;
     kinetra::ui::Rect strip_{};
-    bool open_{}, resting_{}, can_undo_{}, buried_{};
+    bool open_{}, resting_{}, can_undo_{};
 };
 
 }

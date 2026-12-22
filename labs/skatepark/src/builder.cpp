@@ -1,5 +1,7 @@
 #include "skatepark/builder.h"
 
+#include "skatepark/grass.h"
+
 #include <kinetra/simulation/collision_grid.h>
 
 #include <algorithm>
@@ -54,7 +56,8 @@ Attempt refused(std::vector<std::size_t> at, std::vector<Part> parts, std::strin
     return {std::move(at), std::move(parts), std::move(why), std::nullopt};
 }
 
-Attempt stand(Park park, std::size_t part, const Part &changed, const std::vector<std::size_t> &together) {
+Attempt stand(Park park, std::size_t part, const Part &changed, const std::vector<std::size_t> &together,
+              std::size_t stood) {
     const auto before = park;
     std::optional<Attempt> first;
     park[part] = changed;
@@ -67,9 +70,16 @@ Attempt stand(Park park, std::size_t part, const Part &changed, const std::vecto
             attempt.parts.push_back(park[at]);
         }
         const auto problems = park_problems(park, together);
-        if (problems.empty())
+        const bool sunk =
+            problems.empty() && std::ranges::any_of(together, [&](std::size_t at) {
+                return (at >= stood || park[at] != before[at]) && under_the_grass(park, park[at]);
+            });
+        if (problems.empty() && !sunk)
             return attempt;
-        if (!first) {
+        if (!first && sunk) {
+            attempt.refusal = "the grass is higher here";
+            first = std::move(attempt);
+        } else if (!first) {
             const auto &problem = problems.front();
             attempt.refusal = problem.text;
             const bool ours = std::ranges::binary_search(together, problem.part);
@@ -99,7 +109,7 @@ Attempt Builder::try_place(Part part) const {
     part.place = on_grid(part.place);
     auto park = park_;
     park.push_back(part);
-    return stand(std::move(park), at, part, {at});
+    return stand(std::move(park), at, part, {at}, park_.size());
 }
 
 Attempt Builder::try_changed(std::size_t part, const Part &changed) const {
@@ -108,7 +118,7 @@ Attempt Builder::try_changed(std::size_t part, const Part &changed) const {
         auto parts = parts_at(along);
         return refused(std::move(along), std::move(parts), std::move(*problem));
     }
-    return stand(park_, part, changed, along);
+    return stand(park_, part, changed, along, park_.size());
 }
 
 Attempt Builder::try_move(std::size_t part, kinetra::Vec2 place, int steps) const {

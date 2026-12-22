@@ -390,12 +390,15 @@ TEST_CASE("A refused place shows its reason, what is in the way, and stays as it
     CHECK_FALSE(shop.build().told().refused);
 }
 
-TEST_CASE("A part under higher grass is announced") {
+TEST_CASE("A place under higher grass is refused with its reason") {
     Workshop shop(skatepark::reference_park(), desktop, true, skatepark::reference_start());
     shop.choose(tool_of(PartKind::pad), Way::keys);
     shop.go({13, -30}, Way::keys);
-    REQUIRE(shop.build().attempt()->allowed());
-    CHECK(shop.says() == "The grass is higher here and would cover it.");
+    CHECK(shop.build().told().refused);
+    CHECK(shop.says() == "Not here: the grass is higher here.");
+    const auto parts = shop.park().size();
+    shop.tap(Key::space);
+    CHECK(shop.park().size() == parts);
     shop.go({3, -25}, Way::keys);
     CHECK_FALSE(shop.build().told().refused);
 }

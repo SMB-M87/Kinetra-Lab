@@ -222,8 +222,10 @@ TEST_CASE("Every part of the reference park, on the grid or not, may be moved to
 }
 
 TEST_CASE("A part off the grid moves in steps of the grid and can be put back where it was") {
-    Builder builder(reference_park());
-    constexpr std::size_t quarter = 6;
+    auto park = reference_park();
+    std::erase_if(park, [](const Part &part) { return part.kind == PartKind::terrain; });
+    Builder builder(park);
+    constexpr std::size_t quarter = 5;
     const auto start = builder.park()[quarter];
     REQUIRE(start.kind == PartKind::quarter);
     CHECK(builder.move(quarter, start.place + kinetra::Vec2{0.1f, -3.1f}).allowed());
