@@ -92,16 +92,16 @@ class ReversiSession final : public Session {
         const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
         const bool modal = settings_.update(input, camera);
         const Stage before = table_.stage();
-        if (!modal)
-            table_.advance(elapsed);
         const bool live = !modal && !guide_.explaining();
+        if (live)
+            table_.advance(elapsed);
         const ScreenPress press = ui_frame(pointer, camera, elapsed, live, nullptr);
         guide_.remember_shown(pointer);
         bool taken = false;
         if (press.new_game || (live && input.hit(kinetra::Key::r))) {
             new_game();
             taken = press.new_game;
-        } else if (press.square) {
+        } else if (press.square && before == Stage::choosing) {
             taken = table_.place(*press.square);
         }
         log_end(before);
