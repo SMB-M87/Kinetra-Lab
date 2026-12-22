@@ -209,13 +209,15 @@ TEST_CASE("Whoever is left alone rides on, and whoever gets a part over them beg
         CHECK(kinetra::length(anew.board.velocity) == 0);
     }
     CHECK(changed({}).board.pose().position.x == doctest::Approx(-8));
+    constexpr float between_posts = 0.5f;
     for (const auto kind : {PartKind::square_rail, PartKind::round_rail})
         for (int turn = 0; turn < skatepark::turns; ++turn) {
             CAPTURE(int(kind));
             CAPTURE(turn);
             auto over = park;
             over.push_back(offered(kind));
-            over.back().place = {before.board.position.x, before.board.position.y};
+            over.back().place = Vec2{before.board.position.x, before.board.position.y} +
+                                skatepark::heading(turn) * between_posts;
             over.back().turn = turn;
             CHECK(changed(over).board.pose().position.x == doctest::Approx(-8));
         }
