@@ -106,6 +106,76 @@ class Summary(unittest.TestCase):
                          "step stays the gate.")
 
 
+def milestone(title: str, done: int, left: int, description: str | None = None) -> dict:
+    return {"title": title, "closed_issues": done, "open_issues": left, "description": description,
+            "html_url": f"https://github.com/m/{title}"}
+
+
+def issue(title: str, **more) -> dict:
+    return {"title": title, "html_url": "https://github.com/i", **more}
+
+
+class ThePlan(unittest.TestCase):
+    def read(self, answers: dict[str, list]):
+        def reader(path: str) -> list:
+            for start, answer in answers.items():
+                if path.startswith(f"repos/{start}?"):
+                    return answer
+            raise subprocess.CalledProcessError(1, ["gh"])
+        return reader
+
+    def test_the_next_version_counts_both_repositories_and_later_ones_follow_in_order(self):
+        made = b.plan(self.read({
+            f"{b.LAB_REPO}/milestones": [
+                milestone("v0.10.0", 0, 1), milestone("v0.4.0", 0, 4, "Every lab in 2.5D. **In pencil:** x."),
+                milestone("v0.3.0", 3, 1, "**Playable** in [the browser](https://x.y) too. More."),
+                milestone("v0.2.0", 9, 1), milestone("Ideas", 0, 1)],
+            f"{b.LAB_REPO}/issues": [],
+            f"{b.KINETRA_REPO}/milestones": [milestone("v0.3.0", 2, 4), milestone("v0.5.0", 1, 1)],
+            f"{b.KINETRA_REPO}/issues": []}), "v0.2.3")
+        self.assertEqual([(m.version, m.theme, m.done, m.total) for m in made.milestones],
+                         [("v0.3.0", "Playable in the browser too.", 5, 10),
+                          ("v0.4.0", "Every lab in 2.5D.", 0, 4), ("v0.10.0", "", 0, 1)])
+
+    def test_work_in_progress_leaves_out_parents_pull_requests_and_the_sprint_log(self):
+        made = b.plan(self.read({
+            f"{b.LAB_REPO}/milestones": [], f"{b.KINETRA_REPO}/milestones": [],
+            f"{b.LAB_REPO}/issues": [issue("A lab issue", sub_issues_summary={"total": 0}),
+                                     issue("An epic", sub_issues_summary={"total": 3}),
+                                     issue("v0.3.0 sprint log"), issue("A pull", pull_request={})],
+            f"{b.KINETRA_REPO}/issues": [issue("An engine issue")]}), None)
+        self.assertEqual([t.title for t in made.tasks], ["A lab issue", "An engine issue"])
+
+    def test_an_unreadable_plan_leaves_the_block_out(self):
+        made = b.plan(self.read({}), None)
+        self.assertEqual(made, b.Plan([], []))
+        self.assertEqual(b.render_plan(made), [])
+
+    def test_the_block_is_escaped_and_shows_the_share_done(self):
+        text = "\n".join(b.render_plan(b.Plan(
+            [b.Milestone("v0.3.0", "A <b> theme", "https://m", 3, 4), b.Milestone("v0.4.0", "", "https://n", 0, 0)],
+            [b.Task("<script>x</script>", "https://i")])))
+        self.assertIn("A &lt;b&gt; theme", text)
+        self.assertIn("width: 75%", text)
+        self.assertIn("3 of 4 issues done", text)
+        self.assertNotIn("<script", text)
+        self.assertIn('<a href="https://n">v0.4.0</a></p>', text)
+
+
+class Days(unittest.TestCase):
+    def test_changes_are_grouped_by_utc_day_with_only_the_newest_open(self):
+        def card(number: int, when: str) -> b.Card:
+            return b.Card(b.LAB_REPO, number, f"c{number}", "", "https://p", when)
+
+        text = b.render("v0.1.0", [card(3, "2026-12-11T08:00:00Z"), card(2, "2026-12-11T00:30:00+01:00"),
+                                   card(1, "2026-12-10T09:00:00Z")], [], [], "a" * 40,
+                        dt.datetime(2026, 12, 11, tzinfo=dt.timezone.utc))
+        self.assertIn("<details open><summary>11 Dec 2026 · 1 change</summary>", text)
+        self.assertIn("<details><summary>10 Dec 2026 · 2 changes</summary>", text)
+        self.assertEqual(text.count("<details"), 2)
+        self.assertIn('<a href="#merged">3 merged</a>', text)
+
+
 class Times(unittest.TestCase):
     def test_merges_sort_by_the_moment_not_the_text(self):
         later = b.Merge(b.LAB_REPO, 1, "2026-12-11T21:30:00+00:00")
@@ -185,6 +255,22 @@ class Repositories(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (out / "clips").iterdir()),
                          ["first-clip.gif", "kinetra-engine-clip.gif", "kinetra-old.gif",
                           "second-clip.gif"])
+
+    def test_the_readmes_videos_newest_first_with_their_pictures(self):
+        (self.lab / "README.md").write_text(
+            "| [![First & old](docs/media/still.png)](https://youtu.be/aaa-1) "
+            "| [![Second](docs/media/gone.png)](https://youtu.be/bbb) "
+            "| [![Third](docs/media/still.png)](https://youtu.be/c_c) "
+            "| [![No video](docs/media/still.png)](https://example.com/x) |\n", encoding="utf-8")
+        out = Path(self.temp.name) / "site" / "progress"
+        text = b.build(self.lab, out, pull).read_text(encoding="utf-8")
+        self.assertEqual([v.title for v in b.videos(self.lab)], ["Third", "First & old"])
+        self.assertIn('<a href="https://youtu.be/aaa-1"><img src="videos/still.png"', text)
+        self.assertIn("First &amp; old", text)
+        self.assertTrue((out / "videos" / "still.png").is_file())
+
+    def test_this_repositorys_readme_has_its_videos(self):
+        self.assertGreaterEqual(len(b.videos(Path(__file__).resolve().parents[3])), 3)
 
     def test_links_the_coverage_report_when_the_site_has_it(self):
         out = Path(self.temp.name) / "site" / "progress"
