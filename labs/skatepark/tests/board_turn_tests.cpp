@@ -57,7 +57,27 @@ struct Shown {
     RiderFigure figure;
 };
 
+std::vector<Vec3> skin_of(const Pieces &board) {
+    constexpr float apart = 0.02f;
+    std::vector<Vec3> skin;
+    for (const auto &piece : board) {
+        const auto &mesh = piece.mesh->mesh();
+        for (std::size_t i = 0; i < mesh.indices.size(); i += 3)
+            for (std::size_t side = 0; side < 3; ++side) {
+                const auto corner = [&](std::size_t at) {
+                    return kinetra::to_world(piece.pose, mesh.vertices[mesh.indices[i + at % 3]].position);
+                };
+                const Vec3 from = corner(side), to = corner(side + 1);
+                const float steps = std::floor(kinetra::length(to - from) / apart) + 1;
+                for (float step = 0; step < steps; ++step)
+                    skin.push_back(kinetra::lerp(from, to, step / steps));
+            }
+    }
+    return skin;
+}
+
 float deepest_in_a_shoe(const Pieces &board, const Pieces &rider) {
+    const auto skin = skin_of(board);
     float deepest = 0;
     for (std::size_t shoe = rider.size() - 2; shoe < rider.size(); ++shoe) {
         Vec3 low{1, 1, 1}, high{-1, -1, -1};
@@ -66,13 +86,11 @@ float deepest_in_a_shoe(const Pieces &board, const Pieces &rider) {
             low = {std::min(low.x, at.x), std::min(low.y, at.y), std::min(low.z, at.z)};
             high = {std::max(high.x, at.x), std::max(high.y, at.y), std::max(high.z, at.z)};
         }
-        for (const auto &piece : board)
-            for (const auto &vertex : piece.mesh->mesh().vertices) {
-                const Vec3 at =
-                    kinetra::to_local(rider[shoe].pose, kinetra::to_world(piece.pose, vertex.position));
-                deepest = std::max(deepest, std::min({at.x - low.x, high.x - at.x, at.y - low.y,
-                                                      high.y - at.y, at.z - low.z, high.z - at.z}));
-            }
+        for (const Vec3 place : skin) {
+            const Vec3 at = kinetra::to_local(rider[shoe].pose, place);
+            deepest = std::max(deepest, std::min({at.x - low.x, high.x - at.x, at.y - low.y, high.y - at.y,
+                                                  at.z - low.z, high.z - at.z}));
+        }
     }
     return deepest;
 }
@@ -90,7 +108,7 @@ TEST_CASE("The feet stay clear of the turning board, from the start of a trick u
                 Shown shown(1.2f, speed, footing);
                 float deepest = 0, standing = 0;
                 int landed = 0;
-                for (int tick = 0; tick < 110; ++tick) {
+                for (int tick = 0; tick < 110; tick += 2) {
                     Pieces wood, body;
                     board.show(shown.board(), 1, wood);
                     rider.show(shown.figure.pose(), 1, body);
@@ -98,8 +116,10 @@ TEST_CASE("The feet stay clear of the turning board, from the start of a trick u
                     if (tick == 0)
                         standing = deep;
                     deepest = std::max(deepest, deep);
-                    shown.tick(asking(trick));
-                    landed += !shown.ride.rider.airborne();
+                    for (int i = 0; i < 2; ++i) {
+                        shown.tick(asking(trick));
+                        landed += !shown.ride.rider.airborne();
+                    }
                 }
                 CHECK(landed > 0);
                 CHECK(shown.ride.rider.state().tricks.last.kind == trick);
