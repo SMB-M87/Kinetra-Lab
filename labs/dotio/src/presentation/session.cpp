@@ -201,6 +201,9 @@ class DotioSession final : public Session {
         list_.emplace(dotio::list_replays(*record_store_), picker_.can_ask(), picker_.dialog());
     }
     void open_text(std::string_view text, kinetra::Camera2D &camera) {
+        constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
+        if (text.starts_with(byte_order_mark))
+            text.remove_prefix(byte_order_mark.size());
         auto opening = dotio::open_replay(text);
         if (!opening.replay) {
             show_list(camera);

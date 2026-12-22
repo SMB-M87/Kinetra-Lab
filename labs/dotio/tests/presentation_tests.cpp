@@ -3500,6 +3500,40 @@ TEST_CASE("a file chosen in the frame of a drop waits for REPLAYS, one chosen in
     }
 }
 
+TEST_CASE("a replay that starts with a byte-order mark opens and is kept without it (#475)") {
+    Runtime runtime("Dotio replay with a mark", 1280, 800);
+    const auto page = std::make_shared<FakePage>();
+    const TemporaryReplay file;
+    std::optional<ReplaysRun> run;
+    const auto marked = [&] { return "\xEF\xBB\xBF" + run->kept; };
+    SUBCASE("dropped") {
+        run.emplace(runtime);
+        file.write(marked());
+        run->frame(run->input.drop(file.text()).next_frame());
+    }
+    SUBCASE("chosen in the dialog") {
+        run.emplace(runtime);
+        file.write(marked());
+        run->frame(run->input.choose_file(file.text()).next_frame());
+    }
+    SUBCASE("chosen on a page") {
+        run.emplace(runtime, page);
+        run->open_list();
+        run->press(last_explained_rect(*run->session, dotio::replays_card));
+        page->pick = {kinetra_lab::TakenIn::State::chosen, "run.txt", marked()};
+        run->frame(run->input.next_frame());
+    }
+    REQUIRE(run);
+    CHECK(run->watching());
+    int kept = 0;
+    for (const auto &entry : run->memory->store->entries())
+        if (entry.name.starts_with(dotio::replay_folder)) {
+            CHECK(run->memory->store->read(entry.name) == run->kept);
+            ++kept;
+        }
+    CHECK(kept >= 2);
+}
+
 TEST_CASE("a file dropped while a Dotio run plays opens nothing, then or later (#477)") {
     Runtime runtime("Dotio replay dropped in play", 1280, 800);
     const TemporaryReplay file;
