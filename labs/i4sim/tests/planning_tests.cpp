@@ -376,7 +376,7 @@ TEST_CASE("a wait behind a mover being processed is processing: over congestion,
         processed = going = idle = std::nullopt;
         for (const auto &product : simulation.production().products())
             if (product.state == ProductState::processing && product.mover)
-                processed = *product.mover;
+                processed = product.mover;
         for (std::size_t i = 0; i < movers.size(); ++i) {
             if (movers[i].moving() && !movers[i].operator_held)
                 going = i;
