@@ -3470,6 +3470,37 @@ TEST_CASE("a file chosen while a Dotio run played takes over neither WATCH nor a
     CHECK_FALSE(run.listing());
 }
 
+TEST_CASE("the refusal of a dropped file stays in REPLAYS while a chosen replay waits (#475)") {
+    Runtime runtime("Dotio refusal kept", 1280, 800);
+    const TemporaryReplay replay, other;
+    ReplaysRun run(runtime);
+    replay.write(run.kept);
+    other.write("a shopping list");
+    run.frame(run.input.tap(Key::enter).next_frame());
+    REQUIRE_FALSE(run.session->end_screen());
+    run.frame(run.input.choose_file(replay.text()).next_frame());
+    run.session->application().simulation().end_round(dotio::DeathCause::arrow, {-1, 0});
+    REQUIRE(frames_until_end_screen(*run.session, run.input, runtime.camera, 600) < 600);
+    for (int frame = 0; frame < 40; ++frame)
+        run.frame(run.input.next_frame());
+    REQUIRE(run.session->end_screen());
+
+    run.frame(run.input.drop(other.text()).next_frame());
+    for (int frame = 0; frame < 5; ++frame) {
+        CHECK(run.listing());
+        CHECK_FALSE(run.watching());
+        run.frame(run.input.next_frame());
+    }
+    run.frame(run.input.tap(Key::escape).next_frame());
+    REQUIRE_FALSE(run.listing());
+    for (int frame = 0; frame < 40; ++frame)
+        run.frame(run.input.next_frame());
+    CHECK_FALSE(run.watching());
+    run.press(explained_rect(*run.session, dotio::replays_card));
+    run.frame(run.input.next_frame());
+    CHECK(run.watching());
+}
+
 TEST_CASE("a file chosen in the frame of a drop waits for REPLAYS, one chosen in the studio opens (#475)") {
     Runtime runtime("Dotio replay chosen and dropped", 1280, 800);
     const TemporaryReplay replay, other;

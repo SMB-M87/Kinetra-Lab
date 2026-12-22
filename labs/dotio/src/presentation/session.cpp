@@ -238,7 +238,8 @@ class DotioSession final : public Session {
                 open_taken(picker_.take_dropped(path), camera);
             return;
         }
-        if (picked_ && (list_ || (free && answered)))
+        const bool unread_note = list_ && !list_->note().text.empty();
+        if (picked_ && ((free && answered) || (list_ && !unread_note)))
             open_taken(*std::exchange(picked_, std::nullopt), camera);
     }
     void take_end_replay(kinetra::Camera2D &camera) {
