@@ -1,7 +1,7 @@
 {
   "name": "Kinetra-Lab",
   "short_name": "Kinetra-Lab",
-  "description": "Demo, Dotio, i4sim and Evo: the Kinetra-Lab launcher in the browser.",
+  "description": "Demo, Dotio, i4sim, Evo and Reversi: the Kinetra-Lab launcher in the browser.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
