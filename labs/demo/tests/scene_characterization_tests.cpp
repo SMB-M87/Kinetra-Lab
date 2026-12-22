@@ -457,7 +457,7 @@ TEST_CASE("Bottleneck reproduces its recorded characterization") {
                    "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=f9d0fee686e12a0b");
 }
 
-TEST_CASE("Chaos reproduces its recorded characterization") {
+TEST_CASE("Chaos reproduces its recorded characterization" * doctest::test_suite("long")) {
     check_authored(Scenario::chaos,
                    "agents=40 bodies=50 renumbered=0 waypoints=118614 limited=2104 formed=0 ended=0 plans=0 "
                    "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=aaa514e864e4bb8d");
@@ -469,13 +469,14 @@ TEST_CASE("Fleet reproduces its recorded characterization") {
                    "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=8e4dcb4530cdf6bd");
 }
 
-TEST_CASE("Swarm reproduces its recorded characterization") {
+TEST_CASE("Swarm reproduces its recorded characterization" * doctest::test_suite("long")) {
     check_authored(Scenario::swarm,
                    "agents=30 bodies=36 renumbered=0 waypoints=61800 limited=7607 formed=0 ended=0 plans=0 "
                    "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=49754b5481ec4fd0");
 }
 
-TEST_CASE("Terrain under legacy steering reproduces its recorded characterization") {
+TEST_CASE("Terrain under legacy steering reproduces its recorded characterization" *
+          doctest::test_suite("long")) {
     const auto recording =
         check("Terrain, legacy steering", {.agent_count = 48, .script = legacy_terrain},
               "agents=339 bodies=712 renumbered=39 waypoints=139936 limited=0 formed=0 ended=0 plans=0 "
@@ -503,7 +504,8 @@ TEST_CASE("Crossing under legacy steering reproduces its recorded characterizati
                  "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=0748838692de96bc");
 }
 
-TEST_CASE("Chaos under legacy steering reproduces its recorded characterization") {
+TEST_CASE("Chaos under legacy steering reproduces its recorded characterization" *
+          doctest::test_suite("long")) {
     check_legacy(Scenario::chaos,
                  "agents=40 bodies=50 renumbered=0 waypoints=119088 limited=0 formed=0 ended=0 plans=0 "
                  "walked=0 teleports=0 selected=0 locked=0 forces=96000 aids=96000 state=f62d3fd7c14f45ef");
@@ -531,7 +533,7 @@ TEST_CASE("Circle with passing reproduces its recorded characterization") {
                   "walked=0 teleports=0 selected=0 locked=0 forces=38400 aids=38400 state=e8d4dc10228d5462");
 }
 
-TEST_CASE("Terrain with passing reproduces its recorded characterization") {
+TEST_CASE("Terrain with passing reproduces its recorded characterization" * doctest::test_suite("long")) {
     const auto recording = check(
         "Terrain, passing", {.agent_count = 48, .script = terrain_passing},
         "agents=333 bodies=706 renumbered=67 waypoints=17515 limited=1531 formed=2 ended=1 plans=141 "
@@ -548,7 +550,8 @@ TEST_CASE("Corridor with passing under legacy steering reproduces its recorded c
 }
 
 TEST_CASE("the player's route through streamed Terrain with teleports reproduces its recorded "
-          "characterization") {
+          "characterization" *
+          doctest::test_suite("long")) {
     const auto recording =
         check("Terrain, the player's route", {.agent_count = 48, .frames = 2400, .script = terrain_route},
               "agents=228 bodies=601 renumbered=11 waypoints=67891 limited=856 formed=0 ended=0 plans=0 "
@@ -568,7 +571,8 @@ TEST_CASE("the player's route through the Maze with a teleport reproduces its re
                   "The player must walk a route and teleport");
 }
 
-TEST_CASE("a seeded run keeps the crowd invariants with each system off alone") {
+TEST_CASE("a seeded run keeps the crowd invariants with each system off alone" *
+          doctest::test_suite("long")) {
     for (const auto &system : demo::tick_systems) {
         if (!system.row)
             continue;
@@ -591,7 +595,7 @@ TEST_CASE("every systems row clicked twice gives the recorded characterization")
     });
 }
 
-TEST_CASE("PASSING off and the passing system off give the same run") {
+TEST_CASE("PASSING off and the passing system off give the same run" * doctest::test_suite("long")) {
     constexpr std::size_t passing_system = 3;
     REQUIRE(demo::tick_systems[passing_system].label == "PASSING ADAPTER");
     const auto run = [](bool setting, bool system) {

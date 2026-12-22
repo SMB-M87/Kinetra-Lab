@@ -1580,7 +1580,8 @@ TEST_CASE("MY DATA's EXPORT names the file a browser refused, keeps the data and
 }
 
 TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo and Reversi keep "
-          "their stills") {
+          "their stills" *
+          doctest::test_suite("long")) {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
     options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
@@ -1654,7 +1655,8 @@ std::size_t play_every_preview(std::vector<kinetra::ApplicationRegistration> reg
 }
 }
 
-TEST_CASE("previews that play for seconds in the menu leave the run's store and settings alone") {
+TEST_CASE("previews that play for seconds in the menu leave the run's store and settings alone" *
+          doctest::test_suite("long")) {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
     options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
@@ -1716,7 +1718,8 @@ TEST_CASE("a lab started alone previews its cards without handing out its first 
     CHECK_FALSE(host.preview_session());
 }
 
-TEST_CASE("an i4sim blueprint still starts after its card played in the overlay") {
+TEST_CASE("an i4sim blueprint still starts after its card played in the overlay" *
+          doctest::test_suite("long")) {
     auto registrations = launcher::applications({0, 42, 0});
     const auto cards = registrations[i4sim_row].choice.configurations.size();
     REQUIRE(cards > 1);
@@ -2198,13 +2201,15 @@ void check_panel_fits(const std::vector<std::size_t> &open) {
 }
 }
 
-TEST_CASE("every lab's settings panel stays inside the page with at most one help section open (#475)") {
+TEST_CASE("every lab's settings panel stays inside the page with at most one help section open (#475)" *
+          doctest::test_suite("long")) {
     check_panel_fits({});
     check_panel_fits({0});
     check_panel_fits({1});
 }
 
-TEST_CASE("every lab's settings panel stays inside the page with both help sections open (#475)") {
+TEST_CASE("every lab's settings panel stays inside the page with both help sections open (#475)" *
+          doctest::test_suite("long")) {
     check_panel_fits({1, 0});
 }
 

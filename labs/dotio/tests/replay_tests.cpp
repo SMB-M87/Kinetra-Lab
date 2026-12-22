@@ -94,7 +94,7 @@ void play_to_end(ReplayPlayer &player) {
 
 }
 
-TEST_CASE("a recorded run replays to the same end, frame by frame (#477)") {
+TEST_CASE("a recorded run replays to the same end, frame by frame (#477)" * doctest::test_suite("long")) {
     for (const std::uint32_t seed : {3u, 42u}) {
         CAPTURE(seed);
         Live *live = nullptr;
@@ -118,7 +118,7 @@ TEST_CASE("a recorded run replays to the same end, frame by frame (#477)") {
     }
 }
 
-TEST_CASE("a replay plays the same at any speed and after any seek (#477)") {
+TEST_CASE("a replay plays the same at any speed and after any seek (#477)" * doctest::test_suite("long")) {
     const auto text = played_run(42, Difficulty::hard);
     ReplayPlayer straight(opened(text));
     const auto middle = (straight.replay().first_tick + straight.replay().last_tick) / 2;
@@ -275,7 +275,8 @@ TEST_CASE("a frame that runs no tick is kept only when the view changes with it 
     CHECK(player.shown().fingerprint() == live.application.fingerprint());
 }
 
-TEST_CASE("a replay keeps under 60 KB a minute of play at 60 and 144 frames a second (#477)") {
+TEST_CASE("a replay keeps under 60 KB a minute of play at 60 and 144 frames a second (#477)" *
+          doctest::test_suite("long")) {
     for (const double seconds : {1.0 / 60, 1.0 / 144})
         for (const std::uint32_t seed : {3u, 7u, 42u}) {
             CAPTURE(seconds);
@@ -415,7 +416,8 @@ TEST_CASE("a paused or finished replay does not move on its own (#477)") {
 }
 
 TEST_CASE("a kill or hit mark is a tick of the run, in order, and kills are marked only when there are kills "
-          "(#477)") {
+          "(#477)" *
+          doctest::test_suite("long")) {
     for (const std::uint32_t seed : {3u, 42u, 7u}) {
         CAPTURE(seed);
         Live *live = nullptr;

@@ -1086,7 +1086,8 @@ TEST_CASE("recovery avoids occupied refuges and retries once one is free") {
                   "Freeing a refuge did not permit a safe retry");
 }
 
-TEST_CASE("predictive passing completes open-floor encounters in every orientation") {
+TEST_CASE("predictive passing completes open-floor encounters in every orientation" *
+          doctest::test_suite("long")) {
     for (auto profile : {SteeringProfile::improved, SteeringProfile::reciprocal})
         for (int orientation = 0; orientation < 8; ++orientation) {
             CAPTURE(profile);
@@ -1949,7 +1950,8 @@ TEST_CASE("flow metrics reject invalid limits and a second simulation") {
     CHECK_THROWS_AS(flow.observe(Simulation(corridor_fixture())), std::invalid_argument);
 }
 
-TEST_CASE("parking traffic keeps the test environment's workload contact-free and its interlock consistent") {
+TEST_CASE("parking traffic keeps the test environment's workload contact-free and its interlock consistent" *
+          doctest::test_suite("long")) {
     const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     Simulation simulation(blueprint, 42), replay(blueprint, 42);
     for (auto *trial : {&simulation, &replay}) {
@@ -2401,7 +2403,7 @@ TEST_CASE("a queued Improved departure goes around its parked neighbors with or 
         }
 }
 
-TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching") {
+TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching" * doctest::test_suite("long")) {
     std::uint64_t unguarded = 0;
     for (const bool safety_stop : {false, true}) {
         CAPTURE(safety_stop);
@@ -3019,7 +3021,7 @@ TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own ste
     }
 }
 
-TEST_CASE("every catalog floor runs with both switchable systems off") {
+TEST_CASE("every catalog floor runs with both switchable systems off" * doctest::test_suite("long")) {
     for (const auto &file : discover_blueprints(default_blueprint_directory())) {
         for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
                                    SteeringProfile::experimental_rvo, SteeringProfile::reciprocal}) {
@@ -3164,7 +3166,7 @@ TEST_CASE("a valid body takes every field of the body it is given, and rejects a
     }
 }
 
-TEST_CASE("a mover stranded after MAKE WAY returns to the factory") {
+TEST_CASE("a mover stranded after MAKE WAY returns to the factory" * doctest::test_suite("long")) {
     Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 42);
     auto settings = simulation.motion_settings();
     settings.safety_stop = false;
@@ -3272,7 +3274,8 @@ TEST_CASE("crossing encounters reach both goals without contacts") {
     check_encounters(true);
 }
 
-TEST_CASE("Improved's bounded escape keeps a factory free of contacts at 200 and 1600 steps per second") {
+TEST_CASE("Improved's bounded escape keeps a factory free of contacts at 200 and 1600 steps per second" *
+          doctest::test_suite("long")) {
     const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
     for (const unsigned steps : {200u, 1600u}) {
         CAPTURE(steps);
@@ -3849,7 +3852,8 @@ TEST_CASE("both product recipes complete with the original production timing") {
     }
 }
 
-TEST_CASE("the test environment's workload completes recipes within producer queue capacity") {
+TEST_CASE("the test environment's workload completes recipes within producer queue capacity" *
+          doctest::test_suite("long")) {
     const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     Simulation factory(environment, 42);
     factory.run();
@@ -3868,11 +3872,13 @@ TEST_CASE("the test environment's workload completes recipes within producer que
                       "Producer queue capacity exceeded");
 }
 
-TEST_CASE("the 3840x2400 factory exercises route recovery and completes products") {
+TEST_CASE("the 3840x2400 factory exercises route recovery and completes products" *
+          doctest::test_suite("long")) {
     check_large_factory_recovery("3840x2400.json");
 }
 
-TEST_CASE("the 8640x4800 factory exercises route recovery and completes products") {
+TEST_CASE("the 8640x4800 factory exercises route recovery and completes products" *
+          doctest::test_suite("long")) {
     check_large_factory_recovery("8640x4800.json");
 }
 
@@ -4428,7 +4434,8 @@ TEST_CASE("most waiting lists the longest waiters first, ties in mover order, an
     CHECK(i4sim::most_waiting(i4sim::RunReport{}).empty());
 }
 
-TEST_CASE("the throughput bins follow the run's clock when the step rate changes mid-run") {
+TEST_CASE("the throughput bins follow the run's clock when the step rate changes mid-run" *
+          doctest::test_suite("long")) {
     Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), 7);
     run.run();
     std::vector<double> finished_at;
@@ -4594,7 +4601,8 @@ TEST_CASE("past two days the throughput bin grows in steps of two hours and keep
               double(i4sim::throughput_bin_seconds(seconds)) * double(i4sim::most_throughput_bins));
 }
 
-TEST_CASE("the report's longest stalls are the run's longest, also after more stalls than it keeps") {
+TEST_CASE("the report's longest stalls are the run's longest, also after more stalls than it keeps" *
+          doctest::test_suite("long")) {
     Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "4320x2400.json"), 3);
     run.record_events(true);
     run.run();
@@ -4648,7 +4656,8 @@ TEST_CASE("an invalid blueprint is rejected with its file name") {
     CHECK_MESSAGE(rejected, "Invalid blueprint was accepted or error lacks file context");
 }
 
-TEST_CASE("deeply nested JSON is an error, or an ignored field, and never overflows the stack") {
+TEST_CASE("deeply nested JSON is an error, or an ignored field, and never overflows the stack" *
+          doctest::test_suite("long")) {
     constexpr std::size_t depth = 1000000;
     const std::string deep = std::string(depth, '[') + std::string(depth, ']');
     const auto dir = std::filesystem::temp_directory_path() / "kinetra-i4sim-regression";
@@ -5323,7 +5332,8 @@ std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
 }
 }
 
-TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal") {
+TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal" *
+          doctest::test_suite("long")) {
     CHECK(pushed_mover_run(false).first > 1000);
     auto [longest, simulation] = pushed_mover_run(true);
     CHECK(longest > 0);
@@ -5366,7 +5376,7 @@ TEST_CASE("a mover with the right of way is marked, and turning the policy off e
     }));
 }
 
-TEST_CASE("a mover with the right of way loses it when it gets a new goal") {
+TEST_CASE("a mover with the right of way loses it when it gets a new goal" * doctest::test_suite("long")) {
     auto [longest, simulation] = pushed_mover_run(true);
     (void)longest;
     std::optional<std::size_t> holder;
@@ -5466,7 +5476,7 @@ TEST_CASE("right of way runs from the first tick of a scene whose movers already
         REQUIRE_NOTHROW(simulation.tick());
 }
 
-TEST_CASE("make way clears the recorded 4320x2400 departure") {
+TEST_CASE("make way clears the recorded 4320x2400 departure" * doctest::test_suite("long")) {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 16);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
@@ -5486,7 +5496,8 @@ TEST_CASE("make way clears the recorded 4320x2400 departure") {
     CHECK(simulation.motion().collisions() == 0);
 }
 
-TEST_CASE("make way preserves a parked product and lets the recorded test-environment recipe resume") {
+TEST_CASE("make way preserves a parked product and lets the recorded test-environment recipe resume" *
+          doctest::test_suite("long")) {
     const std::size_t yielding = 7, beneficiary = 4;
     Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 2);
     auto settings = simulation.motion_settings();
@@ -6131,7 +6142,8 @@ TEST_CASE("a disruption scheduled exactly on a tick boundary is applied at that 
     CHECK(s.disruptions()[0].tick == 121);
 }
 
-TEST_CASE("recovery's rates and back-after follow the trailing-window definition on the run's own finishes") {
+TEST_CASE("recovery's rates and back-after follow the trailing-window definition on the run's own finishes" *
+          doctest::test_suite("long")) {
     Simulation s(load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"), 5);
     std::vector<ScheduledDisruption> schedule{{{DisruptionKind::mover_failure, 0, true}, 100}};
     for (std::size_t p = 0; p < s.production().producers().size(); ++p) {

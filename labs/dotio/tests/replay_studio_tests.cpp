@@ -266,7 +266,8 @@ TEST_CASE("a tap and a mouse press on the replay's bar jump to that moment (#117
     }
 }
 
-TEST_CASE("the replay's bar shows the moment under a held or dragged press on every frame (#1171)") {
+TEST_CASE("the replay's bar shows the moment under a held or dragged press on every frame (#1171)" *
+          doctest::test_suite("long")) {
     for (const bool playing : {true, false})
         for (const bool touch : {true, false}) {
             CAPTURE(playing);
@@ -592,7 +593,8 @@ TEST_CASE("a drag that starts on the view and ends on the replay's bar does not 
     }
 }
 
-TEST_CASE("a finger dragged past either end of the replay's bar lands on its first and last tick (#1171)") {
+TEST_CASE("a finger dragged past either end of the replay's bar lands on its first and last tick (#1171)" *
+          doctest::test_suite("long")) {
     Desk desk({390, 844});
     desk.tap(desk.button(play).center());
     const Rect bar = desk.bar();
@@ -652,7 +654,8 @@ TEST_CASE("the replay's free camera keeps its place when the maze shifts under y
     CHECK(desk.on_player());
 }
 
-TEST_CASE("the zoom of FRAME SCENE is the same at every moment of the replay (#1171)") {
+TEST_CASE("the zoom of FRAME SCENE is the same at every moment of the replay (#1171)" *
+          doctest::test_suite("long")) {
     for (const Vec2 size : screens) {
         CAPTURE(size.x);
         CAPTURE(size.y);
@@ -768,7 +771,8 @@ TEST_CASE("FRAME SCENE brings a camera that was left behind back to you and fits
     }
 }
 
-TEST_CASE("looking around a replay with every layer on plays the very same run (#1171)") {
+TEST_CASE("looking around a replay with every layer on plays the very same run (#1171)" *
+          doctest::test_suite("long")) {
     dotio::ReplayPlayer plain(kept_replay());
     plain.set_playing(true);
     plain.set_speed(8);
@@ -805,7 +809,8 @@ TEST_CASE("looking around a replay with every layer on plays the very same run (
     CHECK_MESSAGE(aided == active, "AIDS shows every enemy");
 }
 
-TEST_CASE("on any phone or desktop the open panel leaves the replay's bar and buttons to press (#1171)") {
+TEST_CASE("on any phone or desktop the open panel leaves the replay's bar and buttons to press (#1171)" *
+          doctest::test_suite("long")) {
     constexpr std::array<Vec2, 15> sizes{{{320, 568},
                                           {568, 320},
                                           {375, 667},

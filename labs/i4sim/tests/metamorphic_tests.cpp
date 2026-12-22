@@ -284,7 +284,7 @@ TEST_CASE("a move by five and three cells keeps every pressure scenario") {
                    profile, moved({1000, 600}), divergence_mm);
 }
 
-TEST_CASE("a move by 2^20 mm along x or y keeps every pressure scenario") {
+TEST_CASE("a move by 2^20 mm along x or y keeps every pressure scenario" * doctest::test_suite("long")) {
     for (const auto profile : profiles)
         for (const auto offset : {Vec2{far_mm, 0}, Vec2{0, far_mm}})
             check_each("far move",
@@ -307,7 +307,7 @@ TEST_CASE("a moved floor runs bit for bit as the unmoved one") {
             }
 }
 
-TEST_CASE("movers in reverse order keep every pressure scenario") {
+TEST_CASE("movers in reverse order keep every pressure scenario" * doctest::test_suite("long")) {
     for (const auto profile : profiles)
         for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(),
                                      lane_stop_scenario(), simultaneous_scenario(), narrow_aisle_scenario()})
@@ -482,12 +482,14 @@ constexpr SteeringProfile every_profile[] = {SteeringProfile::improved, Steering
 
 }
 
-TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
+TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled" *
+          doctest::test_suite("long")) {
     for (const auto profile : every_profile)
         check_pressure_scaling(pressure_motion(profile));
 }
 
-TEST_CASE("a factory with its workload and every policy, scaled by a power of two, runs bit for bit scaled") {
+TEST_CASE("a factory with its workload and every policy, scaled by a power of two, runs bit for bit scaled" *
+          doctest::test_suite("long")) {
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
         check_scaling("3840x2400", blueprint, factory_motion(profile), {}, 120);

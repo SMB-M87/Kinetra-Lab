@@ -985,7 +985,8 @@ std::uint64_t dotio_frame_ticks(dotio::Session &session) {
 }
 }
 
-TEST_CASE("lasting_evo_creature takes the highest ranked creature that outlives the given time") {
+TEST_CASE("lasting_evo_creature takes the highest ranked creature that outlives the given time" *
+          doctest::test_suite("long")) {
     evo::WorldSettings settings;
     settings.rest_cost = settings.speed_cost = settings.call_cost = 0;
     std::mt19937 random(7);

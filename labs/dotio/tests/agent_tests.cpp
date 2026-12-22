@@ -140,7 +140,8 @@ TEST_CASE("a turn sends only what changed, and cease once it stops shooting") {
     CHECK(dotio::decimal_text(0.1f) == "0.1");
 }
 
-TEST_CASE("an episode of each policy gives the same result from the same seed, on one thread or four") {
+TEST_CASE("an episode of each policy gives the same result from the same seed, on one thread or four" *
+          doctest::test_suite("long")) {
     for (const auto policy :
          {dotio::AgentPolicy::idle, dotio::AgentPolicy::flee, dotio::AgentPolicy::rules}) {
         CAPTURE(dotio::agent_policy_word(policy));
@@ -170,7 +171,8 @@ TEST_CASE("an agent's episode record fixes the view and replays to the same fing
     CHECK(run.fingerprint() == result.fingerprint);
 }
 
-TEST_CASE("the replay of an episode opens in Dotio's replay window and plays to its end") {
+TEST_CASE("the replay of an episode opens in Dotio's replay window and plays to its end" *
+          doctest::test_suite("long")) {
     const auto result = episodes(dotio::AgentPolicy::rules, dotio::Difficulty::legendary, {1005}, 20).front();
     auto opening = dotio::open_replay(dotio::watchable_replay(result, dotio::Difficulty::legendary));
     REQUIRE(opening.replay);
@@ -209,7 +211,7 @@ TEST_CASE("an episode's score and the summary name the seconds, the reason and t
     CHECK_THROWS_AS(dotio::agent_settings(std::vector<std::uint64_t>{1}, 1201, 1), std::invalid_argument);
 }
 
-TEST_CASE("flee outlives idle on EASY over eight seeds") {
+TEST_CASE("flee outlives idle on EASY over eight seeds" * doctest::test_suite("long")) {
     const std::vector<std::uint64_t> seeds{1, 2, 3, 4, 5, 6, 7, 8};
     const auto idle = episodes(dotio::AgentPolicy::idle, dotio::Difficulty::easy, seeds, 60, 4);
     const auto flee = episodes(dotio::AgentPolicy::flee, dotio::Difficulty::easy, seeds, 60, 4);
@@ -388,7 +390,8 @@ TEST_CASE("a capped episode runs to the cap, and its record opens with the view"
     CHECK(record.commands.front().line == "view " + std::string(dotio::agent_view));
 }
 
-TEST_CASE("the rules player outlives flee by half again on LEGENDARY over eight seeds") {
+TEST_CASE("the rules player outlives flee by half again on LEGENDARY over eight seeds" *
+          doctest::test_suite("long")) {
     const std::vector<std::uint64_t> seeds{1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008};
     const auto settings = dotio::agent_settings(seeds, 60, 4);
     const auto flee = episodes(dotio::AgentPolicy::flee, dotio::Difficulty::legendary, seeds, 60, 4);
@@ -428,7 +431,8 @@ TEST_CASE("a replay that cannot be made is an error that names the seed") {
                          doctest::Contains("No replay of seed 1005"), std::runtime_error);
 }
 
-TEST_CASE("a replay that diverges from its episode before the last frame is an error that names the frame") {
+TEST_CASE("a replay that diverges from its episode before the last frame is an error that names the frame" *
+          doctest::test_suite("long")) {
     const auto result = episodes(dotio::AgentPolicy::rules, dotio::Difficulty::legendary, {1005}, 20).front();
     CHECK_NOTHROW(dotio::watchable_replay(result, dotio::Difficulty::legendary));
     std::istringstream in(result.record);
@@ -446,7 +450,8 @@ TEST_CASE("a replay that diverges from its episode before the last frame is an e
         std::runtime_error);
 }
 
-TEST_CASE("a replay that ends another round than the episode scored is an error") {
+TEST_CASE("a replay that ends another round than the episode scored is an error" *
+          doctest::test_suite("long")) {
     auto result = episodes(dotio::AgentPolicy::rules, dotio::Difficulty::legendary, {1005}, 20).front();
     for (auto &each : result.outcome.numbers)
         if (each.name == "seconds")
@@ -530,7 +535,8 @@ TEST_CASE("a weights file reads back the weights it was written from") {
 }
 
 TEST_CASE(
-    "training gives the same weights from the same settings, on one thread or two, and never loses ground") {
+    "training gives the same weights from the same settings, on one thread or two, and never loses ground" *
+    doctest::test_suite("long")) {
     std::vector<dotio::TrainingGeneration> seen;
     const auto one =
         dotio::train_rule_weights(short_training(1), [&seen](const auto &each) { seen.push_back(each); });

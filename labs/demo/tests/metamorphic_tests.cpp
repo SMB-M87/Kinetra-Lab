@@ -240,7 +240,7 @@ TEST_CASE("scenes turned by a half") {
     check_every_scene("half turn", {2});
 }
 
-TEST_CASE("scenes turned by three quarters") {
+TEST_CASE("scenes turned by three quarters" * doctest::test_suite("long")) {
     check_every_scene("three quarter turns", {3});
 }
 
@@ -385,7 +385,7 @@ void check_scaling(const Scene &scene, const ScaledModel &model) {
 }
 }
 
-TEST_CASE("scenes scaled by a power of two run bit for bit scaled") {
+TEST_CASE("scenes scaled by a power of two run bit for bit scaled" * doctest::test_suite("long")) {
     for (const auto &scene : {head_on(), column(), crossing(), doorway()})
         for (const bool reciprocal : {true, false}) {
             check_scaling(scene, {.reciprocal = reciprocal});
@@ -395,18 +395,18 @@ TEST_CASE("scenes scaled by a power of two run bit for bit scaled") {
 }
 
 TEST_CASE("finding: the doorway under legacy steering parts under every turn and a reorder" *
-          doctest::should_fail()) {
+          doctest::should_fail() * doctest::test_suite("long")) {
     for (const Transform transform : {Transform{1}, Transform{2}, Transform{3}, Transform{0, {}, true}})
         check_relation("legacy doorway", doorway(), transform, Models::legacy);
 }
 
-TEST_CASE("1024 chunks from the origin every scene keeps the relation") {
+TEST_CASE("1024 chunks from the origin every scene keeps the relation" * doctest::test_suite("long")) {
     for (const auto &scene : {head_on(), column(), crossing()})
         check_relation("far move", scene, {0, {1024 * chunk, 0}});
     check_relation("far move", doorway(), {0, {1024 * chunk, 0}}, Models::reciprocal);
 }
 
-TEST_CASE("scenes moved by whole chunks run bit for bit as unmoved") {
+TEST_CASE("scenes moved by whole chunks run bit for bit as unmoved" * doctest::test_suite("long")) {
     for (const auto &scene : {head_on(), column(), crossing(), doorway()})
         for (const bool reciprocal : {true, false}) {
             const auto base = run(scene, {}, reciprocal);
@@ -491,7 +491,8 @@ TerrainRun travel(std::span<const Vec2> stops, int ticks) {
 }
 }
 
-TEST_CASE("a Terrain run far out that rebased on its way runs bit for bit as one that did not") {
+TEST_CASE("a Terrain run far out that rebased on its way runs bit for bit as one that did not" *
+          doctest::test_suite("long")) {
     constexpr int ticks = 240;
     const Vec2 far{1024 * chunk + 40, -18};
     const std::vector<Vec2> direct{far};

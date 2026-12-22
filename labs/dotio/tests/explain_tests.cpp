@@ -133,7 +133,7 @@ void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::s
 }
 }
 
-TEST_CASE("each difficulty shows nothing without an explain card") {
+TEST_CASE("each difficulty shows nothing without an explain card" * doctest::test_suite("long")) {
     for (std::size_t difficulty = 0; difficulty < dotio::difficulty_names().size(); ++difficulty) {
         INFO(dotio::difficulty_names()[difficulty]);
         auto session = dotio::create_session(42, difficulty, std::make_shared<kinetra_lab::GuideMemory>());
@@ -288,7 +288,7 @@ TEST_CASE("the keys move Dotio's player and a gamepad button reaches Dotio, unli
     }
 }
 
-TEST_CASE("a seeded run shows the card of every AI state") {
+TEST_CASE("a seeded run shows the card of every AI state" * doctest::test_suite("long")) {
     auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
     application.debug = true;
@@ -488,7 +488,8 @@ kinetra::Camera2D dotio_camera(Vec2 viewport) {
 }
 }
 
-TEST_CASE("on a phone Dotio's explain card keeps clear of its touch sticks wherever the finger rests") {
+TEST_CASE("on a phone Dotio's explain card keeps clear of its touch sticks wherever the finger rests" *
+          doctest::test_suite("long")) {
     auto session =
         dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());
     kinetra_lab::testing::TouchSession touch{*session, dotio_camera({844, 390})};

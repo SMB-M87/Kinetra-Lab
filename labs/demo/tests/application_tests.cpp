@@ -63,7 +63,8 @@ Body nearest_terrain(const Simulation &scene, Shape shape) {
 }
 }
 
-TEST_CASE("a steering wanderer heading for terrain gets away from it without touching it") {
+TEST_CASE("a steering wanderer heading for terrain gets away from it without touching it" *
+          doctest::test_suite("long")) {
     constexpr float start_gap = 3;
     constexpr int ticks = 720;
     for (const bool reciprocal : {true, false})

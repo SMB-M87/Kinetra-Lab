@@ -68,7 +68,8 @@ std::uint64_t expected_first(std::uint64_t death) {
 
 }
 
-TEST_CASE("the killcam re-runs the run's own last five seconds up to the death tick (#477)") {
+TEST_CASE("the killcam re-runs the run's own last five seconds up to the death tick (#477)" *
+          doctest::test_suite("long")) {
     bool long_run = false, short_run = false;
     for (const float health : {1.f, 40.f})
         for (const std::uint32_t seed : {3u, 42u, 77u}) {

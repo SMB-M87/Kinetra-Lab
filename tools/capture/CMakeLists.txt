@@ -47,6 +47,7 @@ if(BUILD_TESTING)
         "^kinetra_capture: --transcript needs a value" --tour - --transcript)
     kinetra_add_doctest(kinetra_capture_tests PREFIX kinetra_capture
         SOURCES tests/capture_tests.cpp LIBRARIES kinetra_capture_core)
+    kinetra_lab_label_long(kinetra_capture_tests kinetra_capture --test-suite=long)
     target_compile_definitions(kinetra_capture_tests PRIVATE KINETRA_LAB_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     kinetra_i4sim_bundle_blueprints(kinetra_capture_tests)
     if(KINETRA_TEST_GRAPHICS)

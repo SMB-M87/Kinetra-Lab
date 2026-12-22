@@ -252,7 +252,8 @@ TEST_CASE("a factory under the relief policies reproduces its recorded summary")
         "log=9cb24447e99a8e93");
 }
 
-TEST_CASE("a factory under the relief policies and traffic coordination reproduces its recorded summary") {
+TEST_CASE("a factory under the relief policies and traffic coordination reproduces its recorded summary" *
+          doctest::test_suite("long")) {
     Recorder recorder;
     auto motion = profile_motion(SteeringProfile::reciprocal);
     motion.route_recovery = motion.make_way = motion.right_of_way = true;
