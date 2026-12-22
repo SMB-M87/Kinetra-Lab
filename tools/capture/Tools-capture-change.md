@@ -1,0 +1,96 @@
+# Changing a picture or clip in the documentation
+
+A picture in the documentation should show how the program looks today. When it no longer does, you record it again, and sometimes the script has to change first. This page says what to change for what, and which rules keep the pictures repeatable.
+
+## Table of contents
+
+- [What to change](#what-to-change)
+- [What must stay true](#what-must-stay-true)
+- [How the parts fit](#how-the-parts-fit)
+- [Tests](#tests)
+- [Open points](#open-points)
+
+[Media capture](Tools-capture) · [Documentation index](Home)
+
+## What to change
+
+| To | Change |
+| --- | --- |
+| Add a capture | A script and an entry in `scenes()`; then name it in the gallery's README and the media guide |
+| Add a demonstration of i4sim | An entry that calls `i4sim_showcase` with the file's name |
+| Change what a clip shows | Its script in `scenes.cpp` |
+| Change how Dotio's player behaves | `dotio_player.cpp` |
+| Film another factory floor | `i4sim_capture_blueprint` and `i4sim_motion_clicks`; the busiest stretch is found again by itself |
+| Follow a renamed menu row | Its name in the script or in `scenes.h` |
+| Reframe a card in the launcher | `framing()` in `stills.cpp` |
+| Change the thumbnail | `moments` in `tour_thumbnail.sh` |
+
+Then record what you changed and **look at it**. No test sees a picture, so a wrong one passes every check. For a clip, look at the first and the last frame too, since it has to loop.
+
+```sh
+tools/capture/capture_media.sh build-graphics dotio-clip
+```
+
+A new card in the launcher needs a still, and `kinetra_menu_tests` fails until it has one. Make it, and then record the pictures of the launcher itself, which show the cards:
+
+```sh
+tools/capture/capture_stills.sh build-graphics demo-gravity
+tools/capture/capture_media.sh build-graphics launcher ui-launcher
+```
+
+Another size for the stills means changing `stills.h` and the size that `kinetra_menu_tests` expects.
+
+## What must stay true
+
+**The same code gives the same pixels.** Always seed 42, fixed steps, every step computed, drawing by software.
+
+**A script only presses and points.** It changes a lab through `kinetra::Input` and nothing else. Dotio's player may look into the world, but not touch it. So a capture never shows what a person could not do.
+
+**The launcher moves as it does for a player.** The launcher fades a screen in when it switches between the menu and a lab, and a card's overlay grows in under the pointer. A clip that plays through the launcher shows both, except in calm mode, which has no fade. A still of the menu is taken after one second, when the overlay has settled. So a new script for a menu still also advances the menu on every frame before it writes the picture, as `write_settled_menu` in `scenes.cpp` does.
+
+**One window at a time.** Each scene makes its own `Runtime` and closes it again before the next. Dotio's world exists only once per program, so two sessions cannot live side by side.
+
+**A name is a file name.** A scene's name is its file in the gallery. Clips of Lab end in `-clip`, those of Kinetra start with `ui-`. READMEs refer to these names, and a test checks that they exist.
+
+## How the parts fit
+
+```mermaid
+flowchart LR
+    Main["command line"] --> Scenes["scenes: the scripts"]
+    Scenes --> Stage["stage: runs one session"]
+    Scenes --> Player["Dotio's player: where to aim"]
+    Scenes --> Measure["i4sim: cycle and busiest stretch"]
+    Player -->|reads| Stage
+    Measure -->|says when to film| Stage
+    Stage --> Labs["the labs, as the launcher starts them"]
+    Stage --> Png["png: writes a picture"]
+```
+
+*Takeaway:* the scripts know the labs' buttons; everything below them only knows how to run a session and save a picture.
+
+In the source, `scenes/` holds the scripts and the two measurements of i4sim. `tour/` holds the pointer, the captions and the pressed keys that are drawn over the launcher clips. The shell scripts beside them call the tool and turn its pictures into GIFs and videos.
+
+## Tests
+
+| Test | Holds | Needs |
+| --- | --- | --- |
+| `kinetra_capture` | Pictures written and read back; the list of scenes against files and guides; clicks against the labs' real rows; Dotio's player; i4sim's measurements | Nothing |
+| `kinetra_capture_tour_tools` | The texts for the upload, the timing of the voice with a stand-in, and every version's list of shots | Python 3 |
+| `kinetra_capture_arguments` | Wrong options end with a message before a window opens | Nothing |
+| `kinetra_capture_smoke` | A few real captures, one of them twice with equal pictures | Graphics |
+| `kinetra_capture_flash` | In calm mode no lab flashes more often than allowed, in its first three seconds | Graphics |
+| `kinetra_capture_motion` | Launcher clips fade at each switch and show the card's overlay grow, calm mode has no fade, and the menu stills show the overlay at full strength | Graphics |
+| `kinetra_capture_release_stream`, `kinetra_capture_release_energy` | Two scenes of [the v0.3.0 video](Tools-capture-releases-v0_3_0) still show what they should; not in CI | Evo |
+
+```sh
+cmake --build --preset dev --target kinetra_capture_tests && ctest --preset dev-fast -R '^kinetra_capture'
+cmake --build --preset graphics --target kinetra_capture && ctest --preset graphics -R kinetra_capture_smoke
+```
+
+A *flash* in `kinetra_capture_flash` is a rise and a fall of the whole picture's brightness by more than a tenth. Fast flashing can be unpleasant or even dangerous for some people, and calm mode promises to avoid it.
+
+## Open points
+
+- A version's video is only checked by a person, when one is asked for. A change to a lab can break it without anyone noticing until then. The thumbnail is taken at fixed moments, so it can drift onto another scene.
+- Whether voice and picture belong together is judged by ear and eye. The tools only prove that a line fits its time, not that it describes what you see.
+- The general tour's code and workflow are still there. The launcher clips borrow its pointer and captions, so those have to stay or move when the tour goes.

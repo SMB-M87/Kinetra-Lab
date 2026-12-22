@@ -1,4 +1,4 @@
-# Differences and open points
+# How i4sim differs from its original, and open points
 
 i4sim began as a translation of an existing factory simulation, written in C#. It has gone its own way since. This page tells what comes from the original, where the two differ and why, and what is still missing or known to be imperfect.
 

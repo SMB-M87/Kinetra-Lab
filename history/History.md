@@ -1,4 +1,4 @@
-# History
+# Old measurements and decisions of the labs
 
 Dated logs of measurements and decisions, kept as they were written. They came from the wiki itself onto the `wiki` branch (SMB-M87/Kinetra-Lab#1054), and SMB-M87/Kinetra-Lab#1003 turned them into data: a measurement history keeps its tables as CSV files beside the page (each page names the file and the columns where the table stood), and a decision log is one page per version. A guide that cites a number links the line here.
 

@@ -1,0 +1,68 @@
+# Evo's statistics and map
+
+While you play, Evo keeps its numbers out of the way. One button brings up a sheet that tells how each tribe is doing, how the population rose and fell, and what has happened so far. In the open world a small map is always at hand. This page tells what each panel shows.
+
+## Table of contents
+
+- [The statistics sheet](#the-statistics-sheet)
+- [The census](#the-census)
+- [Population and chronicle](#population-and-chronicle)
+- [The flows panel](#the-flows-panel)
+- [The map](#the-map)
+- [The name of the world](#the-name-of-the-world)
+- [In the code](#in-the-code)
+
+[Reading the world](Evo-window) · [Evo](Evo) · [Documentation index](Home)
+
+## The statistics sheet
+
+Press STATS in the top row. A sheet slides over the lower part of the window; the `×` or STATS closes it again. Evo always starts with it closed.
+
+On a computer it is as high as the panels on it need. On a phone it holds only the lines of text, without the census, the graph and the chronicle. It covers at least a third of the screen, and if the screen is too short for all lines it leaves out the last ones, never the time and the generations.
+
+While it is open the sheet belongs to itself. A click or a finger that starts on it selects no creature, moves no camera and uses no tool, also not a touch button that happens to lie underneath. On a computer [your hand](Evo-hand) stays usable: it moves up and stands on the sheet's edge.
+
+## The census
+
+At the bottom left is a row for each living tribe: its color, the school its founders came from, its number of grazers, and a bar with its share of all. In a settling world seven small icons follow, one for each [craft](Evo-settling#the-ladder-of-crafts). An icon fills in as soon as one member of the tribe knows that craft.
+
+Below the tribes stand the hunters, the food lying around, and the births and deaths of the last minute.
+
+Then come lines with the time, the average and highest generation, the average energy, how many are calling and how many grazers were caught. A settling world adds its camps, fires, huts and so on, and how diligent the grazers are on average. If you [helped by hand](Evo-hand#a-touched-run), the last line says so.
+
+## Population and chronicle
+
+At the bottom right a graph shows the number of creatures over the last ten simulated minutes, with the hunters in red at its foot.
+
+Above it, in a settling world, the *chronicle* lists the last five events, newest first: a camp founded, a fire gone out, a craft found.
+
+## The flows panel
+
+This panel appears only in a world with [plants under a star](Evo-bodies-and-ecology-plants). It draws where the energy went during the last whole minute.
+
+Four boxes stand in a row: LIGHT, PLANTS, GRAZERS and HUNTERS. Between them run bands, as thick as the energy that passed from one to the next. Other bands run down to two bars below: LITTER, for what died, and HEAT, for what was burned.
+
+You will notice how little arrives at the right. The lines below say it in numbers, such as GRAZERS TOOK 1/185 OF THE LIGHT. The thickness of the bands follows the square root of the energy. Otherwise the hunters' share would be too thin to see.
+
+The panel is empty until the first whole minute has passed, and it hides when the window is too low for it.
+
+## The map
+
+The open world has no edge, so it is easy to lose everyone. A map at the top left shows the land seen so far, a dot for each group of creatures, and an outline of what you are looking at. A dot has the color of the largest tribe in the group and grows with the group; a group of hunters alone is red.
+
+Click or drag on the map to look somewhere else. NEXT GROUP, or the G key, takes you to the largest group, then the next largest, and around again. The `-` folds the map to its title and `+` opens it.
+
+Two creatures belong to one group when they are within two sense reaches of each other, or are linked by others that are. Groups are worked out again once per simulated second.
+
+## The name of the world
+
+A small panel at the top names the world, such as MAZE WITH HUNTERS. Its card, which the open ground shares, says what this kind of world tests. A mixture of options that has no name of its own gets the nearest one. In ONE LINE and RIVER the [ladder](Evo-playing#one-line) takes this place.
+
+## In the code
+
+The panels are drawn by `render()` in [presentation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h), the map with Kinetra's `minimap`, which Dotio uses too. Two things are easy to break:
+
+- **The bars of the census glide, so they need a memory.** The session keeps that memory (`census_state_`) and moves it on once per frame. Drawing with a fresh one each time, or moving it twice, makes the bars jump. It lives in the session because the `Application`, which runs without a window, knows nothing about drawing. With calm mode on, the bars do not glide.
+- **The sheet is drawn last and reads touches first.** Otherwise a finger on the sheet would also press the button under it.
+
+Groups are found by `creature_clusters()` in [clusters.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/clusters.h).

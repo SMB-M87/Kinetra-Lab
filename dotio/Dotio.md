@@ -1,4 +1,4 @@
-# Dotio
+# Dotio: staying alive in an endless maze
 
 Dotio is a survival game. You walk through a maze that never ends while enemies with bows look for you, and you try to stay alive as long as you can. The enemies are what makes it interesting: they lose you, give up, hide to reload, come back, or run straight at you when they have nothing left to lose. This page walks you through the game, from what you see on the screen to the code behind it.
 

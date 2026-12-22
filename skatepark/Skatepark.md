@@ -1,4 +1,4 @@
-# Skatepark
+# Skatepark: a park of ramps, rails and stairs
 
 Skatepark is the start of a lab in which you will ride a skateboard. So far it holds the park itself: a list of ramps, rails, stairs and ledges, and a window that shows them from above. There is nothing to ride yet. This page explains how a park is described, when a park is refused, and how to add a kind of part.
 

@@ -1,4 +1,4 @@
-# Verification in detail
+# Running Lab's checks by hand
 
 One command picks the checks for a change, and most of the time you need nothing else. This page is for the other times: when you want to run one test by hand, reproduce something that failed in CI, or find out what a failed run left behind.
 

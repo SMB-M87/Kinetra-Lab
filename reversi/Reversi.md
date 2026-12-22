@@ -1,4 +1,4 @@
-# Reversi
+# Reversi: a board game against the computer
 
 Reversi is a board game for two. You place a disc, and every enemy disc caught in a line between it and another of yours changes color. Here you play it against the computer, in a window, on a phone or in the browser. This page tells how a game goes, how the lab keeps one, and how to give it another opponent.
 

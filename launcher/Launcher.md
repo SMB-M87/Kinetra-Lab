@@ -1,4 +1,4 @@
-# Bundled launcher
+# The launcher: one program that starts every lab
 
 Start one program, see a picture of each lab, pick one and play. That is the launcher: the front door of Kinetra-Lab, on the desktop and in the browser. When you are done with a lab it brings you back, and you pick the next without starting anything anew.
 

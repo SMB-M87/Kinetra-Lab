@@ -1,0 +1,92 @@
+# Which tests a change needs
+
+You changed three files. Which tests do you have to run? All of them takes long, and guessing misses some. This tool looks at your changes, looks them up in one table, and prints the commands for exactly what they can affect. If you ask, it runs them too.
+
+## Table of contents
+
+- [Use](#use)
+- [What it prints](#what-it-prints)
+- [How it decides](#how-it-decides)
+- [When Kinetra moves along](#when-kinetra-moves-along)
+- [Changing this tool](#changing-this-tool)
+- [Tests](#tests)
+- [Open points](#open-points)
+
+[The table](Tools-verify-impact) · [Verification in Lab](Work-agent-guide#verification-in-lab) · [Tools](Tools) · [Documentation index](Home)
+
+## Use
+
+```sh
+python3 tools/verify/verify_impact.py                 # what should I run?
+python3 tools/verify/verify_impact.py --run           # run it
+python3 tools/verify/verify_impact.py --files labs/dotio/src/simulation.cpp   # what if I changed this?
+```
+
+| Option | Effect |
+| --- | --- |
+| `--base REF` | Compare with another branch than `main`; for a branch on top of another, give the one below |
+| `--files PATH ...` | Look up these files instead of your changes |
+| `--run` | Build and test; it stops at the first build that fails, and exits with 1 when a check failed |
+| `--graphics` | With `--run`: also the tests that draw. They are optional, a quick look before CI does them |
+| `--fuzz` | With `--run`: also the fuzz tests, which need Clang with libFuzzer |
+| `--preset NAME` | Another preset for the ordinary tests, such as `release` to get through the long ones faster |
+| `--term TEXT` | Look for an old wording that should be gone everywhere; may be repeated |
+
+## What it prints
+
+For each file it names the rows of the table that apply. Then follow the *level* and the commands. There are three levels:
+
+- **Docs**: only text changed. Check the links.
+- **Targeted**: one part changed. Build and test that part.
+- **Full**: more than one part changed, or something that everything rests on. Also wait for CI.
+
+At the end come two reminders that no table can replace. Search for the words you changed, in Kinetra too, because the same thing may be described elsewhere. And at the Full level read what CI says.
+
+With `--run` you get a list at the end of what passed, what failed and what did not run.
+
+## How it decides
+
+```mermaid
+flowchart TD
+    File["a changed file"] --> Text{"only text?"}
+    Text -->|yes| Docs
+    Text -->|no| Rows{"in the table?"}
+    Rows -->|no| Full
+    Rows -->|yes| Level["the highest level<br/>of its rows"]
+```
+
+*Takeaway:* a file that nobody thought of gets everything. The tool rather runs too much than too little.
+
+**Which files.** Everything that differs from the point where your branch left `main`, including what you have not committed or added yet. A renamed file counts under both names.
+
+**Only text?** The tool asks the same script that CI asks, [needs_build.sh](Tools-release-zip#does-this-change-need-a-build). So it says "Docs" exactly when CI would skip its build. A file that a row names exactly is looked up in the table all the same.
+
+**The level** of the whole change is the highest of all its files. If rows of two different parts apply, it becomes Full, because then the parts together may fail where each alone works.
+
+## When Kinetra moves along
+
+If your branch also moves Lab to another Kinetra, the tool looks at what changed between the two revisions there. If that is only text, it stays Docs. Otherwise it is Full, and Kinetra's own table says which of Kinetra's tests to run.
+
+Those run in the checkout of Kinetra, not in Lab's build, because Lab does not build them. Changes in the submodule that you have not committed there do not count.
+
+## Changing this tool
+
+| Change | Where |
+| --- | --- |
+| A new program, test or part | A row in the [table](Tools-verify-impact), in the same commit |
+| When a level applies | `classify` in `verify_impact.py`, the table's [reading rules](Tools-verify-impact#reading-the-table) and [Verification in Lab](Work-agent-guide#verification-in-lab) |
+| What counts as only text | `needs_build.sh`, and nothing here |
+
+If you rename one of the four lists in `needs_build.sh`, change `PATTERN_NAMES` too. The tests fail until both agree.
+
+## Tests
+
+`kinetra_verify_impact` (Linux) checks the decisions on made-up changes, and also the table itself. Every target it names must exist, every program and test of Lab must be in it, and in a finished build every test except the soak tests must be reached by some row. So a forgotten row is noticed.
+
+```sh
+python3 -B -m unittest discover -s tools/verify/tests -v
+```
+
+## Open points
+
+- A file's name does not tell that it holds code for Windows only (`#ifdef _WIN32`), or that the Windows settings of the build changed. Look up the Windows row of the table by hand for those.

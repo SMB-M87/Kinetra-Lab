@@ -1,0 +1,92 @@
+# Reading what you see in Evo's world
+
+The window shows Evo's world from above. Everything in it means something: a rim says which tribe a creature belongs to, a spark on its back that it knows how to make fire. This page tells you how to read what you see. If you forget, the button with the question mark explains anything you point at.
+
+## Table of contents
+
+- [Creatures](#creatures)
+- [Signs above a creature](#signs-above-a-creature)
+- [The ground](#the-ground)
+- [Camps](#camps)
+- [Night](#night)
+- [A brain at work](#a-brain-at-work)
+- [The whole brain](#the-whole-brain)
+- [Asking what something is](#asking-what-something-is)
+
+[Evo](Evo) · [Documentation index](Home)
+
+## Creatures
+
+![Evo's meadow from above: grazers as discs in their tribes' orange, blue and green, some inside the pale circle of a call, among green food and gray rocks](https://github.com/SMB-M87/Kinetra-Lab/raw/main/launcher/previews/evo-meadow.png)
+
+**Grazers** are discs with a rim in the color of their tribe. The tribe says which school the founders went to: orange for Demo, sky blue for Dotio and green for i4sim. In OPEN WORLD they are the meadow's orange, the maze's sky blue, the rift's green and the open world's yellow. A creature with more energy is brighter, and a light dot shows where it faces.
+
+**Hunters** are rings in red around a dark core, whatever tribe they come from.
+
+A larger body is drawn larger, a long one as a capsule. In a world where [bodies may drift](Evo-bodies-and-ecology#genes-beside-the-brain) a tribe turns into families with their own shade and size, and some carry a dark spot. The shade and the spot have no effect; they let you see relatives.
+
+Round creatures walk on four small legs, long ones row with two fins and swing their tail. The legs move with the distance covered, so a creature that stands still really stands still. When it turns at speed it leans into the curve.
+
+At high speed a creature may move farther than its own width between two pictures. It then leaves a dim trail, so that it does not seem to vanish. In slow motion the window draws the positions in between, so everything glides.
+
+## Signs above a creature
+
+- **A pale circle** around a creature: it is [calling](Evo-habitats-night#calls), the wider and brighter the louder.
+- **Wood or stone** above it: what it carries.
+- **A spark** on its back: it knows fire. Watch these to see a discovery spread through a tribe.
+- **A name**: in ONE LINE the members of the family you follow have names, and you can name any creature yourself.
+- **A mint ring** that fills up: the energy of the creature you follow in ONE LINE. When it is full, a child is born.
+
+## The ground
+
+Food is green; rocks and the walls of the maze are gray. Loose wood is brown sticks, loose stone pale squares. Where food grows in [patches](Evo-habitats#food-in-patches) the ground under a patch is richer.
+
+A river is drawn in the color of water, its two fords as shallows with stepping stones, narrow above and wide below. With [plants under a star](Evo-bodies-and-ecology-plants) the ground itself changes: pale where the soil is poor, greener where plants stand, and dim in the dark half of the day.
+
+## Camps
+
+A camp is a round of trodden ground inside a ring in its tribe's color. Its pile lies as a row of wood above a row of stone, its hearth is a ring of stones, and a burning fire is a flame that warms the ground around it. As the tribe learns [more crafts](Evo-settling-crafts), more appears:
+
+- a **hut**: a small brown house on its own trodden ground, which is how far it shelters;
+- a **field**: dark soil in a fence, with a sprout for each seed;
+- a **cart**: a small bed between two wheels, waiting at the edge or behind the grazer that pulls it;
+- a **kiln**: a brick stack with a glowing mouth, under smoke that grays the ground it lies on;
+- **metal**: a row of pale bars above the pile;
+- an **engine**: a pale body on a dark wheel at the edge of its field;
+- a **mine**: an entrance that goes dim when it is empty.
+
+## Night
+
+In a world with [nights](Evo-habitats-night#night-and-day) the ground dims, and creatures and food lose color wherever no fire shines. Moonlit nights are silvery, the others darker. Fires burn a little brighter. What lies outside the light is where the hunters are.
+
+## A brain at work
+
+Why does she turn left there? Switch to [LAB](Evo-playing#two-views-play-and-lab) and click her. In the world you now see how far she senses and a line to what she is after. The panel at the right answers in three steps, from the top down:
+
+- **GOAL** says in words what she is after: *To food*, *To the fire, carrying wood*, or *No goal in reach*.
+- **SENSES** are four bars: food (for a hunter its prey), rocks, hunters, and the loudest call she hears. The first three fill as the nearest one comes nearer, the last with loudness. She smells food from farther than she sees, so she can have a goal with no food in sight.
+- **BRAIN AT WORK** shows how the one becomes the other. Her 32 inputs stand at the left in seven rows, where `ROCK x8` is the strongest of eight directions. In the middle are twelve hidden units, at the right the three outputs FWD, LEFT and CALL. Orange is positive and blue negative. A thick line carries a strong signal at this moment, so you can follow one from HUNGER to the steering.
+
+The title has her name or number, her generation, and her energy with the most she can store. RENAME gives a creature a name of up to 24 letters, digits, spaces or hyphens. The game pauses while you type; Enter saves, and Escape or a press beside the field cancels. The name lasts for this run.
+
+Select a creature that is calling and lines run to everyone who heard it, each with an arrow for where that listener is going. Pause to look at them calmly.
+
+## The whole brain
+
+Seven rows are enough to follow a decision. Whoever works on brains wants all 32 inputs, and gets them in [debug mode](Evo-playing#settings-and-debug-mode): click a creature and the whole brain opens at the right.
+
+![A selected green creature with its sensing range on the left, its brain panel on the right with squares changing as it steers](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/evo-brain-clip.gif)
+
+Each square is one number at this moment, and the lines are the heaviest connections. When a wall comes near you can see in which direction it is felt, and follow it through to the steering.
+
+A [mind](Evo-minds) shows more: next to each unit what it is moving toward, a teal frame around units with a long memory, and a white line to the object it pays most attention to.
+
+HEARD BY counts who heard its call. LOCK CAMERA and NAME CREATURE do what FOLLOW and RENAME do in LAB.
+
+## Asking what something is
+
+Press `?` beside SETTINGS and rest the pointer on anything. A card tells what it is, why it matters and what to try. The card of a creature or of part of a camp starts with its own values of that moment, such as its age, its energy and what it knows. The world keeps running meanwhile.
+
+A test requires that nothing on the screen lacks a card, in every world and with every debug layer on. The texts of all cards are on the [cards page](Evo-docs-cards); [Labs](Labs#explain-cards) tells how cards work.
+
+The drawing itself is in [presentation.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/presentation.cpp), and LAB's part in [lab_view.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/lab_view.cpp). What the panel says, such as the goal in words, is worked out without a window in [inspection.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/inspection.h). It only reads the world: no rule depends on a lean, a trail or a leg.

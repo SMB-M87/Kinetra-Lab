@@ -1,4 +1,4 @@
-# Evo
+# Evo: a small world of artificial life
 
 Evo is a small world of artificial life. Creatures with tiny brains look for food, have children that differ a little from them, and die. Nobody programs what they do and nobody gives them points. Over the generations you can watch families spread and vanish, hunters chase them, and tribes that find out how to make fire build huts and fields around it.
 

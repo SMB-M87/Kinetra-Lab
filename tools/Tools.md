@@ -1,4 +1,4 @@
-# Tools
+# The tools around the labs
 
 Around the labs stands a set of tools of our own: to compare two versions fairly, to film them, to publish them, and to catch mistakes before they are merged. This page lists them by the question they answer. Scripts that Lab shares with the engine are on [Kinetra's tools page](https://github.com/SMB-M87/Kinetra/wiki/Tools).
 

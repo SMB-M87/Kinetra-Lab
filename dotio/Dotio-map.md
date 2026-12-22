@@ -1,4 +1,4 @@
-# The map
+# How Dotio's map works
 
 The maze has no end and no landmarks, so the way back is easy to lose. That is why Dotio draws a map while you walk. It shows only what you have seen yourself, and it forgets everything when you die.
 

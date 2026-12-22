@@ -1,0 +1,89 @@
+# Evo's stored generations and worlds
+
+You can keep creatures of Evo in two ways. A stored *generation* keeps who they were: their brains, to be put in a fresh meadow. A stored *world* keeps everything, so it goes on as if it had never stopped. Both are text files that read the same on every computer.
+
+## Table of contents
+
+- [Which one to use](#which-one-to-use)
+- [Stored generations](#stored-generations)
+- [Stored worlds](#stored-worlds)
+- [What a world file leaves out](#what-a-world-file-leaves-out)
+- [Versions](#versions)
+- [Plants in a file](#plants-in-a-file)
+- [The same on every computer](#the-same-on-every-computer)
+
+[The command line](Evo-reference) · [Evo](Evo) · [Documentation index](Home)
+
+## Which one to use
+
+| | Generation | World |
+| --- | --- | --- |
+| Options | `--save`, `--load` | `--save-world`, `--load-world` |
+| Holds | A line per creature: brain, body, tribe, role | Everything that lives, lies or stands in it |
+| After loading | New places, new food, the energy of a newborn | Goes on tick for tick |
+| Forgets | Know-how, handicap, a mind's state | The rules |
+| Size | About 310 kB for a hundred creatures | The release's world of 114 creatures: 627 kB |
+
+Use a generation to ask "what would these brains do in another place?" and a world to go on with a story. Both are written by a run without a window; the window and a film cannot store yet.
+
+## Stored generations
+
+The file has a line per creature: its number, parent, generation, tribe, role, what it ate, its children, energy and age, and its genome. When you load it, each brain comes back once and unmutated, grazers first and hunters after.
+
+Know-how is not kept. A generation that had fire and huts has to discover them again, as founders do. A handicap is not kept either, so pass `--handicap` again.
+
+There are three versions, and all are read:
+
+- **3** holds ordinary bodies and temperaments.
+- **4** adds the genes of bodies and temperaments that are not ordinary.
+- **5** holds [minds](Evo-minds).
+
+A file whose brains have another layout, that is, other senses or another number of units, is refused with the reason. That is deliberate: genes without the brain they belong to mean nothing.
+
+## Stored worlds
+
+A world file holds the creatures with their brains, places, traits and loads; the founders from which newcomers are drawn; food, patches and loose material; the camps and all that stands there; the chronicle and the counts; rocks, walls and the squares of open land seen so far; and the state of each random stream.
+
+The last item is what makes the promise possible. A world restored from a file is, after any number of ticks, the same as the one that was never stored. A test holds it to that in every habitat. On the river even a trip in progress is kept, though not the path it took, and neither are finished trips.
+
+What can be worked out again is not in the file: which surfaces to bump into follows from rocks and walls, and open land from its seed. The code is `World::store()` and `World::restored()` in [world_state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/world_state.cpp).
+
+## What a world file leaves out
+
+The rules. How much food grows or what a hut costs comes from the program that reads the file. That is how the [world of the release](Evo-schools-and-duels-world) can live on under the rules of the next release.
+
+Only what belongs to the world's own shape is in the file and wins over the program's settings: its habitat, its starting size, whether it settles and has tools, its patches, and how its creatures move and are fed. A [rule that was changed while it ran](Evo-rules) is in the file too, or the world would not go on as it was.
+
+A duel, a loaded generation and a world of one founder live by special rules, which the file would lose. They cannot be stored as a world.
+
+## Versions
+
+A world is written in the lowest version that can hold it. A world without anything new is therefore still written exactly as before, and old files stay comparable.
+
+| Version | A world with |
+| --- | --- |
+| 2 | None of what follows |
+| 3 | A fire lit by hand |
+| 4 | Food scattered by hand |
+| 5 | Bodies or temperaments that are not ordinary, or that drift |
+| 6 | Minds, with the state of each |
+| 7 | Bodies with momentum, with how fast each is turning |
+| 8 | Plants under a star |
+| 9 | Another use of the hand: wood, stone, a drought or hunters |
+| 10 | A [rule](Evo-rules) that differs from the world's own, or a system of the tick that is switched off |
+
+All nine are read. Version 10 adds one line, `rules`, with only what differs: `food`, `mutation` and `hunters` with their values, and `off` with the name of each switched-off system. An unknown name, a value outside its range, or a system the world cannot run without is refused. Version 9 keeps the counts of the hand on a line with names, so a later tool adds a name and not a version; a name it does not know is refused. A mind's state is a list too, and one that is shorter reads with the rest at zero.
+
+An older world read with `--movement body` or `--brain-kind mind` is turned into one of those, starting at rest.
+
+## Plants in a file
+
+A world [under a star](Evo-bodies-and-ecology-plants) also holds its plant layer: the ledger with every count, the share of the fruit already used, and for each block of cells the plants, the litter, the soil and the fruit. Runs of equal cells are shortened to `value*count`.
+
+Such a file is checked when it is read. If its cells, food and bodies do not hold what its ledger says, or an open world's blocks are not exactly its seen squares, it is refused. The release's open world grown under a star is about 1.6 MB after ten minutes, two thirds of it plants.
+
+## The same on every computer
+
+Fractions are written as the exact bits of the number, in hexadecimal, so nothing is rounded. A random stream needs more care. The two common C++ libraries print the state of their random generator differently, and one cannot read the other's. The C++ standard describes one form, so [random_state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/random_state.cpp) converts to that and reads either.
+
+To change what a file holds, see [Changing Evo](Evo-changing#a-new-member-of-the-world).

@@ -1,4 +1,4 @@
-# Launcher code
+# Changing the launcher's code
 
 This page is for whoever changes the launcher: adds a lab or an option, or a card with its picture. The launcher itself is small. The menu, the loop and the switching between labs are the engine's; what is here only says which labs exist, how each is started and what stands on its cards.
 

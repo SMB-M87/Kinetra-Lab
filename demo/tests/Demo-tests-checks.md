@@ -1,0 +1,74 @@
+# Three questions about Demo's crowd, measured
+
+Three questions about Demo's crowd need more than a test. Does the outcome depend on how small a tick is? Can agents be kept from touching each other altogether? And are the numbers in the steering any good, or did somebody once pick them by feel? This page gives for each the question, the way it is measured, and the latest answer.
+
+## Table of contents
+
+- [Convergence](#convergence)
+- [The guarantee](#the-guarantee)
+- [Does the check itself work?](#does-the-check-itself-work)
+- [Tuning](#tuning)
+
+[Demo's tests](Demo-tests) · [Running Demo's experiments](Demo-tests-experiments) · [Documentation index](Home)
+
+*Equivalent*, *not worse* and *inconclusive* have the meaning of the [gates](Tools-bench#gates) of the experiment tool. The tables per scene are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-demo-measurements).
+
+## Convergence
+
+**The question.** Demo computes 120 ticks per second. If the crowd behaves differently at 240 or 480, then what you see is partly a product of the step, and not of the steering.
+
+**How.** `convergence.json` runs every showcase and Terrain at 60, 120 and 240 ticks per second and compares each with 480. Three things have to be the same: no agents through each other, the number of contacts within 20 %, and trips per minute within 1 %.
+
+Fewer contacts than at 480 is not good news here, and it makes the check fail just as well. A coarse tick can step over a short touch: before it they were apart, and after it they are apart again. The contact was there, but nobody saw it.
+
+**The latest answer** (2026-12-04, thirty seeds of a minute). At 240 everything is *equivalent*. At 60 and 120 the number of contacts is *inconclusive*, and at 60 the trips per minute are too. With a hundred other seeds 120, Demo's own rate, is *equivalent* on all three. So the default is good enough, but it takes many runs to show it.
+
+## The guarantee
+
+**The question.** Reciprocal avoidance does its best, and its best is sometimes not enough. Kinetra can also give a [guarantee](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation): an agent may choose only a speed with which it cannot touch anybody. Does that work in Demo, and what does it cost?
+
+**How.** `guarantee.json` runs each scene with and without. Two requirements: no contact between two agents in *any* run, and trips per minute not more than 1 % lower. Contacts with you or with falling shapes do not count, because those do not take part in the guarantee.
+
+**The latest answer** (2026-12-04). It fails on both.
+
+- **Contacts**: 0.28 per run, against 1.88 without the guarantee. All of them are in Swarm, in the first six ticks. Its agents already overlap when the scene begins, and the guarantee cannot undo that. The scene itself has to change.
+- **Trips**: 6.7 % fewer. Agents brake earlier, and that costs most where it is crowded: Bottleneck loses 17 %, Swarm 15 %, Doorway 14 %.
+
+So the switch stays off. It is `"geometry": {"guaranteedAvoidance": true}` in a variant.
+
+## Does the check itself work?
+
+A check that always says yes is worth nothing. `guarantee-mutation.json` therefore breaks the guarantee on purpose, in two ways:
+
+- `drop_hard_constraint` forgets the most important limit in each calculation;
+- `minimax_relaxation` gives up the hard limits when nothing fits, as if they were ordinary ones.
+
+The guarantee has to pass and both faults have to fail, and so they do. The command then ends with exit code 1, because the file contains variants that fail.
+
+Swarm is left out here, and only the contacts are looked at: this check needs a situation in which the guarantee holds. The full version is started by hand. CTest runs a small one of about two seconds, `kinetra_bench_guarantee_mutation:demo`, with two seeds of Bottleneck in which both faults cause a contact.
+
+## Tuning
+
+**The question.** An agent looks a certain time ahead, keeps a certain distance and reacts at a certain speed. Could other numbers give fewer collisions?
+
+**How.** The computer searches. [`kinetra_bench tune`](Tools-bench#tuning) tries values, looks at the results, and tries again in the direction that seemed better.
+
+```sh
+./build-release/kinetra_bench tune labs/demo/experiments/tuning/motion.json --output /tmp/demo-tuning
+./build-release/kinetra_bench run labs/demo/experiments/motion-tuning.json --output /tmp/demo-tuned
+```
+
+It searches the four values that reciprocal avoidance uses, for as few contacts as possible in the *worst* seed. A good average with one disaster in it does not win. Two things may not happen meanwhile: agents through each other, or more than 1 % fewer trips.
+
+Whoever practises on certain exercises gets good at those exercises. So the search uses seeds 1 to 30, and the second command judges the outcome on seeds 101 to 130, which it has never seen. Terrain does not take part in the search, because its contacts are with falling shapes, and these values have no influence on those.
+
+**The latest answer** (2026-12-05). On the new seeds there are 58.6 % fewer contacts, and as many trips as before: +0.8 % [−0.1, +1.6]. Circle and Fleet do lose some.
+
+| Value | Today | Found |
+| --- | --- | --- |
+| `responseTime`: how quickly an agent changes speed | 0.25 s | 0.696 s |
+| `horizon`: how far ahead it looks | 1.5 s | 0.517 s |
+| `clearance`: how much room it keeps | 0.05 units | 0.194 units |
+| `passingBias`: how strongly it prefers one side | 0.05 | 0.059 |
+
+So it is better to react calmly, look less far ahead and keep more distance. The values found are not Demo's default yet. Changing the default changes every recorded run, and that is done once, together with the other improvements that are waiting. Until then they are the variant `tuned` in `motion-tuning.json`.

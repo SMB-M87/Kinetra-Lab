@@ -1,4 +1,4 @@
-# i4sim
+# i4sim: a factory full of moving vehicles
 
 i4sim is a factory seen from above. Small vehicles carry products from one station to the next, and all of them want to go somewhere at the same time. Left alone they block each other sooner or later, and the question is which traffic rules prevent that without slowing everything down. You can watch it, break something and see what happens, or let the computer run hours of factory time and compare the numbers.
 

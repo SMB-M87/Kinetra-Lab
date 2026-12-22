@@ -1,4 +1,4 @@
-# Your own scenes
+# Making your own scenes for Demo
 
 You can make a scene for Demo yourself, in a text editor, without building anything. A scene is a small file that says where the walls are, where you start, and where the agents walk. Change a number, start it again, and you see what it does. This page gives an example, all the fields, and what to do if the file does not work.
 
