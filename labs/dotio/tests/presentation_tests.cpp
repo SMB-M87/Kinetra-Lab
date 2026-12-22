@@ -4973,6 +4973,64 @@ TEST_CASE("PLAN draws the pursuers that hunt together and the player's expected 
     CHECK(drawn() == off);
 }
 
+TEST_CASE("PLAN draws the hunt in 2D, in 2.5D and in 3D") {
+    Runtime runtime("Dotio plan in every view", 800, 800);
+    runtime.reader().read_back(true);
+    dotio::Application application(42);
+    set_up_hunt(application);
+    application.debug = true;
+    runtime.camera.pixels_per_unit = 15;
+    runtime.camera.position = dotio::to_world(dotio::Grid::center_of({hunt_row + 1, hunt_column + 5}));
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        const auto drawn = [&] {
+            dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{}, nullptr, {},
+                          nullptr, {}, nullptr, view);
+            return std::array{pixels_of(runtime, dotio::layer_color::plan),
+                              pixels_of(runtime, dotio::layer_color::plan_player)};
+        };
+        application.layers.deselect(dotio::Layer::plan);
+        const auto off = drawn();
+        application.layers.select(dotio::Layer::plan);
+        const auto on = drawn();
+        CHECK(on[0] > off[0] + 300);
+        CHECK(on[1] > off[1] + 60);
+    }
+}
+
+TEST_CASE("PLAN marks each hunter's own goal and leaves out a pursuer that is not in the group") {
+    dotio::Application application(42);
+    set_up_hunt(application);
+    auto &world = application.simulation();
+    for (const int strength : {1, 2, 3, 4}) {
+        CAPTURE(strength);
+        world.enemy_tuning().strength = strength;
+        world.plan_pursuits();
+        const auto expected = world.expected_pursuit();
+        REQUIRE(expected);
+        const auto hunters = std::size_t(std::min(strength, 3));
+        const auto tracks = dotio::plan_tracks(world);
+        REQUIRE(tracks.size() == hunters + 1);
+        CHECK(std::ranges::count_if(tracks, &dotio::PlanTrack::player) == 1);
+        std::size_t marked = 0;
+        for (const auto &enemy : world.get_enemies()) {
+            const auto track = std::ranges::find_if(tracks, [&](const dotio::PlanTrack &found) {
+                return !found.player && found.body == enemy.body.position;
+            });
+            if (!enemy.is_active || !enemy.pursuit_goal) {
+                CHECK((!enemy.is_active || track == tracks.end()));
+                continue;
+            }
+            REQUIRE(track != tracks.end());
+            CHECK(track->stops.at(track->goal).at == *enemy.pursuit_goal);
+            for (std::size_t i = 0; i < track->stops.size(); ++i)
+                CHECK((track->stops[i].first_round <= expected->goal_round) == (i <= track->goal));
+            ++marked;
+        }
+        CHECK(marked == hunters);
+    }
+}
+
 TEST_CASE("a plan's track starts in the present cell, joins equal steps and leaves out who left the hunt") {
     dotio::Application application(42);
     set_up_hunt(application);
