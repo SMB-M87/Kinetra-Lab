@@ -98,8 +98,9 @@ class ParkSession final : public RideSession {
             controls_.read(live ? input : nothing_pressed(input), bindings(), actions_, camera.viewport);
         const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
-        const bool heard = (live && pressed) || (kinetra_lab::pointer_pressed(pointer) &&
-                                                 (modal || !kinetra_lab::pointer_pressed(input)));
+        const bool heard =
+            (live && (pressed || (build_.open() && bar_pressed_))) ||
+            (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input)));
         if (build_.open()) {
             if (live)
                 build_on(input, bar_pressed_, elapsed, camera.viewport);
@@ -112,8 +113,11 @@ class ParkSession final : public RideSession {
         const auto asked = [&](RideAction action) {
             return live && (actions_[action].started || pressed == action);
         };
-        if (asked(RideAction::build) && build_.enter({park_, place_, model_}, rider_.state(), camera_.view(),
-                                                     guide_.device(), accessibility_->calm)) {
+        const bool in_a_trick = input.down(kinetra::Key::pad_b) && rider_.state().air_seconds > 0 &&
+                                rider_.state().stance != Stance::fallen;
+        if (asked(RideAction::build) && !in_a_trick &&
+            build_.enter({park_, place_, model_}, rider_.state(), camera_.view(), guide_.device(),
+                         accessibility_->calm)) {
             stand_up();
             room_ = room_around(park_, place_, rider_.state());
             built_ = false;
@@ -215,9 +219,9 @@ class ParkSession final : public RideSession {
         if (!done.ride)
             return;
         if (built_) {
-            const auto stood = rider_.state().board;
+            const auto stood = rider_.state().board.position;
             rider_ = ride_on(park_, place_, rider_, build_.start(), room_);
-            if (rider_.state().board != stood)
+            if (rider_.state().board.position != stood)
                 figure_ = RiderFigure(place_.scene, rider_.state());
         }
         if (paused())

@@ -114,10 +114,24 @@ float room_at(const kinetra::SolidScene &scene, Vec3 at) {
     return near ? near->surface.distance : room_seen;
 }
 
-bool holds_only(const kinetra::SolidScene &scene, const kinetra::RollingState &board) {
-    const auto there = [&](const auto &contact) { return !contact || scene.contains(contact->solid); };
-    return std::ranges::all_of(board.slides, there) && std::ranges::all_of(board.wheels, there) &&
-           there(board.weight_contact);
+void hold_again(kinetra::RollingState &board, const kinetra::SolidScene &scene, const Room &before,
+                const Room &now) {
+    const auto again = [&](auto &contact) {
+        if (!contact || scene.contains(contact->solid))
+            return;
+        for (std::size_t part = 0; part < before.solids.size(); ++part) {
+            const auto &old = before.solids[part];
+            const auto at = std::ranges::find(old, contact->solid);
+            if (at == old.end())
+                continue;
+            contact->solid = now.solids[part][static_cast<std::size_t>(at - old.begin())];
+            return;
+        }
+        contact.reset();
+    };
+    std::ranges::for_each(board.slides, again);
+    std::ranges::for_each(board.wheels, again);
+    again(board.weight_contact);
 }
 
 }
@@ -197,12 +211,14 @@ Spot nearest_start(const Park &park, const ParkScene &place, const Spot &wanted)
 
 Room room_around(const Park &park, const ParkScene &place, const RiderState &ride) {
     const Vec3 board = ride.board.pose().position;
-    Room room{room_at(place.scene, board), room_at(place.scene, board + Vec3{0, 0, head_height}), {}};
+    Room room{room_at(place.scene, board), room_at(place.scene, board + Vec3{0, 0, head_height}), {}, {}};
     const auto body = standing_room({board.x, board.y});
-    for (const auto &part : park)
-        if (part.kind != PartKind::terrain &&
-            meets(places(part), body, board.z - foot_room, board.z + head_height))
-            room.parts.push_back(part);
+    for (std::size_t part = 0; part < park.size(); ++part)
+        if (park[part].kind != PartKind::terrain &&
+            meets(places(park[part]), body, board.z - foot_room, board.z + head_height)) {
+            room.parts.push_back(park[part]);
+            room.solids.push_back(place.parts[part]);
+        }
     return room;
 }
 
@@ -212,8 +228,8 @@ Rider ride_on(const Park &park, const ParkScene &place, const Rider &rider, cons
     auto ride = rider.state();
     const auto now = room_around(park, place, ride);
     const auto same = [](float one, float other) { return std::abs(one - other) <= touching; };
-    if (before.parts != now.parts || !same(before.at_board, now.at_board) ||
-        !same(before.at_head, now.at_head) || !holds_only(place.scene, ride.board)) {
+    if (ride.stance == Stance::fallen || before.parts != now.parts || !same(before.at_board, now.at_board) ||
+        !same(before.at_head, now.at_head)) {
         auto anew = next.state();
         anew.ticks = ride.ticks;
         anew.falls = ride.falls;
@@ -222,6 +238,7 @@ Rider ride_on(const Park &park, const ParkScene &place, const Rider &rider, cons
         next.state(anew);
         return next;
     }
+    hold_again(ride.board, place.scene, before, now);
     ride.safe = next.state().safe;
     ride.next_safe = next.state().next_safe;
     ride.safe_age = 0;

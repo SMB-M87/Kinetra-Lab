@@ -19,6 +19,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using kinetra::Key;
@@ -27,6 +28,7 @@ using skatepark::BuildAction;
 using skatepark::Park;
 using skatepark::PartKind;
 using skatepark::Size;
+using skatepark::testing::offered;
 
 namespace {
 
@@ -75,9 +77,20 @@ struct Workshop {
         touch.input.release(key);
         touch.frames(1);
     }
+    void slide(Vec2 to) {
+        constexpr int frames = 20;
+        const Vec2 from = std::exchange(pointer, to);
+        for (int i = 1; i <= frames; ++i) {
+            touch.input.move_to(from + (to - from) * (static_cast<float>(i) / frames));
+            touch.frames(1);
+        }
+    }
+    void point(Vec2 floor, float height = 0) {
+        slide(on_screen(floor, height));
+        touch.frames(15);
+    }
     void click(Vec2 at) {
-        touch.input.move_to(at);
-        touch.frames(1);
+        slide(at);
         touch.input.click();
         touch.frames(2);
     }
@@ -141,8 +154,8 @@ struct Workshop {
     }
     void go(Vec2 to, Way way) {
         if (way == Way::mouse) {
-            touch.input.move_to(on_screen(to));
-            touch.frames(2);
+            settle();
+            point(to);
             return;
         }
         if (way == Way::finger) {
@@ -176,6 +189,7 @@ struct Workshop {
             press(button(BuildAction::place), way);
     }
 
+    Vec2 pointer{640, 400};
     std::unique_ptr<skatepark::RideSession> session;
     kinetra_lab::testing::TouchSession touch;
 };
@@ -342,6 +356,159 @@ TEST_CASE("In every view the four direction keys move the part four different wa
         CHECK(kinetra::length(ways_moved[1] + ways_moved[3]) < 0.01f);
         shop.tap(Key::c);
     }
+}
+
+TEST_CASE("With a mouse the buttons act on what was pointed at, not on what the pointer passes") {
+    auto park = open_field();
+    park.push_back(offered(PartKind::kicker));
+    for (const auto action : {BuildAction::remove, BuildAction::turn}) {
+        CAPTURE(int(action));
+        Workshop shop(park);
+        shop.choose(move_tool, Way::mouse);
+        shop.settle();
+        shop.point({0, 0});
+        REQUIRE(shop.build().pointed() == 1u);
+        shop.click(shop.button(action));
+        REQUIRE(!shop.park().empty());
+        CHECK(shop.park().front() == park.front());
+        if (action == BuildAction::remove) {
+            CHECK(shop.park().size() == 1);
+            continue;
+        }
+        REQUIRE(shop.park().size() == 2);
+        CHECK(shop.park().back().turn == 1);
+        shop.click(shop.button(action));
+        CHECK(shop.park().back().turn == 2);
+    }
+
+    Workshop shop;
+    shop.choose(tool_of(PartKind::kicker), Way::mouse);
+    shop.settle();
+    shop.point({3, 2});
+    const auto shown = shop.build().attempt()->parts.front().place;
+    shop.slide(shop.button(BuildAction::place));
+    CHECK(kinetra::distance(shop.build().attempt()->parts.front().place, shown) < 0.01f);
+    shop.click(shop.button(BuildAction::place));
+    REQUIRE(shop.park().size() == 2);
+    CHECK(kinetra::distance(shop.park().back().place, shown) < 0.01f);
+
+    shop.choose(move_tool, Way::mouse);
+    shop.point(shown);
+    shop.click(shop.pointer);
+    REQUIRE(shop.build().held() == 1u);
+    shop.point({-3, -1});
+    const auto carried = shop.build().attempt()->parts.front().place;
+    CHECK(kinetra::distance(carried, shown) > 3);
+    shop.click(shop.button(BuildAction::place));
+    CHECK_FALSE(shop.build().held().has_value());
+    CHECK(kinetra::distance(shop.park().back().place, carried) < 0.01f);
+}
+
+TEST_CASE("A click after a key puts the part where it is shown while the mouse rests") {
+    for (const auto key : {Key::r, Key::e, Key::c, Key::v, Key::d})
+        for (const Vec2 pixel : {Vec2{640, 400}, Vec2{900, 500}, Vec2{1000, 300}}) {
+            CAPTURE(int(key));
+            CAPTURE(pixel.x);
+            Workshop shop;
+            shop.settle();
+            shop.slide(pixel);
+            shop.settle(15);
+            const auto pointed = shop.build().attempt()->parts.front().place;
+            shop.tap(key);
+            shop.settle();
+            const auto shown = shop.build().attempt()->parts.front().place;
+            CHECK(kinetra::distance(shown, pointed) < (key == Key::d ? 0.6f : 0.01f));
+            shop.touch.input.move_to(pixel + Vec2{1, 1});
+            shop.touch.input.click();
+            shop.touch.frames(2);
+            REQUIRE(shop.park().size() == 2);
+            CHECK(kinetra::distance(shop.park().back().place, shown) < 0.01f);
+        }
+}
+
+TEST_CASE("G and R act on the highlighted part wherever on it the mouse points") {
+    for (const auto kind : {PartKind::platform, PartKind::ledge, PartKind::kicker})
+        for (const auto key : {Key::g, Key::r}) {
+            CAPTURE(int(kind));
+            CAPTURE(int(key));
+            auto park = open_field();
+            park.push_back(offered(kind));
+            Workshop shop(park);
+            shop.choose(move_tool, Way::keys);
+            shop.settle();
+            const auto middle = shop.on_screen({0, 0});
+            int seen = 0;
+            for (int x = -6; x <= 6; ++x)
+                for (int y = -6; y <= 6; ++y) {
+                    const Vec2 pixel = middle + Vec2{static_cast<float>(x), static_cast<float>(y)} * 12;
+                    shop.touch.input.move_to(pixel);
+                    shop.touch.frames(1);
+                    if (shop.build().pointed() != 1u)
+                        continue;
+                    ++seen;
+                    CAPTURE(pixel.x);
+                    CAPTURE(pixel.y);
+                    shop.tap(key);
+                    REQUIRE(!shop.park().empty());
+                    CHECK(shop.park().front() == park.front());
+                    CHECK(shop.park() != park);
+                    if (key == Key::r)
+                        CHECK(shop.build().pointed() == 1u);
+                    shop.tap(Key::u);
+                    REQUIRE(shop.park() == park);
+                }
+            CHECK(seen > 10);
+        }
+}
+
+TEST_CASE("After UNDO the part in hand is seen again") {
+    Workshop shop;
+    const auto seen = [&] {
+        std::vector<kinetra::LitPiece> pieces;
+        auto build = shop.build();
+        build.show(shop.session->place(), pieces);
+        return pieces.size();
+    };
+    const auto with_part = seen();
+    shop.tap(Key::space);
+    REQUIRE(shop.park().size() == 2);
+    CHECK(seen() < with_part);
+    shop.tap(Key::u);
+    REQUIRE(shop.park().size() == 1);
+    REQUIRE(shop.build().attempt()->allowed());
+    CHECK(seen() == with_part);
+}
+
+TEST_CASE("Every button of the builder clicks once") {
+    Workshop shop;
+    shop.settle();
+    for (const auto action : {BuildAction::turn, BuildAction::zoom, BuildAction::view, BuildAction::place,
+                              BuildAction::undo, BuildAction::ride}) {
+        CAPTURE(int(action));
+        shop.slide(shop.button(action));
+        const auto before = shop.session->sounds().size();
+        shop.touch.input.click();
+        shop.touch.frames(2);
+        CHECK(shop.session->sounds().size() == before + 1);
+    }
+    CHECK_FALSE(shop.build().open());
+}
+
+TEST_CASE("The three buttons of a controller open BUILD on the ground and not in a trick") {
+    Workshop shop(open_field(), desktop, false);
+    auto &input = shop.touch.input;
+    input.press(Key::pad_a);
+    shop.settle(20);
+    input.release(Key::pad_a);
+    for (int i = 0; i < 30 && shop.session->rider().state().air_seconds == 0; ++i)
+        shop.touch.frames(1);
+    REQUIRE(shop.session->rider().state().air_seconds > 0);
+    input.press(Key::pad_down).press(Key::pad_a).press(Key::pad_b);
+    shop.touch.frames(1);
+    CHECK_FALSE(shop.build().open());
+    input.release(Key::pad_down).release(Key::pad_a).release(Key::pad_b);
+    shop.tap(Key::b);
+    CHECK(shop.build().open());
 }
 
 TEST_CASE("The mouse slides the view with the right button and the wheel zooms toward the pointer") {

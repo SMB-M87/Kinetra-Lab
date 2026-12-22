@@ -17,6 +17,7 @@ using kinetra::Vec2;
 using skatepark::Park;
 using skatepark::PartKind;
 using skatepark::Size;
+using skatepark::testing::offered;
 
 namespace {
 
@@ -53,9 +54,6 @@ std::vector<kinetra::Vec3> ride_through(const skatepark::ParkScene &place, const
     return line;
 }
 
-skatepark::Part offered(PartKind kind) {
-    return *std::ranges::find(skatepark::parts_on_offer(), kind, &skatepark::Part::kind);
-}
 }
 
 TEST_CASE("Every part on offer can stand in every turn, on the grid, and be built") {
@@ -221,6 +219,65 @@ TEST_CASE("Whoever is left alone rides on, and whoever gets a part over them beg
             over.back().turn = turn;
             CHECK(changed(over).board.pose().position.x == doctest::Approx(-8));
         }
+}
+
+TEST_CASE("A park that is the same again carries the ride on, rolling and in a grind") {
+    const skatepark::Spot start{.place = {-8, 0}};
+    constexpr float rail_height = 0.4f;
+    Park park{skatepark::testing::ground(30, 30)};
+    park.push_back({.kind = PartKind::round_rail,
+                    .sizes = {{Size::length, 6}, {Size::width, 0.06f}, {Size::height, rail_height}}});
+    for (const bool grind : {false, true}) {
+        CAPTURE(grind);
+        skatepark::testing::Ride ride(park, start), other(park, start);
+        for (auto *each : {&ride, &other}) {
+            if (!grind) {
+                each->go(1, {.direction = {0, 1}});
+                continue;
+            }
+            auto state = each->rider.state();
+            state.board = kinetra::rolling_state_at({{-2.5f, 0, rail_height + 0.05f}, {}},
+                                                    {0, 0, skatepark::feel::stand});
+            state.board.velocity = {3, 0, 0};
+            each->rider.state(state);
+            for (int i = 0; i < 60 && !each->rider.grinding(); ++i)
+                each->go(skatepark::feel::tick_seconds);
+            each->go(0.1f);
+        }
+        const auto before = ride.rider.state();
+        REQUIRE(before.board.sliding() == grind);
+        const auto room = skatepark::room_around(park, ride.place, before);
+        skatepark::change_scene(ride.place, {}, skatepark::park_change(park, {}));
+        skatepark::change_scene(ride.place, park, skatepark::park_change({}, park));
+        ride.rider = skatepark::ride_on(park, ride.place, ride.rider, start, room);
+        const auto after = ride.rider.state().board;
+        CHECK(after.position == before.board.position);
+        CHECK(after.velocity == before.board.velocity);
+        CHECK(after.sliding() == grind);
+        for (const auto &wheel : after.wheels)
+            CHECK((!wheel || ride.place.scene.contains(wheel->solid)));
+        for (int i = 0; i < 120; ++i) {
+            for (auto *each : {&ride, &other})
+                each->go(skatepark::feel::tick_seconds);
+            REQUIRE(kinetra::length(ride.rider.state().board.position - other.rider.state().board.position) <
+                    1e-4f);
+            REQUIRE(ride.rider.grinding() == other.rider.grinding());
+        }
+    }
+}
+
+TEST_CASE("A rider who lies on the ground gets up at the start of a changed park") {
+    const skatepark::Spot start{.place = {-8, 0}};
+    const Park park{skatepark::testing::ground(30, 30)};
+    skatepark::testing::Ride ride(park, start);
+    ride.go(1, {.direction = {0, 1}});
+    auto lying = ride.rider.state();
+    lying.stance = skatepark::Stance::fallen;
+    ride.rider.state(lying);
+    const auto room = skatepark::room_around(park, ride.place, lying);
+    const auto anew = skatepark::ride_on(park, ride.place, ride.rider, start, room).state();
+    CHECK(anew.stance == skatepark::Stance::riding);
+    CHECK(anew.board.position.x == doctest::Approx(-8));
 }
 
 TEST_CASE("The start gives way to a part on it or close beside it, and goes no further than it must") {

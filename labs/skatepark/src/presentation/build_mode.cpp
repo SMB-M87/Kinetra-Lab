@@ -19,7 +19,8 @@ using kinetra::Vec3;
 constexpr float beside_the_park = 12, ahead_of_the_board = 3;
 constexpr double first_wait = 0.28, next_wait = 0.07;
 constexpr double reading_time = 2.5;
-constexpr float follow_the_wheel = 0.25f;
+constexpr float follow_the_wheel = 0.25f, hand_shakes = 4;
+constexpr double settling_time = 0.2;
 constexpr std::size_t move_tool = 0;
 
 bool is_floor(const Part &part) {
@@ -31,7 +32,7 @@ std::string named(const Part &part) {
 }
 
 bool same(Vec2 now, const std::optional<Vec2> &then) {
-    return then && now.x == then->x && now.y == then->y;
+    return then && kinetra::distance(now, *then) <= hand_shakes;
 }
 
 int way(float direction) {
@@ -72,6 +73,7 @@ bool BuildMode::enter(const BuiltPark &built, const RiderState &ride, const kine
     aimed_.reset();
     rests_at_.reset();
     mark(on_grid(board + Vec2{ahead.x, ahead.y} * ahead_of_the_board), built.park);
+    settle();
     start_ = nearest_start(built.park, built.place, wanted_start_);
     camera_.enter(built.place.scene, from, marker_, calm);
     measure(built);
@@ -115,6 +117,7 @@ BuildStep BuildMode::advance(const kinetra::Input &input, const BarPress &presse
     if (actions_[BuildAction::bar].started) {
         focus_ = focus_ ? std::nullopt : std::optional{BarPlace{false, tool_}};
         first_ = first_with(layout_, tool_);
+        bar_by_tab_ = input.down(kinetra::Key::tab) || input.hit(kinetra::Key::tab);
     }
     for (const auto action :
          {BuildAction::place, BuildAction::turn, BuildAction::remove, BuildAction::undo, BuildAction::view,
@@ -146,43 +149,65 @@ Vec2 BuildMode::held_place(const Park &park) const {
 void BuildMode::point(const kinetra::Input &input, const BuildActions &before, double elapsed, Vec2 viewport,
                       const BuiltPark &built) {
     camera_.zoom(actions_.zoom);
-    if (actions_.zoom != 0 || actions_.panning)
-        rests_at_.reset();
     if (actions_.device == kinetra::Device::mouse) {
-        if (actions_.panning && before.panning) {
-            const auto by = camera_.dragged(actions_.mouse - actions_.pan, actions_.mouse,
-                                            height_at(built.place, camera_.looks_at()), viewport);
-            if (by)
-                camera_.look_at(camera_.looks_at() - *by);
-        } else if (!on_screen_controls(actions_.mouse) && !same(actions_.mouse, rests_at_)) {
-            rests_at_.reset();
-            point_at(actions_.mouse, viewport, built);
-        }
-        if (actions_.zoom > 0)
-            camera_.look_at(kinetra::lerp(camera_.looks_at(), marker_, follow_the_wheel));
+        point_with_mouse(before, elapsed, viewport, built);
         return;
     }
-    aimed_.reset();
+    rests_at_ = actions_.mouse;
     if (actions_.device == kinetra::Device::touch) {
         const bool alone = input.fingers.size() == 1;
         if (alone && actions_.panning && !on_screen_controls(input.fingers.front().start)) {
             const Vec2 now = input.fingers.front().position;
             if (const auto by =
-                    camera_.dragged(now - actions_.pan, now, height_at(built.place, marker_), viewport))
+                    camera_.dragged(now - actions_.pan, now, height_at(built.place, marker_), viewport)) {
+                aimed_.reset();
                 mark(marker_ + *by, built.park);
+            }
         } else if (actions_.point.started && !on_screen_controls(actions_.point.position)) {
             point_at(actions_.point.position, viewport, built);
         }
         camera_.look_at(marker_);
+        settle();
         return;
     }
     if (focus_)
         move_focus(before);
-    else
-        step(elapsed, before);
-    mark(marker_, built.park);
-    if (actions_.device == kinetra::Device::keyboard)
+    else if (step(elapsed, before)) {
+        aimed_.reset();
+        mark(marker_, built.park);
         camera_.look_at(marker_);
+    }
+    settle();
+}
+
+void BuildMode::point_with_mouse(const BuildActions &before, double elapsed, Vec2 viewport,
+                                 const BuiltPark &built) {
+    const Vec2 mouse = actions_.mouse;
+    if (actions_.zoom != 0 || actions_.panning)
+        rests_at_.reset();
+    if (actions_.panning && before.panning) {
+        const auto by = camera_.dragged(mouse - actions_.pan, mouse,
+                                        height_at(built.place, camera_.looks_at()), viewport);
+        if (by)
+            camera_.look_at(camera_.looks_at() - *by);
+    } else if (on_screen_controls(mouse)) {
+        marker_ = settled_.marker;
+        aimed_ = settled_.solid;
+    } else if (!same(mouse, rests_at_)) {
+        rests_at_.reset();
+        point_at(mouse, viewport, built);
+        still_ = same(mouse, still_at_) ? still_ + elapsed : 0;
+        if (still_ == 0)
+            still_at_ = mouse;
+        if (still_ >= settling_time || actions_.point.started)
+            settle();
+    }
+    if (actions_.zoom > 0)
+        camera_.look_at(kinetra::lerp(camera_.looks_at(), marker_, follow_the_wheel));
+}
+
+void BuildMode::settle() {
+    settled_ = {marker_, aimed_};
 }
 
 void BuildMode::point_at(Vec2 pixel, Vec2 viewport, const BuiltPark &built) {
@@ -200,18 +225,22 @@ void BuildMode::mark(Vec2 at, const Park &park) {
                std::clamp(at.y, around.min.y - beside_the_park, around.max.y + beside_the_park)};
 }
 
-void BuildMode::step(double elapsed, const BuildActions &before) {
+bool BuildMode::step(double elapsed, const BuildActions &before) {
     const Vec2 toward = actions_.move;
     if (way(toward.x) == 0 && way(toward.y) == 0)
-        return;
+        return false;
     const auto once = [&] { marker_ = on_grid(marker_) + camera_.on_floor(toward) * placing_grid; };
     if (way(before.move.x) != way(toward.x) || way(before.move.y) != way(toward.y)) {
         once();
         wait_ = first_wait;
-        return;
+        return true;
     }
-    for (wait_ -= elapsed; wait_ <= 0; wait_ += next_wait)
+    bool moved = false;
+    for (wait_ -= elapsed; wait_ <= 0; wait_ += next_wait) {
         once();
+        moved = true;
+    }
+    return moved;
 }
 
 void BuildMode::move_focus(const BuildActions &before) {
@@ -279,11 +308,9 @@ void BuildMode::act(BuildAction action, BuiltPark &built, BuildStep &done) {
         break;
     case BuildAction::view:
         camera_.turn_on();
-        rests_at_.reset();
         break;
     case BuildAction::zoom:
         camera_.next_distance();
-        rests_at_.reset();
         break;
     case BuildAction::ride:
         done.ride = true;
@@ -335,10 +362,13 @@ void BuildMode::turn(BuiltPark &built, BuildStep &done) {
     }
     if (!pointed_)
         return;
-    const auto what = named(built.park[*pointed_]);
-    if (const auto turned = builder_->turn(*pointed_); turned.allowed())
+    const auto part = *pointed_;
+    const auto what = named(built.park[part]);
+    if (const auto turned = builder_->turn(part); turned.allowed()) {
         changed(built, done, "Turned the " + what + '.');
-    else
+        aimed_ = built.place.parts[part].front();
+        settle();
+    } else
         tell("Cannot turn: " + turned.refusal + '.', true);
 }
 
@@ -360,6 +390,7 @@ void BuildMode::changed(BuiltPark &built, BuildStep &done, std::string note) {
     held_.reset();
     aimed_.reset();
     attempt_.reset();
+    resting_ = false;
     const auto start = nearest_start(built.park, built.place, wanted_start_);
     if (start.place.x != start_.place.x || start.place.y != start_.place.y)
         note += start.place.x == wanted_start_.place.x && start.place.y == wanted_start_.place.y
@@ -369,6 +400,7 @@ void BuildMode::changed(BuiltPark &built, BuildStep &done, std::string note) {
     tell(std::move(note));
     rests_at_ = actions_.mouse;
     mark(marker_, built.park);
+    settle();
     measure(built);
     find_pointed(built);
     ask(built);
@@ -447,7 +479,8 @@ BuildTold BuildMode::told() const {
         told.message =
             tool_ == move_tool && !held_ ? "Tap a part to pick it up." : "Drag to move it, then PLACE.";
     } else if (focus_) {
-        told.message = "Left and right choose, A presses, B goes back to the park.";
+        told.message = bar_by_tab_ ? "Left and right choose, SPACE presses, TAB goes back to the park."
+                                   : "Left and right choose, A presses, B goes back to the park.";
     } else {
         told.message = tool_ == move_tool && !held_
                            ? "Click a part to pick it up, R turns, G removes."

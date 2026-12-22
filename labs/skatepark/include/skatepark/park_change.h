@@ -26,6 +26,7 @@ Spot nearest_start(const Park &park, const ParkScene &place, const Spot &wanted)
 struct Room {
     float at_board{}, at_head{};
     std::vector<Part> parts{};
+    std::vector<std::vector<kinetra::SolidHandle>> solids{};
 };
 
 Room room_around(const Park &park, const ParkScene &place, const RiderState &ride);

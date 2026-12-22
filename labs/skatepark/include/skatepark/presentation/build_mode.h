@@ -74,6 +74,10 @@ class BuildMode {
                    turn == other.turn && held == other.held && change == other.change;
         }
     };
+    struct Aim {
+        kinetra::Vec2 marker{};
+        std::optional<kinetra::SolidHandle> solid{};
+    };
     struct Note {
         std::string text{};
         double left{};
@@ -82,8 +86,11 @@ class BuildMode {
 
     void point(const kinetra::Input &input, const BuildActions &before, double elapsed,
                kinetra::Vec2 viewport, const BuiltPark &built);
+    void point_with_mouse(const BuildActions &before, double elapsed, kinetra::Vec2 viewport,
+                          const BuiltPark &built);
     void point_at(kinetra::Vec2 pixel, kinetra::Vec2 viewport, const BuiltPark &built);
-    void step(double elapsed, const BuildActions &before);
+    void settle();
+    bool step(double elapsed, const BuildActions &before);
     void move_focus(const BuildActions &before);
     void mark(kinetra::Vec2 at, const Park &park);
     void find_pointed(const BuiltPark &built);
@@ -118,6 +125,9 @@ class BuildMode {
     Note note_;
     kinetra::Vec2 marker_{}, grip_{};
     std::optional<kinetra::Vec2> rests_at_;
+    kinetra::Vec2 still_at_{};
+    double still_{};
+    Aim settled_;
     std::optional<kinetra::SolidHandle> aimed_;
     std::optional<std::size_t> held_, pointed_, removable_;
     std::optional<BarPlace> focus_;
@@ -129,7 +139,7 @@ class BuildMode {
     std::size_t parts_{}, drawn_{};
     std::string holding_;
     kinetra::ui::Rect strip_{};
-    bool open_{}, resting_{}, can_undo_{};
+    bool open_{}, resting_{}, can_undo_{}, bar_by_tab_{};
 };
 
 }
