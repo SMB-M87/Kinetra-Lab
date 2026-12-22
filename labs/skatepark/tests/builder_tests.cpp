@@ -258,3 +258,172 @@ TEST_CASE("A park with problems cannot be built on") {
     CHECK_THROWS_AS((Builder{{platform({0, 0}), ledge({0, 0})}}), std::invalid_argument);
     CHECK(Builder{reference_park()}.park() == reference_park());
 }
+
+TEST_CASE("A bank under half of a down ledge is refused, so that the park stays without problems") {
+    const Part down_ledge{
+        .kind = PartKind::down_ledge,
+        .place = {3, 0},
+        .sizes = {
+            {Size::length, 2}, {Size::run, 2}, {Size::width, 0.5f}, {Size::height, 0.5f}, {Size::drop, 1}}};
+    Builder builder({wide_ground()});
+    auto narrow = platform({0, 0});
+    narrow.sizes[Size::width] = 1;
+    REQUIRE(builder.place(narrow).allowed());
+    REQUIRE(builder.place(down_ledge).allowed());
+
+    SUBCASE("placed there") {
+        CHECK_FALSE(builder.place(bank({4, 2})).allowed());
+    }
+    SUBCASE("moved there") {
+        REQUIRE(builder.place(bank({4, 10})).allowed());
+        CHECK_FALSE(builder.move(3, {4, 2}).allowed());
+    }
+    SUBCASE("turned there") {
+        auto away = bank({4, 2});
+        away.turn = 6;
+        REQUIRE(builder.place(away).allowed());
+        CHECK_FALSE(builder.turn(3, 2).allowed());
+    }
+    CHECK(park_problems(builder.park()).empty());
+}
+
+TEST_CASE("A part moved to its own place or turned all the way round leaves what stands on it alone") {
+    for (int turn = 0; turn < turns; ++turn)
+        for (const float x : {-7.5f, -3.0f, 0.5f, 4.0f, 9.5f})
+            for (const float y : {-1.0f, -0.5f, 0.0f, 0.5f, 1.0f}) {
+                CAPTURE(turn);
+                CAPTURE(x);
+                CAPTURE(y);
+                Builder builder({wide_ground()});
+                auto below = platform({x, 3.5f});
+                below.turn = turn;
+                REQUIRE(builder.place(below).allowed());
+                REQUIRE(builder.place(ledge({x + 0.5f, 3.5f + y})).allowed());
+                const auto before = builder.park();
+                CHECK(builder.move(1, {x, 3.5f}).allowed());
+                CHECK(builder.turn(1, turns).allowed());
+                CHECK(builder.park() == before);
+                REQUIRE(builder.undo());
+                CHECK(builder.park().size() == 2);
+            }
+}
+
+TEST_CASE("A stack of three floors moves, turns and goes as one, and each comes back with one undo") {
+    Builder builder({wide_ground()});
+    auto upper = platform({1, 0});
+    upper.sizes[Size::length] = upper.sizes[Size::width] = 3;
+    REQUIRE(builder.place(platform({0, 0})).allowed());
+    REQUIRE(builder.place(ledge({8, 8})).allowed());
+    REQUIRE(builder.place(upper).allowed());
+    REQUIRE(builder.move(2, {1, 1}).allowed());
+    REQUIRE(builder.place(ledge({8, 8})).allowed());
+    const auto before = builder.park();
+    CHECK(before[2].base == 2);
+    CHECK(builder.together(1) == Indices{1, 2, 3});
+    CHECK(builder.together(3) == Indices{2, 3});
+
+    REQUIRE(builder.move(1, {-5, 4}).allowed());
+    CHECK(builder.park()[3].place == kinetra::Vec2{-4, 4});
+    CHECK(builder.park()[2].place == kinetra::Vec2{-4, 5});
+    CHECK(builder.park()[2].base == 2);
+    REQUIRE(builder.turn(1, 2).allowed());
+    CHECK(builder.park()[3].place == kinetra::Vec2{-5, 5});
+    CHECK(builder.park()[2].place == kinetra::Vec2{-6, 5});
+    CHECK(builder.park()[2].turn == 2);
+    CHECK(builder.remove(1) == 3);
+    CHECK(builder.park() == Park{before[0], before[4]});
+
+    CHECK(builder.undo());
+    CHECK(builder.undo());
+    CHECK(builder.undo());
+    CHECK(builder.park() == before);
+}
+
+TEST_CASE("A part across two platforms goes along with either of them") {
+    Builder builder({wide_ground()});
+    REQUIRE(builder.place(platform({0, 0})).allowed());
+    REQUIRE(builder.place(platform({6, 0})).allowed());
+    REQUIRE(builder.place(ledge({3, 0})).allowed());
+    const auto before = builder.park();
+    for (const std::size_t floor : {std::size_t{1}, std::size_t{2}}) {
+        CAPTURE(floor);
+        CHECK(builder.together(floor) == Indices{floor, 3});
+        CHECK(builder.remove(floor) == 2);
+        CHECK(builder.park().size() == 2);
+        CHECK(builder.undo());
+        CHECK(builder.park() == before);
+    }
+}
+
+TEST_CASE("A platform stays when what stands on it would leave the park") {
+    Builder builder({wide_ground()});
+    REQUIRE(builder.place(platform({0, 0})).allowed());
+    REQUIRE(builder.place(ledge({2, 0})).allowed());
+    const auto before = builder.park();
+    const auto answer = builder.move(1, {499, 0});
+    CHECK(answer.refusal == "ledge stands outside the park");
+    CHECK(answer.at == Indices{1, 2});
+    CHECK(builder.park() == before);
+    CHECK(builder.move(1, {498, 0}).allowed());
+    CHECK(builder.park()[2].place == kinetra::Vec2{500, 0});
+}
+
+TEST_CASE("A turn back is the same as the turns that complete the round") {
+    for (int steps = 1; steps < turns; ++steps) {
+        CAPTURE(steps);
+        auto start = platform({0, 0});
+        start.turn = 3;
+        Builder back({wide_ground(), start});
+        Builder onward = back;
+        CHECK(back.turn(1, -steps).allowed());
+        CHECK(onward.turn(1, turns - steps).allowed());
+        CHECK(back.park() == onward.park());
+        CHECK(back.park()[1].turn == (3 + turns - steps) % turns);
+    }
+}
+
+TEST_CASE("Doing gives the answer that asking gave, and only what is allowed can be undone") {
+    std::mt19937 random{262};
+    Builder builder({wide_ground()});
+    const auto kinds = choices();
+    int refusals = 0, changes = 0;
+    for (int step = 0; step < 150; ++step) {
+        CAPTURE(step);
+        const auto before = builder.park();
+        const float x = kinetra::uniform_between(random, -5, 5);
+        const float y = kinetra::uniform_between(random, -5, 5);
+        auto part =
+            kinds[static_cast<std::size_t>(kinetra::uniform_index(random, static_cast<int>(kinds.size())))];
+        part.place = {x, y};
+        part.turn = kinetra::uniform_index(random, turns);
+        const auto chosen =
+            static_cast<std::size_t>(kinetra::uniform_index(random, static_cast<int>(before.size())));
+        const int what = kinetra::uniform_index(random, 3);
+        const auto asked = what == 0 || chosen == 0 ? builder.try_place(part)
+                           : what == 1              ? builder.try_move(chosen, {x, y})
+                                                    : builder.try_turn(chosen, 1);
+        CHECK(builder.park() == before);
+        const auto done = what == 0 || chosen == 0 ? builder.place(part)
+                          : what == 1              ? builder.move(chosen, {x, y})
+                                                   : builder.turn(chosen, 1);
+        CHECK(done.at == asked.at);
+        CHECK(done.parts == asked.parts);
+        CHECK(done.refusal == asked.refusal);
+        CHECK(done.in_the_way == asked.in_the_way);
+        REQUIRE(done.at.size() == done.parts.size());
+        if (!done.allowed()) {
+            ++refusals;
+            CHECK(builder.park() == before);
+            continue;
+        }
+        for (std::size_t each = 0; each < done.at.size(); ++each)
+            CHECK(builder.park()[done.at[each]] == done.parts[each]);
+        changes += builder.park() == before ? 0 : 1;
+    }
+    CHECK(refusals > 0);
+    CHECK(changes > 0);
+    while (builder.undo())
+        --changes;
+    CHECK(changes == 0);
+    CHECK(builder.park() == Park{wide_ground()});
+}
