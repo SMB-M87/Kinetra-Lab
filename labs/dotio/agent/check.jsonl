@@ -14,3 +14,4 @@
 {"policy":"rules","difficulty":"legendary","seed":1002,"seconds":44.616668701171875,"kills":9,"reason":"arrow","counts":true,"capped":false,"ticks":2677,"fingerprint":"59f5d9b87e5a73c5"}
 {"policy":"rules","difficulty":"legendary","seed":1003,"seconds":42.38333511352539,"kills":8,"reason":"arrow","counts":true,"capped":false,"ticks":2543,"fingerprint":"430eb4ea80cf020c"}
 {"policy":"rules","difficulty":"legendary","seed":1004,"seconds":60.00000312924385,"kills":11,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"b14d2afcdac649f0"}
+{"policy":"lookahead","difficulty":"legendary","seed":1001,"seconds":5.000000260770321,"kills":1,"reason":"cap","counts":true,"capped":true,"ticks":300,"fingerprint":"86870362dc9191df"}
