@@ -59,6 +59,8 @@ inline constexpr float nearest_sight = 0.05f, farthest_sight = 700;
 inline constexpr kinetra::Color grip{0.10f, 0.10f, 0.11f}, plies{0.80f, 0.60f, 0.38f},
     underside{0.93f, 0.33f, 0.24f}, trucks{0.74f, 0.76f, 0.80f}, bushings{0.16f, 0.55f, 0.62f},
     wheels{0.95f, 0.92f, 0.84f}, hubs{0.93f, 0.33f, 0.24f};
+inline constexpr kinetra::Color skin{0.78f, 0.56f, 0.42f}, shirt{0.93f, 0.72f, 0.20f},
+    trousers{0.16f, 0.22f, 0.34f}, shoes{0.90f, 0.88f, 0.84f}, helmet{0.12f, 0.45f, 0.50f};
 inline constexpr kinetra::Color board_shadow{0.02f, 0.02f, 0.03f};
 inline constexpr std::array shadow_strengths{0.36f, 0.29f, 0.21f, 0.13f, 0.06f};
 
