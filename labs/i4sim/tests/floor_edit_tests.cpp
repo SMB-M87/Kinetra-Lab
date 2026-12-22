@@ -454,6 +454,22 @@ TEST_CASE("a station beside the floor stays while its stop and the file's limits
     CHECK(done(resize_floor(floor, 5, 3)).removed == std::vector<std::string>{"Kuka_1"});
 }
 
+TEST_CASE("one row takes its columns up to the most cells in cells that are no whole number wide") {
+    auto floor = empty_floor(1, 1);
+    floor.mover_max_extent = 113;
+    for (const float size : {166.7f, 199.9f}) {
+        CAPTURE(size);
+        floor.cell_size = floor.dimension = {size, size};
+        for (int columns = 1; columns <= most_floor_cells; columns += 303) {
+            CAPTURE(columns);
+            const auto result = resize_floor(floor, columns, 1);
+            REQUIRE(std::holds_alternative<Edit>(result));
+            const auto &wide = std::get<Edit>(result).floor;
+            REQUIRE(floor_cell(wide, {(float(columns) - 0.5f) * size, size / 2}) == columns - 1);
+        }
+    }
+}
+
 TEST_CASE("a floor keeps a strip beside its last whole cell when that side does not change") {
     auto floor = empty_floor();
     floor.dimension.x += 100;

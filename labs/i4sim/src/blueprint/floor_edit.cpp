@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iterator>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -268,6 +270,12 @@ EditResult moved(const Blueprint &floor, Piece piece, int cell) {
     }
     return put_wall(others, floor.zones[piece.index].id, cell, piece.index);
 }
+
+float length_of(int cells, float cell_size) {
+    const float length = float(cells) * cell_size;
+    return length / cell_size < float(cells) ? std::nextafter(length, std::numeric_limits<float>::infinity())
+                                             : length;
+}
 }
 
 EditResult open_floor(const Blueprint &blueprint) {
@@ -430,9 +438,9 @@ EditResult resize_floor(const Blueprint &floor, int columns, int rows) {
     if (before.width() == columns && before.height() == rows)
         return resized;
     if (before.width() != columns)
-        result.dimension.x = float(columns) * floor.cell_size.x;
+        result.dimension.x = length_of(columns, floor.cell_size.x);
     if (before.height() != rows)
-        result.dimension.y = float(rows) * floor.cell_size.y;
+        result.dimension.y = length_of(rows, floor.cell_size.y);
     if (const auto after = grid_of(result); after.width() != columns || after.height() != rows)
         return EditRefusal::floor_size;
     keep_only(result.movers, resized.removed, [&](const MoverDefinition &mover) {
