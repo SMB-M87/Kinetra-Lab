@@ -42,7 +42,7 @@ struct Shown {
         ride.go(feel::tick_seconds, controls);
         const auto &state = ride.rider.state();
         motion.ticked(state.board, feel::tick_seconds);
-        turn.ticked(state.tricks);
+        turn.ticked(state.tricks, clearance_under(ride.place.scene, state.board.pose()));
         figure.step(ride.place.scene, state, moves_of(state));
     }
     SeenBoard plain() const { return motion.seen(1); }
@@ -207,6 +207,52 @@ TEST_CASE("In a jump from flat ground the turning board does not touch the groun
         CHECK(shown.ride.rider.state().tricks.last.kind == trick);
         CHECK(lowest > -0.01f);
     }
+}
+
+TEST_CASE("A trick cut short by the ground never draws the board through it, with a fall and without") {
+    const SkateboardModel model;
+    int fell = 0, rolled_on = 0;
+    for (const auto trick : turning)
+        for (const float speed : {4.f, -4.f})
+            for (int early = 2; early <= 36; early += 2) {
+                CAPTURE(name({trick, speed < 0}));
+                CAPTURE(early);
+                Shown fall(0.6f, speed);
+                int until_landing = 0;
+                for (; fall.ride.rider.airborne(); ++until_landing)
+                    fall.tick({});
+                Shown shown(0.6f, speed);
+                float lowest = 1, plain = 1, most_turned = 0;
+                bool started = false;
+                for (int tick = 0; tick < until_landing + 30; ++tick) {
+                    shown.tick(tick < until_landing - early ? RideControls{} : asking(trick));
+                    started = started || shown.ride.rider.state().tricks.now.kind == trick;
+                    most_turned = std::max(most_turned, 1 - std::abs(shown.turned().w));
+                    if (shown.ride.rider.state().stance == Stance::fallen && tick > until_landing + 12)
+                        break;
+                    for (const float share : {0.5f, 1.f}) {
+                        const auto low = [&](const SeenBoard &board) {
+                            Pieces wood;
+                            model.show(board, 1, wood);
+                            float least = 1;
+                            for (const auto &piece : wood)
+                                for (const auto &vertex : piece.mesh->mesh().vertices)
+                                    least = std::min(least, kinetra::to_world(piece.pose, vertex.position).z);
+                            return least;
+                        };
+                        const auto flat = shown.motion.seen(share);
+                        plain = std::min(plain, low(flat));
+                        lowest = std::min(lowest, low(shown.turn.shown(flat, share)));
+                    }
+                }
+                CHECK(started);
+                if (early >= 12)
+                    CHECK(most_turned > 0.001f);
+                CHECK(lowest > std::min(plain, 0.f) - 0.01f);
+                (shown.ride.rider.state().falls > 0 ? fell : rolled_on) += 1;
+            }
+    CHECK(fell > 0);
+    CHECK(rolled_on > 0);
 }
 
 TEST_CASE("The drawn board turns without a jump, from one tick to the next and between them") {

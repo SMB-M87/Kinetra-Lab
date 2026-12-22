@@ -240,7 +240,8 @@ class ParkSession final : public RideSession {
             } else {
                 motion_.ticked(rider_.state().board, feel::tick_seconds);
                 figure_motion_.ticked(figure_.pose());
-                turn_.ticked(rider_.state().tricks);
+                turn_.ticked(rider_.state().tricks,
+                             clearance_under(place_.scene, rider_.state().board.pose()));
             }
             controls.restart = false;
         }
