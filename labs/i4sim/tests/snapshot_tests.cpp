@@ -133,7 +133,7 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
         drive(simulation);
         const auto text = snapshot_of(simulation);
         CHECK(
-            text.starts_with("kinetra-snapshot 1 i4sim 3 tick " + std::to_string(simulation.ticks()) + " "));
+            text.starts_with("kinetra-snapshot 1 i4sim 4 tick " + std::to_string(simulation.ticks()) + " "));
         auto again = restored(text);
         REQUIRE(again.fingerprint() == simulation.fingerprint());
         CHECK(again.ticks() == simulation.ticks());
@@ -247,11 +247,11 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
         REQUIRE(at != std::string::npos);
         return changed.replace(at, from.size(), to);
     };
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 3 ", " evo 3 ")), doctest::Contains("not of i4sim"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 4 ", " evo 4 ")), doctest::Contains("not of i4sim"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 3 ", " i4sim 1 ")), doctest::Contains("version 1"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 4 ", " i4sim 1 ")), doctest::Contains("version 1"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 4", "i4sim-state 9")),
+    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 5", "i4sim-state 9")),
                          doctest::Contains("i4sim state"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("end"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nseed 7\n", "\nseed seven\n")), doctest::Contains("seed"),
@@ -652,6 +652,8 @@ TEST_CASE("an i4sim snapshot refuses a seed, a count or a flag outside its range
         {"\nproducers 2\n", "\nproducers 1152921504606846976\n"},
         {"\nzones 1\n", "\nzones 1152921504606846976\n"},
         {"\nzones 1\n", "\nzones -1\n"},
+        {"\nrun 1 1 200 30 1\n", "\nrun 1 1 200 30 31\n"},
+        {"\nrun 1 1 200 30 1\n", "\nrun 1 1 200 18446744073709551615 1152921504606846976\n"},
         {" 1\nid ", " 2\nid "}};
     for (const auto &[from, to] : changes) {
         CAPTURE(to);

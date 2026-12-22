@@ -68,7 +68,7 @@ void restore_coordination(StateReader &in, Coordination &c) {
 void store_mover(StateWriter &out, const Mover &m) {
     out.line("mover") << m.previous_position << m.parking << m.destination << m.lifecycle << m.goal_source
                       << m.operator_held << m.product << m.idle_ticks << m.transport_ticks << m.interactions
-                      << m.collision_ticks << m.distance << m.detour << m.contacting;
+                      << m.collision_ticks << m.contact_seconds << m.distance << m.detour << m.contacting;
     kinetra::store_state(out, m.body);
     m.route.store_state(out);
     out.line("forces") << m.forces.acceleration;
@@ -79,7 +79,7 @@ void restore_mover(StateReader &in, Mover &m) {
     m.lifecycle = in.choice(MoverLifecycle::unreachable);
     m.goal_source = in.choice(GoalKind::making_way);
     in >> m.operator_held >> m.product >> m.idle_ticks >> m.transport_ticks >> m.interactions >>
-        m.collision_ticks >> m.distance >> m.detour >> m.contacting;
+        m.collision_ticks >> m.contact_seconds >> m.distance >> m.detour >> m.contacting;
     const auto built = m.body;
     kinetra::restore_state(in, m.body);
     if (m.body.shape != built.shape || m.body.motion != built.motion ||
@@ -334,11 +334,11 @@ void RightOfWayAdapter::restore_state(StateReader &in, std::size_t movers) {
 
 void ContactResolver::store_state(StateWriter &out) const {
     tracker_.store_state(out);
-    out.line("contacts") << contact_ticks_ << border_contact_ticks_ << collisions_;
+    out.line("contacts") << contact_ticks_ << contact_seconds_ << border_contact_ticks_ << collisions_;
 }
 void ContactResolver::restore_state(StateReader &in) {
     tracker_.restore_state(in);
-    in.line("contacts") >> contact_ticks_ >> border_contact_ticks_ >> collisions_;
+    in.line("contacts") >> contact_ticks_ >> contact_seconds_ >> border_contact_ticks_ >> collisions_;
 }
 
 void MoverSteering::store_state(StateWriter &out) const {

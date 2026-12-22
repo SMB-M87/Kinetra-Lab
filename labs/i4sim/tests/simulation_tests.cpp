@@ -616,6 +616,49 @@ TEST_CASE("the time a stall was detected stays when STEP changes, also after a r
     }
 }
 
+TEST_CASE(
+    "the contact time of a mover keeps the seconds that passed when STEP changes, also after a restore") {
+    for (const unsigned rate : {100u, 400u}) {
+        CAPTURE(rate);
+        auto blueprint = fixture();
+        blueprint.movers.push_back({"overlap", Model::apm4220, blueprint.movers[0].position + Vec2{10, 0}});
+        Simulation simulation(blueprint);
+        simulation.set_workload(false);
+        simulation.toggle_mover(0);
+        simulation.toggle_mover(1);
+        simulation.run();
+        REQUIRE(simulation.motion_settings().steps_per_second == 200);
+        for (int tick = 0; tick < 400; ++tick)
+            simulation.tick();
+        REQUIRE(simulation.fleet().movers[0].collision_ticks == 400);
+        const auto check_shown = [](const Simulation &shown, double seconds) {
+            for (const std::size_t mover : {0u, 1u}) {
+                CAPTURE(mover);
+                CHECK(inspection_value(inspect_mover(shown, mover), "CONTACT") ==
+                      kinetra::inspector_number(seconds) + " S");
+            }
+        };
+        check_shown(simulation, 2);
+
+        auto settings = simulation.motion_settings();
+        settings.steps_per_second = rate;
+        simulation.configure_motion(settings);
+        check_shown(simulation, 2);
+        for (unsigned tick = 0; tick < rate; ++tick)
+            simulation.tick();
+        REQUIRE(simulation.fleet().movers[0].collision_ticks == 400 + rate);
+        check_shown(simulation, 3);
+
+        std::stringstream stored;
+        i4sim::store_snapshot(stored, simulation);
+        auto again = i4sim::restored_snapshot(stored);
+        check_shown(again, 3);
+        for (unsigned tick = 0; tick < rate; ++tick)
+            again.tick();
+        check_shown(again, 4);
+    }
+}
+
 TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held") {
     Simulation standstill(corridor_fixture());
     start_corridor(standstill, false, {1900, 700}, {300, 700});

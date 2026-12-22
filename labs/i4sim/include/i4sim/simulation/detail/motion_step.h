@@ -89,6 +89,7 @@ class MotionStep {
 
     std::uint64_t collisions() const { return contacts().collisions(); }
     std::uint64_t contact_ticks() const { return contacts().contact_ticks(); }
+    double contact_seconds() const { return contacts().contact_seconds(); }
     std::uint64_t border_contact_ticks() const { return contacts().border_contact_ticks(); }
     std::size_t avoidance_limited() const { return steering().avoidance_limited(); }
     std::uint64_t infeasible_solves() const { return steering().infeasible_solves(); }
