@@ -3,13 +3,17 @@
 #include "dotio/presentation/end_screen.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/zoom.h"
+#include "kinetra_lab/storage.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/status_strip.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace dotio {
 
@@ -50,6 +54,18 @@ StudioLayout studio_layout(const ui::Frame &frame, ui::Rect area, float text_wid
     const ui::Rect card{{area.left() + pad, area.top() + pad + row},
                         {std::min(width, text_width * scale + 2 * inner), card_height}};
     return {card, bar, buttons};
+}
+
+std::vector<std::string> wrapped_within(const ui::Theme &theme, std::string_view text, float width,
+                                        std::size_t most) {
+    auto lines = ui::wrap_text(theme, ui::TextRole::small, text, width);
+    if (lines.size() > most) {
+        lines.resize(most);
+        lines.back() = ui::elided(lines.back() + "...", width, [&theme](std::string_view line) {
+            return ui::text_width(theme, ui::TextRole::small, line);
+        });
+    }
+    return lines;
 }
 
 std::vector<ui::Rect> button_row(ui::Rect row, std::size_t count, float gap) {
@@ -251,6 +267,10 @@ void ReplayStudio::render(kinetra::Runtime &runtime) {
     render_world(runtime, player_.shown());
 }
 
+void ReplayList::set_note(const StudioNote &note) {
+    note_ = {kinetra_lab::shortened(note.text, longest_list_note), note.bad};
+}
+
 std::string ReplayList::hint() const {
     if (!note_.text.empty())
         return note_.text;
@@ -271,8 +291,10 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const auto content = ui::panel(frame, bounds, "REPLAYS", replays_card);
     const float gap = theme.metrics.gap * scale;
     const ui::Rect buttons{{content.left(), content.bottom() - row}, {content.size.x, row}};
-    const auto hint_lines = ui::wrap_text(theme, ui::TextRole::small, hint(), content.size.x / scale);
     const float line = ui::text_height(theme, ui::TextRole::small) * scale + gap;
+    const float half = (buttons.top() - gap - content.top()) / 2;
+    const auto hint_lines = wrapped_within(theme, hint(), content.size.x / scale,
+                                           static_cast<std::size_t>(std::max(1.f, (half - gap) / line)));
     const float note_height = std::max(row, gap + static_cast<float>(hint_lines.size()) * line);
     const ui::Rect note{{content.left(), buttons.top() - gap - note_height}, {content.size.x, note_height}};
     const ui::Rect rows{content.corner, {content.size.x, std::max(0.f, note.top() - gap - content.top())}};

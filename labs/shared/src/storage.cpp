@@ -108,6 +108,19 @@ bool valid_utf8(std::string_view text) {
     return true;
 }
 
+std::string shortened(std::string_view text, std::size_t limit) {
+    if (text.size() <= limit)
+        return std::string(text);
+    constexpr std::string_view ellipsis = "...";
+    const auto continues = [&text](std::size_t at) {
+        return (static_cast<unsigned char>(text[at]) & 0xc0U) == 0x80U;
+    };
+    std::size_t end = limit - std::min(limit, ellipsis.size());
+    while (end > 0 && continues(end))
+        --end;
+    return std::string(text.substr(0, end)) + std::string(ellipsis);
+}
+
 bool valid_entry_name(std::string_view name) {
     if (name.empty() || name.ends_with(".tmp"))
         return false;
@@ -659,12 +672,12 @@ std::string accepted_files(const FileWanted &wanted) {
 TakenIn taken_too_large(std::string name, std::size_t limit) {
     const auto size = limit >= budgets::megabyte ? std::to_string(limit / budgets::megabyte) + " MB"
                                                  : std::to_string(limit) + " bytes";
-    auto refusal = name + " is larger than " + size + ".";
+    auto refusal = shortened(name, longest_shown_name) + " is larger than " + size + ".";
     return {TakenIn::State::too_large, std::move(name), {}, std::move(refusal)};
 }
 
 TakenIn taken_unread(std::string name) {
-    auto refusal = "Could not read " + name + ".";
+    auto refusal = "Could not read " + shortened(name, longest_shown_name) + ".";
     return {TakenIn::State::failed, std::move(name), {}, std::move(refusal)};
 }
 

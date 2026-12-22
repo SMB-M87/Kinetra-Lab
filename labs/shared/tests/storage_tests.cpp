@@ -1274,6 +1274,37 @@ TEST_CASE("a file taken in keeps its bytes and its name, and its size is checked
     }
 }
 
+TEST_CASE("a shortened text fits its limit, ends in dots and never splits a character (#475)") {
+    using kinetra_lab::shortened;
+    CHECK(shortened("", 0).empty());
+    CHECK(shortened("12345678", 8) == "12345678");
+    CHECK(shortened("123456789", 8) == "12345...");
+    for (const std::string_view character : {"\xc3\xab", "\xe6\x9d\xb1", "\xf0\x9f\x8e\xae"}) {
+        std::string text;
+        while (text.size() < 60)
+            text += character;
+        for (std::size_t limit = 3; limit < text.size(); ++limit) {
+            CAPTURE(limit);
+            const auto shown = shortened(text, limit);
+            CHECK(shown.size() <= limit);
+            CHECK(shown.size() + character.size() > limit);
+            CHECK(shown.ends_with("..."));
+            CHECK(kinetra_lab::valid_utf8(shown));
+        }
+    }
+}
+
+TEST_CASE("a refusal quotes the start of a long file name and keeps its reason (#475)") {
+    const std::string name = std::string(400, 'n') + ".txt";
+    const auto quoted = kinetra_lab::shortened(name, kinetra_lab::longest_shown_name);
+    const auto large = kinetra_lab::taken_too_large(name, 8 * kinetra_lab::budgets::megabyte);
+    CHECK(large.name == name);
+    CHECK(large.refusal == quoted + " is larger than 8 MB.");
+    const auto unread = kinetra_lab::taken_unread(name);
+    CHECK(unread.name == name);
+    CHECK(unread.refusal == "Could not read " + quoted + ".");
+}
+
 TEST_CASE("the browser's picker gets every extension and media type wanted (#475)") {
     CHECK(kinetra_lab::accepted_files({}) == "");
     CHECK(kinetra_lab::accepted_files({"Open", {{"Every file"}}, 1}) == "");

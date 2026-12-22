@@ -3567,6 +3567,55 @@ TEST_CASE("a file that is no replay is refused without holding Dotio up, however
     CHECK_MESSAGE(spent.count() < 1, "one frame took ", spent.count(), " seconds");
 }
 
+TEST_CASE("no note of Dotio's REPLAYS takes the room of the replays, however long or tall (#475)") {
+    dotio::ReplayList long_note({}, true);
+    std::string characters;
+    while (characters.size() < 4000)
+        characters += "\xe6\x9d\xb1";
+    long_note.set_note({characters, true});
+    CHECK(long_note.note().bad);
+    CHECK(long_note.note().text.size() <= dotio::longest_list_note);
+    CHECK(long_note.note().text.ends_with("..."));
+    CHECK(kinetra_lab::valid_utf8(long_note.note().text));
+
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844},
+                                     kinetra::Vec2{844, 390}, kinetra::Vec2{320, 480}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Dotio replays notes", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        struct Picture {
+            kinetra::FramePixels pixels;
+            kinetra::ui::Rect rows, button;
+        };
+        const auto picture = [&](const std::string &note) {
+            dotio::ReplayList list({}, true);
+            list.set_note({note, true});
+            const auto input = SyntheticInput{}.next_frame();
+            kinetra::ui::FrameState state;
+            runtime.begin();
+            kinetra::ui::Frame frame(input, dotio::theme(), kinetra::DebugMenu::scale(size), state, &runtime);
+            list.frame(frame, {{0, 0}, size}, true);
+            runtime.end();
+            const auto &entries = frame.explained().entries();
+            REQUIRE(entries.size() == 6);
+            return Picture{runtime.reader().frame(), entries[1].rect, entries[2].rect};
+        };
+        const auto brief = picture("Could not read none.txt.");
+        const std::string path = "Saved to /" + std::string(4000, 'W') + "/dotio-replay-42.txt.";
+        const std::string tall = "Could not read " + std::string(70, '\n') + ".txt.";
+        for (const auto &note : {path, tall, std::string(4000, 'W')}) {
+            CAPTURE(note.substr(0, 20));
+            const auto shown = picture(note);
+            CHECK(shown.rows.size.y * 5 > (shown.button.top() - shown.rows.top()) * 2);
+            int changed = 0;
+            for (int y = 0; y < static_cast<int>(shown.rows.bottom()) - 3; ++y)
+                for (int x = 0; x < static_cast<int>(size.x); ++x)
+                    changed += shown.pixels.pixel(x, y) != brief.pixels.pixel(x, y);
+            CHECK_MESSAGE(changed == 0, "the note is drawn over the replays or the title");
+        }
+    }
+}
+
 TEST_CASE("Dotio's REPLAYS keeps its hint and its notes inside the panel, on a phone too (#475)") {
     for (const kinetra::Vec2 size :
          {kinetra::Vec2{1280, 800}, kinetra::Vec2{980, 730}, kinetra::Vec2{430, 932}, kinetra::Vec2{390, 844},

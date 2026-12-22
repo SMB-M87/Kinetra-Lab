@@ -25,6 +25,8 @@ struct StoreEntry {
 
 [[nodiscard]] bool valid_utf8(std::string_view text);
 
+[[nodiscard]] std::string shortened(std::string_view text, std::size_t limit);
+
 [[nodiscard]] bool valid_entry_name(std::string_view name);
 
 class Store {
@@ -156,6 +158,8 @@ struct TakenIn {
     std::string bytes{};
     std::string refusal{};
 };
+
+inline constexpr std::size_t longest_shown_name = 80;
 
 [[nodiscard]] TakenIn taken_too_large(std::string name, std::size_t limit);
 [[nodiscard]] TakenIn taken_unread(std::string name);

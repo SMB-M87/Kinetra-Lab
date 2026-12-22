@@ -30,6 +30,8 @@ inline constexpr float free_pan_pixels_per_second = 500;
 inline constexpr std::string_view not_kept_note =
     "Not kept: it does not fit with the other replays; DOWNLOAD keeps it.";
 
+inline constexpr std::size_t longest_list_note = 240;
+
 std::string speed_text(double speed);
 std::string replay_length(std::uint64_t ticks);
 std::string replay_card_text(const OpenedReplay &replay);
@@ -83,7 +85,7 @@ class ReplayList {
     ListChoice frame(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool drawn_only);
     std::string hint() const;
     const std::vector<ListedReplay> &replays() const { return replays_; }
-    void set_note(StudioNote note) { note_ = std::move(note); }
+    void set_note(const StudioNote &note);
     const StudioNote &note() const { return note_; }
 
   private:
