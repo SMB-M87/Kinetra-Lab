@@ -1092,7 +1092,7 @@ try: Drop food at the edge of its circle and watch the bar.
 
 ```card id=evo.lab.rocks
 title: Rocks in sight
-what: The rocks and walls within its senses' reach, the world's edge included; the bar fills as the nearest is nearer.
+what: The rocks, walls and world's edge in its senses' reach; the bar fills as the nearest is nearer.
 why: Without this sense a creature would walk into every wall.
 try: Watch the bar as it walks along a rock.
 ```
