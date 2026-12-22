@@ -299,9 +299,11 @@ Scene film(std::string_view name, void (*script)(Stage &)) {
 }
 
 void play_reversi_until(Stage &stage, std::size_t moves) {
-    while (stage.reversi().table().match().moves().size() < moves)
-        place(stage);
     wait_for_turn(stage);
+    while (stage.reversi().table().match().moves().size() < moves) {
+        place(stage);
+        wait_for_turn(stage);
+    }
 }
 
 std::vector<Scene> reversi_scenes() {
