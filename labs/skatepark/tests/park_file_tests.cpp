@@ -9,6 +9,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -519,4 +520,137 @@ TEST_CASE("A park is kept in a store and opened again") {
     CHECK(holds(save_park(full, entry, kept), "no room"));
     CHECK(holds(save_park(failing, entry, kept), "could not be kept"));
     CHECK(holds(load_park(failing, entry).message, "could not be read"));
+}
+
+TEST_CASE("A start far out on a turned terrain is read back when it could be written") {
+    const Part terrain{.kind = PartKind::terrain,
+                       .place = {500, 0},
+                       .turn = 1,
+                       .grid = {.across = {-500, 500}, .along = {-500, 500}, .heights = {0, 0, 0, 0}}};
+    const KeptPark kept{.name = "Far", .park = {terrain}, .start = {.place = {1100, 0}}};
+    const auto file = read_park(text_of(kept));
+    INFO(file.message);
+    REQUIRE(file.ridable());
+    check_same(file.kept, kept);
+}
+
+TEST_CASE("A start inside the box around a turned part but beside the part is refused") {
+    auto path = ground(100, 2);
+    path.turn = 1;
+    KeptPark kept{.name = "Path", .park = {path}, .start = {.place = in_park(path, {40, 0})}};
+    auto document = json::parse(text_of(kept));
+    CHECK(read_park(document.dump()).ridable());
+    const auto beside = in_park(path, {0, 40});
+    kept.start.place = beside;
+    CHECK(write_park(kept).message == "This park cannot be ridden: its start is beside the park");
+    document["data"]["start"]["place"] = {beside.x, beside.y};
+    CHECK(message_of(document.dump()) == "This park cannot be ridden: its start is beside the park");
+}
+
+TEST_CASE("A file nested 64 deep is still understood, and one level more is not a park") {
+    const auto newer = [](std::size_t depth) {
+        return "{\"format\":\"skatepark.park\",\"version\":2,\"name\":\"Deep\",\"data\":" +
+               std::string(depth - 1, '[') + std::string(depth - 1, ']') + "}";
+    };
+    CHECK(message_of(newer(64)) ==
+          "This park was made with a newer version of Skatepark: update Skatepark to open it");
+    CHECK(message_of(newer(65)) == "This file is not a park, or it is damaged");
+}
+
+TEST_CASE("Brackets and quotes inside a text are not nesting") {
+    auto document = json::parse(text_of(every_part()));
+    document["summary"] = "\"" + std::string(100, '[') + "\\\"" + std::string(100, '{');
+    const auto file = read_park(document.dump());
+    INFO(file.message);
+    REQUIRE(file.ridable());
+    check_same(file.kept, every_part());
+}
+
+TEST_CASE("A file of exactly 2 MB opens and one byte more is too large, also from a store") {
+    kinetra_lab::MemoryStore store;
+    const auto entry = park_entry("Padded");
+    auto text = text_of(every_part());
+    text.resize(2'097'152, ' ');
+    store.write(entry, text);
+    CHECK(read_park(text).ridable());
+    CHECK(load_park(store, entry).ridable());
+    text += ' ';
+    store.write(entry, text);
+    CHECK(message_of(text) == "This file is too large to be a park");
+    CHECK(load_park(store, entry).message == "This file is too large to be a park");
+}
+
+TEST_CASE("A park cut off at any byte is refused as damaged") {
+    const auto text = text_of({.name = "Cut", .park = {ground(20, 20), pad(3)}, .start = {}});
+    REQUIRE(text.ends_with("}\n"));
+    for (std::size_t end = 0; end + 2 <= text.size(); ++end) {
+        CAPTURE(end);
+        CHECK(message_of(std::string_view(text).substr(0, end)) ==
+              "This file is not a park, or it is damaged");
+    }
+}
+
+TEST_CASE("Any later version is newer, also with more parts than fit or without a name") {
+    for (const auto version :
+         {std::uint64_t{3}, std::uint64_t{1} << 40U, std::numeric_limits<std::uint64_t>::max()}) {
+        CAPTURE(version);
+        auto document = json::parse(text_of(every_part()));
+        document["version"] = version;
+        document["data"]["parts"] = json::array_t(most_parts + 1);
+        document.erase("name");
+        CHECK(message_of(document.dump()) ==
+              "This park was made with a newer version of Skatepark: update Skatepark to open it");
+    }
+}
+
+TEST_CASE("A number that is not finite is refused anywhere in a park when it is written") {
+    for (const float wrong : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                              -std::numeric_limits<float>::infinity()}) {
+        std::vector<KeptPark> parks(7, every_part());
+        parks[0].start.place.y = wrong;
+        parks[1].park[0].place.x = wrong;
+        parks[2].park[0].base = wrong;
+        parks[3].park[0].sizes[Size::length] = wrong;
+        parks[4].park[0].sizes[Size::steps] = wrong;
+        parks[5].park[1].grid.along[1] = wrong;
+        parks[6].park[1].grid.heights[3] = wrong;
+        for (std::size_t at = 0; at < parks.size(); ++at) {
+            CAPTURE(wrong);
+            CAPTURE(at);
+            const auto written = write_park(parks[at]);
+            CHECK(written.text.empty());
+            CHECK(holds(written.message, "This park cannot be ridden: "));
+        }
+    }
+}
+
+TEST_CASE("A name of 60 bytes is kept whole") {
+    auto kept = reference();
+    kept.name.clear();
+    for (int letter = 0; letter < 30; ++letter)
+        kept.name += "\xc3\xb8";
+    const auto file = read_park(text_of(kept));
+    REQUIRE(file.ridable());
+    CHECK(file.kept.name == kept.name);
+}
+
+TEST_CASE("A park on disk opens in a later session, and a refused save leaves it as it was") {
+    const auto root = std::filesystem::temp_directory_path() / "kinetra_skatepark_park_file";
+    std::filesystem::remove_all(root);
+    const auto entry = park_entry("Every part");
+    {
+        kinetra_lab::FolderStore store(root);
+        CHECK(save_park(store, entry, every_part()).empty());
+    }
+    {
+        kinetra_lab::FolderStore later(root);
+        auto broken = every_part();
+        broken.start.place = {150, 150};
+        CHECK(save_park(later, entry, broken) == write_park(broken).message);
+        CHECK(later.read(entry) == text_of(every_part()));
+        const auto file = load_park(later, entry);
+        CHECK(file.ridable());
+        check_same(file.kept, every_part());
+    }
+    std::filesystem::remove_all(root);
 }
