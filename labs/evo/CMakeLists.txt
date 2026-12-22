@@ -240,6 +240,11 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_evo_arguments:graduates PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
         "^Graduates: 32 of the schools of the meadow \\(tribe 0\\), the maze \\(tribe 1\\), the rift \\(tribe 2\\) and the open world \\(tribe 3\\)\nMovement: bodies\n +seconds +creatures +meadow +maze +rift +open +food [^\n]+\n +0 +48 +12 +12 +12 +12 +160 ")
+    add_test(NAME kinetra_evo_arguments:first-cart
+        COMMAND kinetra_evo --settle --one-founder --graduates --seed 3 --seconds 440)
+    set_tests_properties(kinetra_evo_arguments:first-cart PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION
+        "\nTribe 0 found the wheel at ([0-9.]+) s\n(Tribe 0 [^\n]+\n)*First cart made at [0-9.]+ s\nLadder: CHILD ")
     add_test(NAME kinetra_evo_arguments:open-world COMMAND kinetra_evo --open-world --seconds 1)
     set_tests_properties(kinetra_evo_arguments:open-world PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
