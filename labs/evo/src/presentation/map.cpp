@@ -107,11 +107,17 @@ kinetra::ui::Rect moved_into(kinetra::ui::Rect rect, kinetra::ui::Rect room) {
         rect.size};
 }
 
-std::optional<Vec2> pressed_place(const MapContent &content, const kinetra::ui::MinimapFit &fit, float scale,
-                                  float density, Vec2 at) {
+std::optional<Vec2> pressed_place(const MapContent &content, std::span<const MapName> names,
+                                  const kinetra::ui::MinimapFit &fit, float scale, float density, Vec2 at) {
     for (const auto &mark : content.marks)
         if (kinetra::distance(fit.to_screen(mark.at), at) <= mark.radius * scale)
             return std::nullopt;
+    for (const auto &name : names)
+        if (name.rect.contains(at)) {
+            const auto &area = content.places[name.place].area;
+            const bool inside = kinetra::ui::distance_to(fit.to_screen(area), at) == 0;
+            return inside ? std::nullopt : std::optional(area.center());
+        }
     const MapPlace *nearest = nullptr;
     float least = map_place_reach * kinetra::ui::clamp_density(density);
     for (const auto &place : content.places) {
@@ -285,7 +291,8 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
         if (actions.point.started) {
             const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
             state.pressed_at = at;
-            state.place = pressed_place(content, fit, scale, input.density, at);
+            const auto names = map_names(theme, map_name_scale(theme, camera.viewport), fit, content.places);
+            state.place = pressed_place(content, names, fit, scale, input.density, at);
         }
         if (kinetra::distance(at, state.pressed_at) > kinetra::GestureThresholds{}.click_slop)
             state.place.reset();
