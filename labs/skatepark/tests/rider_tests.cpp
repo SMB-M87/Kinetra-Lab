@@ -200,10 +200,10 @@ TEST_CASE("Holding up in the bowl keeps the height, and without it the ride dies
 TEST_CASE("Holding up, a rider who crosses the bowl through its corners stays on the board" *
           doctest::test_suite("long")) {
     const auto park = reference_park();
-    for (const int turn : {3, 7}) {
-        CAPTURE(turn);
-        Ride ride(park, {.place = in_the_bowl().place, .turn = turn});
-        ride.go(20, up);
+    for (const auto &start : {Spot{{-5, 1.8f}, 3}, Spot{{-4.95f, 1.4f}, 1}, Spot{{-4.75f, 1.4f}, 5}}) {
+        CAPTURE(start.turn);
+        Ride ride(park, start);
+        ride.go(40, up);
         CHECK(ride.rider.state().falls == 0);
     }
 }
@@ -591,7 +591,7 @@ TEST_CASE("A rider who rolls slowly into a wall comes back slower and does not f
 
 TEST_CASE("A rider who rolls slowly off a low ledge leans back and stays on the board") {
     for (int turn = 0; turn < turns; ++turn)
-        for (const float speed : {0.7f, 1.f, 1.4f, 1.7f, 2.f, 2.5f}) {
+        for (const float speed : {-2.5f, -1.7f, -1.4f, -0.7f, 0.7f, 1.f, 1.4f, 1.7f, 2.f, 2.5f}) {
             CAPTURE(turn);
             CAPTURE(speed);
             Ride ride({ground(),
