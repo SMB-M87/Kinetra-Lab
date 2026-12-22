@@ -333,6 +333,44 @@ TEST_CASE("nothing of a world far below the window is drawn in it, not even the 
     }
 }
 
+TEST_CASE("the time to an encounter stands beside the agent's outline on the floor, in every view") {
+    Runtime runtime("Demo encounter labels", int(desktop.x), int(desktop.y));
+    open_window(runtime, desktop);
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Application application(demo::default_agent_count, 7, Scenario::crossing);
+        FrameCommands aided;
+        aided.debug = true;
+        aided.aids = kinetra::AidedBodies::all;
+        const auto &simulation = application.simulation();
+        const auto &agents = simulation.population().agents();
+        const auto warned = [&](const auto &agent) {
+            const auto *aids = simulation.record().aids(agent.body());
+            return aids && aids->encounter;
+        };
+        for (int frame = 0; frame < 600 && std::ranges::none_of(agents, warned); ++frame)
+            application.advance(1.0 / 60, aided, runtime.camera, view);
+        const auto agent = std::ranges::find_if(agents, warned);
+        REQUIRE(agent != agents.end());
+        demo::render(runtime, application, {Layer::aids}, {}, view);
+        const auto bare = runtime.reader().frame();
+        demo::render(runtime, application, {Layer::aids, Layer::encounter}, {}, view);
+        const auto named = runtime.reader().frame();
+        const Vec2 met = simulation.record().aids(agent->body())->encounter->agent;
+        const Vec2 at = pixel_at(runtime.camera, view, met);
+        const kinetra::SceneCamera eye{runtime.camera, view};
+        const float radius =
+            simulation.bodies().body(agent->body()).radius * eye.pixels_per_unit(kinetra::at_height(met, 0));
+        int lettered = 0;
+        for (int y = 0; y < 7; ++y)
+            for (int x = 0; x < 30; ++x) {
+                const int column = int(at.x + radius) + 4 + x, row = int(at.y - radius) - 9 + y;
+                lettered += named.pixel(column, row) != bare.pixel(column, row);
+            }
+        CHECK(lettered > 20);
+    }
+}
+
 TEST_CASE("every layer draws in every view, alone and together, with an agent selected") {
     for (const Vec2 window : {desktop, phone}) {
         Runtime runtime("Demo layers", int(window.x), int(window.y));
