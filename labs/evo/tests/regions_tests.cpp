@@ -350,7 +350,7 @@ TEST_CASE("what grows, a camp and its fire stay off the walls, the water, the fa
                 if (lay)
                     continue;
                 if (piece.kind == evo::Material::wood) {
-                    CHECK(beside(piece.position, 64));
+                    CHECK(beside(piece.position, 2 * kinetra::length(settings.half_extents)));
                     CHECK((beside(piece.position, 1) || !world.river()->across(piece.position)));
                 } else {
                     CHECK((beside(piece.position, 1) || holds(world.river()->stone_ground, piece.position)));
@@ -368,6 +368,46 @@ TEST_CASE("what grows, a camp and its fire stay off the walls, the water, the fa
         CHECK(camps > 0);
         CHECK(world.tally().eaten > 0);
     }
+}
+
+TEST_CASE("a line keeps to its start until its first fire, and then founds camps round its hearths") {
+    for (const auto start : evo::all_regions)
+        for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+            CAPTURE(evo::region_name(start));
+            CAPTURE(seed);
+            auto world = line_from(start, seed);
+            const auto &settings = world.settings();
+            const auto home = evo::region_place(start).start;
+            const kinetra::Vec2 glow{settings.fire_glow, settings.fire_glow};
+            const auto box = [&](kinetra::Vec2 center) {
+                return kinetra::Aabb{center - settings.half_extents, center + settings.half_extents};
+            };
+            while (world.seconds() < 240) {
+                std::vector<kinetra::Vec2> hearths{home};
+                for (const auto &camp : world.camps())
+                    if (camp.hearth)
+                        hearths.push_back(camp.center);
+                const auto camps = world.camps().size();
+                const bool unlit = world.tally().fires_lit == 0;
+                world.tick();
+                if (world.tally().fires_lit == 0)
+                    for (const auto food : world.food())
+                        CHECK(holds(box(home), food));
+                if (world.camps().size() <= camps)
+                    continue;
+                const auto older = std::span(world.camps()).first(camps);
+                const bool awaits_stones = std::ranges::any_of(older, [&](const evo::Camp &camp) {
+                    return !camp.hearth && camp.stock[static_cast<std::size_t>(evo::Material::stone)] <
+                                               settings.hearth_stones;
+                });
+                CAPTURE(world.ticks());
+                CHECK_FALSE((unlit && awaits_stones));
+                const auto center = world.camps().back().center;
+                CHECK(std::ranges::any_of(hearths, [&](kinetra::Vec2 hearth) {
+                    return holds(box(hearth).expanded(-glow), center);
+                }));
+            }
+        }
 }
 
 TEST_CASE("the gate counts a bump once, stays shut at eleven, and opens at twelve on a store of food") {

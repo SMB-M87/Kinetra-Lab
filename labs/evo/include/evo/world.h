@@ -415,6 +415,9 @@ class World {
 
     kinetra::Vec2 free_point(float margin);
     kinetra::Vec2 free_point(float margin, kinetra::Aabb region);
+    kinetra::Aabb box_round(kinetra::Vec2 center) const;
+    std::vector<kinetra::Vec2> homes() const;
+    kinetra::Aabb region_resource_box(float home_share);
     kinetra::Aabb resource_box();
     kinetra::Vec2 resource_point(float margin);
     void grow_wood_near_bank();
@@ -480,6 +483,7 @@ class World {
     std::optional<std::size_t> wanted_piece(kinetra::Vec2 position, float reach,
                                             const std::array<int, material_kinds> &demand) const;
     bool camp_fits(kinetra::Vec2 center) const;
+    bool region_camp_fits(kinetra::Vec2 center) const;
     bool hunter_in_sight(const Creature &creature) const;
     bool can_work(const Creature &creature) const;
     std::optional<kinetra::Vec2> work_target(const Creature &creature, float reach) const;

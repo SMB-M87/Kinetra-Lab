@@ -652,12 +652,43 @@ kinetra::Aabb World::resource_box() {
     if (!open_ || creatures_.empty())
         return bounds_;
     const auto index = kinetra::uniform_index(placement_, static_cast<int>(creatures_.size()));
-    const auto center = creatures_[static_cast<std::size_t>(index)].position;
+    return box_round(creatures_[static_cast<std::size_t>(index)].position);
+}
+
+kinetra::Aabb World::box_round(kinetra::Vec2 center) const {
     return {center - settings_.half_extents, center + settings_.half_extents};
 }
 
+std::vector<kinetra::Vec2> World::homes() const {
+    std::vector<kinetra::Vec2> found{bounds_.center()};
+    for (const auto &camp : camps_)
+        if (camp.hearth)
+            found.push_back(camp.center);
+    return found;
+}
+
+kinetra::Aabb World::region_resource_box(float home_share) {
+    if (!settings_.settling)
+        return resource_box();
+    if (tally_.fires_lit == 0)
+        return bounds_;
+    auto lived_in = homes();
+    std::erase_if(lived_in, [this](kinetra::Vec2 home) {
+        const auto box = box_round(home);
+        return std::ranges::none_of(creatures_, [&](const Creature &creature) {
+            return box.overlaps({creature.position, creature.position});
+        });
+    });
+    const bool at_home = kinetra::uniform_unit(placement_) < home_share;
+    if (!at_home || lived_in.empty())
+        return resource_box();
+    const auto index = kinetra::uniform_index(placement_, static_cast<int>(lived_in.size()));
+    return box_round(lived_in[static_cast<std::size_t>(index)]);
+}
+
 kinetra::Vec2 World::resource_point(float margin) {
-    return free_point(margin, resource_box());
+    constexpr float food_home_share = 0.7f;
+    return free_point(margin, has_regions() ? region_resource_box(food_home_share) : resource_box());
 }
 
 bool World::far_from_creatures(kinetra::Vec2 point) const {

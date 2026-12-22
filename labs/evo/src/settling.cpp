@@ -244,7 +244,21 @@ bool World::clear(kinetra::Vec2 center, float radius) const {
     return !on_rock && !on_wall;
 }
 
+bool World::region_camp_fits(kinetra::Vec2 center) const {
+    const kinetra::Vec2 inward{-settings_.fire_glow, -settings_.fire_glow};
+    const auto places = homes();
+    const bool near_home = std::ranges::any_of(places, [&](kinetra::Vec2 home) {
+        return box_round(home).expanded(inward).overlaps({center, center});
+    });
+    const bool awaits_stones = tally_.fires_lit == 0 && std::ranges::any_of(camps_, [&](const Camp &camp) {
+                                   return !camp.hearth && camp.stock[stone] < settings_.hearth_stones;
+                               });
+    return near_home && !awaits_stones;
+}
+
 bool World::camp_fits(kinetra::Vec2 center) const {
+    if (has_regions() && !region_camp_fits(center))
+        return false;
     if (river_ && !river_->near_bank().overlaps({center, center}))
         return false;
     const float glow = settings_.fire_glow;
@@ -668,8 +682,12 @@ void World::raise(Camp &camp, Craft craft) {
 }
 
 void World::grow_wood_near_bank() {
+    constexpr float start_share = 0.7f;
     const float margin = settings_.creature_radius;
-    auto box = resource_box();
+    auto box = region_resource_box(1);
+    if (settings_.settling && tally_.fires_lit == 0)
+        box = {box.center() - settings_.half_extents * start_share,
+               box.center() + settings_.half_extents * start_share};
     box.max.x = std::min(box.max.x, river_->near_x);
     if (box.max.x - box.min.x <= 2 * margin)
         return;
