@@ -29,8 +29,8 @@ def checks_script() -> str:
 
 
 def run_checks(changes: str = "success", skip: str = "false", linux: str = "success",
-               windows: str = "success", web: str = "success", step: str = "false") -> int:
-    env = dict(os.environ, CHANGES=changes, SKIP=skip, STEP=step, LINUX=linux, WINDOWS=windows, WEB=web)
+               windows: str = "success", web: str = "success", train_step: str = "false") -> int:
+    env = dict(os.environ, CHANGES=changes, SKIP=skip, TRAIN_STEP=train_step, LINUX=linux, WINDOWS=windows, WEB=web)
     done = subprocess.run(["bash", "-e", "-c", checks_script()], env=env,
                           capture_output=True, text=True, check=False)
     return done.returncode
@@ -95,26 +95,26 @@ class ChecksTests(unittest.TestCase):
     def test_a_failed_changes_job_fails_the_gate_even_when_windows_passed(self) -> None:
         self.assertNotEqual(run_checks(changes="failure"), 0)
 
-    def test_a_step_passes_with_every_build_job_skipped(self) -> None:
-        self.assertEqual(run_checks(step="true", linux="skipped", windows="skipped",
+    def test_a_train_step_passes_with_every_build_job_skipped(self) -> None:
+        self.assertEqual(run_checks(train_step="true", linux="skipped", windows="skipped",
                                     web="skipped"), 0)
 
-    def test_a_step_with_failed_light_checks_fails(self) -> None:
-        self.assertNotEqual(run_checks(changes="failure", step="true", linux="skipped",
+    def test_a_train_step_with_failed_light_checks_fails(self) -> None:
+        self.assertNotEqual(run_checks(changes="failure", train_step="true", linux="skipped",
                                        windows="skipped", web="skipped"), 0)
 
     def test_a_build_into_main_with_every_build_job_skipped_fails(self) -> None:
         self.assertNotEqual(run_checks(linux="skipped", windows="skipped", web="skipped"), 0)
 
 
-STEP = "startsWith(github.base_ref, 'integration/')"
+TRAIN_STEP = "startsWith(github.event.pull_request.base.ref, 'integration/')"
 
 
 def evaluate(expression: str, base_ref: str, event: str = "pull_request",
              changes: str = "success", skip: str = "false") -> object:
     text = expression.strip().removeprefix("${{").removesuffix("}}")
     for name, value in {
-        "github.base_ref": base_ref,
+        "github.event.pull_request.base.ref": base_ref,
         "github.event_name": event,
         "needs.changes.result": changes,
         "needs.changes.outputs.skip_build": skip,
@@ -129,13 +129,13 @@ def evaluate(expression: str, base_ref: str, event: str = "pull_request",
 
 
 @NEEDS_YAML
-class StepPullRequestTests(unittest.TestCase):
+class TrainStepTests(unittest.TestCase):
     HEAVY = ("linux", "windows", "web")
 
     def runs(self, job: str, base_ref: str, **needs: str) -> bool:
         return bool(evaluate(workflow()["jobs"][job]["if"], base_ref, **needs))
 
-    def test_a_step_skips_every_heavy_job(self) -> None:
+    def test_a_train_step_skips_every_heavy_job(self) -> None:
         for job in (*self.HEAVY, "bench"):
             for changes in ("success", "failure"):
                 with self.subTest(job=job, changes=changes):
@@ -154,22 +154,22 @@ class StepPullRequestTests(unittest.TestCase):
             with self.subTest(job=job):
                 self.assertTrue(self.runs(job, "", event="push"))
 
-    def test_a_step_checks_the_documentation_links(self) -> None:
+    def test_a_train_step_checks_the_documentation_links(self) -> None:
         condition = next(s["if"] for s in workflow()["jobs"]["changes"]["steps"]
                          if s.get("name", "").startswith("Documentation links"))
         self.assertTrue(evaluate(condition, "integration/evo-1198"))
         self.assertTrue(evaluate(condition, "main", skip="true"))
         self.assertFalse(evaluate(condition, "main"))
 
-    def test_the_gate_of_a_step_is_not_the_check_that_main_requires(self) -> None:
+    def test_the_gate_of_a_train_step_is_not_the_check_that_main_requires(self) -> None:
         name = workflow()["jobs"]["checks"]["name"]
         self.assertEqual(evaluate(name, "main"), "checks")
         self.assertEqual(evaluate(name, "", event="push"), "checks")
-        self.assertEqual(evaluate(name, "integration/evo-1198"), "checks (step)")
+        self.assertEqual(evaluate(name, "integration/evo-1198"), "checks (train step)")
 
     def test_the_gate_reads_the_same_condition(self) -> None:
         env = workflow()["jobs"]["checks"]["steps"][0]["env"]
-        self.assertEqual(env["STEP"], "${{ " + STEP + " }}")
+        self.assertEqual(env["TRAIN_STEP"], "${{ " + TRAIN_STEP + " }}")
 
     def test_a_new_push_cancels_the_run_it_supersedes(self) -> None:
         concurrency = workflow()["concurrency"]
