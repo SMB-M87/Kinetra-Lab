@@ -180,6 +180,13 @@
 </details>
 
 <details>
+<summary><b>Skatepark</b> (1)</summary>
+
+- [Overview](Skatepark)
+
+</details>
+
+<details>
 <summary><b>Launcher</b> (8)</summary>
 
 - [Overview](Launcher)

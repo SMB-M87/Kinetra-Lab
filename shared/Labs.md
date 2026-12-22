@@ -1,6 +1,6 @@
 # Labs
 
-A lab is a small program built on the Kinetra engine to try something out: a crowd that avoids itself, a survival game with thinking enemies, a factory floor, a world of artificial creatures, a board game. There are five you can play, and each owns its own rules, its own look and its own tests. This page tells what they have in common, so that you do not have to learn it five times.
+A lab is a small program built on the Kinetra engine to try something out: a crowd that avoids itself, a survival game with thinking enemies, a factory floor, a world of artificial creatures, a board game. There are five you can play, and each owns its own rules, its own look and its own tests. [Skatepark](Skatepark) has a park to look at. This page tells what they have in common, so that you do not have to learn it five times.
 
 ## Table of contents
 
@@ -16,7 +16,7 @@ A lab is a small program built on the Kinetra engine to try something out: a cro
 
 Subpages: [Explain cards](Shared-cards) · [Touch and pointer](Shared-controls) · [Look and sound](Shared-look) · [Shared code](Shared-code)
 
-The labs: [Demo](Demo) · [Dotio](Dotio) · [i4sim](I4sim) · [Evo](Evo) · [Reversi](Reversi)
+The labs: [Demo](Demo) · [Dotio](Dotio) · [i4sim](I4sim) · [Evo](Evo) · [Reversi](Reversi) · [Skatepark](Skatepark)
 
 ## Visual overview
 

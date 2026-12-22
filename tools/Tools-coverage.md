@@ -44,7 +44,7 @@ The counters keep adding up. For a second report, build again or delete the `.gc
 
 ## What it counts
 
-**The code**: everything in Demo, Dotio, i4sim, Reversi, the shared code and the experiment harness that works without a window. What draws is left out, because this build has no window. The launcher and the capture tool are left out for the same reason. Evo is not in the report either. Kinetra counts its own code.
+**The code**: everything in Demo, Dotio, i4sim, Reversi, Skatepark, the shared code and the experiment harness that works without a window. What draws is left out, because this build has no window. The launcher and the capture tool are left out for the same reason. Evo is not in the report either. Kinetra counts its own code.
 
 **The tests**: all that need no window, except three groups. The soak tests run long but reach no other code than shorter ones. The *gates*, tests that replay whole experiments, add almost nothing and take long. Evo's tests are of no use here while Evo is not counted. Together the last two took nearly half of the time for less than one percent of the lines. All of them still run elsewhere in CI.
 

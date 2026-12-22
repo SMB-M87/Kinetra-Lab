@@ -97,7 +97,7 @@ Kinetra's [rules for tests](https://github.com/SMB-M87/Kinetra/wiki/Tools-testin
 
 ```sh
 python3 external/Kinetra/tools/check_test_input.py launcher/tests labs/demo/tests labs/dotio/tests \
-    labs/i4sim/tests labs/reversi/tests labs/shared/tests tools/capture
+    labs/i4sim/tests labs/reversi/tests labs/skatepark/tests labs/shared/tests tools/capture
 ```
 
 ## A cloud session sets itself up

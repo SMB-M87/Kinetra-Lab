@@ -59,6 +59,8 @@ Evo's program links the school and the saves as well.
 
 **Reversi** leaves something out: its program has no control channel, so it does not link `Kinetra::Control`.
 
+**Skatepark** has its logic, a presentation and a program, but no place in the launcher. Its program starts its own session without `kinetra_sessions` and has no control channel.
+
 ## The composition roots
 
 ```mermaid
@@ -74,7 +76,7 @@ flowchart TD
 
 *Takeaway:* the launcher and the capture tool start sessions through the same registrations, so a capture shows what the launcher starts.
 
-`kinetra_sessions` is the one place where all labs meet. A presentation never links it back. Because of that a lab's session can be reused by any program without dragging a menu along.
+`kinetra_sessions` is the one place where all labs of the launcher meet. A presentation never links it back. Because of that a lab's session can be reused by any program without dragging a menu along.
 
 The [capture tool](Tools-capture) is built only where zlib is found.
 
