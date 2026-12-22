@@ -10,6 +10,7 @@ The window shows Evo's world from above. Everything in it means something: a rim
 - [Camps](#camps)
 - [Night](#night)
 - [A brain at work](#a-brain-at-work)
+- [The whole brain](#the-whole-brain)
 - [Asking what something is](#asking-what-something-is)
 
 [Evo](Evo) · [Documentation index](Home)
@@ -60,17 +61,27 @@ In a world with [nights](Evo-habitats-night#night-and-day) the ground dims, and 
 
 ## A brain at work
 
-Click a creature and the camera follows it. A panel at the right opens its brain, and you see how far it senses and a line to the food it smells.
+Why does she turn left there? Switch to [LAB](Evo-playing#two-views-play-and-lab) and click her. In the world you now see how far she senses and a line to what she is after. The panel at the right answers in three steps, from the top down:
+
+- **GOAL** says in words what she is after: *To food*, *To the fire, carrying wood*, or *No goal in reach*.
+- **SENSES** are four bars: food (for a hunter its prey), rocks, hunters, and the loudest call she hears. The first three fill as the nearest one comes nearer, the last with loudness. She smells food from farther than she sees, so she can have a goal with no food in sight.
+- **BRAIN AT WORK** shows how the one becomes the other. Her 32 inputs stand at the left in seven rows, where `ROCK x8` is the strongest of eight directions. In the middle are twelve hidden units, at the right the three outputs FWD, LEFT and CALL. Orange is positive and blue negative. A thick line carries a strong signal at this moment, so you can follow one from HUNGER to the steering.
+
+The title has her name or number, her generation, and her energy with the most she can store. RENAME gives a creature a name of up to 24 letters, digits, spaces or hyphens. The game pauses while you type; Enter saves, and Escape or a press beside the field cancels. The name lasts for this run.
+
+Select a creature that is calling and lines run to everyone who heard it, each with an arrow for where that listener is going. Pause to look at them calmly.
+
+## The whole brain
+
+Seven rows are enough to follow a decision. Whoever works on brains wants all 32 inputs, and gets them in [debug mode](Evo-playing#settings-and-debug-mode): click a creature and the whole brain opens at the right.
 
 ![A selected green creature with its sensing range on the left, its brain panel on the right with squares changing as it steers](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/evo-brain-clip.gif)
 
-Each square is one number at this moment: a sense, a hidden unit in the middle, or one of the three outputs, FWD, LEFT and CALL. Orange is positive, blue is negative, and the lines are the heaviest connections. When hunger rises or a wall comes near you can follow it through to the steering.
+Each square is one number at this moment, and the lines are the heaviest connections. When a wall comes near you can see in which direction it is felt, and follow it through to the steering.
 
 A [mind](Evo-minds) shows more: next to each unit what it is moving toward, a teal frame around units with a long memory, and a white line to the object it pays most attention to.
 
-Select a creature that is calling and lines run to everyone who heard it, each with an arrow for where that listener is going. The panel counts them under HEARD BY. Pause to look at them calmly.
-
-NAME CREATURE gives it a name of up to 24 letters, digits, spaces or hyphens. The game pauses while you type; Enter saves and Escape cancels. The name lasts for this run.
+HEARD BY counts who heard its call. LOCK CAMERA and NAME CREATURE do what FOLLOW and RENAME do in LAB.
 
 ## Asking what something is
 
@@ -78,4 +89,4 @@ Press `?` beside SETTINGS and rest the pointer on anything. A card tells what it
 
 A test requires that nothing on the screen lacks a card, in every world and with every debug layer on. The texts of all cards are on the [cards page](Evo-docs-cards); [Labs](Labs#explain-cards) tells how cards work.
 
-The drawing itself is in [presentation.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/presentation.cpp). It only reads the world: no rule depends on a lean, a trail or a leg.
+The drawing itself is in [presentation.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/presentation.cpp), and LAB's part in [lab_view.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/lab_view.cpp). What the panel says, such as the goal in words, is worked out without a window in [inspection.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/inspection.h). It only reads the world: no rule depends on a lean, a trail or a leg.

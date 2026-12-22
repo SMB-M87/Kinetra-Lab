@@ -40,6 +40,6 @@ cmake --build --preset release --target kinetra_evo_advance_open_world
 
 ## The hunter beside the world
 
-In debug mode your hand can release hunters. Each is a copy of a hunter that has been to school, and the open world holds none and holds no school at its start. So one hunter is stored beside it, as a creature code in [open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter): Demo's pupil for the world's seed. The packs that come at [night](Evo-habitats-night#night-and-day) in other worlds are copies of it too.
+In [LAB](Evo-hand#three-more-in-lab) your hand can release hunters. Each is a copy of a hunter that has been to school, and the open world holds none and holds no school at its start. So one hunter is stored beside it, as a creature code in [open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter): Demo's pupil for the world's seed. The packs that come at [night](Evo-habitats-night#night-and-day) in other worlds are copies of it too.
 
 It belongs to your hand, not to the world, so no new hunter walks in after the last one dies. When Demo's school changes, `kinetra_evo_hold_open_hunter` stores it again.

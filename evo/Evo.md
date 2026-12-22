@@ -50,13 +50,13 @@ It first sends its founders to school and tells how that went. The five minutes 
 
 Drag to move the camera, use the wheel to zoom, and click a creature to follow it. A right click uses the tool in your hand: 1 is food, 2 wood, 3 stone. On a phone you tap, drag, and hold one finger still. `?` explains whatever you point at.
 
-[Playing Evo](Evo-playing) has all controls, the goals of ONE LINE and debug mode. [The hand](Evo-hand) tells what your help can do and why it runs out.
+[Playing Evo](Evo-playing) has all controls, the goals of ONE LINE and the two views, PLAY and LAB. [The hand](Evo-hand) tells what your help can do and why it runs out.
 
 ## What you see
 
 Discs are *grazers*, which eat the green food. The color of a disc's rim is its *tribe*: everyone who descends from the same school or founder. Red rings are *hunters*, which eat grazers. A pale circle means that a creature is calling. A ring on the ground in a tribe's color is a camp, with its pile, its hearth and what the tribe has built.
 
-Click a creature and you can look into its head:
+Press LAB, click a creature, and you can look into its head. Debug mode shows the whole brain, as in this clip:
 
 ![A selected green creature with its sensing range on the left, its brain panel on the right with squares changing as it steers](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/evo-brain-clip.gif)
 

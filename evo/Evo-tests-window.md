@@ -18,6 +18,8 @@ What a player sees and touches is the hardest part to test, and the part where m
 
 The class `Application` is the game without its drawing: camera, clock, selection, hand. [application_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/application_tests.cpp) plays it by calling it. Pause, a single tick and speed must do what they say. Slow motion at a quarter takes four times the frames and must run *exactly* the ticks of normal speed. A restart of a stored world is that world again.
 
+Switching between PLAY and LAB may change nothing in the world. Two worlds run side by side, one that switches every seventh frame and one that never does, and their fingerprints must agree. What LAB's panel says about a creature is checked in [inspection_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/inspection_tests.cpp).
+
 Groups and overlays are checked the same way. A group from the fast search must equal one found by flooding over all pairs. Every piece of food is counted once in the food overlay, and the light overlay marks exactly the cells a fire lights.
 
 ## The hand
@@ -26,7 +28,7 @@ Each tool has a preview, a use and a reason not to work, and all three are teste
 
 **Charges.** A use spends one of three; an empty tool does nothing and says so. One comes back per ten seconds of the *world's* time, each tool apart, whatever the speed. Time does not count while a tool is full. A restart gives a full hand.
 
-**Who may use what.** FOOD, WOOD and STONE are for playing, the other three appear only in debug mode. Leaving debug mode puts FOOD back in the hand. WOOD and STONE wait until there is a camp.
+**Who may use what.** FOOD, WOOD and STONE are for playing, the other three appear only in LAB, with debug mode on or off. Going back to PLAY puts FOOD back in the hand. WOOD and STONE wait until there is a camp.
 
 **The effect.** Wood gives a camp five pieces and stone four. A click where there is no camp changes nothing. A drought runs once at a time, with a countdown, and ends. Without a stored hunter, HUNTERS is dimmed and its card says why.
 
@@ -51,6 +53,8 @@ Pressing `?` explains whatever is under the pointer. A new button without a card
 It also checks what lies on top. A creature inside a debug circle keeps its own card, and in a camp each fire, hut and pile keeps its card over the ground beneath it.
 
 The same suite guards the layout. Buttons in the top row must not overlap, in the launcher's smallest window and in a large one. The hand must keep clear of the map and of the brain panel's buttons, with the statistics open and shut, and every tool that is drawn must pick when you click it. The statistics sheet stays shut until STATS opens it, and is tried on eleven phone sizes: on a short screen it drops whole lines, but never the time and the generations.
+
+PLAY and LAB are tried in five windows, from 1280 by 800 down to a phone of 360 by 640 and one in landscape, with the statistics open and shut. Nothing may overlap there, except what the test names in `known_to_overlap`. A new panel goes into its list `chrome`.
 
 ## Fingers
 

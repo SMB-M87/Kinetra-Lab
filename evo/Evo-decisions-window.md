@@ -1,13 +1,13 @@
 # Why the screen and the hand work this way
 
-Evo opens on one small creature with a name, in a meadow, with nothing else to read. The numbers, the brain and the tools for experiments are all there, but behind a button or a click. This page explains why the screen shows so little, and why the hand, the camera and the drawing behave as they do.
+Evo opens on one small creature with a name, in a meadow, with nothing else to read. The numbers, the brain and the tools for experiments are all there, but behind a button. This page explains why the screen shows so little, and why the hand, the camera and the drawing behave as they do.
 
 ## Table of contents
 
 - [One creature to follow](#one-creature-to-follow)
 - [Numbers only when asked](#numbers-only-when-asked)
 - [A hand with three charges](#a-hand-with-three-charges)
-- [Tools for debug mode](#tools-for-debug-mode)
+- [PLAY and LAB](#play-and-lab)
 - [Pointer and finger](#pointer-and-finger)
 - [Drawing changes nothing](#drawing-changes-nothing)
 - [Brains, flows and explain cards](#brains-flows-and-explain-cards)
@@ -21,17 +21,17 @@ Most of these reasons are only here; the older ones have a longer version in the
 
 The first card is ONE LINE: one graduate of the stored schools in a [sparse meadow](Evo-decisions-world#one-lines-sparse-meadow-and-its-nights), without rescue. You have a creature that is yours at once, also on the web, because a stored graduate needs no school first.
 
-**The seed names the founder.** On seed 1 it is YARA. Each seed then has its own story, and restarting with the next seed gives the next name. The draw has a random stream of its own, so it changes no run. There are 48 names, so two seeds share one about once in 48. The menu shows the world before a seed names anyone, so the card itself has a neutral name.
+**The seed names the founder.** On seed 1 it is YARA. Each seed then has its own story, and restarting with the next seed gives the next name. There are 48 names, and the draw changes no run.
 
-**The line keeps that name.** If you rename the founder, the name above it changes, while the chronicle still tells of "Yara's line", as a family name would. The texts say "its family", because creatures split without a sex.
+**The line keeps that name.** If you rename the founder, the name above it changes, while the chronicle still tells of "Yara's line", as a family name would.
 
-**When the followed creature dies, the camera takes the oldest living grazer.** A founder dies of age within two minutes, and otherwise the story would end there. A click, a pan or a jump ends this. Only a click opens the brain panel.
+**When the followed creature dies, the camera takes the oldest living grazer.** A founder dies of age within two minutes, and otherwise the story would end there. A click, a pan or a jump ends this.
 
 **The ladder is five chips with times.** A ring around the creature fills until it splits, and the first child gets a mark. The ladder counts a rung at its first sign, by the same rule as the measuring tool, so the window shows the times of the [findings](Evo-findings-line).
 
 ## Numbers only when asked
 
-The play screen holds the ladder, the world, the hand and, in the open world, the map. STATS opens everything else as one sheet from the bottom: census, graph, chronicle and energy flows. Numbers beside the world drew the eye away from it, and on a phone they stood between the world and the controls. One sheet serves both the desktop and the phone.
+The play screen holds the ladder, the world, the hand and, in the open world, the map. STATS opens everything else as one sheet from the bottom: census, graph, chronicle and energy flows. Numbers beside the world drew the eye away from it.
 
 On a phone the sheet covers the touch controls and takes their touches, because a control you cannot see must not act.
 
@@ -41,25 +41,31 @@ There is no tour: a first start should show a living world, and the cards behind
 
 ## A hand with three charges
 
-Playing gives you FOOD, WOOD and STONE, on keys 1 to 3. Each has three charges, and one comes back every ten seconds. Charges turn each use into a choice, and the dots under a tool show at once why it does nothing. They count the *world's* time, so speeding up or pausing is fair, and are not stored with the world. A restart gives a full hand; whether that is too generous is an open question.
+Playing gives you FOOD, WOOD and STONE, on keys 1 to 3. Each has three charges, and one comes back every ten seconds. Charges turn each use into a choice, and the dots under a tool show at once why it does nothing. They count the *world's* time, so speeding up or pausing is fair. A restart gives a full hand; whether that is too generous is an open question.
 
 - **WOOD gives a camp five pieces.** A fire burns one every 12 seconds, so five last through a night of 60.
 - **STONE gives four**, which is what a kiln needs, the largest single demand. Both wait until the world has a camp.
 - **FOOD goes above the food limit** and comes from the world's random stream. It is yours and not the meadow's growth, so the limit does not take it away, and the same touches give the same world again. In the open world your food never moves, while the meadow's own food is cleared away far from every creature.
 
-**The hand sits at the bottom right**, where a phone has it too. The statistics open from the bottom as well, so the hand rides on their edge instead of hiding under them. It makes way for a creature's brain panel and never covers the map, because it would take their clicks.
+**The hand sits at the bottom right**, where a phone has it too. The statistics open from the bottom as well, so the hand rides on their edge instead of hiding under them. It makes way for the whole brain and never covers the map, because it would take their clicks.
 
 The hand exists only in the window. A run you touched says so in its statistics and its file, so nobody mistakes it for a measurement.
 
 Two tools wait. CARRY, to pick up a creature, needs a held state and two clicks; FLOOD needs water in collision, senses, food and camps.
 
-## Tools for debug mode
+## PLAY and LAB
 
-FIRE, DROUGHT and HUNTERS are for experiments. They have no charges and need debug mode on the desktop. Where six cells do not fit in one row they take a second, so that every tool keeps its name. STONE shows what a tribe is given against what it knows, DROUGHT a reserve against a lean minute, HUNTERS shelter against a threat.
+Whoever follows a family and whoever wants to know why a creature turns need different screens, and the second had to open a developer's menu. Hence [two views](Evo-playing#two-views-play-and-lab) of one world. The switch changes nothing else, so you can look and go back without losing the moment.
 
-**DROUGHT halves wild growth for one minute, everywhere.** Fields ripen as before, because they are the reserve whose worth a drought should show. The world keeps the *ticks* that are left, so a stored drought goes on exactly. A colored band along the edges says "everywhere" without dulling the plants you want to watch, and a countdown stays visible whichever tool you hold. With the plant ecology the meadow makes up part of the loss, since thinner plants crowd each other less: it still grows about four fifths.
+- **A tool lives in one view.** LAB has the panel, the SEE row and the strong tools; debug mode keeps time, overlays and the whole brain, for developers. In PLAY a click only follows.
+- **LAB starts with SENSES and GOALS lit**, because the two together explain most turns.
+- **One row or two at the top depends on the window's width**, not on the device, so a narrow window and a phone look alike.
 
-**HUNTERS releases a pack of three.** They are copies of a hunter that the hand holds *apart* from the world's founders. A founder in the world would switch on the hunters' rescue, and they would stay for ever. This way the pack lives while it catches and then dies out, which is the lesson. The preview draws the three as figures in its ring, since a figure reads faster than a word.
+FIRE, DROUGHT and HUNTERS are for experiments and have no charges. Where six cells do not fit in one row they take a second, so that every tool keeps its name. DROUGHT shows a reserve against a lean minute, HUNTERS shelter against a threat.
+
+**DROUGHT halves wild growth for one minute, everywhere.** Fields ripen as before, because they are the reserve whose worth a drought should show. The world keeps the *ticks* that are left, so a stored drought goes on exactly. A colored band along the edges says "everywhere" without dulling the plants you want to watch, and a countdown stays visible whichever tool you hold. With the plant ecology the meadow still grows about four fifths, since thinner plants crowd each other less.
+
+**HUNTERS releases a pack of three.** They are copies of a hunter that the hand holds *apart* from the world's founders. A founder in the world would switch on the hunters' rescue, and they would stay for ever. This way the pack lives while it catches and then dies out, which is the lesson.
 
 The world of the release needs no school, so its hunter is stored beside it in [open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter). In a stored world without one, HUNTERS is dimmed and its card says why.
 
@@ -93,4 +99,8 @@ Everything here is only drawn. No rule reads it, so it cannot change a world.
 
 ## Still open
 
-Two questions about ONE LINE's name have no answer yet. The menu calls the world ONE LINE, because it shows it before the seed has named anyone: should it show the name of the line instead? And a line keeps the name its seed gave it, as a family does, even if you rename the founder: should the line then be renamed too?
+- Should the menu show the name of the line instead of ONE LINE?
+- A line keeps the name its seed gave it. Should it change when you rename the founder?
+- Should the switch between PLAY and LAB have a key?
+- Should PLAY's thumb buttons rise above the statistics, as LAB's do?
+- Should FAMILY show the whole line, back to its founder?

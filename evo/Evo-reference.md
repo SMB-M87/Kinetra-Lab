@@ -76,17 +76,17 @@ An option you leave out changes nothing: the world does not even draw a random n
 
 ## What the window draws
 
-The window is described where you play: [Reading the world](Evo-window) for creatures, terrain, camps and the brain panel, [Statistics and map](Evo-panels) for the panels, and [The hand](Evo-hand) for the tools. A copy of the program that was built without a window needs `--seconds`.
+The window is described where you play: [Reading the world](Evo-window) for creatures, terrain, camps and a creature's brain, [Statistics and map](Evo-panels) for the panels, and [The hand](Evo-hand) for the tools. A copy of the program that was built without a window needs `--seconds`.
 
 ## Films
 
-`--record FILE.gif` films a run as the window shows it and then exits. The film has twenty frames per second at half the window's size. `--speed` says how many simulated seconds go into one second of film, and `--brain` keeps the creature with the most children selected, so that you see a brain at work.
+`--record FILE.gif` films a run as the window shows it and then exits. The film has twenty frames per second at half the window's size. `--speed` says how many simulated seconds go into one second of film, and `--brain` films [LAB](Evo-playing#two-views-play-and-lab) and follows the creature with the most children, so that you see a brain at work.
 
 ```sh
 kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain
 ```
 
-Those four minutes become 401 frames, about 6 MB, and took some eight seconds to film. At half size the small text of the brain panel cannot be read.
+Those four minutes become 401 frames, about 6 MB, and took some eight seconds to film. At half size the small text of LAB's panel cannot be read.
 
 The window stays on the screen while it films. On a machine without one, `SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1` films just the same. The GIF is written by the lab's own writer, which stores a color table per frame and only the pixels that changed. A recording keeps no memory of earlier runs, so it never depends on them.
 
