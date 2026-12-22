@@ -106,6 +106,37 @@ TEST_CASE("What runs down takes the place it runs through, not only the place it
     CHECK(problems.front().other == 3);
 }
 
+TEST_CASE("The flat part of a down ledge stands on its floor, and only its run takes the place below") {
+    const Part down_ledge{
+        .kind = PartKind::down_ledge,
+        .place = {3, 0},
+        .base = 1,
+        .sizes = {
+            {Size::length, 2}, {Size::run, 2}, {Size::width, 0.5f}, {Size::height, 0.5f}, {Size::drop, 1}}};
+    for (int turn = 0; turn < turns; ++turn) {
+        CAPTURE(turn);
+        auto turned = down_ledge;
+        turned.turn = turn;
+        const auto below = [&](float along) {
+            auto part = ledge(in_park(turned, {along, 0}));
+            part.turn = turn;
+            part.sizes[Size::length] = 0.5f;
+            return park_problems({part, turned});
+        };
+        const auto flat = below(-1);
+        REQUIRE(flat.size() == 1);
+        CHECK(flat.front().text == "down ledge stands on nothing");
+        CHECK(std::ranges::any_of(below(1), [](const ParkProblem &problem) {
+            return problem.text == "ledge and down ledge take the same place";
+        }));
+    }
+    auto inside = down_ledge;
+    inside.place = {0, 0};
+    const auto problems = park_problems({platform({0, 0}), inside});
+    REQUIRE(problems.size() == 1);
+    CHECK(problems.front().text == "platform and down ledge take the same place");
+}
+
 TEST_CASE("A rail that runs up where the bank runs down does not run along it") {
     auto against = down_rail({0, 0}, 1);
     against.turn = turns / 2;

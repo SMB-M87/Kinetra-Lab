@@ -117,4 +117,11 @@ kinetra::Aabb extent(const Part &part);
 kinetra::Vec2 in_park(const Part &part, kinetra::Vec2 local);
 kinetra::ConvexShape footprint(const Part &part);
 
+struct Place {
+    kinetra::ConvexShape footprint;
+    float bottom, top;
+};
+
+std::vector<Place> places(const Part &part);
+
 }

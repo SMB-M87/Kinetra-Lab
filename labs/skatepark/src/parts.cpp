@@ -120,6 +120,12 @@ Vec2 heading(int turn) {
     return headings.at(static_cast<std::size_t>(turn));
 }
 
+kinetra::ConvexShape outline(const Part &part, const kinetra::Aabb &box) {
+    const std::array corners{in_park(part, box.min), in_park(part, {box.max.x, box.min.y}),
+                             in_park(part, box.max), in_park(part, {box.min.x, box.max.y})};
+    return kinetra::convex_hull(corners);
+}
+
 }
 
 std::string_view name(PartKind kind) {
@@ -196,6 +202,8 @@ std::optional<std::string> size_problem(const Part &part) {
         if (part.kind == pair.kind && part.sizes[pair.smaller] > part.sizes[pair.larger])
             return kind + " has a " + std::string(name(pair.smaller)) + " above its " +
                    std::string(name(pair.larger));
+    if (part.sizes[Size::drop] > part.base)
+        return kind + " ends under the ground";
     if (part.kind == PartKind::stairs) {
         const float steps = part.sizes[Size::steps];
         if (static_cast<float>(static_cast<int>(steps)) != steps)
@@ -250,10 +258,19 @@ Vec2 in_park(const Part &part, Vec2 local) {
 }
 
 kinetra::ConvexShape footprint(const Part &part) {
+    return outline(part, extent(part));
+}
+
+std::vector<Place> places(const Part &part) {
+    const float drop = part.sizes[Size::drop];
+    if (drop <= 0)
+        return {{footprint(part), part.base, top(part)}};
     const auto box = extent(part);
-    const std::array corners{in_park(part, box.min), in_park(part, {box.max.x, box.min.y}),
-                             in_park(part, box.max), in_park(part, {box.min.x, box.max.y})};
-    return kinetra::convex_hull(corners);
+    const float bend = box.max.x - part.sizes[Size::run];
+    std::vector<Place> taken{{outline(part, {{bend, box.min.y}, box.max}), part.base - drop, top(part)}};
+    if (part.sizes[Size::length] > 0)
+        taken.push_back({outline(part, {box.min, {bend, box.max.y}}), part.base, top(part)});
+    return taken;
 }
 
 }

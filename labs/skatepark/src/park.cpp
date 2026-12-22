@@ -1,5 +1,6 @@
 #include "skatepark/park.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -18,19 +19,29 @@ bool floor_part(const Part &part) {
 
 bool runs_down(const Part &upper, const Part &slope) {
     const float drop = upper.sizes[Size::drop];
-    return drop > 0 && (slope.kind == PartKind::bank || slope.kind == PartKind::stairs) &&
+    return drop > 0 && upper.turn == slope.turn &&
+           (slope.kind == PartKind::bank || slope.kind == PartKind::stairs) &&
            level(top(slope), upper.base) && level(slope.base, upper.base - drop);
-}
-
-bool may_share_a_place(const Part &a, const Part &b) {
-    if (floor_part(a) || floor_part(b))
-        return a.kind != b.kind;
-    return a.base >= top(b) - touching || b.base >= top(a) - touching || runs_down(a, b) || runs_down(b, a);
 }
 
 bool overlap(const kinetra::ConvexShape &a, const kinetra::ConvexShape &b) {
     const auto depth = kinetra::penetration(a, b);
     return depth && depth->depth > touching;
+}
+
+bool meet(const Place &a, const Place &b) {
+    return a.bottom < b.top - touching && b.bottom < a.top - touching && overlap(a.footprint, b.footprint);
+}
+
+bool may_share_a_place(const Part &a, const Part &b) {
+    if (floor_part(a) || floor_part(b))
+        return a.kind != b.kind;
+    if (runs_down(a, b) || runs_down(b, a))
+        return true;
+    const auto others = places(b);
+    return std::ranges::none_of(places(a), [&](const Place &mine) {
+        return std::ranges::any_of(others, [&](const Place &other) { return meet(mine, other); });
+    });
 }
 
 }

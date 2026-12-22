@@ -172,6 +172,7 @@ TEST_CASE("A limit itself is allowed, and the first value past it is not") {
         Part smallest{.kind = kind};
         for (const auto &limit : size_limits(kind))
             smallest.sizes[limit.size] = limit.size == Size::basin_offset ? 0 : limit.minimum;
+        smallest.base = smallest.sizes[Size::drop];
         CHECK(size_problem(smallest).value_or("") == "");
         for (const auto &limit : size_limits(kind)) {
             CAPTURE(name(limit.size));
@@ -209,6 +210,26 @@ TEST_CASE("A place or height that is no number, and an unknown kind or surface, 
     CHECK(size_problem(part));
 }
 
+TEST_CASE("What runs down may end on the ground, not under it") {
+    const std::vector<Part> parts{
+        {.kind = PartKind::down_rail,
+         .sizes = {{Size::run, 2}, {Size::width, 0.05f}, {Size::height, 0.5f}, {Size::drop, 1}}},
+        {.kind = PartKind::down_ledge,
+         .sizes = {
+             {Size::length, 2}, {Size::run, 2}, {Size::width, 0.5f}, {Size::height, 0.5f}, {Size::drop, 1}}}};
+    for (auto part : parts) {
+        CAPTURE(name(part.kind));
+        for (const float base : {0.f, 0.5f, std::nextafter(1.f, 0.f)}) {
+            part.base = base;
+            CHECK(size_problem(part).value_or("") == std::string(name(part.kind)) + " ends under the ground");
+        }
+        for (const float base : {1.f, 1.5f}) {
+            part.base = base;
+            CHECK_FALSE(size_problem(part));
+        }
+    }
+}
+
 TEST_CASE("Terrain refuses two lines in the same place") {
     auto part = terrain();
     part.grid.across = {0, 1, 1};
@@ -217,7 +238,7 @@ TEST_CASE("Terrain refuses two lines in the same place") {
 
 TEST_CASE("A part of several pieces is as long as its pieces together") {
     const auto size_of = [](PartKind kind, const Sizes &sizes) {
-        const Part part{.kind = kind, .sizes = sizes};
+        const Part part{.kind = kind, .base = sizes[Size::drop], .sizes = sizes};
         REQUIRE(size_problem(part).value_or("") == "");
         return extent(part).half_extents() * 2;
     };
