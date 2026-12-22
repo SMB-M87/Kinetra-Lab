@@ -232,7 +232,7 @@ TEST_CASE("a dotio snapshot refuses what is not one, and a state that does not f
                     std::runtime_error);
     CHECK_THROWS_AS(restored(changed("decide", "decide 3 0")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("arrows", "arrows 666")), std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("pursuit.move", "pursuit.move 0 1 999999")), std::runtime_error);
+    CHECK_THROWS_AS(restored(changed("pursuit.line", "pursuit.line 1 999999")), std::runtime_error);
 }
 
 namespace {

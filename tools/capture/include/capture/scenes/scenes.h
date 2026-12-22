@@ -20,9 +20,9 @@ inline constexpr std::string_view i4sim_layers_click = "LAYERS";
 void apply_menu_click(std::span<const kinetra::DebugEntry> menu, std::string_view label,
                       std::string_view application);
 
-inline constexpr std::array<std::string_view, 13> dotio_debug_clicks{
-    "INVULNERABLE", "LAYERS",   "VELOCITY",         "FORCES",        "PATHS",     "WANDER",     "PURSUE",
-    "KAMIKAZE",     "RECOVERY", "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"};
+inline constexpr std::array<std::string_view, 14> dotio_debug_clicks{
+    "INVULNERABLE", "LAYERS",   "VELOCITY", "FORCES",           "PATHS",         "WANDER",    "PURSUE",
+    "KAMIKAZE",     "RECOVERY", "PLAN",     "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"};
 inline constexpr std::string_view demo_motion_click = "MOTION";
 
 enum class SceneKind {
