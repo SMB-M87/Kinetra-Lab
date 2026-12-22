@@ -1,5 +1,5 @@
 add_library(kinetra_demo_logic
-    src/application.cpp src/debug/choices.cpp src/debug/menu.cpp src/debug/trails.cpp src/frame/snapshots.cpp src/input/mapping.cpp src/scenario.cpp src/simulation.cpp src/snapshot.cpp
+    src/application.cpp src/debug/choices.cpp src/debug/menu.cpp src/debug/trails.cpp src/frame/snapshots.cpp src/input/mapping.cpp src/input/picking.cpp src/scenario.cpp src/simulation.cpp src/snapshot.cpp
     src/world/agent.cpp src/world/body_store.cpp src/world/inspector.cpp src/world/passing_adapter.cpp src/world/player_walker.cpp src/world/population.cpp src/world/scenarios.cpp src/world/scene_layout.cpp src/world/selection.cpp src/world/showcase.cpp src/world/showcase_legs.cpp src/world/showcase_runner.cpp src/world/showcase_scripts.cpp
     src/world/terrain.cpp src/world/terrain_streamer.cpp src/world/tick.cpp src/world/flow_fields.cpp
     src/world/tuning.cpp)
@@ -29,7 +29,7 @@ if(BUILD_TESTING)
         SOURCES tests/terrain_tests.cpp LIBRARIES kinetra_demo_logic)
     kinetra_lab_label_long(kinetra_demo_terrain_tests kinetra_demo_terrain --test-suite=long)
     kinetra_add_doctest(kinetra_demo_tests PREFIX kinetra_demo
-        SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/scenario_tests.cpp
+        SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/picking_tests.cpp tests/scenario_tests.cpp
             tests/showcase_tests.cpp tests/world_classes_tests.cpp
         LIBRARIES kinetra_demo_testing kinetra_lab nlohmann_json::nlohmann_json)
     kinetra_lab_label_long(kinetra_demo_tests kinetra_demo --test-suite=long)
@@ -72,7 +72,8 @@ endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     find_package(SDL2 REQUIRED)
     kinetra_add_doctest(kinetra_demo_presentation_tests PREFIX kinetra_demo_graphics
-        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_demo_presentation SDL2::SDL2
+        SOURCES tests/presentation_tests.cpp tests/scene_view_tests.cpp
+        LIBRARIES kinetra_demo_presentation kinetra_demo_testing SDL2::SDL2
         LABELS graphics)
 endif()
 add_executable(kinetra_demo src/main.cpp)
@@ -112,6 +113,8 @@ if(BUILD_TESTING)
         "-DTICKS=3" "-DEXPECTED=CLI SELECTOR"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
 endif()
+kinetra_lab_add_argument_check(kinetra_demo_arguments:usage-names-scenarios kinetra_demo
+    "--scenario terrain[|]gravity[|].*[|]swarm[|]rally [|] --scene FILE[]]" --unknown x)
 kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-text kinetra_demo
     "Demo: Invalid frame limit" --frames abc)
 kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-plus kinetra_demo

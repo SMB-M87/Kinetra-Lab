@@ -14,6 +14,7 @@
 #include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/view/motion.h>
 #include <kinetra/view/particles.h>
+#include <kinetra/view/scene_camera.h>
 #include <span>
 #include <string>
 #include <string_view>
@@ -60,7 +61,7 @@ StatisticsPlace statistics_place(const kinetra::ui::Theme &theme, kinetra::Vec2 
                                  const kinetra::ui::TouchControls<Action> *controls = nullptr);
 
 void render(kinetra::Runtime &runtime, const Application &application, const Layers &layers = {},
-            const FrameOverlays &overlays = {});
+            const FrameOverlays &overlays = {}, kinetra::SceneView view = {});
 kinetra::Vec2 drawn_camera_shift(const Application &application);
 void explain_screen(kinetra::ui::Frame &frame, const Application &application, const FrameOverlays &overlays,
                     const kinetra::Camera2D &camera);

@@ -18,5 +18,6 @@ std::unique_ptr<kinetra_lab::Session> create_session(
 std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
-                                                      std::vector<kinetra::ActionRow> my_data = {});
+                                                      std::vector<kinetra::ActionRow> my_data = {},
+                                                      std::optional<kinetra::ChoiceRow> view = {});
 }

@@ -1,4 +1,5 @@
 #include "capture/tour/tour.h"
+#include "evo/presentation/session.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/renderer.h>
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -83,22 +85,27 @@ struct Tour::PanelMirror {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
+    kinetra::ViewSettings view;
     SettingsOverlay overlay;
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
     std::size_t actions;
+    bool with_view;
 
-    PanelMirror(std::size_t sim_lines, std::size_t debug_lines, Vec2 viewport, std::size_t action_rows)
-        : overlay(rows(sim_lines, debug_lines, action_rows)), actions(action_rows) {
+    PanelMirror(std::size_t sim_lines, std::size_t debug_lines, Vec2 viewport, std::size_t action_rows,
+                bool view_row)
+        : overlay(rows(sim_lines, debug_lines, action_rows, view_row)), actions(action_rows),
+          with_view(view_row) {
         camera.viewport = viewport;
         overlay.update(input.tap(Key::control).next_frame(), camera);
     }
     std::vector<kinetra::SettingsRow> rows(std::size_t sim_lines, std::size_t debug_lines,
-                                           std::size_t action_rows) {
+                                           std::size_t action_rows, bool view_row) {
         return kinetra_lab::settings_rows(
             statistics, debug, frame_times, accessibility, sound, std::vector<std::string>(sim_lines, "LINE"),
             std::vector<std::string>(debug_lines > 2 ? debug_lines - 2 : 0, "LINE"),
-            std::vector<kinetra::ActionRow>(action_rows, kinetra::ActionRow{"ACTION", [] {}}));
+            std::vector<kinetra::ActionRow>(action_rows, kinetra::ActionRow{"ACTION", [] {}}),
+            view_row ? std::optional(kinetra::view_row(view)) : std::nullopt);
     }
     Vec2 screen(float x, float y) const { return overlay.screen_point(camera.viewport, {x, y}); }
     void click(Vec2 point) { overlay.update(input.move_to(point).click().next_frame(), camera); }
@@ -569,14 +576,15 @@ void Tour::step_row(std::string_view label, bool up, int times) {
 
 void Tour::open_settings(std::size_t sim_lines, std::size_t debug_lines, std::size_t actions) {
     tap({Key::control});
-    panel_ = std::make_shared<PanelMirror>(sim_lines, debug_lines, viewport(), actions);
+    const bool view_row = !dynamic_cast<const evo::Session *>(&session());
+    panel_ = std::make_shared<PanelMirror>(sim_lines, debug_lines, viewport(), actions, view_row);
 }
 
 void Tour::click_setting(std::string_view label) {
     if (!panel_)
         throw std::logic_error("The tour clicked a settings row without an open panel");
-    const Vec2 point =
-        panel_->screen(64, panel_->overlay.row_y(kinetra_lab::settings_row(label, panel_->actions)) + 3);
+    const Vec2 point = panel_->screen(
+        64, panel_->overlay.row_y(kinetra_lab::settings_row(label, panel_->actions, panel_->with_view)) + 3);
     click_at(point);
     panel_->click(point);
 }
