@@ -52,7 +52,7 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
         goals.push_back(floor_.processing_goal(p.processing_position));
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
         fleet_.enclosed.push_back(enclosed(floor_, fleet_, i, goals));
-    floor_.update_heatmap(fleet_.movers, motion_.heatmap);
+    floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
 }
 Simulation::MoverWait Simulation::waiting(std::size_t index) const {
     if (index >= waiting_.agents())
@@ -139,7 +139,7 @@ void Simulation::configure_motion(MotionSettings settings) {
     motion_ = settings;
     step_ = step;
     if (heatmap_changes)
-        floor_.update_heatmap(fleet_.movers, motion_.heatmap);
+        floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     if (passing_ends)
         passing_.disable(floor_, fleet_, step_, ticks_, log_);
     if (right_of_way_ends)
@@ -269,7 +269,7 @@ void Simulation::tick() {
     if (workload_ && (ticks_ - 1) % step_.generation == 0)
         production_.generate(fleet_.movers.size(), ticks_);
     if ((ticks_ - 1) % step_.heatmap_period == 0)
-        floor_.update_heatmap(fleet_.movers, motion_.heatmap);
+        floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     auto goals_now = goals();
     goals_now.coordinate_parking();
     motion_step_.run(goals_now, production_);

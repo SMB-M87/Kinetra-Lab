@@ -513,6 +513,41 @@ TEST_CASE("with ties by travel a mover waits at the turned place on every turned
     }
 }
 
+TEST_CASE("with ties by travel a corner on a cell's edge weighs on the cell under its mover") {
+    Blueprint blueprint;
+    blueprint.name = "four by four cells";
+    blueprint.dimension = {400, 400};
+    blueprint.cell_size = {100, 100};
+    blueprint.mover_max_extent = 155;
+    blueprint.producer_max_queue = 2;
+    detail::FloorPlan floor(blueprint);
+    const auto &grid = floor.grid();
+    std::vector<Mover> movers(1);
+    movers[0].body.half_extents = {50, 50};
+    const auto weigh = [&](Vec2 center) {
+        movers[0].body.position = center;
+        floor.update_heatmap(movers, true, kinetra::RouteTies::travel);
+    };
+    constexpr float corner_weight = 4;
+    constexpr float rounding = 0.0005f;
+    for (const int column : {0, 1, 3})
+        for (const int row : {0, 2, 3})
+            for (const float shift : {-rounding, 0.f, rounding}) {
+                CAPTURE(column);
+                CAPTURE(row);
+                CAPTURE(shift);
+                const int own = row * grid.width() + column;
+                weigh(grid.center(own) + Vec2{shift, -shift});
+                for (int cell = 0; cell < grid.width() * grid.height(); ++cell) {
+                    CAPTURE(cell);
+                    CHECK(grid.weight(cell) == (cell == own ? 4 * corner_weight : 0));
+                }
+            }
+    weigh({151, 150});
+    CHECK(grid.weight(5) == 2 * corner_weight);
+    CHECK(grid.weight(6) == 2 * corner_weight);
+}
+
 TEST_CASE("a change of the rule for ties replans every moving mover") {
     const auto scenario = three_oncoming_scenario();
     const auto original = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture));

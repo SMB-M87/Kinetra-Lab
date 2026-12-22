@@ -65,7 +65,7 @@ class FloorPlan {
 
     bool processing_clear(kinetra::Aabb footprint) const;
 
-    void update_heatmap(std::span<const Mover> movers, bool enabled);
+    void update_heatmap(std::span<const Mover> movers, bool enabled, kinetra::RouteTies ties);
     void count_presence(std::span<const Mover> movers);
     std::span<const std::uint64_t> presence() const { return presence_; }
 

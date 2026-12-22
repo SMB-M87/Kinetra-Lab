@@ -303,15 +303,19 @@ void FloorPlan::find_corridors() {
     }
 }
 
-void FloorPlan::update_heatmap(std::span<const Mover> movers, bool enabled) {
+void FloorPlan::update_heatmap(std::span<const Mover> movers, bool enabled, RouteTies ties) {
+    const float rounding = ties == RouteTies::travel
+                               ? rounding_guard(same_point_epsilons, std::max(dimension_.x, dimension_.y))
+                               : 0;
     std::vector<float> weights(std::size_t(grid_.width() * grid_.height()));
     for (const auto &m : movers) {
         const Vec2 size = m.body.half_extents * 2;
         const float x = cell_size_.x / size.x, y = cell_size_.y / size.y;
         const float delta = (x < 2 && y < 2 ? 16.f : x < 2 || y < 2 ? 8.f : 4.f) / 4;
-        for (Vec2 corner : {m.body.position - m.body.half_extents, m.body.position + m.body.half_extents,
-                            m.body.position + Vec2{-m.body.half_extents.x, m.body.half_extents.y},
-                            m.body.position + Vec2{m.body.half_extents.x, -m.body.half_extents.y}}) {
+        const Vec2 half = m.body.half_extents - Vec2{rounding, rounding};
+        for (Vec2 corner :
+             {m.body.position - half, m.body.position + half, m.body.position + Vec2{-half.x, half.y},
+              m.body.position + Vec2{half.x, -half.y}}) {
             const int id = grid_.cell(corner);
             if (id >= 0)
                 weights[std::size_t(id)] += delta;
