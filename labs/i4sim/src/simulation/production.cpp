@@ -291,6 +291,8 @@ std::optional<std::vector<Vec2>> Production::departure_route(const Product &p, c
     const auto since = departure_waits_.try_emplace(p.id, goals.tick).first->second;
     if (route.empty() && goals.tick - since < goals.motion.departure_wait)
         return std::nullopt;
+    if (route.empty())
+        ++goals.fleet.timers.departures;
     departure_waits_.erase(p.id);
     return route;
 }

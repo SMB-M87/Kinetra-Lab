@@ -12,6 +12,7 @@ inline constexpr double stop_speed_mm_s = 10;
 inline constexpr float same_point_mm = 0.05f;
 inline constexpr float same_point_epsilons = 32;
 inline constexpr float arrival_distance_mm = 0.1f;
+inline constexpr float final_approach_mm = 10;
 inline constexpr float waypoint_reach_mm = 3;
 inline constexpr float border_search_margin_mm = 10;
 inline constexpr float border_slack_mm = 32;

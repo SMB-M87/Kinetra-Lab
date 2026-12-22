@@ -47,6 +47,7 @@ void MoverSteering::begin_tick(std::size_t movers, const PerTickSettings &motion
         kept_.resize(movers);
     }
     valid_agents_.resize(movers);
+    binding_.assign(movers, std::nullopt);
 }
 
 void MoverSteering::run(MoverStep &step) {
@@ -67,6 +68,7 @@ void MoverSteering::run(MoverStep &step) {
     if (steered.unguarded)
         ++unguarded_solves_;
     step.infeasible = steered.infeasible;
+    binding_[index] = steered.binding;
 }
 
 void MoverSteering::replay(std::vector<Mover> &movers, std::span<const Surroundings> around) {
@@ -106,6 +108,7 @@ struct MoverSteering::Call {
     const ValidBody &agent;
     MoverAids *aids;
     bool infeasible{}, unguarded{};
+    std::optional<std::size_t> binding{};
 };
 
 MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read) {
@@ -133,7 +136,8 @@ MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const S
               .agent = valid_agents_[index],
               .aids = nullptr,
               .infeasible = false,
-              .unguarded = false};
+              .unguarded = false,
+              .binding = std::nullopt};
     if (record_.aided(index)) {
         call.aids = &record_.start_aids(index);
         call.aids->position = read.body.position;
@@ -144,7 +148,7 @@ MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const S
     }
     const bool limited = std::visit([&](const auto &profile) { return steer_as(profile, call); },
                                     profile_steering(motion.settings.profile));
-    return {limited, call.infeasible, call.unguarded};
+    return {limited, call.infeasible, call.unguarded, call.binding};
 }
 
 bool MoverSteering::steer_as(const OriginalSteering &, Call &call) {
@@ -320,6 +324,8 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     m.forces.predictive = result.acceleration - m.forces.seek;
     call.infeasible = !result.feasible;
     call.unguarded = result.unguarded > 0;
+    if (result.binding && *result.binding < border_agent_id)
+        call.binding = static_cast<std::size_t>(*result.binding);
     if (guaranteed && length(m.forces.collision) == 0)
         m.forces.border = seek - m.forces.seek;
     else

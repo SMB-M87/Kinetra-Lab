@@ -4,6 +4,7 @@
 #include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/model.h"
 
+#include <kinetra/simulation/graph.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/route_follower.h>
 #include <kinetra/simulation/spatial_grid.h>
@@ -37,6 +38,8 @@ class Traffic {
     std::optional<kinetra::Aabb> junction_exit_reservation(std::size_t index) const;
     std::optional<kinetra::Aabb> corridor_exit_reservation(std::size_t index) const;
     std::size_t corridor_recoveries() const;
+    std::optional<std::size_t> recovery_partner(std::size_t mover) const;
+    std::span<const kinetra::DirectedEdge> waits() const { return waits_; }
     std::optional<Vec2> retreat_target(std::size_t mover) const;
 
     void store_state(kinetra::StateWriter &out) const;
@@ -64,6 +67,7 @@ class Traffic {
         std::vector<bool> occupied;
     };
     std::vector<ZoneState> zones_;
+    std::vector<kinetra::DirectedEdge> waits_;
     std::size_t junction_count_{};
     std::uint64_t stall_steps_{}, retry_steps_{};
     float stop_speed_{};
@@ -85,10 +89,10 @@ class Traffic {
                     std::span<const kinetra::Aabb> bodies);
     bool exit_free(std::size_t zone, std::size_t mover, kinetra::Aabb exit, const Fleet &fleet,
                    const PerTickSettings &motion, const kinetra::SpatialGrid &index,
-                   std::span<const kinetra::Aabb> bodies) const;
+                   std::span<const kinetra::Aabb> bodies);
     void protect_exits(const Requests &requests, Fleet &fleet, const PerTickSettings &motion,
                        const kinetra::SpatialGrid &index, std::span<const kinetra::Aabb> bodies, float reach,
-                       const FloorPlan &floor) const;
+                       const FloorPlan &floor);
     std::optional<kinetra::Aabb> exit_space(const FloorPlan &floor, const Mover &mover,
                                             const ZoneGeometry &zone, const PerTickSettings &motion) const;
 };

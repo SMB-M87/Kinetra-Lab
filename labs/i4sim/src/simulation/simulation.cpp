@@ -1,6 +1,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
+#include "i4sim/simulation/detail/wait_graph.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/run_report.h"
 
@@ -60,6 +61,9 @@ Simulation::MoverWait Simulation::waiting(std::size_t index) const {
     const double window = waiting_.settings().window;
     return {double(waiting_.current_waiting_windows(index)) * window,
             double(waiting_.waiting_windows(index)) * window};
+}
+kinetra::WaitForGraph Simulation::wait_graph() const {
+    return detail::wait_graph(fleet_, traffic_, passing_, motion_step_, step_);
 }
 double Simulation::time() const {
     return time_at(ticks_);
