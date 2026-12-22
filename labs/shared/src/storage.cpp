@@ -763,23 +763,27 @@ bool stem_before(std::string_view a, std::string_view b) {
     }
     return a.empty() && !b.empty();
 }
+
+std::string_view stem_of(std::string_view name) {
+    const auto file = name.substr(name.rfind('/') + 1);
+    return file.substr(0, file.rfind('.'));
+}
+}
+
+bool older_entry(std::string_view a, std::string_view b) {
+    return stem_before(stem_of(a), stem_of(b));
 }
 
 std::vector<std::string> trim(Store &store, const Budget &budget, std::string_view spare) {
     std::vector<StoreEntry> family;
     std::size_t bytes = 0;
     for (auto &entry : store.entries())
-        if (entry.name.starts_with(budget.prefix)) {
+        if (entry.name.starts_with(budget.prefix) && (!budget.counted || budget.counted(entry))) {
             bytes += entry.size;
             family.push_back(std::move(entry));
         }
-    const auto stem = [](const std::string &name) {
-        const auto file = std::string_view(name).substr(name.rfind('/') + 1);
-        return file.substr(0, file.rfind('.'));
-    };
-    std::ranges::stable_sort(family, [&](const StoreEntry &a, const StoreEntry &b) {
-        return stem_before(stem(a.name), stem(b.name));
-    });
+    std::ranges::stable_sort(
+        family, [](const StoreEntry &a, const StoreEntry &b) { return older_entry(a.name, b.name); });
     auto count = family.size();
     std::vector<std::string> removed;
     for (const auto &entry : family) {

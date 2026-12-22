@@ -251,11 +251,11 @@ void ladder_words(ui::Frame &frame, const LadderRow &row, std::string_view name,
     }
 }
 
-void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent playing) {
+void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, std::optional<Opponent> playing) {
     const ui::Theme &look = frame.theme();
     const float scale = frame.scale(), padding = look.metrics.padding * scale;
     const std::size_t shown = ladder_lines_in(area, scale);
-    if (shown == 0)
+    if (shown == 0 || (shown == 1 && !playing))
         return;
     const auto lines = static_cast<float>(shown);
     const float line = shown == 1 ? least_ladder_line * scale : std::min(area.size.y / lines, 14 * scale);
@@ -280,7 +280,7 @@ void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent
     const auto rung = [&](std::size_t index, Opponent opponent) {
         const LadderRow row = place(index);
         const Tally &tally = ladder.tally(opponent);
-        const bool current = opponent == playing;
+        const bool current = playing == opponent;
         if (current)
             ui::draw_frame(*runtime, row.place, ui::control_frame(look, true), scale);
         const Vec2 mark{row.place.left() + padding + row.mark, row.place.center().y};
@@ -292,7 +292,7 @@ void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent
                      current ? look.colors.bright : look.colors.text);
     };
     if (shown == 1) {
-        rung(0, playing);
+        rung(0, *playing);
         return;
     }
     const std::string beaten =
@@ -307,6 +307,28 @@ void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent
     for (std::size_t index = 0; index < opponent_count; ++index)
         rung(index + 1, static_cast<Opponent>(opponent_count - 1 - index));
 }
+}
+
+void ladder_table(ui::Frame &frame, ui::Rect area, const Ladder &ladder, std::optional<Opponent> lit) {
+    draw_ladder(frame, area, ladder, lit);
+}
+
+void still_board(ui::Frame &frame, ui::Rect area, const Position &position, Square newest) {
+    kinetra::Runtime *runtime = frame.runtime();
+    if (!runtime)
+        return;
+    const Layout layout{.board = area};
+    const float cell = layout.square(0).size.x, line = cell / 90 + 0.5f;
+    ui::draw_frame(*runtime, ui::inset(area, -2), {.fill = board_color::line}, 1);
+    for (Square square = 0; square < square_count; ++square) {
+        const ui::Rect place = layout.square(square);
+        ui::draw_frame(*runtime, ui::inset(place, line), {.fill = board_color::square}, 1);
+        for (const Side side : {Side::black, Side::white})
+            if ((position.of(side) & square_bit(square)) != 0)
+                draw_disc(*runtime, place.center(), disc_share * cell, side);
+        if (newest == square)
+            draw_circle(*runtime, place.center(), newest_share * cell, board_color::newest);
+    }
 }
 
 std::string status_line(const Table &table) {

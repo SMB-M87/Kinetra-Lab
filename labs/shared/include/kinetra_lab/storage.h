@@ -298,7 +298,10 @@ struct Budget {
     std::size_t bytes{};
     std::size_t keep{};
     std::vector<std::string> pinned{};
+    std::function<bool(const StoreEntry &)> counted{};
 };
+
+bool older_entry(std::string_view a, std::string_view b);
 
 std::vector<std::string> trim(Store &store, const Budget &budget, std::string_view spare = {});
 
@@ -310,6 +313,8 @@ inline constexpr std::size_t evo_bytes = 200 * megabyte;
 inline constexpr std::size_t dotio_replays_kept = 10;
 inline constexpr std::size_t dotio_replay_bytes = 200 * megabyte;
 inline constexpr std::size_t dotio_web_replay_bytes = 2 * megabyte;
+inline constexpr std::size_t reversi_games_kept = 200;
+inline constexpr std::size_t reversi_game_bytes = megabyte;
 inline constexpr std::size_t gif_bytes = 200 * megabyte;
 inline constexpr std::size_t gifs_kept = 50;
 [[nodiscard]] inline Budget evo() {
@@ -318,6 +323,9 @@ inline constexpr std::size_t gifs_kept = 50;
 [[nodiscard]] inline Budget dotio_replays(bool web, std::vector<std::string> pinned = {}) {
     return {"dotio/replays/", web ? dotio_web_replay_bytes : dotio_replay_bytes, dotio_replays_kept,
             std::move(pinned)};
+}
+[[nodiscard]] inline Budget reversi_games() {
+    return {"reversi/games/", reversi_game_bytes, reversi_games_kept, {}};
 }
 [[nodiscard]] inline Budget gifs() {
     return {"gifs/", gif_bytes, gifs_kept, {}};

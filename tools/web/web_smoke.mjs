@@ -39,8 +39,9 @@ const runs = [
   { name: 'dotio', args: ['--variant', 'dotio', '--difficulty', 'medium', '--seed', '42'] },
   { name: 'i4sim', args: ['--variant', 'i4sim', '--seed', '42'] },
   { name: 'evo', args: ['--variant', 'evo', '--seed', '42'] },
+  { name: 'evo-river', args: ['--habitat', 'river', '--seed', '42'] },
   { name: 'reversi', args: ['--variant', 'reversi', '--seed', '42'] },
-  { name: 'evo-open-world', args: ['--habitat', 'open-world', '--seed', '42'] },
+  { name: 'evo-old-link', args: ['--habitat', 'open-world', '--seed', '42'] },
 ];
 const query = (args) =>
   [...args, '--frames', String(frames)].map((arg) => `arg=${encodeURIComponent(arg)}`).join('&');

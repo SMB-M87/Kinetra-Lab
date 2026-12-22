@@ -35,6 +35,7 @@ constexpr std::array<kinetra::Aabb, 4> maze_layout{{
 constexpr float maze_radius_share = .125f;
 constexpr float gate_height_share = .60f;
 constexpr int rift_food_share = 4;
+constexpr int night_sides_tried = 8;
 constexpr float maze_patch_width_share = .15f, maze_patch_height_share = .325f;
 constexpr int regime_patches = 3;
 constexpr float regime_smell_ranges = 1, regime_hearing_radii = 80;
@@ -115,6 +116,8 @@ std::string_view habitat_name(Habitat habitat) {
         return "open";
     case Habitat::river:
         return "river";
+    case Habitat::regions:
+        return "regions";
     }
     throw std::invalid_argument("Unknown habitat");
 }
@@ -157,6 +160,27 @@ int ticks_per_second(const WorldSettings &settings) {
 }
 
 namespace {
+kinetra::Aabb start_box(const WorldSettings &settings) {
+    const auto half = settings.half_extents;
+    if (settings.habitat != Habitat::regions)
+        return {-half, half};
+    const auto center = region_place(settings.start).start;
+    return {center - half, center + half};
+}
+
+void validate_regions(const WorldSettings &s) {
+    if (std::ranges::find(all_regions, s.start) == all_regions.end())
+        throw std::invalid_argument("Unknown start");
+    if (s.start != Region::meadow && s.habitat != Habitat::regions)
+        throw std::invalid_argument("--start requires --habitat regions");
+    if (s.habitat != Habitat::regions)
+        return;
+    if (2 * s.creature_radius * size_range[1] >= region_wall_reach)
+        throw std::invalid_argument("The large world's walls stop creatures of a smaller radius only");
+    if (s.ecology == Ecology::flow)
+        throw std::invalid_argument("--habitat regions grows its food in pieces: leave --ecology flow out");
+}
+
 void validate_flow(const WorldSettings &s) {
     if (s.food_patches > 0)
         throw std::invalid_argument("--ecology flow grows its food on plants: leave --patches out");
@@ -234,6 +258,7 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Unknown habitat");
     if (s.habitat == Habitat::river)
         river_of(s);
+    validate_regions(s);
     if (s.reward_rate > 0 && s.brain_kind != BrainKind::mind)
         throw std::invalid_argument("Reward learning needs a world of minds (--brain-kind mind)");
     if (s.tools && s.habitat != Habitat::rift)
@@ -315,8 +340,8 @@ WorldSettings with_patches(WorldSettings settings) {
 
 World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders)
     : settings_(settings), rules_(own_rules(settings)), seed_(seed),
-      founders_(founders.begin(), founders.end()), bounds_{-settings.half_extents, settings.half_extents},
-      placement_(seed), mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
+      founders_(founders.begin(), founders.end()), bounds_(start_box(settings)), placement_(seed),
+      mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
       tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream), trait_(seed + trait_stream),
       genome_(seed + genome_stream) {
     validate(settings_);
@@ -331,11 +356,16 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     if (!has_founder(Role::hunter) && settings_.hunters > 0)
         throw std::invalid_argument("A world with hunters needs a hunter founder");
     const auto half = settings_.half_extents;
-    if (settings_.habitat == Habitat::open) {
+    if (endless(settings_.habitat)) {
         open_.emplace(seed, 2 * settings_.creature_radius,
                       settings_.rocks > 0 ? settings_.rock_radius_min : 0.f,
-                      settings_.rocks > 0 ? settings_.rock_radius_max : 0.f);
+                      settings_.rocks > 0 ? settings_.rock_radius_max : 0.f, has_regions());
         explore(bounds_);
+    }
+    if (has_regions()) {
+        river_ = region_river();
+        rift_gate_ = region_rift_gate();
+        reached_[static_cast<std::size_t>(settings_.start)] = true;
     }
     if (settings_.habitat == Habitat::maze) {
         const auto scale = [half](kinetra::Vec2 point) {
@@ -413,8 +443,7 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
 }
 
 World::World(const WorldSettings &settings, Restored)
-    : settings_(settings), rules_(own_rules(settings)),
-      bounds_{-settings.half_extents, settings.half_extents} {
+    : settings_(settings), rules_(own_rules(settings)), bounds_(start_box(settings)) {
     validate(settings_);
     if (settings_.night.on) {
         night_hunter_ = stored_open_world_hunter();
@@ -446,7 +475,26 @@ void World::add_boundary_obstacles() {
     obstacles_.push_back(wall({low.x - t, high.y}, {high.x + t, high.y + t}));
 }
 
+void World::open_region_rift(kinetra::Aabb gate) {
+    const auto rift = region_place(Region::rift).area;
+    const kinetra::Vec2 wall{gate.max.x - gate.min.x, gate.max.x - gate.min.x};
+    beyond_rift_ = rift.expanded(-wall);
+    rift_gate_.reset();
+    const auto limit = static_cast<std::size_t>(settings_.food_limit);
+    const auto store = std::min(static_cast<std::size_t>(rift_store), limit);
+    food_.resize(std::min(food_.size(), limit - store));
+    food_by_hand_.resize(food_.size());
+    for (std::size_t piece = 0; piece < store; ++piece) {
+        food_.push_back(free_point(settings_.food_radius, *beyond_rift_));
+        food_by_hand_.push_back(0);
+    }
+}
+
 void World::open_rift(kinetra::Aabb gate) {
+    if (has_regions()) {
+        open_region_rift(gate);
+        return;
+    }
     rift_gate_.reset();
     work_sites_.reset();
     constexpr std::size_t boundary_sides = 4;
@@ -554,7 +602,8 @@ int World::release_hunters(kinetra::Vec2 center, const Founder &founder) {
         const auto point = hand_point(center, *square, radius, margin);
         if (!point)
             continue;
-        creatures_.push_back(make_founder_creature(founder, true, point));
+        creatures_.push_back(
+            make_founder_creature(founder, true, point, has_regions() ? center : kinetra::Vec2{}));
         ++released;
     }
     tally_.hand_hunters += static_cast<std::uint64_t>(released);
@@ -599,12 +648,54 @@ void World::cover_revealed(bool at_start) {
         plants_->add_square(square, ground, at_start);
 }
 
-kinetra::Vec2 World::resource_point(float margin) {
+kinetra::Aabb World::resource_box() {
     if (!open_ || creatures_.empty())
-        return free_point(margin);
+        return bounds_;
     const auto index = kinetra::uniform_index(placement_, static_cast<int>(creatures_.size()));
-    const auto center = creatures_[static_cast<std::size_t>(index)].position;
-    return free_point(margin, {center - settings_.half_extents, center + settings_.half_extents});
+    return box_round(creatures_[static_cast<std::size_t>(index)].position);
+}
+
+kinetra::Aabb World::box_round(kinetra::Vec2 center) const {
+    return {center - settings_.half_extents, center + settings_.half_extents};
+}
+
+std::vector<kinetra::Vec2> World::homes() const {
+    std::vector<kinetra::Vec2> found{bounds_.center()};
+    for (const auto &camp : camps_)
+        if (camp.hearth)
+            found.push_back(camp.center);
+    return found;
+}
+
+kinetra::Aabb World::first_ground() const {
+    auto ground = bounds_;
+    if (has_regions() && settings_.start == Region::meadow)
+        ground.max.x = std::min(ground.max.x, region_river().near_x);
+    return ground;
+}
+
+kinetra::Aabb World::region_resource_box(float home_share) {
+    if (!settings_.settling)
+        return resource_box();
+    if (tally_.fires_lit == 0)
+        return first_ground();
+    auto lived_in = homes();
+    std::erase_if(lived_in, [this](kinetra::Vec2 home) {
+        const auto box = box_round(home);
+        return std::ranges::none_of(creatures_, [&](const Creature &creature) {
+            return creature.role == Role::grazer && box.overlaps({creature.position, creature.position});
+        });
+    });
+    const bool at_home = kinetra::uniform_unit(placement_) < home_share;
+    if (!at_home || lived_in.empty())
+        return resource_box();
+    const auto index = kinetra::uniform_index(placement_, static_cast<int>(lived_in.size()));
+    return box_round(lived_in[static_cast<std::size_t>(index)]);
+}
+
+kinetra::Vec2 World::resource_point(float margin) {
+    constexpr float food_home_share = 0.7f;
+    return free_point(margin, has_regions() ? region_resource_box(food_home_share) : resource_box());
 }
 
 bool World::far_from_creatures(kinetra::Vec2 point) const {
@@ -627,10 +718,13 @@ Creature World::founder_creature(bool mutate, Role role) {
     return make_founder_creature(*chosen, mutate);
 }
 
-Creature World::make_founder_creature(const Founder &founder, bool mutate, std::optional<kinetra::Vec2> at) {
+Creature World::make_founder_creature(const Founder &founder, bool mutate, std::optional<kinetra::Vec2> at,
+                                      kinetra::Vec2 toward) {
     Creature creature;
-    creature.position = at ? *at : free_point(settings_.creature_radius * founder.body.size);
-    const auto inward = kinetra::normalized(-creature.position);
+    creature.position = at ? *at : free_point(settings_.creature_radius * founder.body.size, first_ground());
+    if (!at && has_regions())
+        toward = region_place(settings_.start).start;
+    const auto inward = kinetra::normalized(-(creature.position - toward));
     creature.facing = inward == kinetra::Vec2{} ? kinetra::Vec2{1, 0} : inward;
     creature.energy = settings_.birth_energy * scale_of(founder.body).mass;
     if (plants_) {
@@ -686,7 +780,8 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
     const float smell = settings_.sense.radii * radius_of(creature) * settings_.smell_ranges;
     if (const auto work = work_target(creature, smell))
         return work;
-    if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius))
+    if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius);
+        target && !walled_off(creature.position, *target))
         return target;
     const bool hunter = creature.role == Role::hunter;
     std::optional<kinetra::Vec2> attractor;
@@ -694,7 +789,8 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
     const auto consider = [&](std::size_t index) {
         const auto point = hunter ? creatures_[index].position : food_[index];
         const float away = kinetra::distance(point, creature.position);
-        if (away < nearest && (!hunter || (creatures_[index].role == Role::grazer && !sheltered(point)))) {
+        if (away < nearest && (!hunter || (creatures_[index].role == Role::grazer && !sheltered(point))) &&
+            !walled_off(creature.position, point)) {
             nearest = away;
             attractor = point;
         }
@@ -771,7 +867,12 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
                 shape.count = 1;
                 shape.radius = tile.rock.radius;
             }
+            for (const auto &box : tile.walls())
+                if (box.overlaps(area))
+                    next_obstacle() = wall(box.min, box.max);
         });
+        if (rift_gate_ && rift_gate_->overlaps(area))
+            next_obstacle() = wall(rift_gate_->min, rift_gate_->max);
     }
     bool local = open_.has_value();
     if (!open_ && places) {
@@ -795,17 +896,26 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     return felt;
 }
 
-void World::decide() {
-    if (open_) {
-        const float build = settings_.fire_glow;
-        for (const auto &creature : creatures_) {
-            const float sight = (1 + settings_.sense.radii) * radius_of(creature);
-            const float reach = settings_.settling ? std::max(sight, build) : sight;
-            explore(kinetra::Aabb{creature.position, creature.position}.expanded({reach, reach}));
-        }
-        for (const auto &camp : camps_)
-            explore(kinetra::Aabb{camp.center, camp.center}.expanded({build, build}));
+void World::explore_around() {
+    const auto near = [this](kinetra::Vec2 center, float reach) {
+        open_->explore(kinetra::Aabb{center, center}.expanded({reach, reach}));
+        if (plants_)
+            cover_revealed();
+    };
+    const float build = settings_.fire_glow;
+    for (const auto &creature : creatures_) {
+        const float sight = (1 + settings_.sense.radii) * radius_of(creature);
+        near(creature.position, settings_.settling ? std::max(sight, build) : sight);
     }
+    for (const auto &camp : camps_)
+        near(camp.center, build);
+}
+
+void World::decide() {
+    if (open_)
+        explore_around();
+    if (has_regions())
+        see_regions();
     if (work_sites_)
         for (auto &creature : creatures_)
             work(creature);
@@ -915,11 +1025,51 @@ void World::imitate() {
     }
 }
 
-kinetra::Vec2 World::clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step, float radius) const {
-    for (const auto &bounds : walls_)
+void World::see_regions() {
+    const float sight = settings_.sense.radii * settings_.creature_radius;
+    for (const auto region : all_regions) {
+        auto &reached = reached_[static_cast<std::size_t>(region)];
+        if (reached)
+            continue;
+        const auto first = std::ranges::find_if(creatures_, [&](const Creature &creature) {
+            return creature.role == Role::grazer && region_in_sight(region, creature.position, sight);
+        });
+        if (first == creatures_.end())
+            continue;
+        reached = true;
+        chronicle_.push_back(
+            {.tick = ticks_, .kind = EventKind::reached, .tribe = first->tribe, .region = region});
+    }
+}
+
+std::span<const kinetra::Aabb> World::walls_at(kinetra::Vec2 position) {
+    return has_regions() ? open_->reveal_at(position).walls() : std::span<const kinetra::Aabb>(walls_);
+}
+
+kinetra::Vec2 World::clear_wall_step(std::span<const kinetra::Aabb> walls, kinetra::Vec2 position,
+                                     kinetra::Vec2 step, float radius) const {
+    const auto stop = [&](const kinetra::Aabb &bounds) {
         step = kinetra::clear_box_move(position, bounds.center(), step,
                                        bounds.half_extents() + kinetra::Vec2{radius, radius}, 0);
+    };
+    for (const auto &bounds : walls)
+        stop(bounds);
+    if (rift_gate_ && has_regions())
+        stop(*rift_gate_);
     return step;
+}
+
+void World::touch_region_gate(Creature &creature, float wanted, float radius) {
+    const auto &gate = *rift_gate_;
+    const float gap = creature.position.x - gate.max.x - radius;
+    if (gap > radius)
+        creature.at_rift_gate = false;
+    if (creature.at_rift_gate || gap < -radius || gap + wanted >= 0 ||
+        creature.position.y < gate.min.y + radius || creature.position.y > gate.max.y - radius ||
+        rift_damage() >= rift_hits_to_open)
+        return;
+    ++rift_hits_;
+    creature.at_rift_gate = true;
 }
 
 void World::move(Creature &creature) {
@@ -1051,12 +1201,15 @@ void World::part_pass(Parting &parting) {
 void World::travel(Creature &creature, kinetra::Vec2 step) {
     const float radius = radius_of(creature);
     const float top_speed = settings_.max_speed * scale_of(creature.body).speed;
-    if (walls_.empty()) {
+    const auto walls = walls_at(creature.position);
+    if (rift_gate_ && has_regions())
+        touch_region_gate(creature, step.x, radius);
+    if (walls.empty()) {
         creature.position += step;
     } else {
-        const auto across = clear_maze_step(creature.position, {step.x, 0}, radius);
+        const auto across = clear_wall_step(walls, creature.position, {step.x, 0}, radius);
         creature.position += across;
-        const auto along = clear_maze_step(creature.position, {0, step.y}, radius);
+        const auto along = clear_wall_step(walls, creature.position, {0, step.y}, radius);
         creature.position += along;
         if (across.x != step.x)
             creature.velocity.x = 0;
@@ -1376,6 +1529,8 @@ bool World::fruit_fits(kinetra::Vec2 point) const {
 
 void World::grow_piece() {
     const auto grow = [&](kinetra::Vec2 point) {
+        if (has_regions() && !clear(point, settings_.food_radius))
+            return;
         if (smoky(point)) {
             ++tally_.smothered;
         } else {
@@ -1611,6 +1766,38 @@ void World::tell_night_deaths() {
     }
 }
 
+kinetra::Aabb World::prey_box() {
+    const auto grazes = [](const Creature &creature) { return creature.role == Role::grazer; };
+    const auto grazers = std::ranges::count_if(creatures_, grazes);
+    if (grazers == 0)
+        return bounds_;
+    auto turn = kinetra::uniform_index(placement_, static_cast<int>(grazers));
+    const auto prey = std::ranges::find_if(
+        creatures_, [&](const Creature &creature) { return grazes(creature) && turn-- == 0; });
+    return {prey->position - settings_.half_extents, prey->position + settings_.half_extents};
+}
+
+std::optional<kinetra::Vec2> World::night_point(float margin, kinetra::Aabb around) {
+    const int tries = has_regions() ? night_sides_tried : 1;
+    for (int attempt = 0; attempt < tries; ++attempt) {
+        const int side = kinetra::uniform_index(placement_, 4);
+        auto strip = around;
+        const float edge = settings_.night.edge;
+        if (side == 0)
+            strip.max.x = strip.min.x + edge;
+        else if (side == 1)
+            strip.min.x = strip.max.x - edge;
+        else if (side == 2)
+            strip.max.y = strip.min.y + edge;
+        else
+            strip.min.y = strip.max.y - edge;
+        const auto point = free_point(margin, strip);
+        if (!has_regions() || clear(point, margin))
+            return point;
+    }
+    return std::nullopt;
+}
+
 void World::turn_night() {
     if (!settings_.night.on)
         return;
@@ -1651,23 +1838,17 @@ void World::turn_night() {
         pack = std::clamp(pack, 1, settings_.night.pack_limit);
     }
     const float margin = settings_.creature_radius * night_hunter_->body.size;
+    const auto around = has_regions() ? prey_box() : bounds_;
     night_first_ = next_id_;
     night_pack_ = 0;
     for (int hunter = 0; hunter < pack; ++hunter) {
         if (creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             break;
-        const int side = kinetra::uniform_index(placement_, 4);
-        auto strip = bounds_;
-        const float edge = settings_.night.edge;
-        if (side == 0)
-            strip.max.x = strip.min.x + edge;
-        else if (side == 1)
-            strip.min.x = strip.max.x - edge;
-        else if (side == 2)
-            strip.max.y = strip.min.y + edge;
-        else
-            strip.min.y = strip.max.y - edge;
-        creatures_.push_back(make_founder_creature(*night_hunter_, true, free_point(margin, strip)));
+        const auto point = night_point(margin, around);
+        if (!point)
+            continue;
+        creatures_.push_back(make_founder_creature(*night_hunter_, true, point,
+                                                   has_regions() ? around.center() : kinetra::Vec2{}));
         ++night_pack_;
         ++tally_.night_hunters;
     }

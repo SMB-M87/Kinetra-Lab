@@ -428,116 +428,128 @@ std::string evo_status_after(std::unique_ptr<Session> session, int seconds, Came
 }
 }
 
-TEST_CASE("Evo starts one line at once, from a stored graduate, as the world the program measures") {
+TEST_CASE("--after ages only the card the options name, and only the first time it is opened (#1204)") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
     constexpr std::uint32_t seed = 42;
-    const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
+    launcher::Options options{0, seed, dotio::default_difficulty};
+    options.evo_habitat = EvoHabitat::maze;
+    options.evo_after = 2;
+    const auto registrations = launcher::applications(options);
     const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
-    auto session = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::one_line));
-    const auto &application = dynamic_cast<evo::Session &>(*session).application();
-    CHECK(application.seed() == seed);
-    CHECK(application.one_line());
-    CHECK(evo::configuration_of(application.world().settings()) == evo::Configuration::one_line);
-    CHECK_FALSE(application.hunter_founder());
-    const evo::World measured(evo::one_line_settings(), seed, evo::graduate_founders(evo::stored_schools()));
-    const auto &world = application.world();
-    REQUIRE(world.creatures().size() == 1);
-    REQUIRE(measured.creatures().size() == 1);
-    CHECK(world.creatures().front().position == measured.creatures().front().position);
-    CHECK(world.creatures().front().brain.genome() == measured.creatures().front().brain.genome());
-    CHECK(world.food().size() == measured.food().size());
-    CHECK(world.settings().food_per_second == measured.settings().food_per_second);
-}
-
-TEST_CASE("Evo starts every card's world at once, with compiled-in founders and no school") {
-    using launcher::EvoHabitat;
-    Runtime runtime("Launcher integration", 160, 120);
-    runtime.poll(false);
-    constexpr std::uint32_t seed = 42;
-    const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
-    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
-    struct Row {
-        EvoHabitat row;
-        evo::Configuration configuration;
-        evo::Habitat habitat;
+    CHECK(registration.choice.configurations.size() == launcher::evo_habitat_count);
+    const auto world_of = [](kinetra::Session &session) -> const evo::World & {
+        return dynamic_cast<evo::Session &>(session).application().world();
     };
-    for (const auto &[row, configuration, habitat] :
-         {Row{EvoHabitat::one_line, evo::Configuration::one_line, evo::Habitat::meadow},
-          Row{EvoHabitat::open_world, evo::Configuration::open_world, evo::Habitat::open},
-          Row{EvoHabitat::river, evo::Configuration::river, evo::Habitat::river}}) {
-        CAPTURE(static_cast<int>(row));
-        runtime.camera.position = {40, -7};
-        auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
-        CHECK(session->title() == "Evo");
-        CHECK_MESSAGE((runtime.camera.position.x == 0 && runtime.camera.position.y == 0),
-                      "the start kept the camera of what ran before");
-        auto *started = dynamic_cast<evo::Session *>(session.get());
-        REQUIRE_MESSAGE(started, "the card did not start Evo's world at once");
-        const auto &application = started->application();
-        const bool release = row == EvoHabitat::open_world;
-        CHECK(application.seed() == (release ? evo::open_world_seed : seed));
-        CHECK(evo::configuration_of(application.world().settings()) == configuration);
-        CHECK((application.world().ticks() > 0) == release);
-        CHECK(application.world().settings().habitat == habitat);
-        CHECK(application.world().settings().settling);
-        CHECK_FALSE(application.world().settings().tools);
-        CHECK(application.world().settings().experience_rate == 0.f);
-        CHECK((application.world().open_terrain() != nullptr) == release);
-        CHECK(application.hunter_founder().has_value() == release);
-        if (release)
-            CHECK(application.hunter_founder()->brain.genome() ==
-                  evo::stored_open_world_hunter().brain.genome());
-        else
-            CHECK(application.world().creatures().size() == 1);
-        SyntheticInput input;
-        session->advance(0, input.next_frame(), runtime.camera);
-        session->render(runtime);
-    }
-    CHECK_THROWS_AS(registration.create(runtime.camera, launcher::evo_habitat_count), std::out_of_range);
-
-    const auto stored = evo::stored_open_world();
-    CHECK(stored.settings().settling);
-    CHECK(std::ranges::equal(stored.founders(), evo::graduate_founders(evo::stored_schools()),
-                             [](const evo::Founder &one, const evo::Founder &other) {
-                                 return one.tribe == other.tribe &&
-                                        one.brain.genome() == other.brain.genome();
-                             }));
-    const auto released = evo_status_after(evo::create_session(stored), 5, runtime.camera);
-    CHECK(evo_status_after(
-              registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::open_world)), 5,
-              runtime.camera) == released);
-    CHECK(evo_status_after(registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river)),
-                           5, runtime.camera) ==
-          evo_status_after(evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
-                                               evo::river_settings(), nullptr, std::nullopt),
-                           5, runtime.camera));
+    const auto river = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river));
+    CHECK(world_of(*river).ticks() == 0);
+    const auto maze = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::maze));
+    evo::World expected(evo::regions_settings(evo::Region::maze), seed,
+                        evo::graduate_founders(evo::stored_schools()));
+    const auto fresh = expected.fingerprint();
+    const auto ticks = 2 * evo::ticks_per_second(expected.settings());
+    for (int tick = 0; tick < ticks; ++tick)
+        expected.tick();
+    CHECK(world_of(*maze).ticks() == ticks);
+    CHECK(world_of(*maze).fingerprint() == expected.fingerprint());
+    const auto again = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::maze));
+    CHECK(world_of(*again).fingerprint() == fresh);
 }
 
-TEST_CASE("Evo's one line and river grow from any launcher seed, the open world from its own") {
+TEST_CASE("Evo starts one line in the large world from every card, inside its own place's start (#1204)") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
     const auto founders = evo::graduate_founders(evo::stored_schools());
-    for (const std::uint32_t seed : {0U, 1U, 7U, 4294967295U}) {
-        CAPTURE(seed);
+    for (const std::uint32_t seed : {0U, 1U, 42U, 4294967295U}) {
         const auto registrations = launcher::applications({0, seed, dotio::default_difficulty});
         const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
-        for (const auto &[row, settings] : {std::pair{EvoHabitat::one_line, evo::one_line_settings()},
-                                            std::pair{EvoHabitat::river, evo::river_settings()}}) {
-            CAPTURE(static_cast<int>(row));
+        for (const auto &[row, start] :
+             {std::pair{EvoHabitat::one_line, evo::Region::meadow},
+              std::pair{EvoHabitat::maze, evo::Region::maze}, std::pair{EvoHabitat::rift, evo::Region::rift},
+              std::pair{EvoHabitat::river, evo::Region::river}}) {
+            CAPTURE(seed);
+            CAPTURE(evo::region_name(start));
+            runtime.camera.position = {40, -7};
             auto session = registration.create(runtime.camera, static_cast<std::size_t>(row));
-            const auto &application = dynamic_cast<evo::Session &>(*session).application();
+            CHECK(session->title() == "Evo");
+            CHECK_MESSAGE((runtime.camera.position.x == 0 && runtime.camera.position.y == 0),
+                          "the start kept the camera of what ran before");
+            auto *started = dynamic_cast<evo::Session *>(session.get());
+            REQUIRE_MESSAGE(started, "the card did not start Evo's world at once");
+            auto &application = started->application();
+            const auto &world = application.world();
             CHECK(application.seed() == seed);
-            const evo::World measured(settings, seed, founders);
-            const evo::World other(settings, seed + 1, founders);
-            REQUIRE_MESSAGE(!std::ranges::equal(measured.food(), other.food()),
-                            "two seeds grow the same food: this check cannot see the seed");
-            CHECK(std::ranges::equal(application.world().food(), measured.food()));
+            CHECK(application.one_line());
+            CHECK(world.settings().habitat == evo::Habitat::regions);
+            CHECK(world.settings().start == start);
+            CHECK(world.settings().settling);
+            CHECK_FALSE(world.settings().tools);
+            CHECK(world.settings().experience_rate == 0.f);
+            CHECK(world.ticks() == 0);
+            REQUIRE(world.creatures().size() == 1);
+            const auto at = world.creatures().front().position;
+            CHECK(kinetra::Aabb{at, at}.overlaps(world.bounds()));
+            CHECK(world.bounds().center() == evo::region_place(start).start);
+            const evo::World measured(evo::regions_settings(start), seed, founders);
+            CHECK(world.fingerprint() == measured.fingerprint());
+            const evo::World other(evo::regions_settings(start), seed + 1, founders);
+            CHECK(world.fingerprint() != other.fingerprint());
+            SyntheticInput input;
+            session->advance(0, input.next_frame(), runtime.camera);
+            session->render(runtime);
         }
-        auto open = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::open_world));
-        CHECK(dynamic_cast<evo::Session &>(*open).application().seed() == evo::open_world_seed);
+        CHECK_THROWS_AS(registration.create(runtime.camera, launcher::evo_habitat_count), std::out_of_range);
+    }
+}
+
+TEST_CASE("an Evo card offers a pack of hunters in LAB, from the hunter of the stored open world") {
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+    for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card) {
+        CAPTURE(card);
+        auto session = registration.create(runtime.camera, card);
+        auto &application = dynamic_cast<evo::Session &>(*session).application();
+        REQUIRE(application.hunter_founder().has_value());
+        CHECK(application.hunter_founder()->brain.genome() == evo::stored_open_world_hunter().brain.genome());
+        CHECK_FALSE(application.tool_available(evo::HandTool::hunters));
+        application.set_view(evo::View::lab);
+        REQUIRE(application.tool_available(evo::HandTool::hunters));
+        const auto grazer = application.world().creatures().front().position;
+        application.touch(evo::HandTool::hunters, grazer + kinetra::Vec2{2, 0});
+        CHECK(evo::census(application.world()).hunters == 3);
+    }
+}
+
+TEST_CASE(
+    "a card aged by --after keeps its place, its seed and the hunters of LAB, at first and after RESTART") {
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card) {
+        CAPTURE(card);
+        launcher::Options options{0, 7, dotio::default_difficulty};
+        options.evo_habitat = static_cast<launcher::EvoHabitat>(card);
+        options.evo_after = 1;
+        const auto registrations = launcher::applications(options);
+        auto session = registrations.at(static_cast<std::size_t>(Variant::evo)).create(runtime.camera, card);
+        auto &application = dynamic_cast<evo::Session &>(*session).application();
+        const auto start = evo::all_regions.at(card);
+        const auto check = [&] {
+            CHECK(application.seed() == 7);
+            CHECK(application.one_line());
+            CHECK(application.world().settings().habitat == evo::Habitat::regions);
+            CHECK(application.world().settings().start == start);
+            CHECK(application.world().ticks() ==
+                  static_cast<std::uint64_t>(evo::ticks_per_second(application.world().settings())));
+            application.set_view(evo::View::lab);
+            CHECK(application.tool_available(evo::HandTool::hunters));
+        };
+        check();
+        application.restart();
+        check();
     }
 }
 

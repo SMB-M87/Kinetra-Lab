@@ -41,7 +41,9 @@ void run_until(evo::Application &application, kinetra::Camera2D &camera, double 
 
 }
 
-TEST_CASE("each rung has its name and its event, and no other craft is a rung") {
+TEST_CASE("each rung has its name, all but CHILD and CART an event, and no other craft is a rung") {
+    CHECK(evo::rung_name(evo::Rung::cart) == "CART");
+    CHECK(evo::rung_name(evo::Rung::mine) == "MINE");
     CHECK(evo::rung_name(evo::Rung::child) == "CHILD");
     CHECK(evo::rung_name(evo::Rung::field) == "FIELD");
     using evo::Craft;
@@ -50,7 +52,8 @@ TEST_CASE("each rung has its name and its event, and no other craft is a rung") 
     CHECK(evo::rung_of({0, EventKind::fire_lit}) == evo::Rung::fire);
     CHECK(evo::rung_of({0, EventKind::built, 0, Craft::building}) == evo::Rung::hut);
     CHECK(evo::rung_of({0, EventKind::built, 0, Craft::farming}) == evo::Rung::field);
-    for (const auto craft : {Craft::wheel, Craft::smelting, Craft::engine, Craft::mining, Craft::fire})
+    CHECK(evo::rung_of({0, EventKind::built, 0, Craft::mining}) == evo::Rung::mine);
+    for (const auto craft : {Craft::wheel, Craft::smelting, Craft::engine, Craft::fire})
         CHECK_FALSE(evo::rung_of({0, EventKind::built, 0, craft}));
     for (const auto kind : {EventKind::craft_found, EventKind::fire_out, EventKind::camp_left})
         CHECK_FALSE(evo::rung_of({0, kind, 0, Craft::building}));
@@ -63,6 +66,27 @@ TEST_CASE("each built craft is told by its own words, a cart as a cart") {
     for (const auto craft : evo::ladder)
         if (craft != evo::Craft::building)
             CHECK(evo::built_words(craft).thing != "hut");
+}
+
+TEST_CASE("a craft without a name is told as a thing, never as a hut (#1007)") {
+    const auto words = evo::built_words(static_cast<evo::Craft>(128));
+    CHECK(words.verb == "built");
+    CHECK(words.thing == "thing");
+    CHECK(words.article == "a");
+}
+
+TEST_CASE("CART and MINE are on the card of a run's end only, after the steps of the top bar (#1206)") {
+    using evo::Rung;
+    for (const auto habitat : evo::all_habitats) {
+        const auto climbed = evo::rungs_of(habitat);
+        CHECK(climbed.size() == (evo::has_river(habitat) ? 6u : 5u));
+        CHECK(std::ranges::find(climbed, Rung::cart) == climbed.end());
+        const auto card = evo::card_rungs_of(habitat);
+        REQUIRE(card.size() == climbed.size() + 2);
+        CHECK(std::equal(climbed.begin(), climbed.end(), card.begin()));
+        CHECK(card[climbed.size()] == Rung::cart);
+        CHECK(card.back() == Rung::mine);
+    }
 }
 
 TEST_CASE("a line's ladder marks each rung at the tick of its first sign, as pace.py reads it") {
@@ -94,7 +118,7 @@ TEST_CASE("a line's ladder marks each rung at the tick of its first sign, as pac
         if (rung == evo::Rung::child)
             CHECK(reached->generation == 1);
         CHECK(reached->generation >= generation);
-        generation = reached->generation;
+        generation = reached->generation.value();
     }
     if (ladder.next())
         CHECK_FALSE(ladder.reached(*ladder.next()));
@@ -356,7 +380,7 @@ bool lives(const evo::Application &application, std::uint32_t id) {
 long seconds_of(const evo::Application &application, evo::Rung rung) {
     const auto &reached = application.ladder().reached(rung);
     REQUIRE(reached);
-    return std::lround(static_cast<double>(reached->tick) *
+    return std::lround(static_cast<double>(reached->tick.value()) *
                        static_cast<double>(application.world().settings().tick_seconds));
 }
 
@@ -384,7 +408,7 @@ TEST_CASE("the window's line climbs at the times and generations the measurement
     auto application = line_session(1);
     auto camera = window();
     run_until(application, camera, 330, [&] { return !application.ladder().next(); });
-    constexpr std::array<std::pair<long, std::uint32_t>, evo::rung_count - 1> measured{
+    constexpr std::array<std::pair<long, std::uint32_t>, evo::rung_count - 3> measured{
         {{5, 1}, {28, 2}, {87, 5}, {167, 7}, {311, 13}}};
     REQUIRE(application.ladder().rungs().size() == measured.size());
     for (const auto rung : application.ladder().rungs()) {

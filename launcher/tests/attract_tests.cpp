@@ -4,6 +4,8 @@
 #include "demo/presentation/session.h"
 #include "dotio/application.h"
 #include "dotio/presentation/settings_file.h"
+#include "evo/application.h"
+#include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
@@ -14,7 +16,9 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -245,6 +249,39 @@ TEST_CASE("the scenes are the same whatever the visitor chose, saved or opened")
     };
     CHECK(demo_state(chosen) == demo_state(plain));
     CHECK(options.store->entries() == before);
+}
+
+TEST_CASE("Evo's scene is the stored world of four tribes, whatever card or age the options name") {
+    auto options = run_options();
+    options.evo_habitat = launcher::EvoHabitat::maze;
+    options.evo_after = 30;
+    const auto registrations = launcher::applications(options);
+    const auto settings = launcher::attract(options, registrations);
+    const auto stored = evo::stored_open_world();
+    for (int round = 0; round < 2; ++round) {
+        CAPTURE(round);
+        kinetra::Camera2D camera;
+        camera.viewport = window;
+        camera.position = {900, 900};
+        const auto scene = settings.scenes.at(static_cast<std::size_t>(Variant::evo)).create(camera);
+        const auto &world = dynamic_cast<evo::Session &>(*scene).application().world();
+        CHECK(world.settings().habitat == evo::Habitat::open);
+        CHECK(world.ticks() == stored.ticks());
+        CHECK(world.creatures().size() == stored.creatures().size());
+        CHECK(camera.position == kinetra::Vec2{});
+        std::array<bool, 256> tribes{};
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer)
+                tribes.at(creature.tribe) = true;
+        CHECK(std::ranges::count(tribes, true) == 4);
+    }
+    kinetra::Camera2D camera;
+    const auto card = registrations.at(static_cast<std::size_t>(Variant::evo))
+                          .create(camera, static_cast<std::size_t>(launcher::EvoHabitat::maze));
+    const auto &aged = dynamic_cast<evo::Session &>(*card).application().world();
+    CHECK_MESSAGE(aged.ticks() ==
+                      std::uint64_t{30} * static_cast<std::uint64_t>(evo::ticks_per_second(aged.settings())),
+                  "the scenes over the menu used up --after");
 }
 
 TEST_CASE("Dotio's second scene plays as its first did, from a new start" * doctest::test_suite("long")) {
