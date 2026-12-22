@@ -683,3 +683,101 @@ TEST_CASE("A grind and the flip off its edge that land in one step are both told
     CHECK(ride.rider.state().tricks.last == LandedTrick{Trick::kickflip, true});
     CHECK(ride.rider.state().tricks.landed == 2);
 }
+
+TEST_CASE("TRICK still held in the next jump, or pressed again after a grab, lets left and right turn") {
+    Ride ride({ground()});
+    jump(ride);
+    REQUIRE(listen(ride, 1.2f, {.direction = {-1, 0}, .trick = true}).tricks == 1);
+    ride.go(feel::tick_seconds, {.pop = true, .trick = true});
+    for (int i = 0; i < 120 && !jumped(ride.rider); ++i)
+        ride.go(feel::tick_seconds, {.trick = true});
+    REQUIRE(jumped(ride.rider));
+    const auto turn = [](Ride &turning) {
+        const auto before = turning.rider.state().board.forward();
+        const auto heard = listen(turning, 0.25f, {.direction = {-1, 0}, .trick = true});
+        REQUIRE(turning.rider.airborne());
+        CHECK(heard.starts == 0);
+        return kinetra::cross(before, turning.rider.state().board.forward()).z;
+    };
+    CHECK(turn(ride) > 0.3f);
+
+    Ride grabbing({ground()});
+    jump(grabbing);
+    grabbing.go(0.1f, {.direction = {0, 1}, .trick = true});
+    REQUIRE(grabbing.rider.state().tricks.holds_the_board());
+    grabbing.go(feel::tick_seconds);
+    CHECK(turn(grabbing) > 0.3f);
+}
+
+TEST_CASE("A grind caught at a slant with POP held starts once") {
+    auto lasting = rail(PartKind::square_rail);
+    lasting.sizes[Size::length] = 12;
+    int slanted = 0;
+    for (const float side : {-1.f, 1.f})
+        for (int i = 0; i < 10; ++i) {
+            CAPTURE(side);
+            CAPTURE(i);
+            const auto heading = kinetra::rotated(Vec2{1, 0}, side * 0.48f);
+            Ride ride({ground(), lasting});
+            fly_at(ride, {-3, -side * 0.01f * static_cast<float>(i), rail_height + 0.05f}, heading, 4);
+            auto heard = listen(ride, 0.1f);
+            slanted += heard.grinds;
+            heard.grinds += listen(ride, 1.5f, {.pop = true}).grinds;
+            CHECK(heard.grinds <= 1);
+        }
+    CHECK(slanted > 5);
+}
+
+TEST_CASE("Each grind of a flight has its own time and direction, and its own name") {
+    struct Case {
+        float seconds, air;
+        bool named;
+        float longest;
+    };
+    for (const auto &[seconds, air, named, longest] :
+         {Case{0.3f, 0.3f, true, 0.1f}, Case{0.1f, 0.3f, false, 0.1f}, Case{0.3f, 0.11f, false, 0.45f}}) {
+        CAPTURE(seconds);
+        CAPTURE(air);
+        Ride ride({ground(), rail(PartKind::square_rail)});
+        fly_at(ride, {-1.5f, 0, rail_height + 0.03f}, {1, 0}, 4);
+        auto state = ride.rider.state();
+        state.air_seconds = air;
+        state.tricks.grind_seconds = seconds;
+        state.tricks.grind_backwards = true;
+        ride.rider.state(state);
+        RideEvents events;
+        for (int i = 0; i < 12 && !events.grind_started; ++i)
+            events = ride.rider.step(ride.place.scene, {});
+        REQUIRE(events.grind_started);
+        CHECK(events.grind_landed.has_value() == named);
+        CHECK(events.trick_landed == named);
+        if (named)
+            CHECK(events.grind_landed == LandedTrick{Trick::grind, true});
+        const auto &tricks = ride.rider.state().tricks;
+        CHECK(tricks.landed == (named ? 1 : 0));
+        CHECK(tricks.grind_seconds < longest);
+        CHECK(tricks.grind_backwards == (tricks.grind_seconds > seconds));
+    }
+}
+
+TEST_CASE("A pop from one rail to the next counts two grinds") {
+    auto first = rail(PartKind::square_rail), second = first;
+    second.place = {6.5f, 0};
+    second.sizes[Size::length] = 7;
+    Ride ride({ground(), first, second});
+    fly_at(ride, {-1.8f, 0, rail_height + 0.05f}, {1, 0}, 5);
+    int landed = 0, grinds = 0;
+    for (int i = 0; i < 720; ++i) {
+        const float x = ride.at().x;
+        const auto events = ride.rider.step(ride.place.scene, {.pop = x > 0.4f && x < 1});
+        grinds += events.grind_started;
+        landed += events.grind_landed.has_value();
+        if (grinds == 1 && ride.rider.grinding())
+            REQUIRE(ride.at().x < 2);
+    }
+    REQUIRE(ride.rider.state().pops == 1);
+    REQUIRE(ride.rider.state().falls == 0);
+    CHECK(grinds == 2);
+    CHECK(landed == 2);
+    CHECK(ride.rider.state().tricks.landed == 2);
+}

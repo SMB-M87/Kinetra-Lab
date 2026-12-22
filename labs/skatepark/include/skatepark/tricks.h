@@ -36,6 +36,7 @@ struct TrickState {
     std::uint64_t landed{};
 
     bool holds_the_board() const { return now.kind == Trick::grab && same_press; }
+    bool stops_turning(const RideControls &controls) const;
     float share() const;
     kinetra::Quaternion board_turn() const;
 

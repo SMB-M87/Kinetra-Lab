@@ -49,6 +49,11 @@ Trick asked_trick(const RideControls &controls) {
     return ahead > 0 ? Trick::grab : Trick::shove_it;
 }
 
+bool TrickState::stops_turning(const RideControls &controls) const {
+    const bool may_start = now.kind == Trick::none && !same_press;
+    return controls.trick && now.kind != Trick::grab && (may_start || now.kind != Trick::none);
+}
+
 float TrickState::share() const {
     if (now.kind == Trick::none)
         return 0;

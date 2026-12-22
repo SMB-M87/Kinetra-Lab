@@ -282,9 +282,12 @@ void Rider::on_an_edge(const RideControls &controls, kinetra::RollingControls &o
 
 void Rider::in_the_air(const RideControls &controls, kinetra::RollingControls &out, RideEvents &events) {
     events.trick_started = state_.tricks.fly(controls, state_.air_seconds, state_.travel);
-    if (!controls.trick || state_.tricks.holds_the_board())
+    if (!state_.tricks.stops_turning(controls))
         out.spin.z = -controls.direction.x * feel::air_turn;
-    out.slide = std::abs(state_.board.forward_speed()) > feel::grind_catch && state_.board.velocity.z <= 0;
+    const bool just_let_go =
+        state_.tricks.grind_seconds > 0 && state_.air_seconds < feel::grind_again_seconds;
+    out.slide = !just_let_go && std::abs(state_.board.forward_speed()) > feel::grind_catch &&
+                state_.board.velocity.z <= 0;
 }
 
 void Rider::judge_tricks(const RiderState &before, RideEvents &events) {
@@ -299,10 +302,11 @@ void Rider::judge_tricks(const RiderState &before, RideEvents &events) {
         fall();
         return;
     }
+    const bool next_grind = events.grind_started && before.air_seconds > feel::grind_break_seconds;
+    if ((next_grind || (rolls && !grinds)) && state_.tricks.leave_the_edge())
+        events.grind_landed = state_.tricks.last;
     if (grinds)
         state_.tricks.grind(state_.travel);
-    else if (rolls && state_.tricks.leave_the_edge())
-        events.grind_landed = state_.tricks.last;
     const auto end = state_.tricks.touch_down(help_, grinds || rolls);
     events.trick_landed = events.grind_landed || end == TrickEnd::landed;
 }
