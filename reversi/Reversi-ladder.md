@@ -21,7 +21,7 @@ Reversi has six opponents, each stronger than the one before. Beat one and you w
 
 The strongest opponent is on top. Behind each name are the games you won, drew and lost against it, in both colors together. A filled mark is an opponent you have beaten at least once, and the top line counts those. The line of the opponent you play now is highlighted.
 
-In a small window the whole ladder would take too much from the board. When it would cost more than a fifth of the board's side, only the line of your opponent stays.
+In a small window the whole ladder would take too much from the board. On a small phone it folds into two columns, which still show all six opponents. Where even that would make the board clearly smaller, only the line of your opponent stays. While you [look inside the opponent](Reversi-look-inside) or ask for a hint, those numbers take the ladder's place.
 
 You also meet the numbers in two other places: on the opponent's card in [the launcher](Launcher), once you have finished a game against it, and on the end screen.
 
