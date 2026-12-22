@@ -2684,6 +2684,92 @@ TEST_CASE("Space typed into Dotio's seed field is the field's: it starts nothing
     CHECK(session->seed() == 7);
 }
 
+TEST_CASE(
+    "M on Dotio's end screen opens no map behind the card, and opens it again in the next run (#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    REQUIRE_FALSE(application.large_map);
+    for (int press = 0; press < 3; ++press) {
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        CHECK_FALSE(application.large_map);
+    }
+    REQUIRE(session->end_screen());
+    CHECK(application.simulation().round_over());
+    input.press(Key::m);
+    idle(*session, input, camera, 2);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    idle(*session, input, camera, 2);
+    CHECK_FALSE_MESSAGE(application.large_map, "a key held since the end screen opens nothing");
+    input.release(Key::m);
+    idle(*session, input, camera, 1);
+    session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+    CHECK(application.large_map);
+}
+
+TEST_CASE("a large map open when Dotio's run ends closes with the end screen, whose keys and buttons keep "
+          "working (#1384)") {
+    enum class Way { space, enter, click, fresh, launcher, escape };
+    for (const Way way : {Way::space, Way::enter, Way::click, Way::fresh, Way::launcher, Way::escape}) {
+        CAPTURE(static_cast<int>(way));
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &application = session->application();
+        auto camera = end_camera();
+        SyntheticInput input;
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        REQUIRE(application.large_map);
+        to_open_card(*session, input, camera);
+        CHECK_FALSE(application.large_map);
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        CHECK_FALSE(application.large_map);
+        if (way == Way::space)
+            input.tap(Key::space);
+        else if (way == Way::enter)
+            input.tap(Key::enter);
+        else if (way == Way::escape)
+            input.tap(Key::escape);
+        else if (way == Way::click)
+            input.move_to({640, 790}).click();
+        else if (way == Way::fresh)
+            input.move_to(seed_entry(*session, camera).fresh.center()).click();
+        else
+            input.move_to(launcher_on(*session, camera).center()).click();
+        session->advance(end_frame, input.next_frame(), camera);
+        if (way == Way::launcher || way == Way::escape) {
+            CHECK(session->request() == kinetra::SessionRequest::menu);
+            continue;
+        }
+        REQUIRE_FALSE(session->end_screen());
+        CHECK_FALSE(application.large_map);
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        CHECK(application.large_map);
+    }
+}
+
+TEST_CASE("no input reaches Dotio's world, camera or HUD behind the end screen (#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = end_camera();
+    SyntheticInput input;
+    application.debug = true;
+    to_open_card(*session, input, camera);
+    const auto player = application.simulation().get_player().body.position;
+    const auto position = camera.position;
+    const auto zoom = camera.pixels_per_unit;
+    session->advance(end_frame, input.scroll(3).tap(Key::t).next_frame(), camera);
+    input.press(Key::d);
+    idle(*session, input, camera, 20);
+    REQUIRE(session->end_screen());
+    CHECK(camera.pixels_per_unit == zoom);
+    CHECK(camera.position.x == position.x);
+    CHECK(camera.position.y == position.y);
+    CHECK(application.simulation().get_player().body.position.x == player.x);
+    CHECK(application.simulation().get_player().body.position.y == player.y);
+}
+
 TEST_CASE("NEW and an empty seed field on Dotio's end screen start a fresh maze on another seed (#477)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
