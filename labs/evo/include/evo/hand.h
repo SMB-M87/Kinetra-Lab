@@ -29,8 +29,8 @@ constexpr bool play_tool(HandTool tool) {
     return static_cast<std::size_t>(tool) < play_tool_count;
 }
 
-constexpr std::size_t shown_tool_count(bool debug) {
-    return debug ? hand_tools.size() : play_tool_count;
+constexpr std::size_t shown_tool_count(bool lab) {
+    return lab ? hand_tools.size() : play_tool_count;
 }
 
 using HandToolFlags = std::array<bool, hand_tools.size()>;
@@ -54,7 +54,7 @@ struct HandToolbar {
     bool over(kinetra::Vec2 screen_point) const;
 };
 
-HandToolbar hand_toolbar(kinetra::Vec2 room_min, kinetra::Vec2 room_max, bool debug);
+HandToolbar hand_toolbar(kinetra::Vec2 room_min, kinetra::Vec2 room_max, bool lab);
 
 std::optional<HandTool> picked_tool(const kinetra::Input &input, const HandToolFlags &available,
                                     const HandToolbar &toolbar);
