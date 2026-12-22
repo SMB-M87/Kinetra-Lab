@@ -3,6 +3,7 @@
 
 #include "skatepark/look.h"
 #include "skatepark/pieces.h"
+#include "skatepark/presentation/appearance.h"
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/presentation/ride_camera.h"
 #include "skatepark/presentation/ride_screen.h"
@@ -20,6 +21,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -170,7 +172,8 @@ Apart drawn_apart(const skatepark::Park &park, const std::vector<kinetra::LitPie
                               box.min.y + step.y * (static_cast<float>(row) + inside)};
                 const auto same = [&](Vec2 here) -> std::optional<bool> {
                     const auto hit = place.scene.cast({{here.x, here.y, above}, {0, 0, -1}}, 2 * above);
-                    if (!hit || hit->surface.normal.z < level)
+                    if (!hit || hit->surface.normal.z < level ||
+                        std::ranges::find(place.around, hit->solid) != place.around.end())
                         return std::nullopt;
                     return std::abs(Drawn::top(near, here) - hit->point().z) < close / hit->surface.normal.z;
                 };
@@ -571,7 +574,7 @@ TEST_CASE("The park fits a phone's budget, and its open sky is worked out over m
     skatepark::ParkModel model(park);
     CHECK(model.triangles() > 5000);
     CHECK(model.triangles() < 150000);
-    CHECK(model.pieces().size() < 200);
+    CHECK(model.pieces().size() < 260);
     const auto openness = [&] {
         float least = 1;
         for (const auto &piece : model.pieces())
@@ -672,43 +675,47 @@ TEST_CASE("A restart close to the start puts the camera behind the board again")
 }
 
 TEST_CASE("Whoever rolls back down a ramp and falls off its platform gets up in front of the camera") {
-    int near = 0;
-    for (const float radius : {1.35f, 1.8f})
-        for (const float height : {0.8f, 1.f}) {
-            CAPTURE(radius);
-            CAPTURE(height);
-            const float flat = radius < 1.5f ? 3 : 4, length = flat + 4;
-            Player player(desktop,
-                          {skatepark::testing::ground(40, 40),
-                           {.kind = skatepark::PartKind::platform,
-                            .sizes = {{skatepark::Size::length, length},
-                                      {skatepark::Size::width, 8},
-                                      {skatepark::Size::height, height}}},
-                           {.kind = skatepark::PartKind::quarter,
-                            .place = {length / 2 - 1.5f, 0},
-                            .base = height,
-                            .turn = 4,
-                            .sizes = {{skatepark::Size::radius, radius},
-                                      {skatepark::Size::height, radius},
-                                      {skatepark::Size::width, 6},
-                                      {skatepark::Size::deck, 1}}}},
-                          {.place = {2 - length / 2, 0}});
-            player.hold(Key::w, 1.4);
-            for (int frame = 0; frame < 900 && player.state().falls == 0; ++frame)
-                player.touch.frames(1);
-            if (player.state().falls == 0)
-                continue;
-            auto lay = player.board();
-            for (int frame = 0; frame < 600 && player.state().stance == skatepark::Stance::fallen; ++frame) {
-                lay = player.board();
-                player.touch.frames(1);
-            }
-            REQUIRE(player.state().stance == skatepark::Stance::riding);
-            near += away(player.board(), lay) < skatepark::look::jump ? 1 : 0;
-            const auto behind = player.board() - player.session->eye().place;
-            CHECK(kinetra::dot(behind, player.state().board.forward()) > 1);
+    struct Ramp {
+        float radius, height;
+        double push;
+    };
+    int near = 0, far = 0;
+    for (const auto &[radius, height, push] :
+         {Ramp{1.35f, 0.5f, 0.6}, Ramp{1.8f, 0.5f, 1.4}, Ramp{1.8f, 0.7f, 1.4}}) {
+        CAPTURE(radius);
+        CAPTURE(height);
+        const float flat = radius < 1.5f ? 3 : 4, length = flat + 4;
+        Player player(desktop,
+                      {skatepark::testing::ground(40, 40),
+                       {.kind = skatepark::PartKind::platform,
+                        .sizes = {{skatepark::Size::length, length},
+                                  {skatepark::Size::width, 8},
+                                  {skatepark::Size::height, height}}},
+                       {.kind = skatepark::PartKind::quarter,
+                        .place = {length / 2 - 1.5f, 0},
+                        .base = height,
+                        .turn = 4,
+                        .sizes = {{skatepark::Size::radius, radius},
+                                  {skatepark::Size::height, radius},
+                                  {skatepark::Size::width, 6},
+                                  {skatepark::Size::deck, 1}}}},
+                      {.place = {2 - length / 2, 0}});
+        player.hold(Key::w, push);
+        for (int frame = 0; frame < 900 && player.state().falls == 0; ++frame)
+            player.touch.frames(1);
+        REQUIRE(player.state().falls > 0);
+        auto lay = player.board();
+        for (int frame = 0; frame < 600 && player.state().stance == skatepark::Stance::fallen; ++frame) {
+            lay = player.board();
+            player.touch.frames(1);
         }
+        REQUIRE(player.state().stance == skatepark::Stance::riding);
+        ++(away(player.board(), lay) < skatepark::look::jump ? near : far);
+        const auto behind = player.board() - player.session->eye().place;
+        CHECK(kinetra::dot(behind, player.state().board.forward()) > 1);
+    }
     CHECK(near > 0);
+    CHECK(far > 0);
 }
 
 TEST_CASE("A captured ride has its open sky worked out in the first frame") {
@@ -1031,4 +1038,94 @@ TEST_CASE("A second trick that landed together has a place of its own, so the st
     CHECK(two[two.size() - 2].value == "Fakie 50-50 grind");
     CHECK(two[two.size() - 2].dot.has_value());
     CHECK(two.back().value == "+ fakie heelflip");
+}
+
+namespace {
+
+void press_along(Player &player, std::string_view card, float from_right) {
+    player.tap(Key::control);
+    for (const auto &entry : player.session->explained().entries())
+        if (entry.card == card) {
+            const auto &[corner, size] = entry.rect;
+            player.click({corner.x + size.x - from_right, corner.y + size.y / 2});
+            break;
+        }
+    player.tap(Key::control);
+}
+
+bool same_sun(Vec3 one, Vec3 other) {
+    return away(one, other) < 0.001f;
+}
+
+}
+
+TEST_CASE("Each hour in the settings brings its own light and windows, and leaves park and ride alone") {
+    using skatepark::look::Hour;
+    Player player;
+    const auto shapes = [&] {
+        std::vector<const kinetra::LitMesh *> all;
+        for (const auto &piece : player.session->scene().fixed)
+            all.push_back(piece.mesh.get());
+        return all;
+    };
+    const auto before_the_open_sky = shapes();
+    player.hold(Key::w, 1);
+    for (int frame = 0; frame < 20000 && shapes() == before_the_open_sky; ++frame)
+        player.touch.frames(1);
+    const auto still = shapes();
+    std::set<Hour> seen;
+    for (float from_right = 8; from_right < 200; from_right += 12) {
+        CAPTURE(from_right);
+        player.tap(Key::p);
+        const auto place = player.board();
+        press_along(player, "skatepark.settings.hour", from_right);
+        CHECK(player.board() == place);
+        player.tap(Key::p);
+        const auto &scene = player.session->scene();
+        for (const auto hour : {Hour::morning, Hour::noon, Hour::afternoon, Hour::evening})
+            if (same_sun(scene.light.toward_sun, skatepark::daylight(hour).toward_sun)) {
+                seen.insert(hour);
+                CHECK(scene.light.horizon.r == skatepark::look::sky(hour).horizon.r);
+                CHECK(scene.fixed.back().surface.color.r == skatepark::look::sky(hour).windows.r);
+            }
+        CHECK(shapes() == still);
+    }
+    CHECK(seen.size() == 4);
+}
+
+TEST_CASE("The chosen hour stays through a restart, the map and a finger on the screen") {
+    Player player;
+    press_along(player, "skatepark.settings.hour", 26);
+    const auto &scene = player.session->scene();
+    const auto evening = skatepark::daylight(skatepark::look::Hour::evening).toward_sun;
+    REQUIRE(same_sun(scene.light.toward_sun, evening));
+    player.tap(Key::r);
+    CHECK(same_sun(scene.light.toward_sun, evening));
+    player.tap(Key::c);
+    player.tap(Key::c);
+    CHECK(same_sun(scene.light.toward_sun, evening));
+    player.finger({640, 300});
+    CHECK(same_sun(scene.light.toward_sun, evening));
+    CHECK(scene.fine_grain);
+    CHECK(scene.shadows.fixed_pixels == skatepark::look::fixed_shadow_pixels);
+}
+
+TEST_CASE("Hour, shadows and fine grain do not change the ride") {
+    const auto ride = [](bool other_look) {
+        Player player;
+        if (other_look) {
+            press_along(player, "skatepark.settings.hour", 26);
+            press_along(player, "skatepark.settings.shadows", 26);
+            press_along(player, "skatepark.settings.fine_grain", 80);
+            REQUIRE(player.session->scene().shadows.fixed_pixels == 0);
+            REQUIRE_FALSE(player.session->scene().fine_grain);
+        }
+        player.tap(Key::r);
+        player.hold(Key::w, 1);
+        player.hold(Key::a, 0.5);
+        player.hold(Key::space, 0.3);
+        player.ride(1);
+        return player.board();
+    };
+    CHECK(ride(false) == ride(true));
 }
