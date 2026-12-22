@@ -201,7 +201,7 @@ See the [Labs overview](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) for ap
 | [labs/demo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo) | `kinetra_demo`, `kinetra_demo_presentation`, `kinetra_demo_logic` | Terrain, navigation and physics reference |
 | [labs/i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim) | `kinetra_i4sim`, `kinetra_i4sim_logic`, `kinetra_i4sim_presentation` | Local factory simulation and original JSON blueprints |
 | [labs/dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio) | `kinetra_dotio`, `kinetra_dotio_presentation`, `kinetra_dotio_logic` | Survival game and AI experiment |
-| [labs/evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo) | `kinetra_evo`, `kinetra_evo_presentation`, `kinetra_evo_school`, `kinetra_evo_film`, `kinetra_evo_logic` | Evolution lab: creatures with a neural network learn from Demo's agents, Dotio's enemies and i4sim's movers and then evolve, in the launcher, in a window of its own or filmed as a GIF |
+| [labs/evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo) | `kinetra_evo`, `kinetra_evo_presentation`, `kinetra_evo_school`, `kinetra_evo_logic` | Evolution lab: creatures with a neural network learn from Demo's agents, Dotio's enemies and i4sim's movers and then evolve, in the launcher, in a window of its own or filmed as a GIF |
 | [labs/reversi](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi) | `kinetra_reversi`, `kinetra_reversi_presentation`, `kinetra_reversi_logic` | The board game by mouse and tap, against six opponents |
 
 ## Visual overview
