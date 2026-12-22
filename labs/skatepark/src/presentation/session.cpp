@@ -1,18 +1,28 @@
 #include "skatepark/presentation/session.h"
 
-#include "kinetra_lab/status.h"
+#include "../cards.h"
+#include "kinetra_lab/settings.h"
+#include "kinetra_lab/sound.h"
 #include "skatepark/controls.h"
+#include "skatepark/look.h"
 #include "skatepark/pieces.h"
+#include "skatepark/presentation/park_model.h"
+#include "skatepark/presentation/ride_camera.h"
+#include "skatepark/presentation/ride_screen.h"
+#include "skatepark/presentation/skateboard.h"
+#include "skatepark/presentation/theme.h"
 #include "skatepark/presentation/top_view.h"
 
-#include <kinetra/runtime/ui/touch_controls.h>
+#include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/frame_time_graph.h>
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/clock.h>
+#include <kinetra/view/sky_light.h>
 #include <kinetra/view/time_control.h>
 
 #include <algorithm>
-#include <iomanip>
-#include <limits>
-#include <sstream>
+#include <optional>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -21,8 +31,8 @@ namespace {
 
 namespace ui = kinetra::ui;
 
-constexpr float margin = 2, closest_zoom = 120, metres_in_view = 14;
-constexpr float km_per_hour = 3.6f, strip_margin = 16;
+constexpr float margin = 2, closest_zoom = 120;
+constexpr float rolling = 1;
 constexpr std::uint64_t most_ticks = 12;
 
 float whole_park_zoom(const kinetra::Aabb &extent, kinetra::Vec2 viewport) {
@@ -30,142 +40,235 @@ float whole_park_zoom(const kinetra::Aabb &extent, kinetra::Vec2 viewport) {
     return std::min(viewport.x / room.x, viewport.y / room.y) / 2;
 }
 
-ui::TouchControls<RideAction> touch_controls() {
-    return ui::TouchControls<RideAction>{{ui::floating(ui::move_stick<RideAction>()),
-                                          ui::action_button(RideAction::pop, "POP"),
-                                          ui::action_button(RideAction::trick, "TRICK")}};
+kinetra::Input nothing_pressed(const kinetra::Input &input) {
+    auto quiet = kinetra_lab::without_presses(kinetra::without_keys(input));
+    quiet.fingers.clear();
+    quiet.wheel = 0;
+    return quiet;
 }
 
-std::string number(float value, int decimals, const char *unit) {
-    std::ostringstream text;
-    text << std::fixed << std::setprecision(decimals) << std::max(value, 0.f) << ' ' << unit;
-    return text.str();
-}
-
-std::string doing(const Rider &rider) {
-    const auto &state = rider.state();
-    if (state.stance == Stance::fallen)
-        return "Fallen";
-    if (rider.airborne())
-        return "In the air";
-    if (state.stance == Stance::crouching)
-        return "Crouching";
-    return state.travel < 0 ? "Backwards" : "Riding";
+std::vector<kinetra::SettingsRow> settings_rows(kinetra::Accessibility &accessibility,
+                                                kinetra::SoundSettings &sound, bool &frame_times,
+                                                const std::vector<kinetra::ActionRow> &data) {
+    std::vector<kinetra::SettingsRow> rows{kinetra::calm_mode_row(accessibility), kinetra::sound_row(sound),
+                                           kinetra::volume_row(sound),
+                                           kinetra::ToggleRow{"FRAME TIMES", &frame_times}};
+    rows.insert(rows.end(), data.begin(), data.end());
+    rows.emplace_back(kinetra::HelpSection{"CONTROLS",
+                                           {"W OR UP  PUSH", "S OR DOWN  BRAKE", "A D OR LEFT RIGHT  LEAN",
+                                            "SPACE  HOLD, THEN POP", "F  TRICK", "C  NEXT CAMERA",
+                                            "R  BACK TO THE START", "P  PAUSE", "WHEEL  ZOOM THE MAP",
+                                            "PAD  STICK, A POP, B TRICK", "CTRL  SETTINGS"}});
+    return kinetra_lab::with_cards(std::move(rows), "skatepark");
 }
 
 class ParkSession final : public RideSession {
   public:
-    ParkSession(Park park, const Spot &start)
+    ParkSession(Park park, const Spot &start, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : park_(std::move(park)), extent_(park_extent(park_)), place_(park_scene(park_)),
-          rider_(place_.scene, start) {}
+          rider_(place_.scene, start), model_(park_), motion_(rider_.state().board),
+          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
+          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
+        scene_.light = daylight();
+        scene_.fixed = model_.pieces();
+        film(0, {1, 1});
+    }
+    ParkSession(const ParkSession &) = delete;
+    ParkSession &operator=(const ParkSession &) = delete;
 
-    void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) override {
-        actions_ = controls_.read(input, bindings(), actions_, camera.viewport);
-        if (actions_[RideAction::pause].started)
+    void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
+        log_time(rider_.state().ticks);
+        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        if (my_data_.renewed(settings_, input))
+            settings_ = settings_panel();
+        const bool modal = settings_.update(input, camera);
+        const bool live = !modal && !guide_.explaining();
+        actions_ =
+            controls_.read(live ? input : nothing_pressed(input), bindings(), actions_, camera.viewport);
+        const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);
+        guide_.remember_shown(pointer);
+        const auto asked = [&](RideAction action) {
+            return live && (actions_[action].started || pressed == action);
+        };
+        if (asked(RideAction::pause))
             time_.toggle_pause();
-        if (actions_[RideAction::camera].started)
-            whole_ = !whole_;
-        ride(elapsed);
-        look(camera);
+        if (asked(RideAction::camera))
+            view_ = view_ == RideView::behind ? RideView::map : RideView::behind;
+        if (live && !guide_.explaining())
+            ride(elapsed, asked(RideAction::restart));
+        started_ = started_ || rider_.speed() > rolling;
+        film(live ? elapsed : 0, camera.viewport);
+        look_from_above(camera);
+        if (model_.shade(place_.scene, look::shaded_each_frame))
+            scene_.fixed = model_.pieces();
+        sound_.click_if((live && pressed) || (kinetra_lab::pointer_pressed(pointer) &&
+                                              (modal || !kinetra_lab::pointer_pressed(input))));
     }
 
     void render(kinetra::Runtime &runtime) override {
-        runtime.begin(park_surroundings);
-        draw_from_above(runtime.renderer(), park_, runtime.camera.world_length(1));
-        draw_rider(runtime.renderer(), rider_, seen_at(), above_ground(), runtime.camera.world_length(1));
-        const auto &theme = runtime.theme();
-        const auto rows = status();
-        const auto span = controls_.free_span(runtime.camera.viewport);
-        const float room = std::max(0.f, span.width() - 2 * strip_margin);
-        float widest = 1;
-        for (const auto &row :
-             ui::status_strip_layout(theme, rows, {}, std::numeric_limits<float>::max(), 1).rows)
-            for (const auto &item : row)
-                widest = std::max(widest, item.item.size.x);
-        const float scale = std::min(1.f, room / (widest + 2 * theme.metrics.padding));
-        ui::draw_status_strip(
-            runtime, theme, rows,
-            ui::status_strip_layout(theme, rows,
-                                    {span.left + strip_margin, runtime.camera.viewport.y - strip_margin},
-                                    room, scale),
-            scale);
-        controls_.draw(runtime, theme);
+        kinetra_lab::apply_accessibility(runtime, *accessibility_, theme());
+        sound_.flush(runtime);
+        if (view_ == RideView::behind) {
+            runtime.begin(look::horizon);
+            show_board();
+            runtime.draw(scene_, camera_.eye(runtime.camera.viewport));
+        } else {
+            runtime.begin(park_surroundings);
+            const float pixel = runtime.camera.world_length(1);
+            draw_from_above(runtime.renderer(), park_, pixel);
+            const auto at = seen().pose.position;
+            draw_rider(runtime.renderer(), rider_, {at.x, at.y}, above_ground(), pixel);
+        }
+        if (frame_times_) {
+            const auto times = kinetra::FrameTimeGraph::origin(runtime.camera.viewport);
+            kinetra::draw_frame_times(runtime, runtime.pacer().frame_times(),
+                                      times + kinetra::Vec2{0, kinetra::SettingsOverlay::toolbar_height});
+        }
+        screen_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
         runtime.end();
     }
 
+    kinetra::SessionRequest request() const override { return settings_.request(); }
     std::string title() override { return "Skatepark"; }
+    std::string status() override {
+        const auto rows = strip();
+        return rows.front().front().value + " | " + (paused() ? "Paused" : doing(rider_));
+    }
     const Rider &rider() const override { return rider_; }
     bool paused() const override { return time_.paused(); }
+    RideView view() const override { return view_; }
+    const kinetra::EyeView &eye() const override { return camera_.view(); }
+    const kinetra::LitScene &scene() const override { return scene_; }
 
-    std::vector<ui::StatusRow> status() const override {
-        return {{{"Speed", number(rider_.speed() * km_per_hour, 0, "km/h")},
-                 {"Height", number(rider_.height(), 2, "m")},
-                 {"Air", number(above_ground(), 2, "m")}},
-                {kinetra_lab::running_item(ui::default_theme(), !paused()), {"", doing(rider_)}}};
+    std::vector<ui::StatusRow> strip() const override {
+        return status_rows(guide_.theme(), {.speed = rider_.speed(),
+                                            .doing = doing(rider_),
+                                            .paused = paused(),
+                                            .started = started_,
+                                            .device = actions_.device});
     }
+    std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
+    bool explaining() const override { return guide_.explaining(); }
+    const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
+    const ui::CardCatalog &cards() const override { return guide_.cards(); }
+    kinetra::Device device() const override { return guide_.device(); }
 
   private:
-    void ride(double elapsed) {
+    kinetra::SettingsOverlay settings_panel() {
+        return kinetra::SettingsOverlay(
+            settings_rows(*accessibility_, sound_.settings(), frame_times_, my_data_.rows()));
+    }
+
+    std::optional<RideAction> screen_frame(const kinetra::Input &input, const kinetra::Camera2D &camera,
+                                           double elapsed, kinetra::Runtime *runtime) {
+        std::optional<RideAction> pressed;
+        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
+            if (guide_.explaining() && view_ == RideView::behind)
+                explain_park(frame, camera_.eye(camera.viewport), park_, place_);
+            strip_frame(frame, camera.viewport, controls_, strip());
+            if (runtime)
+                controls_.draw(*runtime, frame.theme());
+            constexpr std::array<std::string_view, 3> control_cards{
+                "skatepark.hud.stick", "skatepark.hud.pop", "skatepark.hud.trick"};
+            controls_.explain(frame, control_cards);
+            if (!settings_.visible())
+                pressed = buttons_frame(frame, camera.viewport, paused());
+            if (runtime)
+                settings_.draw(*runtime);
+            settings_.explain(frame, camera.viewport,
+                              {.panel = "skatepark.settings.panel",
+                               .settings_button = "skatepark.settings.settings_button",
+                               .leave = "skatepark.settings.launcher",
+                               .resume = "skatepark.settings.resume",
+                               .exit = "skatepark.settings.exit"});
+        });
+        return pressed;
+    }
+
+    void ride(double elapsed, bool restart) {
         auto controls = ride_controls(actions_);
         controls.pop = controls.pop || waiting_.pop;
         controls.trick = controls.trick || waiting_.trick;
-        controls.restart = controls.restart || waiting_.restart;
+        controls.restart = restart || waiting_.restart;
         const auto ticks = clock_.advance(elapsed, most_ticks, time_.mode());
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
             rider_.step(place_.scene, controls);
+            motion_.ticked(rider_.state().board, feel::tick_seconds);
             controls.restart = false;
         }
         waiting_ = ticks > 0 || paused() ? RideControls{.restart = ticks == 0 && controls.restart} : controls;
     }
 
-    kinetra::Vec2 seen_at() const {
-        const auto &board = rider_.state().board;
-        const auto at = board.pose().position;
-        const float behind = (static_cast<float>(clock_.interpolation()) - 1) * feel::tick_seconds;
-        return kinetra::Vec2{at.x, at.y} + kinetra::Vec2{board.velocity.x, board.velocity.y} * behind;
+    SeenBoard seen() const { return motion_.seen(static_cast<float>(clock_.interpolation())); }
+
+    void film(double elapsed, kinetra::Vec2 viewport) {
+        const auto board = seen();
+        const float travel = rider_.state().travel;
+        camera_.advance(place_.scene,
+                        {.point = board.middle(),
+                         .velocity = board.velocity,
+                         .ahead = kinetra::rotated({travel, 0, 0}, board.pose.rotation)},
+                        elapsed, accessibility_->calm, viewport);
+    }
+
+    void show_board() {
+        const auto board = seen();
+        const auto sky = kinetra::sky_seen(place_.scene, board.middle(), {0, 0, 1}, sky_);
+        scene_.moving.clear();
+        board_.show(board, sky, scene_.moving);
+        board_.show_shadow(place_.scene, board, scene_.moving);
     }
 
     float above_ground() const {
+        constexpr float most_height = 100;
         const auto at = rider_.state().board.pose().position;
         const auto ground = place_.scene.cast({at, {0, 0, -1}}, most_height);
         const float wheel = kinetra::RollingSettings{}.wheel_radius;
         return ground && rider_.airborne() ? std::max(ground->distance - wheel, 0.f) : 0;
     }
 
-    void look(kinetra::Camera2D &camera) {
+    void look_from_above(kinetra::Camera2D &camera) {
         const float whole = whole_park_zoom(extent_, camera.viewport);
-        if (whole_) {
-            camera.position = extent_.center();
-            camera.pixels_per_unit = whole;
-            return;
-        }
         const float closest = std::max(closest_zoom, whole);
-        const float usual = std::min(camera.viewport.x, camera.viewport.y) / metres_in_view;
-        camera.pixels_per_unit = std::clamp(usual * zoom_, whole, closest);
-        kinetra::zoom(camera, actions_.zoom, {whole, closest});
-        zoom_ = camera.pixels_per_unit / usual;
-        camera.position = seen_at();
+        camera.pixels_per_unit = std::clamp(whole * zoom_, whole, closest);
+        if (view_ == RideView::map)
+            kinetra::zoom(camera, actions_.zoom, {whole, closest});
+        zoom_ = camera.pixels_per_unit / whole;
+        const auto at = seen().pose.position;
+        camera.position = zoom_ > 1 ? kinetra::Vec2{at.x, at.y} : extent_.center();
     }
-
-    static constexpr float most_height = 100;
 
     Park park_;
     kinetra::Aabb extent_;
     ParkScene place_;
     Rider rider_;
-    ui::TouchControls<RideAction> controls_{touch_controls()};
+    ParkModel model_;
+    SkateboardModel board_;
+    BoardMotion motion_;
+    RideCamera camera_;
+    kinetra::LitScene scene_;
+    std::vector<kinetra::Vec3> sky_{kinetra::sky_directions(look::sky_directions)};
+    TouchControls controls_{ride_touch_controls()};
     Actions actions_{};
     RideControls waiting_{};
     kinetra::TimeControl time_;
     kinetra::RunClock clock_{feel::ticks_per_second};
+    RideView view_{RideView::behind};
     float zoom_{1};
-    bool whole_{};
+    bool started_{}, frame_times_{};
+    std::shared_ptr<kinetra::Accessibility> accessibility_;
+    kinetra_lab::DataRows my_data_;
+    kinetra_lab::SoundCues sound_;
+    kinetra::SettingsOverlay settings_{settings_panel()};
+    kinetra_lab::Guide guide_;
 };
 
 }
 
-std::unique_ptr<RideSession> create_session(Park park, const Spot &start) {
-    return std::make_unique<ParkSession>(std::move(park), start);
+std::unique_ptr<RideSession> create_session(Park park, const Spot &start,
+                                            const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    return std::make_unique<ParkSession>(std::move(park), start, guide);
 }
 
 }

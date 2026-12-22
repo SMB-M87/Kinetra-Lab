@@ -1,0 +1,283 @@
+# Skatepark cards
+
+The explain cards of everything the skatepark draws, as `card` blocks: Kinetra's [make_cards.py](https://github.com/SMB-M87/Kinetra/wiki/Tools#make_cardspy) compiles them into [cards.h](../src/cards.h) ([how](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs#explain-cards)).
+
+## Table of contents
+
+- [The park](#the-park)
+- [The screen](#the-screen)
+- [The settings panel](#the-settings-panel)
+
+[Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
+
+## The park
+
+```card id=skatepark.park.terrain
+title: Grass
+what: The ground around the park.
+why: Its height comes from a grid of numbers; wheels roll on it as on anything else.
+try: Ride onto it from the asphalt and feel the slope.
+```
+
+```card id=skatepark.park.ground
+title: Flat ground
+what: Smooth ground at street height, in asphalt or sand.
+why: Nothing pushes you here: you keep only the speed you bring or push for.
+try: Push with up until the speed stops rising.
+```
+
+```card id=skatepark.park.platform
+title: Platform
+what: A raised floor that carries other parts.
+why: Its height is energy you can spend: rolling off it gives speed.
+try: Roll down one of the banks beside it without pushing.
+```
+
+```card id=skatepark.park.bowl
+title: Bowl
+what: A pool with round walls and a metal edge, the coping.
+why: The walls turn speed into height and back, so a ride can go on without a push.
+try: Drop in and hold up: the rider pumps the walls to keep the height.
+```
+
+```card id=skatepark.park.bank
+title: Bank
+what: A flat slope between two heights.
+why: It turns your direction gently, so it costs almost no speed.
+try: Ride up at an angle and lean to carve back down.
+```
+
+```card id=skatepark.park.kicker
+title: Kicker
+what: A short ramp that ends in the air.
+why: The faster you leave it, the higher and farther you fly.
+try: Release POP at its edge to add your jump to the ramp's.
+```
+
+```card id=skatepark.park.quarter
+title: Quarter pipe
+what: A wall that curves from flat to steep, with coping on top.
+why: The curve turns your speed upward; you come down backwards or turn in the air.
+try: Ride up with 15 km/h, wait, and come back down.
+```
+
+```card id=skatepark.park.funbox
+title: Funbox
+what: Ramps up and down around a small deck, with a ledge and a bench.
+why: It gives several ways over the same box.
+try: Ride up one side, pop on the deck and land on the way down.
+```
+
+```card id=skatepark.park.pad
+title: Manual pad
+what: A low, wide block.
+why: It is low enough to pop onto without a ramp.
+try: Hold POP, let go just before the edge, and land on top.
+```
+
+```card id=skatepark.park.ledge
+title: Ledge
+what: A long block with sharp edges.
+why: Its edge is made for grinding, and its height for a good pop.
+try: Ride beside it, then try to pop onto it.
+```
+
+```card id=skatepark.park.down_ledge
+title: Down ledge
+what: A ledge that follows a slope down.
+why: It carries you from the platform to the street without touching the bank.
+try: Pop onto its flat start and roll off the end.
+```
+
+```card id=skatepark.park.stairs
+title: Stairs
+what: Eight steps between the platform and the street.
+why: Wheels catch on steps, so you fly over them or fall.
+try: Take speed on the platform and pop before the first step.
+```
+
+```card id=skatepark.park.square_rail
+title: Square rail
+what: A low metal bar on posts, with a flat top.
+why: The wheels do not fit on it: it is there to slide along.
+try: Pop over it from the side.
+```
+
+```card id=skatepark.park.round_rail
+title: Round rail
+what: A low metal tube on posts.
+why: A round top is harder to balance on than a square one.
+try: Pop over it from the side.
+```
+
+```card id=skatepark.park.down_rail
+title: Down rail
+what: A handrail along the stairs or a bank.
+why: It goes down as steeply as what it stands beside.
+try: Look at it from the side to see the slope it follows.
+```
+
+```card id=skatepark.park.speed_bump
+title: Speed bump
+what: A round hump in the ground.
+why: Going over it slowly is a roll, going over it fast is a jump.
+try: Ride over it twice, at 5 and at 15 km/h.
+```
+
+## The screen
+
+```card id=skatepark.hud.help
+title: Explain mode
+what: This button explains whatever you point at.
+why: The ride waits while you read.
+try: Point at a ramp, the strip or a button.
+```
+
+```card id=skatepark.hud.strip
+title: Speed and state
+what: How fast you ride and what the rider does now.
+why: Speed is what every ramp and jump lives on.
+try: See the speed fall on the way up a wall and return on the way down.
+```
+
+```card id=skatepark.hud.camera
+title: Next camera
+what: Switches between behind the board and the map; C does the same.
+why: The map shows the whole park and where you are in it.
+try: Open the map and turn the wheel to come closer.
+```
+
+```card id=skatepark.hud.restart
+title: Back to the start
+what: Puts the board back at the start; R does the same.
+why: After a fall you also get up by yourself, where you last rode safely.
+try: Press it when you are lost.
+```
+
+```card id=skatepark.hud.pause
+title: Pause
+what: Stops the time and lets it go on; P does the same.
+why: Space pops here, so it cannot pause as in the other labs.
+try: Pause in the middle of a jump.
+```
+
+```card id=skatepark.hud.stick
+title: Riding stick
+what: Put your thumb down on the left and push it where you want to go.
+why: Up pushes, down brakes, left and right lean; in the air they turn the board.
+try: Hold it up until the board rolls, then lean.
+```
+
+```card id=skatepark.hud.pop
+title: POP
+what: Hold to crouch, let go to jump.
+why: The jump comes from standing up fast, so a tap gives a lower one.
+try: Hold it a moment before a ledge and let go.
+```
+
+```card id=skatepark.hud.trick
+title: TRICK
+what: Held in the air together with a direction it will do a trick.
+why: The tricks themselves come in a later step.
+try: Keep it for later; ride and pop first.
+```
+
+## The settings panel
+
+```card id=skatepark.settings.panel
+title: Settings panel
+what: The panel of settings, help and the way out.
+why: The ride waits while it is open.
+try: Open the help row to read the controls.
+```
+
+```card id=skatepark.settings.settings_button
+title: Settings
+what: Opens the settings panel; Ctrl does the same.
+why: Calm mode, the frame times and the way back to the launcher are in it.
+try: Open it and read the controls.
+```
+
+```card id=skatepark.settings.calm_mode
+title: Calm mode
+what: Shows every lab without flashes, shake or quick fades; here the lens no longer widens with speed.
+why: A picture that stretches with speed can cause discomfort; the ride is the same either way.
+try: Turn it on and ride down a bank.
+```
+
+```card id=skatepark.settings.sound
+title: Sound
+what: Plays short sound effects, at a low volume.
+why: The park itself is still silent; only the buttons sound.
+try: Turn it off, then open another lab: it stays off for the run.
+```
+
+```card id=skatepark.settings.volume
+title: Volume
+what: Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.
+why: Softer sounds, the same ride.
+try: Drag it to 0: everything is silent while SOUND stays on.
+```
+
+```card id=skatepark.settings.frame_times
+title: Frame times
+what: Shows the graph of how long each frame took.
+why: A steady line under 17 ms is 60 pictures a second; a spike is a late one.
+try: Turn it on and ride through the bowl.
+```
+
+```card id=skatepark.settings.data_folder
+title: Data folder
+what: Names the folder where the launcher keeps your settings, results and scene files.
+why: They are plain files: copy the folder to the same place on another computer to take them along.
+try: Press it to read how to move or forget them.
+```
+
+```card id=skatepark.settings.export
+title: Export
+what: Downloads everything this browser keeps for Kinetra-Lab as one file.
+why: A browser keeps its data for itself; a file carries it to another browser or computer.
+try: Export, then choose IMPORT in another browser.
+```
+
+```card id=skatepark.settings.import
+title: Import
+what: Takes a file of EXPORT, or a scene file of Demo, from your computer.
+why: It replaces what this browser keeps under the same names, then the page starts again.
+try: Import the file you exported elsewhere.
+```
+
+```card id=skatepark.settings.this_browser
+title: This browser
+what: Says whether this browser keeps your data or may clear it, and how much there is.
+why: A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.
+try: Press it to read what this browser answered, then EXPORT a copy.
+```
+
+```card id=skatepark.settings.controls
+title: Controls
+what: The keys, buttons and touches of the ride.
+why: The controller has a stick and two buttons here; the camera, restart and pause are keys and buttons on the screen.
+try: Open it and read the lines.
+```
+
+```card id=skatepark.settings.launcher
+title: Launcher
+what: Back to the menu with all labs.
+why: Your place in the park is not kept.
+try: Pick another lab, then come back.
+```
+
+```card id=skatepark.settings.resume
+title: Resume
+what: Closes the panel; the ride goes on.
+why: The board is as you left it.
+try: Close the panel with Ctrl instead.
+```
+
+```card id=skatepark.settings.exit
+title: Exit
+what: Closes the program.
+why: Your place in the park is not kept.
+try: Finish your line first.
+```
