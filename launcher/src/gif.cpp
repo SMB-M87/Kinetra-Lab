@@ -107,14 +107,16 @@ std::optional<GifNote> GifSaver::write_frame() {
     const auto next = writing.writer.frames();
     const auto frame = std::exchange(writing.frames.at(next), nullptr);
     writing.writer.frame(frame->rgba());
+    const bool last = next + 1 == writing.frames.size();
+    if (last)
+        writing.writer.finish();
     if (static_cast<std::size_t>(writing.out.tellp()) > most_bytes_) {
         writing_.reset();
         return not_saved("It grew larger than " +
                          std::to_string(most_bytes_ / kinetra_lab::budgets::megabyte) + " MB.");
     }
-    if (next + 1 < writing.frames.size())
+    if (!last)
         return std::nullopt;
-    writing.writer.finish();
     const auto bytes = std::move(writing.out).str();
     auto note = hand_over(bytes);
     writing_.reset();
