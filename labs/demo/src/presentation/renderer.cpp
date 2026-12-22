@@ -281,23 +281,10 @@ class WorldDrawing {
     }
 
     void draw_unloaded_terrain() const {
-        if (!flat()) {
-            for (const auto &body : simulation_.unloaded_terrain())
-                draw_scene_body(runtime_, body, false, false);
+        if (flat() && simulation_.following())
             return;
-        }
-        if (simulation_.scenario() != Scenario::terrain || simulation_.following())
-            return;
-        const auto &streamer = simulation_.streamer();
-        const auto center = world().body(player_).position;
-        const auto half = runtime_.camera.viewport * (1.25f / 10.f);
-        const Aabb resident{center - half, center + half};
-        for (const auto &[coordinate, bodies] : streamer.preview().chunks())
-            for (const auto &placed : bodies) {
-                const auto body = streamer.local(placed);
-                if (!resident.overlaps(bounds(body)) && in_view(body))
-                    draw_scene_body(runtime_, body, false, true);
-            }
+        for (const auto &body : simulation_.unloaded_terrain())
+            draw_scene_body(runtime_, body, false, flat());
     }
 
     void draw_bodies(Bodies which, BodyParts parts) const {

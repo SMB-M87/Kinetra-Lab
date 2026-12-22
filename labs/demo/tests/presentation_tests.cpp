@@ -186,6 +186,68 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     CHECK_MESSAGE(player_color(frame.pixel(px, py)), "The start of the player's route is hidden");
 }
 
+TEST_CASE("a free camera shows every wall of the visible floor while the player walks and after it (#1355)") {
+    Runtime runtime("Demo walls at the edge of the loaded terrain", 1280, 800);
+    runtime.reader().read_back(true);
+    demo::Application application(0, 42, demo::Scenario::terrain);
+    const auto &scene = application.simulation();
+    const auto player = [&] { return scene.bodies().body(scene.bodies().player()).position; };
+    const Vec2 start = player();
+    application.advance(0, {}, runtime.camera);
+    for (const float aside : {0.f, 4.f, -4.f, 8.f, -8.f}) {
+        demo::FrameCommands walk;
+        walk.pointer = demo::PointerCommand{demo::PointerAction::walk_player,
+                                            runtime.camera.world_to_screen(start + Vec2{26, aside})};
+        application.advance(0, walk, runtime.camera);
+        if (application.last_action() == demo::ActionResult::walking)
+            break;
+    }
+    REQUIRE(application.last_action() == demo::ActionResult::walking);
+    demo::FrameCommands free_camera;
+    free_camera.debug = free_camera.ghost = true;
+    application.advance(0, free_camera, runtime.camera);
+    runtime.camera.pixels_per_unit = demo::debug_zoom_limits.minimum;
+    runtime.camera.position = start + Vec2{100, 0};
+    application.advance(0, free_camera, runtime.camera);
+    const auto missing_walls = [&] {
+        demo::render(runtime, application, {});
+        const auto &frame = runtime.reader().frame();
+        const Vec2 half = runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit);
+        const Aabb floor{runtime.camera.position - half, runtime.camera.position + half};
+        demo::Terrain terrain(42);
+        terrain.update(floor, 0);
+        int missing = 0;
+        int seen = 0;
+        for (const auto &[coordinate, walls] : terrain.chunks())
+            for (const auto &wall : walls) {
+                const auto at = runtime.camera.world_to_screen(wall.position);
+                if (at.x < 1 || at.y < 1 || at.x > runtime.camera.viewport.x - 2 ||
+                    at.y > runtime.camera.viewport.y - 2)
+                    continue;
+                ++seen;
+                const auto pixel = frame.pixel(int(at.x), int(at.y));
+                const auto differs = [&](std::size_t channel, float value) {
+                    return std::abs(float(pixel[channel]) - value * 255) > 3;
+                };
+                const auto color = demo::motion_color::fixed;
+                missing += differs(0, color.r) || differs(1, color.g) || differs(2, color.b);
+            }
+        CHECK(seen > 50);
+        return missing;
+    };
+    CHECK(missing_walls() == 0);
+    int frames = 0;
+    for (; frames < 300 && !scene.walker().route().empty(); ++frames) {
+        application.advance(0.1, free_camera, runtime.camera);
+        if (frames % 10 == 0)
+            CHECK_MESSAGE(missing_walls() == 0, "Walls missing after ", player().x - start.x, " units");
+    }
+    CHECK(frames > 20);
+    CHECK(player().x > start.x + 20);
+    application.advance(1, free_camera, runtime.camera);
+    CHECK(missing_walls() == 0);
+}
+
 TEST_CASE("steering forces go over the agents they cross") {
     Runtime runtime("Demo forces over bodies", 1280, 800);
     runtime.reader().read_back(true);
