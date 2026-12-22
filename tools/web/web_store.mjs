@@ -39,6 +39,12 @@ await page.addInitScript(() => {
     return create.call(URL, blob);
   };
   globalThis.persistAsked = 0;
+  globalThis.filesRead = 0;
+  const read = Blob.prototype.arrayBuffer;
+  Blob.prototype.arrayBuffer = function () {
+    ++globalThis.filesRead;
+    return answer === 'broken' ? Promise.reject(new Error('broken')) : read.call(this);
+  };
   const [step, answer] = new URLSearchParams(location.search).getAll('arg');
   const persist = StorageManager.prototype.persist;
   const answers = new Map(Object.entries({
@@ -98,6 +104,23 @@ const every_byte = Buffer.from(Array.from({ length: 256 }, (_, value) => value))
 const bytes_kept = picture_path !== null && picture.suggestedFilename() === 'every-byte.gif' &&
   every_byte.equals(await readFile(picture_path)) &&
   (await page.evaluate(() => globalThis.handedTypes.join())) === 'image/gif';
+const take_failures = [];
+for (const [answer, size, reads] of [['bytes', 256, 1], ['empty', 0, 1], ['large', 257, 0], ['broken', 256, 1], ['cancel', 0, 0]]) {
+  let accept = 'no picker';
+  const buffer = Buffer.concat([every_byte, every_byte]).subarray(0, size);
+  page.once('filechooser', async (chooser) => {
+    accept = await chooser.element().getAttribute('accept');
+    if (answer === 'cancel') await chooser.element().dispatchEvent('cancel');
+    else await chooser.setFiles({ name: 'every byte ü.gif', mimeType: 'image/gif', buffer });
+  });
+  const passed = await run(`take&arg=${answer}`, async () => {
+    await page.mouse.click(5, 5);
+    await page.evaluate(() => { globalThis.kinetraLabChoose = true; });
+  });
+  const read = await page.evaluate(() => globalThis.filesRead);
+  if (!passed || accept !== '.gif,image/gif' || read !== reads) take_failures.push(`${answer} (accept ${accept}, read ${read} times)`);
+}
+const taken_in = take_failures.length === 0;
 const scene = JSON.parse(await readFile(resolve('labs/demo/tests/data/two-groups.json'), 'utf8'));
 scene.name = 'Web Import';
 page.once('filechooser', (chooser) => chooser.setFiles({
@@ -126,11 +149,12 @@ console.log(`  navigator.storage.estimate() counts ${counted} of 1048576 bytes w
 const keeps_told = keep_failures.length === 0;
 const kept = (await page.evaluate((key) => localStorage.getItem(key), foreign[0])) === foreign[1];
 const left = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('kinetra-lab/')));
-const ok = wrote && read && imported && bytes_kept && scene_listed && record_kept && keeps_told && kept && left.length === 0;
+const ok = wrote && read && imported && bytes_kept && taken_in && scene_listed && record_kept && keeps_told && kept && left.length === 0;
 console.log(`${ok ? 'PASS' : 'FAIL'} web store: written, read back after a reload, ${room}` +
   `${imported ? ', exported and imported' : `; export and import failed (download ${download ? 'made' : 'missing'}, ` +
     `file ${named ? 'named kinetra-lab-data.json' : 'misnamed'}, type ${json_type ? 'JSON' : 'wrong'}, format ${format})`}` +
   `${bytes_kept ? ', bytes handed out as a GIF' : '; a file of bytes did not arrive as handed out'}` +
+  `${taken_in ? ', a file taken in with its bytes, name, limit and cancel' : `; taking a file in went wrong for ${take_failures.join(', ')}`}` +
   `${scene_listed ? ', a scene imported, listed after a reload and run' : `; the scene was ${scene_imported ? 'imported but not listed or not run' : 'not imported'}`}` +
   `${record_kept ? ", Dotio's record kept across a reload" : "; Dotio's record was not kept across a reload"}` +
   `${keeps_told ? ', persist() asked once per page and its answer shown' : `; persist() went wrong for ${keep_failures.join(', ')}`}` +
@@ -139,5 +163,5 @@ console.log(`${ok ? 'PASS' : 'FAIL'} web store: written, read back after a reloa
 await browser.close();
 server.close();
 if (process.env.GITHUB_STEP_SUMMARY)
-  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\nWeb store check: ${ok ? 'pass' : 'FAIL'}, ${room}; scenes ${scene_listed ? 'listed and run' : 'FAIL'}; record ${record_kept ? 'kept' : 'FAIL'}; persist() ${keeps_told ? 'asked once and told' : 'FAIL'}.\n`);
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\nWeb store check: ${ok ? 'pass' : 'FAIL'}, ${room}; scenes ${scene_listed ? 'listed and run' : 'FAIL'}; record ${record_kept ? 'kept' : 'FAIL'}; a file ${taken_in ? 'taken in' : 'FAIL'}; persist() ${keeps_told ? 'asked once and told' : 'FAIL'}.\n`);
 process.exit(ok ? 0 : 1);
