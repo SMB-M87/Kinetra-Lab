@@ -34,6 +34,14 @@ float panels_top(const Application &application, Vec2 viewport) {
     return std::max(flows_panel_clear_top, chrome_bottom(application, viewport) + strip_gap);
 }
 
+float below_clock(const Application &application, Vec2 viewport, float right) {
+    const auto clock = application.world().night_clock();
+    if (!clock || !application.one_line())
+        return 0;
+    const auto shown = night_clock_rect(application, viewport, night_clock_text(*clock));
+    return shown.min.x < right ? shown.max.y + strip_gap : 0;
+}
+
 OpenMapHeights open_map_heights(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport, float top) {
     const float scale = map_scale(theme, viewport);
     const float row = theme.metrics.row_height * scale, gap = theme.metrics.gap * scale,
@@ -48,7 +56,7 @@ std::vector<kinetra::Aabb> explored_runs(const OpenTerrain &terrain) {
     std::vector<kinetra::Aabb> runs;
     for (const auto cell : terrain.revealed()) {
         const auto *tile = terrain.at(kinetra::grid_cell_center(cell, OpenTerrain::tile_size));
-        if (!tile)
+        if (!tile || !tile->explored)
             continue;
         const auto area = tile->area;
         if (!runs.empty() && runs.back().min.x == area.min.x && runs.back().max.y == area.min.y)
@@ -75,12 +83,13 @@ std::optional<MapLayout> map_layout(const Application &application, const kinetr
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, scale, state);
     const float row = theme.metrics.row_height * scale, padding = theme.metrics.padding * scale;
-    const float top = panels_top(application, viewport);
+    const float width = map_width * scale + 2 * padding;
+    const float top = std::max(panels_top(application, viewport),
+                               below_clock(application, viewport, kinetra::hud::margin + width));
     const auto [shown_height, height] = open_map_heights(theme, viewport, top);
     MapLayout layout;
     layout.folded = application.map_folded;
-    layout.bounds = {{kinetra::hud::margin, top},
-                     {map_width * scale + 2 * padding, layout.folded ? row : height}};
+    layout.bounds = {{kinetra::hud::margin, top}, {width, layout.folded ? row : height}};
     layout.fold = kinetra::ui::title_button_rect(frame, layout.bounds, 0);
     if (layout.folded)
         return layout;

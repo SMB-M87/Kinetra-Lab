@@ -62,24 +62,41 @@ std::string evo_world_text(std::size_t habitat) {
     return card.what + "\n" + card.why + "\nTry: " + card.try_this;
 }
 
-}
-
-std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
+std::unique_ptr<kinetra::Session> start_evo(const Options &options, std::size_t index,
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     if (index >= std::size(evo_starts))
         throw std::out_of_range("Evo has no habitat " + std::to_string(index));
     const auto configuration = evo_starts[index].configuration;
+    const bool asked = index == static_cast<std::size_t>(options.evo_habitat);
+    const auto lived = [after = asked ? options.evo_after : 0](evo::World world) {
+        const auto ticks = static_cast<std::int64_t>(after) * evo::ticks_per_second(world.settings());
+        for (std::int64_t tick = 0; tick < ticks; ++tick)
+            world.tick();
+        return world;
+    };
     if (configuration == evo::Configuration::open_world) {
         evo::WorldSettings settings;
         settings.habitat = evo::Habitat::open;
         settings.settling = true;
         settings.experience_rate = 0.f;
-        return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
+        return evo::create_session(lived(evo::stored_open_world(settings)), guide,
+                                   evo::stored_open_world_hunter());
     }
-    return evo::create_session(seed, evo::graduate_founders(evo::stored_schools()),
-                               configuration == evo::Configuration::river ? evo::river_settings()
-                                                                          : evo::one_line_settings(),
-                               guide, std::nullopt);
+    const auto settings = asked && options.evo_start ? evo::regions_settings(*options.evo_start)
+                          : configuration == evo::Configuration::river ? evo::river_settings()
+                                                                       : evo::one_line_settings();
+    const auto founders = evo::graduate_founders(evo::stored_schools());
+    if (asked && options.evo_after > 0)
+        return evo::create_session(lived({settings, options.seed, founders}), guide, std::nullopt);
+    return evo::create_session(options.seed, founders, settings, guide, std::nullopt);
+}
+}
+
+std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index,
+                                            const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    Options options;
+    options.seed = seed;
+    return start_evo(options, index, guide);
 }
 
 namespace {
@@ -509,7 +526,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
          [options, guide = memory("evo")](kinetra::Camera2D &camera,
                                           std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              camera.position = {};
-             return start_evo(options.seed, habitat, guide);
+             return start_evo(options, habitat, guide);
          },
          evo::theme(),
          [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});

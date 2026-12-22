@@ -52,7 +52,8 @@ constexpr const char *usage =
     "[--school-cells N] [--school-debug-layers] [--school-boids] "
     "[--hunters demo|dotio|i4sim|random [--hunter-count N]] [--duel CODE CODE] [--imitation] [--experience] "
     "[--habitat "
-    "meadow|maze|rift|open|river] [--no-across] [--tools] [--patches] [--no-bodies] [--body-drift X] "
+    "meadow|maze|rift|open|river|regions [--start meadow|maze|rift|river]] [--no-across] [--tools] "
+    "[--patches] [--no-bodies] [--body-drift X] "
     "[--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
     "pieces|flow] [--one-founder] [--night on|unsheltered|off [--night-pack N]] [--settle [--crafts "
@@ -241,7 +242,14 @@ Schools schools_of(const std::string &name) {
 evo::Habitat habitat_of(std::string_view name) {
     if (const auto habitat = evo::habitat_named(name))
         return *habitat;
-    throw std::invalid_argument("Unknown habitat " + std::string(name) + ": meadow, maze, rift or open");
+    throw std::invalid_argument("Unknown habitat " + std::string(name) +
+                                ": meadow, maze, rift, open, river or regions");
+}
+
+evo::Region region_of(std::string_view name) {
+    if (const auto region = evo::region_named(name))
+        return *region;
+    throw std::invalid_argument("Unknown start " + std::string(name) + ": meadow, maze, rift or river");
 }
 
 evo::Handicap handicap_of(std::string_view name) {
@@ -833,8 +841,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     std::uint64_t kept = 0;
     bool rift_reported = false;
     const auto configuration = evo::configuration_of(world.settings());
-    const bool one_line =
-        configuration == evo::Configuration::one_line || configuration == evo::Configuration::river;
+    const bool one_line = configuration == evo::Configuration::one_line ||
+                          configuration == evo::Configuration::river || world.has_regions();
     evo::Ladder ladder;
     while (world.seconds() < end) {
         log.set_time({world.ticks(), 0});
@@ -937,6 +945,7 @@ int main(int argc, char **argv) {
         std::optional<HunterSchool> hunters;
         std::optional<int> hunter_count;
         auto habitat = evo::Habitat::meadow;
+        std::optional<evo::Region> start_region;
         std::optional<std::string> record;
         std::optional<int> speed;
         std::optional<std::string> load, keep, school_file, hunter_file, observe;
@@ -1026,7 +1035,9 @@ int main(int argc, char **argv) {
             else if (option == "--habitat" && i + 1 < arguments.size()) {
                 habitat = habitat_of(arguments[++i]);
                 habitat_given = true;
-            } else if (option == "--duel" && i + 2 < arguments.size()) {
+            } else if (option == "--start" && i + 1 < arguments.size())
+                start_region = region_of(arguments[++i]);
+            else if (option == "--duel" && i + 2 < arguments.size()) {
                 duel = {arguments[i + 1], arguments[i + 2]};
                 i += 2;
             } else if (option == "--tournament" && !tournament) {
@@ -1132,6 +1143,16 @@ int main(int argc, char **argv) {
                                         "--hold-hunter or --school-exam");
         if (tools && habitat != evo::Habitat::rift)
             throw std::invalid_argument("--tools requires --habitat rift");
+        if (start_region && (open_world || from_world))
+            throw std::invalid_argument("--start founds a new world: not with --open-world or --load-world");
+        if (start_region && habitat != evo::Habitat::regions)
+            throw std::invalid_argument("--start requires --habitat regions");
+        if (habitat == evo::Habitat::regions && (tournament || school_file))
+            throw std::invalid_argument("--tournament and --hold-school keep to the small habitats: not "
+                                        "--habitat regions");
+        if (habitat == evo::Habitat::regions && ecology == evo::Ecology::flow)
+            throw std::invalid_argument(
+                "--habitat regions grows its food in pieces: leave --ecology flow out");
         if (tools && settle)
             throw std::invalid_argument("--settle and --tools do not go together yet");
         if ((crafts || diligence || drift) && !settle)
@@ -1333,8 +1354,9 @@ int main(int argc, char **argv) {
                 std::cout << '\n';
             }
             start.settings.habitat = habitat;
+            start.settings.start = start_region.value_or(evo::Region::meadow);
             start.settings.across = across;
-            if (habitat == evo::Habitat::river)
+            if (evo::has_river(habitat))
                 std::cout << "River: a narrow and a wide ford, stone only across"
                           << (across ? "" : "; no grazer learns the ford (--no-across)") << '\n';
             if (std::ranges::any_of(start.founders, [](const evo::Founder &founder) {
@@ -1379,6 +1401,8 @@ int main(int argc, char **argv) {
             start.settings.diligence_drift = drift.value_or(start.settings.diligence_drift);
             if (habitat != evo::Habitat::meadow)
                 std::cout << "Habitat: " << evo::habitat_name(habitat) << '\n';
+            if (habitat == evo::Habitat::regions)
+                std::cout << "Start: " << evo::region_name(start.settings.start) << '\n';
             if (patches)
                 std::cout << "Food: in " << start.settings.food_patches << " patches\n";
             if (settle)

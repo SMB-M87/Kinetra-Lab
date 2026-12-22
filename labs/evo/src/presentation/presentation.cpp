@@ -84,6 +84,7 @@ Color mixed(Color from, Color to, float share) {
 constexpr float moonlit_floor = 0.7f, moonlit_unlit = 0.5f, dark_floor = 0.3f, dark_unlit = 0.22f;
 constexpr Color moon_silver{0.30f, 0.34f, 0.42f};
 constexpr float moon_share = 0.3f;
+constexpr float shut_rift = 0.5f;
 constexpr Color hunter_by_night{0.95f, 0.25f, 0.20f};
 constexpr Color clock_by_night{0.95f, 0.75f, 0.35f};
 constexpr float glow_by_night = 1.4f;
@@ -115,6 +116,32 @@ constexpr Vec2 load_wood{.34f, .14f}, load_stone{.22f, .22f};
 constexpr Vec2 loose_wood{.50f, .16f}, loose_stone{.28f, .28f};
 }
 
+constexpr float smallest_detail = 1, smallest_beads = 4;
+
+bool in_view(const Runtime &runtime, Vec2 center, float radius) {
+    const float reach = radius + 2 / runtime.camera.pixels_per_unit;
+    return camera_view(runtime.camera).expanded({reach, reach}).overlaps({center, center});
+}
+
+void draw_disc(Runtime &runtime, Vec2 center, float radius, Color color) {
+    if (in_view(runtime, center, radius))
+        runtime.renderer().circle(center, radius, color);
+}
+
+void draw_circle_line(Runtime &runtime, Vec2 center, float radius, Color color) {
+    if (in_view(runtime, center, radius))
+        kinetra::draw_debug_circle(runtime, center, radius, color);
+}
+
+bool shows_detail(const Runtime &runtime, float radius) {
+    return 2 * radius * runtime.camera.pixels_per_unit >= smallest_detail;
+}
+
+void draw_detail(Runtime &runtime, Vec2 center, float radius, Color color) {
+    if (shows_detail(runtime, radius))
+        draw_disc(runtime, center, radius, color);
+}
+
 void draw_carried(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
     const auto materials = creature.crafting.materials;
     if (materials == Materials::empty)
@@ -125,9 +152,9 @@ void draw_carried(Runtime &runtime, const Creature &creature, Vec2 drawn_at, flo
         renderer.box(at, parts::wedge * radius, 0, wedge_color);
         return;
     }
-    renderer.circle(at - Vec2{parts::stone_side * radius, 0}, parts::stone * radius, stone_color);
+    draw_detail(runtime, at - Vec2{parts::stone_side * radius, 0}, parts::stone * radius, stone_color);
     if (materials == Materials::two_stones)
-        renderer.circle(at + Vec2{parts::stone_side * radius, 0}, parts::stone * radius, stone_color);
+        draw_detail(runtime, at + Vec2{parts::stone_side * radius, 0}, parts::stone * radius, stone_color);
 }
 
 void draw_load(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float radius) {
@@ -144,41 +171,41 @@ void draw_load(Runtime &runtime, const Creature &creature, Vec2 drawn_at, float 
 }
 
 void draw_camp_grounds(Runtime &runtime, const World &world) {
-    auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
     for (const auto &camp : world.camps())
         if (camp.kiln && camp.kiln->working) {
             if (!world.plants())
-                renderer.circle(camp.kiln->center, settings.smoke_reach, smoke_floor);
-            kinetra::draw_debug_circle(runtime, camp.kiln->center, settings.smoke_reach, smoke_color);
+                draw_disc(runtime, camp.kiln->center, settings.smoke_reach, smoke_floor);
+            draw_circle_line(runtime, camp.kiln->center, settings.smoke_reach, smoke_color);
         }
     for (const auto &camp : world.camps()) {
         if (!camp.fire)
             continue;
         if (!world.night()) {
-            renderer.circle(camp.center, settings.fire_glow, glow_floor);
+            draw_disc(runtime, camp.center, settings.fire_glow, glow_floor);
             continue;
         }
         const float flame = flame_flicker(world.ticks(), runtime.theme().motion.flashes);
-        renderer.circle(camp.center, settings.fire_glow, scaled(glow_floor, glow_by_night));
-        renderer.circle(camp.center, settings.fire_glow * 0.66f, scaled(warm_glow, flame));
-        renderer.circle(camp.center, settings.fire_glow * 0.4f, scaled(hearth_glow, flame));
+        draw_disc(runtime, camp.center, settings.fire_glow, scaled(glow_floor, glow_by_night));
+        draw_disc(runtime, camp.center, settings.fire_glow * 0.66f, scaled(warm_glow, flame));
+        draw_disc(runtime, camp.center, settings.fire_glow * 0.4f, scaled(hearth_glow, flame));
     }
     for (const auto &camp : world.camps()) {
-        renderer.circle(camp.center, settings.camp_radius, camp_floor);
-        kinetra::draw_debug_circle(runtime, camp.center, settings.camp_radius, tribe_color(camp.tribe));
+        draw_disc(runtime, camp.center, settings.camp_radius, camp_floor);
+        draw_circle_line(runtime, camp.center, settings.camp_radius, tribe_color(camp.tribe));
         for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
-            renderer.circle(camp.huts[hut], settings.hut_shelter, camp_floor);
+            draw_disc(runtime, camp.huts[hut], settings.hut_shelter, camp_floor);
         if (!camp.field)
             continue;
-        renderer.circle(camp.field->center, settings.field_radius, soil_color);
-        kinetra::draw_debug_circle(runtime, camp.field->center, settings.field_radius, wood_color);
+        draw_disc(runtime, camp.field->center, settings.field_radius, soil_color);
+        draw_circle_line(runtime, camp.field->center, settings.field_radius, wood_color);
         for (int seed = 0; seed < camp.field->seeds; ++seed)
-            renderer.circle(camp.field->center + Vec2{(static_cast<float>(seed) -
-                                                       .5f * static_cast<float>(camp.field->seeds - 1)) *
-                                                          .5f * settings.creature_radius,
-                                                      -.7f * settings.field_radius},
-                            .12f * settings.creature_radius, sprout_color);
+            draw_detail(runtime,
+                        camp.field->center + Vec2{(static_cast<float>(seed) -
+                                                   .5f * static_cast<float>(camp.field->seeds - 1)) *
+                                                      .5f * settings.creature_radius,
+                                                  -.7f * settings.field_radius},
+                        .12f * settings.creature_radius, sprout_color);
     }
 }
 
@@ -239,35 +266,34 @@ Back back_of(const std::array<Vec2, spine_beads> &spine, float core, Vec2 facing
 }
 
 void draw_cart(Runtime &runtime, Vec2 center, Vec2 along, float unit) {
-    auto &renderer = runtime.renderer();
     const auto side = kinetra::perpendicular(along) * (parts::wheels * unit);
-    renderer.circle(center, parts::cart_bed * unit, wood_color);
-    renderer.circle(center + side, parts::wheel * unit, wheel_color);
-    renderer.circle(center - side, parts::wheel * unit, wheel_color);
+    draw_disc(runtime, center, parts::cart_bed * unit, wood_color);
+    draw_detail(runtime, center + side, parts::wheel * unit, wheel_color);
+    draw_detail(runtime, center - side, parts::wheel * unit, wheel_color);
 }
 
 void draw_kiln(Runtime &runtime, Vec2 center, bool working, std::uint64_t ticks, float unit) {
     auto &renderer = runtime.renderer();
     renderer.box(center, parts::kiln * unit, 0, brick_color);
-    renderer.circle(center + Vec2{0, -.5f * unit}, .45f * unit, working ? flame_color : wheel_color);
+    draw_disc(runtime, center + Vec2{0, -.5f * unit}, .45f * unit, working ? flame_color : wheel_color);
     if (!working)
         return;
     const auto phase = static_cast<float>((ticks / 20) % 3);
     for (int puff = 0; puff < 3; ++puff) {
         const float height = 1.6f + .9f * static_cast<float>(puff) + .3f * phase;
-        renderer.circle(center + Vec2{.25f * static_cast<float>(puff), height} * unit,
-                        (.38f + .14f * static_cast<float>(puff)) * unit, smoke_color);
+        draw_disc(runtime, center + Vec2{.25f * static_cast<float>(puff), height} * unit,
+                  (.38f + .14f * static_cast<float>(puff)) * unit, smoke_color);
     }
 }
 
 void draw_engine(Runtime &runtime, Vec2 center, bool running, std::uint64_t ticks, float unit) {
     auto &renderer = runtime.renderer();
     renderer.box(center, Vec2{.9f, .6f} * unit, 0, metal_color);
-    renderer.circle(center + Vec2{-.4f, -.3f} * unit, .38f * unit, wheel_color);
-    renderer.circle(center + Vec2{-.4f, -.3f} * unit, .14f * unit, metal_color);
+    draw_detail(runtime, center + Vec2{-.4f, -.3f} * unit, .38f * unit, wheel_color);
+    draw_detail(runtime, center + Vec2{-.4f, -.3f} * unit, .14f * unit, metal_color);
     if (running)
-        renderer.circle(center + Vec2{.5f, 1.f + .3f * static_cast<float>((ticks / 20) % 2)} * unit,
-                        .28f * unit, smoke_color);
+        draw_disc(runtime, center + Vec2{.5f, 1.f + .3f * static_cast<float>((ticks / 20) % 2)} * unit,
+                  .28f * unit, smoke_color);
 }
 
 void draw_mine(Runtime &runtime, const Mine &mine, float unit) {
@@ -304,12 +330,13 @@ void draw_camps(Runtime &runtime, const World &world) {
         }
         if (camp.hearth)
             for (const auto direction : around)
-                renderer.circle(camp.center + direction * (parts::hearth_ring * unit),
-                                parts::hearth_stone * unit, cobble_color);
+                draw_disc(runtime, camp.center + direction * (parts::hearth_ring * unit),
+                          parts::hearth_stone * unit, cobble_color);
         if (camp.fire) {
             const float flicker = flame_flicker(world.ticks(), runtime.theme().motion.flashes);
-            renderer.circle(camp.center, parts::flame * unit * flicker, flame_color);
-            renderer.circle(camp.center, .40f * unit * flicker, flame_core);
+            draw_disc(runtime, camp.center, parts::flame * unit * flicker, flame_color);
+            if (shows_detail(runtime, .40f * unit))
+                draw_disc(runtime, camp.center, .40f * unit * flicker, flame_core);
         }
         for (std::size_t hut = 0; hut < camp.hut_count; ++hut) {
             renderer.box(camp.huts[hut], parts::hut_walls * unit, 0, hut_wall);
@@ -366,55 +393,101 @@ void draw_plants(Runtime &runtime, const World &world, kinetra::Aabb area) {
     }
 }
 
+float daylight_of(const World &world) {
+    if (world.plants())
+        return night_share + (1 - night_share) * world.plants()->star().light;
+    const auto clock = world.night_clock();
+    if (!clock || !clock->night)
+        return 1;
+    return clock->moonlit ? moonlit_floor : dark_floor;
+}
+
+Color ground_by_night(const World &world, Color color) {
+    const auto clock = world.night_clock();
+    const auto ground = scaled(color, daylight_of(world));
+    return clock && clock->moonlit ? mixed(ground, moon_silver, moon_share) : ground;
+}
+
+void draw_region_ground(Runtime &runtime, const World &world, kinetra::Aabb view) {
+    auto &renderer = runtime.renderer();
+    auto far = world.river()->far_bank();
+    far.min.x = std::max(far.min.x, view.min.x);
+    far.min.y = view.min.y;
+    far.max = view.max;
+    if (far.min.x < far.max.x)
+        renderer.box(far.center(), far.half_extents(), 0, ground_by_night(world, far_floor));
+    const auto &rift = region_place(Region::rift).area;
+    if (world.rift_gate() && rift.overlaps(view))
+        renderer.box(rift.center(), rift.half_extents(), 0,
+                     ground_by_night(world, scaled(rift_floor, shut_rift)));
+}
+
+void draw_open_ground(Runtime &runtime, const World &world) {
+    auto &renderer = runtime.renderer();
+    const auto view = camera_view(runtime.camera);
+    renderer.box(view.center(), view.half_extents(), 0, ground_by_night(world, floor_color));
+    const auto shade = ground_by_night(world, scaled(floor_color, 1.12f));
+    world.open_terrain()->each(view, [&](const OpenTile &tile) {
+        if (tile.shaded)
+            renderer.box(tile.area.center(), tile.area.half_extents(), 0, shade);
+    });
+    if (world.has_regions())
+        draw_region_ground(runtime, world, view);
+    draw_plants(runtime, world, view);
+}
+
+void draw_bounded_ground(Runtime &runtime, const World &world) {
+    auto &renderer = runtime.renderer();
+    const auto bounds = world.bounds();
+    const float edge = 4 / runtime.camera.pixels_per_unit;
+    renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
+    renderer.box(bounds.center(), bounds.half_extents(), 0, ground_by_night(world, floor_color));
+    if (const auto *river = world.river()) {
+        const auto far = river->far_bank();
+        renderer.box(far.center(), far.half_extents(), 0, ground_by_night(world, far_floor));
+    }
+    draw_plants(runtime, world, bounds);
+}
+
+void draw_region_walls(Runtime &runtime) {
+    const auto view = camera_view(runtime.camera);
+    const auto draw = [&runtime](const std::vector<kinetra::Aabb> &boxes, Color color) {
+        for (const auto &box : boxes)
+            runtime.renderer().box(box.center(), box.half_extents(), 0, color);
+    };
+    draw(region_stone_walls(view), rock_color);
+    draw(region_water(view), water_color);
+}
+
 void draw_meadow(Runtime &runtime, const Application &application) {
     const auto &world = application.world();
     auto &renderer = runtime.renderer();
     const auto &settings = world.settings();
-    const auto bounds = world.bounds();
-    if (const auto *terrain = world.open_terrain()) {
-        const auto view = camera_view(runtime.camera);
-        renderer.box(view.center(), view.half_extents(), 0, floor_color);
-        terrain->each(view, [&](const OpenTile &tile) {
-            if (tile.shaded)
-                renderer.box(tile.area.center(), tile.area.half_extents(), 0, scaled(floor_color, 1.12f));
-        });
-        draw_plants(runtime, world, view);
-    } else {
-        const float edge = 4 / runtime.camera.pixels_per_unit;
-        renderer.box(bounds.center(), bounds.half_extents() + Vec2{edge, edge}, 0, border);
-        const auto clock = world.night_clock();
-        const float daylight = world.plants() ? night_share + (1 - night_share) * world.plants()->star().light
-                               : clock && clock->night ? (clock->moonlit ? moonlit_floor : dark_floor)
-                                                       : 1.f;
-        const auto ground = scaled(floor_color, daylight);
-        renderer.box(bounds.center(), bounds.half_extents(), 0,
-                     clock && clock->moonlit ? mixed(ground, moon_silver, moon_share) : ground);
-        if (const auto *river = world.river()) {
-            const auto far = river->far_bank();
-            const auto bank = scaled(far_floor, daylight);
-            renderer.box(far.center(), far.half_extents(), 0,
-                         clock && clock->moonlit ? mixed(bank, moon_silver, moon_share) : bank);
-        }
-        draw_plants(runtime, world, bounds);
-    }
+    if (world.open_terrain())
+        draw_open_ground(runtime, world);
+    else
+        draw_bounded_ground(runtime, world);
     if (const auto beyond = world.beyond_rift())
-        renderer.box(beyond->center(), beyond->half_extents(), 0, rift_floor);
+        renderer.box(beyond->center(), beyond->half_extents(), 0,
+                     world.has_regions() ? ground_by_night(world, rift_floor) : rift_floor);
     if (const auto gate = world.rift_gate()) {
         const float damage = static_cast<float>(world.rift_damage()) / rift_hits_to_open;
         renderer.box(gate->center(), gate->half_extents(), 0, scaled(rift_color, .4f + .6f * damage));
     }
     for (const auto &patch : world.patches())
-        renderer.circle(patch.center, settings.patch_radius, patch_color);
+        draw_disc(runtime, patch.center, settings.patch_radius, patch_color);
     draw_camp_grounds(runtime, world);
     for (const auto &rock : world.rocks())
-        renderer.circle(rock.position, rock.radius, rock_color);
+        draw_disc(runtime, rock.position, rock.radius, rock_color);
     if (const auto *terrain = world.open_terrain())
         terrain->each(camera_view(runtime.camera), [&](const OpenTile &tile) {
             if (tile.rock.radius > 0)
-                renderer.circle(tile.rock.position, tile.rock.radius, rock_color);
+                draw_disc(runtime, tile.rock.position, tile.rock.radius, rock_color);
         });
     for (const auto &wall : world.walls())
         renderer.box(wall.center(), wall.half_extents(), 0, world.river() ? water_color : rock_color);
+    if (world.has_regions())
+        draw_region_walls(runtime);
     if (const auto *river = world.river())
         for (const auto ford : fords) {
             const auto slot = static_cast<std::size_t>(ford);
@@ -429,17 +502,17 @@ void draw_meadow(Runtime &runtime, const Application &application) {
                         continue;
                     const Vec2 share{(static_cast<float>(column) + .5f) / columns,
                                      (static_cast<float>(row) + .5f) / static_cast<float>(rows)};
-                    renderer.circle(area.min + Vec2{size.x * share.x, size.y * share.y}, ford_stone,
-                                    cobble_color);
+                    draw_detail(runtime, area.min + Vec2{size.x * share.x, size.y * share.y}, ford_stone,
+                                cobble_color);
                 }
         }
     for (const auto piece : world.food())
-        renderer.circle(piece, settings.food_radius, by_night(world, piece, food_color));
+        draw_disc(runtime, piece, settings.food_radius, by_night(world, piece, food_color));
     for (const auto stone : world.stones())
         renderer.box(stone, Vec2{.40f, .30f} * settings.creature_radius, 0, stone_color);
     if (const auto sites = world.work_sites())
         for (const auto site : *sites)
-            kinetra::draw_debug_circle(runtime, site, 1.2f * settings.creature_radius, stone_color);
+            draw_circle_line(runtime, site, 1.2f * settings.creature_radius, stone_color);
     for (const auto &piece : world.materials()) {
         if (piece.kind == Material::wood)
             renderer.box(piece.position, parts::loose_wood * settings.creature_radius, 0, wood_color);
@@ -468,14 +541,16 @@ void draw_meadow(Runtime &runtime, const Application &application) {
         const float core = settings.creature_radius * creature.body.size * scale.length - radius;
         const auto spine = body_spine(pose, core, radius, phase);
         for (const auto &limb : limbs(pose, core, radius, phase))
-            renderer.circle(limb, radius * limb_radius, scaled(rim, limb_shade));
+            draw_detail(runtime, limb, radius * limb_radius, scaled(rim, limb_shade));
         const auto blob = [&](float half, Color color) {
             if (core <= 0) {
-                renderer.circle(spine.front(), half, color);
+                draw_disc(runtime, spine.front(), half, color);
                 return;
             }
+            const bool beads = half * runtime.camera.pixels_per_unit >= smallest_beads;
             for (std::size_t bead = 0; bead < spine.size(); ++bead) {
-                renderer.circle(spine[bead], half, color);
+                if (beads || bead == 0 || bead + 1 == spine.size())
+                    draw_disc(runtime, spine[bead], half, color);
                 if (bead == 0)
                     continue;
                 const auto across =
@@ -491,18 +566,18 @@ void draw_meadow(Runtime &runtime, const Application &application) {
             blob(radius * hunter_hollow, hunter_core);
         const auto middle = spine[spine.size() / 2];
         if (creature.body.pattern > 0)
-            renderer.circle(middle, radius * mark_radius * creature.body.pattern,
-                            scaled(body, mark_brightness));
+            draw_detail(runtime, middle, radius * mark_radius * creature.body.pattern,
+                        scaled(body, mark_brightness));
         const auto front = spine.front();
         const auto [back, behind] = back_of(spine, core, facing);
-        renderer.circle(front + facing * (radius * 0.55f), radius * 0.28f, eye_color);
+        draw_detail(runtime, front + facing * (radius * 0.55f), radius * 0.28f, eye_color);
         if (creature.action.call > 0)
-            kinetra::draw_debug_circle(runtime, pose.position,
-                                       (radius + core) * (call_circle + call_spread * creature.action.call),
-                                       scaled(call_color, 0.5f + 0.5f * creature.action.call));
+            draw_circle_line(runtime, pose.position,
+                             (radius + core) * (call_circle + call_spread * creature.action.call),
+                             scaled(call_color, 0.5f + 0.5f * creature.action.call));
         if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
-            renderer.circle(back + behind * (radius * parts::spark_behind), radius * parts::spark,
-                            flame_color);
+            draw_disc(runtime, back + behind * (radius * parts::spark_behind), radius * parts::spark,
+                      flame_color);
         if (creature.cart)
             draw_cart(runtime, back + behind * (parts::cart_behind * radius), -behind, radius);
         draw_carried(runtime, creature, pose.position, radius);
@@ -724,7 +799,7 @@ std::size_t draw_call_listeners(Runtime &runtime, const World &world, const Crea
             continue;
         ++listeners;
         runtime.renderer().line(caller.position, creature.position, width, scaled(call_color, 0.6f));
-        kinetra::draw_debug_circle(runtime, creature.position, ring, call_color);
+        draw_circle_line(runtime, creature.position, ring, call_color);
         const auto direction = kinetra::normalized(creature.velocity);
         kinetra::draw_debug_arrow(runtime, creature.position + direction * ring, direction * arrow_length,
                                   arrow_length, call_color, arrow_style);
@@ -737,7 +812,7 @@ void draw_inspected(Runtime &runtime, const World &world, const Creature &creatu
     const float radius = settings.creature_radius * creature.body.size;
     if (const auto attractor = world.attractor_of(creature))
         runtime.renderer().line(at, *attractor, 1.5f / runtime.camera.pixels_per_unit, attractor_color);
-    kinetra::draw_debug_circle(runtime, at, radius * (1 + settings.sense.radii), range_color);
+    draw_circle_line(runtime, at, radius * (1 + settings.sense.radii), range_color);
 }
 
 DebugLayers shown_layers(const Application &application) {
@@ -809,11 +884,14 @@ void draw_debug_layers(Runtime &runtime, const Application &application) {
                 kinetra::draw_debug_box(runtime, tile.area.center(), tile.area.half_extents(), 0,
                                         graph_color);
             });
+            if (world.has_regions())
+                for (const auto &wall : region_walls(view))
+                    kinetra::draw_debug_box(runtime, wall.center(), wall.half_extents(), 0, graph_color);
         } else {
             for (const auto wall : world.walls())
                 kinetra::draw_debug_box(runtime, wall.center(), wall.half_extents(), 0, graph_color);
             for (const auto &rock : world.rocks())
-                kinetra::draw_debug_circle(runtime, rock.position, rock.radius, graph_color);
+                draw_circle_line(runtime, rock.position, rock.radius, graph_color);
         }
     }
     if (!layers.velocity && !layers.senses && !layers.goals)
@@ -831,7 +909,7 @@ void draw_debug_layers(Runtime &runtime, const Application &application) {
                 own, graph_color, kinetra::velocity_arrow);
         const float strength = inspected && inspected != &creature ? beside_inspected : 1;
         if (layers.senses)
-            kinetra::draw_debug_circle(runtime, creature.position, own, see_through(range_color, strength));
+            draw_circle_line(runtime, creature.position, own, see_through(range_color, strength));
         if (layers.goals)
             if (const auto goal = world.attractor_of(creature))
                 runtime.renderer().line(creature.position, *goal, 1 / runtime.camera.pixels_per_unit,
@@ -1059,7 +1137,7 @@ StatisticsRows statistics_rows(const Application &application, const kinetra::ui
     result.count("Calling", count.calling, lines);
     if (count.hunters > 0 || tally.caught > 0)
         result.count("Caught", tally.caught, lines);
-    if (world.rift_gate()) {
+    if (world.rift_gate() && (!world.has_regions() || world.reached(Region::rift))) {
         result.start();
         result.add({"Rift gate damage",
                     std::to_string(world.rift_damage()) + " / " + std::to_string(rift_hits_to_open)},
@@ -1339,8 +1417,8 @@ void draw_overlays(Runtime &runtime, const Application &application, const Overl
         const float share = energy_share(creature, world.settings());
         if (share < 0.5f ? low_off : full_off)
             continue;
-        runtime.renderer().circle(application.drawn(creature).position, 0.4f * radius * creature.body.size,
-                                  mixed(colors.low, colors.full, share));
+        draw_disc(runtime, application.drawn(creature).position, 0.4f * radius * creature.body.size,
+                  mixed(colors.low, colors.full, share));
     }
 }
 
@@ -1837,8 +1915,8 @@ void draw_pack(Runtime &runtime, const Application &application, const HandPrevi
             const float across =
                 (static_cast<float>(hunter) - static_cast<float>(preview.pack - 1) / 2) * spacing;
             const Vec2 at = preview.center + Vec2{across, 0.45f * preview.radius};
-            kinetra::draw_debug_circle(runtime, at, body * hunter_ring, color);
-            kinetra::draw_debug_circle(runtime, at, body * hunter_hollow, color);
+            draw_circle_line(runtime, at, body * hunter_ring, color);
+            draw_circle_line(runtime, at, body * hunter_hollow, color);
         }
         break;
     }
@@ -1870,7 +1948,7 @@ void draw_hand_preview(Runtime &runtime, const Application &application, const H
     const auto color =
         preview.ready ? hand_tool_color(runtime.theme(), application.hand_tool) : runtime.theme().colors.dim;
     if (preview.radius > 0)
-        kinetra::draw_debug_circle(runtime, preview.center, preview.radius, color);
+        draw_circle_line(runtime, preview.center, preview.radius, color);
     const auto hint_at = kinetra::overlay::snapped(mouse + Vec2{16, 8});
     if (preview.pack > 0) {
         draw_pack(runtime, application, preview, color, hint_at);
@@ -2015,8 +2093,8 @@ void draw_line(Runtime &runtime, const Application &application) {
     }
     if (const auto age = first_child_age(application)) {
         const auto at = application.first_child()->at;
-        kinetra::draw_debug_circle(runtime, at, settings.creature_radius * (1.5f + 4 * *age),
-                                   scaled(colors.accent, 1 - *age));
+        draw_circle_line(runtime, at, settings.creature_radius * (1.5f + 4 * *age),
+                         scaled(colors.accent, 1 - *age));
         kinetra::draw_text(runtime, "FIRST CHILD", first_child_text(runtime.camera, at, *age).min, 1,
                            colors.accent);
     }
@@ -2282,8 +2360,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
             listeners = draw_call_listeners(runtime, world, *chosen);
             draw_inspected(runtime, world, *chosen, at);
         }
-        kinetra::draw_debug_circle(runtime, at, world.settings().creature_radius * chosen->body.size * 1.5f,
-                                   selection_color);
+        draw_circle_line(runtime, at, world.settings().creature_radius * chosen->body.size * 1.5f,
+                         selection_color);
         const auto name = application.selected_name();
         if (!name.empty() && !of_line)
             kinetra::draw_debug_label(runtime, chosen->position, name, selection_color, name_offset);
@@ -2432,7 +2510,11 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
                 segment(corners[corner], corners[(corner + 1) % corners.size()], "evo.layer.terrain");
         };
         if (const auto *terrain = world.open_terrain()) {
-            terrain->each(camera_view(camera), [&](const OpenTile &tile) { outline(tile.area); });
+            const auto view = camera_view(camera);
+            terrain->each(view, [&](const OpenTile &tile) { outline(tile.area); });
+            if (world.has_regions())
+                for (const auto &wall : region_walls(view))
+                    outline(wall);
         } else {
             for (const auto wall : world.walls())
                 outline(wall);
@@ -2860,6 +2942,8 @@ std::string_view event_card(EventKind kind) {
         return "evo.chronicle.died_in_night";
     case EventKind::crossed:
         return "evo.chronicle.crossed";
+    case EventKind::reached:
+        return "evo.chronicle.reached";
     }
     return "evo.hud.chronicle";
 }
@@ -2918,6 +3002,9 @@ std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float no
             break;
         case EventKind::crossed:
             words = "brought stone across the river";
+            break;
+        case EventKind::reached:
+            words = "reached the " + std::string(region_name(event.region));
             break;
         case EventKind::died_in_night:
             words = "died out in the night: no fire kept the hunters off";
@@ -3113,6 +3200,13 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         });
     for (const auto &wall : world.walls())
         box(wall, world.river() ? "evo.object.river" : "evo.object.wall");
+    if (world.has_regions()) {
+        const auto view = camera_view(camera);
+        for (const auto &wall : region_stone_walls(view))
+            box(wall, "evo.object.wall");
+        for (const auto &water : region_water(view))
+            box(water, "evo.object.river");
+    }
     if (const auto *river = world.river())
         for (const auto ford : fords) {
             const auto slot = static_cast<std::size_t>(ford);

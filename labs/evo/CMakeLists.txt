@@ -18,7 +18,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world
 file(READ worlds/open.hunter EVO_STORED_OPEN_HUNTER)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.hunter)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/inspection.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/inspection.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/regions.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
@@ -36,7 +36,7 @@ target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     kinetra_add_doctest(kinetra_evo_record_tests PREFIX kinetra_evo_record
@@ -147,6 +147,10 @@ kinetra_lab_add_record_session(kinetra_evo_control_record_session:rules kinetra_
     PART 304 WHOLE 700)
 kinetra_lab_add_record_session(kinetra_evo_control_record_session:open-world kinetra_evo --open-world
     SESSION "rule food 0|hand wood -19.4 9.3|step 5|hand hunters 24 1|run-to 36040" PART 36010 WHOLE 36040)
+kinetra_lab_add_record_session(kinetra_evo_control_record_session:regions kinetra_evo --unschooled --settle
+    --one-founder --habitat regions --start river
+    SESSION "rule food 2.5|rule hunters 3|rule speed 8|hand food 8 1|run-to 600|rule reset|run-to 700"
+    PART 304 WHOLE 700)
 kinetra_lab_add_record_session(kinetra_evo_control_record_session:observed kinetra_evo --unschooled --seed 7
     --observe ${CMAKE_CURRENT_BINARY_DIR}/observed-session
     SESSION "rule food 2|run-to 60|do evo.menu.restart|run-to 90|rule reset|run-to 120" PART 40 WHOLE 120)
@@ -313,6 +317,19 @@ if(BUILD_TESTING)
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:habitat-unknown kinetra_evo
     "^Unknown habitat desert" --habitat desert --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:start-unknown kinetra_evo
+    "^Unknown start desert: meadow, maze, rift or river" --habitat regions --start desert --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:start-without-regions kinetra_evo
+    "^--start requires --habitat regions" --habitat river --start maze --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:regions-tournament kinetra_evo
+    "^--tournament and --hold-school keep to the small habitats" --tournament a b c --habitat regions --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:regions-hold-school kinetra_evo
+    "^--tournament and --hold-school keep to the small habitats" --habitat regions --hold-school school.txt
+    --classes 1 --seconds 1 --exam-seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:start-with-open-world kinetra_evo
+    "^--start founds a new world: not with --open-world" --open-world --start river --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:regions-flow kinetra_evo
+    "^--habitat regions grows its food in pieces: leave --ecology flow out" --unschooled --habitat regions --ecology flow --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:tools-need-rift kinetra_evo
     "^--tools requires --habitat rift" --tools --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
@@ -442,6 +459,14 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:one-founder-pace COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/one_founder_pace.cmake")
     set_tests_properties(kinetra_evo_arguments:one-founder-pace PROPERTIES LABELS slow TIMEOUT 600)
+    add_test(NAME kinetra_evo_arguments:regions COMMAND kinetra_evo --unschooled --one-founder --settle
+        --habitat regions --start maze --seconds 2)
+    set_tests_properties(kinetra_evo_arguments:regions PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "River: a narrow and a wide ford.*\nHabitat: regions\nStart: maze\n.*Ladder: [^\n]*ACROSS")
+    add_test(NAME kinetra_evo_arguments:regions-start-in-meadow COMMAND kinetra_evo --unschooled --one-founder --settle
+        --habitat regions --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:regions-start-in-meadow PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\nHabitat: regions\nStart: meadow\n")
     add_test(NAME kinetra_evo_arguments:one-founder-hunters COMMAND kinetra_evo --unschooled --one-founder
         --hunters random --hunter-count 3 --seed 1 --seconds 120 --report 120)
     set_tests_properties(kinetra_evo_arguments:one-founder-hunters PROPERTIES LABELS unit TIMEOUT 60

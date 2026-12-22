@@ -221,7 +221,8 @@ constexpr std::array<std::string_view, 8> hand_over_names{"TOLA", "KAI", "MIRA",
 
 bool Application::one_line() const {
     const auto configuration = configuration_of(world_.settings());
-    return configuration == Configuration::one_line || configuration == Configuration::river;
+    return configuration == Configuration::one_line || configuration == Configuration::river ||
+           world_.has_regions();
 }
 
 void Application::take_up_line(kinetra::Camera2D &camera) {

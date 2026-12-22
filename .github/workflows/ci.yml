@@ -676,13 +676,18 @@ jobs:
         run: |
           smoke="$RUNNER_TEMP/web-smoke"
           mkdir -p "$smoke"
-          cp tools/web/web_smoke.mjs tools/web/web_store.mjs "$smoke/"
+          cp tools/web/web_smoke.mjs tools/web/web_store.mjs tools/web/frame_time.mjs "$smoke/"
           (cd "$smoke" && npm install --silent --no-save "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps chromium > /dev/null)
           node "$smoke/web_smoke.mjs" dist/web --site
 
       - name: Browser storage check (an entry kept in localStorage across a reload)
         timeout-minutes: 5
         run: node "$RUNNER_TEMP/web-smoke/web_store.mjs" build-web
+
+      - name: Evo's frame time on a slowed processor (a measurement, no gate)
+        timeout-minutes: 12
+        continue-on-error: true
+        run: node "$RUNNER_TEMP/web-smoke/frame_time.mjs" build-web --seconds 10
 
       - name: Download size
         if: ${{ !cancelled() }}

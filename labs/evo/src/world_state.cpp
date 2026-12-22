@@ -20,7 +20,8 @@ namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
-              mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9, rules_version = 10;
+              mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9, rules_version = 10,
+              regions_version = 11;
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
 constexpr std::int64_t most_cell = 1'000'000;
@@ -695,14 +696,15 @@ void World::store(std::ostream &out) const {
     const bool bodies = settings_.movement == Movement::body;
     const auto own = own_rules(settings_);
     const bool pack_by_day = night_pack_ > 0 && !night();
-    const bool with_rules = rules_ != own || !tick_.all_enabled() || pack_by_day;
+    const bool with_rules = has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
     const bool with_hand = with_rules || with_hand_counts(tally_) || drought_ticks_ > 0;
     const bool with_pack = with_hand && (night() || pack_by_day);
     const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(with_rules        ? rules_version
+        .whole(has_regions()     ? regions_version
+               : with_rules      ? rules_version
                : with_hand       ? hand_version
                : flow            ? flow_version
                : bodies          ? body_version
@@ -721,6 +723,8 @@ void World::store(std::ostream &out) const {
     else
         Row(out, "senses").whole(senses::count).whole(hidden_count).whole(output_count);
     Row(out, "habitat").word(habitat_name(settings_.habitat));
+    if (has_regions())
+        Row(out, "regions").whole(region_layout).word(region_name(settings_.start));
     Row(out, "extents").point(settings_.half_extents);
     Row(out, "shape").whole(settings_.settling).whole(settings_.tools);
     if (with_hand || flow)
@@ -777,7 +781,7 @@ void World::store(std::ostream &out) const {
             if (!tick_.enabled(system.index))
                 row.word(off_key).word(kinetra::system_name(system));
     }
-    const auto cells = open_ ? open_->revealed() : std::vector<kinetra::GridCell>{};
+    const auto cells = open_ && !has_regions() ? open_->revealed() : std::vector<kinetra::GridCell>{};
     Row(out, "squares").whole(cells.size());
     for (const auto &cell : cells)
         Row(out, "q").signed_whole(cell.column).signed_whole(cell.row);
@@ -792,7 +796,7 @@ void World::store(std::ostream &out) const {
         put(out, founder, with_genes);
     Row(out, "creatures").whole(creatures_.size());
     for (const auto &creature : creatures_)
-        put(out, creature, with_genes, bodies, flow, settings_.habitat == Habitat::river);
+        put(out, creature, with_genes, bodies, flow, has_river(settings_.habitat));
     Row(out, "food").whole(food_.size());
     for (std::size_t piece = 0; piece < food_.size(); ++piece) {
         Row row(out, "p");
@@ -815,15 +819,14 @@ void World::store(std::ostream &out) const {
     }
     Row(out, "camps").whole(camps_.size());
     for (const auto &camp : camps_)
-        put(out, camp, settings_.habitat == Habitat::river);
+        put(out, camp, has_river(settings_.habitat));
     Row(out, "chronicle").whole(chronicle_.size());
     for (const auto &event : chronicle_) {
-        const auto &[tick, what, tribe, craft] = event;
-        Row(out, "e")
-            .whole(tick)
-            .whole(static_cast<unsigned>(what))
-            .whole(tribe)
-            .whole(static_cast<unsigned>(craft));
+        const auto &[tick, what, tribe, craft, region] = event;
+        Row row(out, "e");
+        row.whole(tick).whole(static_cast<unsigned>(what)).whole(tribe).whole(static_cast<unsigned>(craft));
+        if (has_regions())
+            row.whole(static_cast<unsigned>(region));
     }
     if (flow)
         put_plants(out, plants_->state());
@@ -846,9 +849,9 @@ std::uint64_t World::fingerprint() const {
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version < original_version || version > rules_version)
+    if (version < original_version || version > regions_version)
         record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
-                                 std::to_string(rules_version));
+                                 std::to_string(regions_version));
     const bool with_genes = version >= genes_version;
     Held held;
     held.bodies = version == body_version;
@@ -885,6 +888,22 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         if (!named)
             record::refuse(kind, "unknown habitat '" + name + "'");
         settings.habitat = *named;
+    }
+    const bool with_regions = settings.habitat == Habitat::regions;
+    if (with_regions != (version == regions_version))
+        record::refuse(kind, "a world of version " + std::to_string(version) +
+                                 (with_regions ? " cannot be" : " must be") + " the large world");
+    settings.start = Region::meadow;
+    if (with_regions) {
+        Line places(in, "regions");
+        const auto layout = places.whole();
+        if (layout != region_layout)
+            record::refuse(kind, "its places lie as in layout " + std::to_string(layout) +
+                                     ", and this program knows layout " + std::to_string(region_layout));
+        const auto start = region_named(places.word());
+        if (!start)
+            places.refuse("names no place of the large world");
+        settings.start = *start;
     }
     settings.half_extents = Line(in, "extents").point();
     {
@@ -1014,7 +1033,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         founder = founder_of(in, with_genes, held);
     std::vector<Creature> creatures(count_of(in, "creatures"));
     for (auto &creature : creatures)
-        creature = creature_of(in, with_genes, held, settings.habitat == Habitat::river);
+        creature = creature_of(in, with_genes, held, has_river(settings.habitat));
     std::vector<kinetra::Vec2> food(count_of(in, "food"));
     std::vector<std::uint8_t> food_by_hand(food.size());
     for (std::size_t piece = 0; piece < food.size(); ++piece) {
@@ -1040,16 +1059,19 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     }
     std::vector<Camp> camps(count_of(in, "camps"));
     for (auto &camp : camps)
-        camp = camp_of(in, settings.habitat == Habitat::river);
+        camp = camp_of(in, has_river(settings.habitat));
     std::vector<Event> chronicle(count_of(in, "chronicle"));
     for (auto &event : chronicle) {
         Line line(in, "e");
         event.tick = line.whole(most64);
-        event.kind = line.as<EventKind>(static_cast<std::uint64_t>(EventKind::crossed));
+        event.kind = line.as<EventKind>(
+            static_cast<std::uint64_t>(with_regions ? EventKind::reached : EventKind::crossed));
         event.tribe = line.as<std::uint8_t>(255);
         event.craft = line.as<Craft>(255);
         if (std::ranges::find(ladder, event.craft) == ladder.end())
             line.refuse("is no craft");
+        if (with_regions)
+            event.region = line.as<Region>(region_count - 1);
     }
     const bool open = settings.habitat == Habitat::open;
     std::optional<PlantsState> plants;
@@ -1121,17 +1143,24 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.beyond_rift_ = beyond_rift;
     world.work_sites_ = work_sites;
     world.tally_ = tally;
-    if (settings.habitat == Habitat::open) {
+    if (endless(settings.habitat)) {
         world.open_.emplace(seed, 2 * settings.creature_radius,
                             settings.rocks > 0 ? settings.rock_radius_min : 0.f,
-                            settings.rocks > 0 ? settings.rock_radius_max : 0.f);
+                            settings.rocks > 0 ? settings.rock_radius_max : 0.f, with_regions);
         for (const auto &cell : cells)
-            world.open_->reveal(cell);
+            world.open_->explore(cell);
     }
     world.rocks_ = std::move(rocks);
     world.walls_ = std::move(walls);
     if (settings.habitat == Habitat::river)
         world.river_ = river_of(settings);
+    if (with_regions) {
+        world.river_ = region_river();
+        world.reached_[static_cast<std::size_t>(settings.start)] = true;
+        for (const auto &event : chronicle)
+            if (event.kind == EventKind::reached)
+                world.reached_[static_cast<std::size_t>(event.region)] = true;
+    }
     world.rebuild_obstacles();
     world.founders_ = std::move(founders);
     world.creatures_ = std::move(creatures);
@@ -1142,6 +1171,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.materials_ = std::move(materials);
     world.camps_ = std::move(camps);
     world.chronicle_ = std::move(chronicle);
+    if (with_regions)
+        world.explore_around();
     if (night_pack) {
         if (version < rules_version && !world.night() && *night_pack > 0)
             record::refuse(kind, "has a pack of the night out by day");

@@ -60,6 +60,18 @@ Configuration configuration_of(const WorldSettings &settings) {
         return settings.hunters > 0 ? Configuration::maze_with_hunters : Configuration::maze;
     case Habitat::river:
         return Configuration::river;
+    case Habitat::regions:
+        switch (settings.start) {
+        case Region::meadow:
+            return Configuration::one_line;
+        case Region::maze:
+            return Configuration::maze;
+        case Region::rift:
+            return Configuration::rift;
+        case Region::river:
+            return Configuration::river;
+        }
+        break;
     case Habitat::meadow:
         break;
     }
@@ -92,6 +104,13 @@ WorldSettings one_line_settings() {
 WorldSettings river_settings() {
     auto settings = one_line_settings();
     settings.habitat = Habitat::river;
+    return settings;
+}
+
+WorldSettings regions_settings(Region start) {
+    auto settings = one_line_settings();
+    settings.habitat = Habitat::regions;
+    settings.start = start;
     return settings;
 }
 

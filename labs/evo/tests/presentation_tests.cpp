@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <iterator>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -2458,5 +2459,158 @@ TEST_CASE(
         const auto mark = evo::rule_mark(*panel, application, rule);
         CHECK(drawn({mark.center().x, mark.top() + 1.5f}, colors.dim));
         CHECK(drawn({mark.center().x, mark.bottom() - 1.5f}, colors.dim));
+    }
+}
+
+TEST_CASE("the large world shows its water, fords, walls and the rift with its gate, by day and by night") {
+    kinetra::Runtime runtime("Evo regions", 1280, 800);
+    runtime.reader().read_back(true);
+    auto settings = evo::regions_settings();
+    settings.founders = settings.food_at_start = 0;
+    settings.food_per_second = settings.material_per_second = 0;
+    evo::World world(settings, 3, {});
+    const auto shown = [&](const evo::World &drawn, Vec2 at) {
+        auto session = evo::create_session(drawn);
+        session->application().time().set_paused(true);
+        session->application().statistics = false;
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = at;
+        runtime.camera.pixels_per_unit = 20;
+        session->render(runtime);
+        return pixel_at(runtime, at);
+    };
+    const auto river = evo::region_river();
+    const float middle = (river.near_x + river.far_x) / 2;
+    const Vec2 water{middle, 0}, far_water{middle, 900}, near{river.near_x - 3, 0}, far{river.far_x + 3, 0};
+    const auto maze = evo::region_place(evo::Region::maze).area,
+               rift = evo::region_place(evo::Region::rift).area;
+    const auto gate = evo::region_rift_gate();
+    const Vec2 wall = maze.min + Vec2{8, 10}, passage = maze.min + Vec2{16, 10};
+    const Vec2 rift_wall{rift.min.x + 0.5f, rift.center().y};
+    const kinetra::Color blue{0.11f, 0.27f, 0.42f}, rock{0.30f, 0.31f, 0.34f};
+
+    CHECK(is_color(shown(world, water), blue));
+    CHECK(is_color(shown(world, far_water), blue));
+    CHECK_FALSE(is_color(shown(world, near), blue));
+    CHECK(shown(world, near) != shown(world, far));
+    for (const auto ford : evo::fords)
+        CHECK_FALSE(is_color(shown(world, river.ford_center(ford)), blue));
+    const auto stone = shown(world, wall);
+    CHECK(is_color(stone, rock));
+    CHECK(stone != shown(world, passage));
+    CHECK(stone == shown(world, rift_wall));
+    CHECK(shown(world, gate.center()) != stone);
+    CHECK(shown(world, rift.center()) != shown(world, passage));
+
+    const auto day = shown(world, near), shut_by_day = shown(world, rift.center());
+    const auto until = [&world](bool moonlit) {
+        while (!world.night_clock()->night || world.night_clock()->moonlit != moonlit)
+            world.tick();
+    };
+    until(true);
+    const auto moonlit = shown(world, near);
+    CHECK(moonlit[2] > day[2]);
+    until(false);
+    const auto dark = shown(world, near), shut_by_night = shown(world, rift.center());
+    CHECK(shut_by_night[0] < shut_by_day[0]);
+    CHECK(dark[1] < day[1]);
+    CHECK(dark[1] > 0);
+}
+
+TEST_CASE(
+    "a body whose middle lies outside the view still shows its part inside, and one seen from far shows "
+    "its color") {
+    kinetra::Runtime runtime("Evo view edge", 1280, 800);
+    runtime.reader().read_back(true);
+    const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = {.size = 2}}};
+    auto session = evo::create_session(evo::World(evo::testing::bare(1, 0), 1, founders));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto at = application.world().creatures().front().position;
+    const auto body = evo::creature_color(1, {});
+    runtime.camera.pixels_per_unit = 40;
+    const auto half = runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit);
+    for (const Vec2 way : {Vec2{1, 0}, Vec2{-1, 0}, Vec2{0, 1}}) {
+        CAPTURE(way.x);
+        CAPTURE(way.y);
+        runtime.camera.position = at + Vec2{way.x * (half.x + 0.5f), way.y * (half.y + 0.5f)};
+        session->render(runtime);
+        CHECK(is_color(pixel_at(runtime, at + way * 0.65f), body, 0.7f));
+    }
+    runtime.camera.position = at;
+    runtime.camera.pixels_per_unit = 3;
+    session->render(runtime);
+    const auto behind_eye = at - application.world().creatures().front().facing * 0.5f;
+    CHECK(is_color(pixel_at(runtime, behind_eye), body, 0.7f));
+}
+
+TEST_CASE(
+    "far zoomed out a grazer keeps its spark and a camp its hearth stones, and a phone's view its eye") {
+    kinetra::Runtime runtime("Evo details", 1280, 800);
+    runtime.reader().read_back(true);
+    const auto frame_of = [&](const evo::World &world, float zoom) {
+        auto session = evo::create_session(world);
+        session->application().time().set_paused(true);
+        session->application().statistics = false;
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = world.creatures().front().position;
+        runtime.camera.pixels_per_unit = zoom;
+        session->render(runtime);
+        return runtime.reader().frame().rgba;
+    };
+    auto settings = evo::testing::bare(1, 0);
+    const auto grazer = [&](std::uint8_t know_how) {
+        const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1, .know_how = know_how}};
+        return evo::World(settings, 1, founders);
+    };
+    const auto knowing = grazer(static_cast<std::uint8_t>(evo::Craft::fire)), unknowing = grazer(0);
+    for (const float zoom : {2.f, 3.f, 5.3f}) {
+        CAPTURE(zoom);
+        CHECK(frame_of(knowing, zoom) != frame_of(unknowing, zoom));
+    }
+    static_cast<void>(frame_of(unknowing, 5.3f));
+    const auto &creature = unknowing.creatures().front();
+    const auto eye = creature.position + creature.facing * (0.55f * settings.creature_radius);
+    CHECK(pixel_at(runtime, eye)[0] > 120);
+
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    evo::World camped(settings, 5, std::array{evo::Founder{.brain = evo::testing::chaser(), .tribe = 1}});
+    while (camped.seconds() < 300 && (camped.camps().empty() || !camped.camps()[0].hearth))
+        camped.tick();
+    REQUIRE_FALSE(camped.camps().empty());
+    REQUIRE(camped.camps()[0].hearth);
+    std::istringstream lines(evo::testing::stored(camped));
+    std::ostringstream bare_ground;
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream words(line);
+        std::vector<std::string> parts{std::istream_iterator<std::string>(words), {}};
+        if (!parts.empty() && parts[0] == "k") {
+            constexpr std::size_t hearth_word = 6;
+            REQUIRE(parts.at(hearth_word) == "1");
+            parts[hearth_word] = "0";
+            line.clear();
+            for (const auto &part : parts)
+                line += (line.empty() ? "" : " ") + part;
+        }
+        bare_ground << line << '\n';
+    }
+    std::istringstream edited(bare_ground.str());
+    const auto without_stones = evo::World::restored(edited, settings);
+    for (const float zoom : {2.f, 3.f}) {
+        CAPTURE(zoom);
+        CHECK(frame_of(camped, zoom) != frame_of(without_stones, zoom));
+        CHECK(frame_of(camped, zoom) == frame_of(camped, zoom));
     }
 }

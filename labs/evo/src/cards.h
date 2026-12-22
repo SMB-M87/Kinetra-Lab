@@ -351,6 +351,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.chronicle.reached",
+            "Reached a place",
+            "A grazer of the tribe came within sight of the meadow, the maze, the rift or the river.",
+            "The places lie far apart, so a line only finds one as its camps spread towards it.",
+            "Watch how long the line takes to the next place.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
             "evo.habitat.maze",
             "Maze",
             "Grazers look for food in the corridors of a maze; they sense the walls and slide along.",
@@ -1705,8 +1713,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.system.open_rift",
             "Open rift",
-            "Opens the rift's gate once wedges have hit it often enough.",
-            "Only the rift has a gate; elsewhere this step does nothing.",
+            "Opens the rift's gate after twelve impacts: a creature's push is one, a wedge three.",
+            "Only a world with a rift has a gate; elsewhere this step does nothing.",
             "In the rift, watch the hits count up to the opening.",
             "labs/evo/docs/cards.md#the-debug-menu",
         },
