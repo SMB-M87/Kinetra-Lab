@@ -4,6 +4,8 @@
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 
+#include <kinetra/runtime/ui/end_screen.h>
+
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -16,6 +18,7 @@ class Session : public kinetra_lab::Session {
   public:
     virtual Application &application() = 0;
     virtual const std::optional<kinetra::ui::ExplainCard> &shown_card() const = 0;
+    virtual const kinetra::ui::EndScreen *end_screen() const = 0;
 };
 
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,

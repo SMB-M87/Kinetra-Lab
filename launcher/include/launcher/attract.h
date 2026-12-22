@@ -15,7 +15,6 @@ namespace launcher {
 inline constexpr std::string_view attract_demo_scene = "CIRCLE";
 inline constexpr std::string_view attract_dotio_scene = "MEDIUM";
 inline constexpr std::string_view attract_i4sim_scene = "h-crossing";
-inline constexpr EvoHabitat attract_evo_scene = EvoHabitat::open_world;
 
 std::string attract_caption(std::string_view lab);
 

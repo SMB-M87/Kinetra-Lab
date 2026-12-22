@@ -5,6 +5,7 @@
 #include "evo/ecology.h"
 #include "evo/genes.h"
 #include "evo/open_terrain.h"
+#include "evo/regions.h"
 #include "evo/river.h"
 #include "evo/rules.h"
 #include "evo/senses.h"
@@ -29,11 +30,17 @@
 
 namespace evo {
 
-enum class Habitat { meadow, maze, rift, open, river };
+enum class Habitat { meadow, maze, rift, open, river, regions };
 inline constexpr std::array<Habitat, 4> habitats{Habitat::meadow, Habitat::maze, Habitat::rift,
                                                  Habitat::open};
-inline constexpr std::array<Habitat, 5> all_habitats{Habitat::meadow, Habitat::maze, Habitat::rift,
-                                                     Habitat::open, Habitat::river};
+inline constexpr std::array<Habitat, 6> all_habitats{Habitat::meadow, Habitat::maze,  Habitat::rift,
+                                                     Habitat::open,   Habitat::river, Habitat::regions};
+constexpr bool endless(Habitat habitat) {
+    return habitat == Habitat::open || habitat == Habitat::regions;
+}
+constexpr bool has_river(Habitat habitat) {
+    return habitat == Habitat::river || habitat == Habitat::regions;
+}
 
 std::string_view habitat_name(Habitat habitat);
 std::optional<Habitat> habitat_named(std::string_view name);
@@ -82,6 +89,7 @@ struct WorldSettings {
     float smell_ranges{3};
 
     Habitat habitat{Habitat::meadow};
+    Region start{Region::meadow};
     int rocks{7};
     float rock_radius_min{1.2f}, rock_radius_max{3};
 
@@ -330,6 +338,8 @@ class World {
     const River *river() const { return river_ ? &*river_ : nullptr; }
     std::span<const Trip> trips() const { return trips_; }
     std::optional<kinetra::Aabb> beyond_rift() const { return beyond_rift_; }
+    bool has_regions() const { return settings_.habitat == Habitat::regions; }
+    bool reached(Region region) const { return reached_[static_cast<std::size_t>(region)]; }
     int rift_hits() const { return rift_hits_; }
     int rift_damage() const;
     std::span<const kinetra::Vec2> stones() const { return stones_; }
@@ -383,6 +393,7 @@ class World {
     std::optional<OpenTerrain> open_;
     std::optional<Plants> plants_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
+    std::array<bool, region_count> reached_{};
     std::optional<River> river_;
     std::vector<Trip> trips_;
     std::vector<std::size_t> trip_paths_;
@@ -404,7 +415,24 @@ class World {
 
     kinetra::Vec2 free_point(float margin);
     kinetra::Vec2 free_point(float margin, kinetra::Aabb region);
+    kinetra::Aabb box_round(kinetra::Vec2 center) const;
+    std::vector<kinetra::Vec2> homes() const;
+    kinetra::Aabb region_resource_box(float home_share);
+    kinetra::Aabb first_ground() const;
+    kinetra::Aabb resource_box();
     kinetra::Vec2 resource_point(float margin);
+    void grow_wood_near_bank();
+    void grow_stone_across();
+    bool on_stone_ground(const Loose &piece) const;
+    kinetra::Aabb prey_box();
+    std::optional<kinetra::Vec2> night_point(float margin, kinetra::Aabb around);
+    void see_regions();
+    void explore_around();
+    std::span<const kinetra::Aabb> walls_at(kinetra::Vec2 position);
+    bool shut_in(kinetra::Vec2 point, float margin) const;
+    bool walled_off(kinetra::Vec2 from, kinetra::Vec2 to) const;
+    void open_region_rift(kinetra::Aabb gate);
+    void touch_region_gate(Creature &creature, float wanted, float radius);
     bool far_from_creatures(kinetra::Vec2 point) const;
     void add_wall(kinetra::Aabb bounds);
     void add_boundary_obstacles();
@@ -456,12 +484,14 @@ class World {
     std::optional<std::size_t> camp_for(const Creature &creature) const;
     std::optional<std::size_t> wanted_piece(kinetra::Vec2 position, float reach,
                                             const std::array<int, material_kinds> &demand) const;
-    bool camp_fits(kinetra::Vec2 center) const;
+    bool camp_fits(kinetra::Vec2 center, std::uint8_t tribe) const;
+    bool region_camp_fits(kinetra::Vec2 center, std::uint8_t tribe) const;
     bool hunter_in_sight(const Creature &creature) const;
     bool can_work(const Creature &creature) const;
     std::optional<kinetra::Vec2> work_target(const Creature &creature, float reach) const;
     std::optional<std::size_t> nearest_stone(kinetra::Vec2 position, float reach) const;
-    kinetra::Vec2 clear_maze_step(kinetra::Vec2 position, kinetra::Vec2 step, float radius) const;
+    kinetra::Vec2 clear_wall_step(std::span<const kinetra::Aabb> walls, kinetra::Vec2 position,
+                                  kinetra::Vec2 step, float radius) const;
     void turn_night();
     bool night_hunter(const Creature &creature) const;
     void tell_night_deaths();
@@ -522,7 +552,8 @@ class World {
     bool has_founder(Role role) const;
     Creature founder_creature(bool mutate, Role role);
     float pack_margin(const Founder &founder) const;
-    Creature make_founder_creature(const Founder &founder, bool mutate, std::optional<kinetra::Vec2> at = {});
+    Creature make_founder_creature(const Founder &founder, bool mutate, std::optional<kinetra::Vec2> at = {},
+                                   kinetra::Vec2 toward = {});
     std::optional<kinetra::Aabb> hand_square(kinetra::Vec2 center, float radius, float margin) const;
     std::optional<kinetra::Vec2> hand_point(kinetra::Vec2 center, kinetra::Aabb square, float radius,
                                             float margin);

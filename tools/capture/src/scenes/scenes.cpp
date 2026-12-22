@@ -569,13 +569,13 @@ void study_i4sim_settings(Stage &stage) {
 constexpr double study_evo_seconds = 90;
 
 void study_evo(Stage &stage) {
-    stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
+    stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::one_line));
     stage.wait(study_evo_seconds);
     stage.shot();
 }
 
 void study_evo_debug(Stage &stage) {
-    stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
+    stage.start(Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::one_line));
     stage.wait(study_evo_seconds);
     stage.toggle_debug_menu();
     stage.click_debug_label("LAYERS");
