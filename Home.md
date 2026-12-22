@@ -55,9 +55,9 @@ Creatures with small brains learn from watching the other labs, and then evoluti
 
 ### Reversi
 
-The board game in which caught discs change color. You place yours by mouse or tap, against an opponent that plays by chance, and the board shows every move you can make.
+The board game in which caught discs change color. You place yours by mouse or tap, against one of six opponents, from one that plays by chance to one that calculates the end of the game, and the board shows every move you can make.
 
-[Reversi](Reversi) tells how to play, and [its rules](Reversi-rules) how a board fits in two numbers.
+[Reversi](Reversi) tells how to play, [its rules](Reversi-rules) how a board fits in two numbers, and [its opponents](Reversi-opponents) how a computer chooses a move.
 
 ### Skatepark
 

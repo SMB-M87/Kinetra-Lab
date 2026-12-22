@@ -48,7 +48,7 @@ At the start the launcher draws a random *seed*, the number that all chance in a
 - **Dotio** has its four difficulties, EASY to LEGENDARY, each with one line about what it means. A pick starts a round. Without one, it is the difficulty you played last.
 - **i4sim** has its showcases, short scenes that each show one behavior, and then its factory floors.
 - **Evo** has three worlds: ONE LINE, OPEN WORLD and RIVER. All three start at once, because the creatures that found them have been to school before the program was built.
-- **Reversi** has a card for each opponent, with one line about how it chooses its moves. There is one, RANDOM.
+- **Reversi** has a card for each opponent, with one line about how it chooses its moves. There are six, from RANDOM to SOLVER, each stronger than the one before.
 
 ![The four difficulties of Dotio](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-difficulty.png)
 
@@ -66,7 +66,7 @@ Some cards keep their still picture: Evo's worlds, Reversi's opponents, a scene 
 
 Leave the menu alone for a minute and the labs start to play by themselves, 20 seconds each, over the whole window. So whoever passes a screen at a meeting, or opens the web page and waits, sees what is in here.
 
-Demo shows its CIRCLE, Dotio a round on MEDIUM, i4sim a crossing, and Evo its OPEN WORLD; then it starts over. In Dotio a small program walks, aims and fires, and a death starts the next round at once. Reversi has no scene, because its only opponent answers a person's moves and the board would stand still.
+Demo shows its CIRCLE, Dotio a round on MEDIUM, i4sim a crossing, and Evo its OPEN WORLD; then it starts over. In Dotio a small program walks, aims and fires, and a death starts the next round at once. Reversi has no scene, because its opponents only answer a person's moves and the board would stand still.
 
 A bar at the bottom names the lab. Any key, click or tap, or a turn of the wheel, brings back the menu and does nothing else; moving the mouse is not enough. Like the cards, the scenes are silent and save nothing, and they follow your calm mode. A [lab on its own](#one-lab-on-its-own) has no such scenes.
 
