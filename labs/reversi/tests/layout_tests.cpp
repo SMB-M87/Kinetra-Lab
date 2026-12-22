@@ -250,3 +250,41 @@ TEST_CASE("the board stays where it is when the view opens, wherever the panel h
                 REQUIRE(looking.board == closed.board);
         }
 }
+
+TEST_CASE("on a phone held sideways the view opens beside a board that keeps its size and place") {
+    for (const Vec2 window : {Vec2{640, 360}, Vec2{667, 331}, Vec2{740, 360}, Vec2{568, 320}, Vec2{640, 480},
+                              Vec2{740, 304}, Vec2{667, 375}, Vec2{844, 390}, Vec2{932, 430}}) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        const Layout closed = layout_for(window), open = layout_for(window, true);
+        CHECK(closed.beside);
+        CHECK(closed.game_buttons);
+        CHECK(open.board == closed.board);
+        CHECK(open.hint == closed.hint);
+        CHECK(open.look_inside == closed.look_inside);
+        CHECK(open.insight.size.y >= 100 * kinetra::DebugMenu::scale(window));
+        for (const Layout &layout : {closed, open}) {
+            std::vector<Rect> parts{layout.board,   layout.human, layout.opponent,   layout.status,
+                                    layout.insight, layout.hint,  layout.look_inside};
+            if (layout.game_buttons)
+                parts.insert(parts.end(), {layout.new_game, layout.swap_color, layout.give_up});
+            for (std::size_t one = 0; one < parts.size(); ++one) {
+                CAPTURE(one);
+                CHECK(parts[one].size.x > 0);
+                CHECK(parts[one].top() >= kinetra::SettingsOverlay::toolbar_height);
+                CHECK(parts[one].right() <= window.x);
+                CHECK(parts[one].bottom() <= window.y);
+                for (std::size_t other = one + 1; other < parts.size(); ++other)
+                    CHECK_FALSE(overlap(parts[one], parts[other]));
+            }
+        }
+    }
+    for (float width = 320; width <= 1920; width += 24)
+        for (float height = 320; height <= 1240; height += 22) {
+            CAPTURE(width);
+            CAPTURE(height);
+            const Layout closed = layout_for({width, height}), open = layout_for({width, height}, true);
+            if (closed.beside)
+                REQUIRE(open.board == closed.board);
+        }
+}

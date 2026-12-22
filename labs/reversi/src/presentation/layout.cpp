@@ -108,7 +108,7 @@ void place_buttons(Layout &layout, ui::Rect area, const Sizes &sizes) {
     layout.give_up = places[1];
 }
 
-Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
+Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board, bool looking) {
     const float beside_panel = area.right() - sizes.panel_least - 2 * sizes.gap - board;
     const float left = std::max(area.left(), std::min(area.center().x - board / 2, beside_panel));
     const float panel = std::clamp(area.right() - left - board - 2 * sizes.gap, 0.f, sizes.panel_most);
@@ -118,12 +118,21 @@ Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
     Layout layout;
     layout.beside = true;
     layout.board = board_at({left, top}, board);
-    const auto rows = ui::rows({{layout.board.right() + 2 * sizes.gap, layout.board.top()}, {panel, board}},
-                               std::array{scores, sizes.status, ui::fill, sizes.buttons(panel)}, sizes.gap);
+    const float buttons = sizes.buttons(panel);
+    const bool low = board - scores - sizes.status - buttons - 3 * sizes.gap < sizes.looking_beside &&
+                     buttons > sizes.actions;
+    layout.game_buttons = !(low && looking);
+    const float under_status = low ? (looking ? sizes.actions : buttons) : ui::fill;
+    const auto rows =
+        ui::rows({{layout.board.right() + 2 * sizes.gap, layout.board.top()}, {panel, board}},
+                 std::array{scores, sizes.status, under_status, low ? ui::fill : buttons}, sizes.gap);
     place_scores(layout, rows[0], sizes.gap, stacked);
     layout.status = rows[1];
-    layout.insight = rows[2];
-    place_buttons(layout, rows[3], sizes);
+    layout.insight = rows[low ? 3 : 2];
+    if (layout.game_buttons)
+        place_buttons(layout, rows[low ? 2 : 3], sizes);
+    else
+        place_looks(layout, rows[2], sizes.gap);
     return layout;
 }
 
@@ -205,10 +214,7 @@ Layout layout_for(Vec2 viewport, bool looking) {
     const float between =
         looking ? std::min(closed, std::max(every_button, over(sizes.actions, sizes.looking(area.size.x))))
                 : closed;
-    const Layout panel_beside = board_beside_panel(area, sizes, beside);
-    const bool room_beside = !looking || panel_beside.insight.size.y >= sizes.looking_beside;
-    return beside >= closed && room_beside
-               ? panel_beside
-               : board_between_rows(area, sizes, between, looking, every_button >= between);
+    return beside >= closed ? board_beside_panel(area, sizes, beside, looking)
+                            : board_between_rows(area, sizes, between, looking, every_button >= between);
 }
 }
