@@ -850,18 +850,20 @@ TEST_CASE("a gate per scenario fails on one scenario's loss that the pooled gate
     CHECK(bench::verdict_status(bench::compare(large_only, pairings)) == 0);
 }
 
-TEST_CASE("a gate per scenario leaves out a scenario with zero in every run, and needs one to judge") {
+TEST_CASE(
+    "a gate per scenario leaves out a scenario that made nothing in every run, and needs one to judge") {
     using bench::Verdict;
-    const auto no_cuts_in = [](std::size_t first) {
+    const auto no_products_in = [](std::size_t first) {
         return changed([first](std::vector<double> &v, std::size_t scenario, std::uint32_t) {
             if (scenario >= first)
-                v[0] = 0;
+                v[1] = 0;
         });
     };
-    const auto gated = bench::with_scenario_gate(objective(), "cuts", 0.1, bench::Rule::not_worse);
+    const auto gated =
+        bench::with_scenario_gate(objective(), "products_per_hour", 0.1, bench::Rule::not_worse);
     const auto judged = [&](std::size_t first) {
-        auto all = runs("base", no_cuts_in(first));
-        const auto candidate = runs("candidate", no_cuts_in(first));
+        auto all = runs("base", no_products_in(first));
+        const auto candidate = runs("candidate", no_products_in(first));
         all.insert(all.end(), candidate.begin(), candidate.end());
         return bench::compare(gated, bench::pair_variants(all, "base"));
     };
@@ -870,9 +872,9 @@ TEST_CASE("a gate per scenario leaves out a scenario with zero in every run, and
     CHECK(small_only.at(0).gated);
     CHECK(small_only.at(0).scenario_gate_verdicts.at(0) == Verdict::not_worse);
     const auto report = bench::report_markdown(gated, small_only, {"Test", {}});
-    CHECK(
-        report.find("\nGate per scenario, cuts (`cuts`), lower is better, margin not worse: below max(0 per "
-                    "run, 10 % of the baseline):\n") != std::string::npos);
+    CHECK(report.find("\nGate per scenario, products (`products_per_hour`), higher is better, margin not "
+                      "worse: below max(0 per "
+                      "run, 10 % of the baseline):\n") != std::string::npos);
     CHECK(report.find("| left out, zero in every run |") != std::string::npos);
 
     const auto none = judged(0);
@@ -882,7 +884,7 @@ TEST_CASE("a gate per scenario leaves out a scenario with zero in every run, and
     CHECK(bench::failing_scenarios(gated.scenario_gates.at(0), none.at(0)).empty());
     CHECK(bench::verdict_status(none) == 3);
     CHECK(bench::report_markdown(gated, none, {"Test", {}})
-              .find("cuts per scenario, a gate: no scenario to judge") != std::string::npos);
+              .find("products per scenario, a gate: no scenario to judge") != std::string::npos);
 }
 
 TEST_CASE("a gate per scenario orders several candidates by the scenario that is hardest to call") {
@@ -1194,4 +1196,115 @@ TEST_CASE("the verdict, the report and the exit code name the first gate that de
         each(bench::with_gate(objective(), "cuts", 0.05, bench::Rule::not_worse), "cuts"), pairings);
     CHECK(pooled_open.at(0).deciding_tier == 0);
     CHECK_FALSE(pooled_open.at(0).deciding_scenario_gate);
+}
+
+namespace {
+std::vector<bench::CandidateResult> cuts_judged(const bench::Objective &gated, const Values &before,
+                                                const Values &after, std::uint32_t seeds = 12) {
+    return bench::compare(gated, paired(before, {after}, seeds));
+}
+
+Values cuts_in_small(const std::function<double(std::uint32_t)> &cuts) {
+    return changed([cuts](std::vector<double> &v, std::size_t scenario, std::uint32_t seed) {
+        v[0] = scenario == 0 ? cuts(seed) : 5;
+    });
+}
+
+Values cuts_everywhere(const std::function<double(std::uint32_t)> &cuts) {
+    return changed([cuts](std::vector<double> &v, std::size_t, std::uint32_t seed) { v[0] = cuts(seed); });
+}
+
+double none(std::uint32_t) {
+    return 0;
+}
+double one_each(std::uint32_t) {
+    return 1;
+}
+double one_in_a_single_run(std::uint32_t seed) {
+    return seed == 1 ? 1 : 0;
+}
+
+struct CountGate {
+    bench::Rule rule;
+    double margin, floor;
+};
+constexpr CountGate relative{bench::Rule::not_worse, 0.1, 0}, with_floor{bench::Rule::not_worse, 0, 1.5},
+    same{bench::Rule::equivalent, 0.1, 0}, gain{bench::Rule::better, 0.1, 0};
+}
+
+TEST_CASE("a count that is best at zero and stays zero passes not worse and equivalent, never better") {
+    using bench::Verdict;
+    const auto verdicts = [](const CountGate &gate, const Values &before, const Values &after) {
+        const auto each =
+            bench::with_scenario_gate(objective(), "cuts", gate.margin, gate.rule, gate.floor, {"small"});
+        const auto pooled_gate = bench::with_gate(objective(), "cuts", gate.margin, gate.rule, gate.floor);
+        const auto by_scenario = cuts_judged(each, before, after);
+        const auto together = cuts_judged(pooled_gate, before, after);
+        CHECK(bench::verdict_status(by_scenario) == bench::verdict_status(together));
+        const auto verdict = scenario_row_of(by_scenario.at(0), "small", 0).verdict;
+        CHECK(verdict == pooled(together.at(0), 0).verdict);
+        return std::pair{verdict, bench::verdict_status(by_scenario)};
+    };
+    using Judged = std::pair<std::optional<Verdict>, int>;
+    const auto clean = cuts_everywhere(none), each_run = cuts_everywhere(one_each),
+               single = cuts_everywhere(one_in_a_single_run);
+    CHECK(verdicts(relative, clean, clean) == Judged{Verdict::not_worse, 0});
+    CHECK(verdicts(with_floor, clean, clean) == Judged{Verdict::not_worse, 0});
+    CHECK(verdicts(same, clean, clean) == Judged{Verdict::equivalent, 0});
+    CHECK(verdicts(gain, clean, clean) == Judged{Verdict::not_better, 1});
+
+    CHECK(verdicts(relative, clean, each_run) == Judged{Verdict::worse, 1});
+    CHECK(verdicts(with_floor, clean, each_run) == Judged{Verdict::not_worse, 0});
+    CHECK(verdicts(same, clean, each_run) == Judged{Verdict::worse, 1});
+    CHECK(verdicts(gain, clean, each_run) == Judged{Verdict::worse, 1});
+    CHECK(verdicts(relative, clean, single) == Judged{Verdict::inconclusive, 3});
+    CHECK(verdicts(with_floor, clean, single) == Judged{Verdict::not_worse, 0});
+    CHECK(verdicts(same, clean, single) == Judged{Verdict::inconclusive, 3});
+
+    CHECK(verdicts(relative, each_run, clean) == Judged{Verdict::not_worse, 0});
+    CHECK(verdicts(gain, each_run, clean) == Judged{Verdict::better, 0});
+
+    const auto limit = bench::with_gate(objective(), "cuts", 0, bench::Rule::at_most, 0, 0);
+    CHECK(bench::verdict_status(cuts_judged(limit, clean, clean)) == 0);
+    CHECK(bench::verdict_status(cuts_judged(limit, clean, single)) == 1);
+}
+
+TEST_CASE("a scenario that stays at zero lets the other scenarios decide, and needs ten pairs itself") {
+    using bench::Verdict;
+    const auto each =
+        bench::with_scenario_gate(objective(), "cuts", relative.margin, relative.rule, relative.floor);
+    const auto clean = cuts_in_small(none);
+    const auto more_in_large = changed(
+        [](std::vector<double> &v, std::size_t scenario, std::uint32_t) { v[0] = scenario == 0 ? 0 : 6; });
+    CHECK(bench::verdict_status(cuts_judged(each, clean, clean)) == 0);
+    const auto worse = cuts_judged(each, clean, more_in_large);
+    CHECK(worse.at(0).verdict == Verdict::worse);
+    CHECK(failing_names(each, worse.at(0)) == std::vector<std::string>{"large"});
+    const auto few = cuts_judged(each, clean, clean, 9);
+    CHECK(few.at(0).verdict == Verdict::inconclusive);
+    CHECK(failing_names(each, few.at(0)) == std::vector<std::string>{"small", "large"});
+
+    const auto better = bench::with_scenario_gate(objective(), "cuts", gain.margin, gain.rule);
+    const auto fewer_in_large = changed(
+        [](std::vector<double> &v, std::size_t scenario, std::uint32_t) { v[0] = scenario == 0 ? 0 : 2; });
+    const auto half = cuts_judged(better, clean, fewer_in_large);
+    CHECK(half.at(0).verdict == Verdict::not_better);
+    CHECK(failing_names(better, half.at(0)) == std::vector<std::string>{"small"});
+}
+
+TEST_CASE("a metric that is not defined at zero is left out there, also where lower is better") {
+    auto turning = objective();
+    turning.metrics[2].pooling = bench::Pooling::log_ratio_where_defined;
+    turning.metrics[2].continuity = 0.001;
+    const auto still = [](double share) {
+        return changed([share](std::vector<double> &v, std::size_t scenario, std::uint32_t) {
+            v[2] *= scenario == 0 ? 0 : share;
+        });
+    };
+    const auto gated = bench::with_scenario_gate(turning, "waiting_s", 0.1, bench::Rule::better);
+    const auto results = bench::compare(gated, paired(still(1), {still(0.5)}));
+    CHECK_FALSE(scenario_row_of(results.at(0), "small", 2).verdict);
+    CHECK(bench::verdict_status(results) == 0);
+    const auto nothing = bench::compare(gated, paired(still(0), {still(0)}));
+    CHECK(nothing.at(0).verdict == bench::Verdict::inconclusive);
 }

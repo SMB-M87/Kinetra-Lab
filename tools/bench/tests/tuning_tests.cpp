@@ -559,3 +559,48 @@ TEST_CASE("a time budget lets runs start only while the slowest pace seen leaves
     endless.ran(1, 1000);
     CHECK(endless.fits(1000000, 1e9));
 }
+
+TEST_CASE("a constraint on a count that is best at zero passes a candidate as clean as a clean baseline") {
+    using bench::Direction;
+    using bench::Rule;
+    const bench::Objective contacts{
+        .metrics = {{"contacts", "contacts", Direction::lower_is_better, bench::Pooling::difference, false}},
+        .tiers = {},
+        .gates = {}};
+    const auto runs = [](const std::string &variant, double circle, double maze, double maze_first) {
+        std::vector<bench::RunValues> list;
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            list.push_back(run(variant, "circle", seed, circle));
+            list.push_back(run(variant, "maze", seed, seed == 1 ? maze_first : maze));
+        }
+        return list;
+    };
+    const auto baseline = runs("baseline", 3, 0, 0);
+    const auto failed = [&](Rule rule, double margin, double floor,
+                            const std::vector<bench::RunValues> &candidate) {
+        return bench::failed_constraints(bench::with_scenario_gate(contacts, "contacts", margin, rule, floor),
+                                         baseline, candidate);
+    };
+    using Names = std::vector<std::string>;
+    const auto clean = runs("candidate-1", 3, 0, 0), dirty = runs("candidate-1", 3, 2, 2),
+               single = runs("candidate-1", 3, 0, 1), cleaner = runs("candidate-1", 1, 0, 0);
+    CHECK(failed(Rule::not_worse, 0.05, 0, clean).empty());
+    CHECK(failed(Rule::not_worse, 0.05, 1, clean).empty());
+    CHECK(failed(Rule::equivalent, 0.05, 0, clean).empty());
+    CHECK(failed(Rule::better, 0.05, 0, cleaner) == Names{"contacts:maze"});
+
+    CHECK(failed(Rule::not_worse, 0.05, 0, dirty) == Names{"contacts:maze"});
+    CHECK(failed(Rule::not_worse, 0.05, 1, dirty) == Names{"contacts:maze"});
+    CHECK(failed(Rule::not_worse, 0.05, 0, single) == Names{"contacts:maze"});
+    CHECK(failed(Rule::not_worse, 0.05, 1, single).empty());
+
+    const auto all_clean = runs("baseline", 0, 0, 0), copy = runs("candidate-1", 0, 0, 0);
+    const auto pooled = bench::with_gate(contacts, "contacts", 0.05, Rule::not_worse);
+    CHECK(bench::failed_constraints(pooled, all_clean, copy).empty());
+    CHECK(bench::failed_constraints(pooled, all_clean, dirty) == Names{"contacts"});
+    const auto limit = bench::with_gate(contacts, "contacts", 0, Rule::at_most, 0, 0);
+    CHECK(bench::failed_constraints(limit, all_clean, copy).empty());
+    CHECK(bench::failed_constraints(limit, all_clean, single) == Names{"contacts"});
+    const auto gain_asked = bench::with_gate(contacts, "contacts", 0.05, Rule::better);
+    CHECK(bench::failed_constraints(gain_asked, all_clean, copy) == Names{"contacts"});
+}

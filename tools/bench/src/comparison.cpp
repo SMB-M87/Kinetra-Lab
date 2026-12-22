@@ -232,7 +232,10 @@ void judge_tier(ComparisonRow &row, const Metric &metric, const Tier &tier) {
                          : row.baseline_mean != 0 ? tier.floor / std::abs(row.baseline_mean)
                                                   : 0;
     row.margin = std::max(floor, row.margin);
-    row.verdict = judge_not_worse(interval, row.margin);
+    const bool zero_on_both_sides = row.baseline_mean == 0 && row.candidate_nonzero == 0;
+    row.verdict = interval && zero_on_both_sides && metric.direction == Direction::lower_is_better
+                      ? Verdict::not_worse
+                      : judge_not_worse(interval, row.margin);
 }
 
 bool passes(Verdict verdict, Rule rule) {
@@ -245,6 +248,11 @@ bool passes(Verdict verdict, Rule rule) {
 bool runs_zero(const std::vector<Pair> &pairs, std::size_t m) {
     return std::all_of(pairs.begin(), pairs.end(),
                        [m](const Pair &pair) { return pair.baseline[m] == 0 && pair.candidate[m] == 0; });
+}
+
+bool zero_says_nothing(const Metric &metric) {
+    return metric.direction == Direction::higher_is_better ||
+           metric.pooling == Pooling::log_ratio_where_defined;
 }
 
 std::vector<std::size_t> covered_rows(const ScenarioGate &gate, const CandidateResult &result) {
@@ -279,7 +287,7 @@ std::optional<Verdict> judge_scenarios(const Objective &objective, const Scenari
     for (const auto r : covered_rows(gate, result)) {
         auto &row = result.rows[r];
         const auto &pairs = pairs_of(pairing, row.scenario);
-        if (runs_zero(pairs, gate.metric))
+        if (zero_says_nothing(objective.metrics[gate.metric]) && runs_zero(pairs, gate.metric))
             continue;
         set_interval(
             row,
@@ -1006,7 +1014,8 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
             out << "A gate whose margin reads *not worse* asks only that: it passes, *not worse*, when the "
                    "upper "
                    "end of its interval stays below the larger of its floor and its share of the baseline, "
-                   "however far below zero the interval lies, so a smaller value never fails it; it is "
+                   "however far below zero the interval lies, so a smaller value never fails it, nor does a "
+                   "value that is best at zero and stays zero in every run; it is "
                    "*worse* "
                    "when its interval also lies wholly above zero.\n";
         if (std::any_of(objective.gates.begin(), objective.gates.end(),
@@ -1027,7 +1036,9 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
                "there, and passes only when every one passes: a gain in one scenario never pays for a loss "
                "in another. A pass needs all scenarios at once, so the number of scenarios takes no "
                "correction; the number of candidates takes Holm's, over each candidate's largest p value. A "
-               "scenario where the metric is zero in every run on both sides is left out.\n";
+               "scenario where the metric is zero in every run on both sides is left out when more is "
+               "better, or when the metric is not defined at zero. Otherwise zero is the best result: it "
+               "passes *not worse* and *equivalent*, and never *better*.\n";
     if (!objective.has_gates())
         out << "An equivalent or inconclusive tier passes to the next; when none is better or worse, the "
                "candidate is inconclusive if a tier is: more seeds, or the user decides.\n";

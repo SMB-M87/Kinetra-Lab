@@ -916,23 +916,9 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
     }
 
     std::vector<std::string> failed_constraints(std::span<const bench::RunValues> runs) const {
-        std::vector<std::string> failed;
         if (tuning_.constraints.empty())
-            return failed;
-        auto both = baseline_runs_;
-        both.insert(both.end(), runs.begin(), runs.end());
-        const auto results = bench::compare(constraints_, bench::pair_variants(both, "baseline"));
-        for (const auto t : results.at(0).failed_gates)
-            failed.push_back(constraints_.metrics[constraints_.tiers[t].metric].name);
-        for (const auto g : results.at(0).failed_scenario_gates) {
-            const auto &gate = constraints_.scenario_gates[g];
-            const auto failing = bench::failing_scenarios(gate, results.at(0));
-            for (const auto *row : failing)
-                failed.push_back(constraints_.metrics[gate.metric].name + ':' + row->scenario);
-            if (failing.empty())
-                failed.push_back(constraints_.metrics[gate.metric].name);
-        }
-        return failed;
+            return {};
+        return bench::failed_constraints(constraints_, baseline_runs_, runs);
     }
 
     int validate(bench::TuningReport &report) const {
