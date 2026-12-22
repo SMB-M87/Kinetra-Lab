@@ -30,7 +30,6 @@
 
 namespace fs = std::filesystem;
 using launcher::GifNote;
-using launcher::GifPlace;
 using launcher::GifSaver;
 
 namespace {
