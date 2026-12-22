@@ -229,10 +229,13 @@ class DotioSession final : public Session {
             taken.state != State::waiting && taken.state != State::cancelled && (list_ || !broken_dialog);
         if (answered)
             picked_ = std::move(taken);
-        if (end_screen_ || studio_ || list_)
+        const bool free = end_screen_ || studio_ || list_;
+        if (free && !pointer.dropped.empty()) {
             for (const auto &path : pointer.dropped)
                 open_taken(picker_.take_dropped(path), camera);
-        if (picked_ && (studio_ || list_ || (end_screen_ && answered)))
+            return;
+        }
+        if (picked_ && (list_ || (free && answered)))
             open_taken(*std::exchange(picked_, std::nullopt), camera);
     }
     void take_end_replay(kinetra::Camera2D &camera) {

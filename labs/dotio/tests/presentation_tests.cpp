@@ -3470,6 +3470,36 @@ TEST_CASE("a file chosen while a Dotio run played takes over neither WATCH nor a
     CHECK_FALSE(run.listing());
 }
 
+TEST_CASE("a file chosen in the frame of a drop waits for REPLAYS, one chosen in the studio opens (#475)") {
+    Runtime runtime("Dotio replay chosen and dropped", 1280, 800);
+    const TemporaryReplay replay, other;
+    ReplaysRun run(runtime);
+    replay.write(run.kept);
+    other.write("a shopping list");
+    run.input.choose_file(other.text());
+    run.frame(run.input.drop(replay.text()).next_frame());
+    CHECK(run.watching());
+    run.frame(run.input.next_frame());
+    REQUIRE(run.watching());
+
+    SUBCASE("back in REPLAYS the waiting file opens, once") {
+        other.write(run.kept);
+        run.input.choose_file(other.text());
+        run.frame(run.input.drop(replay.text()).next_frame());
+        run.frame(run.input.tap(Key::escape).next_frame());
+        REQUIRE(run.listing());
+        run.frame(run.input.next_frame());
+        CHECK(run.watching());
+        run.frame(run.input.tap(Key::escape).next_frame());
+        run.frame(run.input.next_frame());
+        CHECK(run.listing());
+    }
+    SUBCASE("an answer in the studio is taken at once") {
+        run.frame(run.input.choose_file(other.text()).next_frame());
+        CHECK(run.listing());
+    }
+}
+
 TEST_CASE("a file dropped while a Dotio run plays opens nothing, then or later (#477)") {
     Runtime runtime("Dotio replay dropped in play", 1280, 800);
     const TemporaryReplay file;
