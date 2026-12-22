@@ -17,6 +17,7 @@
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/timing.h>
 
 #include <memory>
@@ -96,10 +97,11 @@ class DemoSession final : public Session {
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
         guide_.keep_clear(controls_.areas(guide_.theme()));
-        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
-                           camera);
-        });
+        guide_.frame(input, kinetra::SceneCamera{camera, guide_.view()}, elapsed, runtime,
+                     settings_.visible(), [&](ui::Frame &frame) {
+                         explain_screen(frame, application_,
+                                        overlays(entries, snapshot ? &*snapshot : nullptr, times), camera);
+                     });
     }
 
   public:
@@ -147,7 +149,7 @@ class DemoSession final : public Session {
         commands.toggle_lock = examination.toggle_lock;
         commands.tick_limit = frame_tick_limit(budget_, choices_.frame_rate.interval());
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
-            application_.advance(elapsed, commands, camera);
+            application_.advance(elapsed, commands, camera, guide_.view());
             return application_.ticks_run();
         })));
         ticks_ += application_.ticks_run();
@@ -173,7 +175,7 @@ class DemoSession final : public Session {
         shown.on_top = [this, &runtime](const kinetra::Camera2D &camera) {
             ui_frame(guide_.shown_input(), camera, 0, &runtime.pacer().frame_times(), &runtime);
         };
-        demo::render(runtime, application_, choices_.drawn_layers(debug_), shown);
+        demo::render(runtime, application_, choices_.drawn_layers(debug_), shown, guide_.view());
     }
     kinetra::SessionRequest request() const override { return settings_.request(); }
     std::string title() override {
