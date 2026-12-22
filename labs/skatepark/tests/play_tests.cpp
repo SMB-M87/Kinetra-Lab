@@ -905,7 +905,8 @@ TEST_CASE("The map keeps a rider who leaves the park in view, on every screen an
             for (int frame = 0; frame < 900; ++frame) {
                 player.touch.frames(1);
                 const auto at = player.board();
-                seen = seen && screen.contains(camera.world_to_screen({at.x, at.y}));
+                const Vec2 shown = camera.world_to_screen({at.x, at.y});
+                seen = seen && screen.contains(shown) && shown.y > kinetra::SettingsOverlay::toolbar_height;
             }
             CHECK(seen);
             CHECK(away(player.board(), {}) > 30);

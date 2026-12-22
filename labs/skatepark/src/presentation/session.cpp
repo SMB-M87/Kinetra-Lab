@@ -252,7 +252,7 @@ class ParkSession final : public RideSession {
     kinetra::Vec2 whole_park_view(kinetra::Vec2 rider, const kinetra::Camera2D &camera) const {
         const auto middle = extent_.center();
         const auto kept = [&](float at, float center, float pixels) {
-            const float reach = std::max(camera.world_length(pixels) / 2 - look::map_margin, 0.f);
+            const float reach = std::max(camera.world_length(pixels / 2 - look::map_margin_pixels), 0.f);
             return center + (at - std::clamp(at, center - reach, center + reach));
         };
         return {kept(rider.x, middle.x, camera.viewport.x), kept(rider.y, middle.y, camera.viewport.y)};

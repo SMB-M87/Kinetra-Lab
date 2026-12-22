@@ -27,7 +27,10 @@ Pixel seen_at(Runtime &runtime, kinetra::Vec2 place) {
     return runtime.reader().frame().pixel(static_cast<int>(at.x), static_cast<int>(at.y));
 }
 
-constexpr skatepark::Spot aside{.place = {200, 200}};
+skatepark::Spot beside(const skatepark::Park &park) {
+    const auto extent = skatepark::park_extent(park);
+    return {.place = {extent.max.x + 1, extent.center().y}};
+}
 
 void look_from_above(kinetra::Session &session, Runtime &runtime, SyntheticInput &input) {
     session.advance(0, input.tap(Key::c).next_frame(), runtime.camera);
@@ -42,7 +45,7 @@ int brightness(const Pixel &pixel) {
 TEST_CASE("The park is seen from above, whole, with each surface in its place") {
     Runtime runtime("Skatepark", 1280, 800);
     const auto park = skatepark::reference_park();
-    const auto session = skatepark::create_session(park, aside);
+    const auto session = skatepark::create_session(park, beside(park));
     runtime.reader().read_back(true);
     SyntheticInput input;
     look_from_above(*session, runtime, input);
@@ -72,7 +75,7 @@ TEST_CASE("Every kind of part draws in every turn") {
         auto park = skatepark::reference_park();
         for (auto &part : park)
             part.turn = turn;
-        const auto session = skatepark::create_session(park, aside);
+        const auto session = skatepark::create_session(park, beside(park));
         SyntheticInput input;
         look_from_above(*session, runtime, input);
         CHECK_NOTHROW(session->render(runtime));
@@ -328,7 +331,7 @@ TEST_CASE("The basin of a turned bowl is drawn where the part places it") {
         CAPTURE(turn);
         bowl.turn = turn;
         REQUIRE(skatepark::park_problems({bowl}).empty());
-        const auto session = skatepark::create_session({bowl}, aside);
+        const auto session = skatepark::create_session({bowl}, beside({bowl}));
         SyntheticInput input;
         look_from_above(*session, runtime, input);
         session->render(runtime);
@@ -356,7 +359,7 @@ TEST_CASE("What stands on a platform is seen on it, whatever the order of the pa
                                         {skatepark::Size::width, 2},
                                         {skatepark::Size::height, 0.25f}}};
     for (const auto &park : {skatepark::Park{platform, pad}, skatepark::Park{pad, platform}}) {
-        const auto session = skatepark::create_session(park, aside);
+        const auto session = skatepark::create_session(park, beside(park));
         SyntheticInput input;
         look_from_above(*session, runtime, input);
         session->render(runtime);
@@ -384,7 +387,7 @@ TEST_CASE("A funbox is drawn only where one of its pieces takes a place") {
     auto without_bench = funbox;
     without_bench.sizes[skatepark::Size::bench_height] = 0;
     for (const auto &part : {funbox, without_bench}) {
-        const auto session = skatepark::create_session({part}, aside);
+        const auto session = skatepark::create_session({part}, beside({part}));
         SyntheticInput input;
         look_from_above(*session, runtime, input);
         session->render(runtime);
