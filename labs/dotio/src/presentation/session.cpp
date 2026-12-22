@@ -559,6 +559,8 @@ class DotioSession final : public Session {
         if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
+        if (end_screen_)
+            guide_.take_next_view_key(input);
         const auto entries =
             logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
         const bool captured = settings_.update_debug(panels, camera.viewport, menu_, entries);

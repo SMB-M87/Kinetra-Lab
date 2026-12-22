@@ -4812,6 +4812,84 @@ TEST_CASE("TAB while a Dotio replay plays goes one view on, tips the picture ove
     CHECK(run.session->application().fingerprint() == print);
 }
 
+TEST_CASE(
+    "TAB on Dotio's end screen goes one view on and is kept, and the run and the card stay as they are") {
+    Runtime runtime("Dotio end screen views", 1280, 800);
+    runtime.reader().read_back(true);
+    ReplaysRun run(runtime);
+    auto &session = *run.session;
+    const auto died = session.application().ticks_total();
+    const auto print = session.application().fingerprint();
+    const auto figures = session.end_screen()->sections.size();
+    const std::array wanted{SceneView{angled_view}, SceneView{perspective_view}, SceneView{}};
+    const auto still_there = [&] {
+        CHECK(session.end_screen());
+        CHECK(session.end_screen()->sections.size() == figures);
+        CHECK(end_screen_shows(session));
+        CHECK_FALSE(run.watching());
+        CHECK_FALSE(run.listing());
+        CHECK(session.request() == kinetra::SessionRequest::none);
+        CHECK(session.seed() == 42);
+        CHECK(session.application().ticks_total() == died);
+        CHECK(session.application().fingerprint() == print);
+    };
+    for (const auto &view : wanted) {
+        CAPTURE(view_name(view.mode));
+        const auto before = run.memory->view;
+        run.input.press(Key::tab);
+        run.frame(run.input.next_frame());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+        CHECK(kinetra_lab::RunSettings(run.memory->store).view("dotio")->mode == view.mode);
+        CHECK(run.memory->view != before);
+        CHECK(run.memory->view != view);
+        for (int frame = 0; frame < 30; ++frame)
+            run.frame(run.input.next_frame());
+        run.input.release(Key::tab);
+        run.frame(run.input.next_frame());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+        CHECK(run.memory->view == view);
+        still_there();
+    }
+
+    const bool debug = session.application().debug, ghost = session.application().ghost;
+    for (const Key key : {Key::control, Key::p, Key::q, Key::e, Key::r, Key::w, Key::right}) {
+        CAPTURE(int(key));
+        run.frame(run.input.tap(key).next_frame());
+        run.frame(run.input.next_frame());
+        still_there();
+    }
+    CHECK(session.application().debug == debug);
+    CHECK(session.application().ghost == ghost);
+    CHECK_FALSE(session.application().time().paused());
+
+    run.press(explained_rect(session, dotio::studio_card));
+    CHECK_MESSAGE(run.watching(), "WATCH still opens the replay");
+    run.frame(run.input.tap(Key::escape).next_frame());
+    REQUIRE(session.end_screen());
+    for (int frame = 0; frame < 5; ++frame)
+        run.frame(run.input.next_frame());
+    run.frame(run.input.tap(Key::tab).tap(Key::space).next_frame());
+    CHECK_FALSE_MESSAGE(session.end_screen(), "SPACE still plays again, also beside TAB");
+    CHECK(run.memory->chosen_view->mode == ViewMode::angled);
+    CHECK(session.seed() == 42);
+}
+
+TEST_CASE("TAB while a seed is typed on Dotio's end screen changes the view and leaves the entry alone") {
+    auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+    auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("12").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::tab).next_frame(), camera);
+    CHECK(memory->chosen_view->mode == ViewMode::angled);
+    session->advance(end_frame, input.type("34").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 1234);
+}
+
 TEST_CASE("FRAME SCENE right after TAB in a Dotio replay fits the scene in the view that TAB chose") {
     Runtime runtime("Dotio replay frame after TAB", 1280, 800);
     ReplaysRun run(runtime);
