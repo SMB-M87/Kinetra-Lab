@@ -20,6 +20,7 @@ using nlohmann::json;
 
 constexpr double farthest = 1000;
 constexpr std::size_t deepest_nesting = 64;
+constexpr std::size_t most_numbers = std::size_t{256} * 256;
 constexpr std::size_t most_problems = 20;
 constexpr std::size_t longest_detail = 200;
 constexpr std::string_view damaged = "This file is not a park, or it is damaged";
@@ -84,7 +85,7 @@ int read_turn(const SceneValue &value) {
 
 std::vector<float> read_numbers(const SceneValue &value) {
     std::vector<float> list;
-    for (const auto &element : value.array(0, park_file_limit))
+    for (const auto &element : value.array(0, most_numbers))
         list.push_back(read_number(element));
     return list;
 }

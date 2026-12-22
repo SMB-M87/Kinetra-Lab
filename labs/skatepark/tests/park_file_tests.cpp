@@ -451,6 +451,8 @@ TEST_CASE("A hostile file is refused without a crash") {
     many += "\"parts\":[]}}";
     message_of(many);
     message_of(changed("/data/parts", json::array_t(100000)));
+    CHECK(holds(message_of(changed("/data/parts/1/grid/heights", json::array_t(100000))),
+                "has 100000 elements, at most 65536"));
     message_of(changed("/" + std::string(100000, 'x'), 1));
     message_of(changed("/name", std::string(100000, 'x')));
 }
