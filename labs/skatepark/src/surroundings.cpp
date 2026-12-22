@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <random>
 
 namespace skatepark {
@@ -19,7 +20,7 @@ struct Ring {
     int each_side;
 };
 
-constexpr std::array tree_rings{Ring{35, 4, 12}, Ring{62, 9, 9}, Ring{182, 5, 8}};
+constexpr std::array tree_rings{Ring{35, 4, 11}, Ring{62, 9, 8}, Ring{182, 5, 8}};
 constexpr Ring house_ring{166, 4, 4};
 static_assert(tree_rings.front().away - tree_rings.front().strays > land_slopes_out);
 
@@ -51,15 +52,16 @@ Surroundings surroundings(const Park &park) {
     const auto extent = park_extent(park);
     std::mt19937 random(seed);
     Surroundings found;
-    for (const auto &ring : tree_rings)
-        around(extent, ring, random, [&](Vec2 at, int) {
+    for (std::size_t which = 0; which < tree_rings.size(); ++which)
+        around(extent, tree_rings[which], random, [&](Vec2 at, int) {
             const float height = kinetra::uniform_between(random, least_tree, most_tree);
             const float crown = kinetra::uniform_between(random, least_crown, most_crown);
             const bool slender = kinetra::uniform_unit(random) < slender_share;
             found.trees.push_back({.foot = kinetra::at_height(at, -land_below),
                                    .height = height,
                                    .crown = height * (slender ? slender_crown : crown),
-                                   .slender = slender});
+                                   .slender = slender,
+                                   .ring = static_cast<int>(which)});
         });
     around(extent, house_ring, random, [&](Vec2 at, int side) {
         const float length = kinetra::uniform_between(random, least_house, most_house);

@@ -143,9 +143,14 @@ TEST_CASE("Behind the board, sky, grass, asphalt and the board are drawn where t
         const auto grass = drawn({board.position.x + 60, 0, 0});
         CHECK(grass[1] > grass[0] + 15);
         CHECK(grass[1] > grass[2] + 15);
-        const auto sky =
-            runtime.reader().frame().pixel(static_cast<int>(size.x / 2), static_cast<int>(size.y / 8));
-        CHECK(sky[2] > sky[0] + 20);
+        constexpr int across = 9;
+        int blue = 0;
+        for (int step = 1; step <= across; ++step) {
+            const auto above = runtime.reader().frame().pixel(static_cast<int>(size.x) * step / (across + 1),
+                                                              static_cast<int>(size.y / 8));
+            blue += above[2] > above[0] + 20 ? 1 : 0;
+        }
+        CHECK(blue > across / 2);
     }
 }
 
@@ -419,10 +424,14 @@ Cost cost_of(const kinetra::LitScene &scene) {
     for (const auto &piece : scene.moving) {
         const bool casts = shadows && piece.surface.color.a >= 1;
         cost.triangles += triangles(piece) * (casts ? 2 : 1);
+        const bool two_passes = casts || piece.surface.color.a < 1;
         if (shapes[{piece.mesh.get(), casts}]++ == 0)
-            cost.draws += casts ? 2 : 1;
+            cost.draws += two_passes ? 2 : 1;
     }
-    const auto square = [](int pixels) { return static_cast<std::size_t>(pixels * pixels); };
+    const auto square = [](int pixels) {
+        const auto side = static_cast<std::size_t>(pixels);
+        return side * side;
+    };
     cost.bytes = depth_bytes * (square(scene.shadows.fixed_pixels) + square(scene.shadows.moving_pixels)) +
                  color_bytes * square(scene.murals->width()) * 4 / 3;
     return cost;
@@ -470,6 +479,7 @@ struct Looker {
 }
 
 TEST_CASE("The whole look stays within a phone's budget, whatever is chosen") {
+    constexpr std::size_t shapes_of_riders = 9;
     Looker looker({640, 480});
     for (const char *setting : {"", "skatepark.settings.shadows", "skatepark.settings.fine_grain"}) {
         CAPTURE(setting);
@@ -477,7 +487,8 @@ TEST_CASE("The whole look stays within a phone's budget, whatever is chosen") {
             looker.choose(setting, 26);
         looker.session->render(looker.runtime);
         const auto cost = cost_of(looker.session->scene());
-        CHECK(cost.draws <= 40);
+        const bool shadows = looker.session->scene().shadows.moving_pixels > 0;
+        CHECK(cost.draws + shapes_of_riders * (shadows ? 2 : 1) <= 40);
         CHECK(cost.triangles < 150000);
         CHECK(cost.bytes <= 16 * 1024 * 1024);
         MESSAGE(cost.draws << " draws, " << cost.triangles << " triangles, " << cost.bytes << " bytes");

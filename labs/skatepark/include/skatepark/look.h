@@ -114,6 +114,6 @@ inline constexpr kinetra::Color grip{0.10f, 0.10f, 0.11f}, plies{0.80f, 0.60f, 0
     underside{0.93f, 0.33f, 0.24f}, trucks{0.74f, 0.76f, 0.80f}, bushings{0.16f, 0.55f, 0.62f},
     wheels{0.95f, 0.92f, 0.84f}, hubs{0.93f, 0.33f, 0.24f};
 inline constexpr kinetra::Color board_shadow{0.02f, 0.02f, 0.03f};
-inline constexpr std::array shadow_strengths{0.36f, 0.29f, 0.21f, 0.13f, 0.06f};
+inline constexpr std::array shadow_strengths{0.34f, 0.15f};
 
 }

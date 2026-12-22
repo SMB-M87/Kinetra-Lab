@@ -13,6 +13,7 @@ struct Tree {
     kinetra::Vec3 foot;
     float height, crown;
     bool slender;
+    int ring;
 
     float trunk() const { return height * trunk_share; }
     float trunk_radius() const { return height * thickness; }

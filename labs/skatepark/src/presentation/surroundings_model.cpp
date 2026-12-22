@@ -16,10 +16,10 @@ using kinetra::Vec3;
 
 constexpr float roundness = 0.22f, ball = 0.05f;
 constexpr float shade_lift = 0.06f, shade_wider = 1.15f;
-constexpr int shade_corners = 14;
+constexpr int shade_corners = 8;
 constexpr float roof_over = 0.4f, roof_height = 0.35f;
-constexpr float storey = 3, window_every = 3.2f, window_out = 0.12f;
-constexpr Vec2 window_half{0.75f, 0.8f};
+constexpr float storey = 3, window_every = 6, window_out = 0.12f;
+constexpr Vec2 window_half{1.3f, 0.8f};
 
 void append(kinetra::SurfaceMesh &all, const kinetra::SurfaceMesh &more) {
     const auto first = all.mesh.vertices.size();
@@ -54,7 +54,7 @@ void append_window(kinetra::SurfaceMesh &all, Vec3 middle, Vec3 across, Vec3 out
     const Vec3 aside = across * window_half.x, up{0, 0, window_half.y};
     for (const Vec3 corner : {-aside - up, aside - up, aside + up, up - aside})
         all.mesh.vertices.push_back({middle + corner, out});
-    for (const std::size_t index : {0, 1, 2, 0, 2, 3})
+    for (const std::size_t index : std::initializer_list<std::size_t>{0, 1, 2, 0, 2, 3})
         all.mesh.indices.push_back(static_cast<std::uint16_t>(first + index));
 }
 
@@ -93,9 +93,13 @@ SurroundingsModel::SurroundingsModel(const Surroundings &around) {
         } else {
             const Vec3 lean{radius / 2, tree.height > 10 ? radius / 3 : -radius / 3, 0};
             const Vec3 middle = tree.foot + up * (tree.trunk() + radius * 0.8f);
-            append_ball(round, middle - lean, middle - lean + up * ball, radius * 0.85f);
-            append_ball(round, middle + lean, middle + lean + up * ball, radius * 0.75f);
-            append_ball(round, top - up * radius * 0.8f, top - up * radius * (0.8f - ball), radius * 0.8f);
+            if (tree.ring == 0) {
+                append_ball(round, middle - lean, middle - lean + up * ball, radius * 0.85f);
+                append_ball(round, middle + lean + up * radius * 0.6f,
+                            middle + lean + up * radius * (0.6f + ball), radius * 0.8f);
+            } else {
+                append_ball(round, middle, top - up * radius, radius);
+            }
         }
         append_shade(shade, tree.foot + up * shade_lift, radius * shade_wider);
     }

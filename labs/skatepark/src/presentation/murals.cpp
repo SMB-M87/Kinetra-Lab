@@ -231,7 +231,7 @@ std::shared_ptr<const kinetra::RgbaImage> mural_image() {
                     (static_cast<std::size_t>(top + row) * side + static_cast<std::size_t>(left + column)) *
                     channels;
                 for (const float value : {r, g, b, a})
-                    pixels[pixel++] = static_cast<std::uint8_t>(std::clamp(value, 0.f, 1.f) * 255 + 0.5f);
+                    pixels[pixel++] = static_cast<std::uint8_t>(std::clamp(value, 0.f, 1.f) * 255.99f);
             }
     }
     return std::make_shared<const kinetra::RgbaImage>(mural_pixels, mural_pixels, pixels);

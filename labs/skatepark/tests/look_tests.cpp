@@ -16,7 +16,6 @@
 #include <set>
 #include <vector>
 
-using kinetra::Vec2;
 using kinetra::Vec3;
 using skatepark::Art;
 
@@ -147,6 +146,7 @@ TEST_CASE("Trees and houses stand on flat land around any park, the same ones ea
 TEST_CASE("Trees and houses reach wider than the haze, so the park keeps the shadow map to itself") {
     for (const auto &park : parks()) {
         const skatepark::SurroundingsModel model(skatepark::surroundings(park));
+        CHECK(model.triangles() < 15000);
         for (const auto &piece : model.pieces(skatepark::look::Hour::noon)) {
             Vec3 least{1e9f, 1e9f, 1e9f}, most = -least;
             for (const auto &vertex : piece.mesh->mesh().vertices) {

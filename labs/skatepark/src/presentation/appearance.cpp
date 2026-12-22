@@ -8,9 +8,9 @@ namespace skatepark {
 namespace {
 
 template <class Value>
-kinetra::ChoiceRow choice(std::string label, std::vector<std::string> options, Value &value) {
-    return {.label = std::move(label),
-            .options = std::move(options),
+kinetra::ChoiceRow choice(const std::string &label, const std::vector<std::string> &options, Value &value) {
+    return {.label = label,
+            .options = options,
             .chosen = [&value] { return static_cast<std::size_t>(value); },
             .choose = [&value](std::size_t option) { value = static_cast<Value>(option); }};
 }
