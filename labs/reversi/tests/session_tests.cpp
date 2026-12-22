@@ -8,6 +8,7 @@
 #include "reversi/testing/positions.h"
 
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -26,6 +27,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace reversi;
@@ -96,6 +98,32 @@ template <class Press> void play_a_game(Player &player, Press press) {
         }
     }
 }
+void give_up_a_game(Player &player) {
+    if (player.table().stage() == Stage::over) {
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(1);
+    }
+    REQUIRE(player.table().stage() == Stage::choosing);
+    player.click(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+    player.click(player.layout.give_up.center());
+    REQUIRE(player.table().match().given_up());
+}
+
+class StoreThatFills final : public kinetra_lab::Store {
+  public:
+    bool full{};
+
+  private:
+    std::optional<std::string> load(const std::string &name) const override { return kept_.read(name); }
+    bool save(const std::string &name, std::string_view text) override {
+        return !full && kept_.write(name, text);
+    }
+    void erase(const std::string &name) override { kept_.remove(name); }
+    std::vector<kinetra_lab::StoreEntry> list() const override { return kept_.entries(); }
+
+    kinetra_lab::MemoryStore kept_;
+};
+
 int frames_until_answered(Player &player) {
     int frames = 0;
     while (player.table().stage() == Stage::thinking) {
@@ -331,6 +359,114 @@ TEST_CASE("results still count in the run when the store keeps nothing") {
         player.click(player.layout.actions.center());
     }
     CHECK(store->read(ladder_entry) == newer);
+}
+
+TEST_CASE("two windows that share their data keep each other's results") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    Player first(desktop, {.seed = 4, .opponent = Opponent::greedy}, store);
+    Player second(phone, {.seed = 9, .opponent = Opponent::greedy}, store);
+    give_up_a_game(first);
+    give_up_a_game(second);
+    CHECK(second.session->ladder().tally(Opponent::greedy) == Tally{.lost = 2});
+    give_up_a_game(first);
+    CHECK(first.session->ladder().tally(Opponent::greedy) == Tally{.lost = 3});
+    CHECK(load_ladder(*store).ladder.tally(Opponent::greedy) == Tally{.lost = 3});
+}
+
+TEST_CASE("a result that could not be saved stays on the ladder when a later one is saved") {
+    const auto store = std::make_shared<StoreThatFills>();
+    Player player(desktop, {.seed = 4, .opponent = Opponent::greedy}, store);
+    give_up_a_game(player);
+    REQUIRE(player.session->ladder().tally(Opponent::greedy) == Tally{.lost = 1});
+    store->full = true;
+    give_up_a_game(player);
+    REQUIRE(player.session->ladder().tally(Opponent::greedy) == Tally{.lost = 2});
+    store->full = false;
+    give_up_a_game(player);
+    CHECK(player.session->ladder().tally(Opponent::greedy) == Tally{.lost = 3});
+}
+
+TEST_CASE("a game you gave up counts once, whichever way you leave it") {
+    for (const bool ended : {false, true})
+        for (const int way : {0, 1, 2}) {
+            CAPTURE(ended);
+            CAPTURE(way);
+            const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+            Player player(desktop, {.seed = 4, .opponent = Opponent::greedy}, store);
+            give_up_a_game(player);
+            if (ended)
+                player.reach_end_screen();
+            player.wait(1);
+            if (way == 0) {
+                player.touch.input.tap(kinetra::Key::r);
+                player.touch.frames(1);
+            } else {
+                player.click(way == 1 ? player.layout.actions.center() : player.layout.swap_color.center());
+            }
+            player.wait(1);
+            CHECK_FALSE(player.table().match().given_up());
+            CHECK(player.session->ladder().tally(Opponent::greedy) == Tally{.lost = 1});
+            const Player restarted(desktop, {.seed = 5, .opponent = Opponent::greedy}, store);
+            CHECK(restarted.session->ladder().tally(Opponent::greedy) == Tally{.lost = 1});
+        }
+}
+
+TEST_CASE("the end screen counts the game that just ended along with those before it") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    REQUIRE(keep_result(*store, Opponent::greedy, Result::won));
+    REQUIRE(keep_result(*store, Opponent::random, Result::drawn));
+    Player player(desktop, {.seed = 4, .opponent = Opponent::greedy}, store);
+    give_up_a_game(player);
+    player.reach_end_screen();
+    const auto &sections = player.session->end_screen()->sections;
+    const auto *notes = std::get_if<ui::EndNotes>(&sections.back());
+    REQUIRE(notes);
+    CHECK(notes->lines == std::vector<std::string>{"Against GREEDY: 1 won, 0 drawn, 1 lost."});
+}
+
+TEST_CASE("a game given up while a pass is shown takes the pass no more, and counts as lost") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    Player player(phone, {.seed = 1}, store);
+    int frames = 0;
+    while (player.table().stage() != Stage::passing) {
+        REQUIRE(++frames < 100000);
+        REQUIRE(player.table().stage() != Stage::over);
+        if (player.table().stage() == Stage::choosing)
+            player.tap(
+                player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+        else
+            player.touch.frames(1);
+    }
+    const auto moves = player.table().match().moves().size();
+    player.tap(player.layout.give_up.center());
+    CHECK(player.table().stage() == Stage::over);
+    player.wait(2 * passing_seconds);
+    CHECK(player.table().match().moves().size() == moves);
+    CHECK(player.session->ladder().tally(Opponent::random) == Tally{.lost = 1});
+}
+
+TEST_CASE("GIVE UP gives up nothing behind the settings panel or in explain mode") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    Player player(desktop, {.seed = 4}, store);
+    player.click(player.center(sq("d3")));
+    REQUIRE(player.table().match().under_way());
+    player.touch.input.tap(kinetra::Key::control);
+    player.touch.frames(2);
+    REQUIRE(player.touch.shows("reversi.settings.panel"));
+    player.click(player.layout.give_up.center());
+    CHECK_FALSE(player.table().match().given_up());
+    player.touch.input.tap(kinetra::Key::control);
+    player.touch.frames(2);
+    player.touch.tap_help();
+    REQUIRE(player.session->explaining());
+    player.click(player.layout.give_up.center());
+    CHECK_FALSE(player.table().match().given_up());
+    CHECK(player.session->ladder() == Ladder{});
+    CHECK_FALSE(store->read(ladder_entry));
+    player.touch.tap_help();
+    REQUIRE_FALSE(player.session->explaining());
+    player.click(player.layout.give_up.center());
+    CHECK(player.table().match().given_up());
 }
 
 TEST_CASE("a press that takes something clicks, a press that does nothing is silent") {
