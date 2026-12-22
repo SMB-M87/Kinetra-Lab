@@ -637,14 +637,62 @@ std::size_t rounds_of(std::size_t moves, std::size_t cycle) {
     return (moves + cycle - 1) / cycle;
 }
 
+kinetra::PursuitWeights parse_weights(const std::string &where, const nlohmann::json &json) {
+    if (!json.is_object())
+        throw std::runtime_error(where + " must be a JSON object");
+    auto weights = pursuit_weights;
+    for (const auto &[key, value] : json.items()) {
+        kinetra::GameValue *weight = key == "territory"  ? &weights.territory
+                                     : key == "exits"    ? &weights.exits
+                                     : key == "distance" ? &weights.distance
+                                                         : nullptr;
+        if (weight == nullptr)
+            throw std::runtime_error("Unknown property in " + where + ": " + key);
+        if (!value.is_number_integer() || value.get<long long>() < 0 ||
+            value.get<long long>() > most_pursuit_weight)
+            throw std::runtime_error(where + "." + key + " must be a whole number from 0 to " +
+                                     std::to_string(most_pursuit_weight));
+        *weight = value.get<kinetra::GameValue>();
+    }
+    if (!valid_weights(weights))
+        throw std::runtime_error(where + " must hold a weight above 0");
+    return weights;
+}
+
+constexpr int most_pursuit_cycles = 1000;
+
+void parse_preset(const std::string &where, const nlohmann::json &json, DifficultySettings &preset) {
+    if (!json.is_object())
+        throw std::runtime_error(where + " must be a JSON object");
+    for (const auto &[key, value] : json.items()) {
+        if (key == "movement") {
+            if (!value.is_number() || !(value.get<double>() > 0) ||
+                value.get<double>() > double(max_movement_multiplier))
+                throw std::runtime_error(where + ".movement must be a number above 0 and at most " +
+                                         std::to_string(int(max_movement_multiplier)));
+            preset.movement_multiplier = value.get<float>();
+        } else if (key == "pursuitCycles") {
+            if (!value.is_number_integer() || value.get<long long>() < 1 ||
+                value.get<long long>() > most_pursuit_cycles)
+                throw std::runtime_error(where + ".pursuitCycles must be a whole number from 1 to " +
+                                         std::to_string(most_pursuit_cycles));
+            preset.pursuit_cycles = value.get<int>();
+        } else {
+            throw std::runtime_error("Unknown property in " + where + ": " + key);
+        }
+    }
+}
+
 BenchVariant parse_variant(const std::string &name, const std::string &text) {
     const std::string where = "variants." + name;
     const auto json = nlohmann::json::parse(text, nullptr, false);
     if (json.is_discarded() || !json.is_object())
         throw std::runtime_error(where + " must be a JSON object");
-    BenchVariant variant{.name = name, .paths = {}, .forces = {}, .level = std::nullopt};
+    BenchVariant variant{
+        .name = name, .paths = {}, .forces = {}, .level = std::nullopt, .presets = difficulty_presets};
     std::optional<std::string> search;
     std::optional<std::uint64_t> budget;
+    std::optional<kinetra::PursuitWeights> weights;
     for (const auto &[key, value] : json.items()) {
         if (key == "wander") {
             if (!value.is_string() || (value != "steering" && value != "path"))
@@ -687,6 +735,19 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                 throw std::runtime_error(where + ".budget must be a whole number from 1 to " +
                                          std::to_string(most_budget));
             budget = value.get<std::uint64_t>();
+        } else if (key == "weights") {
+            weights = parse_weights(where + ".weights", value);
+        } else if (key == "presets") {
+            if (!value.is_object())
+                throw std::runtime_error(where + ".presets must be a JSON object");
+            for (const auto &[word, preset] : value.items()) {
+                std::size_t at = 0;
+                while (at < difficulty_count && difficulty_word(Difficulty(at)) != word)
+                    ++at;
+                if (at == difficulty_count)
+                    throw std::runtime_error("Unknown property in " + where + ".presets: " + word);
+                parse_preset(where + ".presets." + word, preset, variant.presets.at(at));
+            }
         } else if (key == "forces") {
             if (!value.is_object())
                 throw std::runtime_error(where + ".forces must be a JSON object");
@@ -709,14 +770,16 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
             throw std::runtime_error("Unknown property in " + where + ": " + key);
         }
     }
-    if (search || budget) {
+    if (search || budget || weights) {
         if (variant.strength == 0)
-            throw std::runtime_error(where + ": search and budget need a strength of 1 or more");
+            throw std::runtime_error(where + ": search, budget and weights need a strength of 1 or more");
         auto level = strength_levels.at(std::size_t(variant.strength));
         if (search)
             level.monte_carlo_from = *search == "alpha-beta" ? 0 : 1;
         if (budget)
             level.budget = *budget;
+        if (weights)
+            level.set_weights(*weights);
         variant.level = level;
     }
     return variant;
@@ -953,8 +1016,10 @@ BehaviorRun play_three(std::uint32_t seed, const StrengthLevel &level) {
     const std::size_t n = arena.cells.size();
     const auto rules = pursuit_rules(
         std::vector<std::uint32_t>(3, kinetra::pursuit_equal_speed),
-        [&](std::size_t pursuer, std::size_t evader) { return arena.sight[pursuer * n + evader] != 0; });
+        [&](std::size_t pursuer, std::size_t evader) { return arena.sight[pursuer * n + evader] != 0; },
+        level.weights());
     const kinetra::PursuitGame game(n, arena.links, {}, rules);
+    const auto evader_game = game.with_rules(pursuit_rules(rules.pursuer_speeds, rules.capture));
     kinetra::PursuitRules apart_rules;
     apart_rules.weights = {.territory = 0, .exits = 0, .distance = 1};
     apart_rules.distance_cap = n;
@@ -989,7 +1054,7 @@ BehaviorRun play_three(std::uint32_t seed, const StrengthLevel &level) {
         if (!game.maximizing(state)) {
             move = policy.move(state, moves);
         } else {
-            const auto line = evader_search.search(game, state).principal_variation;
+            const auto line = evader_search.search(evader_game, state).principal_variation;
             move = line.empty() ? moves.front() : line.front();
         }
         state = game.apply(state, move);
@@ -1015,11 +1080,13 @@ BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength,
     if (pursuers < 1 || pursuers > 2)
         throw std::invalid_argument("The capture game has one to three pursuers");
     const auto started = std::chrono::steady_clock::now();
+    const auto played = level ? *level : strength_levels.at(std::size_t(strength));
     const auto arena = capture_arena(seed);
     const std::size_t n = arena.cells.size();
     const auto rules = pursuit_rules(
         std::vector<std::uint32_t>(pursuers, kinetra::pursuit_equal_speed),
-        [&](std::size_t pursuer, std::size_t evader) { return arena.sight[pursuer * n + evader] != 0; });
+        [&](std::size_t pursuer, std::size_t evader) { return arena.sight[pursuer * n + evader] != 0; },
+        played.weights());
     const kinetra::PursuitGame game(n, arena.links, {}, rules);
     const auto value = kinetra::retrograde_analysis(game);
     const std::size_t cycle = game.cycle_length();
@@ -1038,8 +1105,7 @@ BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength,
     const std::size_t cap = 4 * optimal + 20;
     auto state = game.state_at(start);
     std::vector<std::size_t> moves;
-    CapturePolicy policy(game, arena.links, rules, level ? *level : strength_levels.at(std::size_t(strength)),
-                         seed);
+    CapturePolicy policy(game, arena.links, rules, played, seed);
     while (!game.captured(state) && state.moves < cap * cycle) {
         moves.clear();
         game.moves(state, moves);
@@ -1075,8 +1141,8 @@ BehaviorRun play_capture(std::uint32_t seed, std::size_t pursuers, int strength,
 
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
                           const PathSettings &paths, std::ostream *events, PlayerStrategy strategy,
-                          const EnemyTuning &forces, int strength,
-                          const std::optional<StrengthLevel> &level) {
+                          const EnemyTuning &forces, int strength, const std::optional<StrengthLevel> &level,
+                          const std::optional<DifficultySettings> &preset) {
     auto application = std::make_unique<Application>(seed, difficulty);
     application->ups = kinetra_lab::fastest_ups;
     const double elapsed_per_tick = 1.0 / static_cast<double>(application->ups);
@@ -1090,6 +1156,10 @@ BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64
     world.enemy_tuning().kamikaze_force = forces.kamikaze_force;
     world.enemy_tuning().strength = strength;
     validate(world.enemy_tuning());
+    if (preset) {
+        validate(*preset);
+        world.settings() = *preset;
+    }
     world.override_strength_level(level);
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
@@ -1140,12 +1210,13 @@ BehaviorRun BenchAdapter::run(const kinetra::ExperimentRun &run,
             write_file(*event_log, "tick,slot,event,detail\n");
         return play_capture(run.seed, scenario.capture_pursuers, variant.strength, variant.level);
     }
+    const auto &preset = variant.presets.at(std::size_t(scenario.difficulty));
     if (!event_log)
         return play_behavior(run.seed, scenario.difficulty, ticks_, variant.wander, variant.paths, nullptr,
-                             scenario.player, variant.forces, variant.strength, variant.level);
+                             scenario.player, variant.forces, variant.strength, variant.level, preset);
     std::ostringstream events;
     auto result = play_behavior(run.seed, scenario.difficulty, ticks_, variant.wander, variant.paths, &events,
-                                scenario.player, variant.forces, variant.strength, variant.level);
+                                scenario.player, variant.forces, variant.strength, variant.level, preset);
     write_file(*event_log, events.str());
     return result;
 }

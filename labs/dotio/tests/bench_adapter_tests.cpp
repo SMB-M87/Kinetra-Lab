@@ -129,6 +129,125 @@ TEST_CASE("an adapter reads its difficulties and variants as written") {
     CHECK(game.variants()[4].level == tree);
 }
 
+TEST_CASE("a variant sets the search's weights, and the ones it leaves out keep today's values (#248)") {
+    const auto bench = adapter(
+        {"hard"},
+        {{"all", R"({"strength": 2, "weights": {"territory": 4, "exits": 16, "distance": 1}})"},
+         {"one", R"({"strength": 4, "weights": {"exits": 1000}})"},
+         {"none", R"({"strength": 3, "weights": {}})"},
+         {"budget", R"({"strength": 3, "budget": 500, "weights": {"distance": 0, "territory": 1}})"}});
+    const auto expected = [](int strength, const kinetra::PursuitWeights &weights) {
+        auto level = strength_levels.at(std::size_t(strength));
+        level.set_weights(weights);
+        return level;
+    };
+    CHECK(bench.variants()[0].level == expected(2, {.territory = 4, .exits = 16, .distance = 1}));
+    CHECK(bench.variants()[1].level == expected(4, {.territory = 0, .exits = 1000, .distance = 8}));
+    CHECK(bench.variants()[2].level == strength_levels[3]);
+    auto budget = expected(3, {.territory = 1, .exits = 0, .distance = 0});
+    budget.budget = 500;
+    CHECK(bench.variants()[3].level == budget);
+
+    const auto refused = [](const std::string &weights, int strength = 2) {
+        return fault({"hard"}, {{"a", "{\"strength\": " + std::to_string(strength) +
+                                          ", \"weights\": " + weights + "}"}});
+    };
+    CHECK(refused("[]") == "variants.a.weights must be a JSON object");
+    CHECK(refused(R"({"speed": 1})") == "Unknown property in variants.a.weights: speed");
+    for (const char *value : {"-1", "1001", "0.5", "\"4\"", "null", "18446744073709551615"}) {
+        CAPTURE(value);
+        CHECK(refused(std::string("{\"territory\": ") + value + "}") ==
+              "variants.a.weights.territory must be a whole number from 0 to 1000");
+    }
+    CHECK(refused(R"({"distance": 0})") == "variants.a.weights must hold a weight above 0");
+    CHECK(refused("{}", 0) == "variants.a: search, budget and weights need a strength of 1 or more");
+}
+
+TEST_CASE("a variant sets a difficulty's movement and pursuit cycles, and leaves the others alone (#248)") {
+    const auto bench = adapter(
+        {"easy"}, {{"plain", "{}"},
+                   {"easy", R"({"presets": {"easy": {"movement": 0.9, "pursuitCycles": 8}}})"},
+                   {"two", R"({"presets": {"medium": {"pursuitCycles": 9}, "hard": {"movement": 4}}})"}});
+    CHECK(bench.variants()[0].presets == difficulty_presets);
+    auto easy = difficulty_presets;
+    easy[0].movement_multiplier = 0.9f;
+    easy[0].pursuit_cycles = 8;
+    CHECK(bench.variants()[1].presets == easy);
+    auto two = difficulty_presets;
+    two[1].pursuit_cycles = 9;
+    two[2].movement_multiplier = 4;
+    CHECK(bench.variants()[2].presets == two);
+
+    const auto refused = [](const std::string &presets) {
+        return fault({"easy"}, {{"a", "{\"presets\": " + presets + "}"}});
+    };
+    CHECK(refused("1") == "variants.a.presets must be a JSON object");
+    CHECK(refused(R"({"nightmare": {}})") == "Unknown property in variants.a.presets: nightmare");
+    CHECK(refused(R"({"easy": 1})") == "variants.a.presets.easy must be a JSON object");
+    CHECK(refused(R"({"easy": {"prediction": 1}})") ==
+          "Unknown property in variants.a.presets.easy: prediction");
+    for (const char *value : {"0", "-1", "4.5", "\"fast\""}) {
+        CAPTURE(value);
+        CHECK(refused(std::string("{\"easy\": {\"movement\": ") + value + "}}") ==
+              "variants.a.presets.easy.movement must be a number above 0 and at most 4");
+    }
+    for (const char *value : {"0", "1001", "2.5", "\"6\""}) {
+        CAPTURE(value);
+        CHECK(refused(std::string("{\"medium\": {\"pursuitCycles\": ") + value + "}}") ==
+              "variants.a.presets.medium.pursuitCycles must be a whole number from 1 to 1000");
+    }
+}
+
+TEST_CASE("a preset written out plays as none, and a changed one only changes its own difficulty (#248)" *
+          doctest::test_suite("long")) {
+    const auto bench =
+        adapter({"easy", "medium"},
+                {{"plain", "{}"},
+                 {"written", R"({"presets": {"easy": {"movement": 0.85, "pursuitCycles": 6}}})"},
+                 {"cycles", R"({"presets": {"easy": {"pursuitCycles": 1}}})"},
+                 {"movement", R"({"presets": {"easy": {"movement": 1.2}}})"}},
+                60);
+    const auto play = [&](std::size_t variant, std::size_t scenario) {
+        return bench.run({.variant = variant, .scenario = scenario, .seed = 2}, std::nullopt).fingerprint;
+    };
+    CHECK(play(1, 0) == play(0, 0));
+    for (const std::size_t changed : {std::size_t{2}, std::size_t{3}}) {
+        CAPTURE(changed);
+        CHECK(play(changed, 0) != play(0, 0));
+        CHECK(play(changed, 1) == play(0, 1));
+    }
+}
+
+TEST_CASE("today's weights written out play as none, and other weights play another game (#248)" *
+          doctest::test_suite("long")) {
+    for (const std::string level : {"2", "4"}) {
+        CAPTURE(level);
+        const auto variant = [&](const std::string &weights) {
+            return "{\"strength\": " + level + weights + "}";
+        };
+        const auto bench =
+            adapter({"hard", "hard:mixed", "capture-2", "capture-3"},
+                    {{"plain", variant("")},
+                     {"written", variant(R"(, "weights": {"territory": 0, "exits": 0, "distance": 8})")},
+                     {"scaled", variant(R"(, "weights": {"distance": 32})")},
+                     {"territory", variant(R"(, "weights": {"territory": 8})")}},
+                    20);
+        bool differs = false;
+        for (std::size_t scenario = 0; scenario < bench.scenarios().size(); ++scenario) {
+            CAPTURE(scenario);
+            const auto play = [&](std::size_t variant_index) {
+                return values(bench, bench.run({.variant = variant_index, .scenario = scenario, .seed = 3},
+                                               std::nullopt));
+            };
+            const auto plain = play(0);
+            CHECK(play(1) == plain);
+            CHECK(play(2) == plain);
+            differs = differs || play(3) != plain;
+        }
+        CHECK(differs);
+    }
+}
+
 TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, rounded up") {
     CHECK(adapter({"easy"}, {{"a", "{}"}}, 180).ticks() == 10800);
     CHECK(adapter({"easy"}, {{"a", "{}"}}, 10).ticks() == 600);
@@ -151,9 +270,9 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fault({"easy"}, {{"a", R"({"strength": 1})"}}) == "");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 4})"}}) == "");
     CHECK(fault({"easy"}, {{"a", R"({"search": "alpha-beta"})"}}) ==
-          "variants.a: search and budget need a strength of 1 or more");
+          "variants.a: search, budget and weights need a strength of 1 or more");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 0, "budget": 10})"}}) ==
-          "variants.a: search and budget need a strength of 1 or more");
+          "variants.a: search, budget and weights need a strength of 1 or more");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 3, "search": "minimax"})"}}) ==
           R"(variants.a.search must be "alpha-beta" or "monte-carlo")");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 3, "budget": 0})"}}) ==

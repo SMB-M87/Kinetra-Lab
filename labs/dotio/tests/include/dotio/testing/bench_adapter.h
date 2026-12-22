@@ -60,6 +60,7 @@ struct BenchVariant {
     int strength{};
     EnemyTuning forces;
     std::optional<StrengthLevel> level;
+    std::array<DifficultySettings, difficulty_count> presets{difficulty_presets};
 };
 
 class BenchAdapter {
@@ -142,7 +143,8 @@ class BenchMetrics {
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
                           const PathSettings &paths = {}, std::ostream *events = nullptr,
                           PlayerStrategy player = PlayerStrategy::walker, const EnemyTuning &forces = {},
-                          int strength = 0, const std::optional<StrengthLevel> &level = std::nullopt);
+                          int strength = 0, const std::optional<StrengthLevel> &level = std::nullopt,
+                          const std::optional<DifficultySettings> &preset = std::nullopt);
 
 struct CaptureArena {
     std::vector<std::pair<int, int>> cells;
