@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -244,10 +245,13 @@ Vec2 Stage::settings_point(std::string_view label) const {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
+    kinetra::ViewSettings view;
+    const bool with_view = !dynamic_cast<const evo::Session *>(session_.get());
     const kinetra::SettingsOverlay panel(kinetra_lab::settings_rows(
         statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"},
-        std::vector<kinetra::ActionRow>(actions, kinetra::ActionRow{"ACTION", [] {}})));
-    return panel.row_point(viewport(), kinetra_lab::settings_row(label, actions));
+        std::vector<kinetra::ActionRow>(actions, kinetra::ActionRow{"ACTION", [] {}}),
+        with_view ? std::optional(kinetra::view_row(view)) : std::nullopt));
+    return panel.row_point(viewport(), kinetra_lab::settings_row(label, actions, with_view));
 }
 
 void Stage::toggle_debug_menu() {

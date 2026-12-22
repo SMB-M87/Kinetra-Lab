@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace i4sim {
 struct HudContent {
@@ -41,6 +42,8 @@ struct HudCounter {
     std::string_view card;
     bool dot{};
 };
+
+std::vector<HudCounter> totals_counters(const Simulation &simulation, double measured_ups);
 
 struct HudLines {
     int inspection{};

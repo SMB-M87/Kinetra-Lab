@@ -171,12 +171,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: ${{ fromJSON(github.event_name == 'pull_request' && '["build", "clang-tidy"]' || '["build", "clang-tidy", "sanitizers", "fuzz", "coverage"]') }}
+        check: ${{ fromJSON(github.event_name == 'pull_request' && '["build", "clang-tidy"]' || '["build", "clang-tidy", "sanitizers-1", "sanitizers-2", "fuzz", "coverage"]') }}
     env:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
-      CCACHE_MAXSIZE: 100M
+      CCACHE_MAXSIZE: ${{ startsWith(matrix.check, 'sanitizers-') && '400M' || '100M' }}
     defaults:
       run:
         shell: bash
@@ -289,12 +289,13 @@ jobs:
         if: matrix.check == 'build' && github.event_name != 'pull_request'
         run: ctest --preset ci-slow
 
-      - name: AddressSanitizer and UndefinedBehaviorSanitizer (asan preset, headless, without soak runs)
-        if: matrix.check == 'sanitizers'
+      - name: AddressSanitizer and UndefinedBehaviorSanitizer (asan preset, headless, without soak runs, every other test)
+        if: matrix.check == 'sanitizers-1' || matrix.check == 'sanitizers-2'
         run: |
+          half='${{ matrix.check }}'
           cmake --preset asan
           cmake --build --preset asan
-          ctest --preset asan -LE 'soak|release-shot' -j 4
+          ctest --preset asan -LE 'soak|release-shot' -I "${half##*-},,2" -j 4
 
       - name: Fuzz the blueprint loaders (fuzz preset, libFuzzer, 20 seconds)
         if: matrix.check == 'fuzz'

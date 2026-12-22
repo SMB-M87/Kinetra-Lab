@@ -19,7 +19,8 @@ void Insight::turn_view() {
 }
 
 Insight::Moment Insight::moment_of(const Table &table) {
-    return {table.match().settings().seed, table.match().moves().size(), table.match().given_up()};
+    return {table.match().settings().seed, table.match().moves().size(), table.match().given_up(),
+            table.match().take_backs()};
 }
 
 bool Insight::ask_hint(const Table &table) {
@@ -40,10 +41,8 @@ void Insight::follow(const Table &table) {
     hint_.reset();
     hint_asked_ = false;
     thought_ = nullptr;
-    const auto &answered = table.newest_answer();
-    if (!answered)
-        its_.reset();
-    else if (answered->moves + 1 == now.moves)
+    its_.reset();
+    if (const Answered *answered = table.newest_answer())
         its_ = seen_by(table.match().settings().opponent, answered->position, answered->answer);
 }
 
@@ -76,7 +75,7 @@ const Seen *Insight::shown() const {
 }
 
 bool Insight::on_board(const Table &table) const {
-    const auto &answered = table.newest_answer();
+    const Answered *answered = table.newest_answer();
     return view_ == View::your_moves ||
            (view_ == View::its_move && answered && answered->moves + 1 == table.match().moves().size());
 }

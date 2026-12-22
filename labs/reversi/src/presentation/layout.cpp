@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <numeric>
 #include <vector>
 
 namespace reversi {
@@ -73,28 +74,37 @@ void place_scores(Layout &layout, ui::Rect area, float gap, bool stacked) {
     layout.opponent = places[1];
 }
 
-void place_looks(Layout &layout, ui::Rect area, float gap) {
-    const auto places = ui::columns(area, std::array{ui::fill, ui::fill}, gap);
+void place_looks(Layout &layout, ui::Rect area, const Sizes &sizes) {
+    const bool three = area.size.x >= sizes.in_a_row(3);
+    const auto places = ui::columns(area, std::vector<float>(three ? 3 : 2, ui::fill), sizes.gap);
     layout.hint = places[0];
     layout.look_inside = places[1];
+    if (three)
+        layout.take_back = places[2];
 }
 
 void place_buttons(Layout &layout, ui::Rect area, const Sizes &sizes) {
     const int lines = sizes.button_lines(area.size.x);
     if (lines == 1) {
-        const auto places = ui::columns(
-            area, std::array{0.16f * area.size.x, ui::fill, ui::fill, ui::fill, ui::fill}, sizes.gap);
+        constexpr std::array words{44.f, 70.f, 60.f, 58.f, 68.f, 52.f};
+        const float share = (area.size.x - static_cast<float>(words.size() - 1) * sizes.gap) /
+                            std::accumulate(words.begin(), words.end(), 0.f);
+        std::vector<float> widths(words.size(), ui::fill);
+        std::transform(words.begin(), words.end() - 1, widths.begin(),
+                       [share](float word) { return word * share; });
+        const auto places = ui::columns(area, widths, sizes.gap);
         layout.hint = places[0];
         layout.look_inside = places[1];
-        layout.new_game = places[2];
-        layout.swap_color = places[3];
-        layout.give_up = places[4];
+        layout.take_back = places[2];
+        layout.new_game = places[3];
+        layout.swap_color = places[4];
+        layout.give_up = places[5];
         return;
     }
     const std::vector<float> heights(static_cast<std::size_t>(lines), ui::fill);
     const auto rows = ui::rows(area, heights, sizes.gap);
     constexpr std::array halves{ui::fill, ui::fill};
-    place_looks(layout, rows[0], sizes.gap);
+    place_looks(layout, rows[0], sizes);
     if (lines == 2) {
         const auto places = ui::columns(rows[1], std::array{ui::fill, ui::fill, ui::fill}, sizes.gap);
         layout.new_game = places[0];
@@ -102,10 +112,12 @@ void place_buttons(Layout &layout, ui::Rect area, const Sizes &sizes) {
         layout.give_up = places[2];
         return;
     }
-    const auto places = ui::columns(rows[2], halves, sizes.gap);
-    layout.new_game = rows[1];
-    layout.swap_color = places[0];
-    layout.give_up = places[1];
+    const auto middle = ui::columns(rows[1], halves, sizes.gap);
+    const auto last = ui::columns(rows[2], halves, sizes.gap);
+    layout.take_back = middle[0];
+    layout.new_game = middle[1];
+    layout.swap_color = last[0];
+    layout.give_up = last[1];
 }
 
 Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board, bool looking) {
@@ -132,7 +144,7 @@ Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board, bool l
     if (layout.game_buttons)
         place_buttons(layout, rows[low ? 2 : 3], sizes);
     else
-        place_looks(layout, rows[2], sizes.gap);
+        place_looks(layout, rows[2], sizes);
     return layout;
 }
 
@@ -166,7 +178,7 @@ Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board, bool l
     if (game_buttons)
         place_buttons(layout, across(rows[3], buttons), sizes);
     else
-        place_looks(layout, rows[3], sizes.gap);
+        place_looks(layout, rows[3], sizes);
     layout.insight = looking ? across(rows[4], area) : rows[4];
     return layout;
 }

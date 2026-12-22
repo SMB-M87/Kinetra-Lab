@@ -34,10 +34,11 @@ std::vector<Move> moves_from(std::string_view text) {
     return moves;
 }
 
-Match replayed(const MatchSettings &settings, std::span<const Move> moves, bool given_up) {
+Match replayed(const MatchSettings &settings, std::span<const Move> moves, bool given_up, int take_backs) {
     Match match(settings);
     for (const Move move : moves)
         match.play(move);
+    match.set_take_backs(take_backs);
     if (given_up)
         match.give_up();
     if (match.turn() != Turn::over)

@@ -35,7 +35,7 @@ SavedGame game_at(int second, std::uint32_t seed = 5) {
                       first_day + std::chrono::seconds{second});
 }
 
-std::string document(const std::string &data, int version = 1) {
+std::string document(const std::string &data, int version = 2) {
     return R"({"format": "reversi.game", "version": )" + std::to_string(version) + R"(, "data": )" + data +
            "}";
 }
@@ -75,6 +75,27 @@ TEST_CASE("a game that was given up comes back as given up") {
     CHECK(games[0].match.position() == match.position());
 }
 
+TEST_CASE("the count of moves taken back is saved with the game, and a game saved before it has none") {
+    MemoryStore store;
+    Match match({.seed = 9, .opponent = Opponent::greedy});
+    match.play(Move{sq("d3")});
+    match.take_back();
+    match.play(Move{sq("c4")});
+    match.take_back();
+    match.play(Move{sq("d3")});
+    match.give_up();
+    REQUIRE(keep_game(store, saved_game(match, first_day)));
+    auto older = game_data(game_at(0));
+    older.erase("taken_back");
+    REQUIRE(store.write("reversi/games/20200101-000000-5.json", document(older.dump(), 1)));
+    const auto games = load_games(store);
+    REQUIRE(games.size() == 2);
+    CHECK(games[0].match.take_backs() == 2);
+    CHECK(games[0].match.moves() == match.moves());
+    CHECK(games[1].match.take_backs() == 0);
+    CHECK(games[1].match.moves() == game_at(0).match.moves());
+}
+
 TEST_CASE("the newest 200 games are kept, the newest first") {
     MemoryStore store;
     const auto kept = static_cast<int>(kinetra_lab::budgets::reversi_games_kept);
@@ -106,6 +127,10 @@ TEST_CASE("a broken or foreign file is left out and the other games stay") {
                                           document(data_with("given_up", true)),
                                           document(data_with("given_up", "no")),
                                           document(data_with("date", "<b>yesterday</b>")),
+                                          document(data_with("taken_back", -1)),
+                                          document(data_with("taken_back", 1.5)),
+                                          document(data_with("taken_back", "two")),
+                                          document(data_with("taken_back", 1000001)),
                                           document(data_with("date", "")),
                                           document(data_with("date", "----------"))};
     for (const auto &text : broken) {
@@ -123,7 +148,7 @@ TEST_CASE("a broken or foreign file is left out and the other games stay") {
 
 TEST_CASE("a game of a newer version, a stranger's file and one that is too long are left alone") {
     MemoryStore store;
-    const std::string newer = document(data_with("take_backs", 2), 2);
+    const std::string newer = document(data_with("more", 2), 3);
     const std::string longest(longest_game_file + 1, ' ');
     REQUIRE(store.write("reversi/games/20261222-000000-1.json", newer));
     REQUIRE(store.write("reversi/games/notes.txt", "mine"));
