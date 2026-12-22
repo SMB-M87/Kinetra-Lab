@@ -8,6 +8,7 @@ Reversi is a board game in which you turn the discs you enclose. The computer ca
 - [How much stronger each one is](#how-much-stronger-each-one-is)
 - [What makes a position good](#what-makes-a-position-good)
 - [Work is counted, not timed](#work-is-counted-not-timed)
+- [Thinking without holding the picture](#thinking-without-holding-the-picture)
 - [What an answer tells](#what-an-answer-tells)
 - [Invariants and contracts](#invariants-and-contracts)
 - [Common changes](#common-changes)
@@ -65,13 +66,19 @@ A slow computer must play the same game as a fast one. The search therefore has 
 
 That larger budget nearly always suffices to try every line to the end, and then its move is perfect. In a rare position it runs out. The Solver then plays the best move of its deepest finished search and does not claim a proof.
 
-The opponent answers within one frame, so the picture stands still for as long as it thinks. In a release build on the computer that measured it, 400,000 positions took about 0.15 seconds and 8,000,000 about 2.4.
+## Thinking without holding the picture
+
+In one go, 400,000 positions take about 0.15 seconds and 8,000,000 about 2.4, in a release build on the computer that measured it. For all that time the picture would stand still, and longer in a browser on a phone.
+
+So the search does a part of its work in each frame: 8,000 positions (`nodes_per_frame` in [table.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/table.h)), after which the picture is drawn. The part too is counted and not timed, and [a search in parts](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation-game-search-slices) finds the same move as one in one go. It starts as soon as the turn does, while your discs still turn.
+
+The Solver's usual budget takes 50 frames, less than a second, so you seldom notice it. Near the end it can take longer: its larger budget is 1,000 frames, about 17 seconds at 60 frames per second. Most endgames need far less. RANDOM and GREEDY do not search and answer at once.
 
 ## What an answer tells
 
 `answer` in [opponents.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/opponents.h) returns an `Answer`. Besides the `move` it holds what the opponent saw: the value of every allowed move, the line of play it expects (`principal_variation`), how deep it looked, and how much work it did and skipped. RANDOM looks at nothing, so it fills in only the move.
 
-To run a search yourself, for example in slices over several frames, take the same three parts that `answer` uses from [search.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/search.h): `search_plan` gives an opponent's estimate and settings, `EvaluatedGame` is the game with that estimate, and `answer_from` turns the result into an `Answer`.
+`answer` searches in one go. The game itself uses `think_in_slices`, which spreads the same search over frames. To run a search yourself, take the three parts that both use from [search.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/search.h): `search_plan` gives an opponent's estimate and settings, `EvaluatedGame` is the game with that estimate, and `answer_from` turns the result into an `Answer`.
 
 ## Invariants and contracts
 
@@ -88,13 +95,16 @@ To run a search yourself, for example in slices over several frames, take the sa
 
 **Change a weight or an estimate.** The weights are in [evaluation.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/src/evaluation.cpp). Keep every estimate [well below a real win](Reversi-rules#invariants-and-contracts), and play the ladder again: each opponent must still beat the one below.
 
+**Make an opponent think harder.** A costlier estimate makes each position take longer. Measure the longest frame of the web build again, and lower `nodes_per_frame` if it passes 50 milliseconds on a slow device.
+
 **Measure strength.** `tournament` in [tournament.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/tests/include/reversi/testing/tournament.h) plays two opponents against each other from seeded openings. Use a release build: a game of the Solver takes about 20 seconds in the `dev` build.
 
 ## Tests
 
-`kinetra_reversi` checks each opponent on whole games, compares the shallow searches with trying everything, and the Solver's endgame too. It also plays the tournaments of the lower opponents. Those of the Strategist and the Solver are in `kinetra_reversi_ladder`, with two positions of twelve empty squares: one the Solver proves and one where its budget runs out. That suite takes minutes and is labelled `soak`, so CI runs it only on `main`.
+`kinetra_reversi` checks each opponent on whole games, compares the shallow searches with trying everything, and the Solver's endgame too. It also plays the tournaments of the lower opponents. Those of the Strategist and the Solver are in `kinetra_reversi_ladder`, with two positions of twelve empty squares: one the Solver proves and one where its budget runs out. That suite takes minutes and is labelled `soak`, so CI runs it only on `main`. `kinetra_reversi_play` checks that thinking in parts gives the same answer as thinking in one go, and `kinetra_reversi_thinking` does so for whole games of the Solver.
 
 ```sh
 ctest --preset dev -R '^kinetra_reversi:'
 ctest --preset dev -R '^kinetra_reversi_ladder:'
+ctest --preset dev -R '^kinetra_reversi_thinking:'
 ```

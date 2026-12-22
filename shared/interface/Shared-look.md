@@ -27,7 +27,7 @@ Every set of colors that carries a meaning has to pass a check for color vision 
 
 CALM MODE in the settings takes out flashes, shaking and quick transitions. It is one value for the whole run, so when you switch it on in one lab it holds in the next, and in the launcher too. A lab does not look at the switch itself; it reads the theme's motion, which is calm when the switch is on.
 
-What changes, for example: Dotio's end card and i4sim's report appear at once instead of fading in, a hit in Dotio gives a red border instead of a shake and a flash, Demo's sparks and shaking stay away while its ring stands still, i4sim's rings around movers stand still too, and Evo's campfires burn steadily. A test draws the first seconds of every lab in calm mode and fails on more than three flashes a second (`kinetra_capture_flash_tests`).
+What changes, for example: Dotio's end card and i4sim's report appear at once instead of fading in, a hit in Dotio gives a red border instead of a shake and a flash, Demo's sparks and shaking stay away while its ring stands still, i4sim's rings around movers stand still too, Evo's campfires burn steadily, and Reversi's discs change color at once with a ring around them. A test draws the first seconds of every lab in calm mode and fails on more than three flashes a second (`kinetra_capture_flash_tests`).
 
 ## Sound
 
@@ -45,7 +45,7 @@ The first two are [saved](Shared-saved-data-settings) for the next run.
 
 Every lab plays a click when its interface takes a click or a tap: on the settings button and panel, in the debug menu and on `?`. The launcher's menu clicks too. Two places are still silent: i4sim's screen for choosing a blueprint, and the inspectors.
 
-Dotio has sounds of its own for a hit, a pickup, a death and a warning; [playing Dotio](Dotio-playing) tells when.
+Dotio has sounds of its own for a hit, a pickup, a death and a warning; [playing Dotio](Dotio-playing) tells when. Reversi lets you hear [each part of a turn](Reversi#following-a-turn) and how the game ends.
 
 A session does not play an effect right away. It puts it in a short queue (`kinetra_lab::SoundCues` in [sound.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/sound.h)) and hands the queue over when it draws. The preview that plays on a card in the launcher has a queue that is always silent, so it cannot disturb the menu.
 
