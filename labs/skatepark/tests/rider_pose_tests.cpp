@@ -37,6 +37,13 @@ Part bank() {
             .sizes = {{Size::length, 3}, {Size::width, 6}, {Size::height, 1.2f}, {Size::deck, 2}}};
 }
 
+constexpr float rail_height = 0.4f;
+
+Part rail() {
+    return {.kind = PartKind::square_rail,
+            .sizes = {{Size::length, 12}, {Size::width, 0.06f}, {Size::height, rail_height}}};
+}
+
 struct Watched {
     explicit Watched(const Park &park, Footing footing = Footing::regular, float speed = 0,
                      const Spot &start = {})
@@ -66,6 +73,16 @@ struct Watched {
     Ride ride;
     RiderFigure figure;
 };
+
+void fly_at(Watched &watched, Footing footing, Vec3 place, float speed) {
+    auto state = watched.state();
+    state.board = kinetra::rolling_state_at({place, {}}, {0, 0, feel::stand});
+    state.board.velocity = {speed, 0, 0};
+    state.air_seconds = 0.2f;
+    state.travel = speed < 0 ? -1.f : 1.f;
+    watched.ride.rider.state(state);
+    watched.figure = RiderFigure(watched.ride.place.scene, watched.state(), footing);
+}
 
 Vec3 local(const Watched &watched, Joint joint) {
     return kinetra::to_local(watched.board(), watched.pose().at(joint));
@@ -295,19 +312,81 @@ TEST_CASE("Free feet leave the board together and come back onto it") {
     CHECK(both_feet(watched.pose()));
 }
 
-TEST_CASE("A rider who grinds spreads the arms and keeps both feet on the board") {
-    Watched watched({ground()}, Footing::regular, 3);
-    watched.go(0.5f);
-    auto state = watched.state();
-    const auto width = [&] {
-        return gap(local(watched, Joint::left_hand), local(watched, Joint::right_hand));
+TEST_CASE("A rider who grinds along a rail spreads the arms and keeps both feet on the board") {
+    for (const auto footing : footings)
+        for (const float speed : {4.f, -4.f}) {
+            CAPTURE(static_cast<int>(footing));
+            CAPTURE(speed);
+            const auto width = [](const Watched &watched) {
+                return gap(local(watched, Joint::left_hand), local(watched, Joint::right_hand));
+            };
+            Watched rolling({ground()}, footing, speed);
+            rolling.go(0.5f);
+
+            Watched watched({ground(), rail()}, footing);
+            fly_at(watched, footing, {speed < 0 ? 5.f : -5.f, 0, rail_height + 0.1f}, speed);
+            Moves moves(watched);
+            const auto check = [&] {
+                moves.check();
+                check_body(watched.pose());
+                check_feet(watched, footing);
+                CHECK(both_feet(watched.pose()));
+            };
+            watched.go(0.8f, {}, {}, check);
+            REQUIRE(watched.ride.rider.grinding());
+            CHECK(width(watched) > width(rolling) + 0.1f);
+            watched.go(0.3f, popping, {}, check);
+            REQUIRE(watched.ride.rider.grinding());
+            watched.go(0.3f, right, {}, check);
+            CHECK_FALSE(watched.ride.rider.grinding());
+            CHECK(watched.state().stance != Stance::fallen);
+            CHECK(moves.biggest < biggest_move);
+        }
+}
+
+TEST_CASE(
+    "The tricks of a ride move the rider without a jump: a grab holds the board, a flip frees the feet") {
+    struct Asked {
+        kinetra::Vec2 direction;
+        Trick trick;
     };
-    const float before = width();
-    state.board.slides[0] = kinetra::SlideHold{};
-    for (int i = 0; i < 80; ++i)
-        watched.figure.step(watched.ride.place.scene, state);
-    CHECK(width() > before + 0.1f);
-    CHECK(both_feet(watched.pose()));
+    for (const auto footing : footings)
+        for (const float speed : {4.f, -4.f})
+            for (const auto &[direction, trick] :
+                 {Asked{{-1, 0}, Trick::kickflip}, Asked{{1, 0}, Trick::heelflip},
+                  Asked{{0, -1}, Trick::shove_it}, Asked{{0, 1}, Trick::grab}}) {
+                CAPTURE(static_cast<int>(footing));
+                CAPTURE(speed);
+                CAPTURE(static_cast<int>(trick));
+                Watched watched({ground()}, footing);
+                fly_at(watched, footing, {0, 0, 2.5f}, speed);
+                Moves moves(watched);
+                const RideControls controls{.direction = direction, .trick = true};
+                float nearest = 1;
+                bool left_the_board = false;
+                for (int i = 0; i < feel::ticks_per_second / 2; ++i) {
+                    const auto &tricks = watched.state().tricks;
+                    const bool holds = tricks.holds_the_board();
+                    const bool flips = tricks.now.kind != Trick::none && !holds;
+                    watched.go(feel::tick_seconds, controls,
+                               {.grab = holds ? Grab::toes : Grab::none, .feet_free = flips}, [&] {
+                                   moves.check();
+                                   check_body(watched.pose());
+                                   check_feet(watched, footing);
+                               });
+                    CHECK(watched.state().tricks.now.kind == trick);
+                    const Vec3 place = grab_place(footing, watched.state().travel, Grab::toes);
+                    nearest = std::min({nearest, gap(local(watched, Joint::left_hand), place),
+                                        gap(local(watched, Joint::right_hand), place)});
+                    left_the_board = left_the_board || !both_feet(watched.pose());
+                }
+                CHECK((nearest < 0.01f) == (trick == Trick::grab));
+                CHECK(left_the_board == (trick != Trick::grab));
+                watched.go(1);
+                CHECK(watched.state().stance == Stance::riding);
+                CHECK(both_feet(watched.pose()));
+                CHECK(moves.biggest < biggest_move);
+            }
 }
 
 TEST_CASE("Steering to the toes brings the hips over the toes, to the heels over the heels") {
