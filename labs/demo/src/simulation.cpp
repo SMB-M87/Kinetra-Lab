@@ -99,10 +99,10 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
     steering_inputs_ = {};
 }
 
-void Simulation::stream(const Camera2D &camera) {
+void Simulation::stream(const Camera2D &camera, std::optional<Aabb> visible_floor) {
     camera.validate();
     const Vec2 half_view = camera.viewport / (2 * camera.pixels_per_unit);
-    view_ = {camera.position - half_view, camera.position + half_view};
+    view_ = visible_floor.value_or(Aabb{camera.position - half_view, camera.position + half_view});
     if (scenario_ != Scenario::terrain)
         return;
     bool rebased = false;
@@ -114,7 +114,7 @@ void Simulation::stream(const Camera2D &camera) {
         rebase({from.x + chunk.x, from.y + chunk.y});
         rebased = true;
     }
-    if (!following_)
+    if (!following_ || visible_floor)
         streamer_.sample_preview(view_);
     const auto center = bodies_.body(bodies_.player()).position;
     const Vec2 active_half = camera.viewport * (1.75f / (2 * 17.f));
@@ -215,8 +215,14 @@ bool Simulation::walk_to(Vec2 destination) {
 }
 
 bool Simulation::select_or_target(Vec2 destination) {
-    if (selection_.pick(population_.agents(), bodies_, destination))
-        return true;
+    return selection_.pick(population_.agents(), bodies_, destination) || target_selected(destination);
+}
+
+void Simulation::select(std::size_t agent) {
+    selection_.choose(population_.agents()[agent]);
+}
+
+bool Simulation::target_selected(Vec2 destination) {
     if (selection_.home()) {
         if (const auto index = selection_.index(population_.agents())) {
             command_agent(*index, destination);

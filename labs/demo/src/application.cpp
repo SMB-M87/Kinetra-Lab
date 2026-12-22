@@ -1,4 +1,5 @@
 #include "demo/application.h"
+#include "demo/input/picking.h"
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -54,8 +55,16 @@ void Application::update_camera(double elapsed, const FrameCommands &commands, k
     camera.position.y = std::clamp(camera.position.y, -100000.f, 100000.f);
 }
 
-void Application::apply_pointer(const PointerCommand &command, const kinetra::Camera2D &camera) {
-    const auto destination = camera.screen_to_world(command.screen_position);
+bool Application::select_agent(const kinetra::SceneCamera &eye, kinetra::Vec2 pixel) {
+    const auto agent = picked_agent(simulation_, eye, pixel);
+    if (agent)
+        simulation_.select(*agent);
+    return agent.has_value();
+}
+
+void Application::apply_pointer(const PointerCommand &command, const kinetra::SceneCamera &eye) {
+    const bool flat = eye.view().mode == kinetra::ViewMode::flat;
+    const auto destination = eye.ground(command.screen_position);
     switch (command.action) {
     case PointerAction::clear_selection:
         simulation_.clear_selection();
@@ -69,7 +78,8 @@ void Application::apply_pointer(const PointerCommand &command, const kinetra::Ca
         report(ActionResult::agent_goals_set, destination);
         break;
     case PointerAction::walk:
-        if (simulation_.select_or_target(destination))
+        if (flat ? simulation_.select_or_target(destination)
+                 : select_agent(eye, command.screen_position) || simulation_.target_selected(destination))
             break;
         report(simulation_.walk_to(destination) ? ActionResult::walking : ActionResult::no_route,
                destination);
@@ -93,9 +103,12 @@ void Application::place_camera(kinetra::Camera2D &camera) const {
         camera.position = simulation_.bodies().world().body(*camera_target_).position;
 }
 
-void Application::stream(kinetra::Camera2D &camera) {
+void Application::stream(kinetra::Camera2D &camera, const kinetra::SceneView &view) {
     const kinetra::Vec2 before = simulation_.origin();
-    simulation_.stream(camera);
+    if (view.mode == kinetra::ViewMode::flat)
+        simulation_.stream(camera);
+    else
+        simulation_.stream(camera, visible_floor(kinetra::SceneCamera{camera, view}));
     const kinetra::Vec2 after = simulation_.origin();
     if (after == before)
         return;
@@ -139,7 +152,8 @@ void Application::run_ticks(std::uint64_t steps, const FrameCommands &commands) 
     }
 }
 
-void Application::advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera) {
+void Application::advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera,
+                          kinetra::SceneView view) {
     if (commands.ups == 0)
         throw std::invalid_argument("UPS must be at least one");
     simulation_.set_reciprocal_avoidance(commands.reciprocal_avoidance);
@@ -148,12 +162,12 @@ void Application::advance(double elapsed, const FrameCommands &commands, kinetra
     const bool ghost = commands.debug && commands.ghost;
     choose_camera_target(ghost);
     update_camera(elapsed, commands, camera);
-    stream(camera);
+    stream(camera, view);
     if (const auto pointer = world_pointer(commands)) {
-        apply_pointer(*pointer, camera);
+        apply_pointer(*pointer, kinetra::SceneCamera{camera, view});
         choose_camera_target(ghost);
         place_camera(camera);
-        stream(camera);
+        stream(camera, view);
     }
     const double rate = time_.rate(double(commands.ups));
     const bool rate_changed = run_.rate() != rate;

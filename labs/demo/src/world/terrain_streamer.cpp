@@ -1,5 +1,6 @@
 #include "demo/world/terrain_streamer.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace demo {
@@ -24,6 +25,10 @@ Aabb TerrainStreamer::world(Aabb area) const {
         return area;
     const Vec2 corner = origin();
     return {area.min + corner, area.max + corner};
+}
+
+bool TerrainStreamer::loads(Terrain::Coordinate chunk, std::size_t body) const {
+    return std::ranges::binary_search(sources_, std::optional(Source{chunk, body}));
 }
 
 void TerrainStreamer::index_loaded() {
