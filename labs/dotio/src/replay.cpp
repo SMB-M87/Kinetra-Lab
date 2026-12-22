@@ -27,8 +27,9 @@ float word_value(std::string_view word) {
     return std::bit_cast<float>(kinetra::number_of<std::uint32_t>(word, "number", 16));
 }
 
-void check_commands(const kinetra::RunRecord &record) {
+kinetra::Vec2 widest_view(const kinetra::RunRecord &record) {
     FrameInput scratch;
+    kinetra::Vec2 widest;
     const auto commands = replay_commands(scratch);
     for (const auto &command : record.commands) {
         std::vector<std::string_view> words;
@@ -45,7 +46,9 @@ void check_commands(const kinetra::RunRecord &record) {
         if (found == commands.end())
             throw std::invalid_argument("it holds an unknown command: " + std::string(words.front()));
         found->run(std::span<const std::string_view>(words).subspan(1));
+        widest = {std::max(widest.x, scratch.viewport.x), std::max(widest.y, scratch.viewport.y)};
     }
+    return widest;
 }
 
 std::string pair_text(kinetra::Vec2 value) {
@@ -304,7 +307,7 @@ ReplayOpening open_replay(std::string_view text) {
         const auto kills = record.setting("kills");
         replay.kills = kills ? kinetra::number_of<int>(*kills, "kills") : 0;
         replay.date = record.setting("date").value_or("");
-        check_commands(record);
+        replay.view = widest_view(record);
     } catch (const std::exception &error) {
         return refuse("Not a Dotio replay: " + std::string(error.what()) + ".");
     }
@@ -359,6 +362,7 @@ bool ReplayPlayer::run_one() {
     if (replayer_->finished())
         return false;
     replayer_->next();
+    application_->follow_trails();
     if (!replayer_->result().divergence && !snapshots_.empty() &&
         tick() >= snapshots_.back().tick + replay_snapshot_ticks)
         take_snapshot();
@@ -376,6 +380,8 @@ void ReplayPlayer::restore_before(std::uint64_t tick_wanted, std::uint64_t frame
     auto restored = restored_snapshot(in);
     if (!restored)
         return;
+    restored->debug = application_->debug;
+    restored->layers = application_->layers;
     application_ = std::move(restored);
     application_->simulation().set_after_death(AfterDeath::wait);
     application_->time().set_paused(true);

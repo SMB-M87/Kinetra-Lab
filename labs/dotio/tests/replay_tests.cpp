@@ -302,6 +302,36 @@ TEST_CASE("the kept replay of a version still plays on this build (#477)") {
     CHECK(player.finished());
 }
 
+TEST_CASE("the debug view draws trails in a replay, outlasts a jump back and changes no tick (#1171)") {
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v1-seed-42.txt");
+    REQUIRE(in);
+    std::ostringstream text;
+    text << in.rdbuf();
+    ReplayPlayer player(opened(text.str()));
+    player.shown().debug = true;
+    player.shown().layers = Layers::all();
+    const auto trails = [&player] {
+        std::size_t count = 0;
+        for (std::size_t slot = 0; slot < player.shown().simulation().get_enemies().get_size(); ++slot)
+            count += player.shown().trail(slot) != nullptr;
+        return count;
+    };
+    play_to_end(player);
+    CHECK(player.finished());
+    CHECK_FALSE(player.divergence());
+    CHECK(trails() > 0);
+
+    player.seek(player.replay().first_tick + 120);
+    for (int i = 0; i < 10; ++i)
+        player.advance(0);
+    CHECK(player.tick() < player.replay().last_tick);
+    CHECK(player.shown().debug);
+    CHECK(player.shown().layers == Layers::all());
+    play_to_end(player);
+    CHECK(player.finished());
+    CHECK_FALSE(player.divergence());
+}
+
 TEST_CASE("write the kept replay of this version" * doctest::skip()) {
     std::ofstream(DOTIO_TEST_DATA "/replay-v1-seed-42.txt") << played_run(42, Difficulty::hard);
 }
