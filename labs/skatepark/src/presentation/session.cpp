@@ -267,6 +267,15 @@ class ParkSession final : public RideSession {
         return ground && rider_.airborne() ? std::max(ground->distance - wheel, 0.f) : 0;
     }
 
+    kinetra::Vec2 whole_park_view(kinetra::Vec2 rider, const kinetra::Camera2D &camera) const {
+        const auto middle = extent_.center();
+        const auto kept = [&](float at, float center, float pixels) {
+            const float reach = std::max(camera.world_length(pixels / 2 - look::map_margin_pixels), 0.f);
+            return center + (at - std::clamp(at, center - reach, center + reach));
+        };
+        return {kept(rider.x, middle.x, camera.viewport.x), kept(rider.y, middle.y, camera.viewport.y)};
+    }
+
     void look_from_above(kinetra::Camera2D &camera) {
         const float whole = whole_park_zoom(extent_, camera.viewport);
         const float closest = std::max(closest_zoom, whole);
@@ -275,7 +284,7 @@ class ParkSession final : public RideSession {
             kinetra::zoom(camera, actions_.zoom, {whole, closest});
         zoom_ = camera.pixels_per_unit / whole;
         const auto at = seen().pose.position;
-        camera.position = zoom_ > 1 ? kinetra::Vec2{at.x, at.y} : extent_.center();
+        camera.position = zoom_ > 1 ? kinetra::Vec2{at.x, at.y} : whole_park_view({at.x, at.y}, camera);
     }
 
     Park park_;

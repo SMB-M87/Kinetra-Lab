@@ -95,6 +95,7 @@ constexpr kinetra::Surface surface(Surface of) {
 
 inline constexpr float mural_margin = 0.15f, bowl_mural_share = 0.9f, disc_radius = 2.2f, disc_room = 12;
 inline constexpr float slab_shade = 0.95f;
+inline constexpr float map_margin_pixels = 40;
 inline constexpr float detail = 0.003f, shade_every = 0.5f, grass_shade_every = 1.5f;
 inline constexpr float sky_reach = 25;
 inline constexpr std::size_t sky_directions = 32, shaded_at_once = 4;
