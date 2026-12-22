@@ -3649,6 +3649,17 @@ TEST_CASE("in debug mode the census, the flows and the chronicle stand above the
     CHECK(beside);
 }
 
+TEST_CASE("the film of the energy flows, 1920x1080 in debug mode with the statistics and the map open, shows "
+          "the flows panel, and without debug mode it does not (#1071)") {
+    constexpr Vec2 film{1920, 1080};
+    evo::Application application(flowing_open_world());
+    open_statistics(application);
+    REQUIRE_FALSE(application.map_folded);
+    CHECK_FALSE(sheet_of(application, film).flows.has_value());
+    application.debug = true;
+    CHECK(sheet_of(application, film).flows.has_value());
+}
+
 TEST_CASE("Evo's UPS meter stays full in every slow motion while the world keeps up (#1237)") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();
