@@ -444,6 +444,265 @@ TEST_CASE("The limbs join joints of the skeleton, each with a thickness") {
 
 namespace {
 
+constexpr int sixth_of_a_second = feel::ticks_per_second / 6;
+
+Part block(float height) {
+    return {.kind = PartKind::platform,
+            .sizes = {{Size::length, 4}, {Size::width, 4}, {Size::height, height}}};
+}
+
+RiderState standing_on(const kinetra::SolidScene &scene, kinetra::Vec2 place, int turn) {
+    RiderState state;
+    state.board =
+        kinetra::rolling_state_at(standing_at(scene, {.place = place, .turn = turn}), {0, 0, feel::stand});
+    state.push_left = -feel::push_rest;
+    return state;
+}
+
+struct Figure {
+    Figure(const kinetra::SolidScene &place, const RiderState &ride, Footing footing = Footing::regular)
+        : scene(&place), figure(place, ride, footing) {}
+
+    void hold(const RiderState &ride, int steps, const RiderMoves &moves = {}) {
+        for (int i = 0; i < steps; ++i) {
+            const auto before = pose().joints;
+            figure.step(*scene, ride, moves);
+            for (std::size_t joint = 0; joint < joint_count; ++joint)
+                biggest = std::max(biggest, gap(before[joint], pose().joints[joint]));
+        }
+    }
+    const RiderPose &pose() const { return figure.pose(); }
+
+    const kinetra::SolidScene *scene;
+    RiderFigure figure;
+    float biggest{};
+};
+
+struct Buried {
+    float depth{};
+    std::size_t joint{};
+    float x{};
+    int turn{};
+};
+
+Buried deepest_after_falls(const kinetra::SolidScene &scene, std::initializer_list<float> places) {
+    Buried worst{.depth = 1000};
+    for (const float x : places)
+        for (int turn = 0; turn < turns; ++turn) {
+            auto state = standing_on(scene, {x, 0}, turn);
+            Figure fallen(scene, state);
+            state.stance = Stance::fallen;
+            fallen.hold(state, feel::ticks_per_second);
+            for (std::size_t joint = 0; joint < joint_count; ++joint)
+                if (const float depth = distance_to(scene, fallen.pose().joints[joint]); depth < worst.depth)
+                    worst = {depth, joint, x, turn};
+        }
+    return worst;
+}
+
+std::vector<RiderState> ways_to_ride(const RiderState &standing) {
+    std::vector<RiderState> ways;
+    for (const float travel : {1.f, -1.f}) {
+        auto way = standing;
+        way.travel = travel;
+        ways.push_back(way);
+        way.stance = Stance::crouching;
+        way.board.weight.z = feel::crouch;
+        ways.push_back(way);
+        way.stance = Stance::popping;
+        way.board.weight.z = feel::stretch;
+        ways.push_back(way);
+        way.stance = Stance::riding;
+        way.air_seconds = 0.5f;
+        ways.push_back(way);
+        way.air_seconds = 0;
+        way.board.weight = {-feel::lean_back * travel, 0, feel::crouch};
+        ways.push_back(way);
+        way.board.weight = {0, 0, feel::stand};
+        for (const float lean : {feel::lean_slow, -feel::lean_slow}) {
+            way.board.axle_lean = {lean, lean};
+            ways.push_back(way);
+        }
+        way.board.axle_lean = {};
+        way.board.slides[0] = kinetra::SlideHold{};
+        ways.push_back(way);
+    }
+    return ways;
+}
+
+}
+
+TEST_CASE("A rider who falls beside a wall lies in front of it, no joint inside it") {
+    const auto place = park_scene({ground(), block(2)});
+    const auto worst = deepest_after_falls(place.scene, {-2.3f, -2.5f, -2.8f, -3.2f});
+    CAPTURE(worst.joint);
+    CAPTURE(worst.x);
+    CAPTURE(worst.turn);
+    CHECK(worst.depth > 0);
+}
+
+TEST_CASE("A rider who falls at a low step lies over it, no joint inside it") {
+    const auto place = park_scene({ground(), block(0.2f)});
+    const auto worst = deepest_after_falls(place.scene, {-1.6f, -1.9f, -2.2f, -2.5f, -2.9f});
+    CAPTURE(worst.joint);
+    CAPTURE(worst.x);
+    CAPTURE(worst.turn);
+    CHECK(worst.depth > 0);
+}
+
+TEST_CASE("Both feet stay planted in every way to ride and with every grab, however the board is turned") {
+    const auto place = park_scene({ground()});
+    const std::array board_turns{kinetra::Quaternion{}, kinetra::rotation_about({0, 1, 0}, 1.4f),
+                                 kinetra::rotation_about({1, 0, 0}, 3),
+                                 kinetra::rotation_about({1, 1, 1}, 2)};
+    for (const auto footing : footings)
+        for (const auto &turn : board_turns)
+            for (const auto &way : ways_to_ride(standing_on(place.scene, {}, 0)))
+                for (const auto grab : {Grab::none, Grab::nose, Grab::tail, Grab::toes, Grab::heels}) {
+                    auto state = way;
+                    state.board.rotation = turn;
+                    Figure figure(place.scene, state, footing);
+                    figure.hold(state, 60, {.grab = grab});
+                    CHECK(both_feet(figure.pose()));
+                    const auto board = state.board.pose();
+                    const auto from_home = [&](Joint ankle, bool is_left) {
+                        return gap(kinetra::to_local(board, figure.pose().at(ankle)),
+                                   ankle_on_board(footing, is_left));
+                    };
+                    CHECK(from_home(Joint::left_ankle, true) < 2e-3f);
+                    CHECK(from_home(Joint::right_ankle, false) < 2e-3f);
+                    check_body(figure.pose(), moving_elbow);
+                }
+}
+
+TEST_CASE("No change from one way to ride to another makes a joint jump, whatever the hands do") {
+    const auto place = park_scene({ground()});
+    const auto ways = ways_to_ride(standing_on(place.scene, {}, 0));
+    float biggest = 0;
+    for (const auto &from : ways)
+        for (const auto &to : ways)
+            for (const auto grab : grabs) {
+                auto start = from;
+                start.board.weight = to.board.weight;
+                start.board.axle_lean = to.board.axle_lean;
+                Figure figure(place.scene, start);
+                figure.hold(start, sixth_of_a_second, {.grab = grab});
+                figure.hold(to, 6);
+                figure.hold(to, sixth_of_a_second, {.grab = Grab::nose});
+                figure.hold(start, sixth_of_a_second, {.grab = Grab::tail, .feet_free = true});
+                biggest = std::max(biggest, figure.biggest);
+            }
+    CHECK(biggest > 0);
+    CHECK(biggest < biggest_move);
+}
+
+TEST_CASE("The pose does not depend on where in the park a ride is or which way it goes") {
+    const auto place = park_scene({ground()});
+    const kinetra::Pose elsewhere{{7, -4, 0}, kinetra::rotation_about({0, 0, 1}, 2.5f)};
+    const auto moved = [&](RiderState state) {
+        state.board.position = kinetra::to_world(elsewhere, state.board.position);
+        state.board.rotation = elsewhere.rotation * state.board.rotation;
+        state.board.velocity = kinetra::rotated(state.board.velocity, elsewhere.rotation);
+        return state;
+    };
+    auto state = standing_on(place.scene, {}, 0);
+    state.board.velocity = {3, 0, 0};
+    Figure here(place.scene, state), there(place.scene, moved(state));
+    const auto together = [&](int steps, const RiderMoves &moves = {}) {
+        float apart = 0;
+        for (int i = 0; i < steps; ++i) {
+            here.hold(state, 1, moves);
+            there.hold(moved(state), 1, moves);
+            for (std::size_t joint = 0; joint < joint_count; ++joint)
+                if (joint != static_cast<std::size_t>(Joint::left_elbow) &&
+                    joint != static_cast<std::size_t>(Joint::right_elbow))
+                    apart = std::max(apart, gap(kinetra::to_world(elsewhere, here.pose().joints[joint]),
+                                                there.pose().joints[joint]));
+        }
+        CHECK(apart < 5e-3f);
+    };
+    together(30, {.grab = Grab::toes});
+    state.stance = Stance::fallen;
+    together(feel::ticks_per_second);
+    state.stance = Stance::riding;
+    together(feel::ticks_per_second);
+}
+
+TEST_CASE("Holding UP takes the foot to the ground once for every push, and back onto the board after it") {
+    Watched watched({ground()}, Footing::regular);
+    watched.go(0.6f);
+    int pushes = 0, strokes = 0;
+    bool low = false, stood = both_feet(watched.pose());
+    float before = watched.state().push_left;
+    watched.go(3, up, {}, [&] {
+        const auto &state = watched.state();
+        if (state.push_left > before) {
+            ++pushes;
+            CHECK(stood);
+        }
+        stood = both_feet(watched.pose());
+        before = state.push_left;
+        const bool now = watched.pose().at(Joint::right_ankle).z < body::ankle_height + 0.02f;
+        strokes += now && !low;
+        low = now;
+    });
+    CHECK(pushes == 3);
+    CHECK(strokes == pushes);
+}
+
+TEST_CASE("A figure made in the middle of a push has its foot off the board, as the ride has") {
+    Watched watched({ground()});
+    watched.go(0.6f);
+    watched.go(feel::push_seconds / 2, up);
+    REQUIRE_FALSE(watched.pose().right_foot_on_board);
+    const RiderFigure fresh(watched.ride.place.scene, watched.state());
+    CHECK_FALSE(fresh.pose().right_foot_on_board);
+    CHECK(gap(fresh.pose().at(Joint::right_ankle), watched.pose().at(Joint::right_ankle)) < 0.1f);
+}
+
+TEST_CASE("A restart puts a rider who rides on the board at once, and one who lies beside it") {
+    const RideControls restart{.restart = true};
+    Watched riding({ground()}, Footing::regular, 5);
+    riding.go(1);
+    riding.go(feel::tick_seconds, restart);
+    CHECK(both_feet(riding.pose()));
+    check_feet(riding, Footing::regular);
+    CHECK(gap(riding.pose().at(Joint::pelvis), riding.board().position) < 1.2f);
+
+    Watched fallen({ground(), wall()}, Footing::regular, 7);
+    fallen.fall();
+    fallen.go(0.5f);
+    fallen.go(feel::tick_seconds, restart);
+    REQUIRE(fallen.state().stance == Stance::riding);
+    check_lying(fallen);
+    CHECK(gap(fallen.pose().at(Joint::pelvis), fallen.board().position) < 1);
+    fallen.go(0.7f);
+    CHECK(both_feet(fallen.pose()));
+}
+
+TEST_CASE("A rider who falls again while getting up lies down again without a jump") {
+    const auto place = park_scene({ground()});
+    const auto standing = standing_on(place.scene, {}, 0);
+    auto lying = standing;
+    lying.stance = Stance::fallen;
+    for (const int up_for : {1, 20, 40, 70}) {
+        CAPTURE(up_for);
+        Figure figure(place.scene, lying);
+        figure.hold(standing, 1);
+        figure.biggest = 0;
+        figure.hold(standing, up_for);
+        figure.hold(lying, feel::ticks_per_second);
+        CHECK(figure.biggest < biggest_move);
+        CHECK(figure.biggest > 0);
+        CHECK(distance_to(place.scene, figure.pose().at(Joint::pelvis)) < 0.2f);
+        CHECK(distance_to(place.scene, figure.pose().at(Joint::head)) < 0.2f);
+        CHECK_FALSE(figure.pose().left_foot_on_board);
+        CHECK_FALSE(figure.pose().right_foot_on_board);
+    }
+}
+
+namespace {
+
 void ride_at_random(unsigned first) {
     int falls = 0, grabbed = 0;
     float biggest = 0;
