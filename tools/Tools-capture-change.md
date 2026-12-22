@@ -46,6 +46,8 @@ Another size for the stills means changing `stills.h` and the size that `kinetra
 
 **A script only presses and points.** It changes a lab through `kinetra::Input` and nothing else. Dotio's player may look into the world, but not touch it. So a capture never shows what a person could not do.
 
+**The launcher moves as it does for a player.** The launcher fades a screen in when it switches between the menu and a lab, and a card's overlay grows in under the pointer. A clip that plays through the launcher shows both, except in calm mode, which has no fade. A still of the menu is taken after one second, when the overlay has settled. So a new script for a menu still also advances the menu on every frame before it writes the picture, as `write_settled_menu` in `scenes.cpp` does.
+
 **One window at a time.** Each scene makes its own `Runtime` and closes it again before the next. Dotio's world exists only once per program, so two sessions cannot live side by side.
 
 **A name is a file name.** A scene's name is its file in the gallery. Clips of Lab end in `-clip`, those of Kinetra start with `ui-`. READMEs refer to these names, and a test checks that they exist.
@@ -78,6 +80,7 @@ In the source, `scenes/` holds the scripts and the two measurements of i4sim. `t
 | `kinetra_capture_smoke` | A few real captures, one of them twice with equal pictures | Graphics |
 | `kinetra_capture_launcher_cards` | The drawn proposals for the launcher's cards still render | Graphics |
 | `kinetra_capture_flash` | In calm mode no lab flashes more often than allowed, in its first three seconds | Graphics |
+| `kinetra_capture_motion` | Launcher clips fade at each switch and show the card's overlay grow, calm mode has no fade, and the menu stills show the overlay at full strength | Graphics |
 | `kinetra_capture_release_stream`, `kinetra_capture_release_energy` | Two scenes of [the v0.3.0 video](Tools-capture-releases-v0_3_0) still show what they should; not in CI | Evo |
 
 ```sh
@@ -85,7 +88,7 @@ cmake --build --preset dev --target kinetra_capture_tests && ctest --preset dev-
 cmake --build --preset graphics --target kinetra_capture && ctest --preset graphics -R kinetra_capture_smoke
 ```
 
-A *flash* in that test is a rise and a fall of the whole picture's brightness by more than a tenth. Fast flashing can be unpleasant or even dangerous for some people, and calm mode promises to avoid it.
+A *flash* in `kinetra_capture_flash` is a rise and a fall of the whole picture's brightness by more than a tenth. Fast flashing can be unpleasant or even dangerous for some people, and calm mode promises to avoid it.
 
 ## Open points
 
