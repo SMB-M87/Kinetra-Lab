@@ -40,7 +40,7 @@ struct PathSettings {
     bool pursuit{};
     bool flow_fields{};
     int flow_field_agents{2};
-    float flow_field_radius{4};
+    float flow_field_radius{3};
     bool slot_assignment{};
 };
 

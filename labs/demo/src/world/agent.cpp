@@ -135,7 +135,8 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, con
     steers_without_route_ = wandering && tuning.wander.mode == WanderMode::steering;
     if (steers_without_route_)
         return steer_wander(*wandering, dt, body, tuning);
-    if (guide && !wandering && !guide->reached(body.position) && !guide->bottom(body.position)) {
+    if (guide && !wandering && !guide->reached(body.position) && !guide->bottom(body.position) &&
+        !planning.navigation.clear(body.position, goal())) {
         const kinetra::Vec2 direction = guide->direction(body.position);
         if (direction != kinetra::Vec2{}) {
             on_field_ = true;

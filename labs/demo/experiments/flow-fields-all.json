@@ -1,0 +1,18 @@
+{
+  "lab": "demo",
+  "description": "Flow fields in every showcase (#247): each agent's own route against one flow field per destination group, thirty seeds of a minute that no value was chosen on (the group radius of 3 and leaving the field once the own goal is in sight were chosen on seeds 1 to 30); it passes when deep overlaps and contact episodes are not worse and legs per minute not worse than 5 %. The 5 % holds for each showcase by itself: read it in the rows per scenario of the report. Rally and Bottleneck keep their contact episodes near zero",
+  "seconds": 60,
+  "budgetSeconds": 300,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "rally"],
+  "seeds": {"from": 31, "count": 30},
+  "baseline": "routes",
+  "gates": [
+    {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "contact_episodes", "rule": "not_worse", "floor": 1, "relative": 0.05},
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.05}
+  ],
+  "variants": {
+    "routes": {},
+    "fields": {"paths": {"flowFields": true}}
+  }
+}
