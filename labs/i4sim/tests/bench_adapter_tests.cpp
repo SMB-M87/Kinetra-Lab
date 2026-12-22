@@ -593,7 +593,7 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
         CHECK(result.waiting_seconds * 10 == doctest::Approx(std::round(result.waiting_seconds * 10)));
         const auto &causes = result.planning.waiting_seconds;
         CHECK(std::accumulate(causes.begin(), causes.end(), 0.0) == doctest::Approx(result.waiting_seconds));
-        CHECK(result.planning.longest_standstill <= 6);
+        CHECK(result.planning.longest_standstill <= doctest::Approx(4));
         CHECK(result.safety_cuts - result.negligible_cuts == result.safety_stop_ticks);
         CHECK(result.violations == std::array<std::uint64_t, 3>{});
         CHECK_FALSE(result.first_violation_tick);
@@ -607,6 +607,65 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
           "The warm-up must be at least 0 and shorter than seconds");
     CHECK(fault({"test-environment"}, {{"a", "{}"}}, 1, -1) ==
           "The warm-up must be at least 0 and shorter than seconds");
+}
+
+namespace {
+MotionSettings planning_motion(bool policies) {
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.heatmap = false;
+    motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
+        motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = policies;
+    return motion;
+}
+}
+
+TEST_CASE("the measurements before and after a warm-up add up to those of the whole run") {
+    const auto motion = planning_motion(true);
+    const auto blueprint = load_blueprint(blueprint_directory() / "4320x2400.json");
+    const std::uint64_t half = 8000;
+    const auto before = run_motion(blueprint, 3, motion, {.ticks = half});
+    const auto after = run_motion(blueprint, 3, motion, {.ticks = 2 * half, .warmup_ticks = half});
+    const auto whole = run_motion(blueprint, 3, motion, {.ticks = 2 * half, .keep_events = true});
+    const auto sum = [&](auto field) {
+        CHECK(field(before.planning) + field(after.planning) == doctest::Approx(field(whole.planning)));
+        return field(whole.planning);
+    };
+    const auto events = [&](auto matches) { return double(std::ranges::count_if(whole.events, matches)); };
+    CHECK(sum([](const PlanningRun &run) { return double(run.replans); }) > 0);
+    CHECK(sum([](const PlanningRun &run) { return double(run.route_recoveries); }) > 0);
+    CHECK(sum([](const PlanningRun &run) { return double(run.right_of_ways); }) ==
+          events([](const SimulationEvent &event) { return event.kind == EventKind::right_of_way_granted; }));
+    CHECK(sum([](const PlanningRun &run) { return double(run.make_ways); }) ==
+          events([](const SimulationEvent &event) { return event.kind == EventKind::make_way_started; }));
+    CHECK(sum([](const PlanningRun &run) { return double(run.passing_timeouts); }) ==
+          events([](const SimulationEvent &event) { return event.end == PassingEnd::no_progress; }));
+    sum([](const PlanningRun &run) { return double(run.corridor_recoveries); });
+    sum([](const PlanningRun &run) { return double(run.stranded); });
+    sum([](const PlanningRun &run) { return double(run.departures); });
+    for (std::size_t cause = 0; cause < wait_cause_count; ++cause) {
+        CAPTURE(cause);
+        sum([&](const PlanningRun &run) { return run.waiting_seconds[cause]; });
+    }
+    const auto empty_meters = [](const MotionRun &run) {
+        return run.planning.empty_travel_per_product * run.products_per_hour * double(run.measured_ticks) /
+               200 / 3600;
+    };
+    REQUIRE(after.completed > before.completed);
+    CHECK(empty_meters(before) + empty_meters(after) == doctest::Approx(empty_meters(whole)));
+}
+
+TEST_CASE("the causes add up to the waiting when a warm-up ends inside a waiting window") {
+    const auto blueprint = load_blueprint(blueprint_directory() / "4320x2400.json");
+    for (const std::uint64_t warmup : {4000U, 4010U}) {
+        CAPTURE(warmup);
+        const auto run =
+            run_motion(blueprint, 3, planning_motion(false), {.ticks = 6000, .warmup_ticks = warmup});
+        const auto &causes = run.planning.waiting_seconds;
+        CHECK(run.waiting_seconds > 0);
+        CHECK(std::accumulate(causes.begin(), causes.end(), 0.0) == doctest::Approx(run.waiting_seconds));
+    }
 }
 
 TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers first touch") {
