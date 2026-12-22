@@ -2249,39 +2249,45 @@ TEST_CASE("the end report names the run and shows its numbers, its throughput be
     CHECK(i4sim::clock_text(-1) == "0:00:00");
 }
 
-TEST_CASE("a stall line of the end report says why the mover stood still and who blocked it (#1150)") {
+TEST_CASE("a stall line of the end report says why the mover stood still and who blocked it, and calls the "
+          "cause of a stall that is still on its first (#1150)") {
     using i4sim::StallReason;
     struct Cause {
         StallReason reason;
         std::optional<std::size_t> blocker;
-        std::string_view text;
+        std::string_view ended, ongoing;
     };
     constexpr std::size_t no_mover = 2;
-    for (const auto &cause : {Cause{StallReason::stationary_blocker, 0, " · blocked by M4"},
-                              Cause{StallReason::stationary_blocker, std::nullopt, " · blocked"},
-                              Cause{StallReason::stationary_blocker, no_mover, " · blocked"},
-                              Cause{StallReason::opposing_mover, 0, " · head-on with M4"},
-                              Cause{StallReason::opposing_mover, std::nullopt, " · head-on"},
-                              Cause{StallReason::pushed_back, 0, " · pushed back by M4"},
-                              Cause{StallReason::pushed_back, std::nullopt, " · pushed back"},
-                              Cause{StallReason::oscillating, std::nullopt, " · back and forth"},
-                              Cause{StallReason::unknown, std::nullopt, ""}}) {
-        CAPTURE(i4sim::name(cause.reason));
-        CAPTURE(cause.text);
-        i4sim::RunReport report;
-        report.movers = {{"M4", 0, 0, 0}, {"M2", 0, 0, 0}};
-        report.stalls = {{.mover = 1,
-                          .started_seconds = 10,
-                          .seconds = 2,
-                          .ongoing = true,
-                          .reason = cause.reason,
-                          .blocker = cause.blocker,
-                          .near = "Kuka_1"}};
-        const auto screen = i4sim::end_report_screen(report);
-        const auto &lines = std::get<kinetra::ui::EndNotes>(screen.sections[3]).lines;
-        REQUIRE(lines.size() == 2);
-        CHECK(lines[1] == "0:00:10  M2 near Kuka_1 · 2 s, still on" + std::string(cause.text));
-    }
+    for (const auto &cause :
+         {Cause{StallReason::stationary_blocker, 0, " · blocked by M4", " · first blocked by M4"},
+          Cause{StallReason::stationary_blocker, std::nullopt, " · blocked", " · first blocked"},
+          Cause{StallReason::stationary_blocker, no_mover, " · blocked", " · first blocked"},
+          Cause{StallReason::opposing_mover, 0, " · head-on with M4", " · first head-on with M4"},
+          Cause{StallReason::opposing_mover, std::nullopt, " · head-on", " · first head-on"},
+          Cause{StallReason::pushed_back, 0, " · pushed back by M4", " · first pushed back by M4"},
+          Cause{StallReason::pushed_back, std::nullopt, " · pushed back", " · first pushed back"},
+          Cause{StallReason::oscillating, std::nullopt, " · back and forth", " · back and forth"},
+          Cause{StallReason::unknown, std::nullopt, "", ""}})
+        for (const bool ongoing : {false, true}) {
+            CAPTURE(i4sim::name(cause.reason));
+            CAPTURE(cause.ended);
+            CAPTURE(ongoing);
+            i4sim::RunReport report;
+            report.movers = {{"M4", 0, 0, 0}, {"M2", 0, 0, 0}};
+            report.stalls = {{.mover = 1,
+                              .started_seconds = 10,
+                              .seconds = 2,
+                              .ongoing = ongoing,
+                              .reason = cause.reason,
+                              .blocker = cause.blocker,
+                              .near = "Kuka_1"}};
+            const auto screen = i4sim::end_report_screen(report);
+            const auto &lines = std::get<kinetra::ui::EndNotes>(screen.sections[3]).lines;
+            REQUIRE(lines.size() == 2);
+            CHECK(lines[1] ==
+                  "0:00:10  M2 near Kuka_1 · 2 s" +
+                      (ongoing ? ", still on" + std::string(cause.ongoing) : std::string(cause.ended)));
+        }
 }
 
 namespace {
@@ -2353,7 +2359,7 @@ TEST_CASE("the end report keeps every section, and the reasons of its stalls, on
     for (const Vec2 size : {Vec2{390, 844}, Vec2{1280, 720}}) {
         CAPTURE(size.x);
         const auto [screen, layout, stall] = fitted_report(report, size);
-        CHECK(stall.ends_with(" · pushed back by APM4230_13"));
+        CHECK(stall.ends_with(" · first pushed back by APM4230_13"));
         REQUIRE(layout.sections.size() == 5);
         for (const auto &section : layout.sections) {
             CHECK(section.size.y > 0);
@@ -2375,7 +2381,7 @@ TEST_CASE("on a small phone the end report leaves out the reasons of long stalls
         CHECK(layout.sections[3].bottom() <= layout.action.top());
     }
     CHECK_MESSAGE(
-        fitted_report(stalled_report(1), {360, 640}).stall.ends_with(" · pushed back by APM4230_13"),
+        fitted_report(stalled_report(1), {360, 640}).stall.ends_with(" · first pushed back by APM4230_13"),
         "the reasons stay where they fit");
 }
 
@@ -2394,7 +2400,7 @@ TEST_CASE(
     CHECK(stall_lines(i4sim::end_report_screen(report)) ==
           std::vector<std::string>{"STALLS · 5, LONGEST FIRST", "0:00:00  A · 9 s · pushed back by C",
                                    "0:00:00  B · 8 s · back and forth",
-                                   "0:00:00  C · 7 s, still on · head-on with B",
+                                   "0:00:00  C · 7 s, still on · first head-on with B",
                                    "0:00:00  C · 6 s · blocked by A"});
 }
 
@@ -2410,11 +2416,12 @@ TEST_CASE(
     std::vector<std::string> causes;
     SUBCASE("a broken mover on the goal") {
         simulation.toggle_mover(1);
-        causes = {"APM4220_west blocked by APM4220_east"};
+        causes = {"APM4220_west first blocked by APM4220_east"};
     }
     SUBCASE("two movers nose to nose") {
         REQUIRE(simulation.move_to(1, {300, 700}));
-        causes = {"APM4220_east head-on with APM4220_west", "APM4220_west head-on with APM4220_east"};
+        causes = {"APM4220_east first head-on with APM4220_west",
+                  "APM4220_west first head-on with APM4220_east"};
     }
     simulation.run();
     for (int tick = 0; tick < 3000; ++tick)

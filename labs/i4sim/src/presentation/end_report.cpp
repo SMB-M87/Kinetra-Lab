@@ -108,13 +108,14 @@ ui::EndNotes movers(const RunReport &report) {
 std::string cause(const RunReport &report, const ReportStall &stall) {
     const bool known = stall.blocker && *stall.blocker < report.movers.size();
     const std::string blocker = known ? report.movers[*stall.blocker].id : std::string{};
+    const std::string when = stall.ongoing ? "first " : "";
     switch (stall.reason) {
     case StallReason::stationary_blocker:
-        return known ? "blocked by " + blocker : "blocked";
+        return when + (known ? "blocked by " + blocker : "blocked");
     case StallReason::opposing_mover:
-        return known ? "head-on with " + blocker : "head-on";
+        return when + (known ? "head-on with " + blocker : "head-on");
     case StallReason::pushed_back:
-        return known ? "pushed back by " + blocker : "pushed back";
+        return when + (known ? "pushed back by " + blocker : "pushed back");
     case StallReason::oscillating:
         return "back and forth";
     case StallReason::unknown:
