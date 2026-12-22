@@ -68,7 +68,7 @@ Scenes belong to a gallery, which says where their files go:
 | Kinetra | `external/Kinetra/docs/media` | `capture_media.sh` |
 | Study | `labs/evo/docs/ui-study/`, beside Evo's study of its panels | Name only |
 | Shorts | None; parts of the [shorts](Tools-capture-shorts) | Name only |
-| Style | None; proposals for a new look, for the user to choose from | Name only |
+| Style | None; pictures of one feature each: the explain layer, and Dotio's end screen and movable HUD parts | Name only |
 
 "Name only" means that `capture_media.sh` skips them, and you ask the tool for them by name.
 

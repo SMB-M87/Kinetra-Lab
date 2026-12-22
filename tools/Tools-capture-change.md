@@ -78,7 +78,6 @@ In the source, `scenes/` holds the scripts and the two measurements of i4sim. `t
 | `kinetra_capture_tour_tools` | The texts for the upload, the timing of the voice with a stand-in, and every version's list of shots | Python 3 |
 | `kinetra_capture_arguments` | Wrong options end with a message before a window opens | Nothing |
 | `kinetra_capture_smoke` | A few real captures, one of them twice with equal pictures | Graphics |
-| `kinetra_capture_launcher_cards` | The drawn proposals for the launcher's cards still render | Graphics |
 | `kinetra_capture_flash` | In calm mode no lab flashes more often than allowed, in its first three seconds | Graphics |
 | `kinetra_capture_motion` | Launcher clips fade at each switch and show the card's overlay grow, calm mode has no fade, and the menu stills show the overlay at full strength | Graphics |
 | `kinetra_capture_release_stream`, `kinetra_capture_release_energy` | Two scenes of [the v0.3.0 video](Tools-capture-releases-v0_3_0) still show what they should; not in CI | Evo |
