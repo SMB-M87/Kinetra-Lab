@@ -426,6 +426,36 @@ TEST_CASE("LAUNCHER leaves the run, by a click and by a tap that just misses it 
     }
 }
 
+TEST_CASE("a tap that just misses LAUNCHER leaves the run while a key goes down (Kinetra#731)") {
+    Play play({360, 800});
+    play.to_open_card();
+    play.input.press(Key::d).touch_tap(1, play.button("evo.end.launcher").center() +
+                                              Vec2{0, kinetra::min_touch_target / 2 - 1});
+    play.frames(1);
+    CHECK(play.session->request() == kinetra::SessionRequest::menu);
+    CHECK(play.session->end_screen());
+}
+
+TEST_CASE(
+    "a finger that just misses a toolbar button starts no new run while a key goes down (Kinetra#731)") {
+    for (const float x : {20.f, kinetra::SettingsOverlay::help_rect().center().x, 112.f})
+        for (const float density : {1.f, 2.f}) {
+            CAPTURE(x);
+            CAPTURE(density);
+            const float y =
+                kinetra::SettingsOverlay::toolbar_height / 2 + density * kinetra::min_touch_target / 2 - 2;
+            const auto aimed = kinetra::SettingsOverlay::toolbar_at({x, y}, kinetra::Device::touch, density);
+            REQUIRE(aimed);
+            Play play({360, 800});
+            play.to_open_card();
+            play.density = density;
+            play.input.press(Key::d).touch_tap(1, {x, y});
+            play.frames(3);
+            CHECK(play.session->end_screen());
+            CHECK(play.session->explaining() == (aimed == kinetra::ToolbarButton::help));
+        }
+}
+
 TEST_CASE("no input reaches the world or the hand behind the card (#1206)") {
     Play play;
     play.to_card();

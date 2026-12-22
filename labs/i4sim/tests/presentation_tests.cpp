@@ -15,6 +15,7 @@
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/route.h"
+#include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/scene_views.h"
 
 #include "kinetra_lab/session.h"
@@ -2034,6 +2035,177 @@ TEST_CASE(
     session->advance(0.1, input.next_frame(), camera);
     CHECK_FALSE(guide->gif->take());
     CHECK_FALSE_MESSAGE(shows_card(*session, i4sim::report_screen_card), "a tap elsewhere still continues");
+}
+
+TEST_CASE("a press on `?` above the run report opens explain mode and leaves the report open") {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto help = kinetra_lab::Guide::help_rect();
+    const kinetra::Vec2 below{help.center().x, kinetra::SettingsOverlay::toolbar_height + 6};
+    REQUIRE(kinetra_lab::Guide::on_help(below, kinetra::Device::touch));
+    for (const auto &[touch, at] :
+         {std::pair{false, help.center()}, std::pair{true, help.center()}, std::pair{true, below}}) {
+        CAPTURE(touch);
+        CAPTURE(at.y);
+        auto session = running_factory("1680x960+.json");
+        kinetra::SyntheticInput input;
+        int finger = 0;
+        const auto press = [&, touch = touch](kinetra::Vec2 point) {
+            if (touch)
+                input.touch_tap(++finger, point);
+            else
+                input.move_to(point).click();
+            session->advance(0.1, input.next_frame(), camera);
+            session->advance(0.1, input.next_frame(), camera);
+        };
+        session->advance(0.1, input.next_frame(), camera);
+        press(i4sim::report_button_rect().center());
+        REQUIRE(shows_card(*session, i4sim::report_screen_card));
+        session->advance(0.6, input.next_frame(), camera);
+        press(at);
+        CHECK(session->explaining());
+        CHECK(shows_card(*session, i4sim::report_screen_card));
+        press({640, 760});
+        CHECK_MESSAGE(shows_card(*session, i4sim::report_screen_card), "a press that reads a card");
+        press(at);
+        CHECK_FALSE(session->explaining());
+        CHECK(shows_card(*session, i4sim::report_screen_card));
+        press({640, 760});
+        CHECK_FALSE(shows_card(*session, i4sim::report_screen_card));
+    }
+}
+
+namespace {
+struct OpenReport {
+    explicit OpenReport(bool debug = true) {
+        camera.viewport = {1280, 800};
+        frames(1);
+        if (!debug)
+            kinetra_lab::testing::toggle_debug_mode(*session, input, camera, {640, 760}, true);
+        input.move_to(i4sim::report_button_rect().center()).click();
+        frames(2);
+        REQUIRE(open());
+        frames(6);
+        REQUIRE(open());
+    }
+    void frames(int count) {
+        for (int frame = 0; frame < count; ++frame) {
+            auto now = input.next_frame();
+            now.density = density;
+            session->advance(0.1, now, camera);
+        }
+    }
+    void tap(kinetra::Vec2 at) {
+        input.touch_tap(++finger, at);
+        frames(2);
+    }
+    bool open() const { return shows_card(*session, i4sim::report_screen_card); }
+
+    std::unique_ptr<kinetra_lab::Session> session{running_factory("1680x960+.json")};
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+    int finger{};
+    float density{1};
+};
+}
+
+TEST_CASE("a finger that just misses a toolbar button leaves the run report open, with a key down and on a "
+          "dense screen (#731)") {
+    for (const float density : {1.f, 2.f}) {
+        const float y =
+            kinetra::SettingsOverlay::toolbar_height / 2 + density * kinetra::min_touch_target / 2 - 2;
+        for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f})
+            for (const bool key : {false, true}) {
+                CAPTURE(density);
+                CAPTURE(x);
+                CAPTURE(key);
+                OpenReport report;
+                report.density = density;
+                const auto aimed =
+                    kinetra::SettingsOverlay::toolbar_at({x, y}, kinetra::Device::touch, density);
+                REQUIRE(aimed);
+                if (key)
+                    report.input.press(kinetra::Key::d);
+                report.tap({x, y});
+                CHECK(report.open());
+                CHECK(report.session->explaining() == (aimed == kinetra::ToolbarButton::help));
+            }
+    }
+}
+
+TEST_CASE("a click just below the toolbar and a tap below its touch targets close the run report (#731)") {
+    for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f}) {
+        CAPTURE(x);
+        OpenReport clicked;
+        clicked.input.move_to({x, kinetra::SettingsOverlay::toolbar_height + 1}).click();
+        clicked.frames(2);
+        CHECK_FALSE(clicked.open());
+        OpenReport tapped;
+        tapped.tap({x, kinetra::SettingsOverlay::toolbar_height / 2 + kinetra::min_touch_target / 2 + 2});
+        CHECK_FALSE(tapped.open());
+    }
+}
+
+TEST_CASE("DEBUG above the run report opens no menu behind it, and its place closes the report while DEBUG "
+          "is not drawn (#731)") {
+    const kinetra::Vec2 at{112, kinetra::SettingsOverlay::toolbar_height / 2};
+    const kinetra::Vec2 beside{640, 760};
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        const auto press = [touch](OpenReport &report, kinetra::Vec2 point) {
+            if (touch) {
+                report.tap(point);
+            } else {
+                report.input.move_to(point).click();
+                report.frames(2);
+            }
+        };
+        OpenReport report;
+        press(report, at);
+        CHECK(report.open());
+        press(report, beside);
+        CHECK_FALSE(report.open());
+        CHECK_FALSE(shows_card(*report.session, "i4sim.menu.panel"));
+        press(report, at);
+        CHECK_MESSAGE(shows_card(*report.session, "i4sim.menu.panel"), "DEBUG reacts without the report");
+
+        OpenReport hidden(false);
+        press(hidden, at);
+        CHECK_FALSE(hidden.open());
+    }
+}
+
+TEST_CASE("SHIFT with CTRL opens no debug menu behind the run report (#731)") {
+    OpenReport report;
+    report.input.tap(kinetra::Key::shift).tap(kinetra::Key::control);
+    report.frames(2);
+    CHECK(report.open());
+    report.input.move_to({640, 760}).click();
+    report.frames(2);
+    REQUIRE_FALSE(report.open());
+    CHECK_FALSE(shows_card(*report.session, "i4sim.menu.panel"));
+}
+
+TEST_CASE("no key closes the run report while explain mode is open, and each does after it (#731)") {
+    for (const kinetra::Key key :
+         {kinetra::Key::p, kinetra::Key::escape, kinetra::Key::space, kinetra::Key::enter}) {
+        CAPTURE(static_cast<int>(key));
+        OpenReport report;
+        const auto request = report.session->request();
+        report.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE(report.session->explaining());
+        report.input.tap(key);
+        report.frames(2);
+        CHECK(report.open());
+        CHECK(report.session->request() == request);
+        report.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE_FALSE(report.session->explaining());
+        CHECK(report.open());
+        report.input.tap(key);
+        report.frames(2);
+        CHECK_FALSE(report.open());
+        CHECK(report.session->request() == request);
+    }
 }
 
 TEST_CASE("a run that reaches its time cap opens RUN COMPLETE by itself, once") {

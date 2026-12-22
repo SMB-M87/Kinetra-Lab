@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..6811907
 --- /dev/null
 +++ b/labs/evo/include/evo/film/director.inc
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,396 @@
 +// Film director for the release video (tools/capture/releases/v0_2_0): applied as a patch for
 +// the render only. Reads EVO_FILM ("key=value key=value ..."), moves the camera after each
 +// advance so that it follows a subject smoothly, eases the zoom and the speed between keys,
@@ -255,6 +255,7 @@ index 0000000..6811907
 +        if (spec_.count("track"))
 +            track_.open(spec_["track"]);
 +        app_.statistics = spec_.count("stats") && spec_["stats"] == "1";
++        app_.debug = spec_.count("debug") && spec_["debug"] == "1";
 +        events_seen_ = app_.world().chronicle().size();
 +    }
 +    bool active() const { return active_; }

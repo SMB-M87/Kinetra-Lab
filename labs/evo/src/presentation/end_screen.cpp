@@ -240,7 +240,7 @@ EndChoice EndCard::frame(ui::Frame &frame, Vec2 viewport, const kinetra::Setting
     const auto layout = ui::end_screen_layout(frame, area, *screen_);
     const auto &input = frame.input();
     const auto point = kinetra::ui_actions(input).point;
-    const auto device = kinetra::ui_actions(input).device;
+    const auto device = ui::pointing_device(input);
     const bool locked_tap = std::ranges::any_of(input.fingers, [&](const kinetra::Finger &finger) {
         return finger.ended &&
                std::ranges::find(state_.locked_fingers, finger.id) != state_.locked_fingers.end();
