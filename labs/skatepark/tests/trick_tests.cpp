@@ -10,7 +10,6 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
-#include <numbers>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
