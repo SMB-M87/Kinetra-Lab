@@ -6,6 +6,7 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/minimap.h>
+#include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/view/ui/layout.h>
 
@@ -106,17 +107,14 @@ struct HudLayout {
     float scale{};
     std::array<kinetra::ui::Rect, 3> bars{};
     kinetra::ui::Rect bars_group{};
-    std::string rates{}, population{};
+    std::vector<kinetra::ui::StatusRow> statistics{};
+    kinetra::ui::StatusStripLayout strip{};
     float statistics_scale{};
-    kinetra::Vec2 rates_origin{}, population_origin{};
-    kinetra::ui::Rect rates_rect{}, population_rect{};
 };
 kinetra::ui::Rect hud_area(kinetra::Vec2 viewport);
 kinetra::ui::Rect hud_bounds(kinetra::Vec2 viewport);
 float hud_grip_size(kinetra::Vec2 viewport);
-float hud_text_width(std::string_view text);
 HudLayout hud_layout(Application &application, kinetra::Vec2 viewport,
-                     const std::function<float(std::string_view)> &width,
                      const kinetra::ui::TouchControls<Action> *controls = nullptr,
                      const HudPlaces &places = {});
 
