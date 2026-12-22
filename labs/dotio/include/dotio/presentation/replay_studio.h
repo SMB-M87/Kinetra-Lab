@@ -32,7 +32,7 @@ inline constexpr std::string_view studio_debug_card = "dotio.replay.debug";
 inline constexpr std::string_view replays_card = "dotio.replay.list";
 inline constexpr std::array<double, 6> studio_speeds{0.25, 0.5, 1, 2, 4, 8};
 inline constexpr float ghost_pan_pixels_per_second = 500;
-inline constexpr float studio_widest_view = 3840;
+inline constexpr float studio_widest_view = 2560;
 inline constexpr std::string_view not_kept_note =
     "Not kept: it does not fit with the other replays; DOWNLOAD keeps it.";
 

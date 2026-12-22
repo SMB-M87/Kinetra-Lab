@@ -38,12 +38,16 @@ constexpr std::array<Vec2, 5> screens{{{390, 844}, {844, 390}, {360, 640}, {1280
 
 enum Button : std::size_t { back, step_back, play, step, speed, follow, debug, download, button_count };
 
-dotio::OpenedReplay kept_replay() {
+std::string kept_text() {
     std::ifstream in(DOTIO_TEST_DATA "/replay-v1-seed-42.txt");
     REQUIRE(in);
     std::ostringstream text;
     text << in.rdbuf();
-    auto opening = dotio::open_replay(text.str());
+    return std::move(text).str();
+}
+
+dotio::OpenedReplay kept_replay() {
+    auto opening = dotio::open_replay(kept_text());
     REQUIRE(opening.replay);
     return std::move(*opening.replay);
 }
@@ -646,6 +650,67 @@ TEST_CASE("the replay's free camera keeps its place when the maze shifts under y
     CHECK_FALSE(desk.studio.following());
     desk.tap(desk.button(follow).center());
     CHECK(desk.on_player());
+}
+
+TEST_CASE("the zoom of FRAME SCENE is the same at every moment of the replay (#1171)") {
+    for (const Vec2 size : screens) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        Desk desk(size);
+        desk.tap(desk.button(play).center());
+        desk.tap(desk.button(debug).center());
+        desk.tap(desk.row("dotio.replay.frame_scene").center());
+        desk.run();
+        const float zoom = desk.camera.pixels_per_unit;
+        const Rect bar = desk.bar();
+        const auto &player = desk.studio.player();
+        for (const float share : {0.f, 1.f, 0.05f, 0.f}) {
+            CAPTURE(share);
+            desk.drag(bar.center(), {bar.left() + bar.size.x * share, bar.center().y});
+            desk.run(5);
+            CHECK(desk.camera.pixels_per_unit == zoom);
+        }
+        REQUIRE(player.tick() == player.replay().first_tick);
+        desk.tap(desk.button(follow).center());
+        REQUIRE(desk.camera.pixels_per_unit == dotio::initial_zoom);
+        desk.tap(desk.row("dotio.replay.frame_scene").center());
+        desk.run();
+        CHECK_MESSAGE(desk.camera.pixels_per_unit == zoom, "also when pressed at the first tick");
+    }
+}
+
+TEST_CASE("a replay that claims a huge screen does not zoom out without end (#1171)") {
+    const std::string first = "view 44a00000 44480000";
+    auto text = kept_text();
+    REQUIRE(text.find(first) != std::string::npos);
+    text.replace(text.find(first), first.size(), "view 47800000 47800000");
+    auto opening = dotio::open_replay(text);
+    REQUIRE(opening.replay);
+    REQUIRE(opening.replay->view == Vec2{dotio::replay_widest_view, dotio::replay_widest_view});
+    dotio::ReplayStudio studio(std::move(*opening.replay));
+    studio.player().set_playing(false);
+    kinetra::Camera2D camera;
+    camera.viewport = {390, 844};
+    SyntheticInput input;
+    for (const auto &entry : studio.debug_entries())
+        if (entry.label == "FRAME SCENE")
+            entry.action();
+    studio.advance(frame_seconds, input.next_frame(), camera);
+    const float reach = 2 * dotio::Application::active_view * dotio::world_length(dotio::studio_widest_view);
+    CHECK(camera.pixels_per_unit == doctest::Approx(390 / reach));
+}
+
+TEST_CASE("an arrow key does not take the replay away from a held place on its bar (#1171)") {
+    Desk desk({1280, 800});
+    const Rect bar = desk.bar();
+    desk.input.move_to(bar.center()).press_button(MouseButton::left);
+    desk.run(3);
+    const auto held = desk.studio.player().tick();
+    desk.input.press(Key::left);
+    desk.run();
+    desk.input.release(Key::left);
+    desk.run(3);
+    CHECK(desk.studio.player().tick() == held);
 }
 
 TEST_CASE("AIDS switched on in a paused replay shows every enemy at once, and off again none (#1171)") {

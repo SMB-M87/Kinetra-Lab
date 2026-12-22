@@ -52,10 +52,12 @@ float scene_zoom(kinetra::Vec2 viewport, kinetra::Vec2 recorded) {
     if (viewport.x <= 0 || viewport.y <= 0)
         return debug_zoom_limits.minimum;
     const auto view = recorded.x > 0 && recorded.y > 0 ? recorded : viewport;
-    const auto reach = [](float pixels) {
-        return world_length(2 * Application::active_view * std::min(pixels, studio_widest_view));
+    const auto reach = [](float pixels, float watched) {
+        const float widest = std::max(watched, studio_widest_view);
+        return world_length(2 * Application::active_view * std::min(pixels, widest));
     };
-    return ui::fit_scale(viewport, {reach(view.x), reach(view.y)}, debug_zoom_limits.maximum);
+    return ui::fit_scale(viewport, {reach(view.x, viewport.x), reach(view.y, viewport.y)},
+                         debug_zoom_limits.maximum);
 }
 
 constexpr kinetra_lab::RowCard view_cards[]{{"DEBUG VIEW", "dotio.replay.debug_view"},
@@ -226,7 +228,7 @@ void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra:
         toggle_debug_panel();
     const bool had_divergence = player_.divergence().has_value();
     const auto pointed = std::exchange(bar_tick_, std::nullopt);
-    if (pointed && pointed != sought_tick_)
+    if (pointed && (pointed != sought_tick_ || player_.tick() < *pointed))
         player_.seek(*pointed);
     sought_tick_ = pointed;
     player_.advance(pointed ? 0 : elapsed);
