@@ -1,25 +1,38 @@
 add_library(kinetra_skatepark_logic src/park.cpp src/parts.cpp src/pieces.cpp
-    src/lines.cpp src/pilot.cpp src/reference_park.cpp
-    src/rider.cpp src/riders.cpp)
+    src/lines.cpp src/pilot.cpp src/reference_park.cpp src/rider.cpp src/rider_pose.cpp
+    src/riders.cpp src/tricks.cpp)
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
+add_library(kinetra_skatepark_saves src/park_file.cpp)
+target_link_libraries(kinetra_skatepark_saves PUBLIC kinetra_skatepark_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_tests PREFIX kinetra_skatepark
         SOURCES tests/control_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
-            tests/pieces_tests.cpp tests/reference_park_tests.cpp tests/rider_tests.cpp
-            tests/riders_tests.cpp
+            tests/pieces_tests.cpp tests/reference_park_tests.cpp tests/rider_pose_tests.cpp
+            tests/rider_tests.cpp tests/riders_tests.cpp tests/trick_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
     kinetra_lab_label_long(kinetra_skatepark_tests kinetra_skatepark --test-suite=long)
     kinetra_add_doctest(kinetra_skatepark_hole_tests PREFIX kinetra_skatepark_holes
         SOURCES tests/hole_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS slow TIMEOUT 600)
     kinetra_add_doctest(kinetra_skatepark_riders_tests PREFIX kinetra_skatepark_riders
         SOURCES tests/riders_soak_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS soak TIMEOUT 2400)
+    kinetra_add_doctest(kinetra_skatepark_park_file_tests PREFIX kinetra_skatepark_park_file
+        SOURCES tests/park_file_tests.cpp LIBRARIES kinetra_skatepark_saves Kinetra::Control)
+    target_compile_definitions(kinetra_skatepark_park_file_tests PRIVATE
+        SKATEPARK_TEST_RECORDS="${CMAKE_CURRENT_SOURCE_DIR}/tests/records")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_skatepark_presentation src/presentation/session.cpp src/presentation/top_view.cpp)
+    add_library(kinetra_skatepark_presentation src/presentation/park_model.cpp
+        src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/session.cpp
+        src/presentation/skateboard.cpp src/presentation/top_view.cpp)
     target_link_libraries(kinetra_skatepark_presentation
-        PUBLIC kinetra_skatepark_logic kinetra_lab Kinetra::Runtime)
+        PUBLIC kinetra_skatepark_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
+    if(BUILD_TESTING)
+        kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
+            SOURCES tests/play_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
+        kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
+    endif()
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_skatepark_presentation_tests PREFIX kinetra_skatepark_graphics

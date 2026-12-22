@@ -6,6 +6,7 @@
 #include "skatepark/control.h"
 #include "skatepark/park.h"
 #ifdef SKATEPARK_RUNTIME
+#include "launcher/alone.h"
 #include "skatepark/presentation/session.h"
 
 #include <kinetra/runtime/engine.h>
@@ -72,7 +73,8 @@ int main(int argc, char **argv) {
     try {
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         int frames = 0, riders = 0;
-        bool parts = false, data = false;
+        bool parts = false;
+        std::optional<std::string> data;
         kinetra_lab::ControlOptions control_options;
         kinetra_lab::RecordOptions record_options;
         kinetra_lab::LogOptions log_options;
@@ -86,8 +88,7 @@ int main(int argc, char **argv) {
                 riders = kinetra_lab::number_argument<int>(arguments[++i], "Invalid number of riders", 1,
                                                            most_riders);
             else if (option == "--data" && i + 1 < arguments.size()) {
-                data = true;
-                ++i;
+                data = arguments[++i];
             } else if (i + 1 < arguments.size() &&
                        (kinetra_lab::log_argument(option, arguments[i + 1], log_options) ||
                         kinetra_lab::control_argument(option, arguments[i + 1], control_options) ||
@@ -126,9 +127,13 @@ int main(int argc, char **argv) {
             {{"mode", "window"}, {"parts", park.size()}, {"frames", frames}, {"riders", riders}});
         kinetra::Runtime runtime("Skatepark", kinetra_lab::window_width, kinetra_lab::window_height,
                                  &run_log.log());
-        const auto session =
-            skatepark::create_session(park, skatepark::reference_start(), static_cast<std::size_t>(riders));
-        kinetra::run_session(runtime, *session, frames);
+        const auto store = kinetra_lab::run_store(data);
+        const launcher::Options options{
+            .guide = kinetra_lab::guide_memory(store, "skatepark"), .store = store, .log = &run_log.log()};
+        launcher::run_alone(runtime, launcher::Variant::skatepark, options,
+                            skatepark::create_session(park, skatepark::reference_start(), options.guide,
+                                                      static_cast<std::size_t>(riders)),
+                            frames);
         run_log.log().info("skatepark.run", "ended", {});
 #else
         throw std::invalid_argument("This build has no window: run --parts, --control-port or --replay");
