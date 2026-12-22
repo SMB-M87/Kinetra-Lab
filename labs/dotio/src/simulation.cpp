@@ -99,6 +99,7 @@ kinetra::Vec2 Simulation::stream_around_player() {
         }
     }
     projectiles_.shift(shift);
+    moments_.shift(shift);
     crates_.shift(shift);
     crates_.populate(grid_, offset_row_, offset_column_);
     return shift;
@@ -211,6 +212,7 @@ void Simulation::reset_tuning() {
 }
 
 void Simulation::start_round() {
+    moments_.clear();
     round_kills_ = 0;
     highest_bolt_speed_ = 0;
     round_ticks_ = 0;
@@ -239,6 +241,7 @@ void Simulation::end_round(DeathCause cause, kinetra::Vec2 from) {
     end.invulnerable_used = invulnerable_used_;
     end.balance_changed = balance_changed_;
     last_round_ = end;
+    moments_.add({.kind = MomentKind::death, .at = player_.body.position});
     if (after_death_ == AfterDeath::restart) {
         reset();
         return;
@@ -360,12 +363,13 @@ Tracker<Enemy> &Simulation::get_enemies() {
 void Simulation::update_arrows(const float delta, const bool invulnerable) {
     invulnerable_used_ = invulnerable_used_ || (invulnerable && !waiting_);
     if (const auto lethal =
-            projectiles_.update_arrows(delta, invulnerable, waiting_, player_, grid_, crates_))
+            projectiles_.update_arrows(delta, invulnerable, waiting_, player_, grid_, crates_, moments_))
         end_round(DeathCause::arrow, -*lethal);
 }
 
 void Simulation::update_bolts(const float delta) {
-    round_kills_ += projectiles_.update_bolts(delta, waiting_, get_enemies(), player_, grid_, crates_);
+    round_kills_ +=
+        projectiles_.update_bolts(delta, waiting_, get_enemies(), player_, grid_, crates_, moments_);
 }
 
 Tracker<Arrow> &Simulation::get_arrows() {

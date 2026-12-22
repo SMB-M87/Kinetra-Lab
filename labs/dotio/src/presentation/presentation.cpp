@@ -1,5 +1,6 @@
 #include "dotio/presentation/presentation.h"
 #include "dotio/ai/wander.h"
+#include "dotio/presentation/feedback.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/theme.h"
 #include "kinetra_lab/input.h"
@@ -7,6 +8,7 @@
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include <kinetra/runtime/debug_shapes.h>
+#include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/help_view.h>
 #include <kinetra/runtime/hud_text.h>
@@ -137,7 +139,7 @@ class RuntimeRenderer {
     }
 };
 
-void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation, bool debug,
+void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation, bool debug, float player_scale,
                  const std::function<void(dotio::Enemy &)> &after_enemy) {
     for (auto &enemy : simulation.get_enemies()) {
         if (!enemy.is_active)
@@ -158,7 +160,7 @@ void draw_bodies(RuntimeRenderer &renderer, dotio::Simulation &simulation, bool 
         if (bolt.is_active)
             renderer.draw_circle(bolt.body.position, dotio::Bolt::radius, {1.0f, 0.3f, 0.0f, 1.0f});
     const auto &player = simulation.get_player();
-    renderer.draw_circle(player.body.position, player.body.radius, player_color);
+    renderer.draw_circle(player.body.position, player.body.radius * player_scale, player_color);
 }
 Color color_of_state(dotio::Enemy &enemy) {
     return enemy.state_traits().color;
@@ -249,7 +251,7 @@ Vec2 drawn_camera_shift(Application &application) {
 }
 
 namespace {
-void draw_world(Runtime &runtime, Application &application) {
+void draw_world(Runtime &runtime, Application &application, float player_scale = 1) {
     auto &world = application.simulation();
     RuntimeRenderer renderer(runtime);
     const auto offset = world.world_offset();
@@ -342,7 +344,7 @@ void draw_world(Runtime &runtime, Application &application) {
         if (application.debug && application.layers.selected(Layer::collision_shapes))
             draw_debug_circle(runtime, center, world_length(prop.body.radius), {1, 0.8f, 0.2f});
     }
-    draw_bodies(renderer, world, application.debug, [&](dotio::Enemy &enemy) {
+    draw_bodies(renderer, world, application.debug, player_scale, [&](dotio::Enemy &enemy) {
         if (shows_path(enemy)) {
             const auto start =
                 kinetra::polyline_within(enemy.body.position, enemy.route.route(),
@@ -437,17 +439,52 @@ void render_world(Runtime &runtime, Application &application) {
     draw_world(runtime, application);
 }
 
+namespace {
+void draw_moments(Runtime &runtime, Simulation &world, const Feedback &feedback) {
+    const auto offset = world.world_offset();
+    for (const auto &shown : feedback.rings())
+        kinetra::draw_pulse_ring(runtime, to_world(shown.at - offset), world_length(feedback_ring_radius),
+                                 shown.pulse, shown.color);
+    if (feedback.shake().highlighted(runtime.theme().motion)) {
+        const auto &player = world.get_player();
+        const float width = runtime.camera.world_length(kinetra::highlight_width(runtime.theme()));
+        draw_debug_circle(runtime, to_world(player.body.position),
+                          world_length(player.body.radius) + 2 * width, feedback_color::hurt);
+    }
+}
+}
+
 void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
             const DebugMenu &menu, const InspectorView *inspector,
             const std::function<void(const Camera2D &)> &on_top, const ui::TouchControls<Action> *controls,
-            const HudPlaces &places) {
+            const HudPlaces &places, const Feedback *feedback) {
     auto &world = application.simulation();
     const auto shift = drawn_camera_shift(application);
     const auto snapshot = inspector && !settings.visible() ? application.inspect_enemy() : std::nullopt;
     const PresentedPositions presented(application);
     const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, shift);
     runtime.begin(dotio::state_color::floor);
-    draw_world(runtime, application);
+    if (feedback) {
+        const auto &theme = runtime.theme();
+        {
+            const kinetra::ScopedShake shaken(runtime, feedback->shake());
+            draw_world(runtime, application, feedback->swell().scale(theme.motion));
+            draw_moments(runtime, world, *feedback);
+        }
+        auto hurt = feedback_color::hurt;
+        hurt.a = kinetra::feedback_playful.flash_opacity;
+        kinetra::draw_flash(runtime, feedback->flash(), hurt, {{0, 0}, runtime.camera.viewport});
+        if (feedback->pop().started()) {
+            const auto place = moment_text_layout(application, theme, runtime.camera,
+                                                  kinetra::drawn_text_width(runtime, feedback->text()),
+                                                  snapshot.has_value(), controls, places);
+            kinetra::draw_text_pop(runtime, feedback->text(), place.center, place.scale, theme.colors.bright,
+                                   feedback->pop(), {.outline = dotio::state_color::floor},
+                                   theme.colors.accent);
+        }
+    } else {
+        draw_world(runtime, application);
+    }
     const auto &player = world.get_player();
     const auto hud = hud_layout(
         application, runtime.camera.viewport,
@@ -589,6 +626,47 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
         row(hud.population, baseline - 12 * hud.statistics_scale, hud.population_origin, hud.population_rect);
     row(hud.rates, baseline, hud.rates_origin, hud.rates_rect);
     return hud;
+}
+
+MomentTextLayout moment_text_layout(Application &application, const ui::Theme &theme, const Camera2D &camera,
+                                    float text_width, bool inspecting,
+                                    const ui::TouchControls<Action> *controls, const HudPlaces &places) {
+    constexpr float widest_share = 0.6f, row_step = 4;
+    const Vec2 viewport = camera.viewport;
+    const float window_scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
+    const float scale = text_width > 0 ? std::min(2 * window_scale, widest_share * viewport.x / text_width)
+                                       : 2 * window_scale;
+    const Vec2 size = Vec2{text_width, font::cap_height} * scale;
+    const float gap = theme.metrics.padding * window_scale;
+
+    std::vector<ui::Rect> taken;
+    const auto hud = hud_layout(
+        application, viewport, [](std::string_view text) { return hud_text_width(text); }, controls, places);
+    taken.push_back(hud.bars_group);
+    taken.push_back(hud.rates_rect);
+    taken.push_back(hud.population_rect);
+    if (const auto corner = map_layout(application, theme, viewport, inspecting, places).corner)
+        taken.push_back(*corner);
+    const auto &body = application.simulation().get_player().body;
+    const Vec2 player = camera.world_to_screen(to_world(body.position));
+    const float reach =
+        world_length(body.radius) * (1 + feedback_playful.pulse_growth) * camera.pixels_per_unit;
+    taken.push_back({player - Vec2{reach, reach}, Vec2{2 * reach, 2 * reach}});
+
+    const auto free = [&](float y) {
+        const ui::Rect text{Vec2{viewport.x / 2, y} - size / 2 - Vec2{gap, gap},
+                            size + Vec2{2 * gap, 2 * gap}};
+        return std::ranges::none_of(taken, [&](const ui::Rect &other) {
+            return other.size.x > 0 && other.size.y > 0 && text.left() < other.right() &&
+                   other.left() < text.right() && text.top() < other.bottom() && other.top() < text.bottom();
+        });
+    };
+    const float highest = SettingsOverlay::toolbar_height + gap + size.y / 2;
+    const float lowest = std::max(highest, viewport.y / 3 - size.y / 2);
+    for (float y = highest; y <= lowest; y += row_step)
+        if (free(y))
+            return {{viewport.x / 2, y}, scale};
+    return {{viewport.x / 2, lowest}, scale};
 }
 
 std::string_view state_card(const Enemy &enemy) {

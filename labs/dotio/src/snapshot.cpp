@@ -411,6 +411,7 @@ void Simulation::restore(std::istream &in) {
     if (version != state_version)
         invalid("version " + std::to_string(version) + " is not supported, only " +
                 std::to_string(state_version));
+    moments_.clear();
     state >> seed_;
     after_death_ = state.choice(AfterDeath::wait);
     balance_ = restore_balance(state);
