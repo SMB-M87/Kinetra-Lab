@@ -515,9 +515,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     result.push_back(
         {std::move(evo),
          [seed = options.seed, asked = static_cast<std::size_t>(options.evo_habitat),
-          after = std::make_shared<int>(options.evo_after),
-          guide = memory("evo")](kinetra::Camera2D &camera,
-                                 std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
+          after = std::make_shared<int>(options.evo_after), guide = memory("evo")](
+             kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              camera.position = {};
              return start_evo(seed, habitat, habitat == asked ? std::exchange(*after, 0) : 0, guide);
          },
