@@ -31,15 +31,20 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 #include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -3088,6 +3093,70 @@ TEST_CASE("on a page, DOWNLOAD in Dotio's studio and in its list hands out the k
     CHECK(page->names[0] == page->names[1]);
     CHECK(page->names[0].starts_with("dotio-replay-42-"));
 }
+
+#ifndef _WIN32
+TEST_CASE("on the desktop, DOWNLOAD in Dotio's studio saves the kept replay in the Downloads folder, and a "
+          "second one beside it (#475)") {
+    namespace fs = std::filesystem;
+    const fs::path folder =
+        fs::temp_directory_path() /
+        ("dotio-downloads-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct Downloads {
+        explicit Downloads(const fs::path &path) : folder(path) {
+            if (const char *old = std::getenv("XDG_DOWNLOAD_DIR"))
+                previous = old;
+            ::setenv("XDG_DOWNLOAD_DIR", folder.c_str(), 1);
+        }
+        ~Downloads() {
+            if (previous)
+                ::setenv("XDG_DOWNLOAD_DIR", previous->c_str(), 1);
+            else
+                ::unsetenv("XDG_DOWNLOAD_DIR");
+            std::error_code ignored;
+            fs::remove_all(folder, ignored);
+        }
+        Downloads(const Downloads &) = delete;
+        Downloads &operator=(const Downloads &) = delete;
+
+        fs::path folder;
+        std::optional<std::string> previous;
+    };
+    const Downloads downloads(folder);
+    Runtime runtime("Dotio replay saved", 1280, 800);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+    auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
+    SyntheticInput input;
+    play_to_death(*session, input, runtime.camera);
+    const auto replays = dotio::list_replays(*memory->store);
+    REQUIRE_FALSE(replays.empty());
+    const auto kept = memory->store->read(replays.front().entry);
+    REQUIRE(kept);
+    const auto opening = dotio::open_replay(*kept);
+    REQUIRE(opening.replay);
+    const fs::path name = dotio::replay_download_name(*opening.replay);
+
+    session->render(runtime);
+    const auto watch = explained_rect(*session, dotio::studio_card);
+    REQUIRE(watch);
+    click(*session, input, runtime.camera, watch->center());
+    session->render(runtime);
+    const auto button = last_explained_rect(*session, dotio::studio_card);
+    REQUIRE(button);
+    CHECK_FALSE(fs::exists(folder));
+    click(*session, input, runtime.camera, button->center());
+    session->render(runtime);
+    click(*session, input, runtime.camera, button->center());
+
+    const auto text = [&folder](const fs::path &file) {
+        std::ifstream in(folder / file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    CHECK(text(name) == *kept);
+    CHECK(text(name.stem().string() + "-2" + name.extension().string()) == *kept);
+    CHECK(std::distance(fs::directory_iterator(folder), fs::directory_iterator()) == 2);
+}
+#endif
 
 TEST_CASE("on a phone upright and on its side, Dotio's death overview draws the killcam, and a tap reaches "
           "WATCH, REPLAYS and LAUNCHER (#1168)") {
