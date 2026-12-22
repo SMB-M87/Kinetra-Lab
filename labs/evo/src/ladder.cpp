@@ -33,8 +33,6 @@ std::optional<Rung> rung_of(const Event &event) {
             return Rung::hut;
         if (event.craft == Craft::farming)
             return Rung::field;
-        if (event.craft == Craft::wheel)
-            return Rung::cart;
         if (event.craft == Craft::mining)
             return Rung::mine;
         return std::nullopt;
@@ -74,6 +72,8 @@ void Ladder::observe(const World &world) {
     };
     if (world.tally().births > 0)
         reach(Rung::child, world.ticks());
+    if (world.tally().carts > 0)
+        reach(Rung::cart, world.ticks());
     const auto chronicle = world.chronicle();
     for (; chronicle_read_ < chronicle.size(); ++chronicle_read_)
         if (const auto rung = rung_of(chronicle[chronicle_read_]))

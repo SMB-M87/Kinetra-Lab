@@ -52,9 +52,8 @@ TEST_CASE("each rung has its name and its event, and no other craft is a rung") 
     CHECK(evo::rung_of({0, EventKind::fire_lit}) == evo::Rung::fire);
     CHECK(evo::rung_of({0, EventKind::built, 0, Craft::building}) == evo::Rung::hut);
     CHECK(evo::rung_of({0, EventKind::built, 0, Craft::farming}) == evo::Rung::field);
-    CHECK(evo::rung_of({0, EventKind::built, 0, Craft::wheel}) == evo::Rung::cart);
     CHECK(evo::rung_of({0, EventKind::built, 0, Craft::mining}) == evo::Rung::mine);
-    for (const auto craft : {Craft::smelting, Craft::engine, Craft::fire})
+    for (const auto craft : {Craft::wheel, Craft::smelting, Craft::engine, Craft::fire})
         CHECK_FALSE(evo::rung_of({0, EventKind::built, 0, craft}));
     for (const auto kind : {EventKind::craft_found, EventKind::fire_out, EventKind::camp_left})
         CHECK_FALSE(evo::rung_of({0, kind, 0, Craft::building}));
