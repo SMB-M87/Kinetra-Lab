@@ -1,7 +1,9 @@
 #include "launcher/attract.h"
 
+#include "demo/application.h"
 #include "demo/presentation/session.h"
 #include "dotio/application.h"
+#include "dotio/presentation/settings_file.h"
 #include "evo/presentation/session.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
@@ -137,4 +139,143 @@ TEST_CASE("a scene whose card is missing is passed over") {
 
 TEST_CASE("only the launcher has attract scenes: the bindings of a lab started alone hold none") {
     CHECK(launcher::launcher_bindings(run_options()).attract.scenes.empty());
+}
+
+TEST_CASE("a whole round takes its real times: a minute of rest, then 20 seconds of each lab, twice") {
+    const auto options = run_options();
+    kinetra::AttractMode attract(launcher::attract(options, launcher::applications(options)));
+    const kinetra::Vec2 phone{390, 844};
+    constexpr double frame = 0.125;
+    constexpr int frames_of_rest = 60 * 8, frames_of_scene = 20 * 8;
+    attract.step(0, {}, phone);
+    for (int waited = 1; waited < frames_of_rest; ++waited)
+        REQUIRE(attract.step(frame, {}, phone) == kinetra::AttractStep::waiting);
+    REQUIRE(attract.step(frame, {}, phone) == kinetra::AttractStep::started);
+    for (std::size_t turn = 0; turn < 8; ++turn) {
+        CAPTURE(turn);
+        REQUIRE(attract.scene() == turn % 4);
+        for (int played = 1; played < frames_of_scene; ++played) {
+            CAPTURE(played);
+            REQUIRE(attract.step(frame, {}, phone) == kinetra::AttractStep::playing);
+            REQUIRE_FALSE(lab_of(*attract.session()).explaining());
+        }
+        REQUIRE(attract.step(frame, {}, phone) == kinetra::AttractStep::changed);
+    }
+}
+
+TEST_CASE("a key, a click and a tap each stop every lab's scene, and the next minute plays the next lab") {
+    const auto options = run_options();
+    const auto registrations = launcher::applications(options);
+    for (std::size_t lab = 0; lab < registrations.size(); ++lab)
+        for (const int way : {0, 1, 2}) {
+            CAPTURE(lab);
+            CAPTURE(way);
+            auto settings = launcher::attract(options, registrations);
+            settings.idle_seconds = 1;
+            settings.scene_seconds = 1;
+            kinetra::AttractMode attract(std::move(settings));
+            kinetra::SyntheticInput device;
+            attract.step(0, device.next_frame(), window);
+            for (std::size_t turn = 0; turn <= lab; ++turn)
+                attract.step(1, device.next_frame(), window);
+            REQUIRE(attract.scene() == lab);
+            const kinetra::Vec2 middle = window / 2;
+            if (way == 0)
+                device.tap(kinetra::Key::escape);
+            else if (way == 1)
+                device.click();
+            else
+                device.touch_tap(1, middle);
+            CHECK(attract.step(0.1, device.next_frame(), window) == kinetra::AttractStep::stopped);
+            CHECK_FALSE(attract.session());
+            CHECK(attract.step(0.5, device.next_frame(), window) == kinetra::AttractStep::waiting);
+            for (int waited = 0; waited < 3 && !attract.session(); ++waited)
+                attract.step(0.5, device.next_frame(), window);
+            CHECK(attract.scene() == (lab + 1) % registrations.size());
+        }
+}
+
+TEST_CASE("the scenes are the same whatever the visitor chose, saved or opened") {
+    auto options = run_options();
+    REQUIRE(dotio::save_difficulty(*options.store, dotio::difficulty_index("legendary")));
+    options.agents = 0;
+    options.dotio_difficulty = dotio::difficulty_index("legendary");
+    options.demo_scenario = static_cast<std::size_t>(demo::Scenario::maze);
+    options.evo_habitat = launcher::EvoHabitat::river;
+    options.scene_files = true;
+    options.my_data = true;
+    options.demo_file = demo::SceneFile{};
+    options.demo_file->name = std::string(launcher::attract_demo_scene);
+    const auto before = options.store->entries();
+    const auto chosen = launcher::attract(options, launcher::applications(options));
+    const auto plain_options = run_options();
+    const auto plain = launcher::attract(plain_options, launcher::applications(plain_options));
+    const auto start = [](const kinetra::AttractSettings &settings, Variant lab) {
+        kinetra::Camera2D camera;
+        camera.viewport = window;
+        auto scene = settings.scenes.at(static_cast<std::size_t>(lab)).create(camera);
+        REQUIRE(scene);
+        scene->advance(0, {}, camera);
+        return scene;
+    };
+    for (const auto lab : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo}) {
+        CAPTURE(static_cast<int>(lab));
+        const auto scene = start(chosen, lab), usual = start(plain, lab);
+        CHECK(scene->title() == usual->title());
+        CHECK(lab_of(*scene).status() == lab_of(*usual).status());
+    }
+    const auto demo_state = [&](const kinetra::AttractSettings &settings) {
+        const auto scene = start(settings, Variant::demo);
+        const auto &world = dynamic_cast<demo::Session &>(*scene).application().simulation();
+        CHECK(world.scenario() == demo::Scenario::circle);
+        return world.fingerprint();
+    };
+    CHECK(demo_state(chosen) == demo_state(plain));
+    CHECK(options.store->entries() == before);
+}
+
+TEST_CASE("Dotio's second scene plays as its first did, from a new start") {
+    const auto options = run_options();
+    const auto settings = launcher::attract(options, launcher::applications(options));
+    const auto &create = settings.scenes.at(static_cast<std::size_t>(Variant::dotio)).create;
+    const auto path = [&] {
+        kinetra::Camera2D camera;
+        camera.viewport = window;
+        const auto scene = create(camera);
+        auto &game = dynamic_cast<launcher::PlayedDotio &>(*scene).game();
+        game.run_every_due_tick();
+        std::vector<kinetra::Vec2> places;
+        for (int frame = 0; frame < 5 * 30; ++frame) {
+            scene->advance(frame == 0 ? 0 : 1.0 / 30, {}, camera);
+            places.push_back(game.application().simulation().get_player().body.position);
+        }
+        return places;
+    };
+    const auto first = path();
+    CHECK(first.front() != first.back());
+    CHECK(path() == first);
+}
+
+TEST_CASE("Dotio's scene plays on at a frame a second and in the smallest window") {
+    const auto options = run_options();
+    const auto settings = launcher::attract(options, launcher::applications(options));
+    for (const auto size : {kinetra::Vec2{1, 1}, kinetra::Vec2{160, 120}, window}) {
+        CAPTURE(size.x);
+        kinetra::Camera2D camera;
+        camera.viewport = size;
+        const auto scene = settings.scenes.at(static_cast<std::size_t>(Variant::dotio)).create(camera);
+        auto &game = dynamic_cast<launcher::PlayedDotio &>(*scene).game();
+        const auto start = game.application().simulation().get_player().body.position;
+        float farthest = 0;
+        for (int second = 0; second <= 20; ++second) {
+            scene->advance(second == 0 ? 0 : 1, {}, camera);
+            farthest =
+                std::max(farthest,
+                         kinetra::length(game.application().simulation().get_player().body.position - start));
+            REQUIRE(scene->request() == kinetra::SessionRequest::none);
+            REQUIRE_FALSE(game.end_screen());
+            REQUIRE_FALSE(game.explaining());
+        }
+        CHECK(farthest > game.application().simulation().get_player().body.radius);
+    }
 }
