@@ -670,7 +670,7 @@ jobs:
       - name: Evo's frame time on a slowed processor (a measurement, no gate)
         timeout-minutes: 12
         continue-on-error: true
-        run: node "$RUNNER_TEMP/web-smoke/frame_time.mjs" build-web
+        run: node "$RUNNER_TEMP/web-smoke/frame_time.mjs" build-web --seconds 10
 
       - name: Download size
         if: ${{ !cancelled() }}

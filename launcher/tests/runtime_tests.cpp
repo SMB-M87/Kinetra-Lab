@@ -430,8 +430,8 @@ TEST_CASE("Evo starts in a place of the large world, and later in a life, only w
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
     CHECK(registration.choice.configurations.size() == launcher::evo_habitat_count);
-    const auto world_of = [](const kinetra::Session &session) -> const evo::World & {
-        return dynamic_cast<const evo::Session &>(session).application().world();
+    const auto world_of = [](kinetra::Session &session) -> const evo::World & {
+        return dynamic_cast<evo::Session &>(session).application().world();
     };
     const auto large = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::one_line));
     evo::World expected(evo::regions_settings(evo::Region::maze), seed,
