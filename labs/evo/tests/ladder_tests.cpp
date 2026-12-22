@@ -467,3 +467,29 @@ TEST_CASE("hand-overs follow living grazers and name the unnamed from the list, 
     CHECK(given[0] == "TOLA");
     CHECK(given[1] == "KAI");
 }
+
+TEST_CASE("in LAB a line's panel shows the founder and passes to the heir with the camera, and a closed one "
+          "stays closed when the line passes on (#1202)") {
+    for (const bool closed : {false, true}) {
+        CAPTURE(closed);
+        auto application = line_session(1);
+        auto camera = window();
+        application.advance(0, {}, camera);
+        CHECK(application.panel_creature() == nullptr);
+        application.set_view(evo::View::lab);
+        REQUIRE(application.panel_creature());
+        const auto founder = application.panel_creature()->id;
+        CHECK(founder == application.world().creatures().front().id);
+        CHECK(application.following_line());
+        if (closed)
+            application.close_panel();
+        run_until(application, camera, 300,
+                  [&] { return !application.selected() || application.selected()->id != founder; });
+        REQUIRE(application.selected());
+        REQUIRE(application.selected()->id != founder);
+        CHECK(application.following_line());
+        CHECK((application.panel_creature() == nullptr) == closed);
+        if (!closed)
+            CHECK(application.panel_creature()->id == application.selected()->id);
+    }
+}
