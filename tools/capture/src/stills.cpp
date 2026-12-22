@@ -123,8 +123,10 @@ void stage_card(Stage &stage, const StillCard &card, const Framing &look) {
         stage.press(kinetra::Key::space);
     if (card.variant == launcher::Variant::reversi)
         play_reversi(stage, static_cast<reversi::Opponent>(card.configuration));
-    if (card.variant == launcher::Variant::skatepark)
+    if (card.variant == launcher::Variant::skatepark && card.configuration == 0)
         ride_skatepark(stage);
+    else if (card.variant == launcher::Variant::skatepark)
+        stage.wait(6);
     stage.wait(look.seconds);
     stage.render();
     auto &camera = stage.runtime().camera;
