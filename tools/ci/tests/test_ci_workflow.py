@@ -3,8 +3,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 try:
@@ -275,6 +278,60 @@ class PyYamlWhereCtestRunsPythonTests(unittest.TestCase):
 
     def test_every_entry_that_runs_ctest_is_in_mains_matrix(self) -> None:
         self.assertLessEqual(entries_that_run_ctest(), set(main_linux_entries()))
+
+
+LABELS_OF_A_SAMPLE = ("unit", "long", "slow", "gate", "soak", "unit;long", "release-shot", "unit;gate", "long", "unit",
+                      "slow", "unit;soak", "long", "unit", "gate", "unit", "long")
+LEFT_OUT_OF_THE_SANITIZERS = {"soak", "release-shot"}
+
+
+def sanitizer_entries() -> list[str]:
+    return [entry for entry in main_linux_entries() if entry.startswith("sanitizers")]
+
+
+def sanitizer_step() -> dict:
+    steps = [s for s in workflow()["jobs"]["linux"]["steps"] if "ctest --preset asan" in s.get("run", "")]
+    if len(steps) != 1:
+        raise AssertionError(f"{len(steps)} steps run the asan tests, expected one")
+    return steps[0]
+
+
+def tests_run_by(entry: str, folder: str) -> list[str]:
+    script = sanitizer_step()["run"].replace("${{ matrix.check }}", entry)
+    if "${{" in script:
+        raise AssertionError(f"the sanitizer step has an expression this test does not fill in:\n{script}")
+    stubs = ('cmake() { :; }\n'
+             'ctest() { [ "$1 $2" = "--preset asan" ] || return 9; shift 2; command ctest --test-dir "$SAMPLE" -N "$@"; }\n')
+    done = subprocess.run(["bash", "-e", "-c", stubs + script], env=dict(os.environ, SAMPLE=folder),
+                          capture_output=True, text=True, check=True)
+    return re.findall(r"^ +Test +#\d+: (\S+)$", done.stdout, re.M)
+
+
+@NEEDS_YAML
+class TheSanitizerEntriesTogetherRunEveryTest(unittest.TestCase):
+    def test_the_step_runs_for_exactly_the_entries_of_mains_matrix(self) -> None:
+        named = re.findall(r"matrix\.check == '([\w-]+)'", sanitizer_step()["if"])
+        self.assertTrue(named)
+        self.assertEqual(sorted(named), sorted(sanitizer_entries()))
+
+    def test_the_asan_preset_itself_leaves_no_test_out(self) -> None:
+        presets = json.loads((ROOT / "CMakePresets.json").read_text(encoding="utf-8"))["testPresets"]
+        by_name = {p["name"]: p for p in presets}
+        self.assertEqual(by_name["asan"]["inherits"], "base")
+        self.assertNotIn("filter", by_name["asan"])
+        self.assertNotIn("filter", by_name["base"])
+
+    @unittest.skipIf(shutil.which("ctest") is None, "ctest is not installed")
+    def test_every_test_but_the_soak_runs_and_release_shots_runs_in_exactly_one_entry(self) -> None:
+        sample = {f"sample_{i}": labels for i, labels in enumerate(LABELS_OF_A_SAMPLE)}
+        expected = [name for name, labels in sample.items()
+                    if not LEFT_OUT_OF_THE_SANITIZERS & set(labels.split(";"))]
+        with tempfile.TemporaryDirectory() as folder:
+            lines = [f'add_test({name} "true")\nset_tests_properties({name} PROPERTIES LABELS "{labels}")\n'
+                     for name, labels in sample.items()]
+            (Path(folder) / "CTestTestfile.cmake").write_text("".join(lines), encoding="utf-8")
+            ran = Counter(name for entry in sanitizer_entries() for name in tests_run_by(entry, folder))
+        self.assertEqual(ran, Counter(expected))
 
 
 if __name__ == "__main__":
