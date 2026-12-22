@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       experiments:
-        description: "Experiment files, each with optional --variant, --scenario or --seed filters; separated by ;"
+        description: "Experiment files, each with optional --variant, --scenario or --seed filters, or tuning files; separated by ;"
         type: string
         required: true
 
@@ -44,6 +44,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
+      COMMAND: ${{ matrix.command }}
       EXPERIMENT: ${{ matrix.file }}
       FILTERS: ${{ matrix.filters }}
       OUT: dist/bench
@@ -77,13 +78,17 @@ jobs:
           cmake --build --preset headless --target kinetra_bench
 
       - name: Run the experiment
+        timeout-minutes: 300
         run: |
-          read -r -a filters <<< "$FILTERS"
+          read -r -a options <<< "$FILTERS"
+          if [ "$COMMAND" = tune ]; then
+            options+=(--budget 17400)
+          fi
           status=0
-          build-headless/kinetra_bench run "$EXPERIMENT" "${filters[@]}" --jobs "$(nproc)" --output "$OUT" || status=$?
+          build-headless/kinetra_bench "$COMMAND" "$EXPERIMENT" "${options[@]}" --jobs "$(nproc)" --output "$OUT" || status=$?
           case "$status" in
             0) ;;
-            1) echo "::warning title=A candidate is worse or a gate failed::$EXPERIMENT ended with exit code 1; the report names it." ;;
+            1) echo "::warning title=A candidate does not pass::$EXPERIMENT ended with exit code 1: worse, or a failed gate or constraint; the report names it." ;;
             3) echo "::warning title=A candidate is inconclusive::$EXPERIMENT ended with exit code 3: too few runs, or too much spread, to say." ;;
             *) exit "$status" ;;
           esac
@@ -91,15 +96,39 @@ jobs:
       - name: Print the results
         if: ${{ !cancelled() }}
         run: |
-          if [ -f "$OUT/report.md" ]; then
-            cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          for file in report.md summary.csv statistics.csv floors.csv runs.csv; do
+          for file in report.md validation/report.md; do
+            if [ -f "$OUT/$file" ]; then
+              cat "$OUT/$file" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          for file in report.md tuning.csv tuned.json {summary,statistics,floors,runs}.csv validation/{report.md,comparison.csv,{summary,statistics,floors,runs}.csv}; do
             if [ -f "$OUT/$file" ]; then
               echo "=== $file"
               cat "$OUT/$file"
             fi
           done
+          if [ -f "$OUT/tuning.csv" ]; then
+            echo "=== sha256"
+            (cd "$OUT" && sha256sum tuning.csv)
+          fi
+          if [ -f "$OUT/tuning.csv" ] && [ -f "$OUT/report.md" ]; then
+            awk -v file="$EXPERIMENT" '
+              /^## / { parameters = ($0 == "## Parameters") }
+              parameters && /^\| / && !/^\| (Parameter|---) \|/ {
+                split($0, cell, / \| /)
+                sub(/^\| /, "", cell[1])
+                sub(/ \|$/, "", cell[6])
+                values = values (values == "" ? "" : ", ") cell[1] " " cell[6] " (baseline " cell[5] ")"
+              }
+              /^- Search: / { search = substr($0, 11) }
+              /^\*\*Conclusion:\*\* / { verdict = substr($0, 17) }
+              END {
+                message = values ". " toupper(substr(verdict, 1, 1)) substr(verdict, 2) " " search
+                gsub(/%/, "%25", message)
+                print "::notice title=Tuned values of " file "::" message
+              }
+            ' "$OUT/report.md"
+          fi
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

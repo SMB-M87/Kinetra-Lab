@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -20,6 +21,28 @@ WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "benc
 SCRIPT = Path(__file__).resolve().parents[1] / "bench_plan.py"
 GUARANTEE = "labs/i4sim/experiments/guarantee.json"
 DEMO = "labs/demo/experiments/guarantee.json"
+MOTION = "labs/demo/experiments/tuning/motion.json"
+TUNE_SMOKE = "tools/bench/tests/tune-smoke.json"
+TUNING = '{"experiment": "../guarantee.json", "parameters": []}'
+TUNING_REPORT = """# Tuning: horizon | clearance
+
+- Search: CMA-ES, 12 generations, 96 evaluations; stopped on its time budget of 17400 s.
+
+## Parameters
+
+| Parameter | Path | Range | Scale | Baseline | Tuned |
+| --- | --- | --- | --- | --- | --- |
+| horizon | `/motion/horizon` | 0.5 to 3 | logarithmic | 1.5 | 1.047 |
+| cells | `/search/cells` | 1 to 9 | linear, integer | (lab's default) | 4 |
+
+## Training
+
+| Scenario | Baseline's worst seed | Value | Share | Tuned's worst seed | Value | Share |
+| --- | --- | --- | --- | --- | --- | --- |
+| hard | 1 | 6.1 | 1.465 | 1 | 5 | 1.201 |
+
+**Conclusion:** the tuned variant does not pass: it is 5 % short.
+"""
 
 
 class BenchPlan(unittest.TestCase):
@@ -30,6 +53,9 @@ class BenchPlan(unittest.TestCase):
         for file in (GUARANTEE, DEMO):
             (self.root / file).parent.mkdir(parents=True)
             (self.root / file).write_text('{"lab": "any"}')
+        for file in (MOTION, TUNE_SMOKE):
+            (self.root / file).parent.mkdir(parents=True)
+            (self.root / file).write_text(TUNING)
 
     def run_plan(self, text: str = "", message: str = "") -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -57,10 +83,35 @@ class BenchPlan(unittest.TestCase):
         self.assertEqual(
             self.jobs(message=message),
             [
-                {"name": "1-i4sim-guarantee", "file": GUARANTEE, "filters": "--seed 1 --seed 2"},
-                {"name": "2-demo-guarantee", "file": DEMO, "filters": ""},
+                {
+                    "name": "1-i4sim-guarantee",
+                    "command": "run",
+                    "file": GUARANTEE,
+                    "filters": "--seed 1 --seed 2",
+                },
+                {"name": "2-demo-guarantee", "command": "run", "file": DEMO, "filters": ""},
             ],
         )
+
+    def test_a_tuning_file_is_a_job_that_tunes(self) -> None:
+        self.assertEqual(
+            self.jobs(message=f"test: tune\n\nBench: {MOTION}\nBench: {TUNE_SMOKE}\nBench: {DEMO} --seed 3\n"),
+            [
+                {"name": "1-demo-motion", "command": "tune", "file": MOTION, "filters": ""},
+                {"name": "2-bench-tune-smoke", "command": "tune", "file": TUNE_SMOKE, "filters": ""},
+                {"name": "3-demo-guarantee", "command": "run", "file": DEMO, "filters": "--seed 3"},
+            ],
+        )
+
+    def test_a_tuning_takes_no_filters(self) -> None:
+        self.refused("a tuning takes no filters", text=f"{MOTION} --seed 1")
+        self.refused("a tuning takes no filters", text=f"{TUNE_SMOKE} --scenario hard")
+
+    def test_a_file_that_is_neither_experiment_nor_tuning_is_refused(self) -> None:
+        for text in ('{"parameters": []}', '{"experiment": "../guarantee.json"}', "[]", '"lab"', "3"):
+            with self.subTest(text=text):
+                (self.root / MOTION).write_text(text)
+                self.refused("no tuning for kinetra_bench tune", text=MOTION)
 
     def test_the_same_file_twice_gives_two_names(self) -> None:
         jobs = self.jobs(text=f"{GUARANTEE} --scenario 1680x960+; {GUARANTEE} --variant guaranteed-200")
@@ -79,6 +130,10 @@ class BenchPlan(unittest.TestCase):
         self.refused("no such file", text="labs/i4sim/experiments/absent.json")
         self.refused("not an experiment file", text="labs/i4sim/experiments/../../../x.json")
         self.refused("not an experiment file", text="/etc/passwd")
+        self.refused("not an experiment file", text="labs/demo/experiments/other/motion.json")
+        self.refused("not an experiment file", text="labs/demo/experiments/tuning/../guarantee.json")
+        self.refused("not an experiment file", text="tools/bench/tests/violation.json")
+        self.refused("not an experiment file", text=f"{TUNE_SMOKE}x")
 
     def test_a_file_that_kinetra_bench_run_cannot_read_is_refused(self) -> None:
         (self.root / GUARANTEE).write_text('{"experiment": "standard.json"}')
@@ -140,6 +195,23 @@ class EveryExperiment(unittest.TestCase):
                     planned = json.loads(result.stdout.removeprefix("jobs="))
                     self.assertEqual([(job["file"], job["filters"]) for job in planned], [(file, filters)])
 
+    def test_every_tuning_file_can_be_named(self) -> None:
+        files = [ROOT / TUNE_SMOKE, *ROOT.glob("labs/*/experiments/tuning/*.json"), *ROOT.glob("labs/*/experiments/tune-smoke.json")]
+        self.assertGreater(len(files), 1)
+        for path in files:
+            file = path.relative_to(ROOT).as_posix()
+            with self.subTest(file=file):
+                result = subprocess.run(
+                    [sys.executable, "-B", str(SCRIPT)],
+                    cwd=ROOT,
+                    env={**os.environ, "INPUT": file, "MESSAGE": ""},
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                planned = json.loads(result.stdout.removeprefix("jobs="))
+                self.assertEqual([(job["command"], job["file"]) for job in planned], [("tune", file)])
+
 
 @unittest.skipUnless(HAVE_YAML, "PyYAML is not installed")
 class Results(unittest.TestCase):
@@ -154,11 +226,12 @@ class Results(unittest.TestCase):
             out = Path(folder) / "out"
             out.mkdir()
             for name, text in files.items():
+                (out / name).parent.mkdir(exist_ok=True)
                 (out / name).write_text(text)
             result = subprocess.run(
                 ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", self.step["run"]],
                 cwd=folder,
-                env={**os.environ, "OUT": "out", "GITHUB_STEP_SUMMARY": str(summary)},
+                env={**os.environ, "EXPERIMENT": MOTION, "OUT": "out", "GITHUB_STEP_SUMMARY": str(summary)},
                 capture_output=True,
                 text=True,
             )
@@ -176,6 +249,42 @@ class Results(unittest.TestCase):
 
     def test_an_experiment_without_a_report_still_prints_its_runs(self) -> None:
         self.assertEqual(self.print_results({"runs.csv": "r,2\n"}), ("=== runs.csv\nr,2\n", ""))
+
+    def test_a_tuning_prints_its_candidates_its_validation_and_the_hash_to_compare(self) -> None:
+        log, summary = self.print_results(
+            {
+                "report.md": TUNING_REPORT,
+                "tuning.csv": "generation,candidate\n",
+                "tuned.json": "{}\n",
+                "validation/report.md": "# V\n",
+                "validation/comparison.csv": "c\n",
+                "validation/runs.csv": "r\n",
+            }
+        )
+        digest = hashlib.sha256(b"generation,candidate\n").hexdigest()
+        self.assertEqual(
+            log.rpartition("::notice")[0],
+            f"=== report.md\n{TUNING_REPORT}=== tuning.csv\ngeneration,candidate\n=== tuned.json\n{{}}\n"
+            "=== validation/report.md\n# V\n=== validation/comparison.csv\nc\n=== validation/runs.csv\nr\n"
+            f"=== sha256\n{digest}  tuning.csv\n",
+        )
+        self.assertEqual(summary, TUNING_REPORT + "# V\n")
+
+    def test_a_tuning_puts_its_values_and_verdict_in_one_notice(self) -> None:
+        log, _ = self.print_results({"report.md": TUNING_REPORT, "tuning.csv": "g\n"})
+        self.assertEqual(
+            [line for line in log.splitlines() if line.startswith("::")],
+            [
+                f"::notice title=Tuned values of {MOTION}::horizon 1.047 (baseline 1.5), "
+                "cells 4 (baseline (lab's default)). The tuned variant does not pass: it is 5 %25 short. "
+                "CMA-ES, 12 generations, 96 evaluations; stopped on its time budget of 17400 s."
+            ],
+        )
+
+    def test_a_tuning_stopped_before_its_report_still_prints_its_candidates(self) -> None:
+        log, _ = self.print_results({"tuning.csv": "g\n", "tuned.json": "{}\n"})
+        self.assertTrue(log.startswith("=== tuning.csv\ng\n=== tuned.json\n{}\n=== sha256\n"))
+        self.assertNotIn("::notice", log)
 
     def test_the_results_are_printed_after_a_failed_run_too(self) -> None:
         self.assertIn(self.step["if"].strip("${} "), ("!cancelled()", "always()"))
@@ -204,9 +313,12 @@ class Safety(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_YAML, "PyYAML is not installed")
 class ExitCodes(unittest.TestCase):
-    def run_experiment(self, code: int) -> subprocess.CompletedProcess:
-        steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["run"]["steps"]
-        script = next(step["run"] for step in steps if step.get("name") == "Run the experiment")
+    def setUp(self) -> None:
+        self.run_job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["run"]
+        self.step = next(step for step in self.run_job["steps"] if step.get("name") == "Run the experiment")
+
+    def run_experiment(self, code: int, command: str = "run", file: str = GUARANTEE, filters: str = "--seed 1 --seed 2") -> subprocess.CompletedProcess:
+        script = self.step["run"]
         with tempfile.TemporaryDirectory() as folder:
             program = Path(folder) / "build-headless" / "kinetra_bench"
             program.parent.mkdir()
@@ -215,7 +327,7 @@ class ExitCodes(unittest.TestCase):
             return subprocess.run(
                 ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
                 cwd=folder,
-                env={**os.environ, "EXPERIMENT": GUARANTEE, "FILTERS": "--seed 1 --seed 2", "OUT": "out"},
+                env={**os.environ, "COMMAND": command, "EXPERIMENT": file, "FILTERS": filters, "OUT": "out"},
                 capture_output=True,
                 text=True,
             )
@@ -228,7 +340,20 @@ class ExitCodes(unittest.TestCase):
                 self.assertEqual(result.stdout.count("::warning"), warnings)
 
     def test_the_filters_reach_the_program_as_separate_words(self) -> None:
-        self.assertIn(f"run {GUARANTEE} --seed 1 --seed 2 --jobs", self.run_experiment(0).stdout)
+        self.assertTrue(self.run_experiment(0).stdout.startswith(f"run {GUARANTEE} --seed 1 --seed 2 --jobs"))
+
+    def test_a_tuning_gets_a_budget_that_ends_before_the_step_and_the_job(self) -> None:
+        words = self.run_experiment(0, "tune", MOTION, "").stdout.split()
+        self.assertEqual(words[:3], ["tune", MOTION, "--budget"])
+        self.assertLess(int(words[3]), 60 * self.step["timeout-minutes"])
+        others = [step["timeout-minutes"] for step in self.run_job["steps"] if "timeout-minutes" in step]
+        self.assertLess(sum(others), self.run_job["timeout-minutes"])
+
+    def test_every_value_of_a_job_reaches_the_step(self) -> None:
+        self.assertEqual(
+            {name: self.run_job["env"][name] for name in ("COMMAND", "EXPERIMENT", "FILTERS")},
+            {"COMMAND": "${{ matrix.command }}", "EXPERIMENT": "${{ matrix.file }}", "FILTERS": "${{ matrix.filters }}"},
+        )
 
 
 if __name__ == "__main__":
