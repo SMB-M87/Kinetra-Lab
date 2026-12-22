@@ -577,3 +577,49 @@ TEST_CASE("a tap on a place's name looks at that place, as the map's card says")
             }
         }
 }
+
+TEST_CASE(
+    "a tap on a group under a place's name looks at the group, and beside it on the name at the place") {
+    const auto theme = evo::theme();
+    for (const auto &[region, camera] :
+         {std::pair{Region::maze, Vec2{0, -200}}, std::pair{Region::river, Vec2{-200, -120}}}) {
+        CAPTURE(evo::region_name(region));
+        Screen screen(region, {390, 844});
+        screen.application().clear_selection();
+        screen.camera.position = camera;
+        screen.run();
+        const auto content = screen.content();
+        const auto fit = screen.fit();
+        const auto &place = place_at(content, region);
+        const auto names = screen.names();
+        const auto name = std::ranges::find_if(names, [&](const evo::MapName &shown) {
+            return content.places.at(shown.place).name == place.name;
+        });
+        REQUIRE(name != names.end());
+        REQUIRE(content.marks.size() == 1);
+        const auto &mark = content.marks.front();
+        const float radius = mark.radius * evo::map_scale(theme, screen.camera.viewport);
+        const Vec2 dot = fit.to_screen(mark.at);
+        REQUIRE(name->rect.contains(dot));
+        const auto look = [&](Vec2 at) {
+            evo::MapState state;
+            const auto press = evo::press_map(screen.application(), tap_at(at), screen.camera, theme, state);
+            REQUIRE(press.look_at.has_value());
+            return *press.look_at;
+        };
+        for (const Vec2 away : {Vec2{}, Vec2{radius - 1, 0}, Vec2{1 - radius, 0}}) {
+            CAPTURE(away.x);
+            CHECK(kinetra::distance(fit.to_screen(look(dot + away)), dot + away) < 0.1f);
+        }
+        int beside = 0;
+        for (const float along : {0.05f, 0.95f}) {
+            CAPTURE(along);
+            const Vec2 at = name->rect.corner + Vec2{name->rect.size.x * along, name->rect.size.y / 2};
+            if (kinetra::distance(at, dot) <= radius + 1)
+                continue;
+            ++beside;
+            CHECK(holds(place.area, look(at)));
+        }
+        CHECK(beside > 0);
+    }
+}

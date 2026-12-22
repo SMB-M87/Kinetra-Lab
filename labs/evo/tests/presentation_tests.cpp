@@ -2704,3 +2704,55 @@ TEST_CASE(
         CHECK(reached[row] != reached[row + 1]);
     }
 }
+
+TEST_CASE("the map shows a group that stands under a place's name, over that name") {
+    kinetra::Runtime runtime("Evo group under a name", 390, 844);
+    runtime.set_theme(evo::theme());
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::World(evo::regions_settings(evo::Region::maze), 3,
+                                                  evo::graduate_founders(evo::stored_schools())));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    kinetra::SyntheticInput input;
+    input.move_to(runtime.camera.viewport - Vec2{2, 2});
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    application.clear_selection();
+    runtime.camera.position = {0, -200};
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto theme = evo::theme();
+    const auto viewport = runtime.camera.viewport;
+    const auto layout = evo::map_layout(application, theme, viewport);
+    REQUIRE(layout.has_value());
+    const auto content = evo::map_content(application, theme, evo::camera_view(runtime.camera));
+    const float scale = evo::map_scale(theme, viewport);
+    const kinetra::Input none{};
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, theme, scale, state);
+    const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+    const auto names = evo::map_names(theme, evo::map_name_scale(theme, viewport), fit, content.places);
+    REQUIRE(content.marks.size() == 1);
+    const auto &mark = content.marks.front();
+    const Vec2 dot = fit.to_screen(mark.at);
+    const auto over =
+        std::ranges::find_if(names, [&](const evo::MapName &name) { return name.rect.contains(dot); });
+    REQUIRE(over != names.end());
+    const auto pixel = [&](Vec2 at) {
+        const auto &shown = runtime.reader().frame();
+        const float density = static_cast<float>(shown.width) / viewport.x;
+        return shown.pixel(static_cast<int>(at.x * density), static_cast<int>(at.y * density));
+    };
+    const float reach = mark.radius * scale - 2;
+    for (const Vec2 away : {Vec2{}, Vec2{reach, 0}, Vec2{-reach, 0}, Vec2{0, reach}, Vec2{0, -reach}}) {
+        CAPTURE(away.x);
+        CAPTURE(away.y);
+        CHECK(is_color(pixel(dot + away), mark.color));
+    }
+    const auto &rect = over->rect;
+    int named = 0;
+    for (float x = rect.left() + 1; x < rect.right(); ++x)
+        for (float y = rect.top() + 1; y < rect.bottom(); ++y)
+            named += is_color(pixel({x, y}), theme.colors.bright);
+    CHECK(named > 0);
+}

@@ -144,6 +144,19 @@ void draw_places(kinetra::Runtime &runtime, const kinetra::ui::Theme &theme, flo
     }
 }
 
+void draw_marks_over_names(kinetra::Runtime &runtime, float scale, const kinetra::ui::MinimapFit &fit,
+                           std::span<const kinetra::ui::MinimapMark> marks, std::span<const MapName> names) {
+    const auto &camera = runtime.camera;
+    for (const auto &mark : marks) {
+        const Vec2 at = fit.to_screen(mark.at);
+        const float radius = mark.radius * scale;
+        const bool named = std::ranges::any_of(
+            names, [&](const MapName &name) { return kinetra::ui::distance_to(name.rect, at) < radius; });
+        if (named && fit.shows(at))
+            runtime.renderer().circle(camera.screen_to_world(at), camera.world_length(radius), mark.color);
+    }
+}
+
 }
 
 float map_name_scale(const kinetra::ui::Theme &theme, Vec2 viewport) {
@@ -329,6 +342,7 @@ void draw_map(kinetra::Runtime &runtime, const Application &application) {
     const float name_scale = map_name_scale(theme, viewport);
     const auto names = map_names(theme, name_scale, fit, content.places);
     draw_places(runtime, theme, name_scale, fit, content.places, names);
+    draw_marks_over_names(runtime, scale, fit, content.marks, names);
     kinetra::ui::button(frame, layout->button, next_group_label, next_group_card);
 }
 
