@@ -560,3 +560,15 @@ TEST_CASE("calm mode switched on half way through a flip shows the new side at o
     CHECK_FALSE(board.disc(sq("d4")).marked);
     CHECK(board.effects.ring_scale(sq("c3")) == ring);
 }
+
+TEST_CASE("calm mode switched on while sparks fly clears them at once, also while the game stands still") {
+    for (const double elapsed : {0.0, frame_seconds}) {
+        CAPTURE(elapsed);
+        Board board;
+        REQUIRE(board.place(sq("d3")));
+        board.frame();
+        REQUIRE(board.effects.sparks().size() > 0);
+        board.effects.advance(elapsed, board.table, calm);
+        CHECK(board.effects.sparks().empty());
+    }
+}

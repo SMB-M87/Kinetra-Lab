@@ -1,5 +1,6 @@
 #include "reversi/presentation/games_screen.h"
 
+#include "reversi/insight.h"
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/screen.h"
 #include "reversi/presentation/theme.h"
@@ -164,10 +165,8 @@ std::string step_line(const Replay &replay, const MatchSettings &settings) {
                (replay.last() == 1 ? " move" : " moves");
     const std::string who =
         replay.mover() == settings.human ? "you" : std::string(card_of(settings.opponent).name);
-    const Move move = replay.move();
-    const std::string what = move.is_pass() ? "pass" : moves_text({&move, 1});
     return "Move " + std::to_string(replay.step()) + " of " + std::to_string(replay.last()) + ": " + who +
-           ", " + what;
+           ", " + move_name(replay.move());
 }
 
 std::string totals_line(const Ladder &ladder, std::optional<Opponent> opponent) {

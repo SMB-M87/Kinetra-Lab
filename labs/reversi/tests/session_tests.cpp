@@ -193,11 +193,11 @@ TEST_CASE("NEW GAME answers a click, a tap and R") {
         REQUIRE(player.table().match().moves().size() == 1);
     };
     place();
-    player.click(player.layout.actions.center());
+    player.click(player.layout.new_game.center());
     CHECK(player.table().match().moves().empty());
     CHECK(seed() == 5);
     place();
-    player.tap(player.layout.actions.center());
+    player.tap(player.layout.new_game.center());
     CHECK(player.table().match().moves().empty());
     CHECK(seed() == 6);
     place();
@@ -342,7 +342,7 @@ TEST_CASE("a finger that went down on PLAY WHITE in one game changes no color in
 TEST_CASE("a game left for a new one is not on the ladder") {
     const auto store = std::make_shared<kinetra_lab::MemoryStore>();
     Player player(desktop, {.seed = 4}, store);
-    for (const Vec2 button : {player.layout.actions.center(), player.layout.swap_color.center()}) {
+    for (const Vec2 button : {player.layout.new_game.center(), player.layout.swap_color.center()}) {
         player.click(player.center(sq("d3")));
         REQUIRE(player.table().match().under_way());
         player.click(button);
@@ -361,7 +361,7 @@ TEST_CASE("results still count in the run when the store keeps nothing") {
         player.click(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
         player.click(player.layout.give_up.center());
         CHECK(player.session->ladder().tally(Opponent::random).lost == game);
-        player.click(player.layout.actions.center());
+        player.click(player.layout.new_game.center());
     }
     CHECK(store->read(ladder_entry) == newer);
 }
@@ -406,9 +406,9 @@ TEST_CASE("results that could not be saved reach the file once, with the next re
     }
 }
 
-TEST_CASE("the ladder shows its seven lines wherever the layout has room for them") {
+TEST_CASE("the ladder shows its seven lines wherever the layout has room, else folded in four, else one") {
     Player player(phone, {.seed = 4});
-    int whole = 0, single = 0;
+    int whole = 0, folded = 0, single = 0;
     const auto look_at = [&](Vec2 window) {
         CAPTURE(window.x);
         CAPTURE(window.y);
@@ -417,20 +417,24 @@ TEST_CASE("the ladder shows its seven lines wherever the layout has room for the
         const auto &entries = player.session->explained().entries();
         const auto shown = std::ranges::find(entries, "reversi.hud.ladder", &ui::ExplainEntry::card);
         REQUIRE(shown != entries.end());
-        const float room = layout_for(window).insight.size.y;
+        const ui::Rect room = layout_for(window).insight;
         const float least = least_ladder_line * kinetra::DebugMenu::scale(window);
-        const bool all = room >= least * ladder_lines;
-        REQUIRE(shown->rect.size.y <= room);
+        const bool all = room.size.y >= least * ladder_lines;
+        const bool fold = !all && room.size.y >= least * folded_ladder_lines &&
+                          room.size.x >= folded_ladder_width * kinetra::DebugMenu::scale(window);
+        REQUIRE(shown->rect.size.y <= room.size.y);
         REQUIRE((shown->rect.size.y >= 6 * least) == all);
-        ++(all ? whole : single);
+        REQUIRE((shown->rect.size.y >= 3 * least) == (all || fold));
+        ++(all ? whole : fold ? folded : single);
     };
-    for (const float width : {340.f, 360.f, 375.f, 390.f, 393.f, 412.f, 430.f})
-        for (float height = 600; height <= 760; ++height)
+    for (const float width : {320.f, 340.f, 360.f, 375.f, 390.f, 393.f, 412.f, 430.f})
+        for (float height = 568; height <= 900; ++height)
             look_at({width, height});
     for (float width = 850; width <= 2000; width += 115)
         for (float height = 390; height <= 1400; height += 7)
             look_at({width, height});
     CHECK(whole > 1000);
+    CHECK(folded > 500);
     CHECK(single > 0);
 }
 
@@ -659,7 +663,7 @@ TEST_CASE("a game you gave up counts once, whichever way you leave it") {
                 player.touch.input.tap(kinetra::Key::r);
                 player.touch.frames(1);
             } else {
-                player.click(way == 1 ? player.layout.actions.center() : player.layout.swap_color.center());
+                player.click(way == 1 ? player.layout.new_game.center() : player.layout.swap_color.center());
             }
             player.wait(1);
             CHECK_FALSE(player.table().match().given_up());
@@ -755,7 +759,7 @@ TEST_CASE("the settings panel holds the game, and no press reaches the board beh
     CHECK(player.touch.shows("reversi.settings.panel"));
     CHECK(player.unexplained() == 0);
     CHECK(player.table().stage() == Stage::thinking);
-    player.click(player.layout.actions.center());
+    player.click(player.layout.new_game.center());
     CHECK(player.table().match().moves().size() == 1);
     player.touch.input.tap(kinetra::Key::control);
     player.touch.frames(200);
@@ -779,7 +783,7 @@ TEST_CASE("explain mode has a card for everything drawn and places no disc") {
         REQUIRE(player.session->explaining());
         const auto moves = player.table().match().moves().size();
         player.tap(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
-        player.tap(player.layout.actions.center());
+        player.tap(player.layout.new_game.center());
         CHECK(player.table().match().moves().size() == moves);
         CHECK(player.table().match().settings().seed == 4);
         player.touch.tap_help();
@@ -803,7 +807,7 @@ TEST_CASE("the longest lines fit their places on a phone and a desktop") {
         CHECK(width(ui::TextRole::heading, "You have no move: you pass") <= layout.status.size.x);
         CHECK(width(ui::TextRole::heading, "You gave up, ALPHA-BETA 4 wins") <= layout.status.size.x);
         const float border = 2 * theme().metrics.gap * scale;
-        CHECK(width(ui::TextRole::body, "NEW GAME") + border <= layout.actions.size.x);
+        CHECK(width(ui::TextRole::body, "NEW GAME") + border <= layout.new_game.size.x);
         CHECK(width(ui::TextRole::body, "PLAY WHITE") + border <= layout.swap_color.size.x);
         CHECK(width(ui::TextRole::body, "GIVE UP") + border <= layout.give_up.size.x);
     }
@@ -874,7 +878,7 @@ TEST_CASE("the end screen comes after the last discs turned, and a press on it s
         CHECK(seed() == 4);
         player.touch.tap_help();
         CHECK(seed() == 4);
-        player.tap(player.layout.actions.center());
+        player.tap(player.layout.new_game.center());
         CHECK(seed() == 5);
         CHECK(player.session->end_screen() == nullptr);
         CHECK(player.table().stage() == Stage::choosing);
@@ -912,7 +916,7 @@ TEST_CASE("a tap where the touch target of `?` or SETTINGS meets the board opens
     };
     int on_settings = 0;
     for (const auto &[viewport, density, seed] :
-         {Window{{640, 360}, 1, 4}, Window{{667, 375}, 1, 4}, Window{{1600, 1200}, 2, 1}}) {
+         {Window{{1000, 700}, 1.5f, 2}, Window{{960, 640}, 2, 3}, Window{{1366, 1024}, 2, 1}}) {
         CAPTURE(viewport.x);
         Player player(viewport, {.seed = seed});
         const auto frame = [&, density = density] {
@@ -1048,7 +1052,8 @@ TEST_CASE("the end screen waits while you read, and a tap that opens explain mod
     CHECK(player.table().match().settings().seed == 5);
 }
 
-TEST_CASE("a press on `?` over the end screen opens explain mode and never reaches REMATCH") {
+TEST_CASE("a press on `?` over the end screen opens explain mode and never reaches REMATCH" *
+          doctest::test_suite("long")) {
     struct Pointer {
         kinetra::Device device;
         float density;
@@ -1213,7 +1218,7 @@ TEST_CASE("the run's log tells each game's end once with its count, and the seed
                                                 {"given_up", false}};
     CHECK(over.front().fields == counts);
     CHECK(told("new game").empty());
-    player.tap(player.layout.actions.center());
+    player.tap(player.layout.new_game.center());
     REQUIRE(told("new game").size() == 1);
     CHECK(told("new game").front().fields ==
           std::vector<kinetra::LogField>{{"seed", 5u}, {"color", std::string("white")}});
@@ -1363,14 +1368,14 @@ TEST_CASE("a finger that went down before the turn, the game or a held screen ta
         CHECK(moves() == 0);
     }
     SUBCASE("NEW GAME, when R has started one already") {
-        down(player.layout.actions.center());
+        down(player.layout.new_game.center());
         key(kinetra::Key::r);
         lift();
         CHECK(seed() == 5);
     }
     SUBCASE("NEW GAME in the opponent's turn stays yours to press") {
         player.tap(player.center(sq("d3")));
-        down(player.layout.actions.center());
+        down(player.layout.new_game.center());
         frames_until_answered(player);
         lift();
         CHECK(seed() == 5);
@@ -1382,7 +1387,7 @@ TEST_CASE("a finger that went down before the turn, the game or a held screen ta
                 CAPTURE(new_game);
                 toggle(panel);
                 REQUIRE((player.session->explaining() || player.touch.shows("reversi.settings.panel")));
-                down(new_game ? player.layout.actions.center() : player.center(first_choice()));
+                down(new_game ? player.layout.new_game.center() : player.center(first_choice()));
                 toggle(panel);
                 REQUIRE_FALSE(player.session->explaining());
                 REQUIRE_FALSE(player.touch.shows("reversi.settings.panel"));
@@ -1532,9 +1537,9 @@ TEST_CASE("NEW GAME by mouse and by tap in the frame of a placement gives only i
             REQUIRE(player.table().stage() == Stage::thinking);
             const auto heard = player.session->sounds().size();
             if (viewport.x == desktop.x)
-                player.click(player.layout.actions.center());
+                player.click(player.layout.new_game.center());
             else
-                player.tap(player.layout.actions.center());
+                player.tap(player.layout.new_game.center());
             CHECK(player.table().match().settings().seed == 5);
             CHECK(player.table().match().moves().empty());
             CHECK(player.session->effects().moments().empty());
@@ -1584,7 +1589,8 @@ TEST_CASE("the log tells the end of a game that R leaves in the frame in which i
     }
 }
 
-TEST_CASE("a turn held behind the settings panel goes on where it was, to the same answer") {
+TEST_CASE("a turn held behind the settings panel goes on where it was, to the same answer" *
+          doctest::test_suite("long")) {
     for (const Opponent opponent : {Opponent::random, Opponent::alpha_beta, Opponent::solver}) {
         CAPTURE(card_of(opponent).name);
         const MatchSettings settings{.seed = 4, .opponent = opponent};

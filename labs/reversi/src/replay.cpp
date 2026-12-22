@@ -1,4 +1,5 @@
 #include "reversi/replay.h"
+#include "reversi/insight.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -20,12 +21,7 @@ Move move_from(std::string_view text) {
 std::string moves_text(std::span<const Move> moves) {
     std::string text;
     for (const Move move : moves)
-        if (move.is_pass()) {
-            text += pass_text;
-        } else {
-            text += static_cast<char>('a' + move.square % board_side);
-            text += static_cast<char>('1' + move.square / board_side);
-        }
+        text += move.is_pass() ? std::string(pass_text) : square_name(move.square);
     return text;
 }
 

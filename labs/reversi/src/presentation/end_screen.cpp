@@ -35,15 +35,16 @@ ui::EndScreen end_screen_of(const Match &match, const Tally &tally, Kept kept) {
     const Side human = match.settings().human;
     const int own = disc_count(match.position().of(human));
     const int other = disc_count(match.position().of(opponent(human)));
+    const auto end = match.result();
     const std::string name(card_of(match.settings().opponent).name);
     ui::EndScreen screen;
     if (match.given_up()) {
         screen.title = "YOU GAVE UP";
         screen.subtitle = name + " wins; the game counts as lost.";
-    } else if (own > other) {
+    } else if (end == Result::won) {
         screen.title = "YOU WON";
         screen.subtitle = "You have " + more_discs(own - other) + " than " + name + ".";
-    } else if (own < other) {
+    } else if (end == Result::lost) {
         screen.title = "YOU LOST";
         screen.subtitle = name + " has " + more_discs(other - own) + " than you.";
     } else {
