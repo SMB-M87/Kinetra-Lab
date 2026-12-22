@@ -79,6 +79,20 @@ TEST_CASE("A turn that brings a part under the grass is refused") {
     CHECK_FALSE(skatepark::under_the_grass(park, part));
 }
 
+TEST_CASE("The grass itself is not moved or turned over a part that stood free") {
+    const skatepark::Park park{
+        {.kind = PartKind::terrain,
+         .surface = skatepark::Surface::grass,
+         .grid = {.across = {-10, 1, 1.5f, 10}, .along = {-10, 10}, .heights = {0, 0, 1, 1, 0, 0, 1, 1}}},
+        ledge({-3, 0}),
+        ledge({5, 0})};
+    Builder builder(park);
+    CHECK(builder.move(0, {-6, 0}).refusal == reason);
+    CHECK(builder.turn(0, 4).refusal == reason);
+    CHECK(builder.move(0, {0, 2}).allowed());
+    CHECK(builder.move(0, {1, 2}).allowed());
+}
+
 TEST_CASE("Every sunk part of the reference park stays, may be removed and comes back") {
     const auto park = skatepark::reference_park();
     std::size_t sunk = 0;
@@ -111,7 +125,8 @@ TEST_CASE("A sunk part can be moved to a good place, and only undo puts it back 
     CHECK(builder.park() == park);
 }
 
-TEST_CASE("What the builder says about the grass is what a ray down on it finds, for every part on offer") {
+TEST_CASE("What the builder says about the grass is what a ray down on it finds, for every part on offer" *
+          doctest::test_suite("long")) {
     const auto park = skatepark::reference_park();
     const Grass grass(park);
     std::mt19937 random{11};
