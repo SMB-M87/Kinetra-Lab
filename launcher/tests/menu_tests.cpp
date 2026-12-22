@@ -1916,6 +1916,10 @@ TEST_CASE("THIS BROWSER says KEEPS IT only once the browser agreed, and how much
     CHECK(info() == "KEEPS IT (14 KB)");
     REQUIRE(browser.store->write("test/two.txt", "x"));
     CHECK(info() == "KEEPS IT (15 KB)");
+    REQUIRE(browser.store->write("test/two.txt", std::string(std::size_t{1009} << 10U, 'x')));
+    CHECK(info() == "KEEPS IT (1023 KB)");
+    REQUIRE(browser.store->write("test/two.txt", std::string((std::size_t{1009} << 10U) + 1, 'x')));
+    CHECK(info() == "KEEPS IT (1.0 MB)");
     REQUIRE(browser.store->write("test/two.txt", std::string(std::size_t{1} << 20U, 'x')));
     CHECK(info() == "KEEPS IT (1.0 MB)");
     CHECK(browser.answer->asked == 1);
@@ -1948,9 +1952,9 @@ TEST_CASE("THIS BROWSER explains in a notice what the browser answered, and a pa
 
     const auto blocked = data_row(std::make_shared<kinetra_lab::MemoryStore>(), files);
     CHECK(blocked.rows[launcher::my_data_browser].info == "KEEPS NOTHING. EXPORT KEEPS A COPY.");
-    CHECK(
-        notice(blocked.create(camera, launcher::my_data_browser))->text().find("gives the page no storage") !=
-        std::string::npos);
+    CHECK(notice(blocked.create(camera, launcher::my_data_browser))
+              ->text()
+              .find("keeps nothing in the browser") != std::string::npos);
 }
 
 TEST_CASE("in every lab the browser's answer that comes after the start shows when the panel opens (#475)") {

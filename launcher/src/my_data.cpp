@@ -42,8 +42,9 @@ std::string size_text(std::size_t bytes) {
 
 std::string kept_size(std::size_t bytes) {
     constexpr std::size_t kilobyte = 1024, megabyte = kilobyte * kilobyte;
-    if (bytes < megabyte)
-        return std::to_string((bytes + kilobyte - 1) / kilobyte) + " KB";
+    const auto kilobytes = (bytes + kilobyte - 1) / kilobyte;
+    if (kilobytes < kilobyte)
+        return std::to_string(kilobytes) + " KB";
     char text[32];
     std::snprintf(text, sizeof text, "%.1f MB", static_cast<double>(bytes) / static_cast<double>(megabyte));
     return text;
@@ -84,7 +85,7 @@ std::string browser_info(const kinetra_lab::Store &store) {
 std::string browser_text(const kinetra_lab::Store &store) {
     const auto keeping = browser_keeping(store);
     if (!keeping)
-        return "This browser gives the page no storage: your settings, Dotio's records and your scene files "
+        return "This page keeps nothing in the browser: your settings, Dotio's records and your scene files "
                "are gone when the page closes.\nEXPORT keeps a copy in a file; IMPORT takes it into a "
                "browser "
                "that keeps them.";

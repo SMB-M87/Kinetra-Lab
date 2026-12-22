@@ -250,9 +250,9 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
             session->advance(0, menu_click(input, runtime, *session, "SIMULATION"), runtime.camera);
             session->render(runtime);
             CHECK_MESSAGE(!checked(runtime, *session, "GHOST CAMERA"), "Demo started with the ghost camera");
-            const Vec2 statistics{hud::margin, hud::line_top(runtime.camera.viewport, 1)};
-            CHECK_MESSAGE(inked(runtime, {statistics, statistics + Vec2{60, 7} * hud::text_scale},
-                                hud::statistics_color) > 20,
+            const Vec2 corner{hud::margin, runtime.camera.viewport.y - hud::margin};
+            CHECK_MESSAGE(inked(runtime, {corner - Vec2{0, 60}, corner + Vec2{200, 0}},
+                                runtime.theme().colors.bright) > 20,
                           "Demo statistics did not start enabled");
         } else {
             REQUIRE(layers.size() == 19);

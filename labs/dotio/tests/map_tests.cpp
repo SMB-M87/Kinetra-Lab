@@ -478,11 +478,10 @@ TEST_CASE("an element that is faded or minimized but not moved keeps its automat
           "leaves the other (#943)") {
     dotio::Application application(42);
     const auto theme = dotio::theme();
-    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
     for (const Vec2 viewport : {Vec2{1920, 1080}, Vec2{390, 844}}) {
         CAPTURE(viewport.x);
         const auto map = dotio::map_layout(application, theme, viewport, false);
-        const auto bars = dotio::hud_layout(application, viewport, width);
+        const auto bars = dotio::hud_layout(application, viewport);
         REQUIRE(map.corner.has_value());
 
         dotio::HudPlaces faded;
@@ -490,17 +489,17 @@ TEST_CASE("an element that is faded or minimized but not moved keeps its automat
         faded.bars.opacity = 0.3f;
         CHECK(dotio::map_layout(application, theme, viewport, false, faded).corner->corner ==
               map.corner->corner);
-        CHECK(dotio::hud_layout(application, viewport, width, nullptr, faded).bars == bars.bars);
+        CHECK(dotio::hud_layout(application, viewport, nullptr, faded).bars == bars.bars);
 
         dotio::HudPlaces minimized;
         minimized.map_minimized = true;
         CHECK(dotio::map_layout(application, theme, viewport, false, minimized).corner->corner ==
               map.corner->corner);
-        CHECK(dotio::hud_layout(application, viewport, width, nullptr, minimized).bars == bars.bars);
+        CHECK(dotio::hud_layout(application, viewport, nullptr, minimized).bars == bars.bars);
 
         dotio::HudPlaces map_moved;
         map_moved.map.placement = kinetra::ui::Placement{kinetra::ui::Anchor::center, {}};
-        CHECK(dotio::hud_layout(application, viewport, width, nullptr, map_moved).bars == bars.bars);
+        CHECK(dotio::hud_layout(application, viewport, nullptr, map_moved).bars == bars.bars);
         dotio::HudPlaces bars_moved;
         bars_moved.bars.placement = kinetra::ui::Placement{kinetra::ui::Anchor::center, {}};
         CHECK(dotio::map_layout(application, theme, viewport, false, bars_moved).corner->corner ==
@@ -512,7 +511,6 @@ TEST_CASE(
     "the map and the bars at each of the nine anchors stay inside the window, below the toolbar (#943)") {
     dotio::Application application(42);
     const auto theme = dotio::theme();
-    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
     for (const Vec2 viewport : {Vec2{1920, 1080}, Vec2{1280, 800}, Vec2{390, 844}, Vec2{844, 390}}) {
         for (std::size_t anchor = 0; anchor < kinetra::ui::anchor_count; ++anchor) {
             for (const bool minimized : {false, true}) {
@@ -529,7 +527,7 @@ TEST_CASE(
                 CHECK(inside(*map.corner, viewport));
                 CHECK(map.corner->top() >= kinetra::SettingsOverlay::toolbar_height);
                 CHECK(map.corner->contains(map.minimize.center()));
-                const auto bars = dotio::hud_layout(application, viewport, width, nullptr, places).bars_group;
+                const auto bars = dotio::hud_layout(application, viewport, nullptr, places).bars_group;
                 CHECK(inside(bars, viewport));
                 CHECK(bars.top() >= kinetra::SettingsOverlay::toolbar_height);
             }
@@ -540,7 +538,7 @@ TEST_CASE(
         const auto map = dotio::map_layout(application, theme, viewport, false, centered);
         CHECK(map.corner->center().x == doctest::Approx(viewport.x / 2));
         CHECK(map.corner->center().y == doctest::Approx(viewport.y / 2));
-        const auto bars = dotio::hud_layout(application, viewport, width, nullptr, centered).bars_group;
+        const auto bars = dotio::hud_layout(application, viewport, nullptr, centered).bars_group;
         CHECK(bars.center().x == doctest::Approx(viewport.x / 2));
         CHECK(bars.center().y == doctest::Approx(viewport.y / 2));
     }
