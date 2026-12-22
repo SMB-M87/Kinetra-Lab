@@ -3,6 +3,7 @@
 #include "reversi/board.h"
 #include "reversi/opponents.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -39,15 +40,23 @@ class Match {
     Answer opponent_answer() const;
     void play(Move move);
 
+    bool can_take_back() const { return turn() != Turn::over && own_newest().has_value(); }
+    void take_back();
+    int take_backs() const { return take_backs_; }
+    void set_take_backs(int count);
+
     bool under_way() const;
     bool given_up() const { return given_up_; }
     void give_up();
     std::optional<Result> result() const;
 
   private:
+    std::optional<std::size_t> own_newest() const;
+
     MatchSettings settings_;
     Position position_;
     std::vector<Move> moves_;
     bool given_up_{};
+    int take_backs_{};
 };
 }

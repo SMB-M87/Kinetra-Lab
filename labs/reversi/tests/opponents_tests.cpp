@@ -207,6 +207,40 @@ TEST_CASE("the solver proves small endgames as a brute force does, for every mov
     CHECK(passes > 0);
 }
 
+TEST_CASE("the solver values an endgame as a search that goes one move deeper each time does") {
+    for (std::uint32_t seed = 0; seed < 8; ++seed) {
+        CAPTURE(seed);
+        const Position position = random_position(10, seed);
+        if (finished(position))
+            continue;
+        SearchPlan step_by_step = search_plan(Opponent::solver, position).value();
+        REQUIRE(step_by_step.solve_from_empty > 0);
+        const Answer chosen = answer_from(
+            kinetra::alpha_beta_search(EvaluatedGame{step_by_step}, position, step_by_step.settings));
+        step_by_step.solve_from_empty = 0;
+        const Answer slow = answer_from(
+            kinetra::alpha_beta_search(EvaluatedGame{step_by_step}, position, step_by_step.settings));
+        CHECK(chosen.proven);
+        CHECK(slow.proven);
+        CHECK(chosen.move == slow.move);
+        CHECK(chosen.depth >= chosen.principal_variation.size());
+        CHECK(std::ranges::equal(chosen.values, slow.values, [](const auto &a, const auto &b) {
+            return a.move == b.move && a.value == b.value;
+        }));
+    }
+}
+
+TEST_CASE("the solver still looks four moves ahead when it cannot reach the end") {
+    const Position position = random_position(solver_endgame_empty, 2);
+    SearchPlan plan = search_plan(Opponent::solver, position).value();
+    plan.settings.node_budget = 10'000;
+    const Answer chosen =
+        answer_from(kinetra::alpha_beta_search(EvaluatedGame{plan}, position, plan.settings));
+    CHECK_FALSE(chosen.proven);
+    CHECK(chosen.depth == solver_endgame_glance);
+    check_report(position, chosen);
+}
+
 TEST_CASE("the solver proves the result from twelve empty squares on") {
     const Position position = random_position(solver_endgame_empty, 2);
     CHECK(answer(Opponent::solver, position, 1).proven);
@@ -224,8 +258,8 @@ TEST_CASE("no search passes its node budget, except to finish its first move ahe
                 CAPTURE(budget);
                 kinetra::AlphaBetaSettings settings = plan.settings;
                 settings.node_budget = budget;
-                const Answer chosen = answer_from(
-                    kinetra::alpha_beta_search(EvaluatedGame{plan.evaluation}, position, settings));
+                const Answer chosen =
+                    answer_from(kinetra::alpha_beta_search(EvaluatedGame{plan}, position, settings));
                 CHECK(chosen.nodes <= std::max(budget, first_depth));
                 check_report(position, chosen);
             }

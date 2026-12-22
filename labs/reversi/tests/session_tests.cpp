@@ -1010,7 +1010,7 @@ TEST_CASE("a game given up while a pass is shown takes the pass no more, and cou
     const auto moves = player.table().match().moves().size();
     player.tap(player.layout.give_up.center());
     CHECK(player.table().stage() == Stage::over);
-    player.wait(2 * passing_seconds);
+    player.wait(2 * longest_pass_seconds);
     CHECK(player.table().match().moves().size() == moves);
     CHECK(player.session->ladder().tally(Opponent::random) == Tally{.lost = 1});
 }
@@ -1523,7 +1523,8 @@ TEST_CASE("the run's log tells each game's end once with its count, and the seed
     const std::vector<kinetra::LogField> counts{{"black", disc_count(ended.position().of(Side::black))},
                                                 {"white", disc_count(ended.position().of(Side::white))},
                                                 {"moves", ended.moves().size()},
-                                                {"given_up", false}};
+                                                {"given_up", false},
+                                                {"taken_back", 0}};
     CHECK(over.front().fields == counts);
     CHECK(told("new game").empty());
     player.tap(player.layout.new_game.center());

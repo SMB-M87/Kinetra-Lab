@@ -163,7 +163,7 @@ jobs:
       && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: linux (${{ matrix.check }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.check == 'sanitizers' && 60 || 45 }}
     container: ubuntu:24.04
     permissions:
       contents: read

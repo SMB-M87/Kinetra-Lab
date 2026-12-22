@@ -36,24 +36,6 @@ kinetra::ui::StatusItem ups_item(const Simulation &simulation, double measured_u
     return kinetra_lab::ups_item(measured_ups, double(simulation.updates_per_second()));
 }
 
-std::vector<HudCounter> totals_counters(const Simulation &simulation, double measured_ups) {
-    const auto &motion = simulation.motion_settings();
-    std::vector<HudCounter> counters{
-        {"Time", counter(std::fixed, std::setprecision(2), simulation.time(), " s"), "i4sim.hud.time"},
-        {"UPS", ups_item(simulation, measured_ups).value, ups_card},
-        {"Contacts", counter(simulation.motion().collisions()), "i4sim.hud.contacts"},
-        {"Duration",
-         counter(std::fixed, std::setprecision(2),
-                 double(simulation.motion().contact_ticks()) / motion.steps_per_second, " s"),
-         "i4sim.hud.duration"}};
-    if (motion.predictive_passing && supports_predictive_passing(motion.profile))
-        counters.push_back({"Pass", counter(simulation.passing().pairs()), "i4sim.hud.pass"});
-    if (motion.corridor_traffic)
-        counters.push_back(
-            {"Retreat", counter(simulation.traffic().corridor_recoveries()), "i4sim.hud.retreat"});
-    return counters;
-}
-
 std::vector<HudCounter> motion_counters(const Simulation &simulation) {
     const auto &motion = simulation.motion_settings();
     std::vector<HudCounter> counters{
@@ -143,6 +125,22 @@ int strip_lines(Vec2 viewport, const HudPlace &place, const kinetra::ui::StatusS
         ++lines;
     return lines;
 }
+}
+
+std::vector<HudCounter> totals_counters(const Simulation &simulation, double measured_ups) {
+    const auto &motion = simulation.motion_settings();
+    std::vector<HudCounter> counters{
+        {"Time", counter(std::fixed, std::setprecision(2), simulation.time(), " s"), "i4sim.hud.time"},
+        {"UPS", ups_item(simulation, measured_ups).value, ups_card},
+        {"Contacts", counter(simulation.motion().collisions()), "i4sim.hud.contacts"},
+        {"Duration", counter(std::fixed, std::setprecision(2), simulation.motion().contact_seconds(), " s"),
+         "i4sim.hud.duration"}};
+    if (motion.predictive_passing && supports_predictive_passing(motion.profile))
+        counters.push_back({"Pass", counter(simulation.passing().pairs()), "i4sim.hud.pass"});
+    if (motion.corridor_traffic)
+        counters.push_back(
+            {"Retreat", counter(simulation.traffic().corridor_recoveries()), "i4sim.hud.retreat"});
+    return counters;
 }
 
 kinetra::ui::TouchControls<FactoryAction> touch_controls() {
