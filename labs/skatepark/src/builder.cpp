@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 
@@ -163,8 +164,8 @@ Attempt Builder::turn(std::size_t part, int steps) {
 std::size_t Builder::remove(std::size_t part) {
     auto gone = together(part);
     auto before = parts_at(gone);
-    for (auto at = gone.rbegin(); at != gone.rend(); ++at)
-        park_.erase(park_.begin() + static_cast<std::ptrdiff_t>(*at));
+    for (const auto at : gone | std::views::reverse)
+        park_.erase(park_.begin() + static_cast<std::ptrdiff_t>(at));
     const auto count = gone.size();
     steps_.push_back({Change::removed, std::move(gone), std::move(before)});
     return count;

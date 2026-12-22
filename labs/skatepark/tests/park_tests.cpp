@@ -381,8 +381,10 @@ TEST_CASE("A down ledge needs its floor below its flat part and may not end in t
 
 TEST_CASE("A park with more parts than the budget is refused, and one with as many is not") {
     Park park;
-    for (std::size_t at = 0; at < most_parts; ++at)
-        park.push_back(ledge({static_cast<float>(at % 20) * 3, static_cast<float>(at / 20) * 3}));
+    for (int at = 0; park.size() < most_parts; ++at) {
+        const int row = at / 20;
+        park.push_back(ledge({static_cast<float>(at % 20) * 3, static_cast<float>(row) * 3}));
+    }
     CHECK(park_problems(park).empty());
     park.push_back(ledge({0, 90}));
     const auto problems = park_problems(park);

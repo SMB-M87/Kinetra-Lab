@@ -71,8 +71,8 @@ TEST_CASE("A placed part lands on the grid, on the ground or on the highest floo
 }
 
 TEST_CASE("Asking changes nothing and gives the parts as they would stand") {
-    Builder builder({wide_ground(), platform({0, 0})});
-    const auto before = builder.park();
+    const Park before{wide_ground(), platform({0, 0})};
+    const Builder builder(before);
     const auto place = builder.try_place(ledge({1.1f, 1}));
     CHECK(place.allowed());
     REQUIRE(place.parts.size() == 1);
@@ -214,8 +214,10 @@ TEST_CASE("A part that is not there cannot be moved, turned or removed") {
 TEST_CASE("A full park refuses one more part and still lets its parts move") {
     Park park{wide_ground()};
     park.front().sizes[Size::length] = park.front().sizes[Size::width] = 100;
-    for (std::size_t at = 1; at < most_parts; ++at)
-        park.push_back(ledge({static_cast<float>(at % 20) * 3, static_cast<float>(at / 20) * 3}));
+    for (int at = 1; park.size() < most_parts; ++at) {
+        const int row = at / 20;
+        park.push_back(ledge({static_cast<float>(at % 20) * 3, static_cast<float>(row) * 3}));
+    }
     Builder builder(park);
     CHECK(builder.place(ledge({-10, -10})).refusal == "the park is full: it holds at most 200 parts");
     CHECK(builder.move(5, {-10, -10}).allowed());
