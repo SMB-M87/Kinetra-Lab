@@ -10,8 +10,11 @@
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/testing/page_storage.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
+#include "launcher/my_data.h"
+#include "launcher/notice.h"
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
 #include <kinetra/runtime/debug_menu.h>
@@ -796,6 +799,109 @@ TEST_CASE("lab bindings keep m and escape inside the running session") {
     CHECK(frames == 4);
     CHECK_MESSAGE(updates == 4, "M or Escape left the session");
     CHECK(destroyed == 1);
+}
+
+namespace {
+struct RefusingFiles final : kinetra_lab::PageFiles {
+    bool download(std::string_view, std::string_view, std::string_view) override { return false; }
+    void choose() override {}
+    Choice chosen(std::string &) override { return Choice::cancelled; }
+    void restart() override {}
+};
+
+std::optional<ui::Rect> panel_rect(const kinetra_lab::Session &lab, std::string_view card) {
+    for (const auto &entry : lab.explained().entries())
+        if (std::string_view(entry.card).ends_with(card))
+            return entry.rect;
+    return std::nullopt;
+}
+}
+
+TEST_CASE(
+    "THIS BROWSER stands on its own in every lab's settings panel, and its notice fits, on a phone and on "
+    "a desktop's page (#475)") {
+    using kinetra_lab::Keeping;
+    namespace testing = kinetra_lab::testing;
+    for (const Vec2 size : {Vec2{430, 932}, Vec2{932, 430}, Vec2{1280, 800}}) {
+        Runtime runtime("This browser", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        runtime.poll(false);
+        const auto answer = std::make_shared<testing::KeepAnswer>();
+        launcher::Options options{12, 42, 0};
+        options.store = std::make_shared<kinetra_lab::WebStore>(std::make_unique<testing::FakePageStorage>(
+            std::make_shared<testing::FakePageStorage::Keys>(), std::size_t{4} << 20U, answer));
+        REQUIRE(options.store->write("test/one.txt", std::string(std::size_t{14} << 10U, 'x')));
+        options.page_files = std::make_shared<RefusingFiles>();
+        options.my_data = true;
+        const auto registrations = launcher::applications(options);
+        for (const auto variant :
+             {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi})
+            for (const auto keeping : {Keeping::may_clear, Keeping::kept}) {
+                CAPTURE(size.x);
+                CAPTURE(static_cast<int>(variant));
+                CAPTURE(static_cast<int>(keeping));
+                answer->keeping = keeping;
+                runtime.camera = {};
+                runtime.camera.viewport = size;
+                auto session = registrations.at(static_cast<std::size_t>(variant))
+                                   .create(runtime.camera, variant == Variant::i4sim ? 1 : 0);
+                auto &with = dynamic_cast<launcher::WithMyData &>(*session);
+                const auto &lab = dynamic_cast<const kinetra_lab::Session &>(with.lab());
+                SyntheticInput input;
+                const auto show = [&](const Input &now) {
+                    session->advance(1.0 / 60, now, runtime.camera);
+                    session->render(runtime);
+                };
+                show(input.tap(Key::control).next_frame());
+                show(input.move_to({1, size.y - 1}).next_frame());
+                const auto panel = panel_rect(lab, ".settings.panel");
+                const auto row = panel_rect(lab, ".settings.this_browser");
+                const auto next = panel_rect(lab, variant == Variant::dotio     ? ".settings.reset_hud"
+                                                  : variant == Variant::reversi ? ".settings.controls"
+                                                                                : ".settings.sim_controls");
+                REQUIRE(panel);
+                REQUIRE(row);
+                REQUIRE(next);
+                CHECK(panel->left() >= 0);
+                CHECK(panel->right() <= size.x);
+                CHECK(panel->top() >= 0);
+                CHECK(panel->bottom() <= size.y);
+                CHECK(row->bottom() <= next->top() + 0.1f);
+                const float scale = SettingsOverlay::scale(size);
+                const float info_top = row->top() + 18 * scale;
+                const auto dim = runtime.theme().colors.dim;
+                const int text = inked(runtime,
+                                       Aabb{{panel->left() + 12 * scale, info_top},
+                                            {panel->right() - 12 * scale, row->bottom()}},
+                                       dim);
+                CHECK_MESSAGE(text > 20, "the browser's answer is drawn under its button");
+                for (const auto &edge : {Aabb{{panel->left() + 2 * scale, info_top},
+                                              {panel->left() + 11 * scale, row->bottom()}},
+                                         Aabb{{panel->right() - 11 * scale, info_top},
+                                              {panel->right() - 2 * scale, row->bottom()}}})
+                    CHECK_MESSAGE(inked(runtime, edge, dim) == 0,
+                                  "the text stays between the panel's margins");
+
+                show(input
+                         .move_to({panel->left() + (SettingsOverlay::action_left + 4) * scale,
+                                   row->top() + 9 * scale})
+                         .click()
+                         .next_frame());
+                auto *notice = dynamic_cast<launcher::Notice *>(with.notice());
+                REQUIRE(notice);
+                CHECK(notice->heading() == "THIS BROWSER");
+                const auto corner = pixel(runtime, {1, 1});
+                bool clear = true;
+                for (const auto &edge : {Aabb{{0, 0}, {size.x, 2}}, Aabb{{0, size.y - 2}, size},
+                                         Aabb{{0, 0}, {2, size.y}}, Aabb{{size.x - 2, 0}, size}}) {
+                    const auto channels = pixels(runtime, edge);
+                    for (std::size_t i = 0; i < channels.size(); ++i)
+                        clear = clear && channels[i] == corner[i % 3];
+                }
+                CHECK_MESSAGE(clear, "the notice stays inside the window");
+                CHECK((notice->text().find("has agreed") != std::string::npos) == (keeping == Keeping::kept));
+            }
+    }
 }
 
 TEST_CASE("calm set inside a lab reaches the launcher and the lab's theme on the next frame") {

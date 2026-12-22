@@ -103,11 +103,11 @@ The meadow and maze clips use the same seed and follow the three tribes for 96 s
 | **Camps, fire and a village**. Grazers carry wood and stone to camps of their tribe and find fire, shown as the lit ground where no hunter catches them. By the fire come huts, a field and the wheel, each step written in the chronicle at the right: eight simulated minutes in twelve seconds. | ![Evo meadow in which camps with fires and huts appear among orange grazers and red-ringed hunters](docs/media/evo-camps-clip.gif) |
 | **Brain inspector**. A circle marks a green creature's sensing range. The amber and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected green creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
 
+The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)
+
 ### Reversi
 
 The board game on eight by eight squares: enclose the other side's discs to turn them over, and hold the most when nobody can move. You play Black by mouse or tap against Random, which takes any legal move; a ring marks every move you can make.
-
-The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)
 
 ## Quick start
 
@@ -202,7 +202,7 @@ See the [Labs overview](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) for ap
 | [labs/i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim) | `kinetra_i4sim`, `kinetra_i4sim_logic`, `kinetra_i4sim_presentation` | Local factory simulation and original JSON blueprints |
 | [labs/dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio) | `kinetra_dotio`, `kinetra_dotio_presentation`, `kinetra_dotio_logic` | Survival game and AI experiment |
 | [labs/evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo) | `kinetra_evo`, `kinetra_evo_presentation`, `kinetra_evo_school`, `kinetra_evo_film`, `kinetra_evo_logic` | Evolution lab: creatures with a neural network learn from Demo's agents, Dotio's enemies and i4sim's movers and then evolve, in the launcher, in a window of its own or filmed as a GIF |
-| [labs/reversi](labs/reversi) | `kinetra_reversi`, `kinetra_reversi_presentation`, `kinetra_reversi_logic` | The board game by mouse and tap, against an opponent |
+| [labs/reversi](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi) | `kinetra_reversi`, `kinetra_reversi_presentation`, `kinetra_reversi_logic` | The board game by mouse and tap, against an opponent |
 
 ## Visual overview
 

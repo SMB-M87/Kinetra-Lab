@@ -167,6 +167,14 @@ inline kinetra::ui::CardCatalog reversi_cards() {
             "labs/reversi/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "reversi.settings.this_browser",
+            "This browser",
+            "Says whether this browser keeps your data or may clear it, and how much there is.",
+            "A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.",
+            "Press it to read what this browser answered, then EXPORT a copy.",
+            "labs/reversi/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "reversi.settings.volume",
             "Volume",
             "Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.",
