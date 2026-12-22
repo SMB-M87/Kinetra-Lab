@@ -5,6 +5,7 @@
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "kinetra_lab/session.h"
+#include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/settings_view.h>
@@ -15,11 +16,9 @@
 
 #include <doctest/doctest.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -28,6 +27,14 @@
 namespace {
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
+using kinetra_lab::testing::check_toolbar;
+using kinetra_lab::testing::click_card;
+using kinetra_lab::testing::count_shown;
+using kinetra_lab::testing::overlap;
+using kinetra_lab::testing::rect_of;
+using kinetra_lab::testing::run;
+using kinetra_lab::testing::shows;
+using kinetra_lab::testing::unexplained;
 
 constexpr Vec2 rest{900, 300};
 
@@ -36,50 +43,6 @@ kinetra::Camera2D window() {
     camera.viewport = {1280, 800};
     camera.pixels_per_unit = dotio::initial_zoom;
     return camera;
-}
-
-std::size_t unexplained(const kinetra_lab::Session &session) {
-    const auto missing = kinetra::ui::unexplained(session.explained(), session.cards());
-    for (const auto &entry : missing)
-        MESSAGE("no card for '" << entry.card << "' at " << entry.rect.corner.x << ","
-                                << entry.rect.corner.y);
-    return missing.size();
-}
-
-std::size_t count_shown(const kinetra_lab::Session &session, std::string_view card) {
-    std::size_t count = 0;
-    for (const auto &entry : session.explained().entries())
-        count += !entry.world && entry.card == card ? std::size_t{1} : std::size_t{0};
-    return count;
-}
-
-bool shows(const kinetra_lab::Session &session, std::string_view card) {
-    for (const auto &entry : session.explained().entries())
-        if (entry.card == card)
-            return true;
-    return false;
-}
-
-void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
-    for (int frame = 0; frame < frames; ++frame)
-        session.advance(1.0 / 60, input.next_frame(), camera);
-}
-
-void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
-                std::string_view card, std::size_t nth = 0) {
-    std::optional<Vec2> center;
-    std::size_t seen = 0;
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.card == card && seen++ == nth) {
-            center = entry.rect.center();
-            break;
-        }
-    INFO(card);
-    REQUIRE(center.has_value());
-    input.move_to(*center).click();
-    run(session, input, camera, 1);
-    input.move_to(rest);
-    run(session, input, camera, 1);
 }
 
 bool inspect_nearest(dotio::Application &application) {
@@ -94,43 +57,6 @@ bool inspect_nearest(dotio::Application &application) {
     return application.selected_enemy() != nullptr;
 }
 
-std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, std::string_view card) {
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.card == card)
-            return entry.rect;
-    return std::nullopt;
-}
-
-bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
-    return a.corner.x < b.corner.x + b.size.x && b.corner.x < a.corner.x + a.size.x &&
-           a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
-}
-
-std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
-    using Overlay = kinetra::SettingsOverlay;
-    std::vector<kinetra::ui::ExplainEntry> cells;
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.rect.corner.y < Overlay::toolbar_height &&
-            entry.rect.corner.x < Overlay::debug_button_right)
-            cells.push_back(entry);
-    std::ranges::sort(cells, {}, [](const kinetra::ui::ExplainEntry &entry) { return entry.rect.corner.x; });
-    return cells;
-}
-
-void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
-    const auto cells = toolbar(session);
-    std::string shown, expected;
-    for (const auto &cell : cells)
-        shown += cell.card + " ";
-    for (const auto &card : cards)
-        expected += card + " ";
-    CHECK(shown == expected);
-    for (std::size_t index = 1; index < cells.size(); ++index)
-        CHECK(cells[index - 1].rect.corner.x + cells[index - 1].rect.size.x <= cells[index].rect.corner.x);
-    if (!cells.empty())
-        CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
-              kinetra::SettingsOverlay::debug_button_right);
-}
 }
 
 TEST_CASE("each difficulty shows nothing without an explain card" * doctest::test_suite("long")) {
@@ -150,7 +76,7 @@ TEST_CASE("each difficulty shows nothing without an explain card" * doctest::tes
 
         application.debug = true;
         run(*session, input, camera, 1);
-        click_card(*session, input, camera, "dotio.settings.debug_button");
+        click_card(*session, input, camera, "dotio.settings.debug_button", rest);
         application.statistics = application.frame_times = true;
         for (std::size_t layer = 0; layer < dotio::layer_count; ++layer)
             application.layers.select(static_cast<dotio::Layer>(layer));
@@ -159,7 +85,7 @@ TEST_CASE("each difficulty shows nothing without an explain card" * doctest::tes
               "dotio.menu.systems"}) {
             INFO(section);
             if (count_shown(*session, section) > 0 && section != "dotio.menu.simulation")
-                click_card(*session, input, camera, section);
+                click_card(*session, input, camera, section, rest);
             run(*session, input, camera);
             CHECK(unexplained(*session) == 0);
             if (section == "dotio.menu.layers")
@@ -180,7 +106,7 @@ TEST_CASE("each difficulty shows nothing without an explain card" * doctest::tes
         run(*session, input, camera);
         CHECK(unexplained(*session) == 0);
 
-        click_card(*session, input, camera, "dotio.settings.settings_button");
+        click_card(*session, input, camera, "dotio.settings.settings_button", rest);
         CHECK(shows(*session, "dotio.settings.panel"));
         CHECK(shows(*session, "dotio.settings.difficulty"));
         CHECK_FALSE(shows(*session, "dotio.hud.help"));
@@ -201,7 +127,7 @@ TEST_CASE("a first start shows neither a tour nor a hint strip, and the world ru
     CHECK_FALSE(shows(*session, "dotio.menu.panel"));
     CHECK_FALSE(application.paused());
     CHECK(unexplained(*session) == 0);
-    click_card(*session, input, camera, "dotio.hud.help");
+    click_card(*session, input, camera, "dotio.hud.help", rest);
     run(*session, input, camera, 60);
     CHECK_FALSE(application.paused());
     CHECK_FALSE(shows(*session, "dotio.menu.panel"));
