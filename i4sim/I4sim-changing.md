@@ -20,6 +20,7 @@ You want to add a key, change a rule or introduce a new policy. This page tells 
 | Add a key | A `FactoryAction` in `bindings()`, used in `FactoryController::handle_keys` | `controller_tests.cpp` |
 | Add a row to the debug menu | The section's function in `controller_menu.cpp`, and its card | `controller_tests.cpp` |
 | Add a layer | A `Layer`, its row, its card, and the drawing in `world_view.cpp` | The explain and graphics suites |
+| Give another moment a ring | A `FeedbackMoment`, found in `Feedback::observe`, and its color in `feedback_color` | `feedback_tests.cpp`, `palette_tests.cpp` |
 | Add a step to a motion tick | A type with `run`, in the right place of its list in `motion_step.h` | The golden lines |
 | Add a setting or policy | `MotionSettings`, the part that uses it, `configure_motion`, a menu row, and `scenario.cpp` | Cases in the simulation suite, and a showcase scene that shows it |
 | Add a setting to compare | A `CompareChoice`, with its name, its value and its card | `compare_tests.cpp` |
@@ -76,6 +77,7 @@ Lengths and speeds have one more duty: multiply them by the blueprint's `length_
 - **B follows A.** In a comparison B differs in the chosen setting only, is on the same tick after every frame, and has every disruption that A has.
 - **The logic stays without a window.** It uses `Kinetra::Simulation` and of the shared Lab code only `input.h` and `debug.h`.
 - **The look is the theme.** Colors, corners and spacing come from [theme.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/presentation/theme.h), as in [every lab](Shared-look#its-look-is-its-theme).
+- **The strength of the rings is a preset.** How long they last and how far they grow comes from `feedback_tight` in Kinetra's [motion.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/view/motion.h). i4sim adds no numbers of its own, and it never shakes the picture, flashes or enlarges a mover: you watch it rather than play it, and the size of a mover is a measurement.
 
 Calls on the controller that need a simulation require `loaded()`. After a load, a restart or a close, a reference you kept to `simulation()` is no longer valid.
 

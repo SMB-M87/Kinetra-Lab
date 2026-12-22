@@ -81,6 +81,7 @@ flowchart TD
 | `kinetra_i4sim_controller` | Keys, clicks, menu, and two runs side by side |
 | `kinetra_i4sim_control` | A factory driven by a program |
 | `kinetra_i4sim_explain` | Nothing on screen without a card |
+| `kinetra_i4sim_feedback` | The rings around movers: when, where, and never a change to the run |
 | `kinetra_i4sim_graphics` | What is drawn, and where (`graphics`) |
 | `kinetra_i4sim_bench_adapter` | The experiments measure what they say they measure |
 | `kinetra_i4sim_relocation` | The program still finds its floors after you move it |

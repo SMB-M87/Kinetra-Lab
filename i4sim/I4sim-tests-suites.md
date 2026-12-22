@@ -79,6 +79,8 @@ A replay that fails cannot happen with a valid file, so that case plants a goal 
 
 `explain_tests.cpp` turns on every layer and every policy and requires that nothing on screen is without a card. It needs the library that draws, but no window.
 
+`feedback_tests.cpp` guards the [rings](I4sim-playing#rings-around-a-mover), also without a window: one ring per moment at the right mover, no more than sixteen, no old moments after a load or a restart, a ring that stands still in calm mode, and the same run with and without rings. Whether a ring is drawn at its mover is a case in `presentation_tests.cpp`.
+
 Colors are checked elsewhere: `palette_tests.cpp` in the shared code requires that they stay apart for every kind of color vision.
 
 No test compares a picture pixel by pixel, and none says whether it *looks* good or runs smoothly. For that, start the program. `I4SIM_CAPTURE=<file.ppm>` saves a frame to look at.
