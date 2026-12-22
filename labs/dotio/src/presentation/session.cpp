@@ -169,14 +169,9 @@ class DotioSession final : public Session {
         if (!opening.replay)
             return {opening.refusal, true};
         const auto name = dotio::replay_download_name(*opening.replay);
-        if (files_)
-            return files_->download(name, text)
-                       ? dotio::StudioNote{"Downloaded " + name + "."}
-                       : dotio::StudioNote{"This browser refused the download.", true};
-        const auto folder = kinetra_lab::downloads_folder();
-        if (const auto path = kinetra_lab::save_download(folder, name, text))
-            return {"Saved to " + kinetra_lab::utf8_text(path->u8string()) + "."};
-        return {"Could not save " + name + " in the Downloads folder.", true};
+        auto handed =
+            kinetra_lab::hand_out({name, text, "text/plain"}, kinetra_lab::downloads_place(files_.get()));
+        return {std::move(handed.note), handed.refused};
     }
     void enter_studio(dotio::OpenedReplay replay, std::string text, bool from_list,
                       kinetra::Camera2D &camera) {
