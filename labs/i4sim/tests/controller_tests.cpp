@@ -1,7 +1,9 @@
+#include "i4sim/control/picking.h"
 #include "i4sim/controller.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/testing/menu_ids.h"
+#include "kinetra_lab/testing/scene_views.h"
 
 #include <kinetra/view/synthetic_input.h>
 
@@ -2076,4 +2078,126 @@ TEST_CASE("U rushes nothing without a selected carrier, and U is the rush key") 
     SyntheticInput input;
     frame(controller, camera, tap(input, FactoryAction::rush));
     CHECK(controller.simulation().disruptions().empty());
+}
+
+TEST_CASE("with the 3D eye inside a producer a click picks it only by its block, which is still drawn") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(i4sim::test::blueprint_directory() / "3840x2400.json"));
+    const auto &simulation = controller.simulation();
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.position = flip_y(Vec2{120, 896});
+    camera.pixels_per_unit = 10;
+    const SceneCamera eye{camera, perspective_view};
+    const auto &producers = simulation.production().producers();
+    const auto around = std::ranges::find_if(producers, [](const auto &producer) {
+        return distance(producer.definition.position, Vec2{120, 1080}) < 1;
+    });
+    REQUIRE(around != producers.end());
+    const Vec3 from = eye.ray(camera.viewport / 2).origin;
+    const Vec2 inside = flip_y(Vec2{from.x, from.y}) - around->definition.position;
+    const float half = simulation.blueprint().cell_size.x / 2;
+    REQUIRE(std::abs(inside.x) < half);
+    REQUIRE(std::abs(inside.y) < half);
+    REQUIRE(from.z < i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::producer));
+    const auto surrounding = std::size_t(around - producers.begin());
+    const float block = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::blocked_cell);
+    CHECK_FALSE(i4sim::picked_target(simulation, eye, camera.viewport / 2, i4sim::mouse_pick_pixels));
+    for (float y = 20; y < camera.viewport.y; y += 40)
+        for (float x = 20; x < camera.viewport.x; x += 40) {
+            const auto hit = i4sim::picked_target(simulation, eye, {x, y}, i4sim::mouse_pick_pixels);
+            if (!hit || hit->kind != i4sim::DisruptionKind::producer_stop || hit->index != surrounding)
+                continue;
+            const Vec2 on_block = flip_y(eye.ground({x, y}, block)) - around->definition.position;
+            CHECK(std::abs(on_block.x) <= half + 0.1f);
+            CHECK(std::abs(on_block.y) <= half + 0.1f);
+        }
+}
+
+TEST_CASE("a click on a barrier of a closed aisle points into that aisle and past nothing behind it") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(i4sim::test::blueprint_directory() / "3840x2400.json"));
+    auto camera = camera_for(controller);
+    const auto &floor = controller.simulation().floor_plan();
+    const auto &grid = floor.grid();
+    for (int cell = 0; cell < grid.width() * grid.height() && floor.closed_aisles().empty(); ++cell)
+        if (floor.aisle_origin(cell))
+            controller.disrupt({i4sim::DisruptionKind::aisle_block, std::size_t(cell), true});
+    REQUIRE_FALSE(floor.closed_aisles().empty());
+    const int aisle = floor.closed_aisles().front();
+    const auto cells = floor.aisle_cells(aisle);
+    const float top = i4sim::solid_height(controller.simulation().blueprint(), i4sim::solid_share::barrier);
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views)
+        for (const auto &barrier : i4sim::aisle_barriers(floor, aisle)) {
+            CAPTURE(name);
+            const Vec2 middle = flip_y((barrier.from + barrier.to) / 2);
+            const Vec2 at = kinetra_lab::testing::pixel_at(camera, view, middle, top);
+            const SceneCamera eye{camera, view};
+            const int cell = grid.cell(i4sim::pointed_floor(controller.simulation(), eye, at));
+            CHECK(std::ranges::find(cells, cell) != cells.end());
+            CHECK_FALSE(i4sim::picked_target(controller.simulation(), eye, at, 0));
+        }
+}
+
+TEST_CASE("F fits the whole floor and its tallest solids in the window of each view, and no wider") {
+    for (const Vec2 window : {Vec2{1280, 800}, Vec2{390, 844}})
+        for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE(window.x);
+            CAPTURE(name);
+            FactoryController controller(42, false, 200);
+            REQUIRE(controller.load(i4sim::test::blueprint_directory() / "3840x2400.json"));
+            const auto &blueprint = controller.simulation().blueprint();
+            const float top = i4sim::solid_height(blueprint, i4sim::solid_share::producer);
+            Camera2D camera;
+            camera.viewport = window;
+            SyntheticInput input;
+            REQUIRE(controller.run_frame(0, input.next_frame(), camera, {}, view));
+            const auto spread = [&](const Camera2D &seen) {
+                Vec2 low = window, high{};
+                for (const Vec2 corner : {Vec2{0, 0}, Vec2{1, 0}, Vec2{0, 1}, Vec2{1, 1}})
+                    for (const float height : {0.f, top}) {
+                        const Vec2 at = kinetra_lab::testing::pixel_at(
+                            seen, view,
+                            flip_y(Vec2{corner.x * blueprint.dimension.x, corner.y * blueprint.dimension.y}),
+                            height);
+                        low = {std::min(low.x, at.x), std::min(low.y, at.y)};
+                        high = {std::max(high.x, at.x), std::max(high.y, at.y)};
+                    }
+                return std::pair{low, high};
+            };
+            const auto [low, high] = spread(camera);
+            CHECK(low.x > 0);
+            CHECK(low.y > 0);
+            CHECK(high.x < window.x);
+            CHECK(high.y < window.y);
+            const bool fills = high.x - low.x > window.x * 0.88f || high.y - low.y > (window.y - 120) * 0.88f;
+            CHECK(fills);
+
+            const Camera2D fitted = camera;
+            camera.position += Vec2{500, 300};
+            camera.pixels_per_unit *= 2;
+            REQUIRE(controller.run_frame(0, input.tap(key_of(FactoryAction::fit)).next_frame(), camera, {},
+                                         view));
+            CHECK(distance(camera.position, fitted.position) < 0.1f);
+            CHECK(camera.pixels_per_unit == doctest::Approx(fitted.pixels_per_unit));
+        }
+}
+
+TEST_CASE("i4sim's pointer keeps pointing ahead at and above the horizon of the tilted views") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(i4sim::test::blueprint_directory() / "3840x2400.json"));
+    const Camera2D camera = camera_for(controller);
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        const SceneCamera eye{camera, view};
+        for (float x = -300; x < 1600; x += 380)
+            for (float y = 0; y > -3000; y -= 20) {
+                CAPTURE(x);
+                CAPTURE(y);
+                const Vec2 at = flip_y(i4sim::pointed_floor(controller.simulation(), eye, {x, y}));
+                REQUIRE(at.y > camera.position.y);
+                REQUIRE((at.x - camera.position.x) * (x - 640) > 0);
+                REQUIRE(distance(at, camera.position) < 100 * 800 / camera.pixels_per_unit);
+            }
+    }
 }

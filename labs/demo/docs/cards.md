@@ -448,6 +448,13 @@ why: The menu belongs to debug mode, which also draws the layers.
 try: Hide the menu and see that the layers stay on.
 ```
 
+```card id=demo.settings.view
+title: View
+what: Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.
+why: Only the camera moves; the agents and their physics run the same in every view.
+try: Walk behind a crate and press TAB.
+```
+
 ```card id=demo.settings.statistics
 title: Statistics
 what: Shows or hides the statistics strip at the bottom.
