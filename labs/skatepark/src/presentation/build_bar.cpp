@@ -94,10 +94,12 @@ BarLayout bar_layout(const ui::Theme &theme, const std::vector<Tool> &tools, Vec
     const float width = std::min(room, bar_width), left = (viewport.x - width) / 2;
     const float cell = (width - gap * static_cast<float>(across - 1)) / static_cast<float>(across);
     const float top = viewport.y - edge - static_cast<float>(rows) * (height + gap) + gap;
-    for (std::size_t each = 0; each < bar_actions.size(); ++each)
-        layout.actions[each] = {{left + static_cast<float>(each % across) * (cell + gap),
-                                 top + static_cast<float>(each / across) * (height + gap)},
+    for (std::size_t each = 0; each < bar_actions.size(); ++each) {
+        const std::size_t row = each / across, column = each % across;
+        layout.actions[each] = {{left + static_cast<float>(column) * (cell + gap),
+                                 top + static_cast<float>(row) * (height + gap)},
                                 {cell, height}};
+    }
     float widest = 0;
     for (const auto &tool : tools)
         widest = std::max(widest, ui::text_width(theme, ui::TextRole::body, tool.label));

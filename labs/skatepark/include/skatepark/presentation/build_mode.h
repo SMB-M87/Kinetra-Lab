@@ -20,7 +20,7 @@
 namespace skatepark {
 
 inline constexpr std::size_t most_triangles = 150000, surroundings_triangles = 14568,
-                             player_triangles = 2 * 4326, ghost_triangles = 2780;
+                             player_triangles = std::size_t{2} * 4326, ghost_triangles = 2780;
 inline constexpr std::size_t most_park_triangles =
     most_triangles - surroundings_triangles - player_triangles - ghost_triangles;
 

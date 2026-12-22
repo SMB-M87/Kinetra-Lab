@@ -98,7 +98,9 @@ BuildStep BuildMode::advance(const kinetra::Input &input, const BarPress &presse
     BuildStep done;
     const auto before = actions_;
     actions_ = kinetra::read_actions(input, build_bindings(), before);
-    if (note_.passed && (note_.left -= elapsed) <= 0)
+    if (note_.passed)
+        note_.left -= elapsed;
+    if (note_.left <= 0)
         note_ = {};
     point(input, before, elapsed, viewport, built);
     find_pointed(built);
@@ -108,9 +110,7 @@ BuildStep BuildMode::advance(const kinetra::Input &input, const BarPress &presse
     if (pressed.on)
         press(*pressed.on, built, done);
     const bool clicked = actions_.point.started && !pressed && !on_screen_controls(actions_.point.position);
-    if (clicked && actions_.device == kinetra::Device::mouse)
-        put(built, done);
-    else if (clicked && tool_ == move_tool && !held_)
+    if (clicked && (actions_.device == kinetra::Device::mouse || (tool_ == move_tool && !held_)))
         put(built, done);
     if (actions_[BuildAction::bar].started) {
         focus_ = focus_ ? std::nullopt : std::optional{BarPlace{false, tool_}};
