@@ -445,6 +445,39 @@ TEST_CASE("Evo starts in a place of the large world, and later in a life, only w
     CHECK(world_of(*river).ticks() == 0);
 }
 
+TEST_CASE("Evo starts later in the life of the habitat the options name, and of no other card") {
+    using launcher::EvoHabitat;
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    constexpr std::uint32_t seed = 9;
+    launcher::Options options{0, seed, dotio::default_difficulty};
+    options.evo_habitat = EvoHabitat::river;
+    options.evo_after = 3;
+    const auto registrations = launcher::applications(options);
+    const auto &registration = registrations.at(static_cast<std::size_t>(Variant::evo));
+    const auto world_of = [](kinetra::Session &session) -> const evo::World & {
+        return dynamic_cast<evo::Session &>(session).application().world();
+    };
+    evo::World expected(evo::river_settings(), seed, evo::graduate_founders(evo::stored_schools()));
+    for (int tick = 0; tick < 3 * evo::ticks_per_second(expected.settings()); ++tick)
+        expected.tick();
+    const auto river = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::river));
+    CHECK(world_of(*river).fingerprint() == expected.fingerprint());
+    const auto line = registration.create(runtime.camera, static_cast<std::size_t>(EvoHabitat::one_line));
+    const evo::World fresh(evo::one_line_settings(), seed, evo::graduate_founders(evo::stored_schools()));
+    CHECK(world_of(*line).fingerprint() == fresh.fingerprint());
+
+    launcher::Options stored_world{0, seed, dotio::default_difficulty};
+    stored_world.evo_habitat = EvoHabitat::open_world;
+    const auto before = launcher::applications(stored_world);
+    stored_world.evo_after = 1;
+    const auto after = launcher::applications(stored_world);
+    const auto open = static_cast<std::size_t>(EvoHabitat::open_world);
+    const auto then = before.at(static_cast<std::size_t>(Variant::evo)).create(runtime.camera, open);
+    const auto later = after.at(static_cast<std::size_t>(Variant::evo)).create(runtime.camera, open);
+    CHECK(world_of(*later).ticks() == world_of(*then).ticks() + 60);
+}
+
 TEST_CASE("Evo starts one line at once, from a stored graduate, as the world the program measures") {
     using launcher::EvoHabitat;
     Runtime runtime("Launcher integration", 160, 120);

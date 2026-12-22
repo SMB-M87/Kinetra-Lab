@@ -107,6 +107,8 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             ${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json)
         kinetra_lab_add_argument_check(kinetra_launcher:after-too-long kinetra
             "Kinetra: Argument outside supported range" --after 3601)
+        kinetra_lab_add_argument_check(kinetra_launcher:after-zero kinetra
+            "Kinetra: Argument outside supported range" --after 0)
         set(demo_scenes ${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data)
         set(dotio_balance ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/dotio-balance.json)
         kinetra_lab_add_argument_check(kinetra_launcher:scene-demo-broken kinetra
