@@ -3713,6 +3713,62 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("on a phone a finger on a tool's button holds the world off until it lifts, through a switch from "
+          "PLAY to LAB and through LAB, PLAY and LAB again, and starts nothing (#1202)") {
+    for (const Screen screen : {screens[2], screens[3], screens[4]})
+        for (const std::string_view card : {"evo.hand.food_button", "evo.hand.drought_button"}) {
+            CAPTURE(screen.viewport.x);
+            CAPTURE(card);
+            Window seen(evo::Configuration::meadow, screen);
+            auto &application = seen.application();
+            const auto &tally = application.world().tally();
+            const bool food = card == "evo.hand.food_button";
+            if (!food)
+                seen.open_lab();
+            const auto button = rect_of(*seen.session, card);
+            REQUIRE(button.has_value());
+            const auto start = seen.camera.position;
+            seen.input.touch_down(5, button->center());
+            seen.frames(2);
+            const auto turn = [&](std::string_view view) {
+                CAPTURE(view);
+                const auto chip = rect_of(*seen.session, view);
+                REQUIRE(chip.has_value());
+                seen.input.touch_down(6, chip->center());
+                seen.frames(1);
+                seen.input.touch_up(6);
+                seen.frames(40);
+                for (int step = 1; step <= 8; ++step) {
+                    seen.input.touch_move(5, button->center() + Vec2{-8, -4} * static_cast<float>(step));
+                    seen.frames(1);
+                }
+                CHECK(seen.camera.position == start);
+                CHECK(tally.droughts == 0);
+                CHECK(tally.scattered == 0);
+                CHECK(application.chosen() == nullptr);
+            };
+            if (!food)
+                turn("evo.lab.play");
+            turn("evo.lab.lab");
+            REQUIRE(application.lab());
+            seen.input.touch_up(5);
+            seen.frames();
+            CHECK(seen.camera.position == start);
+            CHECK(tally.droughts == 0);
+            CHECK(tally.scattered == 0);
+            const Vec2 ground{screen.viewport.x * 0.35f, screen.viewport.y * 0.6f};
+            seen.input.touch_down(5, ground);
+            seen.frames(1);
+            for (int step = 1; step <= 8; ++step) {
+                seen.input.touch_move(5, ground + Vec2{4, -4} * static_cast<float>(step));
+                seen.frames(1);
+            }
+            seen.input.touch_up(5);
+            seen.frames();
+            CHECK_MESSAGE(seen.camera.position != start, "once lifted, the same finger pans the ground");
+        }
+}
+
 TEST_CASE("PLAY's and LAB's rows, panel, hand and map keep inside the window and clear of one another in "
           "other windows too: laptops, a wide screen, tablets and larger phones, STATS open and closed, "
           "except where STATS reaches the open world's map in a low window (#1202)") {
