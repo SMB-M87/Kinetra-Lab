@@ -1,328 +1,449 @@
 **[Home](Home)** · [Repository](https://github.com/SMB-M87/Kinetra-Lab) · [Issues](https://github.com/SMB-M87/Kinetra-Lab/issues)
 
 <details>
-<summary><b>Demo</b> (13)</summary>
+<summary><b>Demo</b></summary>
 
-- [Overview](Demo)
+- [Demo: a playground for crowds](Demo)
 - [Playing Demo](Demo-playing)
-- [A world that follows the player](Demo-streaming)
-- [What the agents do](Demo-agents)
+- [Making your own scenes for Demo](Demo-scenes)
+- [What the agents in Demo do](Demo-agents)
+- [Demo's endless world, made around you as you walk](Demo-streaming)
 - [One tick of Demo](Demo-tick)
 - [How Demo is built](Demo-architecture)
 - [Changing Demo](Demo-changing)
 
 <details>
-<summary>Demo's tests (5)</summary>
+<summary>Demo's tests</summary>
 
-- [Overview](Demo-tests)
-- [Scenes turned, moved and reordered](Demo-tests-metamorphic)
+- [How Demo is tested](Demo-tests)
+- [Demo's scenes turned, moved and reordered](Demo-tests-metamorphic)
 - [Running Demo's experiments](Demo-tests-experiments)
-- [Convergence, the guarantee and tuning](Demo-tests-checks)
-- [Smoother paths and shared routes](Demo-tests-paths)
+- [Three questions about Demo's crowd, measured](Demo-tests-checks)
+- [Smoother paths and shared routes in Demo](Demo-tests-paths)
 
 </details>
-
-- [Your own scenes](Demo-scenes)
 
 </details>
 
 <details>
-<summary><b>Dotio</b> (21)</summary>
+<summary><b>Dotio</b></summary>
 
-- [Overview](Dotio)
+- [Dotio: staying alive in an endless maze](Dotio)
 - [Playing Dotio](Dotio-playing)
-  - [The map](Dotio-map)
-  - [Bars, help and sound](Dotio-hud)
-- [How an enemy decides](Dotio-enemies)
-  - [Combat and difficulty](Dotio-combat)
-  - [Hunting as a group](Dotio-pursuit)
-- [The endless maze](Dotio-maze)
-  - [Moving through the maze](Dotio-movement)
-- [When you die](Dotio-rounds)
-  - [The killcam](Dotio-killcam)
-  - [Watching a run again](Dotio-replay)
-- [One seed, one run](Dotio-ticks)
-- [An agent that plays Dotio](Dotio-agent)
-  - [Steering Dotio from a program](Dotio-agent-channel)
-  - [Training the agent](Dotio-agent-training)
+- [How Dotio's map works](Dotio-map)
+- [Dotio's bars, help and sound](Dotio-hud)
+- [One seed, one run: how Dotio repeats a round](Dotio-ticks)
 - [Changing Dotio](Dotio-code)
-- [Tests](Dotio-tests)
-  - [Dotio's experiments](Dotio-tests-experiments)
-  - [Do smoothed routes look better?](Dotio-tests-paths)
-  - [Does group hunting work?](Dotio-tests-search)
+
+<details>
+<summary>Enemies and combat</summary>
+
+- [How an enemy in Dotio decides](Dotio-enemies)
+- [Combat and difficulty in Dotio](Dotio-combat)
+- [How Dotio's enemies hunt as a group](Dotio-pursuit)
 
 </details>
 
 <details>
-<summary><b>Evo</b> (50)</summary>
+<summary>The maze</summary>
 
-- [Overview](Evo)
-- [Playing Evo](Evo-playing)
-- [The hand](Evo-hand)
-- [Reading the world](Evo-window)
-- [Statistics and map](Evo-panels)
-- [Changing the rules while it runs](Evo-rules)
-- [The life of a creature](Evo-creature)
-- [How the code is laid out](Evo-structure)
-- [What must stay true](Evo-contracts)
-- [Changing Evo](Evo-changing)
+- [How Dotio's endless maze is made](Dotio-maze)
+- [Moving through Dotio's maze](Dotio-movement)
+
+</details>
 
 <details>
-<summary>The command line (6)</summary>
+<summary>After a round</summary>
 
-- [Overview](Evo-reference)
-- [Options for a world](Evo-reference-world)
-- [Options for a run](Evo-reference-runs)
-- [Stored generations and worlds](Evo-reference-files)
-- [Observed runs](Evo-reference-observed)
+- [When you die in Dotio](Dotio-rounds)
+- [How Dotio's killcam works](Dotio-killcam)
+- [Watching a round of Dotio again](Dotio-replay)
+
+</details>
+
+<details>
+<summary>An agent that plays</summary>
+
+- [An agent that plays Dotio](Dotio-agent)
+- [Steering Dotio from a program](Dotio-agent-channel)
+- [Training the agent that plays Dotio](Dotio-agent-training)
+
+</details>
+
+<details>
+<summary>Dotio's tests</summary>
+
+- [How Dotio is tested](Dotio-tests)
+- [Dotio's experiments](Dotio-tests-experiments)
+- [Do smoothed routes look better in Dotio?](Dotio-tests-paths)
+- [Does group hunting work in Dotio?](Dotio-tests-search)
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Evo</b></summary>
+
+- [Evo: a small world of artificial life](Evo)
+- [Where Evo is going](Evo-redesign)
+- [What is still open in Evo](Evo-open)
+
+<details>
+<summary>Playing and watching</summary>
+
+- [Playing Evo](Evo-playing)
+- [Helping Evo's creatures with the hand](Evo-hand)
+- [Reading what you see in Evo's world](Evo-window)
+- [Evo's statistics and map](Evo-panels)
+- [Changing Evo's rules while it runs](Evo-rules)
+
+</details>
+
+<details>
+<summary>Creatures and their world</summary>
+
+- [The life of a creature in Evo](Evo-creature)
+- [Bodies and genes of Evo's creatures](Evo-bodies-and-ecology)
+- [A star, plants and grazers: where Evo's food comes from](Evo-bodies-and-ecology-plants)
+- [Evo's habitats: meadow, maze, gate and river](Evo-habitats)
+- [Hunters, night and calls in Evo](Evo-habitats-night)
+- [Evo's river between a tribe and its stone](Evo-habitats-river)
+- [How Evo's creatures build a village](Evo-settling)
+- [The crafts a tribe in Evo can learn](Evo-settling-crafts)
+
+</details>
+
+<details>
+<summary>Brains and schools</summary>
+
+- [Evo's brains with memory, and learning while alive](Evo-minds)
+- [Schools and duels in Evo](Evo-schools-and-duels)
+- [How Evo's creatures learn from the other labs](Evo-schools-and-duels-teachers)
+- [Where Evo's open world comes from](Evo-schools-and-duels-world)
+
+</details>
+
+<details>
+<summary>The command line</summary>
+
+- [Running Evo from the command line](Evo-reference)
+- [Evo's options for a world](Evo-reference-world)
+- [Evo's options for a run](Evo-reference-runs)
+- [Evo's stored generations and worlds](Evo-reference-files)
+- [Observed runs: writing down what happens in Evo](Evo-reference-observed)
 - [Steering Evo from a program](Evo-reference-control)
 
 </details>
 
-- [Bodies and ecology](Evo-bodies-and-ecology)
-  - [A star and plants](Evo-bodies-and-ecology-plants)
-- [Redesign: one line, from a creature to a village](Evo-redesign)
-- [Settling](Evo-settling)
-  - [The crafts](Evo-settling-crafts)
-- [Habitats](Evo-habitats)
-  - [Hunters, night and calls](Evo-habitats-night)
-  - [The river](Evo-habitats-river)
-- [Schools and duels](Evo-schools-and-duels)
-  - [Learning from the labs](Evo-schools-and-duels-teachers)
-  - [The world of the release](Evo-schools-and-duels-world)
-- [Minds](Evo-minds)
-
 <details>
-<summary>Evo: decisions (6)</summary>
+<summary>The code</summary>
 
-- [Overview](Evo-decisions)
-- [Why brains and schools work this way](Evo-decisions-minds)
-- [Why the world and its bodies work this way](Evo-decisions-world)
-- [Why camps, crafts and the river work this way](Evo-decisions-settling)
-- [Why files and codes look as they do](Evo-decisions-formats)
-- [Why the screen and the hand work this way](Evo-decisions-window)
+- [How Evo's code is laid out](Evo-structure)
+- [What must stay true in Evo](Evo-contracts)
+- [Changing Evo](Evo-changing)
 
 </details>
 
 <details>
-<summary>Evo: findings (8)</summary>
+<summary>Decisions</summary>
 
-- [Overview](Evo-findings)
-- [Is school worth it?](Evo-findings-schools)
-- [Hunters, calls and food in patches](Evo-findings-calls)
-- [What fire, fields and engines are worth](Evo-findings-crafts)
-- [How fast one line grows](Evo-findings-line)
-- [What the night does to one line](Evo-findings-night)
-- [Do creatures learn the ford?](Evo-findings-river)
-- [Which v0.3.0 options became the default](Evo-findings-options)
+- [Why Evo is built the way it is](Evo-decisions)
+- [Why Evo's brains and schools work this way](Evo-decisions-minds)
+- [Why Evo's world and its bodies work this way](Evo-decisions-world)
+- [Why Evo's camps, crafts and river work this way](Evo-decisions-settling)
+- [Why Evo's files and codes look as they do](Evo-decisions-formats)
+- [Why Evo's screen and hand work this way](Evo-decisions-window)
 
 </details>
 
 <details>
-<summary>Evo: tests (7)</summary>
+<summary>Findings</summary>
 
-- [Overview](Evo-tests)
-- [Testing brains and schools](Evo-tests-minds)
-- [Testing the world, bodies and ecology](Evo-tests-world)
-- [Testing camps, one line, night and river](Evo-tests-settling)
-- [Testing files, replays and the program](Evo-tests-storage)
-- [Testing the window and the hand](Evo-tests-window)
+- [What Evo's experiments have shown](Evo-findings)
+- [Is school worth it for Evo's creatures?](Evo-findings-schools)
+- [What Evo's creatures do with hunters and calls](Evo-findings-calls)
+- [What fire, fields and engines are worth in Evo](Evo-findings-crafts)
+- [How fast one family grows in Evo](Evo-findings-line)
+- [What the night does to one family in Evo](Evo-findings-night)
+- [Do Evo's creatures learn the ford?](Evo-findings-river)
+- [Which v0.3.0 options became Evo's default](Evo-findings-options)
+
+</details>
+
+<details>
+<summary>Evo's tests</summary>
+
+- [How Evo is tested](Evo-tests)
+- [Testing Evo's brains and schools](Evo-tests-minds)
+- [Testing Evo's world, bodies and ecology](Evo-tests-world)
+- [Testing Evo's camps, one family, night and river](Evo-tests-settling)
+- [Testing Evo's files, replays and program](Evo-tests-storage)
+- [Testing Evo's window and the hand](Evo-tests-window)
 - [Evo's experiments](Evo-tests-experiments)
 
 </details>
 
-- [What is still open in Evo](Evo-open)
-
 </details>
 
 <details>
-<summary><b>i4sim</b> (24)</summary>
+<summary><b>i4sim</b></summary>
 
-- [Overview](I4sim)
+- [i4sim: a factory full of moving vehicles](I4sim)
+- [From order to product in i4sim](I4sim-production)
+- [How i4sim is built](I4sim-architecture)
+- [Changing i4sim](I4sim-changing)
+- [How i4sim differs from its original, and open points](I4sim-differences)
+
+<details>
+<summary>Running a factory</summary>
+
 - [Playing i4sim](I4sim-playing)
 - [Running i4sim from the command line](I4sim-command-line)
-- [The run report](I4sim-run-report)
-- [Breaking things on purpose](I4sim-disruptions)
-- [Two runs side by side](I4sim-comparison)
-- [How a mover moves](I4sim-motion)
-- [Keeping movers apart](I4sim-safety)
-- [Factory simulation architecture](I4sim-architecture)
-- [From order to product](I4sim-production)
-- [Traffic policies](I4sim-traffic)
-- [Parking and leaving](I4sim-parking)
-- [When a mover gets stuck](I4sim-stalls)
-- [Passing head-on](I4sim-passing)
-- [Changing i4sim](I4sim-changing)
-- [Differences and open points](I4sim-differences)
+- [Reading i4sim's run report](I4sim-run-report)
+- [Breaking things on purpose in i4sim](I4sim-disruptions)
+- [Two i4sim runs side by side](I4sim-comparison)
+
+</details>
 
 <details>
-<summary>i4sim's tests (8)</summary>
+<summary>How movers get around</summary>
 
-- [Overview](I4sim-tests)
+- [How a mover in i4sim moves](I4sim-motion)
+- [Keeping i4sim's movers from touching](I4sim-safety)
+- [i4sim's traffic policies for narrow corridors](I4sim-traffic)
+- [How i4sim's movers pass head-on](I4sim-passing)
+- [Parking and leaving in i4sim](I4sim-parking)
+- [When a mover in i4sim gets stuck](I4sim-stalls)
+
+</details>
+
+<details>
+<summary>i4sim's tests</summary>
+
+- [How i4sim is tested](I4sim-tests)
 - [What i4sim's suites cover](I4sim-tests-suites)
-- [Runs pinned to one line](I4sim-tests-golden)
+- [i4sim runs pinned to one line](I4sim-tests-golden)
 - [A factory turned, moved and relabeled](I4sim-tests-metamorphic)
 - [Running i4sim's experiments](I4sim-tests-experiments)
-- [What a run measures](I4sim-tests-metrics)
-- [The standing checks](I4sim-tests-checks)
-- [Fuzzing blueprints](I4sim-tests-fuzzing)
+- [What a run of i4sim measures](I4sim-tests-metrics)
+- [Four questions about i4sim, asked after every change](I4sim-tests-checks)
+- [Fuzzing i4sim's blueprints](I4sim-tests-fuzzing)
 
 </details>
 
 </details>
 
 <details>
-<summary><b>Reversi</b> (1)</summary>
+<summary><b>Reversi</b></summary>
 
-- [Overview](Reversi)
-
-</details>
-
-<details>
-<summary><b>Skatepark</b> (1)</summary>
-
-- [Overview](Skatepark)
+- [Reversi: a board game of turning discs](Reversi)
 
 </details>
 
 <details>
-<summary><b>Launcher</b> (8)</summary>
+<summary><b>Skatepark</b></summary>
 
-- [Overview](Launcher)
+- [Skatepark: a park of ramps, rails and stairs](Skatepark)
+
+</details>
+
+<details>
+<summary><b>Launcher</b></summary>
+
+- [The launcher: one program that starts every lab](Launcher)
 - [Launcher options](Launcher-options)
-- [Scenes and data](Launcher-files)
-- [Launcher code](Launcher-code)
-- [Launcher and overlays](Launcher-overlays)
-  - [Leaving a lab](Launcher-overlays-navigation)
-  - [Time and speed](Launcher-overlays-time)
-  - [Debug menu](Launcher-overlays-debug)
+- [Your own scenes and data in the launcher](Launcher-files)
+- [Changing the launcher's code](Launcher-code)
+
+<details>
+<summary>Panels in every lab</summary>
+
+- [The panels you find in every lab](Launcher-overlays)
+- [Leaving a lab](Launcher-overlays-navigation)
+- [Pausing a lab and changing its speed](Launcher-overlays-time)
+- [Looking inside a lab with the debug menu](Launcher-overlays-debug)
+
+</details>
 
 </details>
 
 <details>
-<summary><b>Labs</b> (24)</summary>
+<summary><b>Labs</b></summary>
 
-- [Labs](Labs)
-- [System architecture](Shared-architecture)
-  - [Build targets](Shared-architecture-targets)
-  - [One frame](Shared-architecture-frame)
-  - [Reading the debug layers](Shared-architecture-layers)
+- [What the labs have in common](Labs)
 
 <details>
-<summary>Saved data (5)</summary>
+<summary>Architecture</summary>
 
-- [Overview](Shared-saved-data)
-- [Documents and large files](Shared-saved-data-documents)
-- [Saved settings](Shared-saved-data-settings)
-- [Scene files](Shared-saved-data-scenes)
-- [Moving your data](Shared-saved-data-moving)
-
-</details>
-
-- [Diagnostics](Shared-diagnostics)
-  - [Run log](Shared-diagnostics-log)
-  - [Driving a run](Shared-diagnostics-control)
-  - [Run records](Shared-diagnostics-records)
-- [External dependencies](Shared-external)
-  - [Changing the engine from Lab](Shared-external-git)
-- [Performance](Shared-performance)
-  - [Measuring a change](Shared-performance-measuring)
-- [Windows](Shared-windows)
-  - [Keeping the Windows build working](Shared-windows-maintaining)
-- [Shared code](Shared-code)
-- [Explain cards](Shared-cards)
-- [Look and sound](Shared-look)
-- [Touch and pointer](Shared-controls)
+- [How Kinetra-Lab is put together](Shared-architecture)
+- [Kinetra-Lab's libraries and build targets](Shared-architecture-targets)
+- [One frame of a lab](Shared-architecture-frame)
+- [Reading the debug layers of a lab](Shared-architecture-layers)
+- [The code that all labs share](Shared-code)
 
 </details>
 
 <details>
-<summary><b>Tools</b> (33)</summary>
+<summary>Look, sound and controls</summary>
 
-- [Overview](Tools)
-
-<details>
-<summary>Experiment harness (8)</summary>
-
-- [Overview](Tools-bench)
-- [Running an experiment](Tools-bench-run)
-- [Comparing and the verdict](Tools-bench-compare)
-- [Gates](Tools-bench-gates)
-- [Metamorphic relations](Tools-bench-relations)
-- [Tuning a variant](Tools-bench-tuning)
-- [Changing the harness](Tools-bench-change)
-- [Experiment history](Tools-bench-history)
+- [Look and sound of the labs](Shared-look)
+- [Playing the labs by mouse, gamepad or touch](Shared-controls)
+- [Explain cards: how a lab explains itself](Shared-cards)
 
 </details>
 
 <details>
-<summary>Media capture (9)</summary>
+<summary>Saved data</summary>
 
-- [Overview](Tools-capture)
-- [How a scene is filmed](Tools-capture-scenes)
-- [A version's video](Tools-capture-video)
-- [Changing the captures](Tools-capture-change)
-- [Shorts](Tools-capture-shorts)
-- [Writing a short](Tools-capture-shorts-script)
+- [What the labs save, and where](Shared-saved-data)
+- [How the labs store documents and large files](Shared-saved-data-documents)
+- [Which settings a lab remembers](Shared-saved-data-settings)
+- [Scene files: changing a scene without building](Shared-saved-data-scenes)
+- [Moving your data to another computer](Shared-saved-data-moving)
+
+</details>
+
+<details>
+<summary>Diagnostics</summary>
+
+- [Finding out what went wrong in a lab](Shared-diagnostics)
+- [The run log: a lab's diary](Shared-diagnostics-log)
+- [Driving a lab from a program](Shared-diagnostics-control)
+- [Run records: playing a lab's run again](Shared-diagnostics-records)
+
+</details>
+
+<details>
+<summary>Performance</summary>
+
+- [How fast the labs run](Shared-performance)
+- [Measuring whether a change made a lab faster](Shared-performance-measuring)
+
+</details>
+
+<details>
+<summary>Working with the engine</summary>
+
+- [How Kinetra-Lab uses the engine](Shared-external)
+- [Changing the engine from Lab](Shared-external-git)
+
+</details>
+
+<details>
+<summary>Windows</summary>
+
+- [Kinetra-Lab on Windows](Shared-windows)
+- [Keeping the Windows build working](Shared-windows-maintaining)
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Tools</b></summary>
+
+- [The tools around the labs](Tools)
+
+<details>
+<summary>Comparing versions</summary>
+
+- [The experiment harness: is a change really better?](Tools-bench)
+- [Running an experiment with the harness](Tools-bench-run)
+- [How the experiment harness reaches a verdict](Tools-bench-compare)
+- [Gates: what must hold in an experiment](Tools-bench-gates)
+- [Metamorphic relations between two runs of a lab](Tools-bench-relations)
+- [Letting the experiment harness tune a variant](Tools-bench-tuning)
+- [Experiment history: did a lab slowly get worse?](Tools-bench-history)
+- [Changing the experiment harness](Tools-bench-change)
+
+</details>
+
+<details>
+<summary>Observing Evo</summary>
+
+- [Observing Evo on many seeds](Tools-evo_observe)
+- [Evo experiments as files](Tools-evo_observe-experiments)
+- [Three studies of one family in Evo](Tools-evo_observe-studies)
+
+</details>
+
+<details>
+<summary>Pictures and videos</summary>
+
+- [How the pictures and clips of the labs are made](Tools-capture)
+- [How a scene of a lab is filmed](Tools-capture-scenes)
+- [Changing a picture or clip in the documentation](Tools-capture-change)
+- [Making a version's video](Tools-capture-video)
 - [The v0.2.0 video](Tools-capture-releases-v0_2_0)
 - [The v0.3.0 video](Tools-capture-releases-v0_3_0)
+- [Shorts: upright videos of one idea](Tools-capture-shorts)
+- [Writing a short](Tools-capture-shorts-script)
 - [Shorts of v0.2.0](Tools-capture-shorts-v0_2_0)
 
 </details>
 
-- [CI tools](Tools-ci)
-- [Coverage report](Tools-coverage)
-- [Observing Evo on many seeds](Tools-evo_observe)
-  - [Evo experiments as files](Tools-evo_observe-experiments)
-  - [Three studies of one family](Tools-evo_observe-studies)
-- [Mathematics check](Tools-math_check)
-- [Logic file access check](Tools-logic_io)
-- [Progress page](Tools-progress)
-- [Windows release and web page](Tools-release)
-  - [Building the zip](Tools-release-zip)
-  - [The web page](Tools-release-web)
-  - [What a version publishes](Tools-release-versions)
+<details>
+<summary>Download and web pages</summary>
+
+- [How the download and the web page are made](Tools-release)
+- [Building the Windows zip](Tools-release-zip)
+- [How the labs run in a browser](Tools-release-web)
+- [What a version publishes](Tools-release-versions)
+- [Testing the labs in a real browser](Tools-web)
+- [The progress page](Tools-progress)
+
+</details>
+
+<details>
+<summary>Checks on a change</summary>
+
+- [Which tests a change needs](Tools-verify)
 - [clang-tidy on changed files](Tools-tidy)
-- [Verification by impact](Tools-verify)
-- [Web page tests](Tools-web)
+- [Checking that no lab writes its own mathematics](Tools-math_check)
+- [Checking that lab logic never touches files](Tools-logic_io)
+- [Coverage report: lines that no test runs](Tools-coverage)
+- [Watching main, and other scripts behind CI](Tools-ci)
+
+</details>
 
 </details>
 
 <details>
-<summary><b>Releases</b> (4)</summary>
+<summary><b>Releases</b></summary>
 
-- [Overview](Releases)
-- [Making a version](Releases-making)
-- [When and what](Releases-rules)
-- [The newcomer test](Releases-newcomer-test)
+- [Releases and videos of Kinetra-Lab](Releases)
+- [Making a version of Kinetra-Lab](Releases-making)
+- [When there is a new version, and what it holds](Releases-rules)
+- [The newcomer test before a release](Releases-newcomer-test)
 
 </details>
 
 <details>
-<summary><b>Way of working</b> (9)</summary>
+<summary><b>Way of working</b></summary>
 
-- [Overview](Work)
+- [How Kinetra-Lab is made](Work)
 - [Agent guide for Kinetra-Lab](Work-agent-guide)
-  - [Verification in detail](Work-agent-guide-verification)
+- [Running Lab's checks by hand](Work-agent-guide-verification)
 
 <details>
-<summary>Continuous integration (6)</summary>
+<summary>Continuous integration</summary>
 
-- [Overview](Work-ci)
-- [What a pull request must pass](Work-ci-gate)
-- [The build jobs](Work-ci-jobs)
-- [After a merge](Work-ci-site)
-- [Release and video workflows](Work-ci-release)
-- [Housekeeping workflows](Work-ci-housekeeping)
+- [Continuous integration in Kinetra-Lab](Work-ci)
+- [What a pull request in Lab must pass](Work-ci-gate)
+- [How CI builds and tests Kinetra-Lab](Work-ci-jobs)
+- [What happens in Lab after a merge](Work-ci-site)
+- [Workflows that make a release and its videos](Work-ci-release)
+- [Workflows that keep Kinetra-Lab tidy](Work-ci-housekeeping)
 
 </details>
 
 </details>
 
 <details>
-<summary><b>History</b> (11)</summary>
+<summary><b>History</b></summary>
 
-- [Overview](History)
+- [Old measurements and decisions of the labs](History)
 - [Bench comparison history](History-bench-comparison)
 - [Demo measurement history](History-demo-measurements)
 - [Dotio measurement history](History-dotio-measurements)
@@ -332,6 +453,6 @@
 - [Evo speed history](History-evo-speed)
 - [i4sim measurement history](History-i4sim-measurements)
 - [i4sim motion benchmark baselines](History-i4sim-motion-baselines)
-- [Performance log](History-performance-log)
+- [Performance log of the labs](History-performance-log)
 
 </details>

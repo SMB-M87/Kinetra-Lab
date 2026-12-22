@@ -88,12 +88,12 @@ flowchart TD
 
 ## Shared code and launcher
 
-- [Labs](Labs): what all four have in common, from the keys to the explain cards.
-- [Launcher](Launcher) and [panels in every lab](Launcher-overlays): the menu, the settings, time and the debug menu.
-- [System architecture](Shared-architecture): the layers of a lab, what starts it, and how to read the lines it draws in debug mode.
-- [Saved data](Shared-saved-data): what is kept between two runs, and where.
-- [Diagnostics](Shared-diagnostics): logs, recordings, and a program that drives a lab.
-- [Performance](Shared-performance), [Windows](Shared-windows) and [using the engine](Shared-external).
+- [What the labs have in common](Labs), from the keys to the explain cards.
+- [The launcher](Launcher) and [the panels you find in every lab](Launcher-overlays): the menu, the settings, time and the debug menu.
+- [How Kinetra-Lab is put together](Shared-architecture): the layers of a lab, what starts it, and how to read the lines it draws in debug mode.
+- [What the labs save, and where](Shared-saved-data).
+- [Finding out what went wrong in a lab](Shared-diagnostics): logs, recordings, and a program that drives a lab.
+- [How fast the labs run](Shared-performance), [Kinetra-Lab on Windows](Shared-windows) and [how Kinetra-Lab uses the engine](Shared-external).
 
 ## Tools
 
