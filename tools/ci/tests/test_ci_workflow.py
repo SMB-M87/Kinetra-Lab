@@ -30,7 +30,8 @@ def checks_script() -> str:
 
 def run_checks(changes: str = "success", skip: str = "false", linux: str = "success",
                windows: str = "success", web: str = "success", train_step: str = "false") -> int:
-    env = dict(os.environ, CHANGES=changes, SKIP=skip, TRAIN_STEP=train_step, LINUX=linux, WINDOWS=windows, WEB=web)
+    env = dict(os.environ, CHANGES=changes, SKIP=skip, TRAIN_STEP=train_step,
+               LINUX=linux, WINDOWS=windows, WEB=web)
     done = subprocess.run(["bash", "-e", "-c", checks_script()], env=env,
                           capture_output=True, text=True, check=False)
     return done.returncode
