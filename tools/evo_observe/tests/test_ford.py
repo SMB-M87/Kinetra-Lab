@@ -200,8 +200,8 @@ class CampTests(unittest.TestCase):
         self.assertAlmostEqual(made.share_before, 0.6)
         self.assertAlmostEqual(made.straight, 0.75)
         text = ford.report([ford.Seed(1, trips=[made], after=[made])])
-        self.assertIn("1 set out for the ford: 60% of the walk came before that, directness from there 0.75, "
-                      "turned back 2 times", text)
+        self.assertIn("1 set out for the ford: 60% of the walk came before that, directness from there 0.75", text)
+        self.assertIn("turned back 2 times (1 of 1 trips)", text)
 
     def test_a_trip_without_setting_out_is_read_as_before(self):
         made = ford.trip_of(between(1, 500, 0.3), TICK)

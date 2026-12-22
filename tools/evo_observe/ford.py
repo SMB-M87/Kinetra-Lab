@@ -224,8 +224,12 @@ def camp_lines(found: list[Seed], factor: float, least: int) -> list[str]:
     if set_out:
         shares = statistics.median(trip.share_before for trip in set_out if trip.share_before is not None)
         lines.append(f"- Of those after, {len(set_out)} set out for the ford: {shares:.0%} of the walk came before that, "
-                     f"directness from there {statistics.median(trip.straight for trip in set_out):.2f}, "
-                     f"turned back {sum(trip.turns for trip in set_out)} times on the way")
+                     f"directness from there {statistics.median(trip.straight for trip in set_out):.2f}")
+    turns = sum(trip.turns for trip in after)
+    if turns:
+        lines.append(f"- On the way to the ford, the trips after turned back {turns} times "
+                     f"({sum(trip.turns > 0 for trip in after)} of {len(after)} trips); "
+                     "trips that never reached the stone are not in these files")
     compared = [seed for seed in found if seed.compares_the_camp(least)]
     learned = sum(seed.learned_from_the_camp(factor, least) for seed in compared)
     lines.append(f"- Learned the ford from the camp (after ≥ {factor:g} × before, most of after through the narrow "
