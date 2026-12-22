@@ -1714,6 +1714,150 @@ bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
 }
 }
 
+namespace {
+struct DescriptionArea {
+    kinetra::ui::Rect rect;
+    std::vector<std::string> lines;
+    std::string read;
+};
+
+DescriptionArea description_area(Vec2 viewport, const i4sim::Simulation &simulation,
+                                 const i4sim::HudContent &content) {
+    const auto cards = explained(viewport, simulation, content, "i4sim.hud.description");
+    REQUIRE(cards.size() == 1);
+    DescriptionArea area{cards.front(), {}, {}};
+    i4sim::HudLines above;
+    above.description = static_cast<int>(
+        std::lround((viewport.y - (area.rect.bottom() - hud::line_height)) / hud::line_height));
+    area.lines =
+        i4sim::description_lines(viewport, i4sim::hud_place(viewport, simulation, content), content, above);
+    for (const auto &line : area.lines)
+        area.read += (area.read.empty() ? "" : " ") + line;
+    return area;
+}
+}
+
+TEST_CASE("every shipped showcase's description reads whole in a small window, clear of the toolbar, RUN "
+          "and the statistics (#1292)") {
+    std::size_t showcases = 0;
+    for (const auto &card : i4sim::catalog_cards(i4sim::default_blueprint_directory())) {
+        if (!card.showcase)
+            continue;
+        ++showcases;
+        CAPTURE(card.name);
+        const i4sim::Simulation simulation(i4sim::load_blueprint(card.path), 42);
+        const auto scenario = i4sim::load_scenario(card.path);
+        REQUIRE(scenario);
+        REQUIRE_FALSE(scenario->description.empty());
+        for (const Vec2 viewport : {Vec2{320, 568}, Vec2{360, 640}, Vec2{390, 844}, Vec2{480, 360}}) {
+            CAPTURE(viewport.x);
+            auto controls = i4sim::touch_controls();
+            auto content = hud_for(Device::keyboard, viewport, controls);
+            REQUIRE_FALSE(controls.shown());
+            content.description = scenario->description;
+            const auto area = description_area(viewport, simulation, content);
+            CHECK(area.read == scenario->description);
+            CHECK(area.rect.size.y == doctest::Approx(float(area.lines.size()) * hud::line_height));
+            CHECK(area.rect.left() >= hud::margin);
+            CHECK(area.rect.right() <= viewport.x - hud::margin);
+            CHECK(area.rect.top() >= SettingsOverlay::toolbar_height);
+            const auto run = i4sim::start_button(viewport);
+            CHECK_FALSE(overlap(area.rect, {run.min, run.max - run.min}));
+            for (const auto &item : explained(viewport, simulation, content, "i4sim.hud."))
+                if (item.corner != area.rect.corner)
+                    CHECK_FALSE(overlap(area.rect, item));
+        }
+    }
+    CHECK(showcases > 0);
+}
+
+TEST_CASE("the description wraps exactly when one line no longer fits between the margins (#1292)") {
+    const Showcase showcase("h-crossing");
+    const float whole = kinetra::text_width(showcase.description) * hud::text_scale + 2 * hud::margin;
+    const float fits = std::ceil(whole);
+    for (const float width : {fits + 1, fits}) {
+        CAPTURE(width);
+        const auto area = description_area({width, 720}, showcase.simulation, showcase.content());
+        CHECK(area.lines == std::vector<std::string>{showcase.description});
+    }
+    std::size_t before = 1;
+    for (float width = fits - 1; width >= 200; width -= 1) {
+        CAPTURE(width);
+        const auto area = description_area({width, 720}, showcase.simulation, showcase.content());
+        REQUIRE(area.lines.size() > 1);
+        REQUIRE(area.lines.size() >= before);
+        REQUIRE(area.read == showcase.description);
+        REQUIRE(area.rect.right() <= width - hud::margin);
+        before = area.lines.size();
+    }
+}
+
+TEST_CASE("a wrapped description's lowest line stays where a one-line description stands (#1292)") {
+    const i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    const Showcase showcase("h-crossing");
+    for (const Vec2 viewport : {Vec2{320, 568}, Vec2{390, 844}, Vec2{480, 360}})
+        for (const bool statistics : {true, false})
+            for (const bool selected : {true, false}) {
+                CAPTURE(viewport.x);
+                CAPTURE(statistics);
+                CAPTURE(selected);
+                auto content = showcase.content();
+                content.statistics = statistics;
+                if (selected)
+                    content.selected_producer = 0;
+                const auto wrapped = description_area(viewport, simulation, content);
+                REQUIRE(wrapped.lines.size() > 1);
+                content.description = "One line.";
+                const auto single = description_area(viewport, simulation, content);
+                REQUIRE(single.lines.size() == 1);
+                CHECK(wrapped.rect.left() == single.rect.left());
+                CHECK(wrapped.rect.bottom() == doctest::Approx(single.rect.bottom()));
+            }
+}
+
+TEST_CASE("the description goes to one line while touch is the device and wraps again after it (#1292)") {
+    const Showcase showcase("h-crossing");
+    const Vec2 viewport{390, 844};
+    auto controls = i4sim::touch_controls();
+    std::vector<std::size_t> counts;
+    for (const Device device : {Device::keyboard, Device::touch, Device::keyboard}) {
+        auto content = hud_for(device, viewport, controls);
+        content.description = showcase.description;
+        const auto area = description_area(viewport, showcase.simulation, content);
+        CHECK(area.read == showcase.description);
+        counts.push_back(area.lines.size());
+    }
+    CHECK(counts.front() > 1);
+    CHECK(counts[1] == 1);
+    CHECK(counts.back() == counts.front());
+}
+
+TEST_CASE("an overlong description keeps under the toolbar at every height, and one marked line is left "
+          "where there is no room (#1292)") {
+    const Showcase showcase("h-crossing");
+    std::string text;
+    for (int i = 0; i < 400; ++i)
+        text += "mover ";
+    i4sim::HudContent content;
+    content.description = text;
+    std::size_t before = 1;
+    for (float height = 60; height <= 900; height += 7) {
+        CAPTURE(height);
+        const Vec2 viewport{390, height};
+        const auto area = description_area(viewport, showcase.simulation, content);
+        REQUIRE_FALSE(area.lines.empty());
+        CHECK(area.lines.back().ends_with(hud::cut_mark));
+        CHECK(area.rect.size.y == doctest::Approx(float(area.lines.size()) * hud::line_height));
+        CHECK(area.rect.right() <= viewport.x - hud::margin);
+        CHECK(area.lines.size() >= before);
+        if (area.lines.size() > 1)
+            CHECK(area.rect.top() >= SettingsOverlay::toolbar_height);
+        before = area.lines.size();
+    }
+    CHECK(before > 1);
+}
+
 TEST_CASE("after a disruption, i4sim's message card lies clear of the recovery panel, inside the window "
           "(#1173)") {
     i4sim::Simulation simulation(
