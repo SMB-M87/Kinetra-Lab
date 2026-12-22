@@ -4,6 +4,7 @@
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace i4sim::detail {
@@ -27,6 +28,10 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     tracking.route_recovery_attempts = 0;
     tracking.make_way_braking = false;
 }
+Vec2 Goals::approach(const Mover &m, Vec2 target) const {
+    const bool at_target = distance(m.body.position, target) <= motion.scaled(waypoint_reach_mm);
+    return target - (at_target ? m.parking : m.body.position);
+}
 Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const bool carrying = m.product.has_value();
     if (!(carrying && fleet.parks_enclosed(fleet.index(m))) &&
@@ -42,6 +47,16 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const float spacing = motion.scaled(10);
     float best = std::numeric_limits<float>::infinity();
     Vec2 result = m.parking;
+    const bool by_travel = route_ties(motion.settings) == RouteTies::travel;
+    const Vec2 ahead = by_travel ? normalized(approach(m, target)) : Vec2{};
+    const auto preferred = [&](Vec2 candidate, float score) {
+        const float same = by_travel ? motion.same_point(candidate, target) : 0;
+        if (!by_travel || std::abs(score - best) > same)
+            return score < best;
+        const Vec2 step = candidate - result;
+        const float forward = dot(ahead, step);
+        return forward < -same || (forward <= same && cross(ahead, step) > same);
+    };
     for (int id = 0; id < floor.grid().width() * floor.grid().height(); ++id) {
         if (floor.grid().blocked(id))
             continue;
@@ -59,11 +74,11 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
             continue;
         const float score = distance(candidate, target) +
                             floor.grid().weight(id) * std::max(floor.cell_size().x, floor.cell_size().y);
-        if (score < best &&
+        if (preferred(candidate, score) &&
             !floor.grid()
                  .path(m.body.position, candidate, m.body.half_extents, route_ties(motion.settings))
                  .empty()) {
-            best = score;
+            best = std::min(best, score);
             result = candidate;
         }
     }
