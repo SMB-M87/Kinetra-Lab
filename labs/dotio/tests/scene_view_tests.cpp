@@ -539,6 +539,7 @@ TEST_CASE("Dotio's walls fill the window to its edges at every zoom in every vie
     for (const Vec2 window : {desktop, phone}) {
         Runtime runtime("Dotio walls", int(window.x), int(window.y));
         runtime.reader().read_back(true);
+        runtime.renderer().smooth_edges(false);
         for (const auto &[name, view] : scene_views) {
             std::array<int, 4> at_edge{};
             for (const float zoom : {dotio::debug_zoom_limits.minimum, 6.f, dotio::zoom_limits.minimum,
@@ -565,13 +566,13 @@ TEST_CASE("Dotio's walls fill the window to its edges at every zoom in every vie
                             y < edge || x < edge || y > window.y - edge || x > window.x - edge;
                         if (!near_edge)
                             continue;
-                        const auto seen = dotio::pointed_at(played.world(), eye, pixel);
+                        const auto seen = dotio::pointed_at(played.world(), eye, pixel + Vec2{0.5f, 0.5f});
                         const auto cell =
                             kinetra::grid_cell(dotio::from_world(seen.at), dotio::Grid::cell_size);
                         const Vec2 center = to_world(dotio::Grid::center_of({cell.row, cell.column}));
                         const Vec2 off = seen.at - center;
-                        if (!world.terrain_cell(cell.row, cell.column) || std::abs(off.x) > 1 ||
-                            std::abs(off.y) > 1 || kinetra::distance(center, player) < 6)
+                        if (!world.terrain_cell(cell.row, cell.column) || std::abs(off.x) > 1.9f ||
+                            std::abs(off.y) > 1.9f || kinetra::distance(center, player) < 6)
                             continue;
                         if (!shows(drawn_at(runtime, pixel),
                                    dotio::wall_color(cell.row + corner.row, cell.column + corner.column))) {
