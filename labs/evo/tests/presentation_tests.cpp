@@ -2657,3 +2657,50 @@ TEST_CASE("the map draws a place as an empty outline until the line reaches it, 
         CHECK(reached[1] != waiting[1]);
     }
 }
+
+TEST_CASE(
+    "the map draws the river over its whole height once the line reached it, and nothing of it before") {
+    kinetra::Runtime runtime("Evo river on the map", 1280, 800);
+    runtime.set_theme(evo::theme());
+    runtime.reader().read_back(true);
+    const auto river = evo::region_river();
+    const float in_water = (river.near_x + river.far_x) / 2;
+    const auto shown = [&](evo::Region start) {
+        auto session = evo::create_session(
+            evo::World(evo::regions_settings(start), 3, evo::graduate_founders(evo::stored_schools())));
+        auto &application = session->application();
+        application.time().set_paused(true);
+        kinetra::SyntheticInput input;
+        input.move_to(runtime.camera.viewport - Vec2{2, 2});
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        application.clear_selection();
+        runtime.camera.position = {-60, 60};
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto theme = evo::theme();
+        const auto layout = evo::map_layout(application, theme, runtime.camera.viewport);
+        REQUIRE(layout.has_value());
+        const auto content = evo::map_content(application, theme, evo::camera_view(runtime.camera));
+        const kinetra::Input none{};
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, evo::map_scale(theme, runtime.camera.viewport), state);
+        const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+        std::vector<std::array<unsigned char, 4>> pixels;
+        for (const float y : {130.f, 100.f, 60.f}) {
+            for (const float x : {in_water, 12.f}) {
+                const auto at = fit.to_screen(Vec2{x, y});
+                REQUIRE(layout->map.contains(at));
+                pixels.push_back(
+                    runtime.reader().frame().pixel(static_cast<int>(at.x), static_cast<int>(at.y)));
+            }
+        }
+        return pixels;
+    };
+    const auto waiting = shown(evo::Region::meadow), reached = shown(evo::Region::river);
+    for (std::size_t row = 0; row < waiting.size(); row += 2) {
+        CAPTURE(row);
+        CHECK(waiting[row] == waiting[row + 1]);
+        CHECK(reached[row] != reached[row + 1]);
+    }
+}
