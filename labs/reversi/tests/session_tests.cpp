@@ -332,3 +332,47 @@ TEST_CASE("a side's name and its count never meet in the score, on a phone, a ta
         }
     }
 }
+
+TEST_CASE(
+    "the longest opponent's name fits beside two digits, and its pass on the line, at any window size") {
+    constexpr std::string_view longest = "ALPHA-BETA 4";
+    const auto look = theme();
+    for (float width = 320; width <= 2000; width += 13)
+        for (float height = 390; height <= 1400; height += 17) {
+            CAPTURE(width);
+            CAPTURE(height);
+            const Layout layout = layout_for({width, height});
+            const float scale = kinetra::DebugMenu::scale({width, height});
+            const float words = 3 * look.metrics.padding + ui::text_width(look, ui::TextRole::body, longest) +
+                                ui::text_width(look, ui::TextRole::title, "64");
+            for (const ui::Rect score : {layout.human, layout.opponent})
+                REQUIRE(score.size.y / 2 + words * scale <= score.size.x);
+            REQUIRE(ui::text_width(look, ui::TextRole::heading,
+                                   std::string(longest) + " has no move: it passes") *
+                        scale <=
+                    layout.status.size.x);
+        }
+}
+
+TEST_CASE("a shown pass waits while you read in explain mode, and is taken after it") {
+    Player player(phone, {.seed = 1});
+    int frames = 0;
+    while (player.table().stage() != Stage::passing) {
+        REQUIRE(++frames < 100000);
+        REQUIRE(player.table().stage() != Stage::over);
+        if (player.table().stage() == Stage::choosing)
+            player.tap(
+                player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+        else
+            player.touch.frames(1);
+    }
+    const auto moves = player.table().match().moves().size();
+    player.touch.tap_help();
+    REQUIRE(player.session->explaining());
+    player.touch.frames(600);
+    CHECK(player.table().stage() == Stage::passing);
+    CHECK(player.table().match().moves().size() == moves);
+    player.touch.tap_help();
+    player.touch.frames(130);
+    CHECK(player.table().match().moves().size() > moves);
+}
