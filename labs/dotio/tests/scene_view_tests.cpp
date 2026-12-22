@@ -984,7 +984,8 @@ TEST_CASE("shift and right-click beside every Dotio enemy keep the selection, in
     }
 }
 
-TEST_CASE("Dotio's explain mode explains the floor under the pointer in every view") {
+TEST_CASE(
+    "Dotio's explain mode explains what stands under the pointer, and no floor it covers, in every view") {
     Runtime runtime("Dotio explained floor", int(desktop.x), int(desktop.y));
     runtime.reader().read_back(true);
     for (const auto &[name, view] : tilted_views) {
@@ -1005,16 +1006,21 @@ TEST_CASE("Dotio's explain mode explains the floor under the pointer in every vi
                        });
         };
         const SceneCamera eye{played.camera, view};
-        std::vector<Vec2> on_body, on_floor;
+        std::vector<Vec2> on_body, on_side, on_floor;
         for (float y = 200; y < 560; y += 10)
             for (float x = 350; x < 930; x += 10) {
                 const Vec2 seen = eye.ground({x, y}), flat = played.camera.screen_to_world({x, y});
                 if (stands_on(seen, -5) && !stands_on(flat, 5))
                     on_body.push_back({x, y});
-                if (!stands_on(seen, 5) && stands_on(flat, -5))
+                const bool covered =
+                    kinetra::distance(dotio::pointed_at(world, eye, {x, y}).at, seen) > 0.01f;
+                if (!stands_on(seen, 5) && covered)
+                    on_side.push_back({x, y});
+                if (!stands_on(seen, 5) && stands_on(flat, -5) && !covered)
                     on_floor.push_back({x, y});
             }
         REQUIRE(on_body.size() >= 4);
+        REQUIRE(on_side.size() >= 4);
         REQUIRE(on_floor.size() >= 4);
         played.application().time().set_paused(true);
         played.run(1);
@@ -1033,10 +1039,13 @@ TEST_CASE("Dotio's explain mode explains the floor under the pointer in every vi
         };
         for (std::size_t i = 0; i < 4; ++i) {
             const int with_card = changed(on_body[i * (on_body.size() - 1) / 3]);
+            const int with_side_card = changed(on_side[i * (on_side.size() - 1) / 3]);
             const int without = changed(on_floor[i * (on_floor.size() - 1) / 3]);
             CAPTURE(with_card);
+            CAPTURE(with_side_card);
             CAPTURE(without);
             CHECK(with_card > without + 4000);
+            CHECK(with_side_card > without + 4000);
         }
     }
 }
