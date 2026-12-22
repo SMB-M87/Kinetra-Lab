@@ -644,6 +644,10 @@ jobs:
         timeout-minutes: 10
         run: node build-web/kinetra_dotio_agent_check.js
 
+      - name: Stored Evo worlds go on as in the native build under node
+        timeout-minutes: 10
+        run: node build-web/kinetra_evo_world_check.js
+
       - name: Save the Emscripten SDK
         if: ${{ !cancelled() && steps.emsdk-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6

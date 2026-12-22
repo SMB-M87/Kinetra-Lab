@@ -1,4 +1,5 @@
 #include "dotio/replay.h"
+#include "dotio/record.h"
 #include "dotio/snapshot.h"
 
 #include <kinetra/simulation/exact_text.h>
@@ -306,7 +307,8 @@ ReplayOpening open_replay(std::string_view text) {
         replay.marks = {ticks_of(record.setting("kill-ticks")), ticks_of(record.setting("hit-ticks"))};
         const auto kills = record.setting("kills");
         replay.kills = kills ? kinetra::number_of<int>(*kills, "kills") : 0;
-        replay.date = record.setting("date").value_or("");
+        if (const auto date = record.setting("date"); date && valid_date(*date))
+            replay.date = *date;
         replay.view = widest_view(record);
     } catch (const std::exception &error) {
         return refuse("Not a Dotio replay: " + std::string(error.what()) + ".");
