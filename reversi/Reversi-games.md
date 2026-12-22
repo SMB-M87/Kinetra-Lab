@@ -20,7 +20,7 @@ You lost by thirty discs, and halfway you were still ahead. Where did it turn? R
 
 Press YOUR GAMES at the top right of the board, or G. The end screen has the same button, and there it opens the game that just ended. The game you are in stands still meanwhile; TO THE GAME, G or Escape brings you back to it.
 
-The list has the newest game on top. Each line tells how the game ended, against whom, in which color and on which day (in UTC), with the final board in small. Click or tap a game, or walk through the list with the up and down keys.
+The list has the newest game on top. Each line tells how the game ended, against whom, in which color and on which day (in UTC), with the final board in small. A game in which you [took moves back](Reversi-turn#taking-a-move-back) says so: "WON 40 to 24, 2 undone". Click or tap a game, or walk through the list with the up and down keys.
 
 A game opens at its last move. From there you go through it in three ways:
 
@@ -29,6 +29,8 @@ A game opens at its last move. From there you go through it in three ways:
 - **The chart:** press it and drag. The board follows, so you can slide back to the move where the lines cross.
 
 The violet line is the number of your discs, the orange one your opponent's. Their names and counts at the chosen move stand above the chart, so you never need the colors alone. The thin line across the middle is 32 discs, half the board. Do not read too much into an early lead: [one move can turn a whole line back](Reversi#playing-a-game). A pass is a step too, in which the board stays the same.
+
+Meanwhile SOLVER, the strongest opponent, judges every move of the game you picked. The line under the board tells whether another move was better, and the bars in the chart show what each one cost. M goes to the move that cost you most. [Where a game was lost](Reversi-look-back) explains how to read that.
 
 The button beside TO THE GAME goes from all opponents to each one you have a kept game against. The list and the line with your totals follow it. A wide window also shows [the ladder](Reversi-ladder).
 
@@ -46,10 +48,10 @@ Each game is a small [document](Shared-saved-data-documents) under `reversi/game
 
 ```json
 { "seed": 4, "opponent": "strategist", "color": "black",
-  "moves": "d3c3c4c5", "given_up": true, "date": "2026-12-22" }
+  "moves": "d3c3c4c5", "given_up": true, "taken_back": 0, "date": "2026-12-22" }
 ```
 
-Every move is the name of its square, and `--` is a pass. There is no board in the file. The program plays the moves again by [the rules](Reversi-rules), which gives every board in between. That keeps the file small, and it is a check as well: a file with an illegal move, or a game that is not over, is refused.
+Every move is the name of its square, and `--` is a pass. Moves you took back are not in the list; `taken_back` only counts how often you did. A file from before that field was there counts as 0. There is no board in the file. The program plays the moves again by [the rules](Reversi-rules), which gives every board in between. That keeps the file small, and it is a check as well: a file with an illegal move, or a game that is not over, is refused.
 
 ## When a file cannot be used
 
@@ -68,18 +70,18 @@ When the disk is full, a game still appears in the list until you leave for the 
 ## Invariants and contracts
 
 - **Replaying knows no file and no window.** `Replay` in [replay.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/replay.h) belongs to the logic. `positions()` has the board after every step, with the start at 0, so one more than there are moves. `go_to` stops at the last step.
-- **`replayed` gives a finished match or throws** `std::invalid_argument`. `moves_from` throws the same for text that is no list of moves; whether the moves are legal is for `replayed`.
+- **`replayed` gives a finished match or throws** `std::invalid_argument`. `moves_from` throws the same for text that is no list of moves; whether the moves are legal is for `replayed`. The count of moves taken back cannot be worked out from the moves, so `replayed` gets it as an argument.
 - **Two functions know the fields of a file:** `game_data` writes them and `game_from` reads them, in [game_files.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/game_files.h).
 - **Saving and loading never throw.** `keep_game` returns `false` when the game was not written. `load_games` leaves out what it cannot read. `History` adds the games that still wait to be saved, and `History::keep` returns whether none is left waiting.
 - **The screen acts in the input pass only.** A frame is built twice, once to read input and once to draw, and both see the same key presses. `GamesScreen::frame` therefore changes something only when `live` is true. `pointed` is false while presses are ignored; keys still work then.
 
 ## Common changes
 
-**Save one more thing about a game.** Add the field to `game_data` and `game_from`, and give `game_format` a [migration](Shared-saved-data-documents#documents) that fills it in for older games. Without the migration, every game people already have would be set aside as broken.
+**Save one more thing about a game.** Add the field to `game_data` and `game_from`, and give `game_format` a [migration](Shared-saved-data-documents#documents) that fills it in for older games, as was done for `taken_back`. Without the migration, every game people already have would be set aside as broken.
 
 **Keep more games.** The numbers are with those of the other labs, in `kinetra_lab::budgets` ([large entries](Shared-saved-data-documents#large-entries)). Opening the screen reads and replays every kept game in one frame, so measure that too.
 
-**Mark moves on the chart.** `draw_disc_chart` in [games_screen.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/games_screen.h) draws it here and on the end screen. It gets everything it shows in a `DiscChart`.
+**Mark moves on the chart.** `draw_disc_chart` in [games_screen.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/games_screen.h) draws it here and on the end screen. It gets everything it shows in a `DiscChart`; with a `review` in it, it draws the cost of each move.
 
 ## Tests
 

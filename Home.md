@@ -57,7 +57,7 @@ Creatures with small brains learn from watching the other labs, and then evoluti
 
 The board game in which caught discs change color. You place yours by mouse or tap, against one of six opponents, from one that plays by chance to one that calculates the end of the game, and the board shows every move you can make.
 
-[Reversi](Reversi) tells how to play, [its rules](Reversi-rules) how a board fits in two numbers, [its opponents](Reversi-opponents) how a computer chooses a move, and [its ladder](Reversi-ladder) how your results are kept.
+[Reversi](Reversi) tells how to play, [its rules](Reversi-rules) how a board fits in two numbers, [its opponents](Reversi-opponents) how a computer chooses a move, [its ladder](Reversi-ladder) how your results are kept, and [looking back](Reversi-look-back) which move cost you a game.
 
 ### Skatepark
 

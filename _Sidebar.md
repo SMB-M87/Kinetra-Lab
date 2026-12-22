@@ -242,9 +242,11 @@
 
 - [Reversi: a board game against the computer](Reversi)
 - [The rules of Reversi](Reversi-rules)
+- [How a turn goes in Reversi, and how to take it back](Reversi-turn)
 - [The computer opponents of Reversi](Reversi-opponents)
 - [The ladder of Reversi: your results and your color](Reversi-ladder)
 - [Your games in Reversi: stepping back through them](Reversi-games)
+- [Where a Reversi game was lost: SOLVER looks back](Reversi-look-back)
 - [Looking inside Reversi's opponent](Reversi-look-inside)
 
 </details>

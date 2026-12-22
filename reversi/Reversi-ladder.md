@@ -51,6 +51,8 @@ The opponents are called `random`, `greedy`, `minimax-2`, `alpha-beta-4`, `strat
 
 The last row means that you can walk away from a losing game without a loss. The program cannot tell a closed tab from a lost game, so leaving is treated the same everywhere.
 
+A game counts in full when you asked for hints or [took moves back](Reversi-turn#taking-a-move-back). The ladder keeps no separate count for those; the number of moves taken back stays with the game, in [your games](Reversi-games).
+
 GIVE UP works from your first disc on. Before that there is no game to lose.
 
 ## What is saved
