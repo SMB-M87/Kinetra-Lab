@@ -27,28 +27,7 @@ constexpr std::array<Opponent, opponent_count> ladder{Opponent::random,     Oppo
 constexpr std::array<Opponent, 4> searchers{Opponent::minimax, Opponent::alpha_beta, Opponent::strategist,
                                             Opponent::solver};
 
-Position played_until(int empty, std::uint32_t seed) {
-    std::mt19937 random(seed);
-    Position position;
-    while (disc_count(position.empty()) > empty && !finished(position)) {
-        const std::vector<Move> moves = moves_of(position);
-        position = play(position, moves[random() % moves.size()]);
-    }
-    return position;
-}
-
 const Position stuck{.discs = {squares({"a1"}), squares({"b1"})}, .to_move = Side::white};
-
-kinetra::GameValue unpruned(const Game &game, Evaluate evaluation, const Position &position, int depth) {
-    if (const std::optional<kinetra::GameValue> end = game.terminal_value(position))
-        return *end;
-    if (depth == 0)
-        return evaluation(position).total();
-    std::vector<kinetra::GameValue> values;
-    for (const Move move : moves_of(position))
-        values.push_back(unpruned(game, evaluation, play(position, move), depth - 1));
-    return game.maximizing(position) ? *std::ranges::max_element(values) : *std::ranges::min_element(values);
-}
 
 void check_report(const Position &position, const Answer &answer) {
     const std::vector<Move> moves = moves_of(position);
@@ -84,7 +63,7 @@ TEST_CASE("every opponent has a card") {
 }
 
 TEST_CASE("every opponent passes when it is stuck and refuses a finished game") {
-    const Position over = played_until(0, 3);
+    const Position over = random_position(0, 3);
     REQUIRE(finished(over));
     for (const Opponent opponent : ladder) {
         CAPTURE(card_of(opponent).name);
@@ -120,7 +99,7 @@ TEST_CASE("the quick opponents play whole games with legal moves, the same for t
 
 TEST_CASE("every searching opponent reports a consistent answer, the same every time") {
     for (const int empty : {52, 30, 9}) {
-        const Position position = played_until(empty, 11);
+        const Position position = random_position(empty, 11);
         for (const Opponent opponent : searchers) {
             if (opponent == Opponent::solver && empty > solver_endgame_empty)
                 continue;
@@ -155,7 +134,7 @@ TEST_CASE("greedy flips the most discs, and the seed settles a tie") {
         openings.insert(answer(Opponent::greedy, Position{}, seed).move.square);
     CHECK(openings.size() == 4);
     for (std::uint32_t seed = 0; seed < 40; ++seed) {
-        const Position position = played_until(static_cast<int>(10 + seed), seed);
+        const Position position = random_position(static_cast<int>(10 + seed), seed);
         if (finished(position))
             continue;
         const Answer chosen = answer(Opponent::greedy, position, seed);
@@ -172,7 +151,7 @@ TEST_CASE("the fixed-depth opponents value every move as a search without shortc
     struct Rung {
         Opponent opponent;
         Evaluate evaluation;
-        int depth;
+        std::size_t depth;
     };
     const Game game;
     for (const Rung &rung :
@@ -180,25 +159,25 @@ TEST_CASE("the fixed-depth opponents value every move as a search without shortc
         CAPTURE(card_of(rung.opponent).name);
         for (const int empty : {55, 20, 6}) {
             CAPTURE(empty);
-            const Position position = played_until(empty, 21);
+            const Position position = random_position(empty, 21);
             const Answer chosen = answer(rung.opponent, position, 1);
-            CHECK(chosen.depth == static_cast<std::size_t>(rung.depth));
+            CHECK(chosen.depth == rung.depth);
             for (const kinetra::RootValue<Move> &root : chosen.values)
                 CHECK(root.value ==
-                      unpruned(game, rung.evaluation, play(position, root.move), rung.depth - 1));
+                      plain_minimax(game, rung.evaluation, play(position, root.move), rung.depth - 1));
         }
     }
 }
 
 TEST_CASE("only the opponents above minimax skip branches") {
-    const Position position = played_until(40, 8);
+    const Position position = random_position(40, 8);
     CHECK(answer(Opponent::minimax, position, 1).cut_branches == 0);
     CHECK(answer(Opponent::alpha_beta, position, 1).cut_branches > 0);
     CHECK(answer(Opponent::strategist, position, 1).cut_branches > 0);
 }
 
 TEST_CASE("the strategist completes its six moves") {
-    const Answer chosen = answer(Opponent::strategist, played_until(35, 4), 1);
+    const Answer chosen = answer(Opponent::strategist, random_position(35, 4), 1);
     CHECK(chosen.depth == 6);
     CHECK_FALSE(chosen.proven);
 }
@@ -208,7 +187,7 @@ TEST_CASE("the solver proves small endgames as a brute force does, for every mov
     int passes = 0;
     for (std::uint32_t seed = 0; seed < 14; ++seed) {
         CAPTURE(seed);
-        const Position position = played_until(7, seed);
+        const Position position = random_position(7, seed);
         if (finished(position))
             continue;
         const Answer chosen = answer(Opponent::solver, position, 1);
@@ -229,7 +208,7 @@ TEST_CASE("the solver proves small endgames as a brute force does, for every mov
 }
 
 TEST_CASE("the solver proves the result from twelve empty squares on") {
-    const Position position = played_until(solver_endgame_empty, 2);
+    const Position position = random_position(solver_endgame_empty, 2);
     CHECK(answer(Opponent::solver, position, 1).proven);
 }
 
@@ -237,7 +216,7 @@ TEST_CASE("no search passes its node budget, except to finish its first move ahe
     for (const Opponent opponent : searchers) {
         CAPTURE(card_of(opponent).name);
         for (const int empty : {50, 28, 12}) {
-            const Position position = played_until(empty, 17);
+            const Position position = random_position(empty, 17);
             const SearchPlan plan = search_plan(opponent, position).value();
             const std::uint64_t first_depth = 1 + moves_of(position).size();
             CHECK(plan.settings.node_budget > first_depth);
