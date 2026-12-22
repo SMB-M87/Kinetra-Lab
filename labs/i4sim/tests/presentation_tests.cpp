@@ -2351,6 +2351,109 @@ TEST_CASE("while comparing a tap on side A picks an aisle, its chip lies on A an
     }
 }
 
+namespace {
+std::vector<bool> movers_on(const kinetra_lab::Session &session, Vec2 world) {
+    std::vector<bool> on;
+    const auto &explained = session.explained();
+    for (const auto &entry : explained.entries()) {
+        if (!std::string_view(entry.card).starts_with("i4sim.object.mover"))
+            continue;
+        const auto corners = explained.core(entry);
+        on.push_back(kinetra::Aabb{corners[0], corners[2]}.overlaps({world, world}));
+    }
+    return on;
+}
+
+std::vector<bool> aisles_closed_on(const kinetra_lab::Session &session, Vec2 world) {
+    std::vector<bool> on;
+    const auto &explained = session.explained();
+    for (const auto &entry : explained.entries()) {
+        if (entry.card != "i4sim.object.closed_aisle")
+            continue;
+        const auto corners = explained.core(entry);
+        on.push_back(kinetra::Aabb{corners[0], corners[2]}.overlaps({world, world}));
+    }
+    return on;
+}
+}
+
+TEST_CASE("a plain click on the floor sends no mover, and a shift-click sends the selected one alone") {
+    const auto s = corridor_simulation();
+    const auto aisles = quiet_aisles(s);
+    REQUIRE_FALSE(aisles.empty());
+    const std::size_t count = s.fleet().movers.size();
+    REQUIRE(count > 1);
+    const Vec2 aisle = kinetra::flip_y(s.floor_plan().grid().center(aisles[0]));
+    const std::vector<bool> none(count, false);
+    for (std::size_t selected = 0; selected < count; ++selected) {
+        CAPTURE(selected);
+        Camera2D camera;
+        camera.viewport = {1280, 800};
+        auto session = corridor_session();
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        const Vec2 mover = kinetra::flip_y(s.fleet().movers[selected].body.position);
+        session->advance(0, click_at(input, camera.world_to_screen(mover)), camera);
+        session->advance(0, input.next_frame(), camera);
+        REQUIRE(chip_count(*session) == 1);
+
+        session->advance(0, click_at(input, cell_on_screen(s, camera, aisles[0])), camera);
+        bool sent = false;
+        for (int frame = 0; frame < 200; ++frame) {
+            session->advance(0.05, input.next_frame(), camera);
+            sent = sent || movers_on(*session, aisle) != none;
+        }
+        CHECK_FALSE(sent);
+
+        session->advance(0, shift_click_at(input, cell_on_screen(s, camera, aisles[0])), camera);
+        for (int frame = 0; frame < 400 && movers_on(*session, aisle) == none; ++frame)
+            session->advance(0.05, input.next_frame(), camera);
+        std::vector<bool> only_selected = none;
+        only_selected[selected] = true;
+        CHECK(movers_on(*session, aisle) == only_selected);
+    }
+}
+
+TEST_CASE("while comparing, the chip closes the tapped aisle alone, and a second tap on it opens the aisle") {
+    const auto s = corridor_simulation();
+    const Vec2 viewport{1280, 800};
+    const auto side = kinetra_lab::side_by_side(i4sim::compare_area(viewport));
+    Camera2D half;
+    half.viewport = side.a.size;
+    SyntheticInput none;
+    corridor_session()->advance(0, none.next_frame(), half);
+    std::vector<int> cells;
+    for (const int cell : quiet_aisles(s))
+        if (kinetra::ui::inset(side.a, 10).contains(cell_on_screen(s, half, cell) + side.a.corner))
+            cells.push_back(cell);
+    REQUIRE(cells.size() >= 2);
+    for (const int cell : {cells.front(), cells.back()})
+        for (const bool reopened : {false, true}) {
+            CAPTURE(cell);
+            CAPTURE(reopened);
+            Camera2D camera;
+            camera.viewport = viewport;
+            auto session = corridor_session();
+            SyntheticInput input;
+            session->advance(0, input.next_frame(), camera);
+            tap(*session, input, camera, i4sim::compare_button_rect().center(), 1);
+            session->advance(0, input.tap(Key::enter).next_frame(), camera);
+            session->advance(0, input.next_frame(), camera);
+            REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+            tap(*session, input, camera, cell_on_screen(s, half, cell) + side.a.corner, 2);
+            for (int press = 0; press < (reopened ? 2 : 1); ++press) {
+                const auto chip = card_rect(*session, i4sim::disruption_chip_card);
+                REQUIRE(chip);
+                tap(*session, input, camera, chip->center(), 3 + press);
+            }
+            tap(*session, input, camera, i4sim::compare_button_rect().center(), 5);
+            REQUIRE(session->status().find(" | COMPARE ") == std::string::npos);
+            const Vec2 tapped = kinetra::flip_y(s.floor_plan().grid().center(cell));
+            CHECK(aisles_closed_on(*session, tapped) ==
+                  (reopened ? std::vector<bool>{} : std::vector<bool>{true}));
+        }
+}
+
 TEST_CASE("breaking a mover in a session draws its ring, and one broken while comparing draws none after") {
     Runtime runtime("i4sim session ring", 1280, 800);
     runtime.reader().read_back(true);
