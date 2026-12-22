@@ -8,7 +8,6 @@
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/settings_view.h>
-#include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
