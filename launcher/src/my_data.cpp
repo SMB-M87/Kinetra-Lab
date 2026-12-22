@@ -131,7 +131,7 @@ std::unique_ptr<kinetra::Session> export_data(const kinetra_lab::Store &store,
             "once you play a round of Dotio.",
             window());
     const auto name = std::string(kinetra_lab::export_entry);
-    if (!files.download(name, bundle.text))
+    if (kinetra_lab::hand_out({name, bundle.text, "application/json"}, {&files}).refused)
         return std::make_unique<Notice>("NOT EXPORTED", "This browser refused the download of " + name + ".",
                                         window());
     std::string text = "Downloaded " + name + ": " + entries_text(bundle.entries.size()) + ", " +

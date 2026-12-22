@@ -1160,15 +1160,17 @@ namespace fs = std::filesystem;
 
 struct FakeFiles final : kinetra_lab::PageFiles {
     std::vector<std::pair<std::string, std::string>> downloads;
+    std::vector<std::string> media_types;
     bool refuse_download{false};
     int chosen_count{0}, restarts{0};
     Choice pick{Choice::waiting};
     std::string file;
 
-    bool download(std::string_view name, std::string_view text) override {
+    bool download(std::string_view name, std::string_view bytes, std::string_view media_type) override {
         if (refuse_download)
             return false;
-        downloads.emplace_back(name, text);
+        downloads.emplace_back(name, bytes);
+        media_types.emplace_back(media_type);
         return true;
     }
     void choose() override {
@@ -1249,6 +1251,7 @@ TEST_CASE("MY DATA's EXPORT downloads every entry as one bundle, which IMPORT br
     CHECK(notice(exported)->text().find("Downloaded kinetra-lab-data.json: 2 entries, ") == 0);
     REQUIRE(files->downloads.size() == 1);
     CHECK(files->downloads[0].first == "kinetra-lab-data.json");
+    CHECK(files->media_types == std::vector<std::string>{"application/json"});
 
     auto other = std::make_shared<kinetra_lab::MemoryStore>();
     (void)other->write("test/one.txt", "{\"calm\": false}");
@@ -1513,6 +1516,24 @@ TEST_CASE("MY DATA's EXPORT says when there is nothing to export or the browser 
     (void)store->write("test/one.txt", "{}");
     files->refuse_download = true;
     CHECK(notice(registration.create(camera, launcher::my_data_export))->heading() == "NOT EXPORTED");
+}
+
+TEST_CASE("MY DATA's EXPORT names the file a browser refused, keeps the data and works on the next press "
+          "(#475)") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    (void)store->write("test/one.txt", "{}");
+    files->refuse_download = true;
+    const auto refused = registration.create(camera, launcher::my_data_export);
+    CHECK(notice(refused)->text() == "This browser refused the download of kinetra-lab-data.json.");
+    CHECK(store->read("test/one.txt") == "{}");
+    files->refuse_download = false;
+    const auto exported = registration.create(camera, launcher::my_data_export);
+    CHECK(notice(exported)->heading() == "EXPORTED");
+    REQUIRE(files->downloads.size() == 1);
+    CHECK(files->downloads[0].second == kinetra_lab::export_bundle(*store).text);
 }
 
 TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo keeps its stills") {
