@@ -17,7 +17,7 @@ class Arrivals {
 
   private:
     struct Slot {
-        bool stood{};
+        std::uint64_t generation{};
         std::optional<std::uint64_t> arrived;
     };
     std::vector<Slot> slots_;
