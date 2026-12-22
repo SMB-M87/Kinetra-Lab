@@ -22,6 +22,8 @@ It is repeated for worlds that have something special to forget: hunters, patche
 
 A random stream has a test of its own. It is written and read at every place in its batch that matters, and then draws the same 2,000 numbers.
 
+The browser needs a check too, because its C++ library [keeps a random stream differently](Evo-reference-files#the-same-on-every-computer). `kinetra_evo_world_check` is a small program that runs natively among the tests, and as WebAssembly under node in CI's [web job](Work-ci-jobs#web). It loads the stored open world, plays on, and compares two later ticks with fingerprints recorded from the native build. It also stores small meadows and lets the copy run beside the original ([world_check.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/world_check.cpp)). The ticks after loading are what counts: a stream that was read wrongly can still be written back as the same text.
+
 If you add a member to a creature or a camp, the code that writes a world does not compile until you give it a place. If you add a *feature*, add its world to this list.
 
 ## Old versions

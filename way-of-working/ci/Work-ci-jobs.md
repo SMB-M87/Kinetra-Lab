@@ -66,7 +66,7 @@ Windows itself has no OpenGL 3.3 on these machines. The job therefore puts Mesa'
 
 ## web
 
-Builds the page with Emscripten, packs it as it will be published, and opens it in a real browser ([web page tests](Tools-web)). It also plays the stored weights of [Dotio's agent](Dotio-agent) and compares the outcome with a recorded table, because a browser must compute the same as a desktop.
+Builds the page with Emscripten, packs it as it will be published, and opens it in a real browser ([web page tests](Tools-web)). It also plays the stored weights of [Dotio's agent](Dotio-agent) and compares the outcome with a recorded table, because a browser must compute the same as a desktop. For the same reason it checks under node that a [stored Evo world](Evo-tests-storage#stop-store-go-on) goes on as in the native build.
 
 The same steps for the Emscripten compiler are in the release workflow. Keep the two alike.
 

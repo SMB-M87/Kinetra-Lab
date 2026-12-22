@@ -84,6 +84,8 @@ Such a file is checked when it is read. If its cells, food and bodies do not hol
 
 ## The same on every computer
 
-Fractions are written as the exact bits of the number, in hexadecimal, so nothing is rounded. A random stream needs more care. The two common C++ libraries print the state of their random generator differently, and one cannot read the other's. The C++ standard describes one form, so [random_state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/random_state.cpp) converts to that and reads either.
+Fractions are written as the exact bits of the number, in hexadecimal, so nothing is rounded. A random stream needs more care, because C++ libraries keep and print the state of the same random generator differently, and the web build has another library than the Linux one. If a file held what a library prints, a world stored on one system would draw other numbers on the next.
+
+So a `stream` line holds what the C++ standard describes: the last 624 words of the generator, oldest first, whichever library wrote them. Kinetra works those words out and builds the generator from them again ([random.h](https://github.com/SMB-M87/Kinetra/blob/main/include/kinetra/simulation/random.h)); [random_state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/random_state.cpp) only writes and reads the text. A line with more or fewer than 624 numbers is refused.
 
 To change what a file holds, see [Changing Evo](Evo-changing#a-new-member-of-the-world).
