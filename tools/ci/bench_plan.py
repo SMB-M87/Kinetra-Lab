@@ -8,8 +8,9 @@ import sys
 from pathlib import Path
 
 FILE = re.compile(r"labs/[a-z0-9_]+/experiments/[A-Za-z0-9_-]+\.json")
-VALUE = re.compile(r"[A-Za-z0-9_+][A-Za-z0-9_+.-]*")
+VALUE = re.compile(r"[A-Za-z0-9_+][A-Za-z0-9_+.:-]*")
 SEED = re.compile(r"[0-9]{1,10}")
+LARGEST_SEED = 2**32 - 1
 FILTERS = {"--variant": VALUE, "--scenario": VALUE, "--seed": SEED}
 TRAILER = "Bench:"
 
@@ -20,7 +21,7 @@ def requests(text: str, message: str) -> list[str]:
     else:
         lines = (line.strip() for line in message.splitlines())
         parts = [line[len(TRAILER) :] for line in lines if line.startswith(TRAILER)]
-    return [part.strip() for part in parts if part.strip()]
+    return [" ".join(part.split()) for part in parts if part.strip()]
 
 
 def job(request: str, number: int, root: Path) -> dict[str, str]:
@@ -34,7 +35,7 @@ def job(request: str, number: int, root: Path) -> dict[str, str]:
     for option, value in zip(filters[::2], filters[1::2]):
         if option not in FILTERS:
             raise ValueError(f"{option}: unknown filter; use {', '.join(FILTERS)}")
-        if not FILTERS[option].fullmatch(value):
+        if not FILTERS[option].fullmatch(value) or (option == "--seed" and int(value) > LARGEST_SEED):
             raise ValueError(f"{option} {value}: not a valid value")
     path = Path(file)
     return {"name": f"{number}-{path.parts[1]}-{path.stem}", "file": file, "filters": " ".join(filters)}

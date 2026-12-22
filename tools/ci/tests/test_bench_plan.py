@@ -84,6 +84,8 @@ class BenchPlan(unittest.TestCase):
         self.refused("every filter needs a value", text=f"{GUARANTEE} --seed")
         self.refused("unknown filter", text=f"{GUARANTEE} --output x")
         self.refused("not a valid value", text=f"{GUARANTEE} --seed one")
+        self.refused("not a valid value", text=f"{GUARANTEE} --seed 4294967296")
+        self.assertEqual(self.jobs(text=f"{GUARANTEE} --seed 4294967295")[0]["filters"], "--seed 4294967295")
         self.refused("not a valid value", text=f"{GUARANTEE} --variant $(id)")
         self.refused("not a valid value", text=f"{GUARANTEE} --variant --seed")
 
