@@ -3037,6 +3037,31 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
         CHECK_MESSAGE(application.world().tally().hand_stones > given,
                       "without the sheet the same finger gives the camp stone");
     }
+    SUBCASE("a second finger on the meadow above the open sheet still places what the first one holds") {
+        PhoneScreen phone(evo::Configuration::open_world, {844, 390});
+        auto &application = phone.application();
+        const auto stone = rect_of(*phone.session, "evo.hand.stone_button");
+        REQUIRE(stone.has_value());
+        application.statistics = true;
+        run(*phone.session, phone.input, phone.camera);
+        const auto sheet = rect_of(*phone.session, "evo.hud.statistics");
+        REQUIRE(sheet.has_value());
+        const Vec2 meadow{sheet->left() + 12, sheet->top() - 60};
+        REQUIRE_FALSE(sheet->contains(stone->center()));
+        REQUIRE_FALSE(application.world().camps().empty());
+        const Vec2 camp = application.world().camps().front().center;
+        phone.camera.position += camp - phone.camera.screen_to_world(meadow);
+        const auto given = application.world().tally().hand_stones;
+        phone.input.touch_down(5, stone->center());
+        run(*phone.session, phone.input, phone.camera, 2);
+        phone.input.touch_down(6, meadow);
+        run(*phone.session, phone.input, phone.camera, 40);
+        phone.input.touch_up(6);
+        phone.input.touch_up(5);
+        run(*phone.session, phone.input, phone.camera, 2);
+        CHECK(application.statistics);
+        CHECK(application.world().tally().hand_stones > given);
+    }
     SUBCASE("on a short screen the sheet stays below the top row, keeps its rows inside, and drops whole "
             "lines but never time and generations") {
         const std::array<std::pair<std::string_view, std::string_view>, 7> labels{{
