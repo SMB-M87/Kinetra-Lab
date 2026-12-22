@@ -249,6 +249,7 @@
 <summary><b>Skatepark</b></summary>
 
 - [Skatepark: a park of ramps, rails and stairs](Skatepark)
+- [Riding the skatepark](Skatepark-riding)
 
 </details>
 

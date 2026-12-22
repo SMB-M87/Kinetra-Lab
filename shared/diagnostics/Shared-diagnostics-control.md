@@ -53,13 +53,14 @@ A lab hands over what can be steered (`<lab>/control.h`): the rows of its debug 
 
 - **Demo and i4sim** accept input as if from a keyboard and a mouse, such as `input tap space`.
 - **Dotio** has commands of its own instead: `go`, `shoot`, `cease` and `view`, and the questions `observe` and `outcome`. Its keys become commands only in the part that draws, which is absent here. [Steering Dotio from a program](Dotio-agent-channel) shows them.
+- **Skatepark** has `go`, `hold`, `release` and `restart`, and the question `observe`. [Riding from a program](Skatepark-riding#riding-from-a-program) shows them.
 - **Evo** has the commands `rule` and `hand`, for the [four rules of its world](Evo-rules) and the tools of your hand. [Steering Evo from a program](Evo-reference-control) shows them.
 
 You name an object as you do for [`--inspect`](Shared-diagnostics#the-inspector-trace); one function per lab reads both.
 
 ## Snapshots
 
-Every lab can write its whole state as text and be built again from it. The promise is strict: store a run, load it and go on, and every following tick has the same fingerprint as when you had never stopped. It is the actual state, not a recording that has to be played from the start. So to stand at tick one million you do not have to compute the million before it.
+Demo, Dotio, Evo and i4sim can write their whole state as text and be built again from it. The promise is strict: store a run, load it and go on, and every following tick has the same fingerprint as when you had never stopped. It is the actual state, not a recording that has to be played from the start. So to stand at tick one million you do not have to compute the million before it.
 
 The first line says what it is:
 

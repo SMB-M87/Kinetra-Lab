@@ -1,6 +1,6 @@
 # What the labs have in common
 
-A lab is a small program built on the Kinetra engine to try something out: a crowd that avoids itself, a survival game with thinking enemies, a factory floor, a world of artificial creatures, a board game. There are five you can play, and each owns its own rules, its own look and its own tests. [Skatepark](Skatepark) has a park to look at. This page tells what they have in common, so that you do not have to learn it five times.
+A lab is a small program built on the Kinetra engine to try something out: a crowd that avoids itself, a survival game with thinking enemies, a factory floor, a world of artificial creatures, a board game. There are five in the launcher, and each owns its own rules, its own look and its own tests. A sixth, [Skatepark](Skatepark), starts from its own program: you ride a skateboard, seen from above. This page tells what they have in common, so that you do not have to learn it five times.
 
 ## Table of contents
 
