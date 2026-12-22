@@ -1,0 +1,492 @@
+#include "kinetra_lab/testing/touch_session.h"
+#include "ride_helpers.h"
+
+#include "skatepark/look.h"
+#include "skatepark/presentation/park_model.h"
+#include "skatepark/presentation/ride_camera.h"
+#include "skatepark/presentation/ride_screen.h"
+#include "skatepark/presentation/session.h"
+#include "skatepark/presentation/skateboard.h"
+
+#include <kinetra/runtime/settings_view.h>
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using kinetra::Key;
+using kinetra::Vec2;
+using kinetra::Vec3;
+using skatepark::RideAction;
+using skatepark::RideView;
+
+namespace {
+
+constexpr Vec2 desktop{1280, 800}, phone{390, 844}, phone_on_its_side{844, 390};
+
+skatepark::Park small_park() {
+    return {skatepark::testing::ground(24, 24)};
+}
+
+struct Player {
+    explicit Player(Vec2 viewport = desktop, const skatepark::Park &park = small_park(),
+                    const skatepark::Spot &start = {.place = {-9, 0}})
+        : session(skatepark::create_session(park, start)), touch{*session, {}} {
+        touch.camera.viewport = viewport;
+        touch.frames();
+    }
+
+    void ride(double seconds) { touch.frames(static_cast<int>(seconds * 60)); }
+    void hold(Key key, double seconds) {
+        touch.input.press(key);
+        ride(seconds);
+        touch.input.release(key);
+        touch.frames(1);
+    }
+    void tap(Key key) {
+        touch.input.tap(key);
+        touch.frames();
+    }
+    void click(Vec2 at) {
+        touch.input.move_to(at).click();
+        touch.frames();
+    }
+    void finger(Vec2 at) {
+        touch.input.touch_tap(3, at);
+        touch.frames();
+    }
+    Vec2 middle_of(std::string_view card) const {
+        for (const auto &entry : session->explained().entries())
+            if (entry.card == card)
+                return entry.rect.center();
+        FAIL("nothing on the screen has the card " << card);
+        return {};
+    }
+    Vec2 button(RideAction action) const {
+        return skatepark::button_rect(action, touch.camera.viewport).center();
+    }
+    std::size_t unexplained() const {
+        return kinetra::ui::unexplained(session->explained(), session->cards()).size();
+    }
+    const skatepark::RiderState &state() const { return session->rider().state(); }
+    Vec3 board() const { return state().board.pose().position; }
+    float turned() const {
+        const auto ahead = state().board.forward();
+        return kinetra::atan2(ahead.y, ahead.x);
+    }
+
+    std::unique_ptr<skatepark::RideSession> session;
+    kinetra_lab::testing::TouchSession touch;
+};
+
+struct Pad {
+    Key up, down, left, right;
+};
+
+constexpr std::array ways{Pad{Key::w, Key::s, Key::a, Key::d}, Pad{Key::up, Key::down, Key::left, Key::right},
+                          Pad{Key::pad_up, Key::pad_down, Key::pad_left, Key::pad_right}};
+
+float away(Vec3 one, Vec3 other) {
+    return kinetra::length(one - other);
+}
+
+}
+
+TEST_CASE("Push, brake and lean answer the letters, the arrows and the controller alike") {
+    for (const auto &way : ways) {
+        CAPTURE(int(way.up));
+        Player player;
+        player.hold(way.up, 1);
+        const float pushed = player.session->rider().speed();
+        CHECK(pushed > 3);
+        player.hold(way.down, 0.4);
+        CHECK(player.session->rider().speed() < pushed - 0.5f);
+
+        player.hold(way.up, 0.5);
+        const float straight = player.turned();
+        player.hold(way.left, 0.5);
+        const float to_the_left = player.turned();
+        CHECK(to_the_left > straight + 0.1f);
+        player.hold(way.right, 1);
+        CHECK(player.turned() < to_the_left - 0.1f);
+    }
+}
+
+TEST_CASE("Holding pop crouches and letting go jumps, on the space bar and on the controller's A") {
+    for (const auto key : {Key::space, Key::pad_a}) {
+        CAPTURE(int(key));
+        Player player;
+        player.touch.input.press(key);
+        player.ride(0.3);
+        CHECK(player.state().stance == skatepark::Stance::crouching);
+        CHECK(player.state().pops == 0);
+        player.touch.input.release(key);
+        player.ride(0.3);
+        CHECK(player.state().pops == 1);
+        CHECK(player.session->rider().airborne());
+        player.ride(1.5);
+        CHECK_FALSE(player.session->rider().airborne());
+        CHECK(player.state().falls == 0);
+    }
+}
+
+TEST_CASE("Camera, restart and pause answer their key, a click and a finger on the same button") {
+    struct Way {
+        const char *name;
+        Vec2 viewport;
+        void (*use)(Player &, Key, RideAction);
+    };
+    const auto by_key = [](Player &player, Key key, RideAction) { player.tap(key); };
+    const auto by_mouse = [](Player &player, Key, RideAction action) { player.click(player.button(action)); };
+    const auto by_finger = [](Player &player, Key, RideAction action) {
+        player.finger(player.button(action));
+    };
+    for (const auto &way : {Way{"key", desktop, by_key}, Way{"mouse", desktop, by_mouse},
+                            Way{"finger", phone, by_finger}, Way{"finger", phone_on_its_side, by_finger}}) {
+        CAPTURE(way.name);
+        CAPTURE(way.viewport.x);
+        Player player(way.viewport);
+        const auto start = player.board();
+
+        way.use(player, Key::c, RideAction::camera);
+        CHECK(player.session->view() == RideView::map);
+        way.use(player, Key::c, RideAction::camera);
+        CHECK(player.session->view() == RideView::behind);
+
+        player.hold(Key::w, 1);
+        REQUIRE(away(player.board(), start) > 1.5f);
+        way.use(player, Key::p, RideAction::pause);
+        CHECK(player.session->paused());
+        const auto held = player.state().ticks;
+        player.ride(0.5);
+        CHECK(player.state().ticks == held);
+        way.use(player, Key::p, RideAction::pause);
+        CHECK_FALSE(player.session->paused());
+        player.ride(0.1);
+        CHECK(player.state().ticks > held);
+
+        way.use(player, Key::r, RideAction::restart);
+        CHECK(away(player.board(), start) < 0.1f);
+        CHECK(player.session->rider().speed() < 0.2f);
+        CHECK(player.session->view() == RideView::behind);
+    }
+}
+
+TEST_CASE("Fingers ride on a phone held either way: the stick left, POP and TRICK right") {
+    for (const Vec2 viewport : {phone, phone_on_its_side}) {
+        CAPTURE(viewport.x);
+        Player player(viewport);
+        player.touch.show_controls();
+        for (const char *card : {"skatepark.hud.stick", "skatepark.hud.pop", "skatepark.hud.trick"})
+            REQUIRE(player.touch.shows(card));
+        const Vec2 thumb = player.middle_of("skatepark.hud.stick");
+        player.touch.input.touch_down(1, thumb);
+        player.touch.frames(2);
+        player.touch.input.touch_move(1, thumb - Vec2{0, 80});
+        player.ride(1);
+        const float pushed = player.session->rider().speed();
+        CHECK(pushed > 3);
+        const auto pop = player.middle_of("skatepark.hud.pop");
+        player.touch.input.touch_down(2, pop);
+        player.ride(0.25);
+        CHECK(player.state().stance == skatepark::Stance::crouching);
+        player.touch.input.touch_up(2);
+        player.ride(0.1);
+        CHECK(player.state().pops == 1);
+        player.touch.input.touch_up(1);
+        player.touch.frames();
+        player.finger(player.middle_of("skatepark.hud.trick"));
+        CHECK(player.state().pops == 1);
+        CHECK(player.unexplained() == 0);
+    }
+}
+
+TEST_CASE("The settings panel and explain mode hold the ride, and no press reaches it behind them") {
+    for (const bool explain : {false, true}) {
+        CAPTURE(explain);
+        Player player;
+        player.hold(Key::w, 0.5);
+        const auto toggle = [&] {
+            if (explain)
+                player.click(kinetra_lab::Guide::help_rect().center());
+            else
+                player.tap(Key::control);
+        };
+        toggle();
+        CHECK(player.session->explaining() == explain);
+        const auto held = player.state().ticks;
+        const auto pops = player.state().pops;
+        for (const auto key : {Key::w, Key::space, Key::c, Key::p, Key::r})
+            player.tap(key);
+        CHECK(player.state().ticks == held);
+        CHECK(player.state().pops == pops);
+        CHECK(player.session->view() == RideView::behind);
+        CHECK_FALSE(player.session->paused());
+        CHECK(player.unexplained() == 0);
+        toggle();
+        player.ride(0.2);
+        CHECK(player.state().ticks > held);
+        CHECK(player.state().pops == pops);
+    }
+}
+
+TEST_CASE("Explain mode names the part of the park under the pointer, and every kind has its card") {
+    Player player;
+    player.click(kinetra_lab::Guide::help_rect().center());
+    player.touch.input.move_to({640, 700});
+    player.touch.frames();
+    CHECK(player.touch.shows(skatepark::card_of(skatepark::PartKind::ground)));
+    player.touch.input.move_to({640, 60});
+    player.touch.frames();
+    CHECK_FALSE(player.touch.shows(skatepark::card_of(skatepark::PartKind::ground)));
+    for (int kind = 0; kind < int(skatepark::PartKind::count); ++kind) {
+        CAPTURE(kind);
+        CHECK(player.session->cards().contains(skatepark::card_of(static_cast<skatepark::PartKind>(kind))));
+    }
+}
+
+TEST_CASE("Everything shown has a card, in both views, on a phone and a desktop") {
+    for (const Vec2 viewport : {desktop, phone, phone_on_its_side})
+        for (const bool map : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(map);
+            Player player(viewport);
+            if (map)
+                player.tap(Key::c);
+            player.touch.show_controls();
+            CHECK(player.unexplained() == 0);
+            player.tap(Key::control);
+            CHECK(player.unexplained() == 0);
+        }
+}
+
+TEST_CASE("The strip and the buttons stay on the screen and off each other") {
+    for (const Vec2 viewport : {desktop, phone, phone_on_its_side}) {
+        CAPTURE(viewport.x);
+        const kinetra::ui::Rect screen{{0, 0}, viewport};
+        float right = kinetra_lab::Guide::help_rect().right();
+        for (const auto action : skatepark::screen_actions) {
+            const auto button = skatepark::button_rect(action, viewport);
+            CHECK(button.left() > right);
+            CHECK(screen.contains(button.corner));
+            CHECK(screen.contains(button.corner + button.size));
+            right = button.right();
+        }
+    }
+}
+
+TEST_CASE("The strip tells speed and state, and how to start until the rider rolls") {
+    Player player;
+    const auto shown = [&](std::string_view text) {
+        for (const auto &row : player.session->strip())
+            for (const auto &item : row)
+                if (item.value.find(text) != std::string::npos || item.name.find(text) != std::string::npos)
+                    return true;
+        return false;
+    };
+    CHECK(shown("0 km/h"));
+    CHECK(shown("Riding"));
+    CHECK(player.session->strip().size() == 2);
+    player.hold(Key::w, 1);
+    CHECK_FALSE(shown("0 km/h"));
+    CHECK(player.session->strip().size() == 1);
+    player.hold(Key::space, 0.2);
+    player.ride(0.3);
+    CHECK(shown("In the air"));
+}
+
+TEST_CASE("The camera stays behind the board, looks where it goes, and never enters the concrete" *
+          doctest::test_suite("long")) {
+    Player player(desktop, skatepark::reference_park(), skatepark::reference_start());
+    const auto place = skatepark::park_scene(skatepark::reference_park());
+    const auto clear = [&] {
+        const auto near = place.scene.nearest(player.session->eye().place, 1);
+        return near ? near->surface.distance : 1.f;
+    };
+    float closest = 1, furthest = 0;
+    int behind = 0, rolling = 0;
+    const std::array legs{Key::w, Key::d, Key::w, Key::space, Key::a, Key::w, Key::a, Key::w, Key::space,
+                          Key::d, Key::w, Key::a, Key::w,     Key::w, Key::d, Key::w, Key::w, Key::space};
+    for (int lap = 0; lap < 2; ++lap)
+        for (const auto leg : legs) {
+            player.touch.input.press(leg);
+            for (int frame = 0; frame < 36; ++frame) {
+                player.touch.frames(1);
+                const auto &eye = player.session->eye();
+                closest = std::min(closest, clear());
+                furthest = std::max(furthest, away(eye.place, player.board()));
+                const auto velocity = player.state().board.velocity;
+                if (kinetra::length(Vec2{velocity.x, velocity.y}) > 3) {
+                    ++rolling;
+                    const auto to_board = player.board() - eye.place;
+                    behind += kinetra::dot(to_board, velocity) > 0;
+                }
+            }
+            player.touch.input.release(leg);
+        }
+    CHECK(closest > skatepark::look::camera_radius * 0.5f);
+    CHECK(furthest < 9);
+    REQUIRE(rolling > 200);
+    CHECK(behind > rolling * 9 / 10);
+}
+
+TEST_CASE("A restart cuts the camera to the start instead of flying it across the park") {
+    Player player;
+    const auto first = player.session->eye().place;
+    player.hold(Key::w, 1.5);
+    REQUIRE(away(player.session->eye().place, first) > 4);
+    player.touch.input.tap(Key::r);
+    player.touch.frames(2);
+    CHECK(away(player.session->eye().place, first) < 0.3f);
+}
+
+TEST_CASE("The lens widens at speed, and calm mode keeps it still") {
+    for (const bool calm : {false, true}) {
+        skatepark::RideCamera camera;
+        const kinetra::SolidScene nothing;
+        const auto lens = [&] { return camera.view().field_of_view; };
+        skatepark::Filmed filmed{.point = {}, .velocity = {0, 0, 0}, .ahead = {1, 0, 0}};
+        camera.advance(nothing, filmed, 0, calm, desktop);
+        const float still = lens();
+        for (int frame = 0; frame < 240; ++frame) {
+            filmed.velocity = {9, 0, 0};
+            filmed.point.x += 9.f / 60;
+            camera.advance(nothing, filmed, 1.0 / 60, calm, desktop);
+        }
+        if (calm)
+            CHECK(lens() == doctest::Approx(still));
+        else
+            CHECK(lens() > still + 0.05f);
+    }
+}
+
+TEST_CASE("The camera films anything that moves, the same at any frame rate") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const auto film = [&](int rate) {
+        skatepark::RideCamera camera;
+        skatepark::Filmed filmed{.point = {-8, 0, 0.6f}, .velocity = {4, 0, 0}, .ahead = {1, 0, 0}};
+        camera.cut(place.scene, filmed);
+        for (int frame = 0; frame < 2 * rate; ++frame) {
+            filmed.point.x += 4.f / static_cast<float>(rate);
+            camera.advance(place.scene, filmed, 1.0 / rate, false, desktop);
+        }
+        return camera.view().place;
+    };
+    CHECK(away(film(30), film(120)) < 0.15f);
+    CHECK(film(60).x < -1);
+}
+
+TEST_CASE("Between two ticks the board is drawn between them, and a restart is not smeared") {
+    kinetra::RollingState from;
+    from.position = {0, 0, 1};
+    auto to = from;
+    to.position = {0.1f, 0, 1};
+    to.velocity = {12, 0, 0};
+    skatepark::BoardMotion motion(from);
+    CHECK(away(motion.seen(0.5f).pose.position, from.pose().position) < 1e-5f);
+    motion.ticked(to, skatepark::feel::tick_seconds);
+    CHECK(away(motion.seen(0).pose.position, from.pose().position) < 1e-5f);
+    CHECK(away(motion.seen(1).pose.position, to.pose().position) < 1e-5f);
+    CHECK(motion.seen(0.5f).pose.position.x == doctest::Approx(0.05f));
+    CHECK(motion.seen(1).wheel_turn != motion.seen(0).wheel_turn);
+    auto elsewhere = to;
+    elsewhere.position = {-20, 9, 1};
+    motion.ticked(elsewhere, skatepark::feel::tick_seconds);
+    for (const float share : {0.f, 0.5f, 1.f})
+        CHECK(away(motion.seen(share).pose.position, elsewhere.pose().position) < 0.2f);
+}
+
+TEST_CASE("Two boards are drawn side by side with one model") {
+    const skatepark::SkateboardModel model;
+    std::vector<kinetra::LitPiece> pieces;
+    kinetra::RollingState one;
+    one.position = {0, 0, 1};
+    auto other = one;
+    other.position = {3, 0, 1};
+    model.show(skatepark::BoardMotion(one).seen(1), 1, pieces);
+    const auto each = pieces.size();
+    REQUIRE(each > 0);
+    model.show(skatepark::BoardMotion(other).seen(1), 1, pieces);
+    REQUIRE(pieces.size() == 2 * each);
+    for (std::size_t piece = 0; piece < each; ++piece) {
+        CHECK(pieces[piece].mesh == pieces[piece + each].mesh);
+        CHECK(away(pieces[piece].pose.position + Vec3{3, 0, 0}, pieces[piece + each].pose.position) < 1e-4f);
+    }
+}
+
+TEST_CASE("The park fits a phone's budget, and its open sky is worked out over many frames" *
+          doctest::test_suite("long")) {
+    const auto park = skatepark::reference_park();
+    const auto place = skatepark::park_scene(park);
+    skatepark::ParkModel model(park);
+    CHECK(model.triangles() > 5000);
+    CHECK(model.triangles() < 150000);
+    CHECK(model.pieces().size() < 200);
+    const auto openness = [&] {
+        float least = 1;
+        for (const auto &piece : model.pieces())
+            for (const float open : piece.mesh->openness())
+                least = std::min(least, open);
+        return least;
+    };
+    CHECK_FALSE(model.shaded());
+    CHECK(openness() == 1);
+    const auto before = model.pieces();
+    CHECK_FALSE(model.shade(place.scene, 1));
+    CHECK(model.pieces().front().mesh == before.front().mesh);
+    int frames = 0;
+    while (!model.shaded() && frames < 100000) {
+        (void)model.shade(place.scene, 4096);
+        ++frames;
+    }
+    CHECK(model.shaded());
+    CHECK(openness() < 0.7f);
+    CHECK_FALSE(model.shade(place.scene, 4096));
+}
+
+TEST_CASE("Every kind of part is drawn, and what is drawn is where the solids are") {
+    for (int turn = 0; turn < skatepark::turns; ++turn)
+        for (const auto &part : skatepark::reference_park()) {
+            auto turned = part;
+            turned.turn = turn;
+            turned.place = {};
+            if (part.kind == skatepark::PartKind::terrain)
+                continue;
+            CAPTURE(skatepark::name(part.kind));
+            CAPTURE(turn);
+            const skatepark::ParkModel model({turned});
+            const auto place = skatepark::park_scene({turned});
+            bool drawn = false;
+            float furthest = 0;
+            for (const auto &piece : model.pieces())
+                for (const auto &vertex : piece.mesh->mesh().vertices) {
+                    const Vec3 at =
+                        piece.pose.position + kinetra::rotated(vertex.position, piece.pose.rotation);
+                    const auto near = place.scene.nearest(at, 0.05f);
+                    drawn = drawn || near.has_value();
+                    if (near)
+                        furthest = std::max(furthest, near->surface.distance);
+                }
+            CHECK(drawn);
+            CHECK(furthest < 0.02f);
+        }
+}
+
+TEST_CASE("The ride is the same at any frame rate") {
+    const auto after = [](int rate) {
+        Player player;
+        player.touch.step = 1.0 / rate;
+        player.touch.input.press(Key::w);
+        player.touch.frames(rate);
+        player.touch.input.release(Key::w);
+        player.touch.input.press(Key::d);
+        player.touch.frames(rate / 2);
+        return player.board();
+    };
+    CHECK(away(after(30), after(120)) < 0.3f);
+}

@@ -146,7 +146,7 @@ class ParkSession final : public RideSession {
                                             .doing = doing(rider_),
                                             .paused = paused(),
                                             .started = started_,
-                                            .device = actions_.device});
+                                            .device = guide_.device()});
     }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     bool explaining() const override { return guide_.explaining(); }

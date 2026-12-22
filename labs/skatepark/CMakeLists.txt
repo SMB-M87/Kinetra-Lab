@@ -18,6 +18,11 @@ if(KINETRA_BUILD_RUNTIME)
         src/presentation/skateboard.cpp src/presentation/top_view.cpp)
     target_link_libraries(kinetra_skatepark_presentation
         PUBLIC kinetra_skatepark_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
+    if(BUILD_TESTING)
+        kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
+            SOURCES tests/play_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
+        kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
+    endif()
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_skatepark_presentation_tests PREFIX kinetra_skatepark_graphics
