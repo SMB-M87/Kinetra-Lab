@@ -19,7 +19,7 @@ Open the settings of any lab in the launcher and press DATA FOLDER. A notice nam
 
 ## From or to the web page
 
-In the browser the same place in the settings has two rows instead:
+In the browser the same place in the settings has rows for a file instead:
 
 - **EXPORT** downloads everything the page has kept, as one file `kinetra-lab-data.json`.
 - **IMPORT** opens the browser's window for choosing a file, and takes such an export in.
@@ -28,7 +28,7 @@ You can import on another computer or in another browser. The page then starts a
 
 IMPORT also takes a single [scene file](Shared-saved-data-scenes) of Demo. It goes to your scenes, under a free name.
 
-Remember that the browser's storage belongs to that browser. Clear the site's data and your records are gone; an export is the only copy.
+Remember that the browser's storage belongs to that browser. Clear the site's data and your records are gone; an export is the only copy. The browser may even clear them by itself: the row THIS BROWSER, below these two, says [whether it does](Shared-saved-data#does-your-browser-keep-it).
 
 ## What an import does
 

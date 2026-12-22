@@ -46,7 +46,13 @@ The first page is loaded five times in one browser:
 4. it imports that file through the page's file button and must find everything again;
 5. it [hands out](Shared-saved-data-moving#handing-out-a-file) a file with every possible byte, which must arrive unchanged and marked as a GIF.
 
-The second page does the same for a scene that a person made: import one of Demo's examples, load again, find it under MY SCENES, and play it.
+The second page is opened twelve times:
+
+- **Twice for a scene** that a person made: import one of Demo's examples, load again, find it under MY SCENES, and play it.
+- **Twice for a record** of Dotio: save it, load again and find it.
+- **Eight times for the browser's promise** to [keep the data](Shared-saved-data#does-your-browser-keep-it), once for each way it can go: yes, a late yes, no, two kinds of error, silence, a browser that cannot be asked, and what this browser really answers. The page must ask exactly once, the row THIS BROWSER must tell the answer, and saving must still work.
+
+The real answer of a browser without a window is only printed, since it says nothing about yours. Safari, Firefox and real phones are not tested here.
 
 Afterwards nothing of ours may be left behind, and something that another page stored must still be there. That matters in real life: a browser gives about 5 MB to one address, and all project pages of one GitHub account share it.
 

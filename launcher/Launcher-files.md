@@ -18,7 +18,7 @@ The launcher is also the place where your own files come in: scenes you wrote fo
 Records, settings and scenes live in one folder. In the settings of any lab you started from the launcher, a row below VOLUME leads to it:
 
 - **On a desktop** there is DATA FOLDER, with the folder's name beside it. Press it and a notice explains that you can copy the folder to another computer, or delete a file to forget it. With `--data memory` it says NOT KEPT.
-- **In the browser** there is no folder, so there are two rows. EXPORT downloads all of it as one file, and IMPORT takes such a file in.
+- **In the browser** there is no folder, so there are three rows. EXPORT downloads all of it as one file, and IMPORT takes such a file in. THIS BROWSER says how much there is and [whether the browser keeps it](Shared-saved-data#does-your-browser-keep-it) or may clear it; press it for what that means and what you can do.
 
 After an import that brought something in, the page starts again, so that every lab reads its settings anew. [Moving your data](Shared-saved-data-moving) tells what an import replaces and what it leaves alone.
 
@@ -62,6 +62,8 @@ flowchart LR
 It puts the rows in the memory it gives each lab (`GuideMemory::data_rows`), and wraps each session in another one that watches for a press (`WithMyData` in [my_data.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/include/launcher/my_data.h)). The notice then runs in the lab's place. When it closes, the lab goes on with its panel still open.
 
 That wrapper has a consequence. Code that gets a session from the launcher and wants the lab's own class must look inside the wrapper, with `WithMyData::lab()`. To keep tools simple, only the `kinetra` program switches the rows on (`Options::my_data`). Captures, tests and a lab started on its own have no rows and no wrapper.
+
+The text beside a row can change while you play: the browser answers late, and your data grows. The settings panel, however, fixes its texts when it is made. So a lab holds its rows in a `kinetra_lab::DataRows` ([guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)). At the press that opens the panel, `renewed()` asks the launcher for the rows again and says whether a text differs. Only then does the lab make a new panel, in which the lists of keys are folded shut again. Ask it before the panel handles the input, or the old text shows until the next time.
 
 The rows' help cards are in each lab's own page of cards, like every other row's.
 

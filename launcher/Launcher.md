@@ -72,7 +72,7 @@ In the browser a page cannot close itself. There the menu shows no EXIT, and eve
 
 `kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim` and `kinetra_evo` each start their lab at once, with options of their own. They run in the same loop with the same pages, only with a single lab on the first one. A button that leads to a page thus works there too.
 
-They keep the same settings and data as the launcher. Two rows are missing: DATA FOLDER, or EXPORT and IMPORT on the web, are the launcher's own ([scenes and data](Launcher-files)).
+They keep the same settings and data as the launcher. Only the rows about your data are missing from the settings: DATA FOLDER, or on the web EXPORT, IMPORT and THIS BROWSER, are the launcher's own ([scenes and data](Launcher-files)).
 
 ## Tests
 
