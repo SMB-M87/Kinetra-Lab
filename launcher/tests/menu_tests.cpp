@@ -2326,6 +2326,119 @@ TEST_CASE("TAB in a lab without views, or in another lab, changes no lab's view"
     }
 }
 
+TEST_CASE("TAB held down goes one view on, and TAB in the frame the window loses focus goes none") {
+    for (const auto &start : lab_starts) {
+        if (!has_views(std::get<2>(start)))
+            continue;
+        LabPage page(start, {1280, 800});
+        CAPTURE(page.lab);
+        const auto &chosen = page.settings->view(page.lab);
+        page.input.press(kinetra::Key::tab);
+        for (int frame = 0; frame < 90; ++frame)
+            page.frame();
+        CHECK(chosen->mode == kinetra::ViewMode::angled);
+        page.input.release(kinetra::Key::tab);
+        page.frame();
+        page.input.tap(kinetra::Key::tab).lose_focus();
+        page.frame();
+        page.frame();
+        CHECK(chosen->mode == kinetra::ViewMode::angled);
+    }
+}
+
+TEST_CASE("TAB is kept at once for the next start, and leaves every other lab's kept view alone") {
+    for (const auto &start : lab_starts) {
+        if (!has_views(std::get<2>(start)))
+            continue;
+        LabPage page(start, {1280, 800});
+        CAPTURE(page.lab);
+        page.frame();
+        CHECK(page.settings->writes() == 0);
+        for (const auto &other : lab_starts)
+            if (std::get<2>(other) != page.lab)
+                page.settings->view(std::get<2>(other))->mode = kinetra::ViewMode::perspective;
+        page.settings->accessibility()->calm = true;
+        REQUIRE(page.settings->keep());
+        page.settings->accessibility()->calm = false;
+        page.input.tap(kinetra::Key::tab);
+        page.frame();
+        kinetra_lab::RunSettings next(page.browser.store);
+        CHECK_FALSE(next.accessibility()->calm);
+        for (const auto &other : lab_starts) {
+            const auto &lab = std::get<2>(other);
+            CAPTURE(lab);
+            CHECK(next.view(lab)->mode ==
+                  (lab == page.lab ? kinetra::ViewMode::angled : kinetra::ViewMode::perspective));
+        }
+    }
+}
+
+TEST_CASE("with the settings panel open a lab's own keys move neither its camera nor its run") {
+    for (const auto &start : lab_starts) {
+        if (!has_views(std::get<2>(start)))
+            continue;
+        LabPage page(start, {1280, 800});
+        CAPTURE(page.lab);
+        lab_session(*page.session)->run_every_due_tick();
+        for (int frame = 0; frame < 30; ++frame)
+            page.frame();
+        page.toggle_with_the_key();
+        REQUIRE(page.shown("panel"));
+        const auto before = run_state(page);
+        using kinetra::Key;
+        for (const Key key :
+             {Key::left, Key::right, Key::up, Key::down, Key::w, Key::a, Key::s, Key::d, Key::f, Key::g,
+              Key::r, Key::q, Key::e, Key::b, Key::u, Key::c, Key::one, Key::six}) {
+            CAPTURE(int(key));
+            page.input.press(key);
+            for (int frame = 0; frame < 5; ++frame)
+                page.frame();
+            page.input.release(key);
+            page.frame();
+            const auto now = run_state(page);
+            CHECK(page.shown("panel"));
+            CHECK(now.fingerprint == before.fingerprint);
+            CHECK(now.ticks == 0);
+            CHECK(now.camera.position == before.camera.position);
+            CHECK(now.camera.pixels_per_unit == before.camera.pixels_per_unit);
+            CHECK(std::ranges::equal(now.movers, before.movers));
+        }
+    }
+}
+
+TEST_CASE("switching views again and again during play, also halfway, leaves each lab's run as it was") {
+    for (const auto &start : lab_starts) {
+        if (!has_views(std::get<2>(start)))
+            continue;
+        LabPage steady(start, {1280, 800}), switching(start, {1280, 800});
+        CAPTURE(steady.lab);
+        for (auto *page : {&steady, &switching}) {
+            lab_session(*page->session)->run_every_due_tick();
+            page->input.move_to(page->camera.viewport / 2).click();
+            page->frame();
+        }
+        int frame = 0;
+        for (const auto key : {kinetra::Key::d, kinetra::Key::w, kinetra::Key::a, kinetra::Key::s}) {
+            steady.input.press(key);
+            switching.input.press(key);
+            for (int held = 0; held < 60; ++held, ++frame) {
+                if (frame % 11 == 0)
+                    switching.input.tap(kinetra::Key::tab);
+                steady.frame();
+                switching.frame();
+                const auto kept = run_state(steady), switched = run_state(switching);
+                REQUIRE(switched.fingerprint == kept.fingerprint);
+                REQUIRE(switched.ticks == kept.ticks);
+                REQUIRE(switched.camera.position == kept.camera.position);
+                REQUIRE(switched.camera.pixels_per_unit == kept.camera.pixels_per_unit);
+                REQUIRE(std::ranges::equal(switched.movers, kept.movers));
+            }
+            steady.input.release(key);
+            switching.input.release(key);
+        }
+    }
+}
+
 TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)") {
     for (const auto &start : lab_starts) {
         LabPage page(start, {1170, 2532}, 3);
