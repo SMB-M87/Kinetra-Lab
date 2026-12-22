@@ -16,7 +16,9 @@ After an hour of factory time, was it a good hour? The report answers that on on
 
 Press REPORT on the toolbar, or `P`. The factory pauses, and the report covers the run so far. CONTINUE or `P` closes it again and the run goes on.
 
-Every blueprint has a time cap, for most of the bundled floors five simulated hours. When the run reaches it, the report opens by itself, once, with the title RUN COMPLETE. Its button then says CLOSE and not RESTART. A click anywhere beside the report counts as that button, and a restart there would throw your result away by accident. Close it and press `R` when you do want to start again.
+Every blueprint has a time cap, for most of the bundled floors five simulated hours. When the run reaches it, the report opens by itself, once, with the title RUN COMPLETE. Its button then says CLOSE and not RESTART. A click beside the report counts as that button, and a restart there would throw your result away by accident. Close it and press `R` when you do want to start again.
+
+The toolbar above the report is the exception: a press on `?` or SETTINGS leaves the report open. With `?` on you can read what each part means, and nothing closes the report until you [press `?` again](Shared-cards#who-gets-the-press).
 
 ## What it shows
 

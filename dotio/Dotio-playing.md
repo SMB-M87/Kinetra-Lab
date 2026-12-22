@@ -45,7 +45,7 @@ Dotio remembers the difficulty you last started, and starts there when you name 
 | `?` | Switch [explain mode](Dotio-hud#asking-what-something-is) on or off |
 | Shift + right click on an enemy | Open the inspector, which shows what that enemy is thinking |
 
-When a round ends, the [end screen](Dotio-rounds) takes over. Space, Enter or a click plays again; Escape goes back to the launcher. Both wait half a second, so that the key you were still holding does not skip the screen.
+When a round ends, the [end screen](Dotio-rounds) takes over. Space, Enter or a click plays again, unless the click is on another button; Escape goes back to the launcher. Both wait half a second, so that the key you were still holding does not skip the screen.
 
 Behind the end screen the maze no longer listens to you. M opens no map there, and the walking keys and the mouse wheel do nothing; only TAB still changes the view. If the large map was open when the round ended, it closes, so that it does not lie under the card. In the next round M opens it again.
 

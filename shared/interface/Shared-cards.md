@@ -68,6 +68,8 @@ With a mouse that is easy: a press on the button belongs to the guide. A finger 
 
 The guide judges a finger where a tap would count: at the finger while it has hardly moved, otherwise where it went down. A drag that merely crosses the top bar stays the world's. Both the target and the distance that still counts as a tap grow with the density of the screen, so toolbar and guide agree about the same tap.
 
+The card at the end of a round or run is a special case, because a press anywhere beside its buttons counts as its main button. A player who presses `?` there wants to read, not to start the next round. So a press on one of the toolbar's buttons never counts for that card, and while explain mode is on no key or press takes any of its buttons. Press `?` again first.
+
 ## What a session has to do
 
 The guide is one object per session (`Guide` in [guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)). The order in which you call it matters:
@@ -75,6 +77,7 @@ The guide is one object per session (`Guide` in [guide.h](https://github.com/SMB
 1. **Tell it what to stay clear of.** Call `guide_.keep_clear(controls_.areas(guide_.theme()))` right before `Guide::frame`. The areas are empty while no touch controls show.
 2. **Call `Guide::frame` when time advances.** Presses act here.
 3. **Call it again when drawing, with `shown_input()`.** That is the same input with every press taken out: the mouse's presses cleared, lifted fingers dropped and the rest no longer new. Without this the finger that switches explain mode on would tap the button a second time in the same frame and switch it straight off.
+4. **Name the toolbar to an end screen.** Pass `SettingsOverlay::toolbar_targets` as the last argument of [`ui::end_screen`](https://github.com/SMB-M87/Kinetra/wiki/Engine-ui-end-screen#who-gets-the-click), with only the buttons you draw: the place of a hidden DEBUG belongs to the end screen. Take none of its actions while `Guide::explaining()` is true.
 
 Beside the cards, the guide holds what a lab should remember for the length of a run: calm mode, sound, the place where data is saved and the [view](Shared-views) (`GuideMemory`). The launcher hands every lab a memory that shares the first three, which is why a switch you set in one lab holds in the next. The view is each lab's own. It also writes the changed settings to disk ([saved settings](Shared-saved-data-settings)).
 
