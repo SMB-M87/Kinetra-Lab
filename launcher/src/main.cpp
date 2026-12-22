@@ -81,6 +81,7 @@ int main(int argc, char **argv) {
         std::optional<launcher::Variant> initial_variant;
         std::optional<demo::Scenario> demo_scenario;
         std::optional<launcher::EvoHabitat> evo_habitat;
+        std::optional<evo::Region> evo_start;
         std::optional<std::uint32_t> seed;
         std::optional<std::string> data;
         std::optional<std::string> scene;
@@ -98,8 +99,8 @@ int main(int argc, char **argv) {
             } else if (option == "--habitat" && i + 1 < arguments.size()) {
                 evo_habitat = launcher::evo_habitat_named(arguments[++i]);
             } else if (option == "--start" && i + 1 < arguments.size()) {
-                options.evo_start = evo::region_named(arguments[++i]);
-                if (!options.evo_start)
+                evo_start = evo::region_named(arguments[++i]);
+                if (!evo_start)
                     throw std::invalid_argument("Start must be meadow, maze, rift or river");
             } else if (option == "--after" && i + 1 < arguments.size()) {
                 options.evo_after = argument(arguments[++i], 1, 3600);
@@ -140,9 +141,11 @@ int main(int argc, char **argv) {
             initial_variant = launcher::Variant::evo;
             options.evo_habitat = *evo_habitat;
         }
-        if (options.evo_start && evo_habitat)
+        if (evo_start && evo_habitat)
             throw std::invalid_argument("--start chooses a place of Evo's large world: no --habitat with it");
-        if (options.evo_start || options.evo_after > 0) {
+        if (evo_start)
+            options.evo_habitat = launcher::evo_habitat_at(*evo_start);
+        if (evo_start || options.evo_after > 0) {
             if (scene || (initial_variant && *initial_variant != launcher::Variant::evo))
                 throw std::invalid_argument("--start and --after are available for Evo");
             initial_variant = launcher::Variant::evo;

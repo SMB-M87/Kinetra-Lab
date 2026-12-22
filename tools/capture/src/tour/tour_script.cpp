@@ -969,10 +969,10 @@ void evo_part(Tour &tour) {
     tour.step_row("UPS", false, evo_fast);
     tour.toggle_debug_menu();
 
-    tour.caption("ALSO IN EVO: THE OPEN WORLD, A RIVER, CODES AND DUELS");
-    tour.say("Evo's page has two more worlds that start at once: an open "
-             "world with four tribes, and a river. A creature can be shared as a line of text, and "
-             "two of them can duel, to see whose children outlive the other's.");
+    tour.caption("ALSO IN EVO: A MAZE, A RIFT, A RIVER, CODES AND DUELS");
+    tour.say("Evo's page has three more cards. They start the same large world at another place: in a "
+             "maze, before a closed gate, or beside a river. A creature can be shared as a line of "
+             "text, and two of them can duel, to see whose children outlive the other's.");
     tour.listen();
     tour.caption("HABITATS, THEN THE LAUNCHER");
     evo_to_habitats(tour);

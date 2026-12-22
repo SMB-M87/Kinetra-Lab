@@ -158,9 +158,11 @@ void evo_explain_brain(Stage &stage) {
     stage.shot();
 }
 
+constexpr double evo_camp_seconds = 90;
+
 void evo_explain_camp(Stage &stage) {
-    stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
-    stage.wait(2.0);
+    stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::one_line));
+    stage.wait(evo_camp_seconds);
     const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     stage.wait(0.2);

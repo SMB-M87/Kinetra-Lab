@@ -491,7 +491,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Fire tool",
             "In LAB, a right click lights a cold hearth; dimmed in a world without camps.",
             "The hand gives the first fuel; after that the camp burns its own wood.",
-            "In OPEN WORLD's LAB, pick 4 and right-click a camp's cold hearth.",
+            "In ONE LINE's LAB, pick 4 and right-click a camp's cold hearth.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -499,7 +499,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Fire button",
             "Picks FIRE; then hold a finger still on a cold hearth to light it. LAB alone offers it.",
             "The hand gives the first fuel; after that the camp burns its own wood.",
-            "In OPEN WORLD, hold a finger on a camp's cold hearth until its ring closes.",
+            "In ONE LINE's LAB, hold a finger on a camp's cold hearth until its ring closes.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -523,7 +523,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Hunters tool",
             "In LAB, a right click releases a pack of three hunters within 2.5 units of the pointer.",
             "No more hunters walk in after them: the pack lives while it catches, then dies out.",
-            "In OPEN WORLD's LAB, pick 6, release a pack, and watch the grazers flee or fall.",
+            "In ONE LINE's LAB, pick 6, release a pack, and watch the grazers flee or fall.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -531,7 +531,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Hunters tool, dimmed",
             "Dimmed here: this world has no hunter to release. It was stored without a hunter founder.",
             "The hand releases copies of the world's hunter founder, or of one the program schooled.",
-            "Start OPEN WORLD from the launcher: there, in LAB, 6 releases a pack of three hunters.",
+            "Start ONE LINE from the launcher: there, in LAB, 6 releases a pack of three hunters.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -689,9 +689,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hud.map",
             "Map",
-            "The explored world, a dot per group in its largest tribe's color, and the view in mint.",
+            "The explored ground, a dot per group and the view in mint. A place your line has not reached is an outline with a dim name; it fills once reached.",
             "The world has no edge and creatures wander off; the map shows where each group lives.",
-            "Click a dot to look there, or drag across the map.",
+            "Click a dot or a place's name to look there, or drag across the map.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -1081,7 +1081,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.line.across",
             "ACROSS",
-            "The sixth step, on the river map only: the first stone carried from the far bank to a camp.",
+            "The sixth step, where a river lies: the first stone carried from the far bank to a camp.",
             "Stone grows only across the river; a camp keeps its fastest ford, taught at the fire.",
             "Watch the narrow ford: once a line knows it, its grazers walk straight there.",
             "labs/evo/docs/cards.md#one-line",
@@ -1577,8 +1577,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.settings.habitats",
             "Habitats",
-            "Back to the launcher's page of Evo's worlds, to start another.",
-            "Each world tests one thing; comparing them is the point of the habitats.",
+            "Back to the launcher's page of Evo, to start at another place.",
+            "The four cards start the same world; where a line begins decides what it must solve first.",
             "Start RIVER after ONE LINE and compare where the line settles.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
@@ -1653,6 +1653,38 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Softer clicks, the same clicks; the creatures live the same at any volume.",
             "Drag it to 0: everything is silent while SOUND stays on, and it holds for the run.",
             "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.start.maze",
+            "Maze",
+            "The same large world, begun between the walls of its maze; grazers sense a wall and slide along.",
+            "Food out of sight behind a wall asks for more than walking straight at it.",
+            "In LAB, turn on GOALS and see which goals a wall stands in front of.",
+            "labs/evo/docs/cards.md#the-worlds",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.start.meadow",
+            "One line",
+            "One grazer in a meadow of a large world; as its family spreads, it finds the river, the maze and the rift.",
+            "Its line climbs the ladder at the top: its first child, a camp, a fire, a hut and a field.",
+            "Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.",
+            "labs/evo/docs/cards.md#the-worlds",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.start.rift",
+            "Rift",
+            "The same large world, begun before a closed gate; behind it lies a store of food.",
+            "Twelve separate impacts break the gate: only creatures that keep pushing open it.",
+            "Tap RIFT on the map to see the gate, then go back to your line and wait for it to get there.",
+            "labs/evo/docs/cards.md#the-worlds",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.start.river",
+            "River",
+            "The same large world, begun on the near bank of its river, which has a narrow and a wide ford.",
+            "Huts need stone, and stone lies only on the far bank; a later generation should know its ford.",
+            "Follow the stone: does the line take the narrow ford beside it, or the wide one far below?",
+            "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
             "evo.system.breed_and_die",

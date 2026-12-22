@@ -19,7 +19,37 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 ## The worlds
 
-Each world Evo starts tests one thing; its card is the law of that world.
+The launcher starts one large world at one of four places; each start's card says what that place asks of a line.
+
+```card id=evo.start.meadow
+title: One line
+what: One grazer in a meadow of a large world; as its family spreads, it finds the river, the maze and the rift.
+why: Its line climbs the ladder at the top: its first child, a camp, a fire, a hut and a field.
+try: Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.
+```
+
+```card id=evo.start.maze
+title: Maze
+what: The same large world, begun between the walls of its maze; grazers sense a wall and slide along.
+why: Food out of sight behind a wall asks for more than walking straight at it.
+try: In LAB, turn on GOALS and see which goals a wall stands in front of.
+```
+
+```card id=evo.start.rift
+title: Rift
+what: The same large world, begun before a closed gate; behind it lies a store of food.
+why: Twelve separate impacts break the gate: only creatures that keep pushing open it.
+try: Watch RIFT GATE in the statistics count the damage up to twelve.
+```
+
+```card id=evo.start.river
+title: River
+what: The same large world, begun on the near bank of its river, which has a narrow and a wide ford.
+why: Huts need stone, and stone lies only on the far bank; a later generation should know its ford.
+try: Follow the stone: does the line take the narrow ford beside it, or the wide one far below?
+```
+
+`kinetra_evo` also starts smaller worlds, each of which tests one thing; its card is the law of that world.
 
 ```card id=evo.habitat.meadow
 title: Meadow
@@ -139,7 +169,7 @@ try: Raise UPS in the debug menu to see the line get there sooner.
 
 ```card id=evo.line.across
 title: ACROSS
-what: The sixth step, on the river map only: the first stone carried from the far bank to a camp.
+what: The sixth step, where a river lies: the first stone carried from the far bank to a camp.
 why: Stone grows only across the river; a camp keeps its fastest ford, taught at the fire.
 try: Watch the narrow ford: once a line knows it, its grazers walk straight there.
 ```
@@ -618,9 +648,9 @@ try: Raise UPS to see generations pass in the graph.
 
 ```card id=evo.hud.map
 title: Map
-what: The explored world, a dot per group in its largest tribe's color, and the view in mint.
+what: The explored ground, a dot per group and the view in mint. A place your line has not reached is an outline with a dim name; it fills once reached.
 why: The world has no edge and creatures wander off; the map shows where each group lives.
-try: Click a dot to look there, or drag across the map.
+try: Click a dot or a place's name to look there, or drag across the map.
 ```
 
 ```card id=evo.hud.map_fold
@@ -701,7 +731,7 @@ try: In ONE LINE, watch the ladder: once CAMP is reached, 2 and 3 light up.
 title: Fire tool
 what: In LAB, a right click lights a cold hearth; dimmed in a world without camps.
 why: The hand gives the first fuel; after that the camp burns its own wood.
-try: In OPEN WORLD's LAB, pick 4 and right-click a camp's cold hearth.
+try: In ONE LINE's LAB, pick 4 and right-click a camp's cold hearth.
 ```
 
 ```card id=evo.hand.drought
@@ -715,14 +745,14 @@ try: In LAB, pick 5, right-click, and watch the food thin out while the countdow
 title: Hunters tool
 what: In LAB, a right click releases a pack of three hunters within 2.5 units of the pointer.
 why: No more hunters walk in after them: the pack lives while it catches, then dies out.
-try: In OPEN WORLD's LAB, pick 6, release a pack, and watch the grazers flee or fall.
+try: In ONE LINE's LAB, pick 6, release a pack, and watch the grazers flee or fall.
 ```
 
 ```card id=evo.hand.hunters_absent
 title: Hunters tool, dimmed
 what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
 why: The hand releases copies of the world's hunter founder, or of one the program schooled.
-try: Start OPEN WORLD from the launcher: there, in LAB, 6 releases a pack of three hunters.
+try: Start ONE LINE from the launcher: there, in LAB, 6 releases a pack of three hunters.
 ```
 
 ```card id=evo.hand.food_button
@@ -750,7 +780,7 @@ try: Hold a finger on a camp until its ring closes.
 title: Fire button
 what: Picks FIRE; then hold a finger still on a cold hearth to light it. LAB alone offers it.
 why: The hand gives the first fuel; after that the camp burns its own wood.
-try: In OPEN WORLD, hold a finger on a camp's cold hearth until its ring closes.
+try: In ONE LINE's LAB, hold a finger on a camp's cold hearth until its ring closes.
 ```
 
 ```card id=evo.hand.drought_button
@@ -1551,8 +1581,8 @@ try: Type a number into UPS.
 
 ```card id=evo.settings.habitats
 title: Habitats
-what: Back to the launcher's page of Evo's worlds, to start another.
-why: Each world tests one thing; comparing them is the point of the habitats.
+what: Back to the launcher's page of Evo, to start at another place.
+why: The four cards start the same world; where a line begins decides what it must solve first.
 try: Start RIVER after ONE LINE and compare where the line settles.
 ```
 

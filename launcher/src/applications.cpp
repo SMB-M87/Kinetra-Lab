@@ -47,15 +47,29 @@ void reset(kinetra::Camera2D &camera, float zoom) {
 
 struct EvoStart {
     const char *label;
-    evo::Configuration configuration;
+    evo::Region start;
 };
-constexpr EvoStart evo_starts[]{{"ONE LINE", evo::Configuration::one_line},
-                                {"OPEN WORLD", evo::Configuration::open_world},
-                                {"RIVER", evo::Configuration::river}};
+constexpr EvoStart evo_starts[]{{"ONE LINE", evo::Region::meadow},
+                                {"MAZE", evo::Region::maze},
+                                {"RIFT", evo::Region::rift},
+                                {"RIVER", evo::Region::river}};
 static_assert(std::size(evo_starts) == evo_habitat_count);
 
+struct EarlierHabitat {
+    std::string_view name;
+    EvoHabitat habitat;
+};
+constexpr EarlierHabitat earlier_habitats[]{{"ada-s-line", EvoHabitat::one_line},
+                                            {"open-world", EvoHabitat::one_line},
+                                            {"meadow", EvoHabitat::one_line},
+                                            {"meadow-with-hunters", EvoHabitat::one_line},
+                                            {"meadow-with-camps", EvoHabitat::one_line},
+                                            {"settlers", EvoHabitat::one_line},
+                                            {"maze-with-hunters", EvoHabitat::maze},
+                                            {"rift-with-tools", EvoHabitat::rift}};
+
 std::string evo_world_text(std::size_t habitat) {
-    const auto card = evo::configuration_explain_card(evo_starts[habitat].configuration);
+    const auto card = evo::world_explain_card(evo::regions_settings(evo_starts[habitat].start));
     return card.what + "\n" + card.why + "\nTry: " + card.try_this;
 }
 
@@ -63,29 +77,16 @@ std::unique_ptr<kinetra::Session> start_evo(const Options &options, std::size_t 
                                             const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     if (index >= std::size(evo_starts))
         throw std::out_of_range("Evo has no habitat " + std::to_string(index));
-    const auto configuration = evo_starts[index].configuration;
-    const bool asked = index == static_cast<std::size_t>(options.evo_habitat);
-    const auto lived = [after = asked ? options.evo_after : 0](evo::World world) {
-        const auto ticks = static_cast<std::int64_t>(after) * evo::ticks_per_second(world.settings());
-        for (std::int64_t tick = 0; tick < ticks; ++tick)
-            world.tick();
-        return world;
-    };
-    if (configuration == evo::Configuration::open_world) {
-        evo::WorldSettings settings;
-        settings.habitat = evo::Habitat::open;
-        settings.settling = true;
-        settings.experience_rate = 0.f;
-        return evo::create_session(lived(evo::stored_open_world(settings)), guide,
-                                   evo::stored_open_world_hunter());
-    }
-    const auto settings = asked && options.evo_start ? evo::regions_settings(*options.evo_start)
-                          : configuration == evo::Configuration::river ? evo::river_settings()
-                                                                       : evo::one_line_settings();
+    const auto settings = evo::regions_settings(evo_starts[index].start);
     const auto founders = evo::graduate_founders(evo::stored_schools());
-    if (asked && options.evo_after > 0)
-        return evo::create_session(lived({settings, options.seed, founders}), guide, std::nullopt);
-    return evo::create_session(options.seed, founders, settings, guide, std::nullopt);
+    const bool asked = index == static_cast<std::size_t>(options.evo_habitat);
+    if (!asked || options.evo_after == 0)
+        return evo::create_session(options.seed, founders, settings, guide, evo::stored_open_world_hunter());
+    evo::World world(settings, options.seed, founders);
+    const auto ticks = static_cast<std::int64_t>(options.evo_after) * evo::ticks_per_second(settings);
+    for (std::int64_t tick = 0; tick < ticks; ++tick)
+        world.tick();
+    return evo::create_session(std::move(world), guide, evo::stored_open_world_hunter());
 }
 std::vector<kinetra::LaunchEntry> evo_entries() {
     std::vector<kinetra::LaunchEntry> cards;
@@ -581,11 +582,19 @@ EvoHabitat evo_habitat_named(std::string_view name) {
         const auto known = evo_habitat_name(habitat);
         if (name == known)
             return habitat;
-        if (habitat == EvoHabitat::one_line && name == "ada-s-line")
-            return habitat;
         names += (index == 0 ? "" : index + 1 == evo_habitat_count ? " or " : ", ") + known;
     }
+    for (const auto &earlier : earlier_habitats)
+        if (name == earlier.name)
+            return earlier.habitat;
     throw std::invalid_argument("Habitat must be " + names);
+}
+
+EvoHabitat evo_habitat_at(evo::Region start) {
+    const auto found = std::ranges::find(evo_starts, start, &EvoStart::start);
+    if (found == std::end(evo_starts))
+        throw std::invalid_argument("No card starts in the " + std::string(evo::region_name(start)));
+    return static_cast<EvoHabitat>(std::distance(std::begin(evo_starts), found));
 }
 
 kinetra::LaunchSelection selection(Variant variant, const Options &options) {

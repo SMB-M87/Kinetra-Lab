@@ -3125,7 +3125,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     const auto &world = application.world();
     const auto &rules = world.settings();
     const auto viewport = camera.viewport;
-    const auto configuration = configuration_of(rules);
     const auto box = [&frame](kinetra::Aabb area, std::string_view card) {
         const std::array core{area.min, Vec2{area.max.x, area.min.y}, area.max, Vec2{area.min.x, area.max.y}};
         frame.explain_world(core, 0, card);
@@ -3134,7 +3133,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const std::array core{center};
         frame.explain_world(core, radius, card);
     };
-    box(world.open_terrain() ? camera_view(camera) : world.bounds(), configuration_card(configuration));
+    box(world.open_terrain() ? camera_view(camera) : world.bounds(), world_card(rules));
     if (const auto *terrain = world.open_terrain())
         terrain->each(camera_view(camera), [&](const OpenTile &tile) {
             if (tile.shaded)
@@ -3369,7 +3368,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain(rect_of(night_clock_rect(application, viewport, night_clock_text(*clock))),
                           "evo.hud.night_clock");
     } else {
-        frame.explain(rect_of(top_bar(application, viewport).title), configuration_card(configuration));
+        frame.explain(rect_of(top_bar(application, viewport).title), world_card(rules));
     }
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float width = kinetra::text_width(text);

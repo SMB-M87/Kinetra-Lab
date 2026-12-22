@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 
@@ -33,6 +34,7 @@ struct Framing {
     float scale;
     double seconds;
     bool run{};
+    std::optional<kinetra::Vec2> middle{};
 };
 
 Framing framing(launcher::Variant variant) {
@@ -82,7 +84,9 @@ void stage_card(Stage &stage, const StillCard &card, const Framing &look) {
         stage.press(kinetra::Key::space);
     stage.wait(look.seconds);
     stage.render();
-    stage.runtime().camera.pixels_per_unit *= look.scale;
+    auto &camera = stage.runtime().camera;
+    camera.pixels_per_unit *= look.scale;
+    camera.position = look.middle.value_or(camera.position);
 }
 }
 
@@ -109,8 +113,12 @@ void write_stills(const std::filesystem::path &directory, std::span<const std::s
         auto look = framing(card.variant);
         if (card.name == "dotio-legendary")
             look.seconds = 14;
+        if (card.name == "evo-maze")
+            look = {.zoom = 2, .scale = 0.4f, .seconds = 40};
+        if (card.name == "evo-rift")
+            look = {.zoom = 2, .scale = 0.5f, .seconds = 90, .middle = kinetra::Vec2{-84, 2}};
         if (card.name == "evo-river")
-            look.scale = 0.25f;
+            look = {.zoom = 2, .scale = 0.5f, .seconds = 100, .middle = kinetra::Vec2{12, 4}};
         kinetra::Runtime runtime("Kinetra capture", static_cast<int>(look.zoom * region_width),
                                  static_cast<int>(look.zoom * region_height));
         runtime.pacer().limit_frames(false);
