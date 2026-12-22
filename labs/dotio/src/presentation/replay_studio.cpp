@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -40,6 +41,7 @@ float share(std::uint64_t tick, const OpenedReplay &replay) {
 
 constexpr std::array<std::string_view, 8> studio_buttons{"BACK",  "< STEP", "PAUSE", "STEP >",
                                                          "0.25x", "FOLLOW", "DEBUG", "DOWNLOAD"};
+constexpr std::array<std::string_view, 4> list_buttons{"BACK", "PLAY", "DOWNLOAD", "OPEN A FILE"};
 constexpr std::size_t most_debug_rows() {
     std::size_t groups = 0, most_parts = 0;
     for (std::size_t group = 0; group < layer_count; ++group) {
@@ -98,6 +100,16 @@ float card_line(const ui::Theme &theme, float scale) {
     return (ui::text_height(theme, ui::TextRole::body) + 2 * theme.metrics.gap) * scale;
 }
 
+std::size_t rows_for(const ui::Frame &frame, std::span<const std::string_view> labels, float across) {
+    const auto &metrics = frame.theme().metrics;
+    float widest = 0;
+    for (const auto label : labels)
+        widest = std::max(widest, ui::text_width(frame.theme(), ui::TextRole::body, label));
+    const float least_button = (widest + 2 * metrics.padding) * frame.scale();
+    const float gaps = metrics.gap * frame.scale() * float(labels.size() - 1);
+    return least_button * float(labels.size()) + gaps > across ? 2 : 1;
+}
+
 StudioLayout studio_layout(const ui::Frame &frame, ui::Rect area, float text_width, bool debug_open) {
     const auto &metrics = frame.theme().metrics;
     const float scale = frame.scale();
@@ -109,13 +121,7 @@ StudioLayout studio_layout(const ui::Frame &frame, ui::Rect area, float text_wid
     const float card_height = 3 * card_line(frame.theme(), scale) + 2 * inner;
     const ui::Rect card{{area.left() + pad, area.top() + pad + row},
                         {std::min(whole, text_width * scale + 2 * inner), card_height}};
-    float widest = 0;
-    for (const auto label : studio_buttons)
-        widest = std::max(widest, ui::text_width(frame.theme(), ui::TextRole::body, label));
-    const float least_button = widest * scale + 2 * inner;
-
-    const std::size_t rows =
-        least_button * studio_buttons.size() + gap * (studio_buttons.size() - 1) > whole ? 2 : 1;
+    const std::size_t rows = rows_for(frame, studio_buttons, whole);
     const float height = row * float(rows) + gap * float(rows - 1);
     const ui::Rect buttons{{area.left() + pad, area.bottom() - pad - height}, {whole, height}};
     const ui::Rect bar{{area.left() + pad, buttons.top() - gap - row}, {whole, row}};
@@ -491,7 +497,11 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const ui::Rect bounds{area.center() - kinetra::Vec2{width, height} / 2, {width, height}};
     const auto content = ui::panel(frame, bounds, "REPLAYS", replays_card);
     const float gap = theme.metrics.gap * scale;
-    const ui::Rect buttons{{content.left(), content.bottom() - row}, {content.size.x, row}};
+    const std::size_t button_count = can_open_ ? list_buttons.size() : list_buttons.size() - 1;
+    const std::size_t rows_of_buttons = can_open_ ? rows_for(frame, list_buttons, content.size.x) : 1;
+    const float buttons_height = row * float(rows_of_buttons) + gap * float(rows_of_buttons - 1);
+    const ui::Rect buttons{{content.left(), content.bottom() - buttons_height},
+                           {content.size.x, buttons_height}};
     const float line = ui::text_height(theme, ui::TextRole::small) * scale + gap;
     const float half = (buttons.top() - gap - content.top()) / 2;
     const auto hint_lines = wrapped_within(theme, hint(), content.size.x / scale,
@@ -530,17 +540,17 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
             at.y += line;
         }
     }
-    const auto rects = button_row(buttons, can_open_ ? 4 : 3, gap);
+    const auto rects = button_rows(buttons, button_count, rows_of_buttons, gap);
     ListChoice choice;
     const bool any = !replays_.empty();
     const std::size_t selected = std::min(state_.selected, any ? replays_.size() - 1 : 0);
-    if (ui::button(frame, rects[0], "BACK", replays_card) && !drawn_only)
+    if (ui::button(frame, rects[0], list_buttons[0], replays_card) && !drawn_only)
         choice = {ListAction::back, 0};
-    if (ui::button(frame, rects[1], "PLAY", replays_card) && !drawn_only && any)
+    if (ui::button(frame, rects[1], list_buttons[1], replays_card) && !drawn_only && any)
         choice = {ListAction::play, selected};
-    if (ui::button(frame, rects[2], "DOWNLOAD", replays_card) && !drawn_only && any)
+    if (ui::button(frame, rects[2], list_buttons[2], replays_card) && !drawn_only && any)
         choice = {ListAction::download, selected};
-    if (can_open_ && ui::button(frame, rects[3], "OPEN A FILE", replays_card) && !drawn_only)
+    if (can_open_ && ui::button(frame, rects[3], list_buttons[3], replays_card) && !drawn_only)
         choice = {ListAction::open, 0};
     if (!drawn_only && frame.input().hit(kinetra::Key::escape))
         choice = {ListAction::back, 0};
