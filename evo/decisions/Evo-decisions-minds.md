@@ -30,7 +30,7 @@ A creature that starts with a random brain finds little food. The agents of the 
 
 A maze has no teacher to imitate. What it rewards is having children, so its school is evolution itself: a class lives in the habitat for a while, and the living grazer with the most children graduates. The best fed or the oldest would only show a moment's luck. A class is close kin, so there is one graduate per class, and eight classes give eight lines.
 
-**The exam asks two questions.** A duel asks who takes over the habitat, a foraging trial who finds more food alone. Both are held on seeds 101 to 103, which no class grew up on, and both read the graduate back from its creature code, because that code is what a later world starts from. The result is stored next to the codes, so a reader sees what a school was worth without holding it again.
+**The exam asks two questions.** A duel asks who takes over the habitat, a foraging trial who finds more food alone. Both are held on seeds 101 to 103, which no class grew up on, and both read the graduate back from its creature code, because that code is what a later world starts from. The result is stored next to the codes. A graduate that [loses every duel](Evo-findings-schools#habitat-schools) stays: choosing by the exam would make every school look good.
 
 **A duel has no rescue and starts from exact copies.** Copies start both sides equal, and without rescue, dying out means losing. The score is living creatures per founder, so that 8 hunters can be compared with 24 grazers.
 

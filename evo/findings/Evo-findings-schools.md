@@ -55,7 +55,21 @@ This is one seed, measured when creatures had 21 senses, so do not read it as a 
 | Rift | 48 of 48 | 9,405 | 8,842 | 20 to 26 |
 | Open world | 38 of 48 | 8,176 | 7,430 | 5 to 23 |
 
-**Yes, and it is not about food.** Graduates eat only about a tenth more than their pupils, yet win almost every duel. What a class adds is mostly invisible in a minute alone. The open world is the exception: one graduate lost all six duels and another three. The pupils of the meadow and the rift ate the same, because a rift is a meadow until its gate breaks, and no pupil breaks it in a minute.
+**Yes, and it is not about food.** Graduates eat only about a tenth more than their pupils, yet win almost every duel. What a class adds is mostly invisible in a minute alone. The open world is the exception, told below. The pupils of the meadow and the rift ate the same, because a rift is a meadow until its gate breaks, and no pupil breaks it in a minute.
+
+*How can a graduate lose every duel?* The open world's class of seed 8 sent out one that did. Its class was held again, and other grazers alive at the end took the same exam:
+
+| Grazer of that class | Children | Won | Lost |
+| --- | ---: | ---: | ---: |
+| The graduate | 5 | 0 | 6 |
+| Second | 3 | 6 | 0 |
+| Third | 3 | 6 | 0 |
+| Fourth | 2 | 3 | 3 |
+| Fifth | 2 | 4 | 2 |
+
+So the line had learned; the choice was unlucky. Of the 112 living grazers 97 had at most one child, and at such small numbers a lucky place and moment count as much as a good brain. Two grazers without children won no duel at all, while two without children in the class of seed 3 won all six.
+
+The graduate [stays in the school](Evo-decisions-minds#a-habitat-as-a-school). It is one founder of 32 and never the single founder of a launcher card, which is the meadow's first graduate.
 
 *Does the maze teach something the meadow does not?* That was tried on 2026-12-06 with the graduates of that day. Graduates of both schools dueled in both habitats. The maze's won 23 duels and the meadow's 25, in the maze and in the meadow alike. So a class makes a line that outlives its pupil *anywhere*, and nothing here shows a skill for mazes.
 
