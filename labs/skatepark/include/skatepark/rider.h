@@ -43,7 +43,7 @@ class Rider {
 
     const RiderState &state() const { return state_; }
     void state(const RiderState &state);
-    bool airborne() const { return state_.board.wheels_touching() == 0; }
+    bool airborne() const { return state_.air_seconds > 0; }
     float speed() const;
     float height() const;
 

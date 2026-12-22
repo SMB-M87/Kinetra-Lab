@@ -518,3 +518,18 @@ TEST_CASE("A rider who stands on the wheels and leans over a ledge is not thrown
         CHECK(ride.rider.state().falls == 0);
     }
 }
+
+TEST_CASE("A rider who was just placed, at the start or after a fall, is not in the air") {
+    Ride ride({ground(), wall()});
+    CHECK_FALSE(ride.rider.airborne());
+    ride.go(feel::tick_seconds, {.restart = true});
+    CHECK_FALSE(ride.rider.airborne());
+    ride.go(1);
+    ride.roll(6);
+    while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 1200)
+        ride.go(feel::tick_seconds);
+    REQUIRE(ride.rider.state().stance == Stance::fallen);
+    while (ride.rider.state().stance == Stance::fallen)
+        ride.go(feel::tick_seconds);
+    CHECK_FALSE(ride.rider.airborne());
+}

@@ -31,6 +31,7 @@ std::string ask(ControlledRun &run, const std::string &line) {
 TEST_CASE("A command run rides the park and tells how") {
     auto run = reference_run();
     CHECK(ask(run, "observe").find("\"stance\":\"riding\"") != std::string::npos);
+    CHECK(ask(run, "observe").find("\"airborne\":false") != std::string::npos);
     const float start = run.rider().state().board.position.y;
     ask(run, "go 0 1");
     for (int i = 0; i < 120; ++i)

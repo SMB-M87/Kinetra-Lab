@@ -186,9 +186,10 @@ void Rider::lie() {
 
 void Rider::notice_ground() {
     const auto &board = state_.board;
-    const bool hangs = (airborne() || lies_on_the_weight(board)) && speed() < feel::hung_up_speed;
+    const bool in_the_air = board.wheels_touching() == 0;
+    const bool hangs = (in_the_air || lies_on_the_weight(board)) && speed() < feel::hung_up_speed;
     state_.still_seconds = hangs ? state_.still_seconds + feel::tick_seconds : 0;
-    if (airborne()) {
+    if (in_the_air) {
         state_.air_seconds += feel::tick_seconds;
         return;
     }
