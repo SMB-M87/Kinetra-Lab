@@ -3303,6 +3303,106 @@ TEST_CASE("on a phone the curve touches its top whenever the peak it names lies 
     CHECK(after_the_boom > 0);
 }
 
+TEST_CASE("the curve counts hunters released by hand in a world with nights, in red at its foot, and leaves "
+          "out the pack beside them (#1071)") {
+    std::mt19937 random(7);
+    const evo::Founder hunter{evo::Brain::random(random, 0.6f), 0, evo::Role::hunter};
+    evo::Application application(
+        evo::World(short_dark_nights(8), 1, evo::graduate_founders(evo::stored_schools())));
+    application.give_hunter_founder(hunter);
+    open_statistics(application);
+    auto camera = window();
+    application.set_view(evo::View::lab);
+    application.touch(evo::HandTool::hunters, application.world().bounds().center());
+    application.set_view(evo::View::play);
+    REQUIRE(application.world().tally().hand_hunters == 3);
+    std::vector<std::size_t> living, resident_hunters;
+    const auto watch = [&] {
+        const auto hunters = evo::census(application.world()).hunters;
+        const std::size_t pack = application.world().night() ? 8 : 0;
+        REQUIRE(hunters >= pack);
+        living.push_back(application.world().creatures().size() - pack);
+        resident_hunters.push_back(hunters - pack);
+    };
+    while (application.world().seconds() < 5) {
+        application.advance(1. / 60, {}, camera);
+        if (application.world().ticks() % 60 == 0)
+            watch();
+    }
+    REQUIRE(application.world().night());
+    REQUIRE(living.size() == application.history().size() - 1);
+    REQUIRE(resident_hunters.back() > 0);
+    const auto picture = sheet_of(application, {1280, 720}).picture;
+    const auto &curve = *picture.curve;
+    REQUIRE(curve.living.size() == application.history().size() + 1);
+    REQUIRE(curve.hunters.size() == curve.living.size());
+    const auto most = static_cast<float>(std::ranges::max(living));
+    CHECK(says(picture, std::to_string(std::ranges::max(living)) + " at most"));
+    const auto shown = [&](Vec2 point) {
+        return (curve.bounds.bottom() - point.y) / curve.bounds.size.y * most;
+    };
+    for (std::size_t second = 0; second < living.size(); ++second) {
+        CAPTURE(second);
+        CHECK(shown(curve.living[second + 1]) ==
+              doctest::Approx(static_cast<float>(living[second])).epsilon(0.001));
+        CHECK(shown(curve.hunters[second + 1]) ==
+              doctest::Approx(static_cast<float>(resident_hunters[second])).epsilon(0.001));
+    }
+}
+
+TEST_CASE("a world saved by night with released hunters beside the pack opens with the same lives, rings and "
+          "generation (#1071)") {
+    std::mt19937 random(7);
+    const evo::Founder hunter{evo::Brain::random(random, 0.6f), 0, evo::Role::hunter};
+    const auto settings = short_dark_nights(8);
+    evo::World world(settings, 1, evo::graduate_founders(evo::stored_schools()));
+    REQUIRE(world.release_hunters(world.bounds().center(), hunter) == 3);
+    while (!world.night())
+        world.tick();
+    const auto lives = evo::lives_of(world);
+    REQUIRE(lives.alive == world.creatures().size() - 8);
+    REQUIRE(lives.alive > grazers_in(world));
+    std::stringstream saved;
+    world.store(saved);
+    evo::Application kept(std::move(world)), loaded(evo::World::restored(saved, settings));
+    CHECK(evo::lives_of(loaded.world()).total() == lives.total());
+    const auto before = sheet_of(open_statistics(kept), {1280, 720}).picture;
+    const auto after = sheet_of(open_statistics(loaded), {1280, 720}).picture;
+    CHECK(parts_of(after) == parts_of(before));
+    REQUIRE(after.rings.size() == before.rings.size());
+    for (std::size_t ring = 0; ring < after.rings.size(); ++ring)
+        CHECK(after.rings[ring].share == doctest::Approx(before.rings[ring].share));
+    CHECK(says(after, std::to_string(lives.alive)));
+    CHECK(std::ranges::equal(after.texts, before.texts, {}, &evo::PictureText::words,
+                             &evo::PictureText::words));
+}
+
+TEST_CASE("by night the exact means of debug mode are the family's, like the ring beside them (#1071)") {
+    evo::Application application(
+        evo::World(short_dark_nights(8), 1, evo::graduate_founders(evo::stored_schools())));
+    auto camera = window();
+    while (!application.world().night())
+        application.advance(1. / 60, {}, camera);
+    open_statistics(application).debug = true;
+    double energy = 0, generation = 0;
+    for (const auto &creature : application.world().creatures())
+        if (creature.role == evo::Role::grazer) {
+            energy += static_cast<double>(creature.energy);
+            generation += creature.generation;
+        }
+    const auto family = static_cast<double>(grazers_in(application.world()));
+    REQUIRE(family > 0);
+    const auto rows = shown_under(debug_strip(application, {3840, 2160}), "evo.hud.counts");
+    const auto value = [&](std::string_view name) {
+        const auto row = std::ranges::find(rows, name, &std::pair<std::string, std::string>::first);
+        REQUIRE(row != rows.end());
+        return row->second;
+    };
+    const auto limit = static_cast<double>(application.world().settings().energy_limit);
+    CHECK(value("Mean energy") == decimals(energy / family, 2) + " / " + decimals(limit, 1));
+    CHECK(value("Mean generation") == decimals(generation / family, 1));
+}
+
 TEST_CASE("in debug mode the census, the flows and the chronicle stand above the picture where there is "
           "room, never over the map, each other or the counts (#1237, #1071)") {
     const auto settings = settings_of(evo::Configuration::open_world);

@@ -351,6 +351,7 @@ class World {
     bool lit(kinetra::Vec2 point) const;
     bool sheltered(kinetra::Vec2 point) const;
     bool night() const;
+    bool night_hunter(const Creature &creature) const;
     struct NightClock {
         bool night{};
         bool moonlit{};
@@ -493,7 +494,6 @@ class World {
     kinetra::Vec2 clear_wall_step(std::span<const kinetra::Aabb> walls, kinetra::Vec2 position,
                                   kinetra::Vec2 step, float radius) const;
     void turn_night();
-    bool night_hunter(const Creature &creature) const;
     void tell_night_deaths();
     void grow_food();
     void grow_plants();
@@ -591,6 +591,7 @@ struct Census {
     float mutation_chance{1}, mutation_strength{1};
 };
 
-Census census(const World &world);
+enum class Counted : std::uint8_t { everyone, residents };
+Census census(const World &world, Counted counted = Counted::everyone);
 
 }

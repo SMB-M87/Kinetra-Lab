@@ -85,7 +85,7 @@ float gait_advance(float phase, float distance, float radius);
 struct HistorySample {
     std::uint16_t population{};
     float mean_generation{};
-    std::uint16_t hunters{};
+    std::uint16_t hunters{}, night_hunters{};
     std::uint64_t births{}, deaths{};
 };
 

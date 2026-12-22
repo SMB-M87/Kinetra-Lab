@@ -112,10 +112,6 @@ std::vector<BuiltCount> built_counts(const World &world, const Census &count) {
     return result;
 }
 
-std::size_t living_in(const World &world, std::size_t population, std::size_t hunters) {
-    return world.settings().night.on ? population - std::min(population, hunters) : population;
-}
-
 struct LivingHistory {
     std::vector<std::size_t> living, hunters;
     std::size_t most{};
@@ -127,13 +123,11 @@ LivingHistory living_history(const Application &application, const Census &count
     const auto &samples = application.history();
     LivingHistory history;
     for (const auto &sample : samples) {
-        history.living.push_back(living_in(world, sample.population, sample.hunters));
-        if (!world.settings().night.on)
-            history.hunters.push_back(sample.hunters);
+        history.living.push_back(std::size_t{sample.population} - sample.night_hunters);
+        history.hunters.push_back(std::size_t{sample.hunters} - sample.night_hunters);
     }
-    history.living.push_back(living_in(world, count.population, count.hunters));
-    if (!world.settings().night.on)
-        history.hunters.push_back(count.hunters);
+    history.living.push_back(count.population);
+    history.hunters.push_back(count.hunters);
     if (std::ranges::all_of(history.hunters, [](std::size_t hunters) { return hunters == 0; }))
         history.hunters.clear();
     history.most = *std::ranges::max_element(history.living);
@@ -333,9 +327,11 @@ void lay_curve(Page &page, StatisticsPicture &picture, const LivingHistory &hist
     const auto line = [&](const std::vector<std::size_t> &values) {
         std::vector<Vec2> result;
         for (std::size_t point = 0; point < points; ++point) {
-            const auto from = values.begin() + static_cast<std::ptrdiff_t>(point * count / points),
-                       to = values.begin() + static_cast<std::ptrdiff_t>((point + 1) * count / points);
-            const auto value = point + 1 == points ? values.back() : *std::max_element(from, to);
+            const bool now = point + 1 == points;
+            const auto at = [&](std::size_t start) {
+                return values.begin() + static_cast<std::ptrdiff_t>(start * (count - 1) / (points - 1));
+            };
+            const auto value = now ? values.back() : *std::max_element(at(point), at(point + 1));
             const float along = points > 1 ? static_cast<float>(point) / static_cast<float>(points - 1) : 1.f;
             const float up = std::min(1.f, static_cast<float>(value) / most);
             result.push_back(page.at(left + width * along, curve_top + height * (1 - up)));
@@ -504,9 +500,7 @@ kinetra::Color life_color(LifeEnd end) {
 
 Lives lives_of(const World &world) {
     const auto &tally = world.tally();
-    const auto hunters = static_cast<std::size_t>(std::ranges::count_if(
-        world.creatures(), [](const Creature &creature) { return creature.role == Role::hunter; }));
-    return {tally.starved, tally.aged, tally.caught, living_in(world, world.creatures().size(), hunters)};
+    return {tally.starved, tally.aged, tally.caught, census(world, Counted::residents).population};
 }
 
 std::string count_text(std::uint64_t count) {
@@ -528,7 +522,7 @@ std::string duration_text(double seconds) {
 StatisticsPicture statistics_picture(const Application &application, const ui::Theme &theme, Rect room,
                                      float scale, float wanted_height) {
     const auto &world = application.world();
-    const auto count = census(world);
+    const auto count = census(world, Counted::residents);
     const auto lives = lives_of(world);
     const auto built = built_counts(world, count);
     const auto gauges = gauges_of(world, count);

@@ -1081,7 +1081,7 @@ StatisticsRows statistics_rows(const Application &application, const kinetra::ui
     constexpr std::string_view rate = "evo.hud.rate", counts = "evo.hud.counts";
     const auto &world = application.world();
     const auto &settings = world.settings();
-    const auto count = census(world);
+    const auto count = census(world, Counted::residents);
     const auto &tally = world.tally();
     StatisticsRows result;
     result.start();
