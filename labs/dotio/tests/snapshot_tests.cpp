@@ -95,6 +95,39 @@ TEST_CASE("a new dotio run stores and restores before its first tick") {
     CHECK(state_of(*again) == state_of(*run));
 }
 
+TEST_CASE("a dotio snapshot restores with every path smoothing the tuning accepts") {
+    for (int value = int(kinetra::PathSmoothing::none); value <= int(kinetra::PathSmoothing::fillet);
+         ++value) {
+        CAPTURE(value);
+        auto run = busy_run(3, 1);
+        run->simulation().enemy_tuning().paths.smoothing = kinetra::PathSmoothing(value);
+        auto view = camera();
+        for (int at = 0; at < 60; ++at)
+            frame(*run, view, at);
+        auto again = restored(snapshot_of(*run, 59));
+        CHECK(again->simulation().enemy_tuning().paths.smoothing == kinetra::PathSmoothing(value));
+        REQUIRE(state_of(*again) == state_of(*run));
+        auto again_view = view;
+        for (int at = 60; at < 120; ++at) {
+            frame(*run, view, at);
+            frame(*again, again_view, at);
+        }
+        CHECK(again->fingerprint() == run->fingerprint());
+        CHECK(state_of(*again) == state_of(*run));
+    }
+}
+
+TEST_CASE("a dotio snapshot refuses a path smoothing that does not exist (#1273)") {
+    auto run = busy_run(3, 1);
+    for (const int value : {-1, int(kinetra::PathSmoothing::fillet) + 1}) {
+        CAPTURE(value);
+        run->simulation().enemy_tuning().paths.smoothing = kinetra::PathSmoothing(value);
+        const auto text = snapshot_of(*run);
+        const auto reason = "Unknown choice " + std::to_string(value) + " on state line 'tuning'";
+        CHECK_THROWS_WITH_AS(restored(text), doctest::Contains(reason.c_str()), std::runtime_error);
+    }
+}
+
 TEST_CASE("the dotio fingerprint changes with what decides how the run goes on") {
     auto run = busy_run(3, 0);
     auto view = camera();
