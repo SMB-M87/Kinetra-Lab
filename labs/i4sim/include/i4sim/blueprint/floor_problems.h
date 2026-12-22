@@ -11,12 +11,14 @@ enum class FloorProblemKind {
     station_missing,
     mover_blocked,
     stop_unreachable,
+    stations_apart,
 };
 struct FloorProblem {
     FloorProblemKind kind{};
     std::optional<Piece> piece;
     std::optional<int> cell;
     std::optional<Model> model;
+    std::optional<Piece> from{};
     bool operator==(const FloorProblem &) const = default;
 };
 std::vector<FloorProblem> floor_problems(const Blueprint &floor);
