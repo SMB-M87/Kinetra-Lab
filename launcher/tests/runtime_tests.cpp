@@ -1158,7 +1158,7 @@ TEST_CASE("a preview renders without touching the run's audio") {
 }
 
 TEST_CASE("every attract scene draws above its caption, on a desktop and a phone, without a sound") {
-    for (const auto [width, height] : {std::pair{1280, 720}, std::pair{390, 844}}) {
+    for (const auto &[width, height] : {std::pair{1280, 720}, std::pair{390, 844}}) {
         CAPTURE(width);
         Runtime runtime("Launcher attract", width, height);
         runtime.reader().read_back(true);
@@ -1203,7 +1203,7 @@ TEST_CASE("every attract scene draws above its caption, on a desktop and a phone
 }
 
 TEST_CASE("no attract scene stands still for four seconds, on a desktop and a phone") {
-    for (const auto [width, height] : {std::pair{1280, 720}, std::pair{390, 844}}) {
+    for (const auto &[width, height] : {std::pair{1280, 720}, std::pair{390, 844}}) {
         CAPTURE(width);
         Runtime runtime("Launcher attract motion", width, height);
         runtime.reader().read_back(true);
