@@ -86,7 +86,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual(w.main_state([job("linux (build)", "failure")]), "red")
 
     def test_every_job_of_main_counts_but_bench_and_checks(self) -> None:
-        for name in ("linux (sanitizers)", "linux (fuzz)", "linux (coverage)", "web"):
+        for name in ("linux (sanitizers-1)", "linux (sanitizers-2)", "linux (fuzz)", "linux (coverage)", "web"):
             with self.subTest(name=name):
                 self.assertEqual(w.main_state(GREEN + [job(name, "failure", "Run it")]), "red")
         for name in ("bench", "checks"):
@@ -177,16 +177,16 @@ class WatchTests(unittest.TestCase):
         self.assertTrue(w.is_infra("MSYS2 again after a stalled mirror (timed out)"))
 
     def test_a_break_beside_a_stall_is_not_only_infrastructure(self) -> None:
-        jobs = STALL + [job("linux (sanitizers)", "failure",
+        jobs = STALL + [job("linux (sanitizers-1)", "failure",
                             steps=[("AddressSanitizer and UndefinedBehaviorSanitizer", "failure")])]
         stub = Stub({58: jobs, 54: GREEN}, earlier=[(58, RED_SHA), (54, GREEN_SHA)])
         self.assertEqual(run(stub, 58), "open")
         body = stub.writes[0][2]["body"]
-        self.assertIn("`linux (sanitizers)`: step \"AddressSanitizer and UndefinedBehaviorSanitizer\"\n", body)
+        self.assertIn("`linux (sanitizers-1)`: step \"AddressSanitizer and UndefinedBehaviorSanitizer\"\n", body)
         self.assertNotIn("Every failure is infrastructure", body)
 
     def test_a_red_sanitizer_run_opens_the_issue_and_a_green_run_closes_it(self) -> None:
-        red = GREEN + [job("linux (sanitizers)", "failure",
+        red = GREEN + [job("linux (sanitizers-1)", "failure",
                            steps=[("AddressSanitizer and UndefinedBehaviorSanitizer", "failure")])]
         stub = Stub({70: red, 69: GREEN}, earlier=[(70, RED_SHA), (69, GREEN_SHA)])
         self.assertEqual(run(stub, 70), "open")
@@ -264,8 +264,8 @@ SAVE_CACHE = "Save the compiler cache (main only)"
 
 
 def main_run(**failed: list[tuple[str, str]]) -> list[dict]:
-    names = ["changes", "linux (build)", "linux (clang-tidy)", "linux (sanitizers)", "linux (fuzz)",
-             "linux (coverage)", "windows (UCRT64)", "windows (CLANG64)", "web", "bench"]
+    names = ["changes", "linux (build)", "linux (clang-tidy)", "linux (sanitizers-1)", "linux (sanitizers-2)",
+             "linux (fuzz)", "linux (coverage)", "windows (UCRT64)", "windows (CLANG64)", "web", "bench"]
     jobs = [job(n, "failure", steps=failed[n]) if n in failed else job(n, "success") for n in names]
     checks = [(CHECKS_STEP, "failure")] if failed else [(CHECKS_STEP, "success")]
     return jobs + [job("checks", "failure" if failed else "success", steps=checks)]
@@ -307,7 +307,7 @@ class TesterTests(unittest.TestCase):
     def test_a_job_cancelled_beside_a_break_leaves_main_red_and_unnamed(self) -> None:
         jobs = main_run(**{"windows (UCRT64)": [(BUILD, "failure")]})
         jobs = [job(j["name"], "cancelled", steps=[(SAVE_CACHE, "cancelled")])
-                if j["name"] == "linux (sanitizers)" else j for j in jobs]
+                if j["name"] == "linux (sanitizers-1)" else j for j in jobs]
         self.assertEqual(w.main_state(jobs), "red")
         self.assertEqual(w.failures(jobs), [("windows (UCRT64)", BUILD)])
 
