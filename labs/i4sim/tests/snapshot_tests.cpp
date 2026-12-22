@@ -504,6 +504,25 @@ TEST_CASE("the pinned i4sim snapshot reads and is written back byte for byte") {
     CHECK(motion.geometry.guarantee_mutation == kinetra::GuaranteeMutation::minimax_relaxation);
 }
 
+TEST_CASE("an i4sim snapshot refuses a blueprint or motion line that does not fit") {
+    const auto text = pinned_snapshot();
+    const std::vector<std::pair<std::string, std::string>> changes{
+        {"\nname 16 ", "\nname 15 "},         {"\nname 16 ", "\nname 99999 "},
+        {"\nmovers 2\n", "\nmovers 10001\n"}, {"\nmovers 2\n", "\nmovers 1\n"},
+        {"\nmover 3 ", "\nmover 11 "},        {"\nproducer 7 ", "\nproducer -1 "},
+        {" 5\nmovers", "\nmovers"},           {" 5\nmovers", " 5 5\nmovers"},
+        {" 1 0 2\nrun", " 1 0 3\nrun"},       {" 1 0 2\nrun", " 1 0 2 0\nrun"},
+        {" 1 0 2\nrun", " 1 2 2\nrun"},       {"\nmotion 3 ", "\nmotion -1 "}};
+    for (const auto &[from, to] : changes) {
+        CAPTURE(to);
+        auto changed = text;
+        const auto at = changed.find(from);
+        REQUIRE(at != std::string::npos);
+        changed.replace(at, from.size(), to);
+        CHECK_THROWS_AS(restored(changed), std::runtime_error);
+    }
+}
+
 TEST_CASE("each motion switch keeps its own place in an i4sim snapshot") {
     using Switch = bool &(*)(i4sim::MotionSettings &);
     const std::vector<std::pair<std::size_t, Switch>> switches{
