@@ -237,6 +237,7 @@ struct HandoutPlace {
 struct HandedOut {
     std::string note;
     bool refused{};
+    std::filesystem::path path{};
 };
 
 [[nodiscard]] HandoutPlace downloads_place(PageFiles *page);

@@ -618,7 +618,7 @@ HandedOut hand_out(const Handout &file, const HandoutPlace &place) {
                    ? HandedOut{"Downloaded " + name + "."}
                    : HandedOut{"This browser refused the download.", true};
     if (const auto path = save_download(place.folder, file.name, file.bytes))
-        return {"Saved to " + utf8_text(path->u8string()) + "."};
+        return {"Saved to " + utf8_text(path->u8string()) + ".", false, *path};
     return {"Could not save " + name + " in " + place.folder_name + ".", true};
 }
 
@@ -675,6 +675,34 @@ std::string time_stamp(std::chrono::system_clock::time_point time) {
     return text;
 }
 
+namespace {
+std::string_view leading_number(std::string_view text) {
+    return text.substr(0, std::min(text.find_first_not_of("0123456789"), text.size()));
+}
+
+bool stem_before(std::string_view a, std::string_view b) {
+    while (!a.empty() && !b.empty()) {
+        auto left = leading_number(a), right = leading_number(b);
+        if (left.empty() || right.empty()) {
+            if (a.front() != b.front())
+                return a.front() < b.front();
+            a.remove_prefix(1);
+            b.remove_prefix(1);
+            continue;
+        }
+        a.remove_prefix(left.size());
+        b.remove_prefix(right.size());
+        left.remove_prefix(std::min(left.find_first_not_of('0'), left.size()));
+        right.remove_prefix(std::min(right.find_first_not_of('0'), right.size()));
+        if (left.size() != right.size())
+            return left.size() < right.size();
+        if (left != right)
+            return left < right;
+    }
+    return a.empty() && !b.empty();
+}
+}
+
 std::vector<std::string> trim(Store &store, const Budget &budget, std::string_view spare) {
     std::vector<StoreEntry> family;
     std::size_t bytes = 0;
@@ -683,11 +711,12 @@ std::vector<std::string> trim(Store &store, const Budget &budget, std::string_vi
             bytes += entry.size;
             family.push_back(std::move(entry));
         }
-    const auto file_name = [](const std::string &name) {
-        return std::string_view(name).substr(name.rfind('/') + 1);
+    const auto stem = [](const std::string &name) {
+        const auto file = std::string_view(name).substr(name.rfind('/') + 1);
+        return file.substr(0, file.rfind('.'));
     };
     std::ranges::stable_sort(family, [&](const StoreEntry &a, const StoreEntry &b) {
-        return file_name(a.name) < file_name(b.name);
+        return stem_before(stem(a.name), stem(b.name));
     });
     auto count = family.size();
     std::vector<std::string> removed;

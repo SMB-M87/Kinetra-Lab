@@ -1100,6 +1100,33 @@ TEST_CASE("of two GIFs handed out in the same second, the budget removes the old
     CHECK(store.read("gifs/" + stamp + "-2.gif") == "newer");
 }
 
+TEST_CASE("copies of one second go in the order of their numbers, past nine too (#475)") {
+    MemoryStore store;
+    const std::string stamp = "gifs/20261222-100000";
+    for (int copy = 12; copy >= 2; --copy)
+        REQUIRE(store.write(stamp + "-" + std::to_string(copy) + ".gif", "x"));
+    REQUIRE(store.write(stamp + ".gif", "x"));
+    REQUIRE(store.write("gifs/20261222-095959-2.gif", "x"));
+    CHECK(kinetra_lab::trim(store, {"gifs/", 100, 2, {}}) ==
+          std::vector<std::string>{"gifs/20261222-095959-2.gif", stamp + ".gif", stamp + "-2.gif",
+                                   stamp + "-3.gif", stamp + "-4.gif", stamp + "-5.gif", stamp + "-6.gif",
+                                   stamp + "-7.gif", stamp + "-8.gif", stamp + "-9.gif", stamp + "-10.gif"});
+}
+
+TEST_CASE("a handed-out file names its path, so the budget can spare it (#475)") {
+    const TemporaryFolder folder("kinetra-lab-hand-out-spare");
+    FolderStore store(folder.path);
+    const kinetra_lab::HandoutPlace place{nullptr, store.root() / "gifs", "the data folder"};
+    REQUIRE_FALSE(kinetra_lab::hand_out({"20261222-100000.gif", "a", "image/gif"}, place).refused);
+    REQUIRE_FALSE(kinetra_lab::hand_out({"20261222-100001.gif", "b", "image/gif"}, place).refused);
+    const auto saved = kinetra_lab::hand_out({"20261221-100000.gif", "c", "image/gif"}, place);
+    CHECK(saved.path == store.root() / "gifs" / "20261221-100000.gif");
+    CHECK(kinetra_lab::trim(store, {"gifs/", 100, 2, {}}, "gifs/" + saved.path.filename().string()) ==
+          std::vector<std::string>{"gifs/20261222-100000.gif"});
+    CHECK(store.read("gifs/20261221-100000.gif") == "c");
+    CHECK(kinetra_lab::hand_out({"..", "d", "image/gif"}, place).path.empty());
+}
+
 TEST_CASE("a download is written only inside its folder, whatever name it is given (#477)") {
     const TemporaryFolder folder("kinetra-lab-downloads-inside");
     const auto downloads = folder.path / "a" / "Downloads";
