@@ -2308,49 +2308,6 @@ TEST_CASE("with a mover selected a floor tap picks no aisle, and a shift-click s
     CHECK_MESSAGE(mover_on_aisle(), "the order takes the mover off its corridor, onto the aisle");
 }
 
-TEST_CASE("while comparing a tap on side A picks an aisle, its chip lies on A and closes it, and "
-          "the comparison goes on") {
-    const auto s = corridor_simulation();
-    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
-        INFO(viewport.x);
-        Camera2D camera;
-        camera.viewport = viewport;
-        auto session = corridor_session();
-        SyntheticInput input;
-        session->advance(0, input.next_frame(), camera);
-        tap(*session, input, camera, i4sim::compare_button_rect().center(), 1);
-        session->advance(0, input.tap(Key::enter).next_frame(), camera);
-        session->advance(0, input.next_frame(), camera);
-        REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
-        const auto side = kinetra_lab::side_by_side(i4sim::compare_area(viewport));
-        Camera2D half = camera;
-        half.viewport = side.a.size;
-        std::optional<Vec2> on_a;
-        for (const int cell : quiet_aisles(s)) {
-            const Vec2 at = cell_on_screen(s, half, cell) + side.a.corner;
-            if (kinetra::ui::inset(side.a, 40).contains(at)) {
-                on_a = at;
-                break;
-            }
-        }
-        REQUIRE(on_a);
-        tap(*session, input, camera, *on_a, 2);
-        const auto chip = card_rect(*session, i4sim::disruption_chip_card);
-        REQUIRE(chip);
-        CHECK(chip->size.y >= kinetra::min_touch_target);
-        CHECK(side.a.contains(chip->corner));
-        CHECK(side.a.contains(chip->corner + chip->size - Vec2{1, 1}));
-        tap(*session, input, camera, chip->center(), 3);
-        for (int frame = 0; frame < 4; ++frame)
-            session->advance(1.0 / 60, input.next_frame(), camera);
-        CHECK(session->status().find(" | COMPARE ") != std::string::npos);
-        tap(*session, input, camera, i4sim::compare_button_rect().center(), 4);
-        REQUIRE(session->status().find(" | COMPARE ") == std::string::npos);
-        CHECK_MESSAGE(card_rect(*session, "i4sim.object.closed_aisle"),
-                      "the single view after the comparison shows A's aisle closed");
-    }
-}
-
 namespace {
 std::vector<bool> movers_on(const kinetra_lab::Session &session, Vec2 world) {
     std::vector<bool> on;
@@ -2375,6 +2332,53 @@ std::vector<bool> aisles_closed_on(const kinetra_lab::Session &session, Vec2 wor
     }
     return on;
 }
+}
+
+TEST_CASE("while comparing a tap on side A picks an aisle, its chip lies on A and closes it, and "
+          "the comparison goes on") {
+    const auto s = corridor_simulation();
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        Camera2D camera;
+        camera.viewport = viewport;
+        auto session = corridor_session();
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), camera);
+        tap(*session, input, camera, i4sim::compare_button_rect().center(), 1);
+        session->advance(0, input.tap(Key::enter).next_frame(), camera);
+        session->advance(0, input.next_frame(), camera);
+        REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+        const auto side = kinetra_lab::side_by_side(i4sim::compare_area(viewport));
+        Camera2D half;
+        half.viewport = side.a.size;
+        SyntheticInput none;
+        corridor_session()->advance(0, none.next_frame(), half);
+        std::optional<Vec2> on_a;
+        Vec2 tapped;
+        for (const int cell : quiet_aisles(s)) {
+            const Vec2 at = cell_on_screen(s, half, cell) + side.a.corner;
+            if (kinetra::ui::inset(side.a, 40).contains(at)) {
+                on_a = at;
+                tapped = kinetra::flip_y(s.floor_plan().grid().center(cell));
+                break;
+            }
+        }
+        REQUIRE(on_a);
+        tap(*session, input, camera, *on_a, 2);
+        const auto chip = card_rect(*session, i4sim::disruption_chip_card);
+        REQUIRE(chip);
+        CHECK(chip->size.y >= kinetra::min_touch_target);
+        CHECK(side.a.contains(chip->corner));
+        CHECK(side.a.contains(chip->corner + chip->size - Vec2{1, 1}));
+        tap(*session, input, camera, chip->center(), 3);
+        for (int frame = 0; frame < 4; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        CHECK(session->status().find(" | COMPARE ") != std::string::npos);
+        tap(*session, input, camera, i4sim::compare_button_rect().center(), 4);
+        REQUIRE(session->status().find(" | COMPARE ") == std::string::npos);
+        CHECK_MESSAGE(aisles_closed_on(*session, tapped) == std::vector<bool>{true},
+                      "the single view after the comparison shows the tapped aisle closed, and no other");
+    }
 }
 
 TEST_CASE("a plain click on the floor sends no mover, and a shift-click sends the selected one alone") {
