@@ -62,6 +62,8 @@ void Effects::advance(double elapsed, const Table &table, const kinetra::ui::Mot
     moments_.clear();
     const double passed = std::isfinite(elapsed) && elapsed > 0 ? elapsed : 0;
     placed_.advance(passed);
+    if (motion.particle_scale <= 0)
+        sparks_.clear();
     sparks_.advance(passed);
     breathe(passed, motion);
     for (Square square = 0; square < square_count; ++square) {
