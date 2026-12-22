@@ -5,9 +5,9 @@
 
 namespace evo {
 namespace {
-std::optional<std::uint64_t> goal_tick(const World &world, const Ladder &ladder) {
+std::optional<std::uint64_t> goal_tick(const World &world, const Ladder &climbed) {
     if (goal_of(world.settings()) == Goal::field) {
-        const auto &field = ladder.reached(Rung::field);
+        const auto &field = climbed.reached(Rung::field);
         return field ? std::optional{field->tick} : std::nullopt;
     }
     if (!world.reached(Region::river))
@@ -25,9 +25,9 @@ Goal goal_of(const WorldSettings &settings) {
     return settings.habitat == Habitat::regions && far_from_river ? Goal::river : Goal::field;
 }
 
-std::optional<RunEnd> run_end(const World &world, const Ladder &ladder, const Lineage &lineage,
+std::optional<RunEnd> run_end(const World &world, const Ladder &climbed, const Lineage &lineage,
                               std::uint64_t began) {
-    const auto goal = goal_tick(world, ladder);
+    const auto goal = goal_tick(world, climbed);
     const bool won = goal && *goal >= began;
     const bool died_out = lineage.living() == 0 && !lineage.kin().empty();
     if (!won && !died_out)
@@ -40,7 +40,7 @@ std::optional<RunEnd> run_end(const World &world, const Ladder &ladder, const Li
     end.seed = world.seed();
     end.generation = lineage.generation();
     end.most_alive = lineage.most_alive();
-    end.ladder = ladder;
+    end.ladder = climbed;
     end.family.assign(lineage.kin().begin(), lineage.kin().end());
     return end;
 }

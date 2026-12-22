@@ -222,10 +222,10 @@ void EndCard::draw_family(ui::Frame &frame, ui::Rect view) {
 
 void EndCard::explain(ui::Frame &frame, const ui::EndScreenLayout &layout) const {
     frame.explain(layout.sections.front(), "evo.end.figures");
-    const auto &ladder = layout.tables.at(ladder_section);
-    frame.explain(ladder.table, "evo.end.ladder");
-    for (std::size_t row = 0; row < ladder.rows.size(); ++row)
-        frame.explain(ladder.rows[row], rung_card(rungs_[row]));
+    const auto &steps = layout.tables.at(ladder_section);
+    frame.explain(steps.table, "evo.end.ladder");
+    for (std::size_t row = 0; row < steps.rows.size(); ++row)
+        frame.explain(steps.rows[row], rung_card(rungs_[row]));
     frame.explain(layout.views.at(ladder_section), "evo.end.tree");
     frame.explain(layout.action, won_ ? "evo.end.again" : "evo.end.try_again");
 }

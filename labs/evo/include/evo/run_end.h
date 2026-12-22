@@ -28,7 +28,7 @@ struct RunEnd {
     bool won() const { return ending != Ending::died_out; }
 };
 
-std::optional<RunEnd> run_end(const World &world, const Ladder &ladder, const Lineage &lineage,
+std::optional<RunEnd> run_end(const World &world, const Ladder &climbed, const Lineage &lineage,
                               std::uint64_t began);
 
 std::string run_time(std::uint64_t ticks, float tick_seconds);
