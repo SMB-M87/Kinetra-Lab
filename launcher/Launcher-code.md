@@ -9,6 +9,7 @@ This page is for whoever changes the launcher: adds a lab or an option, or a car
 - [A lab started alone](#a-lab-started-alone)
 - [Where to find it](#where-to-find-it)
 - [Adding a lab](#adding-a-lab)
+- [A scene for the untouched menu](#a-scene-for-the-untouched-menu)
 - [Adding an option](#adding-an-option)
 - [Cards and their pictures](#cards-and-their-pictures)
 - [Tests](#tests)
@@ -59,6 +60,7 @@ All of it is in [launcher/](https://github.com/SMB-M87/Kinetra-Lab/tree/main/lau
 
 - `applications`: the registrations, the cards of every lab, and the scene files;
 - `alone`: a lab started on its own;
+- `attract`: the [scenes that play over an untouched menu](Launcher#when-nobody-is-there);
 - `my_data` and `notice`: the rows for your data and the panel that reports on them ([scenes and data](Launcher-files));
 - `stills` and `png_reader`: the pictures on the cards;
 - `main.cpp`: the options.
@@ -71,7 +73,16 @@ Everything except `main.cpp` and the pictures is the library `kinetra_sessions`,
 2. Add its registration in `applications()`, and its presentation library to `kinetra_sessions` in [CMakeLists.txt](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/CMakeLists.txt).
 3. Let its session derive from `kinetra_lab::Session`, return the request of its settings panel, set the title of the window to the lab's name, and describe itself in `status()`.
 4. If it has a page of choices, pass `kinetra::LeaveAction` with a label and `SessionRequest::configurations` to its settings panel, as Demo does with SCENARIOS. The first button then leads to that page.
-5. Extend `kinetra_menu` with the new name, and add its scenes to the [capture tool](Tools-capture).
+5. Give it a [scene for the untouched menu](#a-scene-for-the-untouched-menu).
+6. Extend `kinetra_menu` with the new name, and add its scenes to the [capture tool](Tools-capture).
+
+## A scene for the untouched menu
+
+Left alone, the menu [plays the labs in turn](Launcher#when-nobody-is-there). `attract()` in [attract.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/src/attract.cpp) makes that list. For Demo, Dotio and i4sim a scene is the preview of one card, named by its label in `attract.h`. Evo's cards have no preview, so its scene starts the world itself, on the same memory that forgets everything.
+
+Choose a scene that keeps moving for 20 seconds without input, explains itself and fits a narrow window. A lab that waits for a player needs one: `PlayedDotio` wraps Dotio's session and gives it the input of its [scripted player](Tools-capture-scenes#a-player-for-dotio).
+
+A scene that cannot start is passed over without a message. When i4sim's is missing, look first whether the folder `i4sim-blueprints` is beside the program.
 
 ## Adding an option
 
@@ -87,7 +98,7 @@ The program reads the PNG files with a small reader of its own, so no build need
 
 ## Tests
 
-- **`kinetra_menu`** needs the drawing code but no window. It holds the cards and their order, texts and pictures; the PNG reader; previews that write nothing; settings that survive a second run; your scenes and your data, with broken files, full stores and names that are taken; and that the tallest settings panel fits every window.
+- **`kinetra_menu`** needs the drawing code but no window. It holds the cards and their order, texts and pictures; the PNG reader; previews that write nothing; a scene over the untouched menu for every lab but Reversi, silent and without a write; settings that survive a second run; your scenes and your data, with broken files, full stores and names that are taken; and that the tallest settings panel fits every window.
 - **`kinetra_graphics`** needs OpenGL. It plays every lab through the real loop: settings, pause, debug menu, the buttons that lead back, labs started alone, each world of Evo, and the web's rule that EXIT leads to the menu.
 - **`kinetra_launcher:*`** starts the program with wrong options and checks the message and the exit code, before a window opens.
 - **`kinetra_smoke:launcher*`** starts the program normally, each lab with seed 42, and lets it draw 120 pictures. One of them runs it twice over the same data folder, to see that Dotio's last difficulty is still there.
