@@ -16,7 +16,7 @@ You are not only a spectator in Evo. With a right click, or a finger held still,
 
 ## Three tools to play with
 
-The row marked HAND at the top shows the tools. Pick one with its number or a click, then right-click in the world. That also works while the game is paused.
+The panel at the bottom right shows the tools; the one you hold is filled with its own color. Pick one with its number or a click, then right-click in the world. That also works while the game is paused.
 
 | Key | Tool | What it does | When you can use it |
 | --- | --- | --- | --- |
@@ -24,19 +24,21 @@ The row marked HAND at the top shows the tools. Pick one with its number or a cl
 | 2 | WOOD | Gives the camp under the pointer five pieces | Once there is a camp |
 | 3 | STONE | Gives the camp under the pointer four pieces | Once there is a camp |
 
+Open the [statistics](Evo-panels#the-statistics-sheet) and the panel rides up on the edge of the sheet, so your hand stays within reach while you read.
+
 The amounts are chosen to matter. A fire burns one piece of wood every twelve seconds, so five keep it burning for sixty, exactly one [night](Evo-habitats-night#night-and-day). Four stones are what a [kiln](Evo-settling-crafts#industry) needs.
 
 A tool you cannot use is dimmed. If the one you hold stops being available, for instance because the last camp is gone, your hand goes back to FOOD.
 
 ## Charges
 
-Each tool holds three charges, shown as three squares under its name. Using it spends one. One comes back every ten seconds of the world's time, so faster when you speed the world up and not at all while it is paused. A thin line under the tool fills toward the next.
+Each tool holds three charges, shown as three squares under its name. Using it spends one. One comes back every ten seconds of the world's time, so faster when you speed the world up and not at all while it is paused. A thin bar at the bottom of the tool fills toward the next.
 
 A click that achieves nothing, such as WOOD where there is no camp, costs nothing. A restart gives you a full hand. Charges belong to your session, not to the world: a stored world does not remember them.
 
 ## Three more in debug mode
 
-Debug mode adds tools for experiments. They have no charges.
+Debug mode adds tools for experiments to the same panel, in a second row above the first where the window is too narrow for six. They have no charges.
 
 - **FIRE** (4) lights a camp's cold hearth. The first fuel is a gift; after that the camp burns its own wood. Only in a settling world.
 - **DROUGHT** (5) halves the growth of all wild food for a minute, wherever you click. Fields ripen as before. A second click during a drought does nothing. With [plants under a star](Evo-bodies-and-ecology-plants) the loss is smaller than half, because thinned plants are less crowded and grow back faster.
@@ -54,7 +56,7 @@ DROUGHT has no place, so it has no ring. While one runs, a countdown stands at t
 
 ## By touch
 
-On a phone the row makes way for three round buttons, 1 to 3, each with its name and its charges as dots. Tap one to pick it. Then hold one finger still in the world for 0.4 seconds: a ring closes around your finger, and when it is closed the tool is used there. There are no buttons for the debug tools.
+On a phone the panel makes way for three round buttons, 1 to 3, each with its name and its charges as dots. Tap one to pick it. Then hold one finger still in the world for 0.4 seconds: a ring closes around your finger, and when it is closed the tool is used there. There are no buttons for the debug tools.
 
 One finger can mean three things, and they never mix. A quick tap selects a creature. A drag moves the camera. A hold uses the tool. If you prefer two hands, keep a thumb on a tool button and tap the world with another finger, and the tool is used at once.
 
@@ -66,4 +68,9 @@ Helping a tribe spoils a measurement. As soon as you use any tool the world is m
 
 ## In the code
 
-What a tool may do, its cell and its charges are plain logic in [hand.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/hand.h), and tests check them without a window. The amounts are settings of the world, such as `hand_wood`. The hold is timed by Kinetra's `LongPress`. The row's position repeats numbers that Kinetra's top bar keeps to itself; a test makes sure the two do not overlap.
+What a tool may do, the panel's layout and its charges are plain logic in [hand.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/hand.h), and tests check them without a window. The amounts are settings of the world, such as `hand_wood`. The hold is timed by Kinetra's `LongPress`.
+
+The panel has no fixed place, because other things want the same corner: the statistics sheet, a creature's brain, the map. So `hand_toolbar()` lays it out at the bottom right of whatever room it is given, and `placed_hand()` in [presentation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h) works out that room. Two rules keep it right:
+
+- **Everyone asks `placed_hand()`.** Drawing, clicks and explain cards use its answer, so a tool you see is a tool you can click.
+- **A new panel along the bottom or the side must be one of its obstacles.** Otherwise the hand lies on top of it and takes its clicks. One overlap is accepted: in debug mode in the open world, a small window with the statistics and a brain open has no free place, so the hand covers the top edge of the brain panel but none of its buttons.
