@@ -60,7 +60,7 @@ A tick is a list of systems, `World::TickPipeline`. Add a small struct with a `r
 
 A rule that needs its own terrain is a habitat. It is named in several lists: `habitats` or `all_habitats` in `world.h`, `habitat_name()` and `habitat_named()` in `world.cpp`, and the terrain that the constructor of `World` builds.
 
-A habitat in `habitats` has a school. Then it also belongs in the two lists in [CMakeLists.txt](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/CMakeLists.txt), in `habitat_names` in `school_summaries.cpp`, and in `tribe_origin()` in `presentation.cpp`, which names its tribe. Hold the school with `--habitat NAME --hold-school labs/evo/schools/NAME.school`; a test fails until its record exists. The river and the large world show the other way: they have no school and are only in `all_habitats`.
+A habitat in `habitats` has a school. Then it also belongs in the two lists in [CMakeLists.txt](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/CMakeLists.txt) and in `tribe_origin()` in `presentation.cpp`, which names its tribe. Hold the school with `--habitat NAME --hold-school labs/evo/schools/NAME.school`; a test fails until its record exists. The river and the large world show the other way: they have no school and are only in `all_habitats`.
 
 A new place in the [large world](Evo-habitats-regions) is a value of `Region` with its area and start in `regions.cpp`. Raise `region_layout` when you add or move one, or an old file would put creatures inside a wall. The map and the launcher's cards each have a list with a line per place.
 
