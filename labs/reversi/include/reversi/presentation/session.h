@@ -16,5 +16,5 @@ class Session : public kinetra_lab::Session {
 };
 
 std::unique_ptr<Session> create_session(MatchSettings settings,
-                                        std::shared_ptr<kinetra_lab::GuideMemory> guide = {});
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide = {});
 }

@@ -104,7 +104,7 @@ class ReversiSession final : public Session {
     }
 
   public:
-    ReversiSession(MatchSettings settings, std::shared_ptr<kinetra_lab::GuideMemory> guide)
+    ReversiSession(MatchSettings settings, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : table_(settings), accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{reversi_cards()}, guide, "reversi.hud.help"),
@@ -173,7 +173,7 @@ class ReversiSession final : public Session {
 }
 
 std::unique_ptr<Session> create_session(MatchSettings settings,
-                                        std::shared_ptr<kinetra_lab::GuideMemory> guide) {
-    return std::make_unique<ReversiSession>(settings, std::move(guide));
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    return std::make_unique<ReversiSession>(settings, guide);
 }
 }
