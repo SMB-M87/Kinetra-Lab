@@ -423,6 +423,19 @@ TEST_CASE("the panel over the card explains itself and takes its presses, at eve
         }
 }
 
+TEST_CASE("the next run is drawn from its founder in the frame of the press (#1206)") {
+    Play play;
+    play.to_open_card();
+    play.camera.position = {500, 500};
+    play.input.tap(Key::space);
+    play.frames(1);
+    REQUIRE(play.began_again());
+    const auto &application = play.session->application();
+    CHECK(application.following_line());
+    CHECK(play.camera.position == application.world().creatures().front().position);
+    CHECK(play.camera.pixels_per_unit == evo::Application::line_zoom);
+}
+
 TEST_CASE("every part of the card has its own explain card (#1206)") {
     for (const auto viewport : windows) {
         CAPTURE(viewport.x);

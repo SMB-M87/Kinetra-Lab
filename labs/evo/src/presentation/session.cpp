@@ -194,17 +194,20 @@ class EvoSession final : public Session {
         return idle;
     }
 
-    void take(EndChoice choice) {
+    void take(EndChoice choice, kinetra::Camera2D &camera) {
         if (choice == EndChoice::none)
             return;
         if (choice == EndChoice::launcher)
             leave_ = true;
         else if (choice == EndChoice::lab)
             application_.set_view(View::lab);
-        else
+        else {
             application_.play_again();
+            application_.advance(0, {}, camera);
+        }
         end_card_.follow(application_, 0, false);
     }
+
     void edit_name(const kinetra::Input &input) {
         if (input.hit(kinetra::Key::escape)) {
             name_draft_.reset();
@@ -454,7 +457,7 @@ class EvoSession final : public Session {
                                                          : raw,
                                      camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
-        take(choice);
+        take(choice, camera);
     }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(kinetra::Runtime &runtime) override {
