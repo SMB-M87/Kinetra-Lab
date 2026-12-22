@@ -346,3 +346,37 @@ TEST_CASE("one long frame makes one move, so a pass that follows it is still sho
     }
     FAIL("no seed leaves the human without a move after an answer");
 }
+
+TEST_CASE("a take-back in the middle of a search drops it, and another move gets its own answer") {
+    const MatchSettings settings{.seed = 4, .opponent = Opponent::strategist};
+    const auto answered = [](Table &table) {
+        for (int frames = 0; table.stage() != Stage::choosing; ++frames) {
+            REQUIRE(frames < 1000);
+            table.advance(frame);
+        }
+    };
+    Table table(settings), fresh(settings);
+    for (Table *each : {&table, &fresh}) {
+        REQUIRE(each->place(sq("d3")));
+        answered(*each);
+    }
+    const Bitboard choices = table.match().choices();
+    const Square first = first_choice(table);
+    const auto other = static_cast<Square>(std::countr_zero(choices & ~square_bit(first)));
+    REQUIRE(table.place(first));
+    table.advance(frame);
+    REQUIRE(table.stage() == Stage::thinking);
+    REQUIRE(table.take_back());
+    CHECK(table.stage() == Stage::choosing);
+    CHECK(table.match().choices() == choices);
+    table.advance(10);
+    CHECK(table.match().moves().size() == 2);
+    for (Table *each : {&table, &fresh}) {
+        REQUIRE(each->place(other));
+        answered(*each);
+    }
+    CHECK(table.match().moves() == fresh.match().moves());
+    REQUIRE(table.newest_answer());
+    CHECK(table.newest_answer()->position == fresh.newest_answer()->position);
+    CHECK(table.newest_answer()->answer.nodes == fresh.newest_answer()->answer.nodes);
+}

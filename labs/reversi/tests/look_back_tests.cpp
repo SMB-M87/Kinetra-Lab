@@ -1,5 +1,6 @@
 #include "reversi/presentation/game_files.h"
 #include "reversi/presentation/games_screen.h"
+#include "reversi/presentation/ladder_file.h"
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/pace.h"
 #include "reversi/presentation/session.h"
@@ -376,4 +377,47 @@ TEST_CASE("a pass is told for a second on a still board, and no longer") {
         widest.flipped |= square_bit(sq(square));
     CHECK(pass_seconds(widest) == doctest::Approx(longest_pass_seconds));
     CHECK(longest_pass_seconds < 1.8 - frame);
+}
+
+TEST_CASE("a game played to its end with moves taken back counts once, and says how many were undone") {
+    Player player(desktop, {.seed = 4, .opponent = Opponent::greedy});
+    player.turn();
+    player.key(Key::u);
+    player.turn();
+    player.turn();
+    player.key(Key::g);
+    REQUIRE(player.session->games());
+    CHECK(player.games().listed().empty());
+    player.key(Key::g);
+    REQUIRE_FALSE(player.session->games());
+    player.key(Key::u);
+    REQUIRE(player.match().take_backs() == 2);
+    REQUIRE(player.match().moves().size() == 2);
+    for (int frames = 0; player.table().stage() != Stage::over; ++frames) {
+        REQUIRE(frames < 20000);
+        if (player.table().stage() == Stage::choosing)
+            player.place();
+        else
+            player.touch.frames(1);
+    }
+    const Match ended = player.match();
+    CHECK_FALSE(ended.given_up());
+    for (int frames = 0; !player.session->end_screen(); ++frames) {
+        REQUIRE(frames < 1000);
+        player.touch.frames(1);
+    }
+    bool told = false;
+    for (const auto &section : player.session->end_screen()->sections)
+        if (const auto *notes = std::get_if<ui::EndNotes>(&section))
+            for (const auto &line : notes->lines)
+                told = told || line == "You took back 2 moves.";
+    CHECK(told);
+    CHECK(load_ladder(*player.store).ladder.tally(Opponent::greedy).games() == 1);
+    const auto games = load_games(*player.store);
+    REQUIRE(games.size() == 1);
+    CHECK(games[0].match.moves() == ended.moves());
+    CHECK(games[0].match.position() == ended.position());
+    CHECK(games[0].match.result() == ended.result());
+    CHECK(games[0].match.take_backs() == 2);
+    CHECK(game_lines(games[0]).find(", 2 undone") != std::string::npos);
 }

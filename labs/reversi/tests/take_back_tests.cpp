@@ -98,3 +98,40 @@ TEST_CASE("a replayed game keeps its count of moves taken back") {
     CHECK(replayed({}, moves, true, 3).take_backs() == 3);
     CHECK_THROWS_AS((void)replayed({}, moves, true, -1), std::invalid_argument);
 }
+
+TEST_CASE("a game taken back disc by disc to its start plays again to the same end") {
+    int passes = 0;
+    for (const Side human : {Side::black, Side::white})
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            CAPTURE(seed);
+            const auto play_to = [&](Match &match, std::size_t length) {
+                while (match.turn() != Turn::over && match.moves().size() < length)
+                    match.play(match.turn() == Turn::opponent ? match.opponent_answer().move
+                                                              : testing::moves_of(match.position()).back());
+            };
+            const MatchSettings settings{.seed = seed, .opponent = Opponent::random, .human = human};
+            Match whole(settings);
+            play_to(whole, 200);
+            Match match(settings);
+            play_to(match, whole.moves().size() - 1);
+            int discs = 0;
+            for (std::size_t index = human == Side::black ? 0 : 1; index < match.moves().size(); index += 2)
+                match.moves()[index].is_pass() ? ++passes : ++discs;
+            while (match.can_take_back()) {
+                match.take_back();
+                Position position;
+                for (const Move move : match.moves())
+                    position = play(position, move);
+                REQUIRE(match.position() == position);
+                REQUIRE(match.turn() == Turn::human);
+            }
+            CHECK(match.take_backs() == discs);
+            CHECK(match.moves().size() == (human == Side::black ? 0 : 1));
+            play_to(match, 200);
+            CHECK(match.moves() == whole.moves());
+            CHECK(match.position() == whole.position());
+            CHECK(match.result() == whole.result());
+            CHECK(match.take_backs() == discs);
+        }
+    CHECK(passes > 0);
+}

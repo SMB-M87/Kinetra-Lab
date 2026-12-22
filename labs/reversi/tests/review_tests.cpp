@@ -1,4 +1,5 @@
 #include "reversi/insight.h"
+#include "reversi/replay.h"
 #include "reversi/review.h"
 #include "reversi/search.h"
 #include "reversi/testing/positions.h"
@@ -10,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <random>
+#include <utility>
 #include <vector>
 
 using namespace reversi;
@@ -130,4 +132,80 @@ TEST_CASE("the costliest move is yours, the first of those that cost the most, a
     const Review review = reviewed(short_game, slice);
     CHECK(review.moves() == 1);
     CHECK_FALSE(review.costliest());
+}
+
+TEST_CASE("a move that loses more discs than another is never called the best, however sure the loss is") {
+    const auto moves =
+        moves_from("d3c3c4e3d2c2c1b5c5c6d6b1a1b3b2e6f3e2d1f1f4g3e1b4a6a4g1f2a2a3a5f5b6b7h3h2h1g2a8b8"
+                   "h4d7e8c8d8e7");
+    Match match({.opponent = Opponent::strategist, .human = Side::white});
+    Position before;
+    for (const Move move : moves) {
+        before = match.position();
+        match.play(move);
+    }
+    const auto end_after = [&before](Move move) {
+        SearchPlan to_the_end = search_plan(Opponent::solver, before).value();
+        to_the_end.settings.node_budget = 10'000'000;
+        const Position after = play(before, move);
+        to_the_end.solve_from_empty = disc_count(after.empty()) - solver_endgame_glance;
+        const Answer end =
+            answer_from(kinetra::alpha_beta_search(EvaluatedGame{to_the_end}, after, to_the_end.settings));
+        REQUIRE(end.proven);
+        return value_for(Side::white, end.value) / final_disc_value;
+    };
+    REQUIRE(end_after(Move{sq("c7")}) == -56);
+    REQUIRE(end_after(Move{sq("e7")}) == -63);
+    match.give_up();
+    Review review(match);
+    while (review.judged() == 0)
+        review.advance(slice);
+    const Judgement judgement = review.of_move(moves.size()).value();
+    CHECK(judgement.lost > 0);
+    CHECK_FALSE(judgement.best == Move{sq("e7")});
+}
+
+TEST_CASE("a win on the spot that was missed is the costliest move, with the square that wins") {
+    Match match;
+    for (const char *square : {"e6", "f4", "e3", "f6", "g5", "d6", "e7", "f5", "g4"})
+        match.play(Move{sq(square)});
+    match.give_up();
+    const Review review = reviewed(match, slice);
+    CHECK(review.costliest() == 9u);
+    CHECK(review.of_move(9)->best == Move{sq("c5")});
+}
+
+TEST_CASE("both players get the same judgements of one game, and each its own costliest move") {
+    const Match black = game_of(9, Side::black);
+    Match white({.seed = 9, .opponent = Opponent::random, .human = Side::white});
+    for (const Move move : black.moves())
+        white.play(move);
+    const Review of_black = reviewed(black, slice), of_white = reviewed(white, slice);
+    CHECK(judgements(of_black) == judgements(of_white));
+    REQUIRE(of_black.costliest());
+    REQUIRE(of_white.costliest());
+    CHECK(of_black.of_move(*of_black.costliest())->mover == Side::black);
+    CHECK(of_white.of_move(*of_white.costliest())->mover == Side::white);
+}
+
+TEST_CASE("a review looks at no more positions in a step than it may, and goes on after it is moved") {
+    constexpr std::uint64_t small = 1'000;
+    const Match match = game_of(5, Side::white);
+    const auto expected = judgements(reviewed(match, slice));
+    Review review(match);
+    std::uint64_t steps = 0;
+    while (!review.done()) {
+        const std::size_t judged = review.judged();
+        review.advance(small);
+        ++steps;
+        Review elsewhere(std::move(review));
+        review = std::move(elsewhere);
+        if (review.judged() > judged) {
+            const auto &found = review.of_move(review.moves() - judged);
+            REQUIRE(found);
+            CHECK(found->nodes <= steps * small);
+            steps = 0;
+        }
+    }
+    CHECK(judgements(review) == expected);
 }
