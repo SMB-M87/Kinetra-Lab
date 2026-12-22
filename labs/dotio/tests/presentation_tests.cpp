@@ -4780,3 +4780,34 @@ TEST_CASE("the mark of an active enemy lies on its top in Dotio's tilted views")
         CHECK(pixel[2] < 5);
     }
 }
+
+TEST_CASE("TAB while a Dotio replay plays goes one view on, tips the picture over and is kept") {
+    Runtime runtime("Dotio replay views", 1280, 800);
+    runtime.reader().read_back(true);
+    ReplaysRun run(runtime);
+    run.press(explained_rect(*run.session, dotio::studio_card));
+    REQUIRE(run.watching());
+    const auto died = run.session->application().ticks_total();
+    const auto print = run.session->application().fingerprint();
+    const std::array wanted{SceneView{angled_view}, SceneView{perspective_view}, SceneView{}};
+    for (const auto &view : wanted) {
+        CAPTURE(view_name(view.mode));
+        const auto before = run.memory->view;
+        run.input.press(Key::tab);
+        run.frame(run.input.next_frame());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+        CHECK(run.memory->view != before);
+        CHECK(run.memory->view != view);
+        for (int frame = 0; frame < 30; ++frame)
+            run.frame(run.input.next_frame());
+        run.input.release(Key::tab);
+        run.frame(run.input.next_frame());
+        CHECK(run.watching());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+        CHECK(run.memory->view == view);
+        run.frame(run.input.tap(Key::tab).lose_focus().next_frame());
+        CHECK(run.memory->chosen_view->mode == view.mode);
+    }
+    CHECK(run.session->application().ticks_total() == died);
+    CHECK(run.session->application().fingerprint() == print);
+}
