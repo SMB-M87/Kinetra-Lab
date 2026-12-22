@@ -2684,6 +2684,92 @@ TEST_CASE("Space typed into Dotio's seed field is the field's: it starts nothing
     CHECK(session->seed() == 7);
 }
 
+TEST_CASE(
+    "M on Dotio's end screen opens no map behind the card, and opens it again in the next run (#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    REQUIRE_FALSE(application.large_map);
+    for (int press = 0; press < 3; ++press) {
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        CHECK_FALSE(application.large_map);
+    }
+    REQUIRE(session->end_screen());
+    CHECK(application.simulation().round_over());
+    input.press(Key::m);
+    idle(*session, input, camera, 2);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    idle(*session, input, camera, 2);
+    CHECK_FALSE_MESSAGE(application.large_map, "a key held since the end screen opens nothing");
+    input.release(Key::m);
+    idle(*session, input, camera, 1);
+    session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+    CHECK(application.large_map);
+}
+
+TEST_CASE("a large map open when Dotio's run ends closes with the end screen, whose keys and buttons keep "
+          "working (#1384)") {
+    enum class Way { space, enter, click, fresh, launcher, escape };
+    for (const Way way : {Way::space, Way::enter, Way::click, Way::fresh, Way::launcher, Way::escape}) {
+        CAPTURE(static_cast<int>(way));
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &application = session->application();
+        auto camera = end_camera();
+        SyntheticInput input;
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        REQUIRE(application.large_map);
+        to_open_card(*session, input, camera);
+        CHECK_FALSE(application.large_map);
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        CHECK_FALSE(application.large_map);
+        if (way == Way::space)
+            input.tap(Key::space);
+        else if (way == Way::enter)
+            input.tap(Key::enter);
+        else if (way == Way::escape)
+            input.tap(Key::escape);
+        else if (way == Way::click)
+            input.move_to({640, 790}).click();
+        else if (way == Way::fresh)
+            input.move_to(seed_entry(*session, camera).fresh.center()).click();
+        else
+            input.move_to(launcher_on(*session, camera).center()).click();
+        session->advance(end_frame, input.next_frame(), camera);
+        if (way == Way::launcher || way == Way::escape) {
+            CHECK(session->request() == kinetra::SessionRequest::menu);
+            continue;
+        }
+        REQUIRE_FALSE(session->end_screen());
+        CHECK_FALSE(application.large_map);
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        CHECK(application.large_map);
+    }
+}
+
+TEST_CASE("no input reaches Dotio's world, camera or HUD behind the end screen (#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = end_camera();
+    SyntheticInput input;
+    application.debug = true;
+    to_open_card(*session, input, camera);
+    const auto player = application.simulation().get_player().body.position;
+    const auto position = camera.position;
+    const auto zoom = camera.pixels_per_unit;
+    session->advance(end_frame, input.scroll(3).tap(Key::t).next_frame(), camera);
+    input.press(Key::d);
+    idle(*session, input, camera, 20);
+    REQUIRE(session->end_screen());
+    CHECK(camera.pixels_per_unit == zoom);
+    CHECK(camera.position.x == position.x);
+    CHECK(camera.position.y == position.y);
+    CHECK(application.simulation().get_player().body.position.x == player.x);
+    CHECK(application.simulation().get_player().body.position.y == player.y);
+}
+
 TEST_CASE("NEW and an empty seed field on Dotio's end screen start a fresh maze on another seed (#477)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
@@ -3096,6 +3182,150 @@ void play_to_death(dotio::Session &session, SyntheticInput &input, kinetra::Came
     for (int frame = 0; frame < 40; ++frame)
         session.advance(end_frame, input.next_frame(), camera);
 }
+}
+
+TEST_CASE("Dotio's large map never shows with the end screen, however late in the slow-down M is pressed "
+          "(#1384)") {
+    for (const bool calm : {false, true})
+        for (const bool open_at_death : {false, true}) {
+            CAPTURE(calm);
+            CAPTURE(open_at_death);
+            auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+            memory->accessibility->calm = calm;
+            auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+            auto &application = session->application();
+            auto camera = end_camera();
+            SyntheticInput input;
+            idle(*session, input, camera, 5);
+            if (open_at_death)
+                session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+            REQUIRE(application.large_map == open_at_death);
+            die(*session);
+            int opened = 0, frames = 0;
+            while (!session->end_screen() && frames < 240) {
+                session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+                opened += application.large_map ? 1 : 0;
+                ++frames;
+            }
+            REQUIRE(session->end_screen());
+            CHECK_MESSAGE(opened > 0, "M still works until the end screen shows");
+            CHECK_FALSE(application.large_map);
+            for (int frame = 0; frame < 5; ++frame) {
+                session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+                CHECK_FALSE(application.large_map);
+            }
+        }
+}
+
+TEST_CASE("a click or tap where Dotio's small map lies under the end screen opens no large map, not in the "
+          "next run either (#1384)") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &application = session->application();
+        auto camera = end_camera();
+        SyntheticInput input;
+        idle(*session, input, camera, 5);
+        const auto map = shown_rect(*session, "dotio.hud.map");
+        REQUIRE(map);
+        to_open_card(*session, input, camera);
+        if (touch)
+            input.touch_tap(1, map->center());
+        else
+            input.move_to(map->center()).click();
+        session->advance(end_frame, input.next_frame(), camera);
+        CHECK_FALSE(application.large_map);
+        idle(*session, input, camera, 3);
+        CHECK_FALSE(application.large_map);
+    }
+}
+
+TEST_CASE("M does nothing on Dotio's end screen after its replay was watched and left (#1384)") {
+    auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+    auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
+    auto &application = session->application();
+    auto camera = end_camera();
+    SyntheticInput input;
+    play_to_death(*session, input, camera);
+    const auto watch = shown_rect(*session, dotio::studio_card);
+    REQUIRE(watch);
+    click(*session, input, camera, watch->center());
+    idle(*session, input, camera, 2);
+    REQUIRE(shown_rect(*session, dotio::studio_bar_card));
+    session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), camera);
+    idle(*session, input, camera, 1);
+    REQUIRE(session->end_screen());
+    REQUIRE_FALSE(shown_rect(*session, dotio::studio_bar_card));
+    CHECK_FALSE(application.large_map);
+    session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+    CHECK_FALSE(application.large_map);
+}
+
+TEST_CASE("SHIFT with a right click behind Dotio's end screen inspects no enemy (#1384)") {
+    for (const bool card : {false, true}) {
+        CAPTURE(card);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &application = session->application();
+        auto camera = end_camera();
+        SyntheticInput input;
+        idle(*session, input, camera, 5);
+        if (card)
+            to_open_card(*session, input, camera);
+        auto &world = application.simulation();
+        auto &enemy = world.get_enemies()[0];
+        enemy.is_active = true;
+        enemy.body.position = world.get_player().body.position;
+        enemy.body.position.y += 3 * enemy.body.radius;
+        application.clear_selected_enemy();
+        const auto at = camera.world_to_screen(dotio::to_world(enemy.body.position));
+        input.move_to(at).press(Key::shift).click(MouseButton::right);
+        session->advance(0, input.next_frame(), camera);
+        CHECK((application.selected_enemy() != nullptr) == !card);
+    }
+}
+
+TEST_CASE("a finger that taps Dotio's PLAY AGAIN after a run by keyboard finds the move stick at its first "
+          "touch in the next run (#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.tap(Key::d).next_frame(), camera);
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.touch_tap(1, {640, 200}).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    idle(*session, input, camera, 2);
+    REQUIRE(session->device() == kinetra::Device::touch);
+
+    auto layout = dotio::touch_controls();
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, camera.viewport);
+    const auto move = layout.states()[0];
+    auto &world = session->application().simulation();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    const auto start = world.get_player().body.position + world.world_offset();
+    session->advance(0, input.touch_down(2, move.center).next_frame(), camera);
+    input.touch_move(2, move.center + Vec2{move.radius, 0});
+    idle(*session, input, camera, 20);
+    const auto walked = world.get_player().body.position + world.world_offset() - start;
+    CHECK_MESSAGE(walked.x > 1, "the first finger on the move stick must move the player");
+}
+
+TEST_CASE("Space on Dotio's end screen after a run by touch puts the touch controls away in the next run "
+          "(#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.touch_tap(1, {640, 200}).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    REQUIRE(shown_rect(*session, "dotio.hud.move_stick"));
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    idle(*session, input, camera, 2);
+    CHECK(session->device() == kinetra::Device::keyboard);
+    CHECK_FALSE(shown_rect(*session, "dotio.hud.move_stick"));
 }
 
 TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again and keeps it (#477)") {
