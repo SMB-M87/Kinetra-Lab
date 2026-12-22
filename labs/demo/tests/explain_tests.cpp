@@ -13,6 +13,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -22,6 +23,7 @@ namespace {
 using kinetra::Key;
 using kinetra::SyntheticInput;
 using kinetra_lab::testing::check_toolbar;
+using kinetra_lab::testing::click_card;
 using kinetra_lab::testing::overlap;
 using kinetra_lab::testing::rect_of;
 using kinetra_lab::testing::run;
@@ -30,6 +32,16 @@ using kinetra_lab::testing::toggle_debug_mode;
 using kinetra_lab::testing::unexplained;
 
 constexpr kinetra::Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
+
+void check_place(const kinetra_lab::Session &session, std::string_view card, kinetra::ui::Rect place) {
+    CAPTURE(card);
+    const auto shown = rect_of(session, card);
+    REQUIRE(shown.has_value());
+    CHECK(shown->left() == doctest::Approx(place.left()));
+    CHECK(shown->top() == doctest::Approx(place.top()));
+    CHECK(shown->size.x == doctest::Approx(place.size.x));
+    CHECK(shown->size.y == doctest::Approx(place.size.y));
+}
 
 }
 
@@ -183,6 +195,74 @@ TEST_CASE("the touch controls have cards and clear the statistics") {
         run(*session, input, camera);
         CHECK_FALSE(shows(*session, "demo.hud.move_stick"));
     }
+}
+
+TEST_CASE("Demo's touch cards lie on the stick and on each turn button, and the statistics fill the width "
+          "between them (#1275)") {
+    struct Screen {
+        kinetra::Vec2 viewport;
+        float scale;
+    };
+    for (const auto &[viewport, scale] :
+         {Screen{{1280, 800}, 1.5f}, Screen{{800, 400}, 1}, Screen{{360, 640}, 0.9f}}) {
+        CAPTURE(viewport.x);
+        auto camera = demo::testing::session_camera();
+        camera.viewport = viewport;
+        auto session =
+            demo::create_session(8, 42, demo::Scenario::terrain, std::make_shared<demo::GuideMemory>());
+        kinetra_lab::testing::TouchSession touch{*session, camera};
+        touch.show_controls();
+        const float stick = 96 * scale, button = 52 * scale, edge = 24 * scale, gap = 14 * scale;
+        const float bottom = viewport.y - edge, right = viewport.x - edge;
+        check_place(*session, "demo.hud.move_stick", {{edge, bottom - stick}, {stick, stick}});
+        check_place(*session, "demo.hud.turn_right", {{right - button, bottom - button}, {button, button}});
+        check_place(*session, "demo.hud.turn_left",
+                    {{right - button, bottom - 2 * button - gap}, {button, button}});
+        const auto statistics = rect_of(*session, "demo.hud.statistics");
+        REQUIRE(statistics.has_value());
+        CHECK(statistics->left() == doctest::Approx(edge + stick + 10));
+        CHECK(statistics->right() <= right - button - 10 + 0.01f);
+    }
+}
+
+TEST_CASE("Demo's frame graph has its card in the corner, and under the inspector with room for the "
+          "statistics while an agent is selected (#1275)") {
+    auto session = demo::create_session(8, 42, demo::Scenario::terrain);
+    auto camera = demo::testing::session_camera();
+    camera.viewport = {1280, 300};
+    SyntheticInput input;
+    const kinetra::Vec2 rest{640, 150};
+    input.move_to(rest);
+    run(*session, input, camera);
+    CHECK_FALSE(shows(*session, "demo.hud.frame_times"));
+    camera.viewport = {1280, 800};
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    click_card(*session, input, camera, "demo.settings.frame_times", rest);
+    input.tap(Key::control);
+    run(*session, input, camera, 1);
+    camera.viewport = {1280, 300};
+    run(*session, input, camera);
+    CHECK_FALSE(shows(*session, "demo.inspector.panel"));
+    check_place(*session, "demo.hud.frame_times", {{1024, 4}, {248, 92}});
+
+    const auto &simulation = session->application().simulation();
+    const auto agent = std::ranges::find_if(simulation.population().agents(),
+                                            [](const auto &each) { return each.active(); });
+    REQUIRE(agent != simulation.population().agents().end());
+    camera.viewport = {1280, 800};
+    run(*session, input, camera, 1);
+    input.move_to(camera.world_to_screen(simulation.bodies().world().body(agent->body()).position)).click();
+    run(*session, input, camera, 1);
+    input.move_to(rest);
+    camera.viewport = {1280, 300};
+    run(*session, input, camera, 1);
+    const auto inspector = rect_of(*session, "demo.inspector.panel");
+    REQUIRE(inspector.has_value());
+    CHECK(shows(*session, "demo.inspector.close"));
+    CHECK(shows(*session, "demo.inspector.lock"));
+    check_place(*session, "demo.hud.frame_times", {{1024, inspector->bottom() + 8}, {248, 92}});
+    CHECK(rect_of(*session, "demo.hud.frame_times")->bottom() <= 300 - kinetra_lab::statistics_space);
 }
 
 TEST_CASE("the move stick moves the player and the turn buttons turn it") {
