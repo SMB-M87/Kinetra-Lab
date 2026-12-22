@@ -893,6 +893,22 @@ TEST_CASE("the guarantee experiment gates agent pairs at zero in every run") {
         {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.1}])"));
 }
 
+TEST_CASE("Swarm's agents touch from the start without the guarantee and never with it") {
+    const auto bench = adapter({"swarm"},
+                               {{"off", R"({"geometry": {"guaranteedAvoidance": false}})"},
+                                {"on", R"({"geometry": {"guaranteedAvoidance": true}})"}},
+                               5);
+    const auto &swarm = bench.scenarios()[0];
+    const auto &off = bench.variants()[0], &on = bench.variants()[1];
+    for (const std::uint32_t seed : {0u, 1u, 2u}) {
+        CAPTURE(seed);
+        CHECK(play_crowd(swarm, off, seed, 1).agent_contact_episodes > 0);
+        const auto guaranteed = play_crowd(swarm, on, seed, bench.ticks(on));
+        CHECK(guaranteed.agents == 30);
+        CHECK(guaranteed.agent_contact_episodes == 0);
+    }
+}
+
 TEST_CASE("the mutation check runs the guarantee's contact gate beside two faults in the guarantee") {
     const auto read = [](const char *name) {
         std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);

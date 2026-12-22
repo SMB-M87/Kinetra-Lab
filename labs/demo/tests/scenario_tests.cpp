@@ -119,6 +119,48 @@ TEST_CASE("Under the guarantee Swarm's agents start apart and every other showca
     }
 }
 
+TEST_CASE("Under the guarantee Swarm follows the same slots from a start clear of its wall and player") {
+    demo::GeometrySettings free, guaranteed;
+    free.guaranteed_avoidance = false;
+    guaranteed.guaranteed_avoidance = true;
+    const auto off = demo::builtin_layout(demo::Scenario::swarm, free);
+    const auto on = demo::builtin_layout(demo::Scenario::swarm, guaranteed);
+    CHECK(on.player == off.player);
+    REQUIRE(on.homes.size() == off.homes.size());
+    REQUIRE((on.script && off.script));
+    const auto followed = demo::build_showcase(*on.script, on.homes.size(), 1);
+    for (std::size_t i = 0; i < on.homes.size(); ++i) {
+        CAPTURE(i);
+        CHECK(followed.slot_target(i) == off.homes[i]);
+    }
+    const demo::Simulation scene(0, 42, demo::Scenario::swarm, 1, guaranteed);
+    const auto &world = scene.bodies().world();
+    for (const auto &agent : scene.population().agents()) {
+        const auto &body = scene.bodies().body(agent.body());
+        CHECK_FALSE(kinetra::collide(body, world.body(scene.bodies().player())));
+        for (const auto wall : scene.streamer().handles())
+            CHECK_FALSE(kinetra::collide(body, world.body(wall)));
+    }
+}
+
+TEST_CASE("A simulation takes the geometry settings it is given in every scenario") {
+    demo::GeometrySettings chosen;
+    chosen.exact_predicates = true;
+    chosen.rotational_sweep = true;
+    chosen.guaranteed_avoidance = true;
+    chosen.guarantee_mutation = kinetra::GuaranteeMutation::drop_hard_constraint;
+    for (std::size_t index = 0; index < demo::scenario_labels().size(); ++index) {
+        const auto scenario = demo::scenario_at(index);
+        CAPTURE(demo::scenario_label(scenario));
+        const demo::Simulation given(4, 42, scenario, 1, chosen);
+        const auto &geometry = given.tuning().motion.geometry;
+        CHECK(geometry.exact_predicates);
+        CHECK(geometry.rotational_sweep);
+        CHECK(geometry.guaranteed_avoidance);
+        CHECK(geometry.guarantee_mutation == kinetra::GuaranteeMutation::drop_hard_constraint);
+    }
+}
+
 TEST_CASE("Gravity drops the authored bodies with Debug Mode off") {
     demo::Application application(48, 42, demo::Scenario::gravity);
     demo::DebugChoices choices;
