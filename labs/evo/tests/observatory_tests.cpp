@@ -593,17 +593,11 @@ TEST_CASE("RESTART ends one observation and begins the next in a folder of its o
 TEST_CASE("a run that cannot be observed says so: at once at the start, and after an end that could not be "
           "written (#1203)") {
     const auto directory = empty_directory("refused");
-    const auto taken = empty_directory("refused-2");
-    std::ofstream(taken) << "not a directory";
+    std::ofstream(directory) << "not a directory";
     {
         const auto observed = std::make_shared<evo::saves::ObservedRuns>(directory, schools);
-        auto application = meadow_run();
-        application->watch(observed);
-        play(*application, 5);
-        CHECK(refusal([&] { application->restart(); }).starts_with("Cannot make "));
-        CHECK(observed->ended().size() == 1);
+        CHECK(refusal([&] { meadow_run()->watch(observed); }).starts_with("Cannot make "));
     }
-    std::filesystem::remove_all(taken);
     std::filesystem::remove_all(directory);
     if (!std::filesystem::exists("/dev/full"))
         return;
@@ -616,4 +610,29 @@ TEST_CASE("a run that cannot be observed says so: at once at the start, and afte
     application.reset();
     CHECK(refusal([&] { (void)observed->ended(); }).starts_with("Cannot write the observatory in "));
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("RESTART leaves the folders of an earlier program as they are and takes the first free number "
+          "(#1203)") {
+    const auto directory = empty_directory("numbered");
+    const auto second = empty_directory("numbered-2"), third = empty_directory("numbered-3"),
+               fourth = empty_directory("numbered-4"), fifth = empty_directory("numbered-5");
+    std::filesystem::create_directories(second);
+    std::ofstream(second / "run.json") << "measured before";
+    std::filesystem::create_directories(fourth);
+    const auto observed = std::make_shared<evo::saves::ObservedRuns>(directory, schools);
+    auto application = meadow_run();
+    application->watch(observed);
+    play(*application, 5);
+    application->restart();
+    play(*application, 5);
+    application->restart();
+    application.reset();
+    REQUIRE(observed->ended().size() == 3);
+    CHECK(observed->ended()[1].folder == third);
+    CHECK(observed->ended()[2].folder == fifth);
+    CHECK(text_of(second / "run.json") == "measured before");
+    CHECK(std::filesystem::is_empty(fourth));
+    for (const auto &folder : {directory, second, third, fourth, fifth})
+        std::filesystem::remove_all(folder);
 }

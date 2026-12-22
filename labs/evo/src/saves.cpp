@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <sstream>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 
 namespace evo::saves {
@@ -73,13 +74,18 @@ ObservedRuns::ObservedRuns(std::filesystem::path folder, std::span<const std::st
 }
 
 std::filesystem::path ObservedRuns::next_folder() const {
-    if (ended_.empty())
+    if (running_.empty())
         return folder_;
-    auto sibling = std::filesystem::absolute(folder_).lexically_normal();
-    if (!sibling.has_filename())
-        sibling = sibling.parent_path();
-    sibling += "-" + std::to_string(ended_.size() + 1);
-    return sibling;
+    auto named = std::filesystem::absolute(folder_).lexically_normal();
+    if (!named.has_filename())
+        named = named.parent_path();
+    std::error_code unknown;
+    for (std::size_t number = 2;; ++number) {
+        auto sibling = named;
+        sibling += "-" + std::to_string(number);
+        if (!std::filesystem::exists(std::filesystem::symlink_status(sibling, unknown)))
+            return sibling;
+    }
 }
 
 void ObservedRuns::begin(const World &world) {
