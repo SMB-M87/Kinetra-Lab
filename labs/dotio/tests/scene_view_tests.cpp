@@ -186,7 +186,8 @@ std::optional<ui::Rect> changed_area(const Picture &before, const Picture &after
         if (std::equal(before.begin() + std::ptrdiff_t(i), before.begin() + std::ptrdiff_t(i) + 3,
                        after.begin() + std::ptrdiff_t(i)))
             continue;
-        const Vec2 pixel{float(i / 4 % wide), float(i / 4 / wide)};
+        const std::size_t at = i / 4, column = at % wide, row = at / wide;
+        const Vec2 pixel{float(column), float(row)};
         const kinetra::Aabb here{pixel, pixel + Vec2{1, 1}};
         area = area ? area->merged(here) : here;
     }
