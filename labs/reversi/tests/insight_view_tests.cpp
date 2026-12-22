@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -349,4 +350,498 @@ TEST_CASE("the longest heading and the longest answer to HINT fit their places")
         CHECK(width("SOLVER looks for your move") <= layout.status.size.x);
         CHECK(width("SOLVER would play h8") <= layout.status.size.x);
     }
+}
+
+namespace {
+constexpr float slack = 0.01f;
+
+struct Watched {
+    Table table;
+    Insight insight{};
+
+    void look_at(View view) {
+        while (insight.view() != view)
+            insight.turn_view();
+    }
+    void frame() {
+        table.advance(step);
+        insight.advance(step, table);
+    }
+    void wait_for_your_turn() {
+        int frames = 0;
+        do {
+            REQUIRE(++frames < 100000);
+            frame();
+        } while (table.stage() != Stage::choosing && table.stage() != Stage::over);
+    }
+    void wait_until_shown() {
+        for (int frames = 0; !insight.shown(); frame())
+            REQUIRE(++frames < 10000);
+    }
+    bool reach_pass_of(Turn side) {
+        for (int frames = 0; frames < 100000 && table.stage() != Stage::over; ++frames) {
+            if (table.stage() == Stage::passing && table.match().turn() == side)
+                return true;
+            if (table.stage() == Stage::choosing)
+                table.place(first_choice(table));
+            frame();
+        }
+        return false;
+    }
+};
+
+struct Drawn {
+    ui::Theme look = theme();
+    kinetra::Input input{};
+    ui::FrameState state{};
+    ui::Frame frame;
+    Layout layout;
+
+    explicit Drawn(Vec2 window)
+        : frame(input, look, kinetra::DebugMenu::scale(window), state), layout(layout_for(window)) {}
+    std::vector<ui::Rect> places(std::string_view card) const {
+        std::vector<ui::Rect> found;
+        for (const ui::ExplainEntry &entry : frame.explained().entries())
+            if (entry.card == card)
+                found.push_back(entry.rect);
+        return found;
+    }
+    Bitboard squares(std::string_view card) const {
+        Bitboard found = 0;
+        for (const ui::Rect place : places(card)) {
+            const auto square = layout.square_at(place.center());
+            REQUIRE(square);
+            CHECK(place.left() >= layout.square(*square).left() - slack);
+            CHECK(place.right() <= layout.square(*square).right() + slack);
+            CHECK(place.top() >= layout.square(*square).top() - slack);
+            CHECK(place.bottom() <= layout.square(*square).bottom() + slack);
+            CHECK_MESSAGE((found & square_bit(*square)) == 0, "two marks on " << square_name(*square));
+            found |= square_bit(*square);
+        }
+        return found;
+    }
+};
+
+std::string signed_lead(kinetra::GameValue lead) {
+    return (lead > 0 ? "+" : "") + std::to_string(lead);
+}
+
+std::string panel_card(std::string_view card) {
+    if (card == "reversi.insight.choice")
+        return "1 move";
+    if (card == "reversi.insight.depth" || card == "reversi.insight.endgame" ||
+        card == "reversi.insight.positions" || card == "reversi.insight.cut_off" ||
+        card == "reversi.insight.seen_before")
+        return "2 counts";
+    return card == "reversi.insight.line" ? "3 line" : "4 value";
+}
+}
+
+TEST_CASE("every value MINIMAX 2 shows is your lead in discs after the best answer, in both colors") {
+    for (const Side human : {Side::black, Side::white})
+        for (const View view : {View::its_move, View::your_moves}) {
+            Watched game{Table({.seed = 4, .opponent = Opponent::minimax, .human = human})};
+            game.look_at(view);
+            game.wait_for_your_turn();
+            for (int turn = 0; turn < 6; ++turn) {
+                CAPTURE(turn);
+                REQUIRE(game.table.place(first_choice(game.table)));
+                game.wait_for_your_turn();
+                game.wait_until_shown();
+                const Seen &seen = *game.insight.shown();
+                const auto moves = reversi::testing::moves_of(seen.position);
+                REQUIRE(seen.answer.values.size() == moves.size());
+                for (std::size_t index = 0; index < moves.size(); ++index) {
+                    const auto after = reversi::testing::plain_minimax(Game{}, count_discs,
+                                                                       play(seen.position, moves[index]), 1);
+                    CHECK(seen.answer.values[index].move == moves[index]);
+                    CHECK(value_text(seen.answer, seen.answer.values[index].value, human) ==
+                          signed_lead(human == Side::black ? after : -after));
+                }
+            }
+        }
+}
+
+TEST_CASE("a hint is refused during a pass and after the end, and a refused hint does not come later") {
+    int passes = 0;
+    for (std::uint32_t seed = 0; seed < 200 && passes == 0; ++seed) {
+        Watched game{Table({.seed = seed, .opponent = Opponent::greedy})};
+        for (const Turn side : {Turn::human, Turn::opponent}) {
+            if (!game.reach_pass_of(side))
+                continue;
+            ++passes;
+            CHECK_FALSE(game.insight.ask_hint(game.table));
+            game.wait_for_your_turn();
+            game.frame();
+            CHECK_FALSE(game.insight.looking_for_hint());
+            CHECK_FALSE(game.insight.hint());
+        }
+        while (game.table.stage() != Stage::over) {
+            if (game.table.stage() == Stage::choosing)
+                game.table.place(first_choice(game.table));
+            game.frame();
+        }
+        CHECK_FALSE(game.insight.ask_hint(game.table));
+        CHECK_FALSE(game.insight.looking_for_hint());
+    }
+    CHECK(passes > 0);
+}
+
+TEST_CASE("a move in the middle of a search drops it, and the next turn has a search of its own") {
+    for (const bool hinted : {false, true}) {
+        CAPTURE(hinted);
+        Watched game{Table({.seed = 4, .opponent = Opponent::strategist})};
+        play_turns(game.table, 4);
+        game.look_at(View::your_moves);
+        game.frame();
+        game.frame();
+        if (hinted) {
+            REQUIRE(game.insight.ask_hint(game.table));
+            game.frame();
+        }
+        REQUIRE(game.insight.looking());
+        REQUIRE(game.table.place(first_choice(game.table)));
+        game.frame();
+        CHECK_FALSE(game.insight.looking());
+        CHECK_FALSE(game.insight.shown());
+        CHECK_FALSE(game.insight.looking_for_hint());
+        game.wait_for_your_turn();
+        CHECK_FALSE(game.insight.shown());
+        game.wait_until_shown();
+        CHECK(game.insight.shown()->by == Opponent::strategist);
+        CHECK(game.insight.shown()->position == game.table.match().position());
+        check_same(game.insight.shown()->answer,
+                   answer(Opponent::strategist, game.table.match().position(), 0));
+    }
+}
+
+TEST_CASE("HINT in the middle of the opponent's search takes SOLVER's own frames, and the view follows it") {
+    Watched game{Table({.seed = 4, .opponent = Opponent::strategist})};
+    play_turns(game.table, 4);
+    for (int frames = 0; frames < 30; ++frames)
+        game.frame();
+    CHECK_FALSE(game.insight.looking());
+    game.look_at(View::your_moves);
+    game.frame();
+    REQUIRE(game.insight.looking());
+    REQUIRE(game.insight.ask_hint(game.table));
+    CHECK_FALSE(game.insight.shown());
+    const Answer searched = answer(Opponent::solver, game.table.match().position(), 0);
+    std::uint64_t frames = 0;
+    for (; !game.insight.hint(); game.frame())
+        REQUIRE(++frames < 10000);
+    CHECK(frames == (searched.nodes + nodes_per_frame - 1) / nodes_per_frame);
+    CHECK_FALSE(game.insight.looking());
+    REQUIRE(game.insight.shown());
+    CHECK(game.insight.shown()->by == hint_giver);
+    check_same(game.insight.shown()->answer, searched);
+}
+
+TEST_CASE("the last move shown is always the newest it made, over games in which either side passes") {
+    int between_passes = 0, after_own_pass = 0;
+    for (std::uint32_t seed = 0; seed < 40 && (between_passes == 0 || after_own_pass == 0); ++seed) {
+        CAPTURE(seed);
+        Watched game{Table({.seed = seed, .opponent = Opponent::greedy})};
+        game.look_at(View::its_move);
+        std::optional<Match> answered;
+        while (game.table.stage() != Stage::over) {
+            const Match before = game.table.match();
+            const Stage stage = game.table.stage();
+            if (stage == Stage::choosing)
+                REQUIRE(game.table.place(first_choice(game.table)));
+            game.frame();
+            const auto &moves = game.table.match().moves();
+            if (stage == Stage::thinking && moves.size() > before.moves().size()) {
+                between_passes += !before.moves().empty() && before.moves().back().is_pass();
+                answered = before;
+            }
+            after_own_pass += stage == Stage::passing && before.turn() == Turn::opponent;
+            if (!answered) {
+                REQUIRE_FALSE(game.insight.shown());
+                continue;
+            }
+            REQUIRE(game.insight.shown());
+            REQUIRE(game.insight.shown()->position == answered->position());
+            REQUIRE(game.insight.shown()->answer.move == moves[answered->moves().size()]);
+            REQUIRE(game.insight.on_board(game.table) == (moves.size() == answered->moves().size() + 1));
+        }
+    }
+    CHECK(between_passes > 0);
+    CHECK(after_own_pass > 0);
+}
+
+TEST_CASE("a new game forgets the last move, your moves and the hint, and keeps the view open") {
+    for (const int turns : {0, 1}) {
+        CAPTURE(turns);
+        Watched game{Table({.seed = 4, .opponent = Opponent::minimax})};
+        play_turns(game.table, turns);
+        game.look_at(View::your_moves);
+        game.wait_until_shown();
+        REQUIRE(game.insight.ask_hint(game.table));
+        game.wait_until_shown();
+        REQUIRE(game.insight.hint());
+        game.table.new_game();
+        game.insight.advance(0, game.table);
+        CHECK_FALSE(game.insight.hint());
+        CHECK_FALSE(game.insight.shown());
+        CHECK(game.insight.view() == View::your_moves);
+        game.wait_until_shown();
+        CHECK(game.insight.shown()->by == Opponent::minimax);
+        CHECK(game.insight.shown()->position == Position{});
+        CHECK(game.insight.ask_hint(game.table));
+        game.look_at(View::its_move);
+        CHECK_FALSE(game.insight.shown());
+        CHECK(insight_note(game.table, game.insight) == "MINIMAX 2 has not moved yet.");
+    }
+}
+
+TEST_CASE("the board marks each move with its value and each empty square of the line with a disc") {
+    int passes_in_a_line = 0;
+    for (const Side human : {Side::black, Side::white})
+        for (const View view : {View::its_move, View::your_moves}) {
+            Watched game{Table({.seed = 4, .opponent = Opponent::alpha_beta, .human = human})};
+            game.look_at(view);
+            game.wait_for_your_turn();
+            while (game.table.stage() != Stage::over) {
+                CAPTURE(game.table.match().moves().size());
+                game.frame();
+                Drawn drawn(phone);
+                insight_marks(drawn.frame, drawn.layout, game.table, game.insight);
+                if (const Seen *seen = game.insight.shown()) {
+                    Bitboard valued = 0, line = 0;
+                    for (const Move move : reversi::testing::moves_of(seen->position))
+                        valued |= square_bit(move.square);
+                    for (const Move move : seen->answer.principal_variation) {
+                        line |= square_bit(move.square);
+                        passes_in_a_line += move.is_pass();
+                    }
+                    CHECK(drawn.squares("reversi.insight.value") == valued);
+                    CHECK(drawn.squares("reversi.insight.line") ==
+                          (line & game.table.match().position().empty()));
+                }
+                CHECK(drawn.places("reversi.hud.hint").empty());
+                REQUIRE(game.table.place(first_choice(game.table)));
+                game.insight.advance(0, game.table);
+                Drawn moved(phone);
+                insight_marks(moved.frame, moved.layout, game.table, game.insight);
+                CHECK(moved.frame.explained().entries().empty());
+                game.wait_for_your_turn();
+                if (view == View::your_moves && game.table.stage() == Stage::choosing)
+                    game.wait_until_shown();
+            }
+        }
+    CHECK(passes_in_a_line > 0);
+}
+
+TEST_CASE("a hint frames its square alone, with the view closed as well, until the next move") {
+    Player player(phone, {.seed = 4, .opponent = Opponent::greedy});
+    while (disc_count(player.table().match().position().empty()) > 9)
+        player.play_turn();
+    REQUIRE(player.table().stage() == Stage::choosing);
+    player.press(Key::h);
+    int frames = 0;
+    for (; !player.session->insight().hint(); player.touch.frames(1))
+        REQUIRE(++frames < 10000);
+    player.touch.frames(1);
+    const Square hinted = player.session->insight().hint()->answer.move.square;
+    CHECK((player.table().match().choices() & square_bit(hinted)) != 0);
+    const auto framed = [&] {
+        Bitboard squares = 0;
+        for (const ui::ExplainEntry &entry : player.session->explained().entries())
+            if (const auto square = player.layout.square_at(entry.rect.center());
+                square && entry.card == "reversi.hud.hint")
+                squares |= square_bit(*square);
+        return squares;
+    };
+    CHECK(framed() == square_bit(hinted));
+    for (int press = 0; press < 3; ++press) {
+        player.press(Key::v);
+        player.touch.frames(1);
+        CHECK(framed() == square_bit(hinted));
+    }
+    player.tap(player.layout.square(hinted).center());
+    player.touch.frames(1);
+    CHECK(framed() == 0);
+}
+
+TEST_CASE("a game goes on frame for frame the same while you look inside and ask for hints") {
+    const auto frames_of_a_game = [](MatchSettings settings, bool looking) {
+        Player player(desktop, settings);
+        std::vector<std::size_t> played;
+        int waited = 0;
+        while (player.table().stage() != Stage::over) {
+            REQUIRE(played.size() < 100000);
+            waited = player.table().stage() == Stage::choosing ? waited + 1 : 0;
+            if (looking && played.size() % 7 == 3)
+                player.touch.input.tap(Key::v);
+            if (looking && waited == 2 && disc_count(player.table().match().position().empty()) <= 7)
+                player.touch.input.tap(Key::h);
+            if (waited == 5)
+                player.touch.input.touch_tap(1, player.layout.square(first_choice(player.table())).center());
+            player.touch.frames(1);
+            played.push_back(player.table().match().moves().size());
+        }
+        for (const Move move : player.table().match().moves())
+            played.push_back(move.square);
+        return played;
+    };
+    for (const Opponent opponent : {Opponent::random, Opponent::greedy, Opponent::minimax})
+        for (const Side human : {Side::black, Side::white}) {
+            CAPTURE(card_of(opponent).name);
+            const MatchSettings settings{.seed = 11, .opponent = opponent, .human = human};
+            CHECK(frames_of_a_game(settings, true) == frames_of_a_game(settings, false));
+        }
+}
+
+TEST_CASE("the settings panel holds a hint, and no key turns the view behind it") {
+    Player player(desktop, {.seed = 4, .opponent = Opponent::strategist});
+    player.press(Key::h);
+    REQUIRE(player.session->insight().looking_for_hint());
+    player.press(Key::control);
+    player.press(Key::v);
+    player.touch.frames(200);
+    CHECK(player.session->insight().looking_for_hint());
+    CHECK(player.session->insight().view() == View::closed);
+    player.press(Key::control);
+    int frames = 0;
+    for (; !player.session->insight().hint(); player.touch.frames(1))
+        REQUIRE(++frames < 200);
+}
+
+TEST_CASE("the end screen takes no key for the view behind it, and the next game takes it again") {
+    Player player(phone, {.seed = 1, .opponent = Opponent::random});
+    while (player.table().stage() != Stage::over)
+        player.play_turn();
+    int frames = 0;
+    for (; !player.session->end_screen(); player.touch.frames(1))
+        REQUIRE(++frames < 1000);
+    player.press(Key::v);
+    player.press(Key::h);
+    CHECK(player.session->insight().view() == View::closed);
+    CHECK_FALSE(player.session->insight().looking_for_hint());
+    player.press(Key::r);
+    REQUIRE(player.table().stage() == Stage::choosing);
+    player.press(Key::v);
+    player.press(Key::h);
+    CHECK(player.session->insight().view() == View::its_move);
+    CHECK(player.session->insight().looking_for_hint());
+}
+
+TEST_CASE("the words of the view name who looked, what it chose and how the game ends") {
+    const auto holds = [](const std::string &text, std::string_view part) {
+        return text.find(part) != std::string::npos;
+    };
+    Watched random{Table({.seed = 4, .opponent = Opponent::random})};
+    random.look_at(View::its_move);
+    random.frame();
+    CHECK(insight_note(random.table, random.insight) == "RANDOM has not moved yet.");
+    random.look_at(View::your_moves);
+    random.frame();
+    CHECK(holds(insight_note(random.table, random.insight), "RANDOM"));
+    CHECK(holds(insight_note(random.table, random.insight), "HINT"));
+    REQUIRE(random.table.place(first_choice(random.table)));
+    random.frame();
+    CHECK(holds(insight_note(random.table, random.insight), "your turn"));
+    random.wait_for_your_turn();
+    random.look_at(View::its_move);
+    CHECK(holds(insight_note(random.table, random.insight), "RANDOM"));
+    CHECK(holds(insight_note(random.table, random.insight),
+                " " + move_name(random.table.match().moves().back()) + " "));
+
+    int won = 0, lost = 0;
+    for (const Side human : {Side::black, Side::white})
+        for (const std::uint32_t seed : {1u, 2u, 3u, 4u}) {
+            Watched game{Table({.seed = seed, .opponent = Opponent::greedy, .human = human})};
+            game.wait_for_your_turn();
+            while (game.table.stage() == Stage::choosing &&
+                   disc_count(game.table.match().position().empty()) > 7) {
+                REQUIRE(game.table.place(first_choice(game.table)));
+                game.wait_for_your_turn();
+            }
+            if (game.table.stage() != Stage::choosing)
+                continue;
+            game.look_at(View::your_moves);
+            REQUIRE(game.insight.ask_hint(game.table));
+            CHECK(holds(insight_note(game.table, game.insight), "SOLVER"));
+            game.wait_until_shown();
+            REQUIRE(game.insight.shown()->answer.proven);
+            Position end = game.table.match().position();
+            while (!finished(end))
+                end = play(end, answer(Opponent::solver, end, 0).move);
+            const int lead = disc_count(end.of(human)) - disc_count(end.of(opponent(human)));
+            const std::string note = insight_note(game.table, game.insight);
+            CAPTURE(note);
+            CHECK(holds(note, lead == 0  ? "it is a draw."
+                              : lead > 0 ? "you win by " + std::to_string(lead) + "."
+                                         : "you lose by " + std::to_string(-lead) + "."));
+            won += lead > 0;
+            lost += lead < 0;
+        }
+    CHECK(won > 0);
+    CHECK(lost > 0);
+}
+
+TEST_CASE("the panel shows the move, the counts, the line and the parts in that order, inside its place") {
+    std::vector<Watched> games;
+    for (const Opponent opponent :
+         {Opponent::greedy, Opponent::minimax, Opponent::alpha_beta, Opponent::strategist}) {
+        games.push_back({Table({.seed = 4, .opponent = opponent})});
+        play_turns(games.back().table, 2);
+        games.back().look_at(View::its_move);
+        games.back().insight.advance(0, games.back().table);
+        REQUIRE(games.back().insight.shown());
+    }
+    for (const Watched &game : games)
+        for (float width = 320; width <= 1920; width += 80)
+            for (float height = 568; height <= 1240; height += 48) {
+                CAPTURE(width);
+                CAPTURE(height);
+                Drawn drawn({width, height});
+                insight_panel(drawn.frame, drawn.layout.insight, game.table, game.insight);
+                std::vector<std::string> order;
+                float bottom = drawn.layout.insight.top();
+                for (const ui::ExplainEntry &entry : drawn.frame.explained().entries()) {
+                    REQUIRE(entry.rect.left() >= drawn.layout.insight.left() - slack);
+                    REQUIRE(entry.rect.right() <= drawn.layout.insight.right() + slack);
+                    REQUIRE(entry.rect.top() >= drawn.layout.insight.top() - slack);
+                    REQUIRE(entry.rect.bottom() <= drawn.layout.insight.bottom() + slack);
+                    const std::string part = panel_card(entry.card);
+                    if (order.empty() || order.back() != part) {
+                        REQUIRE(entry.rect.top() >= bottom - slack);
+                        order.push_back(part);
+                    }
+                    bottom = std::max(bottom, entry.rect.bottom());
+                }
+                REQUIRE(std::ranges::is_sorted(order));
+                REQUIRE(std::ranges::adjacent_find(order) == order.end());
+            }
+}
+
+TEST_CASE(
+    "the bars of an evaluation stand in the panel all together with room for their words, or not at all") {
+    Watched game{Table({.seed = 4, .opponent = Opponent::strategist})};
+    play_turns(game.table, 1);
+    game.look_at(View::its_move);
+    game.insight.advance(0, game.table);
+    REQUIRE(game.insight.shown());
+    int with_bars = 0, without = 0;
+    for (float width = 320; width <= 1920; width += 40)
+        for (float height = 568; height <= 1240; height += 24) {
+            CAPTURE(width);
+            CAPTURE(height);
+            Drawn drawn({width, height});
+            insight_panel(drawn.frame, drawn.layout.insight, game.table, game.insight);
+            const std::size_t mobility = drawn.places("reversi.insight.mobility").size();
+            REQUIRE(mobility <= 1);
+            for (const char *part :
+                 {"reversi.board.corner", "reversi.insight.stability", "reversi.insight.parity"})
+                REQUIRE(drawn.places(part).size() == mobility);
+            const float words = ui::text_height(drawn.look, ui::TextRole::small) * drawn.frame.scale();
+            for (const char *part : {"reversi.insight.mobility", "reversi.insight.stability"})
+                for (const ui::Rect bar : drawn.places(part))
+                    REQUIRE(bar.size.y >= words);
+            ++(mobility ? with_bars : without);
+        }
+    CHECK(with_bars > 0);
+    CHECK(without > 0);
 }
