@@ -19,7 +19,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "CALL action",
             "How loud it calls: above zero it calls, and creatures within reach hear it.",
             "Nobody taught a meaning: a call is worth what its listeners make of it.",
-            "Find a caller and see HEARD BY count its listeners.",
+            "In debug mode, click a caller: HEARD BY counts its listeners.",
             "labs/evo/docs/cards.md#a-creature-up-close",
         },
         kinetra::ui::ExplainCard{
@@ -66,7 +66,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.brain.hidden",
             "Hidden units",
             "Twelve units between the senses and the actions, each a weighted mix of the senses.",
-            "In a mind a unit also remembers; a framed one fades slowly, over the decisions beside it.",
+            "In a mind a unit also remembers; debug mode frames those that fade slowly.",
             "Watch which units light when food comes into reach.",
             "labs/evo/docs/cards.md#a-creature-up-close",
         },
@@ -801,8 +801,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.food",
             "Food in sight",
-            "The food within its senses' reach, for a hunter its prey; the bar fills as it is nearer.",
-            "What lies out of reach does not exist for it.",
+            "The food within its circle, for a hunter its prey; the bar fills as it is nearer.",
+            "It smells food from further away too, so with 0 SEEN it can still have a goal.",
             "Drop food at the edge of its circle and watch the bar.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
@@ -921,9 +921,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.see_senses",
             "SENSES",
-            "A circle per creature: how far it senses, in its own body radii.",
-            "A creature knows only what lies within this circle.",
-            "Find food just outside a creature's circle and watch it miss it.",
+            "A circle per creature: how far it sees kin, rocks and hunters.",
+            "It smells food or prey from three times as far, so its goal can lie outside the circle.",
+            "Drop food just outside a creature's circle and watch it turn to it all the same.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
@@ -977,9 +977,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.layer.senses",
             "Senses",
-            "A circle per creature: how far it senses, in its own body radii.",
-            "A creature knows only what lies within this circle.",
-            "Find food just outside a creature's circle and watch it miss it.",
+            "A circle per creature: how far it sees kin, rocks and hunters.",
+            "It smells food or prey from three times as far, so its goal can lie outside the circle.",
+            "Drop food just outside a creature's circle and watch it turn to it all the same.",
             "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
@@ -1043,7 +1043,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "First child",
             "The founder's first child, just born where the ring widens, named BO.",
             "The split is the line's first step; every creature of the line comes from it.",
-            "Click BO to follow it instead, with its brain open.",
+            "Click BO to follow it instead, then press LAB to see its brain at work.",
             "labs/evo/docs/cards.md#one-line",
         },
         kinetra::ui::ExplainCard{
@@ -1139,7 +1139,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Call",
             "A creature that calls: the pale circle grows with the call's loudness.",
             "Others within reach hear the loudest call as a direction; nobody taught what it means.",
-            "Click a caller to see who heard it, under HEARD BY.",
+            "In debug mode, click a caller: HEARD BY counts who heard it.",
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
@@ -1187,7 +1187,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Grazer",
             "A creature that eats food: its own color, a rim in its tribe's color, brighter when fed.",
             "Its brain is a small neural network; its founder learned it in another lab's school.",
-            "Click it to follow it and see its brain at work at the right.",
+            "Click it to follow it, then press LAB to see its brain at work.",
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
@@ -1241,8 +1241,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.object.reach",
             "Reach of its senses",
-            "A circle around the selected creature: how far its senses reach, in its own body radii.",
-            "Nothing beyond it counts: food, kin and hunters outside are not sensed.",
+            "A circle around the selected creature: how far it sees kin, rocks and hunters.",
+            "It smells food or prey from three times as far, so its goal can lie outside the circle.",
             "In LAB, turn SENSES on and off: on, every creature shows its circle.",
             "labs/evo/docs/cards.md#a-creature-up-close",
         },
