@@ -215,16 +215,16 @@ TEST_CASE("Dotio points at the walls and enemies it shows after the maze moved a
         const auto home = dotio::Grid::cell_of(world.get_player().body.position);
         int walls = 0, enemies = 0, outside = 0;
         for (int row = home.row - 3; row <= home.row + 3; ++row)
-            for (int beside = home.column - 5; beside <= home.column + 5; ++beside) {
-                const Vec2 center = dotio::Grid::center_of({row, beside});
-                const bool wall = world.terrain_cell(row, beside) != 0;
+            for (int across = home.column - 5; across <= home.column + 5; ++across) {
+                const Vec2 center = dotio::Grid::center_of({row, across});
+                const bool wall = world.terrain_cell(row, across) != 0;
                 const bool crate = std::ranges::any_of(world.get_objects(), [&](const auto &object) {
                     return kinetra::distance(object.body.position, center) < 120;
                 });
                 if (crate || kinetra::distance(center, world.get_player().body.position) < 120)
                     continue;
                 CAPTURE(row);
-                CAPTURE(beside);
+                CAPTURE(across);
                 auto &enemy = dotio::testing::wake(world, 0, center);
                 enemy.is_active = !wall;
                 const float top = wall ? dotio::solid_height::wall : dotio::standing_height(enemy);
