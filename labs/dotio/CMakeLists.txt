@@ -160,7 +160,8 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_dotio_presentation_tests PREFIX kinetra_dotio_graphics
-        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing
+        SOURCES tests/presentation_tests.cpp tests/scene_view_tests.cpp
+        LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing
         LABELS graphics)
 endif()
 add_executable(kinetra_dotio src/main.cpp)
