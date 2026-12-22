@@ -1998,6 +1998,171 @@ TEST_CASE("in every lab the browser's answer that comes after the start shows wh
     CHECK(browser.answer->asked == 1);
 }
 
+namespace {
+struct LabPage {
+    Browser browser;
+    std::shared_ptr<FakeFiles> files{std::make_shared<FakeFiles>()};
+    std::shared_ptr<kinetra_lab::RunSettings> settings;
+    std::vector<kinetra::ApplicationRegistration> registrations;
+    std::unique_ptr<kinetra::Session> session;
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+    std::string lab;
+    float density;
+
+    LabPage(const std::tuple<std::size_t, std::size_t, std::string> &start, kinetra::Vec2 viewport,
+            float pixels = 1)
+        : settings(std::make_shared<kinetra_lab::RunSettings>(browser.store)), lab(std::get<2>(start)),
+          density(pixels) {
+        REQUIRE(browser.store->write("test/one.txt", std::string(std::size_t{14} << 10U, 'x')));
+        launcher::Options options{0, 42, 0};
+        options.store = browser.store;
+        options.settings = settings;
+        options.page_files = files;
+        options.my_data = true;
+        registrations = launcher::applications(options);
+        camera.viewport = viewport;
+        session = registrations[std::get<0>(start)].create(camera, std::get<1>(start));
+    }
+
+    void frame() {
+        auto now = input.next_frame();
+        now.density = density;
+        session->advance(1.0 / 60, now, camera);
+    }
+    std::optional<kinetra::ui::Rect> shown(std::string_view name) const {
+        const auto entries = lab_session(*session)->explained().entries();
+        const auto found = std::ranges::find_if(entries, [&](const kinetra::ui::ExplainEntry &entry) {
+            return !entry.world && entry.card == lab + ".settings." + std::string(name);
+        });
+        return found == entries.end() ? std::nullopt : std::optional(found->rect);
+    }
+    kinetra::ui::Rect rect(std::string_view name) const {
+        const auto found = shown(name);
+        CAPTURE(name);
+        REQUIRE(found);
+        return *found;
+    }
+    void toggle_with_the_key() {
+        input.tap(kinetra::Key::control);
+        frame();
+        frame();
+    }
+    void tap(kinetra::Vec2 point) {
+        input.touch_down(1, point);
+        frame();
+        input.touch_up(1);
+        frame();
+        frame();
+    }
+    void press(std::string_view name) {
+        const auto row = rect(name);
+        const float scale = row.size.x / kinetra::SettingsOverlay::panel_width;
+        input
+            .move_to(
+                {row.left() + (kinetra::SettingsOverlay::action_left + 4) * scale, row.top() + 9 * scale})
+            .click();
+        frame();
+        frame();
+    }
+    const launcher::Notice *open_notice() const {
+        const auto *with = dynamic_cast<const launcher::WithMyData *>(session.get());
+        return with ? dynamic_cast<const launcher::Notice *>(with->notice()) : nullptr;
+    }
+};
+}
+
+TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)") {
+    for (const auto &start : lab_starts) {
+        LabPage page(start, {1170, 2532}, 3);
+        CAPTURE(page.lab);
+        const kinetra::Vec2 button{30, 60};
+        page.tap(button);
+        const float waiting = page.rect("this_browser").size.y;
+        const float scale = page.rect("panel").size.x / kinetra::SettingsOverlay::panel_width;
+        page.tap(page.rect("resume").center());
+        REQUIRE_FALSE(page.shown("panel"));
+
+        page.browser.answer->keeping = kinetra_lab::Keeping::kept;
+        page.tap(button);
+        CHECK_MESSAGE(waiting - page.rect("this_browser").size.y == doctest::Approx(12 * scale).epsilon(0.01),
+                      "KEEPS IT takes one line less than MAY CLEAR");
+        CHECK_FALSE(page.open_notice());
+    }
+}
+
+TEST_CASE("THIS BROWSER stands under IMPORT in every lab's settings panel (#475)") {
+    for (const auto &start : lab_starts) {
+        LabPage page(start, {430, 932});
+        CAPTURE(page.lab);
+        page.toggle_with_the_key();
+        CHECK(page.rect("export").bottom() == doctest::Approx(page.rect("import").top()));
+        CHECK(page.rect("import").bottom() == doctest::Approx(page.rect("this_browser").top()));
+        CHECK(page.rect("this_browser").bottom() <= page.rect("sim_controls").top() + 0.1f);
+        CHECK_FALSE(page.shown("data_folder"));
+    }
+}
+
+TEST_CASE("after the browser's answer changed the panel, its rows still work in every lab (#475)") {
+    for (const auto &start : lab_starts) {
+        LabPage page(start, {430, 932});
+        CAPTURE(page.lab);
+        page.toggle_with_the_key();
+        page.toggle_with_the_key();
+        REQUIRE_FALSE(page.shown("panel"));
+        page.browser.answer->keeping = kinetra_lab::Keeping::kept;
+        page.toggle_with_the_key();
+
+        const bool calm = page.settings->accessibility()->calm;
+        page.press("calm_mode");
+        CHECK(page.settings->accessibility()->calm == !calm);
+
+        page.press("this_browser");
+        REQUIRE(page.open_notice());
+        CHECK(page.open_notice()->heading() == "THIS BROWSER");
+        CHECK(page.open_notice()->text().find("has agreed to keep them") != std::string::npos);
+        page.input.tap(kinetra::Key::enter);
+        page.frame();
+        page.frame();
+        REQUIRE_FALSE(page.open_notice());
+
+        CHECK(page.files->downloads.empty());
+        page.press("export");
+        REQUIRE(page.files->downloads.size() == 1);
+        CHECK(page.files->downloads[0].second.find("test/one.txt") != std::string::npos);
+    }
+}
+
+namespace {
+void check_panel_fits(const std::vector<std::string> &open) {
+    for (const auto &start : lab_starts)
+        for (const auto &[viewport, density] :
+             {std::pair{kinetra::Vec2{1170, 2532}, 3.f}, std::pair{kinetra::Vec2{2532, 1170}, 3.f},
+              std::pair{kinetra::Vec2{1280, 800}, 1.f}}) {
+            LabPage page(start, viewport, density);
+            CAPTURE(page.lab);
+            CAPTURE(viewport.x);
+            page.toggle_with_the_key();
+            const float folded = page.rect("panel").size.y;
+            for (const auto &section : open)
+                page.press(section);
+            CHECK((page.rect("panel").size.y > folded) == !open.empty());
+            CHECK(page.rect("panel").top() >= 0);
+            CHECK(page.rect("resume").bottom() <= viewport.y);
+        }
+}
+}
+
+TEST_CASE("every lab's settings panel stays inside the page with at most one help section open (#475)") {
+    check_panel_fits({});
+    check_panel_fits({"sim_controls"});
+    check_panel_fits({"debug_controls"});
+}
+
+TEST_CASE("every lab's settings panel stays inside the page with both help sections open (#475)") {
+    check_panel_fits({"debug_controls", "sim_controls"});
+}
+
 TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay's scale") {
     const std::vector<std::string> sim(5, "WASD / ARROWS  MOVE"), debug(3, "1 - 6  TOGGLE LAYERS");
     const auto long_folder = fs::path("/home/someone/.local/share/kinetra-lab/profiles/default/data");
