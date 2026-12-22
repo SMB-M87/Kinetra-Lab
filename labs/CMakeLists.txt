@@ -74,6 +74,8 @@ endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_lab_guide_tests PREFIX kinetra_lab_guide
         SOURCES shared/tests/guide_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::Runtime)
+    kinetra_add_doctest(kinetra_lab_explain_session_tests PREFIX kinetra_lab_explain_session
+        SOURCES shared/tests/explain_session_tests.cpp LIBRARIES kinetra_lab_testing kinetra_lab Kinetra::Runtime)
     kinetra_add_doctest(kinetra_lab_file_picker_tests PREFIX kinetra_lab_file_picker
         SOURCES shared/tests/file_picker_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::Runtime)
     if(KINETRA_TEST_GRAPHICS)

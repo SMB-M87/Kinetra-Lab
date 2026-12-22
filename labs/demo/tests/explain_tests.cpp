@@ -4,6 +4,7 @@
 #include "demo/testing/scenes.h"
 
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/settings_view.h>
@@ -12,9 +13,7 @@
 
 #include <doctest/doctest.h>
 
-#include <algorithm>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,75 +21,16 @@
 namespace {
 using kinetra::Key;
 using kinetra::SyntheticInput;
+using kinetra_lab::testing::check_toolbar;
+using kinetra_lab::testing::overlap;
+using kinetra_lab::testing::rect_of;
+using kinetra_lab::testing::run;
+using kinetra_lab::testing::shows;
+using kinetra_lab::testing::toggle_debug_mode;
+using kinetra_lab::testing::unexplained;
 
 constexpr kinetra::Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
 
-std::size_t unexplained(const demo::Session &session) {
-    const auto missing = kinetra::ui::unexplained(session.explained(), session.cards());
-    for (const auto &entry : missing)
-        MESSAGE("no card for '" << entry.card << "' at " << entry.rect.corner.x << ","
-                                << entry.rect.corner.y);
-    return missing.size();
-}
-
-bool shows(const demo::Session &session, std::string_view card) {
-    for (const auto &entry : session.explained().entries())
-        if (entry.card == card)
-            return true;
-    return false;
-}
-
-void run(demo::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
-    for (int frame = 0; frame < frames; ++frame)
-        session.advance(1.0 / 60, input.next_frame(), camera);
-}
-
-std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
-    using Overlay = kinetra::SettingsOverlay;
-    std::vector<kinetra::ui::ExplainEntry> cells;
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.rect.corner.y < Overlay::toolbar_height &&
-            entry.rect.corner.x < Overlay::debug_button_right)
-            cells.push_back(entry);
-    std::ranges::sort(cells, {}, [](const kinetra::ui::ExplainEntry &entry) { return entry.rect.corner.x; });
-    return cells;
-}
-
-void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
-    const auto cells = toolbar(session);
-    std::string shown, expected;
-    for (const auto &cell : cells)
-        shown += cell.card + " ";
-    for (const auto &card : cards)
-        expected += card + " ";
-    CHECK(shown == expected);
-    for (std::size_t index = 1; index < cells.size(); ++index)
-        CHECK(cells[index - 1].rect.corner.x + cells[index - 1].rect.size.x <= cells[index].rect.corner.x);
-    if (!cells.empty())
-        CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
-              kinetra::SettingsOverlay::debug_button_right);
-}
-
-void toggle_debug_mode(demo::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
-                       kinetra::Vec2 rest) {
-    bool statistics{}, debug{}, frame_times{};
-    kinetra::Accessibility accessibility;
-    kinetra::SoundSettings sound;
-    kinetra::ViewSettings view;
-    const kinetra::SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times,
-                                                                     accessibility, sound, {}, {}, {},
-                                                                     kinetra::view_row(view)),
-                                          &debug);
-    input.tap(kinetra::Key::control);
-    run(session, input, camera, 1);
-    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", 0, true)))
-        .click();
-    run(session, input, camera, 1);
-    input.tap(kinetra::Key::control);
-    run(session, input, camera, 1);
-    input.move_to(rest);
-    run(session, input, camera, 1);
-}
 }
 
 TEST_CASE("every scene shows nothing without an explain card") {
@@ -208,19 +148,6 @@ TEST_CASE("a first start shows neither a tour nor a hint strip, in Learn's first
 }
 
 namespace {
-std::optional<kinetra::ui::Rect> rect_of(const demo::Session &session, std::string_view card) {
-    std::optional<kinetra::ui::Rect> found;
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.card == card)
-            found = entry.rect;
-    return found;
-}
-
-bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
-    return a.corner.x < b.corner.x + b.size.x && b.corner.x < a.corner.x + a.size.x &&
-           a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
-}
-
 const kinetra::Body &player_body(const demo::Session &session) {
     const auto &simulation = session.application().simulation();
     return simulation.bodies().world().body(simulation.bodies().player());
@@ -345,13 +272,13 @@ TEST_CASE("Demo's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mode
         INFO("Demo starts in debug mode: three buttons");
         check_toolbar(*session, three);
     }
-    toggle_debug_mode(*session, input, camera, rest);
+    toggle_debug_mode(*session, input, camera, rest, true);
     {
         INFO("DEBUG MODE off: two buttons");
         check_toolbar(*session, two);
         CHECK(unexplained(*session) == 0);
     }
-    toggle_debug_mode(*session, input, camera, rest);
+    toggle_debug_mode(*session, input, camera, rest, true);
     {
         INFO("DEBUG MODE on again: three buttons");
         check_toolbar(*session, three);
