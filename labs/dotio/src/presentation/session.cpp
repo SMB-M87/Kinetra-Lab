@@ -557,7 +557,8 @@ class DotioSession final : public Session {
         const kinetra::Input on_screen = guide_.world_input(pointer, settings_.visible());
         log_time(ticks_);
         const bool was_ghost = application_.ghost;
-        const kinetra::Input panels = end_screen_ ? idle_input(on_screen) : on_screen;
+        const kinetra::Input panels =
+            end_screen_ ? kinetra_lab::GifToolbar::only_on_button(settings_, on_screen) : on_screen;
         if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
@@ -667,10 +668,11 @@ class DotioSession final : public Session {
             inspector_.reset();
         kinetra::Camera2D drawn = camera;
         drawn.position = drawn.position + drawn_camera_shift(application_);
-        const EndChoice choice = ui_frame(end_screen_         ? end_screen_input(pointer, modal, captured)
-                                          : modal || captured ? kinetra_lab::without_presses(pointer)
-                                                              : pointer,
-                                          drawn, elapsed, nullptr);
+        const EndChoice choice =
+            ui_frame(end_screen_ ? end_screen_input(gif_.left_for_game(settings_, pointer), modal, captured)
+                     : modal || captured ? kinetra_lab::without_presses(pointer)
+                                         : pointer,
+                     drawn, elapsed, nullptr);
         if (end_screen_)
             actions_.device = guide_.device();
         guide_.remember_shown(pointer);

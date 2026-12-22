@@ -2195,6 +2195,38 @@ TEST_CASE("a click or tap on the dimmed SETTINGS button under Dotio's end screen
     CHECK_FALSE_MESSAGE(world.round_over(), "a click elsewhere still plays again");
 }
 
+TEST_CASE("under Dotio's end screen a click and a tap on GIF each save one GIF and keep the ending (#498)") {
+    for (const bool debug : {false, true}) {
+        CAPTURE(debug);
+        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        guide->gif = std::make_shared<kinetra_lab::GifPress>();
+        auto session = dotio::create_session(42, dotio::default_difficulty, guide);
+        session->application().debug = debug;
+        const auto &world = session->application().simulation();
+        auto camera = end_camera();
+        SyntheticInput input;
+        session->advance(end_frame, input.next_frame(), camera);
+        die(*session);
+        REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+        idle(*session, input, camera, 40);
+        CHECK_FALSE(guide->gif->take());
+        const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+        session->advance(end_frame, input.move_to(gif).click().next_frame(), camera);
+        CHECK(guide->gif->take());
+        idle(*session, input, camera, 2);
+        session->advance(end_frame, input.touch_tap(3, gif).next_frame(), camera);
+        CHECK(guide->gif->take());
+        idle(*session, input, camera, 2);
+        CHECK_FALSE(guide->gif->take());
+        CHECK_MESSAGE(world.round_over(), "saving the end of a round does not start the next one");
+        CHECK(session->end_screen());
+        CHECK(session->request() == kinetra::SessionRequest::none);
+        session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
+        CHECK_FALSE(guide->gif->take());
+        CHECK_FALSE_MESSAGE(world.round_over(), "a click elsewhere still plays again");
+    }
+}
+
 namespace {
 kinetra::ui::Rect launcher_on(const dotio::Session &session, const kinetra::Camera2D &camera) {
     SyntheticInput none;
