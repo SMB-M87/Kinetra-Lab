@@ -118,7 +118,7 @@ TEST_CASE("a line's ladder marks each rung at the tick of its first sign, as pac
         if (rung == evo::Rung::child)
             CHECK(reached->generation == 1);
         CHECK(reached->generation >= generation);
-        generation = reached->generation;
+        generation = reached->generation.value();
     }
     if (ladder.next())
         CHECK_FALSE(ladder.reached(*ladder.next()));
@@ -380,7 +380,7 @@ bool lives(const evo::Application &application, std::uint32_t id) {
 long seconds_of(const evo::Application &application, evo::Rung rung) {
     const auto &reached = application.ladder().reached(rung);
     REQUIRE(reached);
-    return std::lround(static_cast<double>(reached->tick) *
+    return std::lround(static_cast<double>(reached->tick.value()) *
                        static_cast<double>(application.world().settings().tick_seconds));
 }
 

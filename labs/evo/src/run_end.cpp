@@ -8,7 +8,7 @@ namespace {
 std::optional<std::uint64_t> goal_tick(const World &world, const Ladder &climbed) {
     if (goal_of(world.settings()) == Goal::field) {
         const auto &field = climbed.reached(Rung::field);
-        return field ? std::optional{field->tick} : std::nullopt;
+        return field ? field->tick : std::nullopt;
     }
     if (!world.reached(Region::river))
         return std::nullopt;

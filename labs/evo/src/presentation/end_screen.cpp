@@ -38,10 +38,13 @@ ui::EndTable ladder_table(const RunEnd &end, const WorldSettings &settings) {
     table.label = "THE LADDER";
     for (const auto rung : card_rungs_of(settings.habitat)) {
         const auto &reached = end.ladder.reached(rung);
-        table.rows.push_back(
-            {{std::string(rung_name(rung)), reached ? run_time(reached->tick, settings.tick_seconds) : "-",
-              reached ? "GEN " + std::to_string(reached->generation) : ""},
-             !reached});
+        const auto step = reached.value_or(Reached{});
+        table.rows.push_back({{std::string(rung_name(rung)),
+                               step.tick ? run_time(*step.tick, settings.tick_seconds)
+                               : reached ? std::string(earlier_label)
+                                         : "-",
+                               step.generation ? "GEN " + std::to_string(*step.generation) : ""},
+                              !reached});
     }
     table.view =
         ui::EndView{end.won() ? "FAMILY TREE: GOLD WHERE IT LIVES" : "FAMILY TREE", tree_share, tree_aspect};

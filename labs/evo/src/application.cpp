@@ -232,6 +232,7 @@ void Application::take_up_line(kinetra::Camera2D &camera) {
     const auto &founder = world_.creatures().front();
     line_founder_ = founder.id;
     line_began_ = world_.ticks();
+    ladder_.observe(world_);
     lineage_.observe(world_);
     follow(founder.id);
     following_line_ = true;

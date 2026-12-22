@@ -25,8 +25,8 @@ std::string_view rung_name(Rung rung);
 std::optional<Rung> rung_of(const Event &event);
 
 struct Reached {
-    std::uint64_t tick{};
-    std::uint32_t generation{};
+    std::optional<std::uint64_t> tick{};
+    std::optional<std::uint32_t> generation{};
     bool operator==(const Reached &) const = default;
 };
 
@@ -42,6 +42,7 @@ class Ladder {
 
   private:
     std::array<std::optional<Reached>, rung_count> reached_{};
+    bool observed_{};
     std::size_t chronicle_read_{};
     std::uint64_t tick_{};
     std::uint32_t front_{};

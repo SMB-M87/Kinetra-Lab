@@ -237,8 +237,8 @@ try: After a loss, press TRY AGAIN and see what your hand changes in the same wo
 
 ```card id=evo.end.ladder
 title: The ladder of this run
-what: Every step with the time and the generation it was reached at; a dim step was not reached.
-why: CART and MINE stand here only: the top bar has no room for them on a phone.
+what: Every step with its time and generation, CART and MINE too; a dim step was not reached.
+why: A world loaded halfway knows less of a step from before: no generation, or only EARLIER.
 try: Point at a step to read what it asks.
 ```
 

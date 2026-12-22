@@ -19,7 +19,8 @@ namespace evo {
 
 inline constexpr double end_hold_seconds = 1, end_lock_seconds = 0.5;
 inline constexpr float end_narrow_width = 480;
-inline constexpr std::string_view look_label = "LOOK IN LAB", launcher_label = "LAUNCHER";
+inline constexpr std::string_view look_label = "LOOK IN LAB", launcher_label = "LAUNCHER",
+                                  earlier_label = "EARLIER";
 
 std::string_view end_card(Ending ending);
 std::string end_title(const RunEnd &end, std::string_view line);

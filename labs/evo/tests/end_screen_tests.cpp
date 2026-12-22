@@ -128,6 +128,15 @@ evo::Ladder climbed() {
     return ladder;
 }
 
+evo::Ladder climbed_when_loaded() {
+    evo::World world(evo::one_line_settings(), 1, line_founders());
+    while (world.tally().births == 0 || world.tally().fires_lit == 0)
+        world.tick();
+    evo::Ladder ladder;
+    ladder.observe(world);
+    return ladder;
+}
+
 const ui::EndTable &ladder_of(const ui::EndScreen &screen) {
     return std::get<ui::EndTable>(screen.sections.at(1));
 }
@@ -180,11 +189,49 @@ TEST_CASE("the ladder on the card has every step, CART and MINE too, dim where i
         CHECK(table.rows[row].dim == !reached);
         CHECK((table.rows[row].cells[1] == "-") == !reached);
         if (reached)
-            CHECK(table.rows[row].cells[2] == "GEN " + std::to_string(reached->generation));
+            CHECK(table.rows[row].cells[2] == "GEN " + std::to_string(reached->generation.value()));
     }
     REQUIRE(table.view);
     const auto dry = evo::end_screen_of(end, "SAMI", evo::one_line_settings());
     CHECK_MESSAGE(ladder_of(dry).rows.size() == 7, "a meadow without a river has no ACROSS");
+}
+
+TEST_CASE("a step from before a world was loaded has no generation, and CHILD is told as earlier (#1206)") {
+    auto end = ended_run(Ending::field, 6);
+    end.ladder = climbed_when_loaded();
+    const auto screen = evo::end_screen_of(end, "SAMI", evo::regions_settings());
+    const auto &rows = ladder_of(screen).rows;
+    CHECK(rows.at(0).cells == std::vector<std::string>{"CHILD", "EARLIER", ""});
+    CHECK_FALSE(rows.at(0).dim);
+    CHECK(rows.at(1).cells == std::vector<std::string>{"CAMP", "0:28", ""});
+    CHECK_FALSE(rows.at(1).dim);
+    CHECK(rows.at(7).cells == std::vector<std::string>{"MINE", "-", ""});
+    CHECK(rows.at(7).dim);
+}
+
+TEST_CASE("the ladder's words fit their columns, EARLIER beside a generation too (#1206)") {
+    for (const auto viewport : windows) {
+        CAPTURE(viewport.x);
+        const kinetra::Input input;
+        ui::FrameState state;
+        const auto theme = evo::theme();
+        const ui::Frame frame(input, theme, kinetra::DebugMenu::scale(viewport), state);
+        const ui::Rect area{{0, 0}, viewport};
+        auto end = ended_run(Ending::field, 22);
+        end.ladder = climbed_when_loaded();
+        auto screen = evo::end_screen_of(end, "SAMI", evo::regions_settings());
+        auto &rows = std::get<ui::EndTable>(screen.sections.at(1)).rows;
+        rows.at(5).cells = {"ACROSS", "61:01", "GEN 122"};
+        evo::fit_end_screen(screen, frame, area);
+        const auto layout = ui::end_screen_layout(frame, area, screen);
+        const auto &columns = layout.tables.at(1).columns;
+        REQUIRE(columns.size() == 3);
+        for (const auto &row : rows)
+            for (std::size_t cell = 0; cell < columns.size(); ++cell)
+                CHECK_MESSAGE(ui::text_width(theme, ui::TextRole::body, row.cells[cell]) * frame.scale() <=
+                                  columns[cell].size.x + 0.5f,
+                              row.cells[cell]);
+    }
 }
 
 TEST_CASE("the card and its three buttons fit from 360 wide to a phone on its side (#1206)") {

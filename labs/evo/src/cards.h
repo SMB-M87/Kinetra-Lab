@@ -401,8 +401,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.end.ladder",
             "The ladder of this run",
-            "Every step with the time and the generation it was reached at; a dim step was not reached.",
-            "CART and MINE stand here only: the top bar has no room for them on a phone.",
+            "Every step with its time and generation, CART and MINE too; a dim step was not reached.",
+            "A world loaded halfway knows less of a step from before: no generation, or only EARLIER.",
             "Point at a step to read what it asks.",
             "labs/evo/docs/cards.md#the-end-of-a-run",
         },

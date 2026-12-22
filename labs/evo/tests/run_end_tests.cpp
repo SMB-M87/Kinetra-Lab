@@ -299,6 +299,53 @@ TEST_CASE("a loaded world takes the next seed after a win, and its own start aga
     CHECK(loser.world().fingerprint() == lost.fingerprint());
 }
 
+TEST_CASE("a loaded world's ladder says of an earlier step only what the world still tells (#1206)") {
+    constexpr std::uint32_t loaded_seed = 2;
+    auto camera = window();
+    evo::Application played(loaded_seed, line_founders(), evo::regions_settings(Region::meadow));
+    played.stop_at_end = true;
+    run_to_end(played, camera);
+
+    evo::World world(evo::regions_settings(Region::meadow), loaded_seed, line_founders());
+    evo::testing::run(world, 60 * 240);
+    evo::Application loaded(world);
+    loaded.stop_at_end = true;
+    run_to_end(loaded, camera);
+    REQUIRE(loaded.run_end()->tick == played.run_end()->tick);
+
+    const auto &whole = played.run_end()->ladder, &part = loaded.run_end()->ladder;
+    REQUIRE(part.reached(Rung::child));
+    CHECK_FALSE(part.reached(Rung::child)->tick);
+    CHECK_FALSE(part.reached(Rung::child)->generation);
+    for (const auto rung : {Rung::camp, Rung::fire, Rung::hut}) {
+        CAPTURE(evo::rung_name(rung));
+        REQUIRE(whole.reached(rung));
+        REQUIRE(part.reached(rung));
+        CHECK(whole.reached(rung)->generation);
+        CHECK(part.reached(rung)->tick == whole.reached(rung)->tick);
+        CHECK_FALSE(part.reached(rung)->generation);
+    }
+    REQUIRE(whole.reached(Rung::field)->tick.value() > world.ticks());
+    CHECK(part.reached(Rung::field) == whole.reached(Rung::field));
+}
+
+TEST_CASE("a cart from before the first look at a world is told as earlier (#1206)") {
+    const std::vector<evo::Founder> founders{{evo::testing::chaser(), 0, evo::Role::grazer,
+                                              evo::Handicap::none,
+                                              static_cast<std::uint8_t>(evo::Craft::fire)}};
+    evo::World world(villagers(), 5, founders);
+    while (world.tally().carts == 0 && world.seconds() < 240)
+        world.tick();
+    REQUIRE(world.tally().carts == 1);
+    evo::Ladder ladder;
+    ladder.observe(world);
+    REQUIRE(ladder.reached(Rung::cart));
+    CHECK_FALSE(ladder.reached(Rung::cart)->tick);
+    CHECK_FALSE(ladder.reached(Rung::cart)->generation);
+    REQUIRE(ladder.reached(Rung::field));
+    CHECK(ladder.reached(Rung::field)->tick);
+}
+
 TEST_CASE("a world loaded past its first field is not won by the field it already has (#1206)") {
     evo::World world(evo::one_line_settings(), field_seed, line_founders());
     evo::testing::run(world, 60 * 320);
@@ -398,8 +445,8 @@ TEST_CASE("the ladder's CART is reached in the tick the first cart is built (#12
     REQUIRE(world.tally().carts == 1);
     REQUIRE(ladder.reached(Rung::field));
     REQUIRE(ladder.reached(Rung::cart));
-    CHECK(ladder.reached(Rung::cart)->tick + 1 >= world.ticks());
-    CHECK(ladder.reached(Rung::cart)->tick <= world.ticks());
+    CHECK(ladder.reached(Rung::cart)->tick.value() + 1 >= world.ticks());
+    CHECK(ladder.reached(Rung::cart)->tick.value() <= world.ticks());
     CHECK(ladder.reached(Rung::cart)->generation == 0);
 }
 

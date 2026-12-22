@@ -148,11 +148,16 @@ void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
     std::cout << "Ladder:";
     for (const auto rung : ladder.rungs()) {
         std::cout << (rung == evo::Rung::child ? " " : ", ") << evo::rung_name(rung) << ' ';
-        if (const auto &reached = ladder.reached(rung))
-            std::cout << std::lround(static_cast<double>(reached->tick) * static_cast<double>(tick_seconds))
-                      << " s (gen " << reached->generation << ')';
-        else
+        const auto &reached = ladder.reached(rung);
+        if (!reached)
             std::cout << "-";
+        else if (!reached->tick)
+            std::cout << "before it was loaded";
+        else
+            std::cout << std::lround(static_cast<double>(*reached->tick) * static_cast<double>(tick_seconds))
+                      << " s";
+        if (reached && reached->generation)
+            std::cout << " (gen " << *reached->generation << ')';
     }
     std::cout << '\n';
 }
@@ -844,6 +849,7 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     const bool one_line = configuration == evo::Configuration::one_line ||
                           configuration == evo::Configuration::river || world.has_regions();
     evo::Ladder ladder;
+    ladder.observe(world);
     while (world.seconds() < end) {
         log.set_time({world.ticks(), 0});
         kinetra_lab::guarded_tick(

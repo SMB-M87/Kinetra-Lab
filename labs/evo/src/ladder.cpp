@@ -1,6 +1,7 @@
 #include "evo/ladder.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace evo {
 
@@ -65,15 +66,17 @@ void Ladder::observe(const World &world) {
     for (const auto &creature : world.creatures())
         if (creature.role == Role::grazer)
             front_ = std::max(front_, creature.generation);
-    const auto reach = [&](Rung rung, std::uint64_t tick) {
+    const bool earlier = !std::exchange(observed_, true);
+    const auto reach = [&](Rung rung, std::optional<std::uint64_t> tick) {
         auto &step = reached_[static_cast<std::size_t>(rung)];
         if (!step)
-            step = Reached{tick, front_};
+            step = Reached{tick, earlier ? std::nullopt : std::optional{front_}};
     };
+    const auto counted = earlier ? std::nullopt : std::optional{world.ticks()};
     if (world.tally().births > 0)
-        reach(Rung::child, world.ticks());
+        reach(Rung::child, counted);
     if (world.tally().carts > 0)
-        reach(Rung::cart, world.ticks());
+        reach(Rung::cart, counted);
     const auto chronicle = world.chronicle();
     for (; chronicle_read_ < chronicle.size(); ++chronicle_read_)
         if (const auto rung = rung_of(chronicle[chronicle_read_]))

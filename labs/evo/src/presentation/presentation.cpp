@@ -1982,8 +1982,8 @@ bool chips_hold_times(std::span<const kinetra::Aabb> chips) {
 
 std::string chip_text(const Ladder &ladder, Rung rung, float tick_seconds, bool timed) {
     std::string text(rung_name(rung));
-    if (const auto &reached = ladder.reached(rung); reached && timed)
-        text += " " + run_time(reached->tick, tick_seconds);
+    if (const auto &reached = ladder.reached(rung); reached && reached->tick && timed)
+        text += " " + run_time(*reached->tick, tick_seconds);
     return text;
 }
 
