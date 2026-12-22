@@ -7,6 +7,7 @@ The creatures of Evo learn from agents that never saw food, and then evolve for 
 - [School](#school)
 - [Which school teaches best](#which-school-teaches-best)
 - [Habitat schools](#habitat-schools)
+- [A founder from the place's own school](#a-founder-from-the-places-own-school)
 - [Evolution against its start](#evolution-against-its-start)
 - [Imitation within a lifetime](#imitation-within-a-lifetime)
 - [The world of the release](#the-world-of-the-release)
@@ -76,6 +77,21 @@ The graduate [stays in the school](Evo-decisions-minds#a-habitat-as-a-school). I
 ```sh
 cmake --build --preset release --target kinetra_evo_hold_schools   # holds all four again, about eight minutes
 ```
+
+## A founder from the place's own school
+
+*Does a family do better in the maze or at the rift when its founder went to school there?* Every card of the launcher starts with the first graduate of the *meadow's* school. On 2026-12-22 the MAZE and RIFT starts ran for ten minutes on seeds 1 to 150, with that founder and with one from the place's own school: first its first graduate, then all eight in turn.
+
+| Start | Founders | Lines died out, meadow's → own | Lit a fire, meadow's → own |
+| --- | --- | ---: | ---: |
+| Maze | The first graduate | 0 → 41 | 108 → 85 |
+| Maze | All eight in turn | 33 → 32 | 75 → 78 |
+| Rift | The first graduate | 2 → 17 | 147 → 129 |
+| Rift | All eight in turn | 31 → 52 | 116 → 96 |
+
+**No. The graduate matters and not the place.** Six of the meadow's eight lose few lines, while its third loses every one, in the maze and at the rift alike. The other two schools have such graduates too.
+
+**The exam does not see it.** Those graduates won all six duels and ate as much as the others. Alone in the large world most of them eat nothing, and starve after half a minute. A founder must therefore be chosen by letting it found a family alone. The cards keep the meadow's first graduate, which is a good one.
 
 ## Evolution against its start
 

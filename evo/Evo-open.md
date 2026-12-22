@@ -31,7 +31,7 @@ Two situations can hold a camp back. Among rocks there may be no free place left
 
 ## What does a school teach?
 
-The exam of the schools does not show what one habitat teaches that another does not: graduates of the maze and of the meadow do about equally well in both. An exam that asks for what a habitat demands is still to be made.
+The exam of the schools does not show what one habitat teaches that another does not: graduates of the maze and of the meadow do about equally well in both. Nor does it show who can found a family: some graduates win every duel and yet [starve when they start alone](Evo-findings-schools#a-founder-from-the-places-own-school). Why is not known.
 
 The world of the release does not keep its four tribes in balance. On most seeds one school's line owns it within half an hour. Food that only some can reach, or regions far apart, might let several lines live side by side.
 

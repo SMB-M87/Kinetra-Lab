@@ -66,7 +66,7 @@ A hold does nothing on top of a panel, the map or a button.
 
 ## A touched run
 
-Helping a tribe spoils a measurement. As soon as you use any tool the world is marked as *touched*, and the statistics count each tool you used: `Food by hand 12`, `Wood by hand 5`. A stored world keeps those counts, so a run you helped is never mistaken for one that made it alone.
+Helping a tribe spoils a measurement. As soon as you use any tool the world is marked as *touched*, and the statistics of [debug mode](Evo-panels#what-debug-mode-adds) count each tool you used: `Food by hand 12`, `Wood by hand 5`. A stored world keeps those counts, so a run you helped is never mistaken for one that made it alone.
 
 Each touch that counted is written to the [run log](Shared-diagnostics-log) as a command, such as `hand wood 3 -4`. [A program](Evo-reference-control) can use the same six tools with these words.
 

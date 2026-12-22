@@ -65,7 +65,11 @@ For each seed the script compares the earliest generation with enough trips, *th
 
 `--least` sets how many trips a generation needs to count (3), and `--factor` how much more direct it must be (1.5). The script uses the middle value of the trips and not the average, so that one creature that got lost does not spoil the picture.
 
-It also splits the trips by who knew the way across, which Evo calls ACROSS, and who did not. Creatures teach each other this at the fire, and that could explain the gain by itself, so for a fair check make the runs once more with `--no-across`, where nobody learns it, and compare. The results are in [Evo's findings](Evo-findings-river#the-river-and-its-fords).
+It also splits the trips by who knew the way across, which Evo calls ACROSS, and who did not. Creatures teach each other this at the fire, and that could explain the gain by itself, so for a fair check make the runs once more with `--no-across`, where nobody learns it, and compare.
+
+Because knowledge spreads faster than generations pass, the script also splits a family's trips at the moment its camp first knew a ford. It reports the trips before and after, on how many of them the creature set out for the ford, how direct it was from there, and how often it turned back. To compare the trips after with the other runs, seed by seed, add `--control` with their folder: the last line of the report has the gain and the chance that it is luck.
+
+The results are in [Evo's findings](Evo-findings-river#the-river-and-its-fords).
 
 ## May then and now be drawn?
 

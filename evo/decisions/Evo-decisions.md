@@ -15,7 +15,7 @@ Evo is a world where creatures eat, breed, die and slowly learn to live together
 
 [Evo](Evo) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why files and codes look as they do](Evo-decisions-formats) · [Why one large world, and an end to a run](Evo-decisions-line) · [Why the screen and the hand work this way](Evo-decisions-window)
+Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why files and codes look as they do](Evo-decisions-formats) · [Why one large world, and an end to a run](Evo-decisions-line) · [Why the screen and the hand work this way](Evo-decisions-window) · [Why the statistics are one bar](Evo-decisions-window-statistics)
 
 ## The choices that shape everything
 

@@ -82,6 +82,6 @@ The open world would be too large to keep growing everywhere. Each of its square
 
 Every movement of energy and grains is written down where it happens, in the `Ledger`. At any tick the books must balance: what came in from the star and from outside equals what is held in plants, fruit, litter and creatures, plus what became heat. Grains, and all energy outside creatures, are counted in whole numbers and match exactly. The energy inside creatures is a fraction, and matches to within a billionth of what flowed through them.
 
-That makes the efficiency of each level a measurement instead of a setting. How much of the light do grazers take in, and how much of that reaches the hunters? No rule aims at an answer; the [statistics sheet](Evo-panels#the-flows-panel) shows it for the last minute, and [observed runs](Evo-reference-observed) write it to a file. `flows_between()` computes it from two ledgers.
+That makes the efficiency of each level a measurement instead of a setting. How much of the light do grazers take in, and how much of that reaches the hunters? No rule aims at an answer; the [flows panel](Evo-panels#the-flows-panel) of debug mode shows it for the last minute, and [observed runs](Evo-reference-observed) write it to a file. `flows_between()` computes it from two ledgers.
 
 If you add a count to the ledger or a value to the plants, see [Changing Evo](Evo-changing#a-new-member-of-the-world).

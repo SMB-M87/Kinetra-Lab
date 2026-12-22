@@ -10,10 +10,12 @@ Evo opens on one small creature with a name, in a meadow, with nothing else to r
 - [PLAY and LAB](#play-and-lab)
 - [Pointer and finger](#pointer-and-finger)
 - [Drawing changes nothing](#drawing-changes-nothing)
-- [Brains, flows and explain cards](#brains-flows-and-explain-cards)
+- [Brains and explain cards](#brains-and-explain-cards)
 - [Still open](#still-open)
 
 [Evo: decisions](Evo-decisions) · [Documentation index](Home)
+
+Subpage: [Why Evo's statistics are one bar](Evo-decisions-window-statistics)
 
 Most of these reasons are only here; the older ones have a longer version in the [decision log](History-evo-decision-log). What the window shows is described in the [reference](Evo-reference).
 
@@ -31,7 +33,7 @@ Every card starts one graduate of the stored schools in a [sparse meadow](Evo-de
 
 ## Numbers only when asked
 
-The play screen holds the ladder, the world, the hand and, in the open world, the map. STATS opens everything else as one sheet from the bottom: census, graph, chronicle and energy flows. Numbers beside the world drew the eye away from it.
+The play screen holds the ladder, the world, the hand and, in the open world, the map. STATS opens the numbers as one sheet from the bottom, because numbers beside the world drew the eye away from it. [Why that sheet is a picture](Evo-decisions-window-statistics) has a page of its own.
 
 On a phone the sheet covers the touch controls and takes their touches, because a control you cannot see must not act.
 
@@ -49,7 +51,7 @@ Playing gives you FOOD, WOOD and STONE, on keys 1 to 3. Each has three charges, 
 
 **The hand sits at the bottom right**, where a phone has it too. The statistics open from the bottom as well, so the hand rides on their edge instead of hiding under them. It makes way for the whole brain and never covers the map, because it would take their clicks.
 
-The hand exists only in the window. A run you touched says so in its statistics and its file, so nobody mistakes it for a measurement.
+The hand exists only in the window. A run you touched says so in the statistics of debug mode and in its file, so nobody mistakes it for a measurement.
 
 Two tools wait. CARRY, to pick up a creature, needs a held state and two clicks; FLOOD needs water in collision, senses, food and camps.
 
@@ -87,11 +89,9 @@ Everything here is only drawn. No rule reads it, so it cannot change a world.
 - **At high speed a trail shows where a creature came from**, or it would seem to vanish.
 - **With the plant ecology the floor dims at night to 45%**, dark enough to see, light enough to find the creatures.
 
-## Brains, flows and explain cards
+## Brains and explain cards
 
 **The brain panel shows one line of attention**, to the object a mind attends to most, wider as its weight grows. A line to every object would clutter; the four are listed below it. The panel flashes green after a pleasant surprise and red after a bad one, as bright as the error, so a first meal stands out. A unit is called slow from a time constant of two decisions, since below that it behaves as a reflex.
-
-**The flow panel scales its bands by a square root**, or the hunters' share would be too thin to see.
 
 **The world's name sits at the top**, and its card tells what the world is for, which players did not see without it. In ONE LINE the ladder stands there.
 
