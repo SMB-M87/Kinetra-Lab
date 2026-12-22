@@ -93,6 +93,7 @@ class FactorySession final : public kinetra_lab::Session {
         if (!controller_.begin_frame(elapsed)) {
             close_report();
             leave_compare();
+            feedback_.clear();
             if (on_blueprint_screen) {
                 advance_screen(pointer, camera.viewport);
                 explain_blueprint_screen(pointer, camera.viewport);
@@ -112,6 +113,7 @@ class FactorySession final : public kinetra_lab::Session {
         if (!controller_.loaded()) {
             close_report();
             leave_compare();
+            feedback_.clear();
             return;
         }
         follow_compare(elapsed);

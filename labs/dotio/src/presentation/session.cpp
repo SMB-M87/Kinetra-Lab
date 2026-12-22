@@ -3,6 +3,7 @@
 #include "dotio/difficulty.h"
 #include "dotio/killcam.h"
 #include "dotio/presentation/end_screen.h"
+#include "dotio/presentation/feedback.h"
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
@@ -100,6 +101,7 @@ class DotioSession final : public Session {
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
     dotio::SoundMoments moments_;
+    dotio::Feedback feedback_{seed_};
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
@@ -380,6 +382,7 @@ class DotioSession final : public Session {
         slowdown_ = end_slowdown(accessibility_->calm);
         end_screen_.reset();
         killcam_.clear();
+        feedback_.clear();
         replay_recorder_.clear();
         last_replay_.reset();
         seed_field_.focused = false;
@@ -630,6 +633,11 @@ class DotioSession final : public Session {
         ticks_ += application_.ticks_run();
         follow_round_end(0, modal);
         moments_.observe(application_.simulation(), application_.ticks_run(), elapsed, sound_);
+        if (end_screen_)
+            feedback_.clear();
+        else
+            feedback_.advance(elapsed, application_.simulation(),
+                              ui::theme_for(*accessibility_, dotio::theme()).motion);
         const auto *after = application_.selected_enemy();
         if (before != after || (after && after->generation() != generation))
             inspector_.reset();
@@ -659,7 +667,7 @@ class DotioSession final : public Session {
             [this, &runtime](const kinetra::Camera2D &camera) {
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
-            &controls_, shown_places(runtime.camera.viewport));
+            &controls_, shown_places(runtime.camera.viewport), &feedback_);
     }
     kinetra::SessionRequest request() const override {
         return leave_ ? kinetra::SessionRequest::menu : settings_.request();

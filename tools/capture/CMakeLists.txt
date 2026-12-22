@@ -61,5 +61,7 @@ if(BUILD_TESTING)
         set_tests_properties(kinetra_capture_launcher_cards PROPERTIES LABELS "graphics;unit")
         kinetra_add_doctest(kinetra_capture_flash_tests PREFIX kinetra_capture_flash
             SOURCES tests/flash_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
+        kinetra_add_doctest(kinetra_capture_motion_tests PREFIX kinetra_capture_motion
+            SOURCES tests/motion_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
     endif()
 endif()

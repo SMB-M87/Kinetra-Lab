@@ -77,18 +77,29 @@ Vec2 at(const Stage &stage, float x, float y) {
     return {stage.viewport().x * x, stage.viewport().y * y};
 }
 
+void menu_frame(Stage &stage, kinetra::LaunchMenu &menu, const kinetra::Input &input) {
+    menu.update(input, stage.viewport());
+    menu.advance(1.0 / clip_fps, stage.runtime().theme().motion);
+}
+
+void write_settled_menu(Stage &stage, kinetra::LaunchMenu &menu, kinetra::SyntheticInput &input) {
+    for (int frame = 0; frame < clip_fps; ++frame)
+        menu_frame(stage, menu, input.next_frame());
+    menu.draw(stage.runtime());
+    stage.write_frame();
+}
+
 void launcher_menu(Stage &stage, std::initializer_list<std::size_t> cards = {}) {
     kinetra::LaunchMenu menu(launcher_choices());
     kinetra::SyntheticInput input;
     input.move_to(stage.viewport() - Vec2{2, 2});
-    menu.update(input.next_frame(), stage.viewport());
+    menu_frame(stage, menu, input.next_frame());
     for (const auto card : cards) {
         while (menu.selected() != card)
-            menu.update(input.tap(Key::right).next_frame(), stage.viewport());
-        menu.update(input.tap(Key::enter).next_frame(), stage.viewport());
+            menu_frame(stage, menu, input.tap(Key::right).next_frame());
+        menu_frame(stage, menu, input.tap(Key::enter).next_frame());
     }
-    menu.draw(stage.runtime());
-    stage.write_frame();
+    write_settled_menu(stage, menu, input);
 }
 
 constexpr std::size_t row(Variant variant) {
@@ -99,10 +110,7 @@ void launcher_page(Stage &stage) {
     kinetra::LaunchMenu menu(launcher_choices());
     kinetra::SyntheticInput input;
     input.move_to(menu.layout(stage.viewport()).card(row(Variant::demo)).center());
-    for (int frame = 0; frame < clip_fps; ++frame)
-        menu.update(input.next_frame(), stage.viewport());
-    menu.draw(stage.runtime());
-    stage.write_frame();
+    write_settled_menu(stage, menu, input);
 }
 
 void launcher_demo_scenarios(Stage &stage) {
