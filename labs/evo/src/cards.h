@@ -1443,7 +1443,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "UPS",
             "Ticks per second, up to a million; slow motion is a share of it.",
             "At high UPS generations fly by; the world stays the same world.",
-            "Double it a few times and watch the population graph.",
+            "Double it a few times and watch the curve on the STATS sheet.",
             "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
@@ -1866,8 +1866,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.settings.statistics",
             "Statistics",
             "Shows the family's statistics on a sheet from the bottom, as STATS does.",
-            "The numbers tell what the eye misses: births, deaths, tribes.",
-            "Turn it on and watch the tribes' counts.",
+            "The bar tells what the eye misses: how each life so far ended.",
+            "Turn it on and watch which part of the bar grows.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

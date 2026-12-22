@@ -1481,7 +1481,7 @@ try: Follow a creature and step it tick by tick.
 title: UPS
 what: Ticks per second, up to a million; slow motion is a share of it.
 why: At high UPS generations fly by; the world stays the same world.
-try: Double it a few times and watch the population graph.
+try: Double it a few times and watch the curve on the STATS sheet.
 ```
 
 ```card id=evo.menu.fps
@@ -1706,8 +1706,8 @@ try: Open it and press SINGLE TICK while paused.
 ```card id=evo.settings.statistics
 title: Statistics
 what: Shows the family's statistics on a sheet from the bottom, as STATS does.
-why: The numbers tell what the eye misses: births, deaths, tribes.
-try: Turn it on and watch the tribes' counts.
+why: The bar tells what the eye misses: how each life so far ended.
+try: Turn it on and watch which part of the bar grows.
 ```
 
 ```card id=evo.settings.debug_mode
