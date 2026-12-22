@@ -19,7 +19,7 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 using Outline = std::vector<Vec3>;
 
-constexpr int corners = 16, dome_rows = 3;
+constexpr int corners = 12, dome_rows = 3;
 constexpr float crease = 1.2f;
 constexpr float sole = -body::ankle_height;
 constexpr float wrist = 0.8f, wrist_radius = 0.03f;
@@ -138,9 +138,9 @@ RiderPose RiderMotion::seen(float share) const {
 
 RiderModel::RiderModel()
     : hips_{lit({{-0.10f, 0.070f, 0.110f},
-                 {-0.05f, 0.105f, 0.155f},
-                 {0.02f, 0.106f, 0.148f},
-                 {0.10f, 0.080f, 0.115f}}),
+                 {-0.05f, 0.098f, 0.150f},
+                 {0.02f, 0.094f, 0.140f},
+                 {0.10f, 0.070f, 0.105f}}),
             look::trousers},
       chest_{lit({{-0.44f, 0.130f, 0.176f},
                   {-0.30f, 0.114f, 0.152f},
