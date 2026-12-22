@@ -117,7 +117,7 @@ class ReversiSession final : public Session {
             if (games_) {
                 if (on_help)
                     frame.cover(window);
-                press.games = games_->frame(frame, games_layout(camera.viewport), ladder_, live);
+                press.games = games_->frame(frame, games_layout(camera.viewport), ladder_, live && !runtime);
             } else {
                 if (end_screen_)
                     frame.cover(window);
