@@ -242,7 +242,7 @@ inline kinetra::ui::CardCatalog reversi_cards() {
             "reversi.insight.endgame",
             "Depth, and the endgame solver",
             "How many moves ahead it looked: SOLVER looks deeper as long as its positions last.",
-            "From twelve empty squares on it goes straight to the end instead, and then it cannot err.",
+            "From twelve empty squares on it goes straight to the end instead, and nearly always gets there.",
             "Ask for a hint with ten empty squares left: the value is then the exact result.",
             "labs/reversi/docs/cards.md#inside-the-opponent",
         },

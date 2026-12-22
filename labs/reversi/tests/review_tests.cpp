@@ -57,6 +57,11 @@ TEST_CASE("a cost is the gap between two values in discs, rounded once") {
     CHECK(discs_between(12 * final_disc_value, 0) == 12);
 }
 
+TEST_CASE("two estimates beyond a full board still differ") {
+    CHECK(discs_between(7270, 6790) == 5);
+    CHECK(discs_between(-6790, -7270) == 5);
+}
+
 TEST_CASE("a sure end and an estimate are compared on one scale, and a better move always costs") {
     CHECK(discs_between(47 * final_disc_value, 40 * points_per_disc) == 7);
     CHECK(discs_between(47 * final_disc_value, 66 * points_per_disc) == 1);

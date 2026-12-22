@@ -175,7 +175,7 @@ try: Compare MINIMAX 2 with STRATEGIST, which looks six moves ahead.
 ```card id=reversi.insight.endgame
 title: Depth, and the endgame solver
 what: How many moves ahead it looked: SOLVER looks deeper as long as its positions last.
-why: From twelve empty squares on it goes straight to the end instead, and then it cannot err.
+why: From twelve empty squares on it goes straight to the end instead, and nearly always gets there.
 try: Ask for a hint with ten empty squares left: the value is then the exact result.
 ```
 
