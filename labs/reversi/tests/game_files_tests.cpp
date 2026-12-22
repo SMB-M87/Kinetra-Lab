@@ -10,6 +10,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -167,4 +168,74 @@ TEST_CASE("a page that is loaded again still has its games, and a full page lose
     auto full = page(10);
     CHECK_FALSE(keep_game(full, game_at(2)));
     CHECK(load_games(full).size() == 1);
+}
+
+TEST_CASE("the smallest and the largest seed come back exactly") {
+    for (const std::uint32_t seed : {std::uint32_t{0}, std::numeric_limits<std::uint32_t>::max()}) {
+        CAPTURE(seed);
+        MemoryStore store;
+        REQUIRE(keep_game(store, game_at(1, seed)));
+        const auto games = load_games(store);
+        REQUIRE(games.size() == 1);
+        CHECK(games[0].match.settings().seed == seed);
+    }
+}
+
+TEST_CASE("every game that waited for room is saved once with the next, in the order they ended") {
+    testing::ThrowingStore store;
+    REQUIRE(keep_game(store, game_at(0)));
+    History history;
+    store.fail_write = true;
+    for (const int second : {1, 2, 3})
+        CHECK_FALSE(history.keep(store, game_at(second)));
+    history.load(store);
+    CHECK(history.games().size() == 4);
+    store.fail_write = false;
+    CHECK(history.keep(store, game_at(4)));
+    history.load(store);
+    history.load(store);
+    REQUIRE(history.games().size() == 5);
+    for (int index = 0; index < 5; ++index)
+        CHECK(history.games()[static_cast<std::size_t>(index)].entry == game_at(4 - index).entry);
+}
+
+TEST_CASE("two games that end in the same second are listed newest first") {
+    MemoryStore store;
+    for (const std::uint32_t seed : {9U, 10U})
+        REQUIRE(keep_game(store, game_at(1, seed)));
+    const auto games = load_games(store);
+    REQUIRE(games.size() == 2);
+    CHECK(games[0].match.settings().seed == 10);
+    CHECK(games[1].match.settings().seed == 9);
+}
+
+TEST_CASE("a stranger's file is still there after the limit removed the oldest games") {
+    MemoryStore store;
+    REQUIRE(store.write("reversi/games/1-notes.txt", "mine"));
+    const auto kept = static_cast<int>(kinetra_lab::budgets::reversi_games_kept);
+    for (int second = 0; second < kept + 1; ++second)
+        REQUIRE(keep_game(store, game_at(second)));
+    CHECK(store.read("reversi/games/1-notes.txt") == "mine");
+    CHECK(load_games(store).size() == kinetra_lab::budgets::reversi_games_kept);
+}
+
+TEST_CASE("a large stranger's file costs no saved game") {
+    MemoryStore store;
+    for (const int second : {1, 2, 3})
+        REQUIRE(keep_game(store, game_at(second)));
+    REQUIRE(
+        store.write("reversi/games/backup.zip", std::string(kinetra_lab::budgets::reversi_game_bytes, 'x')));
+    REQUIRE(keep_game(store, game_at(4)));
+    CHECK(load_games(store).size() == 4);
+}
+
+TEST_CASE("a file set aside takes no place among the newest 200 games") {
+    MemoryStore store;
+    const auto kept = static_cast<int>(kinetra_lab::budgets::reversi_games_kept);
+    for (int second = 0; second < kept; ++second)
+        REQUIRE(keep_game(store, game_at(second)));
+    REQUIRE(store.write("reversi/games/20261223-000000-1.json", "not json"));
+    REQUIRE(load_games(store).size() == kinetra_lab::budgets::reversi_games_kept);
+    REQUIRE(keep_game(store, game_at(kept)));
+    CHECK(load_games(store).size() == kinetra_lab::budgets::reversi_games_kept);
 }
