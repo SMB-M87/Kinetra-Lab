@@ -12,6 +12,7 @@
 #include "kinetra_lab/guide.h"
 #include "test_worlds.h"
 
+#include <kinetra/film/gif.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/overlay_style.h>
@@ -29,6 +30,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -70,6 +72,78 @@ int lit_pixels(const kinetra::Runtime &runtime, Vec2 low, Vec2 high) {
             lit += pixel[0] > 40 || pixel[1] > 40 || pixel[2] > 40;
         }
     return lit;
+}
+
+struct Film {
+    std::string file;
+    std::size_t pictures{};
+    kinetra::FramePixels last;
+};
+
+Film film(std::uint32_t seed, const evo::Recording &recording) {
+    kinetra::Runtime runtime("Evo film", 640, 400);
+    auto session = evo::create_session(seed, wanderers(2));
+    std::ostringstream out;
+    Film result;
+    result.pictures = evo::record(runtime, *session, recording, out);
+    result.file = out.str();
+    runtime.reader().read_back(true);
+    REQUIRE(runtime.poll(false));
+    session->render(runtime);
+    result.last = runtime.reader().frame();
+    return result;
+}
+
+struct Pictures {
+    int width{}, height{};
+    std::vector<int> delays;
+    bool whole{true}, ended{};
+};
+
+Pictures pictures_of(const std::string &file) {
+    std::size_t at = 0;
+    const auto byte = [&] { return static_cast<int>(static_cast<unsigned char>(file.at(at++))); };
+    const auto word = [&] {
+        const int low = byte();
+        return low | byte() << 8;
+    };
+    const auto skip_blocks = [&] {
+        while (const int size = byte())
+            at += static_cast<std::size_t>(size);
+    };
+    const auto skip_colors = [&](int flags) {
+        if (flags & 0x80)
+            at += std::size_t{3} << ((flags & 7) + 1);
+    };
+    Pictures result;
+    at = 6;
+    result.width = word();
+    result.height = word();
+    const int screen = byte();
+    at += 2;
+    skip_colors(screen);
+    int delay = -1;
+    for (int block = byte(); block != 0x3b; block = byte()) {
+        if (block == 0x21) {
+            if (byte() == 0xf9) {
+                at += 2;
+                delay = word();
+                at += 1;
+            }
+            skip_blocks();
+            continue;
+        }
+        REQUIRE(block == 0x2c);
+        const int left = word(), top = word(), width = word(), height = word();
+        result.whole = result.whole && left >= 0 && top >= 0 && left + width <= result.width &&
+                       top + height <= result.height;
+        skip_colors(byte());
+        at += 1;
+        skip_blocks();
+        result.delays.push_back(std::exchange(delay, -1));
+    }
+    result.ended = at == file.size();
+    return result;
 }
 }
 
@@ -1037,6 +1111,98 @@ TEST_CASE(
                   "the recording's window has room for the panel");
     recording.speed = 0;
     CHECK_THROWS_AS(evo::record(runtime, *session, recording, out), std::invalid_argument);
+}
+
+TEST_CASE(
+    "a recording holds the window's picture shrunk by whole blocks, also where the window does not divide") {
+    for (const int shrink : {1, 3, 7, 8}) {
+        CAPTURE(shrink);
+        evo::Recording recording;
+        recording.seconds = 0.5;
+        recording.speed = 1;
+        recording.frames_per_second = 1;
+        recording.shrink = shrink;
+        const auto filmed = film(3, recording);
+        CHECK(filmed.pictures == 1);
+        const auto &window = filmed.last;
+        std::ostringstream expected;
+        kinetra::GifWriter gif(expected, window.width / shrink, window.height / shrink, 100);
+        gif.frame(kinetra::shrunk(window.rgba, window.width, window.height, shrink));
+        gif.finish();
+        CHECK_MESSAGE((filmed.file == expected.str()), "the file is the GIF of what the window showed");
+    }
+}
+
+TEST_CASE("a recording has a picture for the start and for every frame, each shown for one frame's time") {
+    struct Case {
+        double seconds;
+        int speed, frames_per_second;
+        std::size_t pictures;
+        int delay;
+    };
+    for (const auto &[seconds, speed, frames_per_second, pictures, delay] :
+         {Case{2, 1, 1, 3, 100}, Case{2, 4, 10, 6, 10}, Case{1, 5, 20, 5, 5}, Case{0.5, 5, 100, 11, 1}}) {
+        CAPTURE(frames_per_second);
+        evo::Recording recording;
+        recording.seconds = seconds;
+        recording.speed = speed;
+        recording.frames_per_second = frames_per_second;
+        recording.shrink = 8;
+        const auto filmed = film(3, recording);
+        const auto found = pictures_of(filmed.file);
+        CHECK(filmed.pictures == pictures);
+        CHECK(found.delays == std::vector<int>(pictures, delay));
+        CHECK(found.width == filmed.last.width / 8);
+        CHECK(found.height == filmed.last.height / 8);
+        CHECK(found.whole);
+        CHECK_MESSAGE(found.ended, "the file ends once, after its last picture");
+    }
+}
+
+TEST_CASE("a recording of the same world gives the same bytes, and a longer one goes on where it stopped") {
+    evo::Recording recording;
+    recording.seconds = 2;
+    recording.speed = 4;
+    recording.frames_per_second = 10;
+    recording.shrink = 4;
+    const auto first = film(3, recording), again = film(3, recording), other = film(4, recording);
+    CHECK((first.file == again.file));
+    CHECK((first.file != other.file));
+    recording.seconds = 4;
+    const auto longer = film(3, recording);
+    CHECK(longer.pictures == 11);
+    REQUIRE(longer.file.size() > first.file.size());
+    CHECK((longer.file.substr(0, first.file.size() - 1) == first.file.substr(0, first.file.size() - 1)));
+}
+
+TEST_CASE("a recording that cannot be made is refused before a byte is written or the world moves") {
+    kinetra::Runtime runtime("Evo refused recording", 640, 400);
+    auto session = evo::create_session(3, wanderers(2));
+    const auto refused = [&](auto change) {
+        evo::Recording recording;
+        change(recording);
+        std::ostringstream out;
+        CHECK_THROWS_AS(evo::record(runtime, *session, recording, out), std::invalid_argument);
+        CHECK(out.str().empty());
+        CHECK(session->application().world().ticks() == 0);
+    };
+    for (const double seconds :
+         {0.0, -1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        CAPTURE(seconds);
+        refused([&](evo::Recording &recording) { recording.seconds = seconds; });
+    }
+    for (const int speed : {0, 1001}) {
+        CAPTURE(speed);
+        refused([&](evo::Recording &recording) { recording.speed = speed; });
+    }
+    for (const int frames_per_second : {0, 101}) {
+        CAPTURE(frames_per_second);
+        refused([&](evo::Recording &recording) { recording.frames_per_second = frames_per_second; });
+    }
+    for (const int shrink : {0, 9}) {
+        CAPTURE(shrink);
+        refused([&](evo::Recording &recording) { recording.shrink = shrink; });
+    }
 }
 
 TEST_CASE("a right click in the window scatters food under the pointer, and the run says it was touched") {

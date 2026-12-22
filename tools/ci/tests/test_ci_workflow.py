@@ -3,9 +3,17 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import windows_watch
 
 try:
     import yaml
@@ -275,6 +283,182 @@ class PyYamlWhereCtestRunsPythonTests(unittest.TestCase):
 
     def test_every_entry_that_runs_ctest_is_in_mains_matrix(self) -> None:
         self.assertLessEqual(entries_that_run_ctest(), set(main_linux_entries()))
+
+
+LABELS_OF_A_SAMPLE = ("unit", "long", "slow", "gate", "soak", "unit;long", "release-shot", "unit;gate", "long", "unit",
+                      "slow", "unit;soak", "long", "unit", "gate", "unit", "long")
+LEFT_OUT_OF_THE_SANITIZERS = {"soak", "release-shot"}
+
+
+def sanitizer_entries() -> list[str]:
+    return [entry for entry in main_linux_entries() if entry.startswith("sanitizers")]
+
+
+def sanitizer_step() -> dict:
+    steps = [s for s in workflow()["jobs"]["linux"]["steps"] if "ctest --preset asan" in s.get("run", "")]
+    if len(steps) != 1:
+        raise AssertionError(f"{len(steps)} steps run the asan tests, expected one")
+    return steps[0]
+
+
+def tests_run_by(entry: str, folder: str) -> list[str]:
+    script = sanitizer_step()["run"].replace("${{ matrix.check }}", entry)
+    if "${{" in script:
+        raise AssertionError(f"the sanitizer step has an expression this test does not fill in:\n{script}")
+    stubs = ('cmake() { :; }\n'
+             'ctest() { [ "$1 $2" = "--preset asan" ] || return 9; shift 2; command ctest --test-dir "$SAMPLE" -N "$@"; }\n')
+    done = subprocess.run(["bash", "-e", "-c", stubs + script], env=dict(os.environ, SAMPLE=folder),
+                          capture_output=True, text=True, check=True)
+    return re.findall(r"^ +Test +#\d+: (\S+)$", done.stdout, re.M)
+
+
+@NEEDS_YAML
+class TheSanitizerEntriesTogetherRunEveryTest(unittest.TestCase):
+    def test_the_step_runs_for_exactly_the_entries_of_mains_matrix(self) -> None:
+        named = re.findall(r"matrix\.check == '([\w-]+)'", sanitizer_step()["if"])
+        self.assertTrue(named)
+        self.assertEqual(sorted(named), sorted(sanitizer_entries()))
+
+    def test_the_asan_preset_itself_leaves_no_test_out(self) -> None:
+        presets = json.loads((ROOT / "CMakePresets.json").read_text(encoding="utf-8"))["testPresets"]
+        by_name = {p["name"]: p for p in presets}
+        self.assertEqual(by_name["asan"]["inherits"], "base")
+        self.assertNotIn("filter", by_name["asan"])
+        self.assertNotIn("filter", by_name["base"])
+
+    @unittest.skipIf(shutil.which("ctest") is None, "ctest is not installed")
+    def test_every_test_but_the_soak_runs_and_release_shots_runs_in_exactly_one_entry(self) -> None:
+        sample = {f"sample_{i}": labels for i, labels in enumerate(LABELS_OF_A_SAMPLE)}
+        expected = [name for name, labels in sample.items()
+                    if not LEFT_OUT_OF_THE_SANITIZERS & set(labels.split(";"))]
+        with tempfile.TemporaryDirectory() as folder:
+            lines = [f'add_test({name} "true")\nset_tests_properties({name} PROPERTIES LABELS "{labels}")\n'
+                     for name, labels in sample.items()]
+            (Path(folder) / "CTestTestfile.cmake").write_text("".join(lines), encoding="utf-8")
+            ran = Counter(name for entry in sanitizer_entries() for name in tests_run_by(entry, folder))
+        self.assertEqual(ran, Counter(expected))
+
+
+def main_run_of(entry: str, text: str) -> str:
+    return text.replace("${{ matrix.check }}", entry).replace("${{ github.run_id }}", "2").replace(
+        "${{ github.run_attempt }}", "1")
+
+
+def for_entry(expression: str, entry: str) -> object:
+    return evaluate(expression.replace("matrix.check", repr(entry)), "", "push")
+
+
+def linux_entries_on(event: str) -> list[str]:
+    expression = workflow()["jobs"]["linux"]["strategy"]["matrix"]["check"]
+    inner = re.fullmatch(r"\$\{\{ fromJSON\((.*)\) \}\}", expression)
+    if inner is None:
+        raise AssertionError(f"the matrix is not one fromJSON expression: {expression!r}")
+    return json.loads(evaluate(inner[1], "main", event))
+
+
+def sample_test(name: str, labels: str, *command: str, **properties: str) -> str:
+    words = " ".join(f'"{word}"' for word in (Path(shutil.which("cmake") or "cmake").as_posix(), "-E", *command))
+    pairs = " ".join(f'{key} "{value}"' for key, value in {"LABELS": labels, **properties}.items())
+    return f"add_test({name} {words})\nset_tests_properties({name} PROPERTIES {pairs})\n"
+
+
+def run_entry(entry: str, tests: list[str]) -> subprocess.CompletedProcess:
+    stubs = ('cmake() { :; }\n'
+             'ctest() { [ "$1 $2" = "--preset asan" ] || return 9; shift 2; command ctest --test-dir "$SAMPLE" "$@"; }\n')
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "CTestTestfile.cmake").write_text("".join(tests), encoding="utf-8")
+        return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", stubs + main_run_of(entry, sanitizer_step()["run"])],
+                              env=dict(os.environ, SAMPLE=folder), cwd=folder, capture_output=True, text=True)
+
+
+@NEEDS_YAML
+@unittest.skipIf(shutil.which("ctest") is None or shutil.which("cmake") is None, "CMake is not installed")
+class ASanitizerEntryOnItsOwnTests(unittest.TestCase):
+    def test_a_test_finds_its_preparation_when_that_falls_in_the_other_entry(self) -> None:
+        tests = [
+            sample_test("first_folders", "unit", "touch", "folders", FIXTURES_SETUP="folders"),
+            sample_test("first_session", "unit", "copy", "folders", "session", FIXTURES_REQUIRED="folders",
+                        FIXTURES_SETUP="session"),
+            sample_test("first_reader", "unit", "cat", "session", FIXTURES_REQUIRED="session"),
+            sample_test("second_setup", "unit", "touch", "second", FIXTURES_SETUP="second"),
+            sample_test("second_reader", "unit", "cat", "second", FIXTURES_REQUIRED="second"),
+            sample_test("filler", "unit", "true"),
+            sample_test("third_setup", "unit", "touch", "third", FIXTURES_SETUP="third"),
+            sample_test("third_reader", "unit", "cat", "third", FIXTURES_REQUIRED="third"),
+        ]
+        readers: Counter = Counter()
+        for entry in sanitizer_entries():
+            with self.subTest(entry=entry):
+                done = run_entry(entry, tests)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                readers.update(re.findall(r" (\w+_reader) \.+ +Passed", done.stdout))
+        self.assertEqual(readers, Counter(["first_reader", "second_reader", "third_reader"]))
+
+    def test_a_failing_test_fails_the_one_entry_that_runs_it(self) -> None:
+        for position in range(6):
+            tests = [sample_test(f"sample_{i}", "unit", "false" if i == position else "true") for i in range(6)]
+            with self.subTest(position=position):
+                failed = [entry for entry in sanitizer_entries() if run_entry(entry, tests).returncode != 0]
+                self.assertEqual(len(failed), 1, failed)
+
+    def test_long_tests_that_stand_together_are_shared_evenly(self) -> None:
+        together = ["unit"] * 3 + ["long"] * 8 + ["unit"] * 5
+        between_soak_runs = ["soak", "long"] * 8
+        for labels in (together, between_soak_runs):
+            tests = [sample_test(f"{label}_{i}", label, "true") for i, label in enumerate(labels)]
+            with self.subTest(labels=labels):
+                shares = [len(re.findall(r" long_\d+ \.+ +Passed", run_entry(entry, tests).stdout))
+                          for entry in sanitizer_entries()]
+                self.assertEqual(sum(shares), 8)
+                self.assertLessEqual(max(shares) - min(shares), 1, shares)
+
+
+@NEEDS_YAML
+class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
+    def test_a_pull_request_leaves_them_out_and_main_and_a_manual_run_have_them_all(self) -> None:
+        self.assertEqual(linux_entries_on("pull_request"), ["build", "clang-tidy"])
+        for event in ("push", "workflow_dispatch"):
+            with self.subTest(event=event):
+                self.assertEqual(Counter(linux_entries_on(event)), Counter(
+                    ["build", "clang-tidy", "fuzz", "coverage", *sanitizer_entries()]))
+        self.assertGreaterEqual(len(sanitizer_entries()), 2)
+
+    def test_a_full_asan_build_fits_their_cache_and_the_others_keep_the_small_one(self) -> None:
+        full_asan_build_in_mb = 290
+        size = workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"]
+        for entry in main_linux_entries():
+            with self.subTest(entry=entry):
+                limit = str(for_entry(size, entry))
+                self.assertRegex(limit, r"^\d+M$")
+                if entry in sanitizer_entries():
+                    self.assertGreater(int(limit[:-1]), full_asan_build_in_mb)
+                else:
+                    self.assertEqual(limit, "100M")
+
+    def test_an_entry_restores_the_cache_it_saved_and_never_another_entrys(self) -> None:
+        steps = {s["name"]: s["with"] for s in workflow()["jobs"]["linux"]["steps"]
+                 if str(s.get("uses", "")).startswith("actions/cache/")}
+        restore, save = steps["Restore the compiler cache"], steps["Save the compiler cache (main only)"]
+        self.assertEqual(restore["path"], save["path"])
+        saved = {entry: main_run_of(entry, save["key"]) for entry in main_linux_entries()}
+        for entry in main_linux_entries():
+            with self.subTest(entry=entry):
+                prefix = main_run_of(entry, restore["restore-keys"])
+                self.assertEqual([other for other, key in saved.items() if key.startswith(prefix)], [entry])
+
+    def test_a_break_in_any_one_of_them_turns_main_red_and_is_named(self) -> None:
+        name, step = workflow()["jobs"]["linux"]["name"], sanitizer_step()["name"]
+        jobs = [{"name": main_run_of(entry, name), "conclusion": "success"} for entry in main_linux_entries()]
+        self.assertEqual(windows_watch.main_state(jobs), "green")
+        for entry in sanitizer_entries():
+            broken = main_run_of(entry, name)
+            red = [dict(j, conclusion="failure", steps=[{"name": step, "conclusion": "failure"}])
+                   if j["name"] == broken else j for j in jobs]
+            with self.subTest(entry=entry):
+                self.assertTrue(windows_watch.is_build({"name": broken}))
+                self.assertEqual(windows_watch.main_state(red), "red")
+                self.assertEqual(windows_watch.failures(red), [(broken, step)])
+                self.assertFalse(windows_watch.is_infra(step))
 
 
 if __name__ == "__main__":

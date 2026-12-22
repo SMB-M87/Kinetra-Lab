@@ -1,4 +1,5 @@
 #include "demo/presentation/renderer.h"
+#include "demo/input/picking.h"
 #include "demo/world/showcase.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/route.h"
@@ -11,10 +12,14 @@
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
+#include <kinetra/runtime/scene.h>
+#include <kinetra/runtime/solids.h>
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/simulation/geometry.h>
+#include <kinetra/simulation/math3.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/inspector.h>
+#include <kinetra/view/scene_camera.h>
 
 #include <algorithm>
 #include <array>
@@ -106,15 +111,35 @@ void draw_outline(Runtime &runtime, const Body &body, Color color) {
         draw_debug_box(runtime, body.position, body.half_extents, body.angle, color);
 }
 
-void draw_scene_body(Runtime &runtime, const Body &body, bool is_player) {
-    Color color = body.motion == Motion::fixed        ? motion_color::fixed
-                  : body.motion == Motion::controlled ? motion_color::controlled
-                                                      : motion_color::dynamic;
+constexpr float heading_width = 0.05f;
+constexpr float heading_height = 0.02f;
+constexpr Color heading_color{0.03f, 0.08f, 0.1f};
+
+Color body_color(const Body &body, bool is_player) {
     if (is_player)
-        color = motion_color::player;
-    draw_body(runtime, body, color);
-    if (body.motion != Motion::fixed)
-        draw_heading(runtime, body, 0.05f, {0.03f, 0.08f, 0.1f});
+        return motion_color::player;
+    switch (body.motion) {
+    case Motion::fixed:
+        return motion_color::fixed;
+    case Motion::controlled:
+        return motion_color::controlled;
+    case Motion::dynamic:
+        break;
+    }
+    return motion_color::dynamic;
+}
+
+void draw_scene_body(Runtime &runtime, const Body &body, bool is_player, bool flat) {
+    const float height = height_of(body, is_player);
+    draw_body(runtime, body, {0, height}, body_color(body, is_player));
+    if (body.motion == Motion::fixed)
+        return;
+    if (flat) {
+        draw_heading(runtime, body, heading_width, heading_color);
+        return;
+    }
+    runtime.solids().line(body.position, body.position + rotated({local_extents(body).x, 0}, body.angle),
+                          heading_width, {height, heading_height}, heading_color);
 }
 
 std::string_view action_text(ActionResult result) {
@@ -143,178 +168,281 @@ std::vector<BodyHandle> drawing_order(const Simulation &simulation) {
 
 }
 
-void render(Runtime &runtime, const Application &application, const Layers &layers,
-            const FrameOverlays &overlays) {
-    const auto &simulation = application.simulation();
-    const auto &world = simulation.bodies().world();
-    const auto player = simulation.bodies().player();
-    const auto drawn = drawing_order(simulation);
-    const auto presented = [&](BodyHandle handle, const Body &body) {
-        if (body.motion == Motion::fixed)
-            return body;
-        Body shown = body;
-        const auto pose = application.presented_pose(handle);
-        shown.position = pose.position;
-        shown.angle = pose.angle;
-        return shown;
-    };
-    const auto position = [&](BodyHandle handle) { return application.presented_pose(handle).position; };
-    const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, drawn_camera_shift(application));
-    runtime.begin();
-    std::optional<kinetra::ScopedShake> shaken;
-    if (overlays.shake)
-        shaken.emplace(runtime, *overlays.shake);
-    if (!simulation.following())
-        for (const auto &body : simulation.unloaded_terrain())
-            draw_scene_body(runtime, body, false);
-    std::vector<std::span<const Vec2>> routes;
-    if (layers.shows(Layer::paths)) {
-        routes.resize(simulation.bodies().moving_count());
-        routes[simulation.bodies().mover_index(player)] = simulation.walker().route();
-        for (const auto &agent : simulation.population().agents())
-            if (agent.active())
-                routes[simulation.bodies().mover_index(agent.body())] = agent.route();
+namespace {
+struct BodyParts {
+    bool solids, marks;
+};
+
+class WorldDrawing {
+  public:
+    WorldDrawing(Runtime &runtime, const Application &application, const Layers &layers,
+                 const FrameOverlays &overlays, SceneView view)
+        : runtime_(runtime), application_(application), layers_(layers), overlays_(overlays),
+          eye_(runtime.camera, view), drawn_(drawing_order(application.simulation())) {
+        if (layers_.shows(Layer::paths)) {
+            routes_.resize(simulation_.bodies().moving_count());
+            routes_[simulation_.bodies().mover_index(player_)] = simulation_.walker().route();
+            for (const auto &agent : simulation_.population().agents())
+                if (agent.active())
+                    routes_[simulation_.bodies().mover_index(agent.body())] = agent.route();
+        }
     }
-    const auto route_color = [&](BodyHandle body) {
-        return body == player ? player_route_color : layer_color::paths;
-    };
-    const auto &motion = application.tuning().motion;
-    const auto velocity_arrow_of = [&](Vec2 velocity) {
-        return kinetra::arrow_vector(velocity, motion.max_speed, arrow_reference);
-    };
+
+    void draw() const {
+        if (flat())
+            draw_in_order();
+        else
+            draw_by_height();
+    }
+
+  private:
+    void draw_in_order() const {
+        {
+            const auto scene = runtime_.scene(eye_.view());
+            draw_unloaded_terrain();
+            draw_bodies(Bodies::fixed, {true, true});
+            draw_under_bodies();
+            draw_bodies(Bodies::moving, {true, true});
+            draw_arrows();
+        }
+        draw_encounters();
+        const auto scene = runtime_.scene(eye_.view());
+        draw_ranges();
+        draw_over_bodies();
+    }
+
+    void draw_by_height() const {
+        {
+            const auto scene = runtime_.scene(eye_.view());
+            draw_under_bodies();
+            draw_ranges();
+            draw_unloaded_terrain();
+            draw_bodies(Bodies::fixed, {true, false});
+            draw_bodies(Bodies::moving, {true, false});
+            draw_bodies(Bodies::fixed, {false, true});
+            draw_bodies(Bodies::moving, {false, true});
+            draw_arrows();
+        }
+        draw_encounters();
+        const auto scene = runtime_.scene(eye_.view());
+        draw_over_bodies();
+    }
+
     struct ForceArrow {
         Vec2 vector;
         Color color;
         const kinetra::ArrowStyle *style;
     };
-    const auto forces_of = [&](BodyHandle body) {
+
+    bool flat() const { return eye_.view().mode == ViewMode::flat; }
+    const World &world() const { return simulation_.bodies().world(); }
+    Vec2 position(BodyHandle handle) const { return application_.presented_pose(handle).position; }
+    float top(BodyHandle handle) const { return height_of(world().body(handle), handle == player_); }
+    bool in_view(const Body &body) const { return simulation_.view().overlaps(bounds(body)); }
+    Color route_color(BodyHandle body) const {
+        return body == player_ ? player_route_color : layer_color::paths;
+    }
+    const MotionAids *aided(BodyHandle body) const {
+        return layers_.shows(Layer::aids) ? simulation_.record().aids(body) : nullptr;
+    }
+    Vec2 velocity_arrow_of(Vec2 velocity) const {
+        return kinetra::arrow_vector(velocity, application_.tuning().motion.max_speed, arrow_reference);
+    }
+
+    Body presented(BodyHandle handle, const Body &body) const {
+        if (body.motion == Motion::fixed)
+            return body;
+        Body shown = body;
+        const auto pose = application_.presented_pose(handle);
+        shown.position = pose.position;
+        shown.angle = pose.angle;
+        return shown;
+    }
+
+    std::vector<ForceArrow> forces_of(BodyHandle body) const {
         std::vector<ForceArrow> arrows;
-        const auto *forces = layers.shows(Layer::forces) ? simulation.record().forces(body) : nullptr;
+        const auto *forces = layers_.shows(Layer::forces) ? simulation_.record().forces(body) : nullptr;
         if (!forces)
             return arrows;
         const auto add = [&](Vec2 force, Color color, const kinetra::ArrowStyle &style) {
             arrows.push_back(
-                {kinetra::arrow_vector(force, motion.max_acceleration, arrow_reference), color, &style});
+                {kinetra::arrow_vector(force, application_.tuning().motion.max_acceleration, arrow_reference),
+                 color, &style});
         };
-        if (layers.shows(Layer::result))
+        if (layers_.shows(Layer::result))
             add(forces->acceleration, layer_color::result_force, kinetra::result_arrow);
-        if (layers.shows(Layer::seek))
+        if (layers_.shows(Layer::seek))
             add(forces->seek, layer_color::seek_force, kinetra::force_arrow);
-        if (layers.shows(Layer::avoidance))
+        if (layers_.shows(Layer::avoidance))
             add(forces->avoidance, layer_color::avoidance_force, kinetra::force_arrow);
-        if (layers.shows(Layer::separation) && !simulation.reciprocal_avoidance())
+        if (layers_.shows(Layer::separation) && !simulation_.reciprocal_avoidance())
             add(forces->separation, layer_color::separation_force, kinetra::force_arrow);
         return arrows;
-    };
-    const auto aided = [&](BodyHandle body) {
-        return layers.shows(Layer::aids) ? simulation.record().aids(body) : nullptr;
-    };
-    const auto wanted_arrow_of = [&](const MotionAids &aids) { return velocity_arrow_of(aids.wanted); };
-    const auto draw_bodies = [&](Bodies which) {
+    }
+
+    void draw_unloaded_terrain() const {
+        if (flat() && simulation_.following())
+            return;
+        for (const auto &body : simulation_.unloaded_terrain())
+            draw_scene_body(runtime_, body, false, flat());
+    }
+
+    void draw_bodies(Bodies which, BodyParts parts) const {
         const bool moving = which == Bodies::moving;
-        for (std::size_t id = 0; id < drawn.size(); ++id) {
-            const auto handle = drawn[id];
-            const auto &simulated = world.body(handle);
-            if ((simulated.motion != Motion::fixed) != moving ||
-                !simulation.view().overlaps(bounds(simulated)))
+        for (std::size_t id = 0; id < drawn_.size(); ++id) {
+            const auto handle = drawn_[id];
+            const auto &simulated = world().body(handle);
+            if ((simulated.motion != Motion::fixed) != moving || !in_view(simulated))
                 continue;
             const Body body = presented(handle, simulated);
-            draw_scene_body(runtime, body, handle == player);
-            if (layers.shows(Layer::collision_shapes))
-                draw_collision_shape(runtime, body);
-            if (id < routes.size() && !routes[id].empty())
-                draw_polyline(
-                    runtime,
-                    kinetra::polyline_within(body.position, routes[id],
-                                             inner_radius(body) - kinetra_lab::route_line_pixels / 2 /
-                                                                      runtime.camera.pixels_per_unit),
-                    route_color(handle));
+            if (parts.solids)
+                draw_scene_body(runtime_, body, handle == player_, flat());
+            if (parts.marks)
+                draw_marks(id, body);
         }
-    };
-    draw_bodies(Bodies::fixed);
-    for (std::size_t id = 0; id < routes.size(); ++id)
-        if (!routes[id].empty())
-            draw_route(runtime, position(drawn[id]), routes[id], route_color(drawn[id]));
-    const float aid_width = runtime.camera.world_length(aid_line_pixels);
-    for (std::size_t id = 0; layers.shows(Layer::aids) && id < drawn.size(); ++id) {
-        const auto handle = drawn[id];
-        if (layers.shows(Layer::trail))
-            if (const auto *trail = application.trail(handle))
-                kinetra::draw_debug_trail(runtime, *trail, layer_color::trail, aid_line_pixels,
-                                          std::identity{});
-        const auto *aids = aided(handle);
-        if (!aids)
-            continue;
-        if (layers.shows(Layer::sensing)) {
-            for (const float range : {aids->range, aids->terrain_range})
-                if (range > 0)
-                    draw_debug_box(runtime, aids->position, {range, range}, 0, layer_color::sensing);
-            for (const auto &sensed : aids->sensed)
-                draw_debug_circle(runtime, sensed.center, sensed.radius, layer_color::sensing);
-        }
-        if (layers.shows(Layer::encounter) && aids->encounter)
-            runtime.renderer().line(position(handle), aids->encounter->neighbor, aid_width,
-                                    layer_color::encounter);
     }
-    draw_bodies(Bodies::moving);
-    for (const auto handle : drawn) {
-        const auto &simulated = world.body(handle);
-        if (simulated.motion == Motion::fixed || !simulation.view().overlaps(bounds(simulated)))
-            continue;
-        if (layers.shows(Layer::velocity))
-            kinetra::draw_debug_arrow(runtime, position(handle), velocity_arrow_of(simulated.velocity),
-                                      arrow_reference, layer_color::vectors, kinetra::velocity_arrow);
-        for (const auto &force : forces_of(handle))
-            kinetra::draw_debug_arrow(runtime, position(handle), force.vector, arrow_reference, force.color,
-                                      *force.style);
-        if (const auto *aids = layers.shows(Layer::wanted) ? aided(handle) : nullptr)
-            kinetra::draw_debug_arrow(runtime, position(handle), wanted_arrow_of(*aids), arrow_reference,
-                                      layer_color::wanted, kinetra::velocity_arrow);
+
+    void draw_marks(std::size_t id, const Body &body) const {
+        const auto on_top = runtime_.raised(top(drawn_[id]));
+        if (layers_.shows(Layer::collision_shapes))
+            draw_collision_shape(runtime_, body);
+        if (id < routes_.size() && !routes_[id].empty())
+            draw_polyline(runtime_,
+                          kinetra::polyline_within(body.position, routes_[id],
+                                                   inner_radius(body) - kinetra_lab::route_line_pixels / 2 /
+                                                                            runtime_.camera.pixels_per_unit),
+                          route_color(drawn_[id]));
     }
-    for (std::size_t id = 0; layers.shows(Layer::encounter) && id < drawn.size(); ++id)
-        if (const auto *aids = aided(drawn[id]); aids && aids->encounter) {
-            const auto &encounter = *aids->encounter;
-            Body agent = world.body(drawn[id]);
-            agent.position = encounter.agent;
-            draw_outline(runtime, agent, layer_color::encounter);
-            draw_outline(runtime, encounter.other, layer_color::encounter);
-            const float radius = runtime.camera.pixels_per_unit * bounding_radius(agent);
-            kinetra::draw_debug_label(runtime, encounter.agent,
-                                      kinetra::inspector_number(encounter.time, 2) + " S",
-                                      layer_color::encounter, {radius + 3, -radius - 9});
-        }
-    if (layers.shows(Layer::home_range)) {
-        const float width = runtime.camera.world_length(1);
-        for (const auto &agent : simulation.population().agents()) {
-            if (!agent.active())
+
+    void draw_under_bodies() const {
+        for (std::size_t id = 0; id < routes_.size(); ++id)
+            if (!routes_[id].empty())
+                draw_route(runtime_, position(drawn_[id]), routes_[id], route_color(drawn_[id]));
+        const float aid_width = runtime_.camera.world_length(aid_line_pixels);
+        for (std::size_t id = 0; layers_.shows(Layer::aids) && id < drawn_.size(); ++id) {
+            const auto handle = drawn_[id];
+            if (layers_.shows(Layer::trail))
+                if (const auto *trail = application_.trail(handle))
+                    kinetra::draw_debug_trail(runtime_, *trail, layer_color::trail, aid_line_pixels,
+                                              std::identity{});
+            const auto *aids = aided(handle);
+            if (!aids)
                 continue;
-            runtime.renderer().line(position(agent.body()), agent.home(), width, layer_color::home_range);
-            runtime.renderer().circle(agent.home(), 3 * width, layer_color::home_range);
-            if (simulation.selection().home() &&
-                length(agent.home() - *simulation.selection().home()) < 0.001f)
-                draw_debug_circle(runtime, agent.home(), application.tuning().wander.range,
-                                  layer_color::home_range);
+            if (layers_.shows(Layer::sensing)) {
+                for (const float range : {aids->range, aids->terrain_range})
+                    if (range > 0)
+                        draw_debug_box(runtime_, aids->position, {range, range}, 0, layer_color::sensing);
+                for (const auto &sensed : aids->sensed)
+                    draw_debug_circle(runtime_, sensed.center, sensed.radius, layer_color::sensing);
+            }
+            if (layers_.shows(Layer::encounter) && aids->encounter)
+                runtime_.renderer().line(position(handle), aids->encounter->neighbor, aid_width,
+                                         layer_color::encounter);
         }
     }
-    if (const auto &showcase = simulation.showcase().showcase(); showcase && layers.shows(Layer::showcase))
-        draw_showcase(runtime, application, *showcase);
-    if (simulation.selection().home())
-        for (const auto &agent : simulation.population().agents())
-            if (length(agent.home() - *simulation.selection().home()) < 0.001f) {
-                draw_debug_circle(runtime, position(agent.body()), 0.8f, {1, 1, 0});
-                if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) ||
-                    layers.shows(Layer::wanted))
-                    draw_debug_circle(runtime, position(agent.body()), arrow_reference, limit_ring_color);
+
+    void draw_arrows() const {
+        for (const auto handle : drawn_) {
+            const auto &simulated = world().body(handle);
+            if (simulated.motion == Motion::fixed || !in_view(simulated))
+                continue;
+            const auto on_top = runtime_.raised(top(handle));
+            if (layers_.shows(Layer::velocity))
+                kinetra::draw_debug_arrow(runtime_, position(handle), velocity_arrow_of(simulated.velocity),
+                                          arrow_reference, layer_color::vectors, kinetra::velocity_arrow);
+            for (const auto &force : forces_of(handle))
+                kinetra::draw_debug_arrow(runtime_, position(handle), force.vector, arrow_reference,
+                                          force.color, *force.style);
+            if (const auto *aids = layers_.shows(Layer::wanted) ? aided(handle) : nullptr)
+                kinetra::draw_debug_arrow(runtime_, position(handle), velocity_arrow_of(aids->wanted),
+                                          arrow_reference, layer_color::wanted, kinetra::velocity_arrow);
+        }
+    }
+
+    void draw_encounters() const {
+        for (std::size_t id = 0; layers_.shows(Layer::encounter) && id < drawn_.size(); ++id)
+            if (const auto *aids = aided(drawn_[id]); aids && aids->encounter) {
+                const auto &encounter = *aids->encounter;
+                Body agent = world().body(drawn_[id]);
+                agent.position = encounter.agent;
+                {
+                    const auto scene = runtime_.scene(eye_.view());
+                    draw_outline(runtime_, agent, layer_color::encounter);
+                    draw_outline(runtime_, encounter.other, layer_color::encounter);
+                }
+                const Vec3 met = at_height(encounter.agent, 0);
+                const float radius = eye_.pixels_per_unit(met) * bounding_radius(agent);
+                kinetra::draw_debug_label(runtime_, eye_, met,
+                                          kinetra::inspector_number(encounter.time, 2) + " S",
+                                          layer_color::encounter, {radius + 3, -radius - 9});
             }
-    if (layers.shows(Layer::active_agents))
-        for (const auto &agent : simulation.population().agents())
-            if (agent.active())
-                runtime.renderer().circle(position(agent.body()), 0.18f, layer_color::active_agents);
-    if (overlays.particles)
-        kinetra::draw_particles(runtime.renderer(), *overlays.particles);
-    for (const auto &ring : overlays.rings)
-        kinetra::draw_pulse_ring(runtime, ring.at, action_ring_radius, ring.pulse, ring.color);
-    shaken.reset();
+    }
+
+    void draw_ranges() const {
+        if (layers_.shows(Layer::home_range)) {
+            const float width = runtime_.camera.world_length(1);
+            for (const auto &agent : simulation_.population().agents()) {
+                if (!agent.active())
+                    continue;
+                runtime_.renderer().line(position(agent.body()), agent.home(), width,
+                                         layer_color::home_range);
+                runtime_.renderer().circle(agent.home(), 3 * width, layer_color::home_range);
+                if (simulation_.selection().home() &&
+                    length(agent.home() - *simulation_.selection().home()) < 0.001f)
+                    draw_debug_circle(runtime_, agent.home(), application_.tuning().wander.range,
+                                      layer_color::home_range);
+            }
+        }
+        if (const auto &showcase = simulation_.showcase().showcase();
+            showcase && layers_.shows(Layer::showcase))
+            draw_showcase(runtime_, application_, *showcase);
+    }
+
+    void draw_over_bodies() const {
+        if (simulation_.selection().home())
+            for (const auto &agent : simulation_.population().agents())
+                if (length(agent.home() - *simulation_.selection().home()) < 0.001f) {
+                    const auto on_top = runtime_.raised(top(agent.body()));
+                    draw_debug_circle(runtime_, position(agent.body()), 0.8f, {1, 1, 0});
+                    if (layers_.shows(Layer::velocity) || layers_.shows(Layer::forces) ||
+                        layers_.shows(Layer::wanted))
+                        draw_debug_circle(runtime_, position(agent.body()), arrow_reference,
+                                          limit_ring_color);
+                }
+        if (layers_.shows(Layer::active_agents))
+            for (const auto &agent : simulation_.population().agents())
+                if (agent.active()) {
+                    const auto on_top = runtime_.raised(top(agent.body()));
+                    runtime_.renderer().circle(position(agent.body()), 0.18f, layer_color::active_agents);
+                }
+        if (overlays_.particles)
+            kinetra::draw_particles(runtime_.renderer(), *overlays_.particles);
+        for (const auto &ring : overlays_.rings)
+            kinetra::draw_pulse_ring(runtime_, ring.at, action_ring_radius, ring.pulse, ring.color);
+    }
+
+    Runtime &runtime_;
+    const Application &application_;
+    const Simulation &simulation_{application_.simulation()};
+    const Layers &layers_;
+    const FrameOverlays &overlays_;
+    const SceneCamera eye_;
+    const BodyHandle player_{simulation_.bodies().player()};
+    std::vector<BodyHandle> drawn_;
+    std::vector<std::span<const Vec2>> routes_;
+};
+}
+
+void render(Runtime &runtime, const Application &application, const Layers &layers,
+            const FrameOverlays &overlays, SceneView view) {
+    const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, drawn_camera_shift(application));
+    runtime.begin();
+    {
+        std::optional<kinetra::ScopedShake> shaken;
+        if (overlays.shake)
+            shaken.emplace(runtime, *overlays.shake);
+        WorldDrawing(runtime, application, layers, overlays, view).draw();
+    }
 
     if (overlays.statistics) {
         const auto &theme = runtime.theme();
@@ -428,7 +556,8 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
                                           : handle == player ? "demo.object.player"
                                           : agent[id]        ? "demo.object.agent"
                                                              : "demo.object.prop";
-            kinetra::ui::explain(frame, kinetra::convex_shape(body), card);
+            kinetra::ui::explain(frame, kinetra::convex_shape(body), {0, height_of(body, handle == player)},
+                                 card);
         }
     const auto viewport = camera.viewport;
     if (overlays.statistics)

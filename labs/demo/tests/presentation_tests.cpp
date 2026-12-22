@@ -1,9 +1,11 @@
+#include "demo/input/picking.h"
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/presentation/theme.h"
 #include "demo/zoom.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
+#include "kinetra_lab/testing/scene_views.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
@@ -1060,4 +1062,59 @@ TEST_CASE(
     for (int pass = 0; pass < 3; ++pass)
         finger_drag(*session, input, camera, {card->center().x, card->top() + 30}, 150);
     CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
+}
+
+TEST_CASE("the mark of an active agent lies on its top in Demo's tilted views") {
+    Runtime runtime("Demo tops", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    auto &camera = runtime.camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = 40;
+    demo::Application application(demo::default_agent_count, 7, demo::Scenario::crossing);
+    demo::Layers layers;
+    layers.toggle(demo::Layer::active_agents);
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        application.advance(1.0 / 60, {}, camera, view);
+        const auto agents = application.simulation().population().agents();
+        int marked = 0;
+        for (const auto &agent : agents) {
+            const auto &body = application.simulation().bodies().world().body(agent.body());
+            const Vec2 at = kinetra_lab::testing::pixel_at(camera, view,
+                                                           application.presented_pose(agent.body()).position,
+                                                           demo::height_of(body, false));
+            if (!agent.active() || !kinetra_lab::testing::in_window(camera, at))
+                continue;
+            demo::render(runtime, application, layers, {}, view);
+            const auto pixel = runtime.reader().frame().pixel(int(at.x), int(at.y));
+            const Color wanted = demo::layer_color::active_agents;
+            CHECK(std::abs(pixel[0] - wanted.r * 255) < 3);
+            CHECK(std::abs(pixel[1] - wanted.g * 255) < 3);
+            CHECK(std::abs(pixel[2] - wanted.b * 255) < 3);
+            ++marked;
+        }
+        CHECK(marked > 0);
+    }
+}
+
+TEST_CASE("Demo's pointer keeps pointing ahead at and above the horizon of the tilted views") {
+    demo::Application application(demo::default_agent_count, 7, demo::Scenario::terrain);
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = demo::initial_zoom;
+    application.advance(1.0 / 60, {}, camera);
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        const SceneCamera eye{camera, view};
+        for (float x = -300; x < 1600; x += 380)
+            for (float y = 200; y > -3000; y -= 20) {
+                CAPTURE(x);
+                CAPTURE(y);
+                const Vec2 at = demo::pointed_at(application.simulation(), eye, {x, y}).at;
+                REQUIRE(at.y > camera.position.y);
+                REQUIRE((at.x - camera.position.x) * (x - 640) > 0);
+                REQUIRE(distance(at, camera.position) < 100 * 800 / camera.pixels_per_unit);
+            }
+    }
 }
