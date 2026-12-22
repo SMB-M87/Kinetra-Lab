@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -126,6 +127,51 @@ TEST_CASE("a dotio snapshot refuses a path smoothing that does not exist (#1273)
         const auto text = snapshot_of(*run);
         const auto reason = "Unknown choice " + std::to_string(value) + " on state line 'tuning'";
         CHECK_THROWS_WITH_AS(restored(text), doctest::Contains(reason.c_str()), std::runtime_error);
+    }
+}
+
+TEST_CASE("a dotio snapshot keeps the search's weights, and today's weights leave its text as it was (#248)" *
+          doctest::test_suite("long")) {
+    const auto words = [](const std::string &text) {
+        const auto from = text.find("\npursuit ") + 1;
+        std::istringstream line(text.substr(from, text.find('\n', from) - from));
+        std::size_t count = 0;
+        for (std::string word; line >> word;)
+            ++count;
+        return count;
+    };
+    const auto played = [](std::optional<kinetra::PursuitWeights> weights, int frames) {
+        auto run = busy_run(7, 3);
+        auto level = strength_levels[3];
+        if (weights)
+            level.set_weights(*weights);
+        run->simulation().override_strength_level(level);
+        auto view = camera();
+        for (int at = 0; at < frames; ++at)
+            frame(*run, view, at);
+        return run;
+    };
+    const kinetra::PursuitWeights other{.territory = 4, .exits = 16, .distance = 1};
+    CHECK(snapshot_of(*played(pursuit_weights, 600)) == snapshot_of(*played(std::nullopt, 600)));
+    CHECK(words(snapshot_of(*played(other, 0))) == words(snapshot_of(*played(std::nullopt, 0))) + 3);
+    const auto own = played(other, 600);
+    const auto text = snapshot_of(*own, 600);
+    auto again = restored(text);
+    REQUIRE(state_of(*again) == state_of(*own));
+    auto view = camera();
+    auto again_view = view;
+    for (int at = 600; at < 1200; ++at) {
+        frame(*own, view, at);
+        frame(*again, again_view, at);
+    }
+    CHECK(again->fingerprint() == own->fingerprint());
+    CHECK(state_of(*again) == state_of(*own));
+
+    for (const std::string damaged : {" 0 0 0", " -1 16 1", " 4 1001 1"}) {
+        CAPTURE(damaged);
+        auto broken = text;
+        broken.replace(broken.find(" 4 16 1", broken.find("\npursuit ")), 7, damaged);
+        CHECK_THROWS_WITH_AS(restored(broken), doctest::Contains("pursuit weights"), std::runtime_error);
     }
 }
 
