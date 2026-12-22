@@ -39,6 +39,9 @@ class MoverSteering {
     std::size_t avoidance_limited() const { return avoidance_limited_; }
     std::uint64_t infeasible_solves() const { return infeasible_solves_; }
     std::uint64_t unguarded_solves() const { return unguarded_solves_; }
+    std::optional<std::size_t> binding_mover(std::size_t mover) const {
+        return mover < binding_.size() ? binding_[mover] : std::nullopt;
+    }
     void keep_inputs(bool keep) { keep_inputs_ = keep; }
     bool keeps_inputs() const { return keep_inputs_; }
     void diagnose_forces(bool enabled) { record_.record_forces(enabled); }
@@ -72,6 +75,7 @@ class MoverSteering {
 
     struct Steered {
         bool limited{}, infeasible{}, unguarded{};
+        std::optional<std::size_t> binding{};
     };
     Steered steer(std::size_t index, Mover &m, const SteeringRead &read);
     struct Call;
@@ -88,6 +92,7 @@ class MoverSteering {
     Record record_;
     PerTickSettings motion_;
     std::vector<Kept> kept_;
+    std::vector<std::optional<std::size_t>> binding_;
     std::vector<kinetra::ValidBody> valid_agents_;
     std::vector<kinetra::Body> plain_neighbors_;
     const std::vector<kinetra::Body> &plain_neighbors(const Surroundings &around);

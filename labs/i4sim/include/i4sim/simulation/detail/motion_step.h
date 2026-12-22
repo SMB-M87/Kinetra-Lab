@@ -94,6 +94,9 @@ class MotionStep {
     std::size_t avoidance_limited() const { return steering().avoidance_limited(); }
     std::uint64_t infeasible_solves() const { return steering().infeasible_solves(); }
     std::uint64_t unguarded_solves() const { return steering().unguarded_solves(); }
+    std::optional<std::size_t> binding_mover(std::size_t mover) const {
+        return steering().binding_mover(mover);
+    }
     std::uint64_t safety_stops() const { return safety_stop().stops(); }
     std::uint64_t safety_stop_ticks() const { return safety_stop().stop_ticks(); }
     std::uint64_t safety_cuts() const { return safety_stop().cuts(); }

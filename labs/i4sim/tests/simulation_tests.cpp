@@ -2466,9 +2466,12 @@ TEST_CASE("departure check keeps a sealed queued mover waiting until a checked r
 TEST_CASE("departure check lets a mover sealed in for good depart after the wait limit") {
     auto simulation = start_sealed_departure(true);
     const auto head = simulation.ticks();
-    while (!simulation.fleet().movers[0].moving() && simulation.ticks() < head + 2 * departure_wait_steps)
+    while (!simulation.fleet().movers[0].moving() && simulation.ticks() < head + 2 * departure_wait_steps) {
+        CHECK(simulation.fleet().timers.departures == 0);
         simulation.tick();
+    }
     CHECK(simulation.ticks() - head == departure_wait_steps);
+    CHECK(simulation.fleet().timers.departures == 1);
     CHECK(simulation.fleet().movers[0].moving());
 }
 
@@ -5045,7 +5048,9 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
             CHECK(yielding.goal_source == GoalKind::making_way);
         }
         SUBCASE("at once when its route brings it no nearer") {
+            CHECK(fleet.timers.stranded == 0);
             advance(step.stranded);
+            CHECK(fleet.timers.stranded == 1);
             CHECK(yielding.goal_source == GoalKind::automatic);
             CHECK(yielding.moving());
             CHECK(yielding.destination == yielding.parking);

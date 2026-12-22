@@ -331,6 +331,7 @@ void MakeWay::release_stranded(Goals &goals) {
             continue;
         }
         ended_[i].reset();
+        ++goals.fleet.timers.stranded;
         m.goal_source = GoalKind::automatic;
         if (!m.product)
             goals.set(m, m.parking);
