@@ -18,7 +18,7 @@ Reversi is a board game for two. You place a disc, and every enemy disc caught i
 
 [Labs](Labs) · [Documentation index](Home)
 
-Subpages: [The rules](Reversi-rules) · [The computer opponents](Reversi-opponents) · [The ladder](Reversi-ladder)
+Subpages: [The rules](Reversi-rules) · [The computer opponents](Reversi-opponents) · [The ladder](Reversi-ladder) · [Looking inside the opponent](Reversi-look-inside)
 
 ## Playing a game
 
@@ -30,6 +30,8 @@ Choose REVERSI in [the launcher](Launcher) and pick an opponent, or start the la
 ```
 
 At first you are Black and begin; PLAY WHITE gives you [the other color](Reversi-ladder#choosing-your-color). A ring marks every square where you may place a disc; click or tap one. The discs you enclosed turn over, a dot marks the disc placed last, and it is the opponent's turn. Whoever has the most discs when neither side can move wins, and the end screen gives the final count. The count halfway says little, because one move can turn a whole line back. A corner is different: no line can enclose a disc there, so it stays yours.
+
+Do you wonder why the opponent played there, or what you should play? LOOK INSIDE and HINT [show you](Reversi-look-inside).
 
 REMATCH on that screen starts the next game, with the same opponent and color. NEW GAME or R starts one at any moment, and GIVE UP ends a game you do not want to finish. Ctrl opens the settings, where OPPONENTS leads back to the choice of opponent.
 
@@ -97,7 +99,7 @@ Every opponent stands behind one function in [opponents.h](https://github.com/SM
 
 ## The screen
 
-A wide window has the board with a panel beside it. A tall one, such as a phone held upright, has the score above the board, and the buttons and the ladder below it. `layout_for` in [layout.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/layout.h) decides which, by asking where the board can be larger. The ladder stands at the top of `Layout::insight`; the rest of that area is free for showing what an opponent considers.
+The board stands as near to the middle of the window as the rest allows. A wide window has a panel beside it. A tall one, such as a phone held upright, has the score above the board, and the buttons and the ladder below it. `layout_for` in [layout.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/layout.h) decides which, by asking where the board can be larger. The ladder and the numbers of LOOK INSIDE share one place, `Layout::insight`: you see one of them at a time. What gives way when the view needs more room is on [its own page](Reversi-look-inside#room-on-the-screen).
 
 The lab has no statistics and no debug mode, so [its settings](Launcher-overlays#settings-policy) leave those rows out.
 

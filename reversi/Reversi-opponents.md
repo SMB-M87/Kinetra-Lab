@@ -76,9 +76,9 @@ The Solver's usual budget takes 50 frames, less than a second, so you seldom not
 
 ## What an answer tells
 
-`answer` in [opponents.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/opponents.h) returns an `Answer`. Besides the `move` it holds what the opponent saw: the value of every allowed move, the line of play it expects (`principal_variation`), how deep it looked, and how much work it did and skipped. RANDOM looks at nothing, so it fills in only the move.
+`answer` in [opponents.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/opponents.h) returns an `Answer`. Besides the `move` it holds what the opponent saw: the value of every allowed move, the line of play it expects (`principal_variation`), how deep it looked, and how much work it did and skipped. RANDOM looks at nothing, so it fills in only the move. In the game you see all of this with [LOOK INSIDE](Reversi-look-inside).
 
-`answer` searches in one go. The game itself uses `think_in_slices`, which spreads the same search over frames. To run a search yourself, take the three parts that both use from [search.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/search.h): `search_plan` gives an opponent's estimate and settings, `EvaluatedGame` is the game with that estimate, and `answer_from` turns the result into an `Answer`.
+`answer` searches in one go. The game itself uses `think_in_slices`, which spreads the same search over frames, and `look_in_slices` does so for any position. To run a search yourself, take the three parts that both use from [search.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/search.h): `search_plan` gives an opponent's estimate and settings, `EvaluatedGame` is the game with that estimate, and `answer_from` turns the result into an `Answer`.
 
 ## Invariants and contracts
 
