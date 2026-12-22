@@ -81,7 +81,14 @@ If you rename one of the four lists in `needs_build.sh`, change `PATTERN_NAMES` 
 
 ## Tests
 
-`kinetra_verify_impact` (Linux) checks the decisions on made-up changes, and also the table itself. Every target it names must exist, every program and test of Lab must be in it, and in a finished build every test except the soak tests must be reached by some row. So a forgotten row is noticed.
+`kinetra_verify_impact` (Linux) checks the decisions on made-up changes, and also the table itself:
+
+- **Nothing is forgotten.** Every target the table names must exist, every program and test of Lab must be in it, and in a finished build every test except the soak tests must be reached by some row.
+- **A row selects only the test suites it builds.** The commands of a row must pass in a fresh build tree. A suite that is selected but not built fails there, although nothing is wrong with the change.
+
+The second mistake is easy to make, because a row's pattern matches the beginning of a name. `^kinetra_i4sim_control` is meant for i4sim's control tests, but also selects its controller tests, `kinetra_i4sim_controller:`. End the name in the pattern: `^kinetra_i4sim_control[:_]`.
+
+A suite that is not built also has another name. CTest then lists it once, by its target, as `kinetra_evo_control_tests_NOT_BUILT`, so a pattern that ends in `control_` finds it. The check tries both names, reads the suites from the CMake files and needs no build. It covers suites added with `kinetra_add_doctest`; for a plain `add_test`, compare the row's targets with its pattern yourself.
 
 ```sh
 python3 -B -m unittest discover -s tools/verify/tests -v
