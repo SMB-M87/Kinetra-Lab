@@ -538,6 +538,30 @@ TEST_CASE("On the map trees and houses are drawn where a rider would hit them") 
     shows(beside, middle + inward * 1.1f, skatepark::park_surroundings);
 }
 
+TEST_CASE("On the map a trunk is seen through the crown of the tree beside it") {
+    const auto park = skatepark::reference_park();
+    const auto trees = skatepark::surroundings(park).trees;
+    const auto place = [](const skatepark::Tree &tree) { return kinetra::Vec2{tree.foot.x, tree.foot.y}; };
+    const auto covered = std::ranges::find_if(trees, [&](const auto &tree) {
+        return std::any_of(trees.begin() + (&tree - trees.data()) + 1, trees.end(), [&](const auto &later) {
+            return kinetra::length(place(later) - place(tree)) + tree.trunk_radius() < later.crown;
+        });
+    });
+    REQUIRE(covered != trees.end());
+    const auto foot = place(*covered);
+    const auto away = foot - skatepark::park_extent(park).center();
+    Runtime runtime("Skatepark map trunk", 1280, 800);
+    runtime.reader().read_back(true);
+    const auto session = skatepark::create_session(park, {.place = foot + kinetra::normalized(away) * 9});
+    SyntheticInput input;
+    look_from_above(*session, runtime, input);
+    session->render(runtime);
+    const auto seen = seen_at(runtime, foot);
+    CHECK(std::abs(seen[0] - skatepark::look::bark.r * 255) < 6);
+    CHECK(std::abs(seen[1] - skatepark::look::bark.g * 255) < 6);
+    CHECK(std::abs(seen[2] - skatepark::look::bark.b * 255) < 6);
+}
+
 TEST_CASE("The basin of a turned bowl is drawn where the part places it") {
     Runtime runtime("Skatepark basin", 640, 480);
     runtime.reader().read_back(true);

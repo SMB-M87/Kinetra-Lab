@@ -255,11 +255,12 @@ void draw_from_above(Renderer &renderer, const Park &park, float pixel) {
 }
 
 void draw_around(Renderer &renderer, const Surroundings &around, float pixel) {
-    for (const auto &tree : around.trees) {
-        const Vec2 foot{tree.foot.x, tree.foot.y};
-        renderer.circle(foot, tree.crown, tree.slender ? look::dark_leaves : look::leaves);
-        renderer.circle(foot, std::max(tree.trunk_radius(), thinnest * pixel), look::bark);
-    }
+    for (const auto &tree : around.trees)
+        renderer.circle({tree.foot.x, tree.foot.y}, tree.crown,
+                        tree.slender ? look::dark_leaves : look::leaves);
+    for (const auto &tree : around.trees)
+        renderer.circle({tree.foot.x, tree.foot.y}, std::max(tree.trunk_radius(), thinnest * pixel),
+                        look::bark);
     for (const auto &house : around.houses) {
         const auto along = kinetra::rotated({1, 0, 0}, house.pose.rotation);
         renderer.box({house.pose.position.x, house.pose.position.y}, {house.half.x, house.half.y},
