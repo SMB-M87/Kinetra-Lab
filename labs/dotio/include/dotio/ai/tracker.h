@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <iterator>
 #include <stdexcept>
 
 namespace dotio {
@@ -73,6 +75,12 @@ template <typename T, size_t size> struct TrackerData {
     void operator+=(T instance) { return tracker_.add_instance(instance); }
 
     TrackerData() : tracker_(objects_, size, 0) {}
+    TrackerData(const TrackerData &other) : TrackerData() { *this = other; }
+    TrackerData &operator=(const TrackerData &other) {
+        std::copy(std::begin(other.objects_), std::end(other.objects_), std::begin(objects_));
+        tracker_.set_next(other.next());
+        return *this;
+    }
 
     [[nodiscard]] Tracker<T> &get_tracker() { return tracker_; }
     const T &at(const std::size_t index) const { return objects_[index % size]; }

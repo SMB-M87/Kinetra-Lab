@@ -48,7 +48,7 @@ configure_file(src/agent/committed_weights.cpp.in committed_weights.cpp @ONLY)
 file(READ agent/check.jsonl DOTIO_COMMITTED_CHECK)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS agent/check.jsonl)
 configure_file(src/agent/committed_check.cpp.in committed_check.cpp @ONLY)
-add_library(kinetra_dotio_agent_logic src/agent/episode.cpp src/agent/policies.cpp src/agent/training.cpp
+add_library(kinetra_dotio_agent_logic src/agent/episode.cpp src/agent/lookahead.cpp src/agent/policies.cpp src/agent/training.cpp
     src/agent/check.cpp ${CMAKE_CURRENT_BINARY_DIR}/committed_weights.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/committed_check.cpp)
 target_link_libraries(kinetra_dotio_agent_logic PUBLIC kinetra_dotio_replay Kinetra::Control PRIVATE Kinetra::Experiment)

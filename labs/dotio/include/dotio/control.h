@@ -16,11 +16,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace dotio {
@@ -179,39 +181,49 @@ inline kinetra::ControlOutcome round_outcome(const Simulation &world) {
 class ControlledRun {
   public:
     ControlledRun(std::uint32_t seed, Difficulty difficulty, kinetra::Log *log = nullptr)
-        : application_(seed, difficulty), log_(log) {
+        : application_(std::make_unique<Application>(seed, difficulty)), log_(log) {
         camera_.pixels_per_unit = initial_zoom;
     }
     ControlledRun(const ControlledRun &) = delete;
     ControlledRun &operator=(const ControlledRun &) = delete;
 
-    Application &application() { return application_; }
-    kinetra::TimeControl &time() { return application_.time(); }
+    std::unique_ptr<ControlledRun> branch(std::uint32_t dice) const {
+        std::unique_ptr<ControlledRun> made(new ControlledRun(application_->copy()));
+        made->application().simulation().roll_anew(dice);
+        made->commands_ = commands_;
+        made->first_end_ = first_end_;
+        made->camera_ = camera_;
+        made->ticks_ = ticks_;
+        return made;
+    }
+
+    Application &application() { return *application_; }
+    kinetra::TimeControl &time() { return application_->time(); }
     std::uint64_t ticks() const { return ticks_; }
-    std::uint64_t fingerprint() const { return application_.fingerprint(); }
+    std::uint64_t fingerprint() const { return application_->fingerprint(); }
     bool quit() const { return quit_; }
     const bool &quit_flag() const { return quit_; }
 
     kinetra::ControlTarget target() {
         return {.rows =
                     [this] {
-                        auto rows = application_.debug_entries();
+                        auto rows = application_->debug_entries();
                         if (log_)
                             kinetra::log_swaps(rows, *log_);
                         return rows;
                     },
-                .time = &application_.time(),
+                .time = &application_->time(),
                 .tick = [this] { return ticks_; },
                 .inspect =
                     [this](std::string_view object) {
                         const auto enemy = inspected_enemy(object);
-                        return application_.inspect_enemy(enemy.slot, enemy.generation);
+                        return application_->inspect_enemy(enemy.slot, enemy.generation);
                     },
                 .log = log_,
                 .quit = [this] { quit_ = true; },
                 .commands = commands(),
                 .outcome =
-                    [this] { return first_end_ ? *first_end_ : round_outcome(application_.simulation()); }};
+                    [this] { return first_end_ ? *first_end_ : round_outcome(application_->simulation()); }};
     }
 
     const Commands &commands_held() const { return commands_; }
@@ -219,13 +231,13 @@ class ControlledRun {
 
     void frame() {
         auto sent = commands_;
-        const auto corner = application_.simulation().window_corner();
+        const auto corner = application_->simulation().window_corner();
         if (sent.shoot && (corner.row != 0 || corner.column != 0))
-            sent.aim = commands_.aim - to_world(application_.simulation().world_offset());
-        application_.advance(Application::tick_seconds, sent, camera_);
-        ticks_ += application_.ticks_run();
+            sent.aim = commands_.aim - to_world(application_->simulation().world_offset());
+        application_->advance(Application::tick_seconds, sent, camera_);
+        ticks_ += application_->ticks_run();
         if (!first_end_) {
-            auto outcome = round_outcome(application_.simulation());
+            auto outcome = round_outcome(application_->simulation());
             if (outcome.ended)
                 first_end_ = std::move(outcome);
         }
@@ -234,6 +246,8 @@ class ControlledRun {
     }
 
   private:
+    explicit ControlledRun(std::unique_ptr<Application> application) : application_(std::move(application)) {}
+
     std::vector<kinetra::ControlCommand> commands() {
         constexpr float widest = std::numeric_limits<float>::max();
         return {
@@ -258,7 +272,7 @@ class ControlledRun {
                  [this](std::span<const std::string_view> words) {
                      if (!words.empty())
                          throw std::invalid_argument("usage: observe");
-                     return observation(application_, first_end_.has_value());
+                     return observation(*application_, first_end_.has_value());
                  }},
             {"view",
              [this](std::span<const std::string_view> words) {
@@ -267,7 +281,7 @@ class ControlledRun {
         };
     }
 
-    Application application_;
+    std::unique_ptr<Application> application_;
     Commands commands_{};
     std::optional<kinetra::ControlOutcome> first_end_{};
     kinetra::Camera2D camera_{};

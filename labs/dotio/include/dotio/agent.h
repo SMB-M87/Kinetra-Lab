@@ -90,7 +90,7 @@ std::string rule_weights_text(const RuleWeights &weights);
 std::string rule_weights_file(const RuleWeights &weights);
 RuleWeights committed_rule_weights(Difficulty difficulty);
 
-enum class AgentPolicy { idle, flee, rules };
+enum class AgentPolicy { idle, flee, rules, lookahead };
 AgentPolicy parse_agent_policy(std::string_view word);
 std::string_view agent_policy_word(AgentPolicy policy);
 
@@ -102,11 +102,33 @@ struct AgentTurn {
 
 AgentTurn flee_turn(const kinetra::ControlValue &seen);
 AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weights, kinetra::Vec2 previous);
+
+struct LookAhead {
+    std::size_t dice = 1;
+    std::uint64_t hold_ticks = 12;
+    std::uint64_t horizon_ticks = 180;
+    std::size_t shots = 2;
+    double health_worth = 1;
+    double mana_worth = 0.3;
+    double kill_worth = 0.05;
+    double death_cost = 2;
+    friend bool operator==(const LookAhead &, const LookAhead &) = default;
+};
+
+std::vector<kinetra::Vec2> tried_moves();
+std::vector<kinetra::Vec2> tried_shots(const kinetra::ControlValue &seen, std::size_t most);
+double branch_worth(const kinetra::ControlValue &before, const kinetra::ControlValue &after,
+                    std::uint64_t ticks_survived, const LookAhead &look);
+AgentTurn look_ahead_turn(const kinetra::EpisodeChannel &channel, const kinetra::ControlValue &seen,
+                          const RuleWeights &weights, const std::optional<AgentTurn> &held,
+                          const LookAhead &look, std::span<const std::uint64_t> dice);
+
 std::vector<std::string> turn_lines(const AgentTurn &turn, const std::optional<AgentTurn> &held);
 std::string decimal_text(float value);
 
 kinetra::EpisodeFactory dotio_episodes(Difficulty difficulty, AgentPolicy policy);
-kinetra::EpisodePolicyFactory agent_policy(AgentPolicy policy, const RuleWeights &weights = {});
+kinetra::EpisodePolicyFactory agent_policy(AgentPolicy policy, const RuleWeights &weights = {},
+                                           const LookAhead &look = {});
 kinetra::EpisodeSettings agent_settings(std::span<const std::uint64_t> seeds, double cap_seconds,
                                         unsigned jobs, std::uint64_t decision_ticks = agent_decision_ticks);
 

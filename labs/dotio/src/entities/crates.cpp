@@ -5,8 +5,24 @@
 #include <kinetra/simulation/collision_grid.h>
 
 #include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace dotio {
+namespace {
+constexpr float crate_radius = 24;
+constexpr float contact_reach = 60;
+static_assert(contact_reach > 2 * crate_radius);
+
+bool same_motion(const kinetra::Body &a, const kinetra::Body &b) {
+    return a.position == b.position && a.velocity == b.velocity && a.angle == b.angle &&
+           a.angular_velocity == b.angular_velocity;
+}
+}
+
 void Crates::populate(const Grid &grid, int offset_row, int offset_column) {
     for (int row = 6; row < Grid::rows - 6; ++row)
         for (int col = 6; col < Grid::columns - 6; ++col) {
@@ -22,7 +38,7 @@ void Crates::populate(const Grid &grid, int offset_row, int offset_column) {
             kinetra::Body body;
             body.position = kinetra::grid_cell_center({row, col}, Grid::cell_size, Grid::origin);
             body.mass = 25;
-            body.radius = 24;
+            body.radius = crate_radius;
             body.friction = 0.25f;
             body.restitution = 0.3f;
             crates_.push_back({absolute_row, absolute_col, body});
@@ -46,22 +62,36 @@ void Crates::erase_if(const std::function<bool(const Crate &)> &outside) {
 void Crates::update(float delta, Player &player, Tracker<Enemy> &enemies, const Grid &grid) {
     for (auto &crate : crates_)
         kinetra::integrate(crate.body, delta, 0.015f);
+    std::vector<Enemy *> moving;
+    for (auto &enemy : enemies)
+        if (enemy.is_active && !enemy.frozen)
+            moving.push_back(&enemy);
+    std::vector<bool> clear_of_walls(crates_.size());
+    const auto touch = [&](kinetra::Body &other, std::size_t crate) {
+        auto &body = crates_[crate].body;
+        if (kinetra::length(other.position - body.position) > contact_reach)
+            return false;
+        const auto hit = kinetra::collide(other, body);
+        if (hit) {
+            kinetra::resolve_contact(other, body, *hit);
+            clear_of_walls[crate] = false;
+        }
+        return hit.has_value();
+    };
     for (int pass = 0; pass < 6; ++pass) {
         for (std::size_t i = 0; i < crates_.size(); ++i) {
             auto &body = crates_[i].body;
-            if (const auto hit = kinetra::collide(player.body, body))
-                kinetra::resolve_contact(player.body, body, *hit);
-            for (auto &enemy : enemies) {
-                if (!enemy.is_active || enemy.frozen ||
-                    kinetra::length(enemy.body.position - body.position) > 60)
-                    continue;
-                if (const auto hit = kinetra::collide(enemy.body, body))
-                    kinetra::resolve_contact(enemy.body, body, *hit);
-            }
+            touch(player.body, i);
+            for (auto *enemy : moving)
+                touch(enemy->body, i);
             for (std::size_t j = i + 1; j < crates_.size(); ++j)
-                if (const auto hit = kinetra::collide(body, crates_[j].body))
-                    kinetra::resolve_contact(body, crates_[j].body, *hit);
+                if (touch(body, j))
+                    clear_of_walls[i] = false;
+            if (clear_of_walls[i])
+                continue;
+            const auto before = body;
             kinetra::collide_grid(body, grid.collision_view());
+            clear_of_walls[i] = same_motion(before, body);
         }
         grid.handle_grid_collision(player);
     }

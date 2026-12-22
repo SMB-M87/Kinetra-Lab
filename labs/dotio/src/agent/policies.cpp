@@ -174,7 +174,10 @@ AgentPolicy parse_agent_policy(std::string_view word) {
         return AgentPolicy::flee;
     if (word == "rules")
         return AgentPolicy::rules;
-    throw std::invalid_argument("Unknown policy: " + std::string(word) + " (idle, flee or rules)");
+    if (word == "lookahead")
+        return AgentPolicy::lookahead;
+    throw std::invalid_argument("Unknown policy: " + std::string(word) +
+                                " (idle, flee, rules or lookahead)");
 }
 
 std::string_view agent_policy_word(AgentPolicy policy) {
@@ -185,6 +188,8 @@ std::string_view agent_policy_word(AgentPolicy policy) {
         return "flee";
     case AgentPolicy::rules:
         return "rules";
+    case AgentPolicy::lookahead:
+        return "lookahead";
     }
     throw std::invalid_argument("Unknown policy");
 }
@@ -300,28 +305,6 @@ std::vector<std::string> turn_lines(const AgentTurn &turn, const std::optional<A
     if (!turn.shoot && held && held->shoot)
         lines.emplace_back("cease");
     return lines;
-}
-
-kinetra::EpisodePolicyFactory agent_policy(AgentPolicy policy, const RuleWeights &weights) {
-    return [policy, weights](std::uint64_t) -> kinetra::EpisodePolicy {
-        return [policy, weights, viewed = false,
-                held = std::optional<AgentTurn>{}](kinetra::EpisodeChannel &channel) mutable {
-            if (!viewed) {
-                channel.ask("view " + std::string(agent_view));
-                viewed = true;
-            }
-            if (policy == AgentPolicy::idle)
-                return;
-            const auto answer = channel.ask("observe");
-            const auto &seen = answer.at("data");
-            const auto turn = policy == AgentPolicy::flee
-                                  ? flee_turn(seen)
-                                  : rule_turn(seen, weights, held ? held->go : kinetra::Vec2{});
-            for (const auto &line : turn_lines(turn, held))
-                channel.ask(line);
-            held = turn;
-        };
-    };
 }
 
 }

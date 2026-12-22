@@ -24,8 +24,8 @@
 namespace {
 
 constexpr std::string_view usage =
-    "Usage: kinetra_dotio_agent [--policy idle|flee|rules] "
-    "[--weights FILE, rules only; default the committed weights-<difficulty>.json] "
+    "Usage: kinetra_dotio_agent [--policy idle|flee|rules|lookahead] "
+    "[--weights FILE, rules and lookahead only; default the committed weights-<difficulty>.json] "
     "[--difficulty easy|medium|hard|legendary] [--seeds A-B] [--cap-seconds N] [--decision-ticks N] "
     "[--jobs J] [--out DIR]";
 
@@ -67,8 +67,9 @@ Options parse(const std::vector<std::string> &arguments) {
         else
             throw std::invalid_argument(std::string(usage));
     }
-    if (options.weights && options.policy != dotio::AgentPolicy::rules)
-        throw std::invalid_argument("--weights FILE goes only with --policy rules");
+    if (options.weights && options.policy != dotio::AgentPolicy::rules &&
+        options.policy != dotio::AgentPolicy::lookahead)
+        throw std::invalid_argument("--weights FILE goes only with --policy rules or lookahead");
     return options;
 }
 

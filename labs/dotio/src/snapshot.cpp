@@ -517,6 +517,14 @@ std::unique_ptr<Application> Application::restored(std::istream &in) {
     return application;
 }
 
+std::unique_ptr<Application> Application::copy() const {
+    std::unique_ptr<Application> made(new Application(simulation_->copy()));
+    made->ticks_total_ = ticks_total_;
+    made->tick_ = tick_;
+    made->run_ = run_;
+    return made;
+}
+
 std::uint64_t Application::fingerprint() const {
     kinetra::Fingerprint hash;
     hash.add(simulation_->fingerprint());
