@@ -26,7 +26,7 @@ inline constexpr float stand = 0.6f, crouch = 0.42f, crouch_enough = 0.5f, stret
 inline constexpr float weight_speed = 1.2f, weight_acceleration = 8;
 inline constexpr float pop_speed = 3.4f, pop_acceleration = 45, pop_seconds = 0.25f, tuck_speed = 2;
 
-inline constexpr float lean_back = 0.3f, nose_down = 0.1f;
+inline constexpr float lean_back = 0.3f, nose_down = 0.5f;
 
 inline constexpr float pump_low = 0.45f, pump_high = 0.75f;
 inline constexpr float pump_turning = 0.8f;

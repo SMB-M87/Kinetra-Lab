@@ -20,7 +20,7 @@
 
 namespace capture {
 namespace {
-constexpr std::array<std::string_view, 5> lab_names{"demo", "dotio", "i4sim", "evo", "reversi"};
+constexpr std::array<std::string_view, 6> lab_names{"demo", "dotio", "i4sim", "evo", "reversi", "skatepark"};
 
 void add_cards(const kinetra::LaunchChoice &choice, const std::vector<kinetra::LaunchEntry> &entries,
                launcher::Variant variant, std::vector<StillCard> &cards) {
@@ -53,6 +53,8 @@ Framing framing(launcher::Variant variant) {
         return {2, 1, 5};
     case launcher::Variant::reversi:
         return {1, 1, 1};
+    case launcher::Variant::skatepark:
+        return {1, 1, 0};
     }
     throw std::logic_error("No lab has that variant");
 }
@@ -103,12 +105,26 @@ void play_reversi(Stage &stage, reversi::Opponent opponent) {
     stage.step();
 }
 
+void ride_skatepark(Stage &stage) {
+    using kinetra::Key;
+    const auto ride = [&stage](double seconds, std::initializer_list<Key> keys) {
+        stage.play(static_cast<int>(seconds * Stage::clip_fps), [&](int) { stage.hold(keys); });
+    };
+    ride(1.0, {Key::w});
+    ride(0.3, {Key::d});
+    ride(1.2, {Key::w});
+    ride(0.25, {Key::space});
+    ride(0.3, {});
+}
+
 void stage_card(Stage &stage, const StillCard &card, const Framing &look) {
     stage.start(card.variant, card.configuration);
     if (look.run)
         stage.press(kinetra::Key::space);
     if (card.variant == launcher::Variant::reversi)
         play_reversi(stage, static_cast<reversi::Opponent>(card.configuration));
+    if (card.variant == launcher::Variant::skatepark)
+        ride_skatepark(stage);
     stage.wait(look.seconds);
     stage.render();
     auto &camera = stage.runtime().camera;
