@@ -962,7 +962,7 @@ try: Watch the panel flash when the creature eats.
 
 ## The LAB view
 
-PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature and the tools FIRE, DROUGHT and HUNTERS. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
+PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature, the world's four rules behind RULES and the tools FIRE, DROUGHT and HUNTERS. On a phone the rules, the statistics and the creature's panel share one sheet at the bottom: opening one takes the place of another. On a desktop the rules stand at the top left from the start and step aside only where the window has no room for both. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
 
 ```card id=evo.lab.play
 title: PLAY
@@ -973,7 +973,7 @@ try: Switch to LAB and back while the world runs: nobody notices.
 
 ```card id=evo.lab.lab
 title: LAB
-what: The view to look closer: what creatures sense, want and think, and all six tools.
+what: The view to look closer: what creatures sense and think, six tools and the RULES.
 why: The world is the same one, at the same moment; only what you see of it changes.
 try: Switch to LAB and tap a creature.
 ```
@@ -1018,6 +1018,69 @@ title: DENSITY
 what: How many creatures stand in each square: the fuller, the brighter.
 why: A crowd eats its ground bare, and hunters go where the crowd is.
 try: Drop food in an empty corner and watch the squares light up.
+```
+
+```card id=evo.lab.rules
+title: RULES
+what: Opens and closes the world's four rules: food, mutation, night hunters and speed.
+why: A rule you change works at once, so you see what it does to this very world.
+try: Press RULES, drag FOOD GROWS to the left and watch the hungry spread out.
+```
+
+```card id=evo.lab.rule_panel
+title: WORLD RULES
+what: Four rules of this world; the small mark on a track is the value the world began with.
+why: The rules shape who lives and breeds; the creatures' brains stay their own.
+try: Drag a knob, press its track or turn the wheel over it. TAB picks one, Q and E move it.
+```
+
+```card id=evo.lab.rule_food
+title: FOOD GROWS
+what: How fast food grows, from none to two and a half times what the world began with.
+why: Food sets how many can live: more of it feeds a crowd, less of it sorts the finders out.
+try: Halve it, wait a minute and compare the counts under STATS.
+```
+
+```card id=evo.lab.rule_mutation
+title: MUTATION
+what: The chance that a child changes one weight of the brain it gets from its parent.
+why: Without change nothing new is born; with too much, children forget what parents knew.
+try: Set it to 0% for some generations, then to 25%, and see which line does better.
+```
+
+```card id=evo.lab.rule_hunters
+title: HUNTERS AT NIGHT
+what: How many hunters a night brings; AUTO lets the world choose by the size of the crowd.
+why: Hunters make a fire worth its wood. A change counts from the next nightfall.
+try: Set it to 8 by day and see who has a fire lit when night falls.
+```
+
+```card id=evo.lab.rule_hunters_none
+title: HUNTERS AT NIGHT
+what: Dimmed: this world has no nights, so no hunters come with them.
+why: The rule sets what a nightfall brings, and here no night falls.
+try: Start ONE LINE from the launcher: its nights bring hunters.
+```
+
+```card id=evo.lab.rule_speed
+title: SPEED
+what: How fast time runs, from an eighth of the usual speed to eight times it.
+why: Speed changes when you see a moment, not what happens in it.
+try: Run a night at x8, then a hunt at x1/8.
+```
+
+```card id=evo.lab.rule_reset
+title: RESET
+what: Puts all four rules back to what the world began with; dimmed while nothing is changed.
+why: The marks on the tracks show where the knobs go back to.
+try: Change two rules, watch what happens, then press RESET.
+```
+
+```card id=evo.lab.rule_close
+title: Close the rules
+what: Closes the rules, as RULES does; what you changed stays changed.
+why: The world behind them is yours again.
+try: Close it and see your rules at work.
 ```
 
 ```card id=evo.lab.hint
@@ -1157,7 +1220,7 @@ try: Open it and watch which lines grow thick when food is near.
 
 ```card id=evo.menu.panel
 title: Debug menu
-what: The panel of debug rows: time, speed, restart, zoom and layers.
+what: The panel of debug rows: time, speed, restart, zoom, layers, overlays and systems.
 why: These rows change how the world runs and what is drawn, never its seed.
 try: Open LAYERS and switch one layer on at a time.
 ```
@@ -1293,6 +1356,90 @@ title: Energy
 what: A dot on each creature, from the theme's danger color when empty to its on color when full.
 why: Energy decides who breeds and who starves.
 try: Watch a tribe's dots turn as food runs out.
+```
+
+```card id=evo.menu.systems
+title: Systems
+what: The steps of each tick, in the order they run; each can be switched off.
+why: Each step uses what the earlier ones made, so switching one off shows its part.
+try: Switch off GROW FOOD and watch the numbers fall.
+```
+
+```card id=evo.system.decide
+title: Decide
+what: Every tenth of a second each creature senses and its brain picks an action.
+why: Without it all creatures go on with their last choice.
+try: Switch it off and watch them run on past the food.
+```
+
+```card id=evo.system.move_and_eat
+title: Move and eat
+what: Each creature in turn moves, eats or hunts, spends energy and grows older.
+why: This is living itself: without it the world stands still and nobody ages.
+try: Switch it off: the creatures freeze while the food grows on.
+```
+
+```card id=evo.system.part_bodies
+title: Part bodies
+what: Pushes bodies that overlap apart.
+why: A body takes room, so a crowd at one piece of food has to queue.
+try: Switch it off and see a crowd fold into one spot.
+```
+
+```card id=evo.system.open_rift
+title: Open rift
+what: Opens the rift's gate once wedges have hit it often enough.
+why: Only the rift has a gate; elsewhere this step does nothing.
+try: In the rift, watch the hits count up to the opening.
+```
+
+```card id=evo.system.breed_and_die
+title: Breed and die
+what: Those with enough energy have a child; the caught, the starved and the old leave.
+why: Selection is this step: who eats well breeds, and who does not is gone.
+try: Switch it off: the hungry live on and no child is born.
+```
+
+```card id=evo.system.grow_food
+title: Grow food
+what: New food appears, by pieces or on the plants.
+why: Food is where all energy in the world comes from.
+try: Switch it off and count how long the world lives on what lies there.
+```
+
+```card id=evo.system.work_camps
+title: Work camps
+what: Fires burn wood, kilns smelt, engines work, fields ripen and empty camps fall apart.
+why: Only a world that settles has camps; elsewhere this step does nothing.
+try: Switch it off and see a fire burn without wood.
+```
+
+```card id=evo.system.grow_materials
+title: Grow materials
+what: Loose wood and stone appear for the camps.
+why: Without them no fire, hut or kiln can be built.
+try: Switch it off and watch the building stop.
+```
+
+```card id=evo.system.rescue
+title: Rescue
+what: Lets founders return when a kind has almost died out.
+why: It keeps a young world going until its children feed themselves.
+try: Switch it off to see whether a tribe survives on its own.
+```
+
+```card id=evo.system.count_drought
+title: Count drought
+what: Counts down the seconds of a drought.
+why: A drought ends when its time is up; without this step it stays.
+try: Start a DROUGHT in LAB, then switch this off.
+```
+
+```card id=evo.system.turn_night
+title: Turn night
+what: Lets the pack of hunters come at nightfall and leave at dawn.
+why: Only a world with nights has a pack; elsewhere this step does nothing.
+try: Switch it off before dusk for a quiet night.
 ```
 
 ## The settings panel

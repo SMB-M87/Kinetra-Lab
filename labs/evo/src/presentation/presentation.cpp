@@ -4,6 +4,7 @@
 #include "evo/configuration.h"
 #include "evo/inspection.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/rule_panel.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
@@ -1039,9 +1040,7 @@ StatisticsRows statistics_rows(const Application &application, const kinetra::ui
     StatisticsRows result;
     result.start();
     result.add(kinetra_lab::running_item(theme, !application.time().paused()), rate);
-    result.add(kinetra_lab::ups_item(application.update_rate(),
-                                     application.time().rate(static_cast<double>(application.ups))),
-               rate);
+    result.add(kinetra_lab::ups_item(application.update_rate(), application.set_rate()), rate);
     result.add({"Time", fixed(world.seconds(), 0) + " s"}, time);
     result.count("Births", tally.births, time);
     result.count("Starved", tally.starved, time);
@@ -2116,7 +2115,7 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     kinetra::ui::FrameState state;
     const kinetra::ui::Frame frame(none, theme, scale, state);
     const kinetra::ui::LegendState legend{application.legend_open};
-    const float top = map_clear_top(application, theme, viewport);
+    float top = map_clear_top(application, theme, viewport);
     float bottom =
         std::min(statistics_top(application, viewport, controls, theme), viewport.y - 34 - 22 * scale);
     if (touch_shown(controls))
@@ -2124,6 +2123,9 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
             if (control.center.x < viewport.x / 2)
                 bottom = std::min(bottom, control.center.y - control.radius);
     const float width = overlay_legend_width(theme, rows) * scale;
+    if (const auto rules = rule_panel(application, viewport, controls, theme);
+        rules && !rules->sheet && rules->bounds.left() < kinetra::hud::margin + width)
+        top = std::max(top, rules->bounds.bottom() + 6);
     const auto stop_above = [&](float edge) {
         if (edge - 6 - top >= kinetra::ui::legend_height(frame, 1, legend))
             bottom = std::min(bottom, edge);
@@ -2242,7 +2244,8 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
 void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, kinetra::ui::FrameState &census,
             std::optional<std::string_view> name_draft, bool explaining,
-            const std::function<void(const kinetra::Camera2D &)> &on_top, const HandControls *controls) {
+            const std::function<void(const kinetra::Camera2D &)> &on_top, const HandControls *controls,
+            std::optional<LiveRule> chosen_rule) {
     runtime.begin(background);
     const auto &world = application.world();
     draw_meadow(runtime, application);
@@ -2289,10 +2292,12 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (whole)
         draw_brain(runtime, application, *whole, listeners, name_draft);
     draw_lab_panel(runtime, application, controls, name_draft);
+    draw_rule_panel(runtime, application, controls, chosen_rule);
     if (hand_shown)
         draw_hand_preview(runtime, application, controls, whole != nullptr);
     if (!settings.visible()) {
         draw_stats_button(runtime, application);
+        draw_rules_button(runtime, application, controls);
         draw_view_switch(runtime, application);
     }
     if (of_line) {
@@ -3235,6 +3240,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (whole)
         explain_brain(frame, application, *whole, viewport, naming);
     explain_lab_panel(frame, application, viewport, controls, naming);
+    explain_rule_panel(frame, application, viewport, controls);
     if (application.frame_times)
         frame.explain({frame_times_origin(application, viewport) - Vec2{4, 4},
                        {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
@@ -3248,6 +3254,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     if (!settings.visible()) {
         frame.explain(stats_button(application.debug), stats_card);
+        explain_rules_button(frame, application, viewport);
         explain_view_switch(frame, application, viewport);
         explain_see_row(frame, application, viewport, controls);
     }

@@ -242,7 +242,7 @@ void render(kinetra::Runtime &runtime, Application &application, const kinetra::
             const kinetra::DebugMenu &menu, kinetra::ui::FrameState &census,
             std::optional<std::string_view> name_draft = std::nullopt, bool explaining = false,
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},
-            const HandControls *controls = nullptr);
+            const HandControls *controls = nullptr, std::optional<LiveRule> chosen_rule = std::nullopt);
 
 struct LiveObject {
     std::size_t entry{};

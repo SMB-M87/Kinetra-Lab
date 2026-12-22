@@ -138,6 +138,13 @@ std::optional<Movement> movement_named(std::string_view name) {
     return std::nullopt;
 }
 
+WorldRules own_rules(const WorldSettings &settings) {
+    WorldRules own{.mutation_chance = settings.mutation_chance};
+    if (settings.night.pack > 0)
+        own.night_hunters = settings.night.pack;
+    return own;
+}
+
 int ticks_per_second(const WorldSettings &settings) {
     const float per_second = 1 / settings.tick_seconds;
     if (!(per_second >= 1 && per_second < 1e6f))
@@ -307,9 +314,9 @@ WorldSettings with_patches(WorldSettings settings) {
 }
 
 World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders)
-    : settings_(settings), seed_(seed), founders_(founders.begin(), founders.end()),
-      bounds_{-settings.half_extents, settings.half_extents}, placement_(seed),
-      mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
+    : settings_(settings), rules_(own_rules(settings)), seed_(seed),
+      founders_(founders.begin(), founders.end()), bounds_{-settings.half_extents, settings.half_extents},
+      placement_(seed), mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
       tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream), trait_(seed + trait_stream),
       genome_(seed + genome_stream) {
     validate(settings_);
@@ -406,7 +413,8 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
 }
 
 World::World(const WorldSettings &settings, Restored)
-    : settings_(settings), bounds_{-settings.half_extents, settings.half_extents} {
+    : settings_(settings), rules_(own_rules(settings)),
+      bounds_{-settings.half_extents, settings.half_extents} {
     validate(settings_);
     if (settings_.night.on) {
         night_hunter_ = stored_open_world_hunter();
@@ -488,6 +496,15 @@ std::optional<kinetra::Vec2> World::hand_point(kinetra::Vec2 center, kinetra::Aa
             return point;
     }
     return std::nullopt;
+}
+
+void World::set_rules(const WorldRules &rules) {
+    check_rules(rules, own_rules(settings_));
+    rules_ = rules;
+}
+
+bool World::hand_reaches(kinetra::Vec2 point) const {
+    return hand_square(point, settings_.hand_radius, settings_.food_radius).has_value();
 }
 
 int World::scatter_food(kinetra::Vec2 center) {
@@ -623,7 +640,7 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate, std::
         plants_->import_grains(creature.grains);
     }
     const auto brain = kind_of_world(founder.brain);
-    creature.brain = mutate ? brain.mutated(mutation_, settings_.mutation_chance * founder.mutation.chance,
+    creature.brain = mutate ? brain.mutated(mutation_, rules_.mutation_chance * founder.mutation.chance,
                                             settings_.mutation_strength * founder.mutation.strength)
                             : brain;
     creature.learned = creature.brain;
@@ -1222,7 +1239,7 @@ void World::breed_and_die() {
         parent.grains -= grains;
         child.grains = grains;
         child.mutation = adapted(parent.mutation, genome_, settings_.mutation_adaptation);
-        child.brain = parent.brain.mutated(mutation_, settings_.mutation_chance * child.mutation.chance,
+        child.brain = parent.brain.mutated(mutation_, rules_.mutation_chance * child.mutation.chance,
                                            settings_.mutation_strength * child.mutation.strength);
         child.learned = child.brain;
         child.id = next_id_++;
@@ -1277,8 +1294,8 @@ void World::breed_and_die() {
 }
 
 void World::grow_food() {
-    const float rate =
-        drought_ticks_ > 0 ? settings_.food_per_second * settings_.drought_factor : settings_.food_per_second;
+    const float own = settings_.food_per_second * rules_.food_share;
+    const float rate = drought_ticks_ > 0 ? own * settings_.drought_factor : own;
     food_due_ += rate * settings_.tick_seconds;
     while (food_due_ >= 1) {
         food_due_ -= 1;
@@ -1339,7 +1356,8 @@ void World::grow_plants() {
         rest_squares();
     if (settings_.settling)
         plants_->set_marks(plant_marks());
-    plants_->set_wild_growth(drought_ticks_ > 0 ? static_cast<double>(settings_.drought_factor) : 1.0);
+    plants_->set_wild_growth(static_cast<double>(rules_.food_share) *
+                             (drought_ticks_ > 0 ? static_cast<double>(settings_.drought_factor) : 1.0));
     for (const auto point :
          plants_->update(ticks_, [this](kinetra::Vec2 point) { return fruit_fits(point); })) {
         food_.push_back(point);
@@ -1434,82 +1452,123 @@ void World::index_tick() {
     largest_at_tick_ = largest_radius();
 }
 
-void World::tick() {
-    if (ticks_ % static_cast<std::uint64_t>(settings_.decision_ticks) == 0)
-        decide();
+void World::Decide::run(World &world) const {
+    if (world.ticks_ % static_cast<std::uint64_t>(world.settings_.decision_ticks) == 0)
+        world.decide();
+}
+
+void World::PrepareTick::run(World &world) const {
+    world.index_tick();
+    world.caught_.assign(world.creatures_.size(), false);
+    world.deaths_.clear();
+}
+
+void World::MoveAndEat::run(World &world) const {
+    for (std::size_t index = 0; index < world.creatures_.size(); ++index)
+        if (!world.caught_[index])
+            world.live(world.creatures_[index]);
+}
+
+void World::live(Creature &creature) {
     const float dt = settings_.tick_seconds;
-    index_tick();
-    caught_.assign(creatures_.size(), false);
-    deaths_.clear();
-    for (std::size_t index = 0; index < creatures_.size(); ++index) {
-        if (caught_[index])
-            continue;
-        auto &creature = creatures_[index];
-        const auto before = creature.position;
-        move(creature);
-        if (river_ && settings_.settling && creature.role == Role::grazer)
-            wayfare(creature);
-        if (plants_ && open_)
-            cover_revealed();
-        moved_most_ = std::max(moved_most_, kinetra::distance(before, creature.position));
-        const auto eaten_before = creature.eaten;
-        if (creature.role == Role::hunter)
-            hunt(creature);
-        else
-            eat(creature);
-        if (creature.exploring && creature.eaten != eaten_before) {
-            creature.learned.learn(creature.felt, creature.action, settings_.experience_rate, creature.mind,
-                                   mood_of(creature.temperament, settings_.diligence), creature.seen);
-            creature.exploring = false;
-        }
-        if (settings_.reward_rate > 0) {
-            creature.mind.reward += static_cast<float>(creature.eaten - eaten_before) * rewards::meal;
-            if (lit(creature.position))
-                creature.mind.reward += rewards::warmth_per_second * dt;
-        }
-        const auto scale = scale_of(creature.body);
-        const float share = kinetra::length(creature.velocity) / (settings_.max_speed * scale.speed);
-        const float call = std::max(0.f, creature.action.call);
-        const float rest =
-            settings_.rest_cost * scale.kleiber * (lit(creature.position) ? settings_.fire_rest_share : 1);
-        const float held = creature.energy;
-        if (!night_hunter(creature))
-            creature.energy -=
-                (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) *
-                dt;
-        if (plants_)
-            plants_->book_body(held, creature.energy, 0, false, level_of(creature.role));
-        creature.age += dt;
-    }
-    if (settings_.bodies) {
-        part();
-        if (plants_ && open_) {
-            for (const auto &creature : creatures_)
-                open_->reveal_at(creature.position);
-            cover_revealed();
-        }
-    }
-    if (rift_gate_ && rift_damage() == rift_hits_to_open)
-        open_rift(*rift_gate_);
-    breed_and_die();
-    tell_night_deaths();
-    if (plants_)
-        grow_plants();
+    const auto before = creature.position;
+    move(creature);
+    if (river_ && settings_.settling && creature.role == Role::grazer)
+        wayfare(creature);
+    if (plants_ && open_)
+        cover_revealed();
+    moved_most_ = std::max(moved_most_, kinetra::distance(before, creature.position));
+    const auto eaten_before = creature.eaten;
+    if (creature.role == Role::hunter)
+        hunt(creature);
     else
-        grow_food();
-    if (settings_.settling) {
-        burn_fires();
-        smelt();
-        run_engines();
-        ripen_fields();
-        leave_camps();
-        grow_materials();
+        eat(creature);
+    if (creature.exploring && creature.eaten != eaten_before) {
+        creature.learned.learn(creature.felt, creature.action, settings_.experience_rate, creature.mind,
+                               mood_of(creature.temperament, settings_.diligence), creature.seen);
+        creature.exploring = false;
     }
-    rescue();
-    if (drought_ticks_ > 0)
-        --drought_ticks_;
-    ++ticks_;
-    turn_night();
+    if (settings_.reward_rate > 0) {
+        creature.mind.reward += static_cast<float>(creature.eaten - eaten_before) * rewards::meal;
+        if (lit(creature.position))
+            creature.mind.reward += rewards::warmth_per_second * dt;
+    }
+    const auto scale = scale_of(creature.body);
+    const float share = kinetra::length(creature.velocity) / (settings_.max_speed * scale.speed);
+    const float call = std::max(0.f, creature.action.call);
+    const float rest =
+        settings_.rest_cost * scale.kleiber * (lit(creature.position) ? settings_.fire_rest_share : 1);
+    const float held = creature.energy;
+    if (!night_hunter(creature))
+        creature.energy -=
+            (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) * dt;
+    if (plants_)
+        plants_->book_body(held, creature.energy, 0, false, level_of(creature.role));
+    creature.age += dt;
+}
+
+void World::PartBodies::run(World &world) const {
+    if (!world.settings_.bodies)
+        return;
+    world.part();
+    if (world.plants_ && world.open_) {
+        for (const auto &creature : world.creatures_)
+            world.open_->reveal_at(creature.position);
+        world.cover_revealed();
+    }
+}
+
+void World::OpenRift::run(World &world) const {
+    if (world.rift_gate_ && world.rift_damage() == rift_hits_to_open)
+        world.open_rift(*world.rift_gate_);
+}
+
+void World::BreedAndDie::run(World &world) const {
+    world.breed_and_die();
+    world.tell_night_deaths();
+}
+
+void World::GrowFood::run(World &world) const {
+    if (world.plants_)
+        world.grow_plants();
+    else
+        world.grow_food();
+}
+
+void World::WorkCamps::run(World &world) const {
+    if (!world.settings_.settling)
+        return;
+    world.burn_fires();
+    world.smelt();
+    world.run_engines();
+    world.ripen_fields();
+    world.leave_camps();
+}
+
+void World::GrowMaterials::run(World &world) const {
+    if (world.settings_.settling)
+        world.grow_materials();
+}
+
+void World::Rescue::run(World &world) const {
+    world.rescue();
+}
+
+void World::CountDrought::run(World &world) const {
+    if (world.drought_ticks_ > 0)
+        --world.drought_ticks_;
+}
+
+void World::AdvanceClock::run(World &world) const {
+    ++world.ticks_;
+}
+
+void World::TurnNight::run(World &world) const {
+    world.turn_night();
+}
+
+void World::tick() {
+    tick_.run(*this);
 }
 
 bool World::night() const {
@@ -1558,7 +1617,7 @@ void World::turn_night() {
     const double per_second = 1.0 / static_cast<double>(settings_.tick_seconds);
     const auto day = kinetra::ticks_in(settings_.night.day_seconds, per_second);
     const auto phase = ticks_ % (day + kinetra::ticks_in(settings_.night.night_seconds, per_second));
-    if (phase == 0) {
+    if (phase == 0 || (phase <= day && night_pack_ > 0)) {
         std::erase_if(creatures_, [&](const Creature &creature) {
             if (!night_hunter(creature))
                 return false;
@@ -1566,9 +1625,8 @@ void World::turn_night() {
             return true;
         });
         night_first_ = night_pack_ = 0;
-        return;
     }
-    if (phase != day)
+    if (phase == 0 || phase != day)
         return;
     ++tally_.nights;
     std::vector<std::uint8_t> tribes;
@@ -1581,8 +1639,8 @@ void World::turn_night() {
             camps_, [tribe](const Camp &camp) { return camp.tribe == tribe && camp.fire; });
         chronicle_.push_back({ticks_, burning ? EventKind::night_lit : EventKind::night_dark, tribe});
     }
-    int pack = settings_.night.pack;
-    if (pack == 0) {
+    int pack = rules_.night_hunters.value_or(0);
+    if (!rules_.night_hunters) {
         for (const auto &creature : creatures_) {
             if (creature.role != Role::grazer)
                 continue;

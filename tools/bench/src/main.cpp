@@ -6,6 +6,7 @@
 #include "bench_build_info.h"
 #include "demo/testing/bench_adapter.h"
 #include "dotio/testing/bench_adapter.h"
+#include "evo/testing/bench_adapter.h"
 #include "i4sim/testing/bench_adapter.h"
 #include "kinetra_lab/arguments.h"
 
@@ -466,8 +467,22 @@ int run_experiment_file(const RunOptions &options, const std::filesystem::path &
         const auto objective = gated_objective<demo::testing::BenchMetrics>(experiment, options.file);
         return run_with(adapter, experiment, options, &metrics, &objective);
     }
+    if (experiment.lab == "evo") {
+        if (experiment.warmup_seconds > 0)
+            throw std::runtime_error(options.file.string() +
+                                     ": Evo measures no warm-up; leave out warmupSeconds");
+        const auto adapter = in_file([&] {
+            return evo::testing::BenchAdapter(experiment.matrix, experiment.variant_settings,
+                                              experiment.seconds);
+        });
+        if (experiment.gates.empty())
+            return run_with(adapter, experiment, options);
+        const evo::testing::BenchMetrics metrics;
+        const auto objective = gated_objective<evo::testing::BenchMetrics>(experiment, options.file);
+        return run_with(adapter, experiment, options, &metrics, &objective);
+    }
     throw std::runtime_error(options.file.string() + ": Unknown lab " + experiment.lab +
-                             "; kinetra_bench knows i4sim, dotio and demo");
+                             "; kinetra_bench knows i4sim, dotio, demo and evo");
 }
 
 int run_command(int argc, char **argv) {
@@ -579,9 +594,12 @@ int compare_command(int argc, char **argv) {
     if (experiment.lab == "dotio" && !experiment.gates.empty())
         return compare_outputs<dotio::testing::BenchAdapter>(
             dotio::testing::BenchMetrics{}, experiment, baseline, candidate, directories, context, output);
+    if (experiment.lab == "evo" && !experiment.gates.empty())
+        return compare_outputs<evo::testing::BenchAdapter>(evo::testing::BenchMetrics{}, experiment, baseline,
+                                                           candidate, directories, context, output);
     throw std::runtime_error("Lab " + experiment.lab +
                              " has no metrics to compare; kinetra_bench compares i4sim's and Demo's outputs, "
-                             "and Dotio's under gates");
+                             "and Dotio's and Evo's under gates");
 }
 
 struct TuneOptions {
@@ -943,8 +961,16 @@ int tune_command(int argc, char **argv) {
                     [&] { return demo::testing::BenchAdapter(e.matrix, e.variant_settings, e.seconds); });
             },
             [](const bench::ExperimentFile &) { return demo::testing::BenchMetrics{}; });
+    if (experiment.lab == "evo")
+        return tune_with<evo::testing::BenchAdapter, evo::testing::BenchMetrics>(
+            options, tuning, training, experiment_path,
+            [&](const bench::ExperimentFile &e) {
+                return in_file(
+                    [&] { return evo::testing::BenchAdapter(e.matrix, e.variant_settings, e.seconds); });
+            },
+            [](const bench::ExperimentFile &) { return evo::testing::BenchMetrics{}; });
     throw std::runtime_error(experiment_path.string() + ": Unknown lab " + experiment.lab +
-                             "; kinetra_bench knows i4sim, dotio and demo");
+                             "; kinetra_bench knows i4sim, dotio, demo and evo");
 }
 }
 

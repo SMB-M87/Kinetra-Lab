@@ -3,7 +3,9 @@
 #include "evo/clusters.h"
 #include "evo/hand.h"
 #include "evo/ladder.h"
+#include "evo/observatory.h"
 #include "evo/overlays.h"
+#include "evo/rules.h"
 #include "evo/world.h"
 
 #include <kinetra/simulation/clock.h>
@@ -17,7 +19,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -39,6 +43,10 @@ struct Commands {
     bool next_cluster{};
     std::optional<kinetra::Vec2> look_at{};
 };
+
+std::string hand_command(HandTool tool, kinetra::Vec2 point);
+std::string rule_command(LiveRule rule, float value);
+inline constexpr std::string_view reset_rules_command = "rule reset";
 
 struct DebugLayers {
     bool velocity{}, senses{true}, goals{true}, terrain{};
@@ -93,22 +101,39 @@ class Application {
 
     Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings = {});
     explicit Application(World world);
+    ~Application();
     Application(const Application &) = delete;
     Application &operator=(const Application &) = delete;
 
     bool statistics{}, debug{}, frame_times{};
+    std::optional<bool> rules_open{};
     bool map_folded{};
     HandTool hand_tool{HandTool::food};
     void give_hunter_founder(Founder founder);
     const std::optional<Founder> &hunter_founder() const { return hunter_founder_; }
     bool tool_available(HandTool tool) const;
     HandToolFlags available_tools() const;
-    HandPreview hand_preview(kinetra::Vec2 point) const;
+    HandPreview hand_preview(kinetra::Vec2 point) const { return hand_preview(hand_tool, point); }
+    HandPreview hand_preview(HandTool tool, kinetra::Vec2 point) const;
+    std::string touch_refusal(HandTool tool, kinetra::Vec2 point) const;
+    void touch(HandTool tool, kinetra::Vec2 point);
     const HandCharges &charges() const { return charges_; }
     std::string_view fire_feedback() const;
     std::string drought_countdown() const;
     std::vector<std::pair<HandTool, std::uint64_t>> touched() const;
     double update_rate() const { return update_rate_.rate(); }
+    double set_rate() const { return static_cast<double>(ups) * speed(); }
+    std::function<void(std::string_view)> executed{};
+    void watch(std::shared_ptr<WorldWatcher> watcher);
+
+    float rule(LiveRule rule) const;
+    float own_rule(LiveRule rule) const;
+    bool rule_counts(LiveRule rule) const { return rule != LiveRule::hunters || world_.settings().night.on; }
+    std::string rule_text(LiveRule rule) const;
+    void change_rule(LiveRule rule, float value);
+    void reset_rules();
+    double speed() const { return time_.speed_index() != 0 ? time_.speed() : fast_; }
+
     std::uint64_t ups{real_time_ups};
     std::uint64_t tick_limit{std::numeric_limits<std::uint64_t>::max()};
     kinetra::FrameRateSetting frame_rate_setting;
@@ -183,6 +208,7 @@ class Application {
     WorldSettings settings_;
     std::optional<World> began_;
     World world_;
+    std::shared_ptr<WorldWatcher> watcher_;
     Territory territory_;
     Walks walks_;
     View view_{View::play};
@@ -191,11 +217,13 @@ class Application {
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     kinetra::TimeControl time_;
     kinetra::RateCounter update_rate_{1};
+    double fast_{1};
+    void set_rule(LiveRule rule, float value);
     bool fitted_{}, camera_locked_{};
     bool return_to_overview_{};
     std::optional<bool> fire_lit_by_hand_;
     HandCharges charges_;
-    bool use_hand(kinetra::Vec2 point);
+    bool use_hand(HandTool tool, kinetra::Vec2 point);
     kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;
     std::unordered_map<std::uint32_t, std::string> names_;

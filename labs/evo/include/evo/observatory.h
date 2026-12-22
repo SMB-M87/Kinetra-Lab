@@ -30,6 +30,19 @@ class ObservationSink {
     virtual void close() = 0;
 };
 
+class WorldWatcher {
+  public:
+    WorldWatcher() = default;
+    WorldWatcher(const WorldWatcher &) = delete;
+    WorldWatcher &operator=(const WorldWatcher &) = delete;
+    virtual ~WorldWatcher() = default;
+
+    virtual void begin(const World &world) = 0;
+    virtual void tick(const World &world) = 0;
+    virtual void restart(const World &ended, const World &begun) = 0;
+    virtual void end(const World &world) noexcept = 0;
+};
+
 class Observatory {
   public:
     Observatory(ObservationSink &sink, const World &world, std::span<const std::string_view> tribes,
@@ -47,6 +60,7 @@ class Observatory {
         std::uint64_t births{}, founded{}, starved{}, aged{}, caught{};
     };
 
+    void rules(const World &world);
     void lineage(const World &world);
     void chronicle(const World &world);
     void trips(const World &world);
@@ -56,6 +70,7 @@ class Observatory {
     ObservationSink *sink_;
     std::span<const std::string_view> tribes_;
     std::optional<Ledger> ledger_at_;
+    WorldRules rules_at_;
     std::uint32_t last_id_{};
     std::size_t events_written_{}, trips_written_{};
     double observed_at_{};

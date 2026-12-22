@@ -91,7 +91,6 @@ class Application {
     std::uint64_t explored_life_{};
     FrameInput last_frame_;
 
-    void mark_aided();
     void explore(kinetra::Vec2 viewport);
 
   public:
@@ -151,6 +150,7 @@ class Application {
     static constexpr std::uint64_t real_time_ups = 60;
     static constexpr float ghost_pan_pixels_per_second = 400;
     static constexpr std::uint64_t default_tick_limit = 8;
+    static constexpr float active_view = 4.5f;
     const ExploredMap &explored() const { return explored_; }
     static math::GridEntry explored_half(kinetra::Vec2 viewport) {
         const int cell = int(Grid::cell_size);
@@ -165,5 +165,7 @@ class Application {
 
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
     void run_frame(const FrameInput &frame, bool restart_motion = false);
+    void mark_aided();
+    void follow_trails();
 };
 }

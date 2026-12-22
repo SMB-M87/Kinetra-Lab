@@ -1,3 +1,4 @@
+#include "evo/tick_systems.h"
 #include "evo/world.h"
 #include "random_state.h"
 #include "record_lines.h"
@@ -19,7 +20,7 @@ namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
-              mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9;
+              mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9, rules_version = 10;
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
 constexpr std::int64_t most_cell = 1'000'000;
@@ -168,6 +169,9 @@ template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit v
 constexpr std::string_view drought_key = "drought_ticks";
 
 constexpr std::string_view night_first_key = "night_first", night_pack_key = "night_pack";
+
+constexpr std::string_view food_key = "food", mutation_key = "mutation", hunters_key = "hunters",
+                           auto_word = "auto", off_key = "off";
 
 bool with_hand_counts(const Tally &tally) {
     bool any = false;
@@ -689,13 +693,17 @@ void World::store(std::ostream &out) const {
     };
     const bool minds = settings_.brain_kind == BrainKind::mind;
     const bool bodies = settings_.movement == Movement::body;
-    const bool with_hand = with_hand_counts(tally_) || drought_ticks_ > 0;
-    const bool with_pack = with_hand && night();
+    const auto own = own_rules(settings_);
+    const bool pack_by_day = night_pack_ > 0 && !night();
+    const bool with_rules = rules_ != own || !tick_.all_enabled() || pack_by_day;
+    const bool with_hand = with_rules || with_hand_counts(tally_) || drought_ticks_ > 0;
+    const bool with_pack = with_hand && (night() || pack_by_day);
     const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(with_hand         ? hand_version
+        .whole(with_rules        ? rules_version
+               : with_hand       ? hand_version
                : flow            ? flow_version
                : bodies          ? body_version
                : minds           ? mind_version
@@ -751,6 +759,23 @@ void World::store(std::ostream &out) const {
             hand.word(drought_key).whole(drought_ticks_);
         if (with_pack)
             hand.word(night_first_key).whole(night_first_).word(night_pack_key).whole(night_pack_);
+    }
+    if (with_rules) {
+        Row row(out, "rules");
+        if (rules_.food_share != own.food_share)
+            row.word(food_key).real(rules_.food_share);
+        if (rules_.mutation_chance != own.mutation_chance)
+            row.word(mutation_key).real(rules_.mutation_chance);
+        if (rules_.night_hunters != own.night_hunters) {
+            row.word(hunters_key);
+            if (rules_.night_hunters)
+                row.whole(static_cast<std::uint64_t>(*rules_.night_hunters));
+            else
+                row.word(auto_word);
+        }
+        for (const auto &system : tick_systems)
+            if (!tick_.enabled(system.index))
+                row.word(off_key).word(kinetra::system_name(system));
     }
     const auto cells = open_ ? open_->revealed() : std::vector<kinetra::GridCell>{};
     Row(out, "squares").whole(cells.size());
@@ -821,9 +846,9 @@ std::uint64_t World::fingerprint() const {
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version < original_version || version > hand_version)
+    if (version < original_version || version > rules_version)
         record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
-                                 std::to_string(hand_version));
+                                 std::to_string(rules_version));
     const bool with_genes = version >= genes_version;
     Held held;
     held.bodies = version == body_version;
@@ -937,6 +962,38 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         if (night_first.has_value() != night_pack.has_value())
             hand.refuse("names a pack of the night without its first hunter or its size");
     }
+    std::optional<float> food_share, mutation_chance;
+    std::optional<std::string> night_hunters;
+    std::vector<std::string> systems_off;
+    if (version >= rules_version) {
+        Line line(in, "rules");
+        const auto once = [&line](const auto &given, std::string_view key) {
+            if (given)
+                line.refuse("names '" + std::string(key) + "' twice");
+        };
+        for (auto key = line.word(); !key.empty(); key = line.word()) {
+            if (key == food_key) {
+                once(food_share, key);
+                food_share = line.real();
+            } else if (key == mutation_key) {
+                once(mutation_chance, key);
+                mutation_chance = line.real();
+            } else if (key == hunters_key) {
+                once(night_hunters, key);
+                night_hunters = line.word();
+            } else if (key == off_key) {
+                auto name = line.word();
+                const auto system = std::ranges::find(tick_systems, name, kinetra::system_name);
+                if (system == tick_systems.end())
+                    line.refuse("names no system of the tick: '" + name + "'");
+                if (!system->row)
+                    line.refuse("switches off a system the world cannot run without: '" + name + "'");
+                systems_off.push_back(std::move(name));
+            } else {
+                line.refuse("names no rule: '" + key + "'");
+            }
+        }
+    }
     std::vector<kinetra::GridCell> cells(count_of(in, "squares"));
     for (auto &cell : cells) {
         Line line(in, "q");
@@ -1014,6 +1071,20 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         settings.movement = Movement::body;
 
     World world(settings, Restored{});
+    auto live = world.rules_;
+    live.food_share = food_share.value_or(live.food_share);
+    live.mutation_chance = mutation_chance.value_or(live.mutation_chance);
+    try {
+        if (night_hunters == auto_word)
+            live.night_hunters.reset();
+        else if (night_hunters)
+            live.night_hunters = static_cast<int>(rule_value(LiveRule::hunters, *night_hunters));
+        world.set_rules(live);
+    } catch (const std::invalid_argument &error) {
+        record::refuse(kind, error.what());
+    }
+    for (const auto &name : systems_off)
+        kinetra::switch_system(world.tick_, tick_systems, name, false);
     world.genome_.seed(seed + genome_stream);
     std::vector<std::mt19937 *> streams{&world.placement_,   &world.mutation_,  &world.exploration_,
                                         &world.tool_choice_, &world.discovery_, &world.trait_};
@@ -1072,7 +1143,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.camps_ = std::move(camps);
     world.chronicle_ = std::move(chronicle);
     if (night_pack) {
-        if (!world.night() && *night_pack > 0)
+        if (version < rules_version && !world.night() && *night_pack > 0)
             record::refuse(kind, "has a pack of the night out by day");
         world.night_first_ = night_first.value_or(0);
         world.night_pack_ = *night_pack;
