@@ -28,7 +28,6 @@ constexpr int cap_rows = 9, straight_rows = 14, across = 10;
 
 constexpr float truck_reach = 0.225f, wheel_reach = 0.1f, wheel_radius = 0.027f;
 constexpr float shadow_lift = 0.008f, shadow_reach = 6;
-constexpr float shadow_half_length = 0.33f, shadow_half_width = 0.12f;
 
 float part_of(int step, int steps) {
     return static_cast<float>(step) / static_cast<float>(steps);

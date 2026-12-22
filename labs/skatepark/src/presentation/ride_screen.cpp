@@ -134,10 +134,12 @@ std::vector<ui::StatusRow> status_rows(const ui::Theme &theme, const Told &told)
     std::vector<ui::StatusRow> rows{{{"Speed", whole_number(told.speed * km_per_hour, "km/h")},
                                      kinetra_lab::running_item(theme, !told.paused),
                                      {"", told.doing}}};
-    if (!told.started)
-        rows.push_back(told.device == kinetra::Device::touch
-                           ? ui::StatusRow{{"", "Stick up pushes, hold and release POP to jump"}}
-                           : ui::StatusRow{{"", "W pushes, A and D lean, hold and release SPACE to jump"}});
+    if (!told.started) {
+        const bool touch = told.device == kinetra::Device::touch;
+        rows.emplace_back().emplace_back().value =
+            touch ? "Stick up pushes, hold and release POP to jump"
+                  : "W pushes, A and D lean, hold and release SPACE to jump";
+    }
     return rows;
 }
 
