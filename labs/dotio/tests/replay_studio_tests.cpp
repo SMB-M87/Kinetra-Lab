@@ -12,6 +12,8 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/synthetic_input.h>
+#include <kinetra/view/ui/theme.h>
+#include <kinetra/view/view_switch.h>
 
 #include <doctest/doctest.h>
 
@@ -63,6 +65,7 @@ struct Desk {
     dotio::StudioChoice choice{};
     float density{1};
     kinetra::SceneView view;
+    std::optional<kinetra::SceneView> settled;
 
     explicit Desk(Vec2 viewport, float pixel_density = 1, kinetra::SceneView scene = {})
         : density(pixel_density), view(scene) {
@@ -74,7 +77,7 @@ struct Desk {
         for (int frame = 0; frame < frames; ++frame) {
             auto now = input.next_frame();
             now.density = density;
-            studio.advance(frame_seconds, now, camera, view);
+            studio.advance(frame_seconds, now, camera, view, settled);
             kinetra::ui::Frame ui(now, theme, kinetra::DebugMenu::scale(camera.viewport), state);
             choice = studio.frame(ui, {{0, 0}, camera.viewport}, false);
             explained = ui.explained();
@@ -679,6 +682,47 @@ TEST_CASE("FRAME SCENE shows every corner of the area in which the run's enemies
             }
             CHECK_MESSAGE(nearest_edge < 1, "the scene fills the window");
         }
+}
+
+TEST_CASE("a framed replay zooms in small steps while the view tips over, between every two views") {
+    constexpr float most_per_frame = 1.04f;
+    for (const Vec2 size : screens)
+        for (const auto &[from_name, from] : kinetra_lab::testing::scene_views)
+            for (const auto &[to_name, to] : kinetra_lab::testing::scene_views) {
+                if (from == to)
+                    continue;
+                CAPTURE(size.x);
+                CAPTURE(from_name);
+                CAPTURE(to_name);
+                Desk desk(size, 1, from);
+                desk.tap(desk.button(debug).center());
+                desk.tap(desk.row("dotio.replay.frame_scene").center());
+                desk.run();
+                const float framed = desk.camera.pixels_per_unit;
+                float before = framed, largest_step = 1;
+                const auto pass_frame = [&] {
+                    desk.run();
+                    const float now = desk.camera.pixels_per_unit;
+                    largest_step = std::max({largest_step, now / before, before / now});
+                    before = now;
+                };
+                kinetra::ViewSwitch tipping{from.mode};
+                tipping.follow(to.mode);
+                desk.settled = to;
+                while (!tipping.settled()) {
+                    tipping.advance(frame_seconds, kinetra::ui::Motion{});
+                    desk.view = tipping.view();
+                    pass_frame();
+                }
+                for (int frame = 0; frame < 10; ++frame)
+                    pass_frame();
+                CHECK(largest_step < most_per_frame);
+                const float kept = desk.camera.pixels_per_unit;
+                desk.tap(desk.row("dotio.replay.frame_scene").center());
+                desk.run();
+                const float fitted = desk.camera.pixels_per_unit;
+                CHECK(kept == doctest::Approx(std::max(framed, fitted)));
+            }
 }
 
 TEST_CASE("the zoom of FRAME SCENE is the same at every moment of the replay (#1171)") {
