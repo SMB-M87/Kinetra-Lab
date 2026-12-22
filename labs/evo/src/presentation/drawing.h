@@ -19,6 +19,8 @@ inline void screen_line(kinetra::Runtime &runtime, kinetra::Vec2 from, kinetra::
                             width / camera.pixels_per_unit, color);
 }
 
+void draw_ring(kinetra::Runtime &runtime, kinetra::Vec2 at, float radius, float share, float width,
+               kinetra::Color full, kinetra::Color empty, bool from_top = false);
 void draw_cell(kinetra::Runtime &runtime, kinetra::ui::Rect rect, std::string_view label, float scale,
                bool lit, bool available = true);
 void draw_sheet_grip(kinetra::Runtime &runtime, kinetra::ui::Rect bounds);

@@ -40,7 +40,7 @@ try: In LAB, turn on GOALS and see which goals a wall stands in front of.
 title: Rift
 what: The same large world, begun before a closed gate; food appears behind it once it opens.
 why: Twelve separate impacts break the gate: only creatures that keep pushing open it.
-try: Watch Rift gate damage in the statistics count the damage up to twelve.
+try: Open STATS and watch the rift's number climb to twelve.
 ```
 
 ```card id=evo.start.river
@@ -63,7 +63,7 @@ try: Drop food with the hand and watch which tribes find it first.
 title: Meadow with hunters
 what: The meadow, with eight hunters that catch grazers and live on what they catch.
 why: No teacher showed a hunter, so fleeing can only come from evolution.
-try: Watch Hunters and Caught in the statistics over a few minutes.
+try: Open STATS and watch the caught part of the bar over a few minutes.
 ```
 
 ```card id=evo.habitat.maze
@@ -84,14 +84,14 @@ try: Follow a hunter by clicking it, and watch where its catches happen.
 title: Rift
 what: A walled meadow with a purple gate in the east wall and a food cache behind it.
 why: Twelve separate impacts break the gate: only creatures that keep pushing open it.
-try: Watch Rift gate damage in the statistics count the damage up to twelve.
+try: Open STATS and watch the rift's number climb to twelve.
 ```
 
 ```card id=evo.habitat.rift_with_tools
 title: Rift with tools
 what: The rift, where grazers make stone wedges and carry them to the gate or the wall.
 why: A wedge does three impacts at once; grazers learn which work site pays off.
-try: Watch the STONES line: stones gathered, wedges made, placed and helped.
+try: Open STATS and watch the number under the wedge climb.
 ```
 
 ```card id=evo.habitat.meadow_with_camps
@@ -105,7 +105,7 @@ try: Pick WOOD with 2 and right-click a camp to give it wood for its fire.
 title: Settlers
 what: A meadow without hunters, where grazers gather wood and stone into camps and find fire.
 why: With nothing to flee, a tribe climbs the ladder of crafts, from fire to kilns and an engine.
-try: Watch the chronicle above the graph: each craft a tribe finds is listed with its second.
+try: Open STATS and watch the dim icons light up one by one.
 ```
 
 ```card id=evo.habitat.one_line
@@ -288,7 +288,7 @@ try: Click it to follow it, then press LAB to see its brain at work.
 
 ```card id=evo.object.hunter
 title: Hunter
-what: A creature that catches grazers: a red ring, the census's hunter color, around a dark core.
+what: A creature that catches grazers: a red ring around a dark core.
 why: A catch is worth less than a child costs, so hunters live only on many catches.
 try: Click a hunter and watch it pick its prey.
 ```
@@ -367,14 +367,14 @@ try: Watch a grazer pick one up and carry it off.
 title: Work site
 what: One of two amber rings where grazers place their wedges: at the gate or at the wall.
 why: Only the gate breaks; a grazer that tried the wall learns to prefer the gate.
-try: Watch Wedges helped in the statistics rise.
+try: In debug mode, watch Wedges helped in the statistics rise.
 ```
 
 ```card id=evo.object.rift_gate
 title: Rift gate
 what: The purple gate in the east wall; it brightens with each impact.
 why: Twelve separate impacts open it onto a food cache.
-try: Watch Rift gate damage in the statistics as creatures push it.
+try: Open STATS and watch the rift's number as creatures push it.
 ```
 
 ```card id=evo.object.rift_beyond
@@ -427,14 +427,14 @@ try: Follow a loaded grazer to its camp.
 title: Spark
 what: The spark on a creature's back: it knows fire.
 why: Fire is the first rung of the ladder of crafts; a creature learns the next only after it.
-try: Watch the flame icons fill in the census as sparks spread.
+try: Open STATS and watch the count under the flame.
 ```
 
 ```card id=evo.camp.ground
 title: Camp
 what: A camp: trodden ground with a ring in its tribe's color, where its grazers bring material.
 why: Everything a tribe builds starts here, from the pile its grazers carry in.
-try: Wait for a tribe to have founded a camp in the chronicle, then find the ring.
+try: Wait until STATS shows a camp, then find its ring.
 ```
 
 ```card id=evo.camp.pile
@@ -455,7 +455,7 @@ try: In LAB, pick FIRE (4) and right-click a cold hearth to light it.
 title: Fire
 what: A fire: it burns a piece of wood from the pile every twelve seconds.
 why: It goes out when the pile runs dry; while it burns, the camp can build.
-try: Watch Fires in the statistics: a camp that loses its wood loses its fire.
+try: Watch the flame's count in STATS: a camp that loses its wood loses its fire.
 ```
 
 ```card id=evo.camp.glow
@@ -469,7 +469,7 @@ try: Watch grazers gather in the light when hunters are near.
 title: Hut
 what: A hut: built by a creature that knows BUILDING, from wood and stone.
 why: Its shelter keeps hunters off, fire or not.
-try: Watch Huts in the statistics after the first BUILDING.
+try: Watch the hut in STATS light up after the first BUILDING.
 ```
 
 ```card id=evo.camp.shelter
@@ -497,7 +497,7 @@ try: Follow a grazer that takes a cart out.
 title: Kiln
 what: A kiln of SMELTING: while the fire burns it makes metal from stone and wood.
 why: Metal builds the engine and opens a mine.
-try: Watch Metal in the statistics climb.
+try: Watch the metal in STATS climb.
 ```
 
 ```card id=evo.camp.smoke
@@ -518,16 +518,16 @@ try: Watch the field fill with sprouts without a grazer.
 title: Mine
 what: A mine of MINING: a vein of 24 stones; its beam dims when it runs out.
 why: A worker digs a stone every three seconds when the tribe needs stone.
-try: Watch Mines and Stone mined in the statistics.
+try: Open STATS and look for the pick.
 ```
 
 ## The statistics
 
-The statistics stay off the play screen: STATS in the top row, or STATISTICS in SETTINGS, opens them as a sheet from the bottom, the counts on a strip at its bottom left and the population graph at its bottom right.
+The statistics stay off the play screen: STATS in the top row, or STATISTICS in SETTINGS, opens them as a sheet from the bottom. One bar holds every life so far by how it ended, with those alive in gold; under it stand the curve of the living, the rings, the generation and what the world has built. Debug mode adds the exact counts and, in a wide window with room above, the census, the chronicle and the flows.
 
 ```card id=evo.hud.census
 title: Census
-what: The living tribe by tribe, the hunters, the food, and births and deaths per minute.
+what: In debug mode: the living tribe by tribe, hunters, food, and births and deaths per minute.
 why: A tribe is the line of one founder; which tribe grows tells which school's lesson works.
 try: Watch one tribe's bar take over over a few minutes.
 ```
@@ -574,11 +574,123 @@ why: Deaths that outrun births shrink the world until food piles up again.
 try: Watch it climb after a boom.
 ```
 
+```card id=evo.hud.lives
+title: Every life so far
+what: All lives as one bar, cut by how each ended; the gold part still lives.
+why: The widest part shows what this family dies of most.
+try: Rest the pointer on a part, or hold a finger on it, to read what it counts.
+```
+
+```card id=evo.hud.starved
+title: Starved
+what: The lives that ended without energy.
+why: Moving costs energy, and only food gives it back.
+try: Drop food where the hungry ones are.
+```
+
+```card id=evo.hud.aged
+title: Old age
+what: The lives that lasted as long as a body can.
+why: Dying old means it found food and stayed out of reach all its life.
+try: See whether this part grows once the camp has a fire.
+```
+
+```card id=evo.hud.caught
+title: Caught
+what: The lives a hunter ended.
+why: Only the light of a fire or the roof of a hut keeps hunters off.
+try: Drop wood at the camp before night falls.
+```
+
+```card id=evo.hud.alive
+title: Alive
+what: The ones that live now. The hunters that come by night are not counted.
+why: As long as one lives, the family goes on.
+try: Compare it with the peak of the curve below.
+```
+
+```card id=evo.hud.energy
+title: Energy
+what: The mean energy of the living, as a share of the most a body can hold.
+why: At zero a creature starves; with enough of it, it has a child.
+try: Drop food and watch the ring fill.
+```
+
+```card id=evo.hud.diligence
+title: Diligence
+what: How readily the living work, on average. A diligent one fetches wood on little energy.
+why: Children inherit it with small changes, so it drifts to what keeps a family alive.
+try: Look at it again after ten generations.
+```
+
+```card id=evo.hud.fires
+title: Fires
+what: The camps whose fire burns now; dim: none.
+why: Hunters stay out of a fire's light, and later crafts need its heat.
+try: Drop wood at a camp to keep its fire going.
+```
+
+```card id=evo.hud.huts
+title: Huts
+what: The huts that stand now; dim: none yet.
+why: No hunter catches whoever sleeps in a hut.
+try: Drop wood and stone near a camp that has a fire.
+```
+
+```card id=evo.hud.fields
+title: Fields
+what: The fields laid out now; dim: none yet.
+why: A field grows food beside the camp, so fewer starve.
+try: Keep a camp with a hut fed and wait.
+```
+
+```card id=evo.hud.carts
+title: Carts
+what: The grazers that pull a cart now; dim: none yet.
+why: A cart carries more in one trip.
+try: Look for a grazer with two wheels behind it.
+```
+
+```card id=evo.hud.kilns
+title: Kilns
+what: The kilns that stand now; dim: none yet.
+why: A kiln turns stone and wood into metal, and its smoke slows the camp's food.
+try: Count the metal once the first kiln stands.
+```
+
+```card id=evo.hud.metal
+title: Metal
+what: The pieces of metal the camps hold now; dim: none.
+why: An engine is built from metal.
+try: Watch it drop when a camp builds an engine.
+```
+
+```card id=evo.hud.engines
+title: Engines
+what: The engines that stand now; dim: none yet.
+why: An engine sows the field by itself.
+try: Watch the field of a camp with an engine.
+```
+
+```card id=evo.hud.seed
+title: Seed
+what: In debug mode: the number this world was made from.
+why: The same seed and settings run the same world again, step for step.
+try: Note it to see this world again; the end card shows it too.
+```
+
+```card id=evo.hud.counts
+title: Exact counts
+what: In debug mode: the counts the picture leaves out, as plain numbers.
+why: They matter when you study a world, not when you play it.
+try: Compare Wedges placed with Wedges helped in a world with tools.
+```
+
 ```card id=evo.hud.generation
-title: Generations
-what: Mean and highest generation, mean energy of the most stored, callers, catches.
-why: Generations show how far the lines have come from their founders.
-try: Raise UPS and watch the highest generation climb.
+title: Generation
+what: The highest generation alive: how many births lie between it and its founder.
+why: A child gets its parent's brain with small changes, so skill builds up over generations.
+try: Raise SPEED in LAB's RULES and watch it climb.
 ```
 
 ```card id=evo.hud.stats
@@ -590,9 +702,9 @@ try: Press STATS, read the counts, and press it again to give the world back.
 
 ```card id=evo.hud.statistics
 title: Statistics
-what: The world's counts on a sheet from the bottom; the world stays in view above it.
+what: The whole family at a glance, on a sheet from the bottom; the world stays in view above it.
 why: Numbers beside the world draw the eye from it, so they wait on a sheet until you ask.
-try: Open it in a settling world to count its camps and fires.
+try: Open it after a night and see how many were caught.
 ```
 
 ```card id=evo.hud.statistics_close
@@ -604,44 +716,44 @@ try: Close the sheet and play on.
 
 ```card id=evo.hud.rate
 title: Running and UPS
-what: Whether the world runs, and the updates a second it reaches beside the set rate times speed.
+what: In debug mode: whether the world runs, and its updates a second beside the rate you set.
 why: The bar under the numbers is full when your machine keeps up with the set rate.
 try: Raise UPS in the debug menu until the bar no longer fills.
 ```
 
 ```card id=evo.hud.time
-title: Time
-what: Simulated seconds, births, deaths by starving, age and hunters, and the seed.
-why: The same seed and settings run the same world again, step for step.
-try: Compare Births with Starved: a world that grows breeds faster than it starves.
+title: Births and time
+what: The children born so far, and how long this world has run in its own time.
+why: Every life but the first ones starts with a birth.
+try: Look again a minute later: do births come faster?
 ```
 
 ```card id=evo.hud.rift
 title: Rift gate
-what: The gate's damage out of twelve impacts, or Rift Open once it broke.
-why: It counts only separate pushes: one long push is one impact.
+what: The hits the gate has taken of the twelve it needs, or Open once it broke; dim: no hit yet.
+why: It counts only separate pushes: one long push is one hit.
 try: Watch when the count stalls and when it climbs.
 ```
 
 ```card id=evo.hud.tools
-title: Stones and wedges
-what: Stones gathered, wedges made, wedges placed, and placements that helped the gate.
-why: Tool work is a bet of energy on the gate; Wedges helped is what paid off.
-try: Compare Wedges made with Wedges helped over a few minutes.
+title: Wedges
+what: The wedges made from stone so far; dim: none yet.
+why: A wedge under the gate helps the next push open the rift.
+try: In debug mode, compare it with Wedges helped.
 ```
 
 ```card id=evo.hud.camps
 title: Camps
-what: Camps, fires, huts, fields, carts, kilns, engines, metal, deliveries, mean diligence in %.
-why: Every built thing comes from wood and stone the grazers carried home.
-try: Watch Fires: a camp without fire cannot climb further.
+what: The camps that stand now; dim: none yet.
+why: Wood and stone pile up at a camp, and everything else is built there.
+try: Drop wood near a grazer and wait for its first camp.
 ```
 
 ```card id=evo.hud.chronicle
 title: Chronicle
 what: The last five things the tribes did, newest on top, each with its simulated second.
 why: The world's history as it happens; older entries fade, so the new one is easy to find.
-try: Wait for a tribe to find a craft: discoveries stand out in the accent color.
+try: In debug mode, open STATS and wait for a craft: discoveries stand out in the accent color.
 ```
 
 ```card id=evo.chronicle.camp_founded
@@ -655,7 +767,7 @@ try: Watch the new camp's ground ring appear.
 title: Craft found
 what: A tribe learned a new rung of the ladder, from fire up to the engine and mining.
 why: Know-how passes on to the young, so one discovery lifts the whole tribe.
-try: Look for the new icon in the tribe's row of the census.
+try: Open STATS and look for a new icon that lights up.
 ```
 
 ```card id=evo.chronicle.fire_lit
@@ -683,7 +795,7 @@ try: Watch the camp grow around its fire.
 title: Camp left
 what: A camp stood empty and was gone: no grazer of its tribe lives any more.
 why: Camps live only as long as their tribe does.
-try: Compare with the tribe's row in the census.
+try: Open STATS and see how the lives ended.
 ```
 
 ```card id=evo.hud.night_clock
@@ -711,7 +823,7 @@ try: Count the family at dawn against nightfall.
 title: Died in the night
 what: A hunter caught the last grazer of the tribe by night.
 why: No fire's light or hut kept the hunters off where the last of the family stood.
-try: Look back in the chronicle for the fire it lacked.
+try: Open STATS: is any fire left?
 ```
 
 ```card id=evo.chronicle.crossed
@@ -730,16 +842,16 @@ try: Watch how long the line takes to the next place.
 
 ```card id=evo.hud.mines
 title: Mines
-what: Mines and stone mined; a tribe's pick icon in the census shows it knows mining.
-why: Mining is the last rung of the ladder of crafts.
+what: The mines at work now; dim: none any more.
+why: A mine digs stone at home, so nobody has to fetch it from afar.
 try: Let a tribe build an engine, then watch its camp for the first mine.
 ```
 
 ```card id=evo.hud.history
-title: Population
-what: The creatures over the last ten simulated minutes; hunters red at the foot of a bar.
-why: Booms and crashes show here long before the numbers make them plain.
-try: Raise UPS to see generations pass in the graph.
+title: How many lived
+what: The living over time, the last ten minutes at most, with the peak; hunters are red at the foot.
+why: Booms and crashes show here at a glance.
+try: Drop food and watch the curve rise a minute later.
 ```
 
 ```card id=evo.hud.map
@@ -781,7 +893,7 @@ try: Raise UPS and watch the bars grow.
 title: Help
 what: The ? button: explain mode.
 why: Everything on screen has a card like this one.
-try: Rest the pointer on a creature, a line of statistics or a button.
+try: Rest the pointer on a creature, a part of the statistics or a button.
 ```
 
 ## The hand
@@ -897,7 +1009,7 @@ try: Release a pack far from everyone and watch who smells it first.
 title: Drought
 what: The seconds left of the drought the hand started.
 why: Until it ends the wild food grows at half its rate; fields grow as before.
-try: Watch the food count in the census while it runs.
+try: In debug mode, watch the census's food count while it runs.
 ```
 
 ```card id=evo.hand.feedback
@@ -1164,7 +1276,7 @@ try: Drag a knob, press its track or turn the wheel over it. TAB picks one, Q an
 title: FOOD GROWS
 what: How fast food grows, from none to two and a half times what the world began with.
 why: Food sets how many can live: more of it feeds a crowd, less of it sorts the finders out.
-try: Halve it, wait a minute and compare the counts under STATS.
+try: Halve it, wait a minute and compare the bar under STATS.
 ```
 
 ```card id=evo.lab.rule_mutation
@@ -1593,7 +1705,7 @@ try: Open it and press SINGLE TICK while paused.
 
 ```card id=evo.settings.statistics
 title: Statistics
-what: Shows the statistics at the bottom left and the population graph at the bottom right.
+what: Shows the family's statistics on a sheet from the bottom, as STATS does.
 why: The numbers tell what the eye misses: births, deaths, tribes.
 try: Turn it on and watch the tribes' counts.
 ```
