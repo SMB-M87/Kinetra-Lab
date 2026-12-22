@@ -2,7 +2,6 @@
 
 #include "capture/dotio_player.h"
 #include "capture/scenes/busy_stretch.h"
-#include "capture/scenes/launcher_cards.h"
 #include "capture/scenes/shorts.h"
 #include "capture/scenes/showcase.h"
 #include "capture/scenes/style.h"
@@ -721,8 +720,6 @@ const std::vector<Scene> &scenes() {
         list.insert(list.end(), std::begin(study_list), std::end(study_list));
         const auto styles = style_scenes();
         list.insert(list.end(), styles.begin(), styles.end());
-        const auto cards = launcher_card_scenes();
-        list.insert(list.end(), cards.begin(), cards.end());
         return list;
     }();
     return all;
