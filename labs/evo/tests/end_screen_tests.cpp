@@ -428,3 +428,110 @@ TEST_CASE("the debug menu's RESTART takes the card away with the run that ended 
     CHECK_FALSE(play.session->end_screen());
     CHECK(play.session->application().seed() == seed + 1);
 }
+
+TEST_CASE("a second run that ends stands its own second, and its card locks anew (#1206)") {
+    Play play;
+    play.to_open_card();
+    play.input.tap(Key::space);
+    play.frames(1);
+    REQUIRE(play.began_again());
+    play.run_out();
+    play.frames(55);
+    CHECK_FALSE(play.session->end_screen());
+    play.frames(10);
+    REQUIRE(play.session->end_screen());
+    play.input.tap(Key::space);
+    play.frames(1);
+    CHECK(play.session->end_screen());
+    play.frames(40);
+    play.input.tap(Key::space);
+    play.frames(1);
+    CHECK(play.began_again());
+}
+
+TEST_CASE("the press that starts the next run does nothing in its world (#1206)") {
+    Play play;
+    play.to_open_card();
+    auto &application = play.session->application();
+    SUBCASE("a click held and moved") {
+        play.input.move_to(play.button("evo.end.try_again").center()).press_button(MouseButton::left);
+        play.frames(1);
+        REQUIRE(play.began_again());
+        for (int moved = 1; moved <= 10; ++moved) {
+            play.input.move_to(Vec2{640, 400} + Vec2{4, 3} * static_cast<float>(moved));
+            play.frames(1);
+        }
+        play.input.release_button(MouseButton::left);
+    }
+    SUBCASE("a tap") {
+        play.input.touch_down(1, play.button("evo.end.try_again").center());
+        play.frames(3);
+        play.input.touch_up(1);
+    }
+    SUBCASE("Space held") {
+        play.input.press(Key::space);
+        play.frames(30);
+        play.input.release(Key::space);
+    }
+    SUBCASE("Space, after the settings were open over the card") {
+        play.input.move_to({20, 12}).click();
+        play.frames(2);
+        play.input.press(Key::control);
+        play.frames(1);
+        play.input.release(Key::control);
+        play.frames(2);
+        REQUIRE(play.session->end_screen());
+        play.input.move_to({20, 400}).tap(Key::space);
+    }
+    play.frames(5);
+    REQUIRE_FALSE(play.session->end_screen());
+    CHECK_FALSE(application.run_end());
+    CHECK(application.following_line());
+    CHECK_FALSE(application.time().paused());
+    CHECK_FALSE(application.world().tally().touched());
+}
+
+TEST_CASE("the title of a loss holds the name of every line, also at 360 wide (#1206)") {
+    const kinetra::Input input;
+    const auto theme = evo::theme();
+    const Vec2 viewport{360, 800};
+    ui::FrameState state;
+    const ui::Frame frame(input, theme, kinetra::DebugMenu::scale(viewport), state);
+    const ui::Rect area{{0, 0}, viewport};
+    for (std::uint32_t line = 0; line < 200; ++line) {
+        const auto name = evo::line_name(line);
+        CAPTURE(name);
+        auto screen = evo::end_screen_of(ended_run(Ending::died_out, 22), name, evo::one_line_settings());
+        evo::fit_end_screen(screen, frame, area);
+        const auto layout = ui::end_screen_layout(frame, area, screen);
+        CHECK(ui::text_width(theme, ui::TextRole::title, screen.title) * frame.scale() <=
+              layout.title.size.x);
+    }
+}
+
+TEST_CASE(
+    "a run from the maze that reaches the river is won on its card, with ACROSS still to climb (#1206)") {
+    auto session = evo::create_session(1, line_founders(), evo::regions_settings(evo::Region::maze));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    SyntheticInput input;
+    auto &application = session->application();
+    application.ups = 6000;
+    while (!application.run_end() && application.world().seconds() < 3600)
+        session->advance(frame_seconds, input.next_frame(), camera);
+    REQUIRE(application.run_end());
+    for (int frame = 0; frame < 90; ++frame)
+        session->advance(frame_seconds, input.next_frame(), camera);
+    REQUIRE(session->end_screen());
+    const auto &screen = *session->end_screen();
+    CHECK(screen.title == "THE RIVER IS REACHED");
+    CHECK(screen.action == "AGAIN");
+    const auto &rows = ladder_of(screen).rows;
+    REQUIRE(rows.size() == 8);
+    CHECK(rows[5].cells.front() == "ACROSS");
+    CHECK(rows[5].dim);
+    CHECK(rows[5].cells.at(1) == "-");
+    session->application().play_again();
+    CHECK(application.seed() == 2);
+    CHECK(application.world().settings().start == evo::Region::maze);
+}

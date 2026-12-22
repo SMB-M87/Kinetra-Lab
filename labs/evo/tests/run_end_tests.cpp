@@ -56,6 +56,40 @@ void run_to_end(evo::Application &application, kinetra::Camera2D &camera, double
     REQUIRE(application.run_end());
 }
 
+evo::WorldSettings villagers() {
+    auto settings = evo::testing::bare(3, 0);
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    settings.crafts = 4;
+    settings.fire_wood_seconds = 1e6f;
+    settings.craft_chance = 1;
+    settings.population_limit = 3;
+    return settings;
+}
+
+evo::World world_with_field() {
+    evo::World world(evo::one_line_settings(), field_seed, line_founders());
+    while (world.tally().fields == 0 && world.seconds() < 600)
+        world.tick();
+    REQUIRE(world.tally().fields == 1);
+    return world;
+}
+
+evo::Lineage dead_line() {
+    evo::World world(starving_line(), 7, line_founders());
+    evo::Lineage lineage;
+    lineage.observe(world);
+    while (lineage.living() > 0 && world.seconds() < 600) {
+        world.tick();
+        lineage.observe(world);
+    }
+    REQUIRE(lineage.living() == 0);
+    return lineage;
+}
+
 std::uint64_t in_view(const evo::Application &application, kinetra::Vec2 point) {
     return static_cast<std::uint64_t>(std::ranges::count_if(
         application.world().creatures(), [&](const auto &creature) { return creature.position == point; }));
@@ -307,4 +341,77 @@ TEST_CASE("a time of the ladder is told in minutes and seconds") {
     CHECK(evo::run_time(300, 1.f / 60) == "0:05");
     CHECK(evo::run_time(34200, 1.f / 60) == "9:30");
     CHECK(evo::run_time(219660, 1.f / 60) == "61:01");
+}
+
+TEST_CASE("the ladder's CART is reached in the tick the first cart is built (#1206)") {
+    const std::vector<evo::Founder> founders{{evo::testing::chaser(), 0, evo::Role::grazer,
+                                              evo::Handicap::none,
+                                              static_cast<std::uint8_t>(evo::Craft::fire)}};
+    evo::World world(villagers(), 5, founders);
+    evo::Ladder ladder;
+    ladder.observe(world);
+    while (world.tally().carts == 0 && world.seconds() < 240) {
+        CHECK_FALSE(ladder.reached(Rung::cart));
+        world.tick();
+        ladder.observe(world);
+    }
+    REQUIRE(world.tally().carts == 1);
+    REQUIRE(ladder.reached(Rung::field));
+    REQUIRE(ladder.reached(Rung::cart));
+    CHECK(ladder.reached(Rung::cart)->tick + 1 >= world.ticks());
+    CHECK(ladder.reached(Rung::cart)->tick <= world.ticks());
+    CHECK(ladder.reached(Rung::cart)->generation == 0);
+}
+
+TEST_CASE("a field laid out in the tick the last grazer dies wins the run (#1206)") {
+    const auto world = world_with_field();
+    evo::Ladder ladder;
+    ladder.observe(world);
+    const auto end = evo::run_end(world, ladder, dead_line(), 0);
+    REQUIRE(end);
+    CHECK(end->ending == Ending::field);
+    CHECK(end->tick + 1 == world.ticks());
+}
+
+TEST_CASE("a line that dies after a field from before it was loaded has lost (#1206)") {
+    const auto world = world_with_field();
+    evo::Ladder ladder;
+    ladder.observe(world);
+    const auto end = evo::run_end(world, ladder, dead_line(), world.ticks());
+    REQUIRE(end);
+    CHECK(end->ending == Ending::died_out);
+    CHECK(end->tick == world.ticks());
+}
+
+TEST_CASE("neither a single step nor a run to a later moment moves a world that ended (#1206)") {
+    evo::Application application(7, line_founders(), starving_line());
+    application.stop_at_end = true;
+    auto camera = window();
+    run_to_end(application, camera);
+    const auto ticks = application.world().ticks();
+    application.time().set_paused(true);
+    application.time().request_step();
+    application.advance(1, {}, camera);
+    CHECK(application.world().ticks() == ticks);
+    application.time().set_paused(false);
+    application.time().run_to(ticks, ticks + 600);
+    application.advance(1, {}, camera);
+    CHECK(application.world().ticks() == ticks);
+}
+
+TEST_CASE("a run that ends in LAB has the ending it has in PLAY (#1206)") {
+    evo::Application play(7, line_founders(), starving_line());
+    evo::Application lab(7, line_founders(), starving_line());
+    play.stop_at_end = lab.stop_at_end = true;
+    lab.set_view(evo::View::lab);
+    auto play_camera = window(), lab_camera = window();
+    run_to_end(play, play_camera);
+    run_to_end(lab, lab_camera);
+    CHECK_FALSE(lab.ended());
+    CHECK(lab.run_end()->ending == play.run_end()->ending);
+    CHECK(lab.run_end()->tick == play.run_end()->tick);
+    CHECK(lab.run_end()->family == play.run_end()->family);
+    CHECK(lab.run_end()->most_alive == play.run_end()->most_alive);
+    lab.set_view(evo::View::play);
+    CHECK(lab.ended());
 }
