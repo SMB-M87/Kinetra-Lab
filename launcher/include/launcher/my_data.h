@@ -51,6 +51,8 @@ class WithMyData final : public kinetra::Session {
     std::optional<kinetra::FileAnswer> held_file_;
 };
 
+std::string kept_size(std::size_t bytes);
+
 std::string browser_info(const kinetra_lab::Store &store);
 
 std::string browser_text(const kinetra_lab::Store &store);

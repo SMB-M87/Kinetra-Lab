@@ -225,7 +225,7 @@ int main(int argc, char **argv) {
         const launcher::Options options{.agents = demo::default_agent_count,
                                         .seed = chosen,
                                         .demo_scenario = static_cast<std::size_t>(scenario),
-                                        .guide = kinetra_lab::guide_memory(store, "demo"),
+                                        .guide = kinetra_lab::window_guide_memory(store, "demo"),
                                         .store = store,
                                         .log = &run_log.log()};
         auto session = file

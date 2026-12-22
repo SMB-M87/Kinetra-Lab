@@ -196,6 +196,7 @@ int main(int argc, char **argv) {
         options.page_files = kinetra_lab::page_files();
 #endif
         options.my_data = true;
+        options.gif = std::make_shared<kinetra_lab::GifPress>();
         options.evo_started = [](evo::Region start) {
             std::cout << "Start: " << evo::region_name(start) << '\n';
         };
