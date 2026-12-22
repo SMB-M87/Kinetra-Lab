@@ -138,7 +138,7 @@ void lay_tabs(LabPanel &panel, LabTab shown) {
 }
 
 std::optional<Rect> side_room(const Application &application, Vec2 viewport, const HandControls *controls,
-                              const ui::Theme &theme) {
+                              const ui::Theme &theme, const std::optional<StatisticsSheet> &sheet) {
     const auto bar = top_bar(application, viewport);
     const float width = std::min(lab_panel_width, viewport.x - 2 * panel_margin);
     const float left = viewport.x - panel_margin - width;
@@ -156,7 +156,7 @@ std::optional<Rect> side_room(const Application &application, Vec2 viewport, con
         const float ground = thumb_floor(application, viewport, controls, theme);
         floor = ground - thumbs({viewport.x, ground}).height;
     } else {
-        floor = placed_hand(application, viewport, controls, theme).bounds().min.y;
+        floor = placed_hand(application, viewport, controls, theme, sheet).bounds().min.y;
     }
     const float room = floor - panel_gap - top;
     if (room < tabbed_least)
@@ -286,12 +286,13 @@ Rect naming_keys_rect(const LabPanel &panel) {
 
 std::optional<Rect> see_hint_rect(const Application &application, Vec2 viewport, const HandControls *controls,
                                   const ui::Theme &theme) {
-    const auto row = see_row(application, viewport, controls, theme);
+    const auto sheet = statistics_sheet(application, viewport, controls, theme);
+    const auto row = see_row(application, viewport, controls, sheet);
     if (!row || row->strip || touched(controls))
         return std::nullopt;
     const Vec2 size{kinetra::text_width(see_hint), 8};
     const Vec2 corner{row->bounds.right() + edge, row->bounds.center().y - size.y / 2};
-    if (corner.x + size.x + edge > placed_hand(application, viewport, controls, theme).bounds().min.x)
+    if (corner.x + size.x + edge > placed_hand(application, viewport, controls, theme, sheet).bounds().min.x)
         return std::nullopt;
     return Rect{corner, size};
 }
@@ -384,6 +385,13 @@ std::optional<SeeRow> see_row(const Application &application, Vec2 viewport, con
                               const ui::Theme &theme) {
     if (!application.lab())
         return std::nullopt;
+    return see_row(application, viewport, controls, statistics_sheet(application, viewport, controls, theme));
+}
+
+std::optional<SeeRow> see_row(const Application &application, Vec2 viewport, const HandControls *controls,
+                              const std::optional<StatisticsSheet> &sheet) {
+    if (!application.lab())
+        return std::nullopt;
     SeeRow row;
     row.strip = top_bar(application, viewport).two_rows;
     float width = see_label_width;
@@ -402,7 +410,6 @@ std::optional<SeeRow> see_row(const Application &application, Vec2 viewport, con
               row.bounds.center().y - button / 2};
     } else {
         const Vec2 size{width + 2 * see_inset, button + 2 * see_inset};
-        const auto sheet = statistics_sheet(application, viewport, controls, theme);
         const float floor = sheet ? sheet->bounds.top() : viewport.y;
         const float left = touched(controls) ? thumbs(viewport).left : HandToolbar::margin;
         row.bounds = {{left, std::max(chrome_bottom(application, viewport) + HandToolbar::margin,
@@ -443,10 +450,18 @@ std::optional<LabPanel> lab_panel(const Application &application, Vec2 viewport,
                                   const ui::Theme &theme) {
     if (!application.panel_creature())
         return std::nullopt;
+    return lab_panel(application, viewport, controls, theme,
+                     statistics_sheet(application, viewport, controls, theme));
+}
+
+std::optional<LabPanel> lab_panel(const Application &application, Vec2 viewport, const HandControls *controls,
+                                  const ui::Theme &theme, const std::optional<StatisticsSheet> &sheet) {
+    if (!application.panel_creature())
+        return std::nullopt;
     LabPanel panel;
     panel.sheet = touched(controls) && top_bar(application, viewport).two_rows;
     const auto room = panel.sheet ? lab_sheet_room(application, viewport)
-                                  : side_room(application, viewport, controls, theme);
+                                  : side_room(application, viewport, controls, theme, sheet);
     if (!room || (panel.sheet && application.statistics))
         return std::nullopt;
     panel.bounds = *room;
@@ -484,12 +499,13 @@ bool on_lab_chrome(const Application &application, Vec2 at, Vec2 viewport, const
                    const ui::Theme &theme) {
     if (at.y <= chrome_bottom(application, viewport))
         return true;
-    if (const auto row = see_row(application, viewport, controls, theme); row && row->bounds.contains(at))
+    const auto sheet = statistics_sheet(application, viewport, controls, theme);
+    if (const auto row = see_row(application, viewport, controls, sheet); row && row->bounds.contains(at))
         return true;
-    if (const auto rules = rule_panel(application, viewport, controls, theme);
+    if (const auto rules = rule_panel(application, viewport, controls, theme, sheet);
         rules && rules->bounds.contains(at))
         return true;
-    const auto panel = lab_panel(application, viewport, controls, theme);
+    const auto panel = lab_panel(application, viewport, controls, theme, sheet);
     return panel && panel->bounds.contains(at);
 }
 
