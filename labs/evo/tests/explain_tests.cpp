@@ -474,6 +474,12 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, "evo.overlay.territory", true));
         CHECK(unexplained(*session) == 0);
 
+        click_card(*session, input, camera, "evo.menu.systems");
+        run(*session, input, camera);
+        CHECK(shows(*session, "evo.system.decide"));
+        CHECK(shows(*session, "evo.system.turn_night"));
+        CHECK(unexplained(*session) == 0);
+
         click_card(*session, input, camera, "evo.settings.settings_button");
         CHECK(shows(*session, "evo.settings.panel"));
         CHECK(shows(*session, "evo.settings.habitats"));

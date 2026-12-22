@@ -1490,6 +1490,7 @@ TEST_CASE("every row of every section and list of the debug menu has its own val
         FAIL_CHECK(problem);
     CHECK(found.labels.size() > 15);
     CHECK(found.labels.contains("evo.layers.terrain"));
+    CHECK(found.labels.contains("evo.systems.grow_food"));
 }
 
 TEST_CASE("switching between PLAY and LAB moves nothing: the tick, the camera, the chosen creature, the "

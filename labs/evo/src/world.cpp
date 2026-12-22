@@ -1434,82 +1434,123 @@ void World::index_tick() {
     largest_at_tick_ = largest_radius();
 }
 
-void World::tick() {
-    if (ticks_ % static_cast<std::uint64_t>(settings_.decision_ticks) == 0)
-        decide();
+void World::Decide::run(World &world) const {
+    if (world.ticks_ % static_cast<std::uint64_t>(world.settings_.decision_ticks) == 0)
+        world.decide();
+}
+
+void World::PrepareTick::run(World &world) const {
+    world.index_tick();
+    world.caught_.assign(world.creatures_.size(), false);
+    world.deaths_.clear();
+}
+
+void World::MoveAndEat::run(World &world) const {
+    for (std::size_t index = 0; index < world.creatures_.size(); ++index)
+        if (!world.caught_[index])
+            world.live(world.creatures_[index]);
+}
+
+void World::live(Creature &creature) {
     const float dt = settings_.tick_seconds;
-    index_tick();
-    caught_.assign(creatures_.size(), false);
-    deaths_.clear();
-    for (std::size_t index = 0; index < creatures_.size(); ++index) {
-        if (caught_[index])
-            continue;
-        auto &creature = creatures_[index];
-        const auto before = creature.position;
-        move(creature);
-        if (river_ && settings_.settling && creature.role == Role::grazer)
-            wayfare(creature);
-        if (plants_ && open_)
-            cover_revealed();
-        moved_most_ = std::max(moved_most_, kinetra::distance(before, creature.position));
-        const auto eaten_before = creature.eaten;
-        if (creature.role == Role::hunter)
-            hunt(creature);
-        else
-            eat(creature);
-        if (creature.exploring && creature.eaten != eaten_before) {
-            creature.learned.learn(creature.felt, creature.action, settings_.experience_rate, creature.mind,
-                                   mood_of(creature.temperament, settings_.diligence), creature.seen);
-            creature.exploring = false;
-        }
-        if (settings_.reward_rate > 0) {
-            creature.mind.reward += static_cast<float>(creature.eaten - eaten_before) * rewards::meal;
-            if (lit(creature.position))
-                creature.mind.reward += rewards::warmth_per_second * dt;
-        }
-        const auto scale = scale_of(creature.body);
-        const float share = kinetra::length(creature.velocity) / (settings_.max_speed * scale.speed);
-        const float call = std::max(0.f, creature.action.call);
-        const float rest =
-            settings_.rest_cost * scale.kleiber * (lit(creature.position) ? settings_.fire_rest_share : 1);
-        const float held = creature.energy;
-        if (!night_hunter(creature))
-            creature.energy -=
-                (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) *
-                dt;
-        if (plants_)
-            plants_->book_body(held, creature.energy, 0, false, level_of(creature.role));
-        creature.age += dt;
-    }
-    if (settings_.bodies) {
-        part();
-        if (plants_ && open_) {
-            for (const auto &creature : creatures_)
-                open_->reveal_at(creature.position);
-            cover_revealed();
-        }
-    }
-    if (rift_gate_ && rift_damage() == rift_hits_to_open)
-        open_rift(*rift_gate_);
-    breed_and_die();
-    tell_night_deaths();
-    if (plants_)
-        grow_plants();
+    const auto before = creature.position;
+    move(creature);
+    if (river_ && settings_.settling && creature.role == Role::grazer)
+        wayfare(creature);
+    if (plants_ && open_)
+        cover_revealed();
+    moved_most_ = std::max(moved_most_, kinetra::distance(before, creature.position));
+    const auto eaten_before = creature.eaten;
+    if (creature.role == Role::hunter)
+        hunt(creature);
     else
-        grow_food();
-    if (settings_.settling) {
-        burn_fires();
-        smelt();
-        run_engines();
-        ripen_fields();
-        leave_camps();
-        grow_materials();
+        eat(creature);
+    if (creature.exploring && creature.eaten != eaten_before) {
+        creature.learned.learn(creature.felt, creature.action, settings_.experience_rate, creature.mind,
+                               mood_of(creature.temperament, settings_.diligence), creature.seen);
+        creature.exploring = false;
     }
-    rescue();
-    if (drought_ticks_ > 0)
-        --drought_ticks_;
-    ++ticks_;
-    turn_night();
+    if (settings_.reward_rate > 0) {
+        creature.mind.reward += static_cast<float>(creature.eaten - eaten_before) * rewards::meal;
+        if (lit(creature.position))
+            creature.mind.reward += rewards::warmth_per_second * dt;
+    }
+    const auto scale = scale_of(creature.body);
+    const float share = kinetra::length(creature.velocity) / (settings_.max_speed * scale.speed);
+    const float call = std::max(0.f, creature.action.call);
+    const float rest =
+        settings_.rest_cost * scale.kleiber * (lit(creature.position) ? settings_.fire_rest_share : 1);
+    const float held = creature.energy;
+    if (!night_hunter(creature))
+        creature.energy -=
+            (rest + settings_.speed_cost * scale.kleiber * share * share + settings_.call_cost * call) * dt;
+    if (plants_)
+        plants_->book_body(held, creature.energy, 0, false, level_of(creature.role));
+    creature.age += dt;
+}
+
+void World::PartBodies::run(World &world) const {
+    if (!world.settings_.bodies)
+        return;
+    world.part();
+    if (world.plants_ && world.open_) {
+        for (const auto &creature : world.creatures_)
+            world.open_->reveal_at(creature.position);
+        world.cover_revealed();
+    }
+}
+
+void World::OpenRift::run(World &world) const {
+    if (world.rift_gate_ && world.rift_damage() == rift_hits_to_open)
+        world.open_rift(*world.rift_gate_);
+}
+
+void World::BreedAndDie::run(World &world) const {
+    world.breed_and_die();
+    world.tell_night_deaths();
+}
+
+void World::GrowFood::run(World &world) const {
+    if (world.plants_)
+        world.grow_plants();
+    else
+        world.grow_food();
+}
+
+void World::WorkCamps::run(World &world) const {
+    if (!world.settings_.settling)
+        return;
+    world.burn_fires();
+    world.smelt();
+    world.run_engines();
+    world.ripen_fields();
+    world.leave_camps();
+}
+
+void World::GrowMaterials::run(World &world) const {
+    if (world.settings_.settling)
+        world.grow_materials();
+}
+
+void World::Rescue::run(World &world) const {
+    world.rescue();
+}
+
+void World::CountDrought::run(World &world) const {
+    if (world.drought_ticks_ > 0)
+        --world.drought_ticks_;
+}
+
+void World::AdvanceClock::run(World &world) const {
+    ++world.ticks_;
+}
+
+void World::TurnNight::run(World &world) const {
+    world.turn_night();
+}
+
+void World::tick() {
+    tick_.run(*this);
 }
 
 bool World::night() const {

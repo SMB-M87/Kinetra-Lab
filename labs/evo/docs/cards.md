@@ -1150,7 +1150,7 @@ try: Open it and watch which lines grow thick when food is near.
 
 ```card id=evo.menu.panel
 title: Debug menu
-what: The panel of debug rows: time, speed, restart, zoom and layers.
+what: The panel of debug rows: time, speed, restart, zoom, layers, overlays and systems.
 why: These rows change how the world runs and what is drawn, never its seed.
 try: Open LAYERS and switch one layer on at a time.
 ```
@@ -1286,6 +1286,90 @@ title: Energy
 what: A dot on each creature, from the theme's danger color when empty to its on color when full.
 why: Energy decides who breeds and who starves.
 try: Watch a tribe's dots turn as food runs out.
+```
+
+```card id=evo.menu.systems
+title: Systems
+what: The steps of each tick, in the order they run; each can be switched off.
+why: Each step uses what the earlier ones made, so switching one off shows its part.
+try: Switch off GROW FOOD and watch the numbers fall.
+```
+
+```card id=evo.system.decide
+title: Decide
+what: Every tenth of a second each creature senses and its brain picks an action.
+why: Without it all creatures go on with their last choice.
+try: Switch it off and watch them run on past the food.
+```
+
+```card id=evo.system.move_and_eat
+title: Move and eat
+what: Each creature in turn moves, eats or hunts, spends energy and grows older.
+why: This is living itself: without it the world stands still and nobody ages.
+try: Switch it off: the creatures freeze while the food grows on.
+```
+
+```card id=evo.system.part_bodies
+title: Part bodies
+what: Pushes bodies that overlap apart.
+why: A body takes room, so a crowd at one piece of food has to queue.
+try: Switch it off and see a crowd fold into one spot.
+```
+
+```card id=evo.system.open_rift
+title: Open rift
+what: Opens the rift's gate once wedges have hit it often enough.
+why: Only the rift has a gate; elsewhere this step does nothing.
+try: In the rift, watch the hits count up to the opening.
+```
+
+```card id=evo.system.breed_and_die
+title: Breed and die
+what: Those with enough energy have a child; the caught, the starved and the old leave.
+why: Selection is this step: who eats well breeds, and who does not is gone.
+try: Switch it off: the hungry live on and no child is born.
+```
+
+```card id=evo.system.grow_food
+title: Grow food
+what: New food appears, by pieces or on the plants.
+why: Food is where all energy in the world comes from.
+try: Switch it off and count how long the world lives on what lies there.
+```
+
+```card id=evo.system.work_camps
+title: Work camps
+what: Fires burn wood, kilns smelt, engines work, fields ripen and empty camps fall apart.
+why: Only a world that settles has camps; elsewhere this step does nothing.
+try: Switch it off and see a fire burn without wood.
+```
+
+```card id=evo.system.grow_materials
+title: Grow materials
+what: Loose wood and stone appear for the camps.
+why: Without them no fire, hut or kiln can be built.
+try: Switch it off and watch the building stop.
+```
+
+```card id=evo.system.rescue
+title: Rescue
+what: Lets founders return when a kind has almost died out.
+why: It keeps a young world going until its children feed themselves.
+try: Switch it off to see whether a tribe survives on its own.
+```
+
+```card id=evo.system.count_drought
+title: Count drought
+what: Counts down the seconds of a drought.
+why: A drought ends when its time is up; without this step it stays.
+try: Start a DROUGHT in LAB, then switch this off.
+```
+
+```card id=evo.system.turn_night
+title: Turn night
+what: Lets the pack of hunters come at nightfall and leave at dawn.
+why: Only a world with nights has a pack; elsewhere this step does nothing.
+try: Switch it off before dusk for a quiet night.
 ```
 
 ## The settings panel

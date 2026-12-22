@@ -1,5 +1,6 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/tick_systems.h"
 
 #include "kinetra_lab/debug.h"
 
@@ -287,12 +288,14 @@ void Application::sample() {
 }
 
 void Application::restart() {
+    const auto systems = world_.tick_pipeline();
     if (began_) {
         world_ = *began_;
     } else {
         ++seed_;
         world_ = World(settings_, seed_, founders_);
     }
+    world_.tick_pipeline() = systems;
     clear_selection();
     territory_.clear();
     walks_.clear();
@@ -570,6 +573,18 @@ constexpr kinetra_lab::RowCard overlay_cards[]{
     {"FOOD", "evo.overlay.food"},        {"FIRE LIGHT", "evo.overlay.light"},
     {"KILN SMOKE", "evo.overlay.smoke"}, {"HEARING", "evo.overlay.hearing"},
     {"ENERGY", "evo.overlay.energy"}};
+constexpr kinetra_lab::RowCard system_cards[]{{"SYSTEMS", "evo.menu.systems"},
+                                              {"DECIDE", "evo.system.decide"},
+                                              {"MOVE AND EAT", "evo.system.move_and_eat"},
+                                              {"PART BODIES", "evo.system.part_bodies"},
+                                              {"OPEN RIFT", "evo.system.open_rift"},
+                                              {"BREED AND DIE", "evo.system.breed_and_die"},
+                                              {"GROW FOOD", "evo.system.grow_food"},
+                                              {"WORK CAMPS", "evo.system.work_camps"},
+                                              {"GROW MATERIALS", "evo.system.grow_materials"},
+                                              {"RESCUE", "evo.system.rescue"},
+                                              {"COUNT DROUGHT", "evo.system.count_drought"},
+                                              {"TURN NIGHT", "evo.system.turn_night"}};
 }
 
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
@@ -600,6 +615,11 @@ std::vector<kinetra::DebugEntry> Application::debug_entries() {
         entries.push_back(kinetra::debug_check("ENERGY", overlays.energy));
     }
     kinetra_lab::name_cards(entries, overlays_first, overlay_cards);
+    const auto systems_first = entries.size();
+    entries.push_back(folds_.section(std::string(kinetra::systems_section)));
+    if (folds_.section_open(kinetra::systems_section))
+        kinetra::add_system_rows(entries, world_.tick_pipeline(), tick_systems, "evo.systems");
+    kinetra_lab::name_cards(entries, systems_first, system_cards);
     kinetra_lab::name_rows(entries, "evo");
     return entries;
 }
@@ -619,7 +639,11 @@ std::string Application::status() const {
            (world_.tally().hand_hunters > 0
                 ? " hunters by hand " + std::to_string(world_.tally().hand_hunters)
                 : "") +
-           (time_.paused() ? " paused" : "");
+           (time_.paused() ? " paused" : "") +
+           (world_.tick_pipeline().all_enabled()
+                ? ""
+                : " " +
+                      kinetra::systems_off_line(kinetra::systems_off(world_.tick_pipeline(), tick_systems)));
 }
 
 void Application::give_hunter_founder(Founder founder) {

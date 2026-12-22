@@ -11,6 +11,7 @@
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/pipeline.h>
 #include <kinetra/simulation/point_index.h>
 #include <kinetra/simulation/spatial_grid.h>
 
@@ -234,10 +235,56 @@ struct Tally {
 };
 
 class World {
+    struct Decide {
+        void run(World &world) const;
+    };
+    struct PrepareTick {
+        void run(World &world) const;
+    };
+    struct MoveAndEat {
+        void run(World &world) const;
+    };
+    struct PartBodies {
+        void run(World &world) const;
+    };
+    struct OpenRift {
+        void run(World &world) const;
+    };
+    struct BreedAndDie {
+        void run(World &world) const;
+    };
+    struct GrowFood {
+        void run(World &world) const;
+    };
+    struct WorkCamps {
+        void run(World &world) const;
+    };
+    struct GrowMaterials {
+        void run(World &world) const;
+    };
+    struct Rescue {
+        void run(World &world) const;
+    };
+    struct CountDrought {
+        void run(World &world) const;
+    };
+    struct AdvanceClock {
+        void run(World &world) const;
+    };
+    struct TurnNight {
+        void run(World &world) const;
+    };
+
   public:
+    using TickPipeline =
+        kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift, BreedAndDie, GrowFood,
+                          WorkCamps, GrowMaterials, Rescue, CountDrought, AdvanceClock, TurnNight>;
+
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 
     void tick();
+    TickPipeline &tick_pipeline() { return tick_; }
+    const TickPipeline &tick_pipeline() const { return tick_; }
 
     int scatter_food(kinetra::Vec2 center);
 
@@ -306,6 +353,7 @@ class World {
     World(const WorldSettings &settings, Restored);
     void rebuild_obstacles();
 
+    TickPipeline tick_;
     WorldSettings settings_;
     std::uint32_t seed_{};
     std::vector<Founder> founders_;
@@ -453,6 +501,7 @@ class World {
     void part_by_lookup(Parting &parting, std::size_t first);
     bool part_lists_hold(const Parting &parting) const;
     void part_pass(Parting &parting);
+    void live(Creature &creature);
     void move(Creature &creature);
     void move_body(Creature &creature, const BodyScale &scale);
     void travel(Creature &creature, kinetra::Vec2 step);
