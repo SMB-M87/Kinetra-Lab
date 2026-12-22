@@ -10,6 +10,7 @@
 #include "skatepark/presentation/skateboard.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/explain_mode.h>
 
 #include <doctest/doctest.h>
 
@@ -340,6 +341,27 @@ TEST_CASE("Explain mode names the part of the park under the pointer, and every 
     for (int kind = 0; kind < int(skatepark::PartKind::count); ++kind) {
         CAPTURE(kind);
         CHECK(player.session->cards().contains(skatepark::card_of(static_cast<skatepark::PartKind>(kind))));
+    }
+}
+
+TEST_CASE("Explain mode names the rider under the pointer, and the ground beside the rider") {
+    for (const Vec2 viewport : {desktop, phone, phone_on_its_side}) {
+        CAPTURE(viewport.x);
+        Player player(viewport);
+        player.click(kinetra_lab::Guide::help_rect().center());
+        const auto at = player.state().board.pose().position;
+        const kinetra::EyeCamera eye{player.session->eye(), viewport};
+        const auto card_at = [&](Vec3 place) {
+            const auto seen = eye.screen(place);
+            REQUIRE(seen);
+            player.touch.input.move_to(*seen);
+            player.touch.frames();
+            const auto *entry =
+                kinetra::ui::explained_at(player.session->explained(), *seen, player.touch.camera);
+            return entry ? entry->card : std::string{};
+        };
+        CHECK(card_at(at + Vec3{0, 0, 1}) == "skatepark.ride.rider");
+        CHECK(card_at(at + Vec3{0, 1.2f, 0}) == skatepark::card_of(skatepark::PartKind::ground));
     }
 }
 

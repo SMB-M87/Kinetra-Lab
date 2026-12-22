@@ -183,6 +183,13 @@ kinetra::Pose RiderFigure::chest_of(const Aim &aim) {
     return {aim.pelvis + kinetra::rotated(up * body::spine, aim.chest_turn), aim.chest_turn};
 }
 
+RiderMoves moves_of(const RiderState &ride) {
+    const auto &tricks = ride.tricks;
+    const bool flips = tricks.now.kind != Trick::none && tricks.now.kind != Trick::grab;
+    return {.grab = tricks.holds_the_board() ? Grab::toes : Grab::none,
+            .feet_free = flips && tricks.share() < 1};
+}
+
 RiderFigure::RiderFigure(const kinetra::SolidScene &scene, const RiderState &ride, Footing footing)
     : footing_(footing), was_fallen_(ride.stance == Stance::fallen), weight_(ride.board.position) {
     for (std::size_t arm = 0; arm < posture_.arms.size(); ++arm)
@@ -453,6 +460,7 @@ RiderPose RiderFigure::joined(const Aim &aim, std::array<Vec3, 2> &elbow_sides) 
     pose.pelvis = aim.pelvis_turn;
     pose.chest = aim.chest_turn;
     pose.head = aim.head_turn;
+    pose.feet = aim.feet;
     const kinetra::Pose chest = chest_of(aim);
     const Vec3 neck = kinetra::to_world(chest, up * body::neck);
     set(Joint::pelvis, aim.pelvis);
