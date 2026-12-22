@@ -26,11 +26,10 @@ namespace ui = kinetra::ui;
 
 std::vector<kinetra::SettingsRow> settings_rows(kinetra::Accessibility &accessibility,
                                                 kinetra::SoundSettings &sound,
-                                                std::vector<kinetra::ActionRow> data) {
+                                                const std::vector<kinetra::ActionRow> &data) {
     std::vector<kinetra::SettingsRow> rows{kinetra::calm_mode_row(accessibility), kinetra::sound_row(sound),
                                            kinetra::volume_row(sound)};
-    for (auto &row : data)
-        rows.emplace_back(std::move(row));
+    rows.insert(rows.end(), data.begin(), data.end());
     rows.emplace_back(
         kinetra::HelpSection{"CONTROLS", {"CLICK OR TAP  PLACE A DISC", "R  NEW GAME", "CTRL  SETTINGS"}});
     return kinetra_lab::with_cards(std::move(rows), "reversi");
@@ -39,10 +38,16 @@ std::vector<kinetra::SettingsRow> settings_rows(kinetra::Accessibility &accessib
 class ReversiSession final : public Session {
     Table table_;
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
-    kinetra::SettingsOverlay settings_;
+    kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
     std::uint64_t frames_{};
+
+    kinetra::SettingsOverlay settings_panel() {
+        return kinetra::SettingsOverlay(settings_rows(*accessibility_, sound_.settings(), my_data_.rows()),
+                                        nullptr, {"OPPONENTS", kinetra::SessionRequest::configurations});
+    }
 
     ScreenPress ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
                          bool live, kinetra::Runtime *runtime) {
@@ -79,10 +84,8 @@ class ReversiSession final : public Session {
 
   public:
     ReversiSession(MatchSettings settings, std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : table_(settings), accessibility_(kinetra_lab::accessibility_of(guide)),
+        : table_(settings), accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
-          settings_(settings_rows(*accessibility_, sound_.settings(), kinetra_lab::data_rows_of(guide)),
-                    nullptr, {"OPPONENTS", kinetra::SessionRequest::configurations}),
           guide_(ui::CardCatalog{reversi_cards()}, std::move(guide), "reversi.hud.help") {}
     ReversiSession(const ReversiSession &) = delete;
     ReversiSession &operator=(const ReversiSession &) = delete;
@@ -90,6 +93,8 @@ class ReversiSession final : public Session {
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         log_time(frames_++);
         const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        if (my_data_.renewed(settings_, input))
+            settings_ = settings_panel();
         const bool modal = settings_.update(input, camera);
         const Stage before = table_.stage();
         const bool live = !modal && !guide_.explaining();

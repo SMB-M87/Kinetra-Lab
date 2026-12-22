@@ -1997,7 +1997,8 @@ TEST_CASE("in every lab the browser's answer that comes after the start shows wh
     for (const auto &[lab, configuration] : {std::pair{std::size_t(Variant::demo), std::size_t{0}},
                                              std::pair{std::size_t(Variant::dotio), std::size_t{0}},
                                              std::pair{std::size_t(Variant::i4sim), std::size_t{1}},
-                                             std::pair{std::size_t(Variant::evo), std::size_t{0}}}) {
+                                             std::pair{std::size_t(Variant::evo), std::size_t{0}},
+                                             std::pair{std::size_t(Variant::reversi), std::size_t{0}}}) {
         CAPTURE(registrations[lab].choice.name);
         browser.answer->keeping = kinetra_lab::Keeping::unknown;
         kinetra::Camera2D camera;
@@ -2103,6 +2104,12 @@ struct LabPage {
         return with ? dynamic_cast<const launcher::Notice *>(with->notice()) : nullptr;
     }
 };
+
+std::vector<std::string> help_sections(std::string_view lab) {
+    if (lab == "reversi")
+        return {"controls"};
+    return {"sim_controls", "debug_controls"};
+}
 }
 
 TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)") {
@@ -2131,7 +2138,7 @@ TEST_CASE("THIS BROWSER stands under IMPORT in every lab's settings panel (#475)
         page.toggle_with_the_key();
         CHECK(page.rect("export").bottom() == doctest::Approx(page.rect("import").top()));
         CHECK(page.rect("import").bottom() == doctest::Approx(page.rect("this_browser").top()));
-        CHECK(page.rect("this_browser").bottom() <= page.rect("sim_controls").top() + 0.1f);
+        CHECK(page.rect("this_browser").bottom() <= page.rect(help_sections(page.lab).front()).top() + 0.1f);
         CHECK_FALSE(page.shown("data_folder"));
     }
 }
@@ -2167,7 +2174,7 @@ TEST_CASE("after the browser's answer changed the panel, its rows still work in 
 }
 
 namespace {
-void check_panel_fits(const std::vector<std::string> &open) {
+void check_panel_fits(const std::vector<std::size_t> &open) {
     for (const auto &start : lab_starts)
         for (const auto &[viewport, density] :
              {std::pair{kinetra::Vec2{1170, 2532}, 3.f}, std::pair{kinetra::Vec2{2532, 1170}, 3.f},
@@ -2177,9 +2184,14 @@ void check_panel_fits(const std::vector<std::string> &open) {
             CAPTURE(viewport.x);
             page.toggle_with_the_key();
             const float folded = page.rect("panel").size.y;
-            for (const auto &section : open)
-                page.press(section);
-            CHECK((page.rect("panel").size.y > folded) == !open.empty());
+            const auto sections = help_sections(page.lab);
+            bool opened = false;
+            for (const std::size_t section : open)
+                if (section < sections.size()) {
+                    page.press(sections[section]);
+                    opened = true;
+                }
+            CHECK((page.rect("panel").size.y > folded) == opened);
             CHECK(page.rect("panel").top() >= 0);
             CHECK(page.rect("resume").bottom() <= viewport.y);
         }
@@ -2188,12 +2200,12 @@ void check_panel_fits(const std::vector<std::string> &open) {
 
 TEST_CASE("every lab's settings panel stays inside the page with at most one help section open (#475)") {
     check_panel_fits({});
-    check_panel_fits({"sim_controls"});
-    check_panel_fits({"debug_controls"});
+    check_panel_fits({0});
+    check_panel_fits({1});
 }
 
 TEST_CASE("every lab's settings panel stays inside the page with both help sections open (#475)") {
-    check_panel_fits({"debug_controls", "sim_controls"});
+    check_panel_fits({1, 0});
 }
 
 TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay's scale") {
@@ -2391,7 +2403,7 @@ TEST_CASE("every lab's cards page explains MY DATA's rows") {
         REQUIRE(with);
         const auto *own = dynamic_cast<const kinetra_lab::Session *>(&with->lab());
         REQUIRE(own);
-        for (const auto *row : {"data_folder", "export", "import"}) {
+        for (const auto *row : {"data_folder", "export", "import", "this_browser"}) {
             CAPTURE(row);
             CHECK(own->cards().contains(name + ".settings." + row));
         }
