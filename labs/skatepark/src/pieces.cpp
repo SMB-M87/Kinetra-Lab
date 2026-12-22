@@ -25,6 +25,27 @@ kinetra::Quaternion facing(Vec2 direction) {
     return kinetra::rotation_between({1, 0, 0}, kinetra::at_height(direction, 0));
 }
 
+HeightGrid flat_land(const kinetra::Aabb &extent) {
+    return {.across = {extent.min.x, extent.max.x},
+            .along = {extent.min.y, extent.max.y},
+            .heights = std::vector<float>(4, -land_below)};
+}
+
+kinetra::Field land_field(const HeightGrid &grid, const std::vector<float> &across,
+                          const std::vector<float> &along) {
+    std::vector<float> heights;
+    for (const float y : along)
+        for (const float x : across) {
+            const auto column = std::ranges::find(grid.across, x), row = std::ranges::find(grid.along, y);
+            const bool out = column == grid.across.end() || row == grid.along.end();
+            heights.push_back(out ? -land_below
+                                  : grid.at(static_cast<std::size_t>(column - grid.across.begin()),
+                                            static_cast<std::size_t>(row - grid.along.begin())));
+        }
+    const float bottom = std::ranges::min(heights) - ground_depth;
+    return {{.x = across, .y = along, .bottom = bottom}, std::move(heights)};
+}
+
 class SolidBuilder {
   public:
     explicit SolidBuilder(const Part &part) : part_(part), pose_(pose(part)) {}
@@ -335,6 +356,32 @@ std::vector<PartSolid> solids(const Part &part) {
     return builder.taken();
 }
 
+std::vector<Solid> land_around(const Park &park) {
+    const auto terrain = std::ranges::find(park, PartKind::terrain, &Part::kind);
+    const bool found = terrain != park.end();
+    const auto grid = found ? terrain->grid : flat_land(park_extent(park));
+    const Pose at = found ? pose(*terrain) : Pose{};
+    const auto &x = grid.across, &y = grid.along;
+    const std::vector<float> west{x.front() - land_reaches, x.front() - land_slopes_out, x.front()};
+    const std::vector<float> east{x.back(), x.back() + land_slopes_out, x.back() + land_reaches};
+    const std::vector<float> south{y.front() - land_reaches, y.front() - land_slopes_out, y.front()};
+    const std::vector<float> north{y.back(), y.back() + land_slopes_out, y.back() + land_reaches};
+    auto whole = south;
+    whole.insert(whole.end(), y.begin() + 1, y.end() - 1);
+    whole.insert(whole.end(), north.begin(), north.end());
+    std::vector<Solid> land;
+    const auto add = [&](const std::vector<float> &across, const std::vector<float> &along) {
+        land.emplace_back(land_field(grid, across, along), at);
+    };
+    add(west, whole);
+    add(east, whole);
+    add(x, south);
+    add(x, north);
+    if (!found)
+        add(x, y);
+    return land;
+}
+
 std::optional<std::string> build_problem(const Part &part) {
     try {
         static_cast<void>(park_scene({part}));
@@ -352,6 +399,8 @@ ParkScene park_scene(const Park &park) {
         for (auto &each : solids(part))
             handles.push_back(built.scene.insert(std::move(each.solid)));
     }
+    for (auto &each : land_around(park))
+        built.land.push_back(built.scene.insert(std::move(each)));
     return built;
 }
 

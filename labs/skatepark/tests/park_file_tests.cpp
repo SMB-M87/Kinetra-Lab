@@ -301,6 +301,31 @@ TEST_CASE("The reference park rides the recorded first ride after writing and re
     CHECK_FALSE(kinetra_lab::replay_run(other, ride, std::nullopt, nullptr).passed());
 }
 
+TEST_CASE("A park read from a file has the same solid grass around it") {
+    for (const auto &kept :
+         {reference(), every_part(), KeptPark{.name = "Pad", .park = {ground(10, 10)}, .start = {}}}) {
+        CAPTURE(kept.name);
+        const auto read = read_park(write_park(kept).text);
+        REQUIRE(read.ridable());
+        const auto place = park_scene(read.kept.park);
+        const auto before = park_scene(kept.park);
+        CHECK(place.land.size() == before.land.size());
+        CHECK(place.land.size() >= 4);
+        const auto edge = park_extent(read.kept.park);
+        const kinetra::Vec2 middle = edge.center();
+        for (const kinetra::Vec2 at : {kinetra::Vec2{edge.max.x + 100, middle.y},
+                                       {edge.min.x - 100, middle.y},
+                                       {middle.x, edge.max.y + 100},
+                                       {middle.x, edge.min.y - 100}}) {
+            const kinetra::Ray3 down{{at.x, at.y, 50}, {0, 0, -1}};
+            const auto now = place.scene.cast(down, 100), was = before.scene.cast(down, 100);
+            REQUIRE(now);
+            REQUIRE(was);
+            CHECK(now->distance == was->distance);
+        }
+    }
+}
+
 TEST_CASE("The kept file of version 1 still opens, and is written the same") {
     const auto text = record("every-part.park.json");
     const auto file = read_park(text);

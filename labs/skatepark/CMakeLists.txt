@@ -20,9 +20,16 @@ if(BUILD_TESTING)
         SKATEPARK_TEST_RECORDS="${CMAKE_CURRENT_SOURCE_DIR}/tests/records")
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_skatepark_presentation src/presentation/session.cpp src/presentation/top_view.cpp)
+    add_library(kinetra_skatepark_presentation src/presentation/park_model.cpp
+        src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/session.cpp
+        src/presentation/skateboard.cpp src/presentation/top_view.cpp)
     target_link_libraries(kinetra_skatepark_presentation
-        PUBLIC kinetra_skatepark_logic kinetra_lab Kinetra::Runtime)
+        PUBLIC kinetra_skatepark_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
+    if(BUILD_TESTING)
+        kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
+            SOURCES tests/play_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
+        kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
+    endif()
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_skatepark_presentation_tests PREFIX kinetra_skatepark_graphics
