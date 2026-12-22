@@ -306,6 +306,37 @@ TEST_CASE("the first four discs fly to their squares one after another, at every
     }
 }
 
+TEST_CASE("a new game shows what its board shows when it is opened alone, whatever it ends") {
+    for (const double played : {0.0, 0.03, 0.1, 0.4}) {
+        CAPTURE(played);
+        Board used, opened({.seed = 5});
+        used.effects.point_at(sq("d3"));
+        used.wait(0.3);
+        REQUIRE(used.place(sq("d3")));
+        used.wait(played);
+        used.effects.point_at(std::nullopt);
+        used.table.new_game();
+        REQUIRE(used.table.match().settings() == opened.table.match().settings());
+        used.take();
+        const std::size_t told = used.heard.size();
+        const auto same = [&] {
+            CHECK(used.effects.glow(full) == opened.effects.glow(full));
+            CHECK(used.effects.ring_scale(sq("d3")) == opened.effects.ring_scale(sq("d3")));
+            CHECK(used.effects.sparks().empty());
+            for (const char *start : {"d4", "e4", "d5", "e5"})
+                CHECK(used.effects.disc(sq(start), used.table, full).flight ==
+                      opened.effects.disc(sq(start), opened.table, full).flight);
+        };
+        same();
+        for (int frame = 0; frame < 60; ++frame) {
+            used.frame();
+            opened.frame();
+            same();
+        }
+        CHECK(used.heard.size() == told);
+    }
+}
+
 TEST_CASE("the rings breathe together, and only the one under the pointer grows") {
     Board board;
     float least = 10, most = 0;

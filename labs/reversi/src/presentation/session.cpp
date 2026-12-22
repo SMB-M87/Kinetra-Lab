@@ -20,6 +20,7 @@
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/theme.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -56,6 +57,7 @@ class ReversiSession final : public Session {
     Ladder ladder_;
     bool end_kept_{};
     std::uint64_t frames_{};
+    std::uint64_t touches_before_game_{}, touches_before_turn_{};
 
     kinetra::SettingsOverlay settings_panel() {
         return kinetra::SettingsOverlay(settings_rows(*accessibility_, sound_.settings(), my_data_.rows()),
@@ -107,7 +109,14 @@ class ReversiSession final : public Session {
         }
     }
 
+    static bool lifts_from_before(std::uint64_t touches, const kinetra::Input &input) {
+        return std::ranges::any_of(input.fingers, [touches](const kinetra::Finger &finger) {
+            return finger.ended && finger.went_down <= touches;
+        });
+    }
+
     void new_game(Side human) {
+        keep_end();
         table_.new_game(human);
         end_screen_.reset();
         end_kept_ = false;
@@ -153,6 +162,7 @@ class ReversiSession final : public Session {
     ReversiSession &operator=(const ReversiSession &) = delete;
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
+        const bool unseen = frames_ == 0;
         log_time(frames_++);
         const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
         if (my_data_.renewed(settings_, input))
@@ -165,30 +175,37 @@ class ReversiSession final : public Session {
         effects_.advance(played, table_, motion);
         table_.advance(played);
         keep_end();
+        if (unseen || !live)
+            touches_before_game_ = touches_before_turn_ = pointer.touch_events;
+        else if (table_.stage() != before)
+            touches_before_turn_ = pointer.touch_events;
         effects_.follow(table_);
         follow_end(played);
         const Press press = ui_frame(pointer, camera, elapsed, live, nullptr);
         guide_.remember_shown(pointer);
         effects_.point_at(press.screen.pointed);
         const bool playing = live && !guide_.explaining();
-        bool taken = false;
-        if (playing && (press.screen.new_game || press.play_again || input.hit(kinetra::Key::r))) {
-            new_game(table_.match().settings().human);
-            taken = press.screen.new_game || press.play_again;
-        } else if (playing && press.screen.swap_color) {
-            new_game(opponent(table_.match().settings().human));
-            taken = true;
-        } else if (playing && press.screen.give_up) {
-            taken = table_.give_up();
-        } else if (playing && press.screen.square && before == Stage::choosing) {
-            table_.place(*press.screen.square);
+        const bool pressed = playing && !lifts_from_before(touches_before_game_, pointer);
+        const bool again = pressed && (press.screen.new_game || press.play_again);
+        const bool swapped = pressed && press.screen.swap_color;
+        const bool gave_up = pressed && press.screen.give_up && table_.give_up();
+        if (again || swapped || (playing && input.hit(kinetra::Key::r))) {
+            const Side human = table_.match().settings().human;
+            new_game(swapped ? opponent(human) : human);
+            touches_before_game_ = touches_before_turn_ = pointer.touch_events;
+        } else if (gave_up) {
+            touches_before_game_ = touches_before_turn_ = pointer.touch_events;
+        } else if (playing && press.screen.square && before == Stage::choosing &&
+                   !lifts_from_before(touches_before_turn_, pointer) && table_.place(*press.screen.square)) {
+            touches_before_turn_ = pointer.touch_events;
         }
         keep_end();
         effects_.follow(table_);
         effects_.throw_sparks(table_, layout_for(camera.viewport), camera, motion);
         play_moments(effects_.moments(), sound_);
-        sound_.click_if(taken || (kinetra_lab::pointer_pressed(pointer) &&
-                                  (modal || !kinetra_lab::pointer_pressed(input))));
+        sound_.click_if(
+            again || swapped || gave_up ||
+            (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input))));
     }
 
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }

@@ -29,26 +29,17 @@ MomentKind result(const Match &match) {
 }
 
 Effects::Effects(const Table &table)
-    : placed_(kinetra::feedback_tight.pulse_seconds, kinetra::feedback_tight.pulse_growth,
+    : seed_(table.match().settings().seed), moves_(table.match().moves().size()),
+      placed_(kinetra::feedback_tight.pulse_seconds, kinetra::feedback_tight.pulse_growth,
               kinetra::feedback_tight.pulse_ring),
       breath_(breath_seconds), pointed_at_(square_count, kinetra::Transition(grow_seconds)),
       sparks_(table.match().settings().seed, {}, spark_drag) {
-    begin(table);
-}
-
-void Effects::begin(const Table &table) {
-    seed_ = table.match().settings().seed;
-    moves_ = table.match().moves().size();
-    since_ = 0;
-    settled_ = true;
-    given_up_ = false;
-    sparks_.clear();
 }
 
 void Effects::follow(const Table &table) {
     const std::size_t moves = table.match().moves().size();
     if (table.match().settings().seed != seed_ || moves < moves_) {
-        begin(table);
+        *this = Effects(table);
         return;
     }
     if (table.match().given_up() && !given_up_) {

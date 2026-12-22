@@ -55,13 +55,12 @@ class Effects {
     bool end_shown(const Table &table) const;
 
   private:
-    void begin(const Table &table);
     void breathe(double elapsed, const kinetra::ui::Motion &motion);
 
     std::uint32_t seed_{};
     std::size_t moves_{};
     double since_{};
-    bool settled_{};
+    bool settled_{true};
     bool given_up_{};
     std::vector<Moment> moments_;
     kinetra::Pulse placed_;
