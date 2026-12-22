@@ -68,7 +68,7 @@ There are no bars when the expected line ends the game, because then the discs a
 
 Nothing is made up for the view. The opponent already returned [an answer with all it saw](Reversi-opponents#what-an-answer-tells) when it moved, and `Table::newest_answer` keeps that answer together with its position. `seen_by` in [insight.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/insight.h) adds the parts of the estimate. It plays the expected line to its end and asks the opponent's own estimate about that board. If the parts do not add up to the value the search returned, it leaves them out: no bars are better than wrong ones.
 
-Your moves and the hint need a search of their own. It runs [a part per frame](Reversi-opponents#thinking-without-holding-the-picture), one at a time and only in your turn, so it never competes with the opponent's search. Late in the game a hint can take as long as SOLVER's own move, up to about 17 seconds; the screen says meanwhile that it is looking. Looking changes no move: the same game with and without the view goes the same way.
+Your moves and the hint need a search of their own. It runs [a part per frame](Reversi-opponents#thinking-without-holding-the-picture), one at a time and only in your turn, so it never competes with the opponent's search. Late in the game a hint can take as long as [SOLVER's own move](Reversi-opponents#thinking-without-holding-the-picture), about two seconds at most; the screen says meanwhile that it is looking. Looking changes no move: the same game with and without the view goes the same way.
 
 `Insight` in [presentation/insight.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/insight.h) holds which view is open and what was found. Drawing it is in [insight_view.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/insight_view.h).
 
@@ -77,7 +77,7 @@ Your moves and the hint need a search of their own. It runs [a part per frame](R
 A board that moves while you are about to press it makes you place the wrong disc. So the board keeps its place and size when the view opens, and other things give way first:
 
 - **The ladder** always does: the numbers take its place.
-- **NEW GAME, PLAY WHITE and GIVE UP** disappear on small phones and beside a low board, such as on a phone held sideways. HINT and the button of the view stay where they are, and CLOSE VIEW brings the others back.
+- **NEW GAME, PLAY WHITE and GIVE UP** disappear on small phones and beside a low board, such as on a phone held sideways. HINT and the button of the view stay, and so does TAKE BACK where three buttons fit in a row; the U key always works. CLOSE VIEW brings the others back.
 - **The board** moves or shrinks only in nearly square windows, where nothing else is left to give. Presses then count for nothing during half a second, and neither does a finger that was already down.
 
 A hint with the view closed moves nothing at all.
@@ -88,8 +88,8 @@ In a nearly square window of at most about 540 by 500 pixels there is no room fo
 
 - **An `Answer` counts from Black's view, the screen from yours.** `value_for` turns the sign. Use it, or `value_text`, for everything you show.
 - **`Seen::parts` is empty or adds up exactly** to the value of the answer.
-- **A view belongs to one moment of one game.** `Insight` drops your moves and the hint as soon as a move is played, a game starts or you give up.
-- **Whoever takes a move back must also clear `newest_answer`.** Otherwise the view shows an answer to a turn that is gone.
+- **A view belongs to one moment of one game.** `Insight` drops your moves and the hint as soon as a move is played or taken back, a game starts or you give up.
+- **`newest_answer` never belongs to a turn that is gone.** `Table` keeps every answer of the game with its turn, and a take-back drops those after it. The view then shows the answer before that. It is a null pointer when the opponent has not moved yet.
 - **`Insight::ask_hint` is for presses.** It returns `false` when it is not your turn or a hint was already asked for this move.
 
 ## Common changes

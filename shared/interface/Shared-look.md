@@ -45,7 +45,7 @@ The first two are [saved](Shared-saved-data-settings) for the next run.
 
 Every lab plays a click when its interface takes a click or a tap: on the settings button and panel, in the debug menu and on `?`. The launcher's menu clicks too. Two places are still silent: i4sim's screen for choosing a blueprint, and the inspectors.
 
-Dotio has sounds of its own for a hit, a pickup, a death and a warning; [playing Dotio](Dotio-playing) tells when. Reversi lets you hear [each part of a turn](Reversi#following-a-turn) and how the game ends.
+Dotio has sounds of its own for a hit, a pickup, a death and a warning; [playing Dotio](Dotio-playing) tells when. Reversi lets you hear [each part of a turn](Reversi-turn#following-a-turn) and how the game ends.
 
 A session does not play an effect right away. It puts it in a short queue (`kinetra_lab::SoundCues` in [sound.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/sound.h)) and hands the queue over when it draws. The preview that plays on a card in the launcher has a queue that is always silent, so it cannot disturb the menu.
 
