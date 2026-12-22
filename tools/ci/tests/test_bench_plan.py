@@ -15,6 +15,7 @@ try:
 except ImportError:
     HAVE_YAML = False
 
+ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "bench.yml"
 SCRIPT = Path(__file__).resolve().parents[1] / "bench_plan.py"
 GUARANTEE = "labs/i4sim/experiments/guarantee.json"
@@ -85,6 +86,98 @@ class BenchPlan(unittest.TestCase):
         self.refused("not a valid value", text=f"{GUARANTEE} --seed one")
         self.refused("not a valid value", text=f"{GUARANTEE} --variant $(id)")
         self.refused("not a valid value", text=f"{GUARANTEE} --variant --seed")
+
+    def test_one_wrong_line_refuses_the_whole_plan(self) -> None:
+        self.refused("no such file", message=f"Bench: {GUARANTEE}\nBench: labs/demo/experiments/absent.json")
+
+    def test_a_message_with_windows_line_ends_names_the_same_jobs(self) -> None:
+        message = f"test: measure\n\nBench: {GUARANTEE} --seed 1\nBench: {DEMO}\n"
+        self.assertEqual(self.jobs(message=message.replace("\n", "\r\n")), self.jobs(message=message))
+
+    def test_a_refusal_is_one_annotation_whatever_the_input_holds(self) -> None:
+        result = self.run_plan(text=f"{GUARANTEE} --seed 1\n::warning::planted")
+        self.assertEqual(result.returncode, 1)
+        lines = result.stderr.splitlines()
+        self.assertEqual([line for line in lines if line.startswith("::")], lines[:1])
+
+
+class EveryExperiment(unittest.TestCase):
+    def test_every_scenario_and_variant_of_every_experiment_can_be_named(self) -> None:
+        files = sorted(ROOT.glob("labs/*/experiments/*.json"))
+        self.assertTrue(files)
+        for path in files:
+            experiment = json.loads(path.read_text(encoding="utf-8"))
+            for option, names in (("--scenario", experiment.get("scenarios", [])), ("--variant", experiment.get("variants", {}))):
+                file = path.relative_to(ROOT).as_posix()
+                filters = " ".join(f"{option} {name}" for name in names)
+                with self.subTest(file=file, option=option):
+                    result = subprocess.run(
+                        [sys.executable, "-B", str(SCRIPT)],
+                        cwd=ROOT,
+                        env={**os.environ, "INPUT": f"{file} {filters}", "MESSAGE": ""},
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    planned = json.loads(result.stdout.removeprefix("jobs="))
+                    self.assertEqual([(job["file"], job["filters"]) for job in planned], [(file, filters)])
+
+
+@unittest.skipUnless(HAVE_YAML, "PyYAML is not installed")
+class Results(unittest.TestCase):
+    def setUp(self) -> None:
+        steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["run"]["steps"]
+        self.step = next(step for step in steps if step.get("name") == "Print the results")
+
+    def print_results(self, files: dict[str, str]) -> tuple[str, str]:
+        with tempfile.TemporaryDirectory() as folder:
+            summary = Path(folder) / "summary.md"
+            summary.touch()
+            out = Path(folder) / "out"
+            out.mkdir()
+            for name, text in files.items():
+                (out / name).write_text(text)
+            result = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", self.step["run"]],
+                cwd=folder,
+                env={**os.environ, "OUT": "out", "GITHUB_STEP_SUMMARY": str(summary)},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout, summary.read_text()
+
+    def test_the_log_holds_each_file_after_its_name_and_the_summary_the_report(self) -> None:
+        log, summary = self.print_results({"report.md": "# R\n", "summary.csv": "s,1\n", "runs.csv": "r,2\n"})
+        self.assertEqual(log, "=== report.md\n# R\n=== summary.csv\ns,1\n=== runs.csv\nr,2\n")
+        self.assertEqual(summary, "# R\n")
+
+    def test_an_experiment_without_a_report_still_prints_its_runs(self) -> None:
+        self.assertEqual(self.print_results({"runs.csv": "r,2\n"}), ("=== runs.csv\nr,2\n", ""))
+
+    def test_the_results_are_printed_after_a_failed_run_too(self) -> None:
+        self.assertIn(self.step["if"].strip("${} "), ("!cancelled()", "always()"))
+
+
+@unittest.skipUnless(HAVE_YAML, "PyYAML is not installed")
+class Safety(unittest.TestCase):
+    def setUp(self) -> None:
+        self.workflow = yaml.safe_load(WORKFLOW.read_text())
+
+    def test_only_a_bench_branch_or_a_person_starts_it(self) -> None:
+        triggers = self.workflow[True]
+        self.assertEqual(set(triggers), {"push", "workflow_dispatch"})
+        self.assertEqual(triggers["push"], {"branches": ["bench/**"]})
+
+    def test_the_token_only_reads(self) -> None:
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        for name, job in self.workflow["jobs"].items():
+            self.assertNotIn("permissions", job, name)
+
+    def test_no_script_holds_an_expression(self) -> None:
+        for job in self.workflow["jobs"].values():
+            for step in job["steps"]:
+                self.assertNotIn("${{", step.get("run", ""), step.get("name"))
 
 
 @unittest.skipUnless(HAVE_YAML, "PyYAML is not installed")
