@@ -18,6 +18,22 @@ constexpr float select_radii = 3;
 constexpr float gait_radii = 0.6f;
 }
 
+std::string_view see_label(SeeLayer layer) {
+    switch (layer) {
+    case SeeLayer::senses:
+        break;
+    case SeeLayer::goals:
+        return "GOALS";
+    case SeeLayer::trails:
+        return "TRAILS";
+    case SeeLayer::family:
+        return "FAMILY";
+    case SeeLayer::density:
+        return "DENSITY";
+    }
+    return "SENSES";
+}
+
 float gait_radius(const Body &body, float creature_radius) {
     return gait_radii * creature_radius * body.size;
 }
@@ -61,6 +77,7 @@ kinetra::Aabb camera_view(const kinetra::Camera2D &camera) {
 
 Application::Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
     : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_) {
+    walks_.observe(world_);
     sample();
     turn_minute();
 }
@@ -68,8 +85,51 @@ Application::Application(std::uint32_t seed, std::vector<Founder> founders, cons
 Application::Application(World world)
     : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
       settings_(world.settings()), began_(world), world_(std::move(world)) {
+    walks_.observe(world_);
     sample();
     turn_minute();
+}
+
+void Application::set_view(View view) {
+    if (view == View::lab && view_ != View::lab)
+        panel_open_ = true;
+    view_ = view;
+}
+
+bool Application::sees(SeeLayer layer) const {
+    switch (layer) {
+    case SeeLayer::senses:
+        return (lab() || debug) && layers.senses;
+    case SeeLayer::goals:
+        return (lab() || debug) && layers.goals;
+    case SeeLayer::trails:
+        return lab() && trails_;
+    case SeeLayer::family:
+        return lab() && family_;
+    case SeeLayer::density:
+        return lab() && density_;
+    }
+    return false;
+}
+
+void Application::toggle(SeeLayer layer) {
+    switch (layer) {
+    case SeeLayer::senses:
+        layers.senses = !layers.senses;
+        break;
+    case SeeLayer::goals:
+        layers.goals = !layers.goals;
+        break;
+    case SeeLayer::trails:
+        trails_ = !trails_;
+        break;
+    case SeeLayer::family:
+        family_ = !family_;
+        break;
+    case SeeLayer::density:
+        density_ = !density_;
+        break;
+    }
 }
 
 float Application::fit_zoom(kinetra::Vec2 viewport) const {
@@ -131,6 +191,7 @@ void Application::rename_selected(std::string_view text) {
 
 void Application::follow(std::uint32_t id) {
     following_line_ = false;
+    panel_open_ = true;
     selected_.reset();
     for (const auto &creature : world_.creatures())
         if (creature.id == id)
@@ -201,6 +262,7 @@ void Application::follow_line() {
 
 void Application::select(kinetra::Vec2 point) {
     following_line_ = false;
+    panel_open_ = true;
     selected_.reset();
     float nearest = settings_.creature_radius * select_radii;
     for (const auto &creature : world_.creatures()) {
@@ -233,6 +295,8 @@ void Application::restart() {
     }
     clear_selection();
     territory_.clear();
+    walks_.clear();
+    walks_.observe(world_);
     return_to_overview_ = false;
     names_.clear();
     ladder_.clear();
@@ -449,6 +513,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             find_first_child();
         }
         territory_.observe(world_);
+        walks_.observe(world_);
         if (world_.ticks() >= next_sample_tick_)
             sample();
         turn_minute();
@@ -585,7 +650,7 @@ bool Application::use_hand(kinetra::Vec2 point) {
 }
 
 bool Application::tool_available(HandTool tool) const {
-    if (!debug && !play_tool(tool))
+    if (!lab() && !play_tool(tool))
         return false;
     switch (tool) {
     case HandTool::food:

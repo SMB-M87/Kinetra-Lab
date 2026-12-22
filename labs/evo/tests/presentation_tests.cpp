@@ -2,6 +2,7 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
@@ -69,7 +70,7 @@ int lit_pixels(const kinetra::Runtime &runtime, Vec2 low, Vec2 high) {
 }
 }
 
-TEST_CASE("a session draws the meadow, and a click on a creature opens its brain") {
+TEST_CASE("a session draws the meadow, and a click on a creature opens its whole brain in debug mode") {
     kinetra::Runtime runtime("Evo presentation", 1280, 800);
     runtime.reader().read_back(true);
     auto session = evo::create_session(3, wanderers(1));
@@ -108,7 +109,9 @@ TEST_CASE("a session draws the meadow, and a click on a creature opens its brain
         CHECK(outside[1] < 12);
     }
 
-    SUBCASE("a click selects a creature and shows its brain at the right edge") {
+    SUBCASE("a click selects a creature and, in debug mode, shows its whole brain at the right edge") {
+        application.debug = true;
+        frame();
         const Vec2 panel_low{1280 - 250 - 12, 150}, panel_high{1280 - 12, 150 + 300};
         const int before = lit_pixels(runtime, panel_low, panel_high);
         const evo::Creature *target = nullptr;
@@ -146,6 +149,7 @@ TEST_CASE("the brain panel marks a mind's slow unit with its time constant") {
     auto &application = session->application();
     application.statistics = false;
     application.time().set_paused(true);
+    application.debug = true;
     kinetra::SyntheticInput input;
     const auto frame = [&] {
         REQUIRE(runtime.poll(false));
@@ -183,6 +187,8 @@ TEST_CASE("the brain panel draws a line to the object a mind attends to most, an
     auto &application = session->application();
     application.statistics = false;
     application.time().set_paused(true);
+    application.debug = true;
+    application.layers.senses = application.layers.goals = false;
     kinetra::SyntheticInput input;
     const auto frame = [&] {
         REQUIRE(runtime.poll(false));
@@ -237,6 +243,7 @@ TEST_CASE("the brain panel flashes a mind's surprise with reward on: green when 
     auto &application = session->application();
     application.statistics = false;
     application.time().set_paused(true);
+    application.debug = true;
     kinetra::SyntheticInput input;
     const auto frame = [&] {
         REQUIRE(runtime.poll(false));
@@ -313,7 +320,7 @@ TEST_CASE("at speed a creature leaves a trail from where the frame found it (#62
     CHECK(trailed >= 3);
 }
 
-TEST_CASE("selecting a caller shows its listener and where it moves") {
+TEST_CASE("in LAB, selecting a caller shows its listener and where it moves") {
     kinetra::Runtime runtime("Evo calls", 1280, 800);
     runtime.reader().read_back(true);
     auto rules = evo::testing::bare(3, 0);
@@ -328,6 +335,8 @@ TEST_CASE("selecting a caller shows its listener and where it moves") {
     auto session = evo::create_session(std::move(world));
     auto &application = session->application();
     application.time().set_paused(true);
+    application.set_view(evo::View::lab);
+    application.layers.senses = application.layers.goals = false;
     application.statistics = false;
     const auto creatures = application.world().creatures();
     REQUIRE(creatures.size() == 3);
@@ -369,6 +378,7 @@ TEST_CASE("the brain panel names a followed creature and Escape cancels the draf
     auto session = evo::create_session(4, founders, evo::testing::bare(1, 0));
     auto &application = session->application();
     application.statistics = false;
+    application.debug = true;
     kinetra::SyntheticInput input;
     const auto frame = [&](double elapsed = 0) {
         REQUIRE(runtime.poll(false));
@@ -464,6 +474,7 @@ TEST_CASE("while one line is followed, the hidden brain panel's area belongs to 
         auto session = open();
         auto &application = session->application();
         frame(*session);
+        application.debug = true;
         const auto ada = application.selected()->position;
         input.move_to(runtime.camera.world_to_screen(ada)).click();
         frame(*session);
@@ -989,7 +1000,9 @@ TEST_CASE("a hunter shows as a ring in the census's hunter color around a dark c
                    {0.06f, 0.02f, 0.03f}));
 }
 
-TEST_CASE("a recording films the session into a GIF of the window's picture, shrunk") {
+TEST_CASE(
+    "a recording films the session into a GIF of the window's picture, shrunk, and with --brain LAB's panel "
+    "of a creature that stood above the window") {
     kinetra::Runtime runtime("Evo recording", 640, 400);
     auto session = evo::create_session(3, wanderers(2));
     evo::Recording recording;
@@ -998,6 +1011,8 @@ TEST_CASE("a recording films the session into a GIF of the window's picture, shr
     recording.frames_per_second = 10;
     recording.shrink = 2;
     recording.brain = true;
+    session->advance(0, {}, runtime.camera);
+    runtime.camera.position.y -= 100;
     std::ostringstream out;
     CHECK(evo::record(runtime, *session, recording, out) == 6);
     const auto file = out.str();
@@ -1013,7 +1028,10 @@ TEST_CASE("a recording films the session into a GIF of the window's picture, shr
     CHECK(application.world().ticks() == 120);
     CHECK(application.ups == 240);
     CHECK(session->runs_every_due_tick());
-    CHECK(application.selected() != nullptr);
+    CHECK(application.lab());
+    REQUIRE(application.panel_creature() != nullptr);
+    CHECK_MESSAGE(evo::lab_panel(application, runtime.camera.viewport, nullptr, evo::theme()).has_value(),
+                  "the recording's window has room for the panel");
     recording.speed = 0;
     CHECK_THROWS_AS(evo::record(runtime, *session, recording, out), std::invalid_argument);
 }
@@ -1047,7 +1065,7 @@ TEST_CASE("under the bitmap text fallback the hand's feedback ends at its right 
     REQUIRE_FALSE(runtime.renderer().text_available());
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
-    application.debug = true;
+    application.set_view(evo::View::lab);
     application.time().set_paused(true);
     const auto &world = application.world();
     const auto cold =
@@ -1078,7 +1096,7 @@ TEST_CASE("the hand's toolbar picks FIRE and FOOD in the window, by key and by c
     kinetra::Runtime runtime("Evo hand", 1280, 800);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
-    application.debug = true;
+    application.set_view(evo::View::lab);
     application.time().set_paused(true);
     application.statistics = true;
     const auto &world = application.world();
@@ -1131,7 +1149,7 @@ TEST_CASE("the hand's toolbar is drawn bottom right, its picked tool in the tool
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
     application.time().set_paused(true);
-    application.debug = true;
+    application.set_view(evo::View::lab);
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
     input.move_to({640, 500});
@@ -1957,7 +1975,7 @@ TEST_CASE("a drought started with 5 and a right click draws its countdown, its d
     runtime.reader().read_back(true);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
-    application.debug = true;
+    application.set_view(evo::View::lab);
     application.time().set_paused(true);
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -1994,7 +2012,7 @@ TEST_CASE("a drought started with 5 and a right click draws its countdown, its d
     }
 }
 
-TEST_CASE("HUNTERS picked with 6 in debug mode fills its button in the hunters' red, and a right click "
+TEST_CASE("HUNTERS picked with 6 in LAB fills its button in the hunters' red, and a right click "
           "releases the pack "
           "(#694)") {
     kinetra::Runtime runtime("Evo hunters", 1280, 800);
@@ -2003,7 +2021,7 @@ TEST_CASE("HUNTERS picked with 6 in debug mode fills its button in the hunters' 
     const evo::Founder hunter{evo::Brain::random(random, 0.6f), 1, evo::Role::hunter};
     auto session = evo::create_session(3, wanderers(0), {}, nullptr, hunter);
     auto &application = session->application();
-    application.debug = true;
+    application.set_view(evo::View::lab);
     application.time().set_paused(true);
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
@@ -2194,7 +2212,7 @@ TEST_CASE("on the desktop the hand's ring and the drought frame stay off the ope
     auto session = evo::create_session(3, wanderers(1));
     auto &application = session->application();
     application.time().set_paused(true);
-    application.debug = true;
+    application.set_view(evo::View::lab);
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
     SDL_Window *window = SDL_GL_GetCurrentWindow();
@@ -2259,4 +2277,102 @@ TEST_CASE(
     for (int i = 0; i < 10; ++i)
         frame();
     CHECK_MESSAGE(session->explaining(), "the drawn frame took the lifted finger as a second tap");
+}
+
+TEST_CASE("in LAB each SEE button's layer changes the drawn world, and with all off the picture is the one "
+          "without them (#1202)") {
+    kinetra::Runtime runtime("Evo SEE", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session =
+        evo::create_session(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings());
+    auto &application = session->application();
+    kinetra::SyntheticInput input;
+    input.move_to({640, 700});
+    const auto frame = [&](double elapsed) {
+        REQUIRE(runtime.poll(false));
+        session->advance(elapsed, input.next_frame(), runtime.camera);
+        session->render(runtime);
+    };
+    const auto has_child = [&] {
+        return std::ranges::any_of(application.world().creatures(),
+                                   [](const evo::Creature &creature) { return creature.generation > 0; });
+    };
+    for (int second = 0; second < 600 && !has_child(); ++second)
+        frame(1);
+    REQUIRE(has_child());
+    for (int step = 0; step < 24; ++step)
+        frame(0.25);
+    application.time().set_paused(true);
+    application.set_view(evo::View::lab);
+    for (const auto layer : evo::see_layers)
+        if (application.sees(layer))
+            application.toggle(layer);
+    const auto picture = [&] {
+        frame(0);
+        std::vector<std::array<std::uint8_t, 4>> pixels;
+        const auto &shown = runtime.reader().frame();
+        for (int y = shown.height / 8; y < shown.height * 7 / 8; ++y)
+            for (int x = 0; x < shown.width * 7 / 10; ++x)
+                pixels.push_back(shown.pixel(x, y));
+        return pixels;
+    };
+    const auto bare = picture();
+    REQUIRE(picture() == bare);
+    for (const auto layer : evo::see_layers) {
+        CAPTURE(evo::see_label(layer));
+        application.toggle(layer);
+        const auto drawn = picture();
+        std::size_t changed = 0;
+        for (std::size_t pixel = 0; pixel < bare.size(); ++pixel)
+            changed += drawn[pixel] != bare[pixel];
+        CHECK(changed > 50);
+        application.toggle(layer);
+        CHECK(picture() == bare);
+    }
+}
+
+TEST_CASE("in LAB a chosen creature's panel is drawn at the right on a desktop and as a sheet from the "
+          "bottom on a phone, and PLAY draws neither (#1202)") {
+    for (const auto &[width, height] : {std::pair{1280, 800}, std::pair{390, 844}}) {
+        CAPTURE(width);
+        const bool phone = width == 390;
+        kinetra::Runtime runtime("Evo LAB panel", width, height);
+        runtime.reader().read_back(true);
+        auto session = evo::create_session(3, wanderers(1));
+        auto &application = session->application();
+        application.time().set_paused(true);
+        kinetra::SyntheticInput input;
+        const auto frame = [&] {
+            REQUIRE(runtime.poll(false));
+            session->advance(0, input.next_frame(), runtime.camera);
+            session->render(runtime);
+        };
+        if (phone)
+            input.touch_tap(1, runtime.camera.viewport * 0.5f);
+        else
+            input.move_to(runtime.camera.viewport * 0.5f);
+        frame();
+        frame();
+        application.follow(application.world().creatures().front().id);
+        frame();
+        frame();
+        const auto surface = runtime.theme().colors.surface;
+        const Vec2 corner = phone ? Vec2{6, runtime.camera.viewport.y - 120}
+                                  : Vec2{runtime.camera.viewport.x - 14, runtime.camera.viewport.y / 2};
+        const auto beneath = [&] {
+            const auto &shown = runtime.reader().frame();
+            const float scale = static_cast<float>(shown.width) / runtime.camera.viewport.x;
+            return shown.pixel(static_cast<int>(corner.x * scale), static_cast<int>(corner.y * scale));
+        };
+        const auto world = beneath();
+        CHECK_FALSE(is_color(world, surface));
+        application.set_view(evo::View::lab);
+        frame();
+        frame();
+        CHECK(is_color(beneath(), surface));
+        application.set_view(evo::View::play);
+        frame();
+        frame();
+        CHECK(beneath() == world);
+    }
 }

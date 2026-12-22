@@ -848,8 +848,14 @@ std::uint32_t evo_subject(Tour &tour) {
     return *subject;
 }
 
+bool evo_brain_on_screen(Tour &tour) {
+    const auto &entries = dynamic_cast<evo::Session &>(tour.session()).explained().entries();
+    return std::ranges::any_of(
+        entries, [](const auto &entry) { return !entry.world && entry.card == "evo.brain.panel"; });
+}
+
 void require_evo_brain(Tour &tour, std::uint32_t id, std::string_view when) {
-    const auto *selected = evo_application(tour).selected();
+    const auto *selected = evo_brain_on_screen(tour) ? evo_application(tour).selected() : nullptr;
     if (selected && selected->id == id)
         return;
     throw std::runtime_error("The tour explains the brain of creature " + std::to_string(id) + ", and " +
@@ -868,9 +874,9 @@ void select_evo_creature(Tour &tour, std::uint32_t id) {
             return tour.camera().world_to_screen(creature->position);
         });
         if (const auto *selected = evo_application(tour).selected(); selected && selected->id == id)
-            return;
+            break;
     }
-    require_evo_brain(tour, id, "after " + std::to_string(evo_select_tries) + " clicks on it");
+    require_evo_brain(tour, id, "after at most " + std::to_string(evo_select_tries) + " clicks on it");
 }
 
 void evo_to_habitats(Tour &tour) {
@@ -910,14 +916,16 @@ void evo_part(Tour &tour) {
     tour.listen();
 
     tour.chapter("Evo: senses, a network and a genome",
-                 "A click shows a brain at work: 32 senses, 12 hidden units and 3 outputs. Its 435 weights "
-                 "are the genome, and a child gets each changed with a chance of 8 percent. School is "
-                 "gradient descent on what a teacher sensed and did.",
+                 "In Debug Mode a click shows a brain at work: 32 senses, 12 hidden units and 3 outputs. "
+                 "Its 435 weights are the genome, and a child gets each changed with a chance of 8 "
+                 "percent. School is gradient descent on what a teacher sensed and did.",
                  Audience::programmers);
-    tour.caption("A CLICK SHOWS WHAT A CREATURE SENSES AND ITS BRAIN AT WORK");
-    tour.say("For programmers. A click shows a brain at work. Thirty-two senses go in: the "
+    tour.caption("DEBUG MODE SHOWS A CREATURE'S SENSES AND ITS BRAIN AT WORK");
+    tour.say("For programmers. In Debug Mode a click shows a brain at work. Thirty-two senses go in: the "
              "direction of its food, its speed and its hunger, and how near bodies, walls and "
              "hunters are in eight sectors around it.");
+    tour.toggle_debug_menu();
+    tour.pause(0.4, 0.7);
     const auto subject = evo_subject(tour);
     select_evo_creature(tour, subject);
     tour.pause(0.4, 0.7);
@@ -938,6 +946,7 @@ void evo_part(Tour &tour) {
     tour.listen();
     require_evo_brain(tour, subject, "after the line about school");
     tour.scroll(-evo_close_notches);
+    tour.toggle_debug_menu();
 
     tour.chapter("Evo: a line that grows and settles",
                  "Food gives children with mutations; sped up, the ladder at the top counts the line's first "
