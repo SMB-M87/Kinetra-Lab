@@ -50,7 +50,9 @@ Write about what stays true. A card cannot say "this enemy is afraid because its
 
 ## Naming rows and settings
 
-Rows of the debug menu and of the settings panel find their card by their own label, the same way in every lab, so nobody has to link them by hand. A setting called CALM MODE gets the card `<lab>.settings.calm_mode` (`with_cards`). The rows of a section of the debug menu get the cards of their labels (`name_cards`).
+Rows of the debug menu and of the settings panel find their card by their own label, the same way in every lab, so nobody has to link them by hand. A setting called CALM MODE gets the card `<lab>.settings.calm_mode` (`with_cards`). In the debug menu a lab gives a group of rows a prefix, and `name_cards` puts the label behind it: with `demo.menu`, the row MAX SPEED gets the card `demo.menu.max_speed`. The label is written in small letters, and whatever stands between its letters and digits becomes one underscore.
+
+Sometimes the label and the card have different names. Evo's row FIRE LIGHT is explained by `evo.overlay.light`. Such a row names its card itself (`card`), before `name_cards` runs, and keeps it. So does a heading whose card has another prefix than the rows below it.
 
 A lab therefore cannot quietly gain a row without an explanation: one test asks the session for everything it explains (`Session::explained()`) and for all its cards (`cards()`), and fails when something lacks one.
 
