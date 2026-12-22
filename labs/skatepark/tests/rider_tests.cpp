@@ -1,16 +1,23 @@
 #include "ride_helpers.h"
 
+#include <kinetra/simulation/random.h>
 #include <kinetra/simulation/snapshot.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <initializer_list>
+#include <random>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace skatepark;
 using namespace skatepark::testing;
@@ -279,6 +286,112 @@ TEST_CASE("A stored ride goes on exactly as the one it was taken from") {
         }
         CHECK(other.rider.state() == same.state());
     }
+}
+
+TEST_CASE(
+    "Rides from anywhere keep wheels and weight out of the concrete, and every fall ends in getting up") {
+    const auto park = reference_park();
+    const auto place = park_scene(park);
+    std::vector<std::pair<kinetra::Solid, kinetra::Aabb3>> concrete;
+    for (const auto &part : park)
+        for (const auto &[solid, surface] : solids(part))
+            concrete.emplace_back(solid, kinetra::bounds(solid));
+    const auto depth = [&](const Rider &rider) {
+        const kinetra::RollingBody body{{}, rider.state().board};
+        float deepest = 0;
+        const auto look = [&](kinetra::Vec3 at, float radius) {
+            for (const auto &[solid, box] : concrete)
+                if (at.x > box.min.x - radius && at.x < box.max.x + radius && at.y > box.min.y - radius &&
+                    at.y < box.max.y + radius && at.z > box.min.z - radius && at.z < box.max.z + radius)
+                    deepest = std::max(deepest, radius - kinetra::nearest_surface(solid, at).distance);
+        };
+        for (std::size_t i = 0; i < kinetra::RollingState::wheel_count; ++i)
+            look(body.wheel(i), body.settings().wheel_radius);
+        look(rider.state().board.position, body.settings().weight_radius);
+        return deepest;
+    };
+    constexpr float allowed = 0.2f * kinetra::RollingSettings{}.wheel_radius;
+    const auto inside_the_park = park_extent(park);
+    const auto longest_lie = static_cast<int>((feel::lost_seconds + 0.1f) / feel::tick_seconds);
+    std::mt19937 random{262};
+    const auto between = [&](float low, float high) { return kinetra::uniform_between(random, low, high); };
+    std::uint64_t falls = 0;
+    int rides = 0;
+    while (rides < 12) {
+        const float x = between(inside_the_park.min.x + 0.5f, inside_the_park.max.x - 0.5f);
+        const float y = between(inside_the_park.min.y + 0.5f, inside_the_park.max.y - 0.5f);
+        Rider rider(place.scene, {.place = {x, y}, .turn = rides % turns}, rides % 2 == 0 ? feel::help : 0);
+        if (depth(rider) > allowed)
+            continue;
+        ++rides;
+        CAPTURE(x);
+        CAPTURE(y);
+        CAPTURE(rides);
+        RideControls controls;
+        float deepest = 0;
+        int lying = 0, longest = 0;
+        for (int i = 0; i < 1200; ++i) {
+            if (i % 40 == 0) {
+                const float aside = between(-1, 1), along = between(-0.3f, 1);
+                controls = {.direction = {aside, along}, .pop = between(0, 1) < 0.4f};
+            }
+            const bool lay = rider.state().stance == Stance::fallen;
+            rider.step(place.scene, controls);
+            const bool lies = rider.state().stance == Stance::fallen;
+            lying = lies ? lying + 1 : 0;
+            longest = std::max(longest, lying);
+            if (lay == lies)
+                deepest = std::max(deepest, depth(rider));
+        }
+        CHECK(deepest <= allowed);
+        CHECK(longest <= longest_lie);
+        falls += rider.state().falls;
+    }
+    CHECK(falls > 5);
+}
+
+TEST_CASE("A ride stored while crouched, in the air, popping or fallen goes on exactly the same") {
+    const auto place = park_scene({ground(), wall()});
+    const Spot start{.place = {-4, 0}};
+    Rider rider(place.scene, start);
+    std::set<std::pair<Stance, bool>> stored;
+    for (int i = 0; i < 1200; ++i) {
+        const RideControls controls{.direction = {0, 1}, .pop = i % 90 < 45};
+        rider.step(place.scene, controls);
+        if (!stored.emplace(rider.state().stance, rider.airborne()).second)
+            continue;
+        CAPTURE(i);
+        std::stringstream text;
+        rider.state().store(text);
+        Rider other(place.scene, start);
+        other.state(RiderState::restored(text));
+        auto same = rider;
+        for (int j = 0; j < 400; ++j) {
+            const RideControls next{.direction = {j % 80 < 40 ? 1.f : -1.f, 1}, .pop = j % 70 < 30};
+            other.step(place.scene, next);
+            same.step(place.scene, next);
+        }
+        CHECK(other.state() == same.state());
+        CHECK(other.state().fingerprint() == same.state().fingerprint());
+    }
+    for (const auto stance : {Stance::riding, Stance::crouching, Stance::popping, Stance::fallen})
+        CHECK(stored.contains({stance, false}));
+    CHECK(stored.contains({Stance::riding, true}));
+}
+
+TEST_CASE("A rider restored while fallen gets no help to stay up") {
+    const auto place = park_scene({ground()});
+    Rider helped(place.scene, {}), strict(place.scene, {}, 0);
+    auto state = helped.state();
+    state.stance = Stance::fallen;
+    state.board.angular_velocity.x = 0.5f;
+    helped.state(state);
+    strict.state(state);
+    for (int i = 0; i < 100; ++i) {
+        helped.step(place.scene, {});
+        strict.step(place.scene, {});
+    }
+    CHECK(helped.state() == strict.state());
 }
 
 TEST_CASE("A stored ride that is cut off or has an unknown stance is refused") {
