@@ -206,7 +206,8 @@ TEST_CASE("no opponent may think for three seconds of sixty frames, at any stage
     }
 }
 
-TEST_CASE("an answer thought over many frames is the answer at once, for every opponent, over whole games") {
+TEST_CASE("an answer thought over many frames is the answer at once, for every opponent, over whole games" *
+          doctest::test_suite("long")) {
     constexpr std::array<std::size_t, 6> solver_moves{8, 9, 44, 45, 54, 55};
     for (std::size_t index = 0; index < opponent_count; ++index) {
         const auto opponent = static_cast<Opponent>(index);
@@ -251,7 +252,7 @@ TEST_CASE("a table plays the same game with its opponent's thought spread over f
     }
 }
 
-TEST_CASE("a new game in the middle of a search starts a search of its own") {
+TEST_CASE("a new game in the middle of a search starts a search of its own" * doctest::test_suite("long")) {
     Table table({.seed = 4, .opponent = Opponent::solver, .human = Side::white});
     for (int frames = 0; frames < 3; ++frames)
         table.advance(thinking_seconds);

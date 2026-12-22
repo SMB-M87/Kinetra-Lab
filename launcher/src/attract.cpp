@@ -1,5 +1,7 @@
 #include "launcher/attract.h"
 
+#include "evo/open_world.h"
+#include "evo/presentation/session.h"
 #include "kinetra_lab/guide.h"
 
 #include <algorithm>
@@ -29,6 +31,14 @@ Create played_dotio(Create preview) {
         std::unique_ptr<dotio::Session> game(dynamic_cast<dotio::Session *>(session.release()));
         return std::make_unique<PlayedDotio>(std::move(game));
     };
+}
+
+std::unique_ptr<kinetra::Session> four_tribes(const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::open;
+    settings.settling = true;
+    settings.experience_rate = 0.f;
+    return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
 }
 }
 
@@ -61,11 +71,10 @@ kinetra::AttractSettings attract(const Options &options,
     const auto run = options.guide      ? options.guide
                      : options.settings ? kinetra_lab::lab_memory(options.settings, "evo")
                                         : nullptr;
-    add(Variant::evo,
-        [seed = options.seed, guide = kinetra_lab::preview_memory(run)](kinetra::Camera2D &camera) {
-            camera.position = {};
-            return start_evo(seed, static_cast<std::size_t>(attract_evo_scene), guide);
-        });
+    add(Variant::evo, [guide = kinetra_lab::preview_memory(run)](kinetra::Camera2D &camera) {
+        camera.position = {};
+        return four_tribes(guide);
+    });
     return result;
 }
 }

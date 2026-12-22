@@ -82,6 +82,7 @@ int main(int argc, char **argv) {
         std::optional<launcher::Variant> initial_variant;
         std::optional<demo::Scenario> demo_scenario;
         std::optional<launcher::EvoHabitat> evo_habitat;
+        std::optional<evo::Region> evo_start;
         std::optional<reversi::Opponent> reversi_opponent;
         std::optional<std::uint32_t> seed;
         std::optional<std::string> data;
@@ -99,6 +100,12 @@ int main(int argc, char **argv) {
                 difficulty_given = true;
             } else if (option == "--habitat" && i + 1 < arguments.size()) {
                 evo_habitat = launcher::evo_habitat_named(arguments[++i]);
+            } else if (option == "--start" && i + 1 < arguments.size()) {
+                evo_start = evo::region_named(arguments[++i]);
+                if (!evo_start)
+                    throw std::invalid_argument("Start must be meadow, maze, rift or river");
+            } else if (option == "--after" && i + 1 < arguments.size()) {
+                options.evo_after = argument(arguments[++i], 1, 3600);
             } else if (option == "--opponent" && i + 1 < arguments.size()) {
                 reversi_opponent = reversi::opponent_named(arguments[++i]);
             } else if (option == "--color" && i + 1 < arguments.size()) {
@@ -122,7 +129,8 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument(
                     "Usage: kinetra [--variant demo|dotio|i4sim|evo|reversi] [--difficulty "
                     "easy|medium|hard|legendary] [--scenario terrain|gravity|maze|doorway|corridor|"
-                    "crossing|circle|bottleneck|chaos|fleet|swarm] [--habitat NAME] [--opponent NAME] "
+                    "crossing|circle|bottleneck|chaos|fleet|swarm] [--habitat NAME] [--start "
+                    "meadow|maze|rift|river] [--after 1..3600] [--opponent NAME] "
                     "[--color black|white] [--agents 0..300] "
                     "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory] [--scene FILE] " +
                     std::string(kinetra_lab::log_usage));
@@ -140,6 +148,15 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument("--habitat is available for Evo");
             initial_variant = launcher::Variant::evo;
             options.evo_habitat = *evo_habitat;
+        }
+        if (evo_start && evo_habitat)
+            throw std::invalid_argument("--start chooses a place of Evo's large world: no --habitat with it");
+        if (evo_start)
+            options.evo_habitat = launcher::evo_habitat_at(*evo_start);
+        if (evo_start || options.evo_after > 0) {
+            if (scene || (initial_variant && *initial_variant != launcher::Variant::evo))
+                throw std::invalid_argument("--start and --after are available for Evo");
+            initial_variant = launcher::Variant::evo;
         }
         if (reversi_opponent || options.reversi_color) {
             if (initial_variant && *initial_variant != launcher::Variant::reversi)
@@ -179,6 +196,9 @@ int main(int argc, char **argv) {
         options.page_files = kinetra_lab::page_files();
 #endif
         options.my_data = true;
+        options.evo_started = [](evo::Region start) {
+            std::cout << "Start: " << evo::region_name(start) << '\n';
+        };
         auto registrations = launcher::applications(options);
         std::optional<kinetra::LaunchSelection> initial;
         if (initial_variant)

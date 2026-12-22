@@ -1,18 +1,26 @@
 #include "evo/ladder.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace evo {
 
 std::string_view rung_name(Rung rung) {
-    constexpr std::array<std::string_view, rung_count> names{"CHILD", "CAMP",  "FIRE",
-                                                             "HUT",   "FIELD", "ACROSS"};
+    constexpr std::array<std::string_view, rung_count> names{"CHILD", "CAMP",   "FIRE", "HUT",
+                                                             "FIELD", "ACROSS", "CART", "MINE"};
     return names.at(static_cast<std::size_t>(rung));
 }
 
 std::span<const Rung> rungs_of(Habitat habitat) {
     const std::span<const Rung> all{all_rungs};
-    return habitat == Habitat::river ? all : all.first(rung_count - 1);
+    return all.first(static_cast<std::size_t>(has_river(habitat) ? Rung::cart : Rung::across));
+}
+
+std::vector<Rung> card_rungs_of(Habitat habitat) {
+    const auto climbed = rungs_of(habitat);
+    std::vector<Rung> rungs(climbed.begin(), climbed.end());
+    rungs.insert(rungs.end(), {Rung::cart, Rung::mine});
+    return rungs;
 }
 
 std::optional<Rung> rung_of(const Event &event) {
@@ -26,6 +34,8 @@ std::optional<Rung> rung_of(const Event &event) {
             return Rung::hut;
         if (event.craft == Craft::farming)
             return Rung::field;
+        if (event.craft == Craft::mining)
+            return Rung::mine;
         return std::nullopt;
     case EventKind::crossed:
         return Rung::across;
@@ -35,6 +45,7 @@ std::optional<Rung> rung_of(const Event &event) {
     case EventKind::night_lit:
     case EventKind::night_dark:
     case EventKind::died_in_night:
+    case EventKind::reached:
         return std::nullopt;
     }
     return std::nullopt;
@@ -55,13 +66,17 @@ void Ladder::observe(const World &world) {
     for (const auto &creature : world.creatures())
         if (creature.role == Role::grazer)
             front_ = std::max(front_, creature.generation);
-    const auto reach = [&](Rung rung, std::uint64_t tick) {
+    const bool earlier = !std::exchange(observed_, true);
+    const auto reach = [&](Rung rung, std::optional<std::uint64_t> tick) {
         auto &step = reached_[static_cast<std::size_t>(rung)];
         if (!step)
-            step = Reached{tick, front_};
+            step = Reached{tick, earlier ? std::nullopt : std::optional{front_}};
     };
+    const auto counted = earlier ? std::nullopt : std::optional{world.ticks()};
     if (world.tally().births > 0)
-        reach(Rung::child, world.ticks());
+        reach(Rung::child, counted);
+    if (world.tally().carts > 0)
+        reach(Rung::cart, counted);
     const auto chronicle = world.chronicle();
     for (; chronicle_read_ < chronicle.size(); ++chronicle_read_)
         if (const auto rung = rung_of(chronicle[chronicle_read_]))

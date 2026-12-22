@@ -6,6 +6,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 - [The worlds](#the-worlds)
 - [One line](#one-line)
+- [The end of a run](#the-end-of-a-run)
 - [The objects](#the-objects)
 - [Camps and crafts](#camps-and-crafts)
 - [The statistics](#the-statistics)
@@ -19,7 +20,37 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 ## The worlds
 
-Each world Evo starts tests one thing; its card is the law of that world.
+The launcher starts one large world at one of four places; each start's card says what that place asks of a line.
+
+```card id=evo.start.meadow
+title: One line
+what: One grazer in a meadow; its family finds the maze, the rift and the river as it spreads.
+why: Its line climbs the ladder at the top: a child, a camp, a fire, a hut, a field, then ACROSS.
+try: Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.
+```
+
+```card id=evo.start.maze
+title: Maze
+what: The same large world, begun in its maze; grazers sense a wall and slide along it.
+why: Food out of sight behind a wall asks for more than walking straight at it.
+try: In LAB, turn on GOALS and see which goals a wall stands in front of.
+```
+
+```card id=evo.start.rift
+title: Rift
+what: The same large world, begun before a closed gate; food appears behind it once it opens.
+why: Twelve separate impacts break the gate: only creatures that keep pushing open it.
+try: Watch Rift gate damage in the statistics count the damage up to twelve.
+```
+
+```card id=evo.start.river
+title: River
+what: The same large world, begun on the near bank of its river, which has a narrow and a wide ford.
+why: Huts need stone, and it grows only across the river; a later generation should know its ford.
+try: Follow the stone: does the line take the narrow ford beside it, or the wide one far below?
+```
+
+`kinetra_evo` also starts smaller worlds, each of which tests one thing; its card is the law of that world.
 
 ```card id=evo.habitat.meadow
 title: Meadow
@@ -139,9 +170,23 @@ try: Raise UPS in the debug menu to see the line get there sooner.
 
 ```card id=evo.line.across
 title: ACROSS
-what: The sixth step, on the river map only: the first stone carried from the far bank to a camp.
+what: The sixth step, where a river lies: the first stone carried from the far bank to a camp.
 why: Stone grows only across the river; a camp keeps its fastest ford, taught at the fire.
 try: Watch the narrow ford: once a line knows it, its grazers walk straight there.
+```
+
+```card id=evo.line.cart
+title: CART
+what: A step told only when a run ends: the line's first cart, made by a grazer who knows the wheel.
+why: A cart carries six pieces at once, so stone and wood reach the camp in fewer walks.
+try: Press LOOK IN LAB and let the line go on: a cart needs wood and a field first.
+```
+
+```card id=evo.line.mine
+title: MINE
+what: The last step, told only when a run ends: the first mine, opened with wood and metal.
+why: It is the top of the crafts, and needs a kiln and an engine first.
+try: Press LOOK IN LAB and help the camp with WOOD and STONE toward a kiln.
 ```
 
 ```card id=evo.line.ring
@@ -156,6 +201,80 @@ title: First child
 what: The founder's first child, just born where the ring widens, named BO.
 why: The split is the line's first step; every creature of the line comes from it.
 try: Click BO to follow it instead, then press LAB to see its brain at work.
+```
+
+## The end of a run
+
+A world of one line ends in PLAY: its card names what was won, or that the line died out, over the world's last picture.
+
+```card id=evo.end.field
+title: The field stands
+what: This run is won: the family laid out its first field, the goal from ONE LINE and RIVER.
+why: A field feeds a camp where it stands, so the family no longer lives from what it finds.
+try: Press AGAIN for the next seed, or LOOK IN LAB to let this family go on.
+```
+
+```card id=evo.end.river
+title: The river is reached
+what: This run is won: the family came within sight of the river, the goal from MAZE and RIFT.
+why: Stone lies only across the river; a hut needs it, and a field comes after a hut.
+try: Press AGAIN for the next seed, or LOOK IN LAB to let this family go on.
+```
+
+```card id=evo.end.died_out
+title: The line ended
+what: This run is lost: no grazer of the line lives. Hunters may, but they are no family.
+why: Every creature of a line comes from its founder, and nothing brings a dead line back.
+try: Press TRY AGAIN and use FOOD, WOOD and STONE sooner: the same seed starts the same world.
+```
+
+```card id=evo.end.figures
+title: The run in numbers
+what: How long the run took, its newest generation, the most grazers alive at once, and its seed.
+why: The seed sets the founder and the food, so two runs of one seed can be compared.
+try: After a loss, press TRY AGAIN and see what your hand changes in the same world.
+```
+
+```card id=evo.end.ladder
+title: The ladder of this run
+what: Every step with its time and generation, CART and MINE too; a dim step was not reached.
+why: A world loaded halfway knows less of a step from before: no generation, or only EARLIER.
+try: Point at a step to read what it asks.
+```
+
+```card id=evo.end.tree
+title: Family tree
+what: Founder on top, each row a generation, a line from parent to child; gold leads to the living.
+why: Most branches end. At most 12 generations of 9 are drawn, the living and the largest first.
+try: Follow the gold down: how many of the founder's children still have a family?
+```
+
+```card id=evo.end.again
+title: AGAIN
+what: Starts a new run with the next seed: another founder, and food and stones in other spots.
+why: The places of the large world and the rules set in LAB stay; what grows there changes.
+try: Press Space, Enter, or anywhere beside the buttons.
+```
+
+```card id=evo.end.try_again
+title: TRY AGAIN
+what: Starts the same seed once more, from the same founder, and keeps the rules set in LAB.
+why: Under the same rules and left alone it ends the same way; your hand or a rule changes it.
+try: Drop FOOD where the family was hungry last time.
+```
+
+```card id=evo.end.lab
+title: LOOK IN LAB
+what: Opens this run in LAB, where the world goes on and a tap shows a creature's brain.
+why: The run is over, but its creatures still tell why it went as it did.
+try: Press PLAY in the top row to return to this card.
+```
+
+```card id=evo.end.launcher
+title: LAUNCHER
+what: Leaves this run and returns to the launcher.
+why: ONE LINE, MAZE, RIFT and RIVER each begin at another place, and two of them ask for the river.
+try: Start from MAZE: there the family wins by reaching the river.
 ```
 
 ## The objects
@@ -602,11 +721,18 @@ why: Stone grows only across the river; from now on the camp keeps the ford of i
 try: Watch which ford the next grazers take.
 ```
 
+```card id=evo.chronicle.reached
+title: Reached a place
+what: A grazer of the tribe came within sight of the meadow, the maze, the rift or the river.
+why: The places lie far apart, so a line only finds one as its camps spread towards it.
+try: Watch how long the line takes to the next place.
+```
+
 ```card id=evo.hud.mines
 title: Mines
 what: Mines and stone mined; a tribe's pick icon in the census shows it knows mining.
 why: Mining is the last rung of the ladder of crafts.
-try: Watch the first mine open in the open world.
+try: Let a tribe build an engine, then watch its camp for the first mine.
 ```
 
 ```card id=evo.hud.history
@@ -618,9 +744,9 @@ try: Raise UPS to see generations pass in the graph.
 
 ```card id=evo.hud.map
 title: Map
-what: The explored world, a dot per group in its largest tribe's color, and the view in mint.
+what: Explored ground, a dot per group, the view in mint. A place fills once your line reaches it.
 why: The world has no edge and creatures wander off; the map shows where each group lives.
-try: Click a dot to look there, or drag across the map.
+try: Click a dot or a place's name to look there, or drag across the map.
 ```
 
 ```card id=evo.hud.map_fold
@@ -701,7 +827,7 @@ try: In ONE LINE, watch the ladder: once CAMP is reached, 2 and 3 light up.
 title: Fire tool
 what: In LAB, a right click lights a cold hearth; dimmed in a world without camps.
 why: The hand gives the first fuel; after that the camp burns its own wood.
-try: In OPEN WORLD's LAB, pick 4 and right-click a camp's cold hearth.
+try: In ONE LINE's LAB, pick 4 and right-click a camp's cold hearth.
 ```
 
 ```card id=evo.hand.drought
@@ -714,15 +840,15 @@ try: In LAB, pick 5, right-click, and watch the food thin out while the countdow
 ```card id=evo.hand.hunters
 title: Hunters tool
 what: In LAB, a right click releases a pack of three hunters within 2.5 units of the pointer.
-why: No more hunters walk in after them: the pack lives while it catches, then dies out.
-try: In OPEN WORLD's LAB, pick 6, release a pack, and watch the grazers flee or fall.
+why: No hunters walk in to refill this pack: it lives while it catches, then dies out.
+try: In ONE LINE's LAB, pick 6, release a pack, and watch the grazers flee or fall.
 ```
 
 ```card id=evo.hand.hunters_absent
 title: Hunters tool, dimmed
 what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
 why: The hand releases copies of the world's hunter founder, or of one the program schooled.
-try: Start OPEN WORLD from the launcher: there, in LAB, 6 releases a pack of three hunters.
+try: Start ONE LINE from the launcher: there, in LAB, 6 releases a pack of three hunters.
 ```
 
 ```card id=evo.hand.food_button
@@ -750,7 +876,7 @@ try: Hold a finger on a camp until its ring closes.
 title: Fire button
 what: Picks FIRE; then hold a finger still on a cold hearth to light it. LAB alone offers it.
 why: The hand gives the first fuel; after that the camp burns its own wood.
-try: In OPEN WORLD, hold a finger on a camp's cold hearth until its ring closes.
+try: In ONE LINE's LAB, hold a finger on a camp's cold hearth until its ring closes.
 ```
 
 ```card id=evo.hand.drought_button
@@ -763,7 +889,7 @@ try: Start one and watch the food thin out while the countdown runs.
 ```card id=evo.hand.hunters_button
 title: Hunters button
 what: Picks HUNTERS; then hold a finger still on the ground to release a pack of three there.
-why: No more hunters walk in after them: the pack lives while it catches, then dies out.
+why: No hunters walk in to refill this pack: it lives while it catches, then dies out.
 try: Release a pack far from everyone and watch who smells it first.
 ```
 
@@ -1388,8 +1514,8 @@ try: Switch it off and see a crowd fold into one spot.
 
 ```card id=evo.system.open_rift
 title: Open rift
-what: Opens the rift's gate once wedges have hit it often enough.
-why: Only the rift has a gate; elsewhere this step does nothing.
+what: Opens the rift's gate after twelve impacts: a creature's push is one, a wedge three.
+why: Only a world with a rift has a gate; elsewhere this step does nothing.
 try: In the rift, watch the hits count up to the opening.
 ```
 
@@ -1551,8 +1677,8 @@ try: Type a number into UPS.
 
 ```card id=evo.settings.habitats
 title: Habitats
-what: Back to the launcher's page of Evo's worlds, to start another.
-why: Each world tests one thing; comparing them is the point of the habitats.
+what: Back to the launcher's page of Evo, to start at another place.
+why: The four cards start the same world; where a line begins decides what it must solve first.
 try: Start RIVER after ONE LINE and compare where the line settles.
 ```
 

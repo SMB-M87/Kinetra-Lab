@@ -71,6 +71,8 @@ std::string_view event_name(EventKind kind) {
         return "night_dark";
     case EventKind::crossed:
         return "crossed";
+    case EventKind::reached:
+        return "reached";
     case EventKind::died_in_night:
         break;
     }
@@ -460,6 +462,8 @@ void Observatory::chronicle(const World &world) {
             .text("school", tribe_name(event.tribe));
         if (event.kind == EventKind::craft_found || event.kind == EventKind::built)
             line.text("craft", craft_name(event.craft));
+        if (event.kind == EventKind::reached)
+            line.text("place", region_name(event.region));
         write(*sink_, events_file, line);
         if (log_)
             log_->write_from(kinetra::LogLevel::info, "evo.observatory", [&] {
@@ -468,6 +472,8 @@ void Observatory::chronicle(const World &world) {
                                          {"school", std::string(tribe_name(event.tribe))}}};
                 if (event.kind == EventKind::craft_found || event.kind == EventKind::built)
                     entry.fields.emplace_back("craft", std::string(craft_name(event.craft)));
+                if (event.kind == EventKind::reached)
+                    entry.fields.emplace_back("place", std::string(region_name(event.region)));
                 return entry;
             });
     }

@@ -8,6 +8,7 @@
 #include "evo/presentation/rule_panel.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
+#include "evo/regions.h"
 #include "kinetra_lab/guide.h"
 #include "test_worlds.h"
 
@@ -27,6 +28,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <iterator>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -2459,4 +2461,420 @@ TEST_CASE(
         CHECK(drawn({mark.center().x, mark.top() + 1.5f}, colors.dim));
         CHECK(drawn({mark.center().x, mark.bottom() - 1.5f}, colors.dim));
     }
+}
+
+TEST_CASE("the large world shows its water, fords, walls and the rift with its gate, by day and by night") {
+    kinetra::Runtime runtime("Evo regions", 1280, 800);
+    runtime.reader().read_back(true);
+    auto settings = evo::regions_settings();
+    settings.founders = settings.food_at_start = 0;
+    settings.food_per_second = settings.material_per_second = 0;
+    evo::World world(settings, 3, {});
+    const auto shown = [&](const evo::World &drawn, Vec2 at) {
+        auto session = evo::create_session(drawn);
+        session->application().time().set_paused(true);
+        session->application().statistics = false;
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = at;
+        runtime.camera.pixels_per_unit = 20;
+        session->render(runtime);
+        return pixel_at(runtime, at);
+    };
+    const auto river = evo::region_river();
+    const float middle = (river.near_x + river.far_x) / 2;
+    const Vec2 water{middle, 0}, far_water{middle, 900}, near{river.near_x - 3, 0}, far{river.far_x + 3, 0};
+    const auto maze = evo::region_place(evo::Region::maze).area,
+               rift = evo::region_place(evo::Region::rift).area;
+    const auto gate = evo::region_rift_gate();
+    const Vec2 wall = maze.min + Vec2{8, 10}, passage = maze.min + Vec2{16, 10};
+    const Vec2 rift_wall{rift.min.x + 0.5f, rift.center().y};
+    const kinetra::Color blue{0.11f, 0.27f, 0.42f}, rock{0.30f, 0.31f, 0.34f};
+
+    CHECK(is_color(shown(world, water), blue));
+    CHECK(is_color(shown(world, far_water), blue));
+    CHECK_FALSE(is_color(shown(world, near), blue));
+    CHECK(shown(world, near) != shown(world, far));
+    for (const auto ford : evo::fords)
+        CHECK_FALSE(is_color(shown(world, river.ford_center(ford)), blue));
+    const auto stone = shown(world, wall);
+    CHECK(is_color(stone, rock));
+    CHECK(stone != shown(world, passage));
+    CHECK(stone == shown(world, rift_wall));
+    CHECK(shown(world, gate.center()) != stone);
+    CHECK(shown(world, rift.center()) != shown(world, passage));
+
+    const auto day = shown(world, near), shut_by_day = shown(world, rift.center());
+    const auto until = [&world](bool moonlit) {
+        while (!world.night_clock()->night || world.night_clock()->moonlit != moonlit)
+            world.tick();
+    };
+    until(true);
+    const auto moonlit = shown(world, near);
+    CHECK(moonlit[2] > day[2]);
+    until(false);
+    const auto dark = shown(world, near), shut_by_night = shown(world, rift.center());
+    CHECK(shut_by_night[0] < shut_by_day[0]);
+    CHECK(dark[1] < day[1]);
+    CHECK(dark[1] > 0);
+}
+
+TEST_CASE(
+    "a body whose middle lies outside the view still shows its part inside, and one seen from far shows "
+    "its color") {
+    kinetra::Runtime runtime("Evo view edge", 1280, 800);
+    runtime.reader().read_back(true);
+    const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = {.size = 2}}};
+    auto session = evo::create_session(evo::World(evo::testing::bare(1, 0), 1, founders));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto at = application.world().creatures().front().position;
+    const auto body = evo::creature_color(1, {});
+    runtime.camera.pixels_per_unit = 40;
+    const auto half = runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit);
+    for (const Vec2 way : {Vec2{1, 0}, Vec2{-1, 0}, Vec2{0, 1}}) {
+        CAPTURE(way.x);
+        CAPTURE(way.y);
+        runtime.camera.position = at + Vec2{way.x * (half.x + 0.5f), way.y * (half.y + 0.5f)};
+        session->render(runtime);
+        CHECK(is_color(pixel_at(runtime, at + way * 0.65f), body, 0.7f));
+    }
+    runtime.camera.position = at;
+    runtime.camera.pixels_per_unit = 3;
+    session->render(runtime);
+    const auto behind_eye = at - application.world().creatures().front().facing * 0.5f;
+    CHECK(is_color(pixel_at(runtime, behind_eye), body, 0.7f));
+}
+
+TEST_CASE(
+    "far zoomed out a grazer keeps its spark and a camp its hearth stones, and a phone's view its eye") {
+    kinetra::Runtime runtime("Evo details", 1280, 800);
+    runtime.reader().read_back(true);
+    const auto frame_of = [&](const evo::World &world, float zoom) {
+        auto session = evo::create_session(world);
+        session->application().time().set_paused(true);
+        session->application().statistics = false;
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = world.creatures().front().position;
+        runtime.camera.pixels_per_unit = zoom;
+        session->render(runtime);
+        return runtime.reader().frame().rgba;
+    };
+    auto settings = evo::testing::bare(1, 0);
+    const auto grazer = [&](std::uint8_t know_how) {
+        const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1, .know_how = know_how}};
+        return evo::World(settings, 1, founders);
+    };
+    const auto knowing = grazer(static_cast<std::uint8_t>(evo::Craft::fire)), unknowing = grazer(0);
+    for (const float zoom : {2.f, 3.f, 5.3f}) {
+        CAPTURE(zoom);
+        CHECK(frame_of(knowing, zoom) != frame_of(unknowing, zoom));
+    }
+    static_cast<void>(frame_of(unknowing, 5.3f));
+    const auto &creature = unknowing.creatures().front();
+    const auto eye = creature.position + creature.facing * (0.55f * settings.creature_radius);
+    CHECK(pixel_at(runtime, eye)[0] > 120);
+
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    evo::World camped(settings, 5, std::array{evo::Founder{.brain = evo::testing::chaser(), .tribe = 1}});
+    while (camped.seconds() < 300 && (camped.camps().empty() || !camped.camps()[0].hearth))
+        camped.tick();
+    REQUIRE_FALSE(camped.camps().empty());
+    REQUIRE(camped.camps()[0].hearth);
+    std::istringstream lines(evo::testing::stored(camped));
+    std::ostringstream bare_ground;
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream words(line);
+        std::vector<std::string> parts{std::istream_iterator<std::string>(words), {}};
+        if (!parts.empty() && parts[0] == "k") {
+            constexpr std::size_t hearth_word = 6;
+            REQUIRE(parts.at(hearth_word) == "1");
+            parts[hearth_word] = "0";
+            line.clear();
+            for (const auto &part : parts)
+                line += (line.empty() ? "" : " ") + part;
+        }
+        bare_ground << line << '\n';
+    }
+    std::istringstream edited(bare_ground.str());
+    const auto without_stones = evo::World::restored(edited, settings);
+    for (const float zoom : {2.f, 3.f}) {
+        CAPTURE(zoom);
+        CHECK(frame_of(camped, zoom) != frame_of(without_stones, zoom));
+        CHECK(frame_of(camped, zoom) == frame_of(camped, zoom));
+    }
+}
+
+TEST_CASE("the map draws a place as an empty outline until the line reaches it, and then filled (#1204)") {
+    kinetra::Runtime runtime("Evo places", 1280, 800);
+    runtime.set_theme(evo::theme());
+    runtime.reader().read_back(true);
+    const auto shown = [&](evo::Region start, evo::Region region) {
+        auto session = evo::create_session(
+            evo::World(evo::regions_settings(start), 3, evo::graduate_founders(evo::stored_schools())));
+        auto &application = session->application();
+        application.time().set_paused(true);
+        kinetra::SyntheticInput input;
+        input.move_to(runtime.camera.viewport - Vec2{2, 2});
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        application.clear_selection();
+        runtime.camera.position = {-60, 60};
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto theme = evo::theme();
+        const auto layout = evo::map_layout(application, theme, runtime.camera.viewport);
+        REQUIRE(layout.has_value());
+        const auto content = evo::map_content(application, theme, evo::camera_view(runtime.camera));
+        const kinetra::Input none{};
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, evo::map_scale(theme, runtime.camera.viewport), state);
+        const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+        const auto box = kinetra::ui::snapped(fit.to_screen(evo::region_place(region).area));
+        const auto pixel = [&](Vec2 at) {
+            return runtime.reader().frame().pixel(static_cast<int>(at.x), static_cast<int>(at.y));
+        };
+        return std::array{pixel(box.center()), pixel({box.left(), box.center().y}),
+                          pixel({layout->map.left() + 6, layout->map.center().y})};
+    };
+    for (const auto region : {evo::Region::maze, evo::Region::rift}) {
+        CAPTURE(evo::region_name(region));
+        const auto waiting = shown(evo::Region::meadow, region), reached = shown(region, region);
+        CHECK(waiting[0] == waiting[2]);
+        CHECK(waiting[1] != waiting[2]);
+        CHECK(reached[0] != reached[2]);
+        CHECK(reached[1] != waiting[1]);
+    }
+}
+
+TEST_CASE("the end of a run is drawn as a card, gold in the tree after a win and red after a loss (#1206)") {
+    const auto drawn = [](std::uint32_t seed, evo::WorldSettings settings) {
+        kinetra::Runtime runtime("Evo end card", 390, 844);
+        runtime.reader().read_back(true);
+        auto session = evo::create_session(seed, evo::graduate_founders(evo::stored_schools()), settings);
+        auto &application = session->application();
+        application.ups = 6000;
+        kinetra::SyntheticInput input;
+        while (!application.run_end() && application.world().seconds() < 600)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        REQUIRE(application.run_end());
+        for (int frame = 0; frame < 100; ++frame) {
+            REQUIRE(runtime.poll(false));
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        }
+        session->render(runtime);
+        REQUIRE(session->end_screen());
+        kinetra::ui::Rect tree;
+        for (const auto &entry : session->explained().entries())
+            if (entry.card == "evo.end.tree")
+                tree = entry.rect;
+        REQUIRE(tree.size.x > 100);
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        const auto count = [&](kinetra::Color color) {
+            int pixels = 0;
+            for (int y = static_cast<int>(tree.top() * scale); y < static_cast<int>(tree.bottom() * scale);
+                 ++y)
+                for (int x = static_cast<int>(tree.left() * scale);
+                     x < static_cast<int>(tree.right() * scale); ++x)
+                    pixels += is_color(frame.pixel(x, y), color);
+            return pixels;
+        };
+        const auto &colors = evo::theme().colors;
+        return std::array{count(colors.warning), count(colors.danger), count(colors.dim)};
+    };
+    const auto [gold, no_cross, others] = drawn(1, evo::one_line_settings());
+    CHECK(gold > 200);
+    CHECK(no_cross == 0);
+    CHECK(others > 50);
+    auto starving = evo::one_line_settings();
+    starving.food_per_second = 0;
+    starving.food_at_start = 0;
+    const auto [no_gold, cross, dead] = drawn(7, starving);
+    CHECK(no_gold == 0);
+    CHECK(cross > 5);
+    CHECK(dead > 5);
+}
+
+TEST_CASE("the settings open over the card at the end of a run as over the world (#1206)") {
+    for (const Vec2 window : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(window.x);
+        kinetra::Runtime runtime("Evo settings over the end card", static_cast<int>(window.x),
+                                 static_cast<int>(window.y));
+        runtime.reader().read_back(true);
+        auto starving = evo::one_line_settings();
+        starving.food_per_second = 0;
+        starving.food_at_start = 0;
+        const auto founders = evo::graduate_founders(evo::stored_schools());
+        kinetra::SyntheticInput input;
+        const auto play = [&](evo::Session &session, int frames) {
+            for (int frame = 0; frame < frames; ++frame) {
+                REQUIRE(runtime.poll(false));
+                session.advance(1.0 / 60, input.next_frame(), runtime.camera);
+            }
+        };
+        const auto panel_of = [&](evo::Session &session) {
+            for (const auto &entry : session.explained().entries())
+                if (entry.card == "evo.settings.panel")
+                    return entry.rect;
+            return kinetra::ui::Rect{};
+        };
+        const auto drawn = [&](evo::Session &session) {
+            session.render(runtime);
+            return runtime.reader().frame();
+        };
+        const auto open_settings = [&](evo::Session &session) {
+            input.move_to({20, 12}).click();
+            play(session, 1);
+            input.move_to({2, window.y - 2});
+            play(session, 2);
+        };
+
+        auto running = evo::create_session(7, founders, starving);
+        open_settings(*running);
+        const auto panel = panel_of(*running);
+        REQUIRE(panel.size.x > 200);
+        const auto over_world = drawn(*running);
+
+        auto ended = evo::create_session(7, founders, starving);
+        ended->application().ups = 6000;
+        while (!ended->application().run_end() && ended->application().world().seconds() < 600)
+            play(*ended, 1);
+        play(*ended, 100);
+        REQUIRE(ended->end_screen());
+        const auto card = drawn(*ended);
+        open_settings(*ended);
+        REQUIRE(ended->end_screen());
+        const auto over_card = drawn(*ended);
+
+        const float scale = static_cast<float>(over_card.width) / window.x;
+        const auto alike = [](const auto &one, const auto &other) {
+            constexpr int shine_through = 24;
+            return std::ranges::equal(
+                one, other, [](int left, int right) { return std::abs(left - right) <= shine_through; });
+        };
+        const auto differing = [&](const auto &one, const auto &other) {
+            int differ = 0, all = 0;
+            for (int y = static_cast<int>(panel.top() * scale) + 2;
+                 y < static_cast<int>(panel.bottom() * scale) - 2; ++y)
+                for (int x = static_cast<int>(panel.left() * scale) + 2;
+                     x < static_cast<int>(panel.right() * scale) - 2; ++x, ++all)
+                    differ += !alike(one.pixel(x, y), other.pixel(x, y));
+            return static_cast<float>(differ) / static_cast<float>(all);
+        };
+        CHECK(differing(over_card, over_world) < 0.01f);
+        CHECK_MESSAGE(differing(over_card, card) > 0.05f, "the card alone is another picture");
+        CHECK(panel_of(*ended).size == panel.size);
+        CHECK(panel_of(*ended).corner == panel.corner);
+    }
+}
+
+TEST_CASE(
+    "the map draws the river over its whole height once the line reached it, and nothing of it before") {
+    kinetra::Runtime runtime("Evo river on the map", 1280, 800);
+    runtime.set_theme(evo::theme());
+    runtime.reader().read_back(true);
+    const auto river = evo::region_river();
+    const float in_water = (river.near_x + river.far_x) / 2;
+    const auto shown = [&](evo::Region start) {
+        auto session = evo::create_session(
+            evo::World(evo::regions_settings(start), 3, evo::graduate_founders(evo::stored_schools())));
+        auto &application = session->application();
+        application.time().set_paused(true);
+        kinetra::SyntheticInput input;
+        input.move_to(runtime.camera.viewport - Vec2{2, 2});
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        application.clear_selection();
+        runtime.camera.position = {-60, 60};
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto theme = evo::theme();
+        const auto layout = evo::map_layout(application, theme, runtime.camera.viewport);
+        REQUIRE(layout.has_value());
+        const auto content = evo::map_content(application, theme, evo::camera_view(runtime.camera));
+        const kinetra::Input none{};
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, evo::map_scale(theme, runtime.camera.viewport), state);
+        const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+        std::vector<std::array<unsigned char, 4>> pixels;
+        for (const float y : {130.f, 100.f, 60.f}) {
+            for (const float x : {in_water, 12.f}) {
+                const auto at = fit.to_screen(Vec2{x, y});
+                REQUIRE(layout->map.contains(at));
+                pixels.push_back(
+                    runtime.reader().frame().pixel(static_cast<int>(at.x), static_cast<int>(at.y)));
+            }
+        }
+        return pixels;
+    };
+    const auto waiting = shown(evo::Region::meadow), reached = shown(evo::Region::river);
+    for (std::size_t row = 0; row < waiting.size(); row += 2) {
+        CAPTURE(row);
+        CHECK(waiting[row] == waiting[row + 1]);
+        CHECK(reached[row] != reached[row + 1]);
+    }
+}
+
+TEST_CASE("the map shows a group that stands under a place's name, over that name") {
+    kinetra::Runtime runtime("Evo group under a name", 390, 844);
+    runtime.set_theme(evo::theme());
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::World(evo::regions_settings(evo::Region::maze), 3,
+                                                  evo::graduate_founders(evo::stored_schools())));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    kinetra::SyntheticInput input;
+    input.move_to(runtime.camera.viewport - Vec2{2, 2});
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    application.clear_selection();
+    runtime.camera.position = {0, -200};
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto theme = evo::theme();
+    const auto viewport = runtime.camera.viewport;
+    const auto layout = evo::map_layout(application, theme, viewport);
+    REQUIRE(layout.has_value());
+    const auto content = evo::map_content(application, theme, evo::camera_view(runtime.camera));
+    const float scale = evo::map_scale(theme, viewport);
+    const kinetra::Input none{};
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, theme, scale, state);
+    const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+    const auto names = evo::map_names(theme, evo::map_name_scale(theme, viewport), fit, content.places);
+    REQUIRE(content.marks.size() == 1);
+    const auto &mark = content.marks.front();
+    const Vec2 dot = fit.to_screen(mark.at);
+    const auto over =
+        std::ranges::find_if(names, [&](const evo::MapName &name) { return name.rect.contains(dot); });
+    REQUIRE(over != names.end());
+    const auto pixel = [&](Vec2 at) {
+        const auto &shown = runtime.reader().frame();
+        const float density = static_cast<float>(shown.width) / viewport.x;
+        return shown.pixel(static_cast<int>(at.x * density), static_cast<int>(at.y * density));
+    };
+    const float reach = mark.radius * scale - 2;
+    for (const Vec2 away : {Vec2{}, Vec2{reach, 0}, Vec2{-reach, 0}, Vec2{0, reach}, Vec2{0, -reach}}) {
+        CAPTURE(away.x);
+        CAPTURE(away.y);
+        CHECK(is_color(pixel(dot + away), mark.color));
+    }
+    const auto &rect = over->rect;
+    int named = 0;
+    for (float x = rect.left() + 1; x < rect.right(); ++x)
+        for (float y = rect.top() + 1; y < rect.bottom(); ++y)
+            named += is_color(pixel({x, y}), theme.colors.bright);
+    CHECK(named > 0);
 }

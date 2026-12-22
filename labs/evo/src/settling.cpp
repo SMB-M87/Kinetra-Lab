@@ -208,7 +208,8 @@ std::optional<std::size_t> World::wanted_piece(kinetra::Vec2 position, float rea
     for (std::size_t index = 0; index < materials_.size(); ++index) {
         const auto &piece = materials_[index];
         const float away = kinetra::distance(piece.position, position);
-        if (demand[static_cast<std::size_t>(piece.kind)] > 0 && away < reach) {
+        if (demand[static_cast<std::size_t>(piece.kind)] > 0 && away < reach &&
+            !walled_off(position, piece.position)) {
             nearest = index;
             reach = away;
         }
@@ -216,15 +217,28 @@ std::optional<std::size_t> World::wanted_piece(kinetra::Vec2 position, float rea
     return nearest;
 }
 
+bool World::shut_in(kinetra::Vec2 point, float margin) const {
+    if (!rift_gate_)
+        return false;
+    return in_gate(point, margin) || region_place(Region::rift).area.overlaps({point, point});
+}
+
+bool World::walled_off(kinetra::Vec2 from, kinetra::Vec2 to) const {
+    return has_regions() && region_wall_between(from, to);
+}
+
 bool World::clear(kinetra::Vec2 center, float radius) const {
     const kinetra::Vec2 reach{radius, radius};
     if (open_) {
         bool on_rock = false;
+        bool on_wall = has_regions() && shut_in(center, radius);
         open_->each({center - reach, center + reach}, [&](const OpenTile &tile) {
             on_rock |= tile.rock.radius > 0 &&
                        kinetra::distance(center, tile.rock.position) < tile.rock.radius + radius;
+            for (const auto &box : tile.walls())
+                on_wall |= box.expanded(reach).overlaps({center, center});
         });
-        return !on_rock;
+        return !on_rock && !on_wall;
     }
     const bool on_rock = std::any_of(rocks_.begin(), rocks_.end(), [&](const Neighbor &rock) {
         return kinetra::distance(center, rock.position) < rock.radius + radius;
@@ -235,7 +249,22 @@ bool World::clear(kinetra::Vec2 center, float radius) const {
     return !on_rock && !on_wall;
 }
 
-bool World::camp_fits(kinetra::Vec2 center) const {
+bool World::region_camp_fits(kinetra::Vec2 center, std::uint8_t tribe) const {
+    const kinetra::Vec2 inward{-settings_.fire_glow, -settings_.fire_glow};
+    const auto places = homes();
+    const bool near_home = std::ranges::any_of(places, [&](kinetra::Vec2 home) {
+        return box_round(home).expanded(inward).overlaps({center, center});
+    });
+    const bool awaits_stones =
+        tally_.fires_lit == 0 && std::ranges::any_of(camps_, [&](const Camp &camp) {
+            return camp.tribe == tribe && !camp.hearth && camp.stock[stone] < settings_.hearth_stones;
+        });
+    return near_home && !awaits_stones;
+}
+
+bool World::camp_fits(kinetra::Vec2 center, std::uint8_t tribe) const {
+    if (has_regions() && !region_camp_fits(center, tribe))
+        return false;
     if (river_ && !river_->near_bank().overlaps({center, center}))
         return false;
     const float glow = settings_.fire_glow;
@@ -398,7 +427,7 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
     if (carrying > 0)
         if (const auto camp = camp_for(creature))
             return camps_[*camp].center;
-    if (carrying >= carry_limit)
+    if (carrying >= carry_limit && !has_regions())
         return bounds_.center();
     if (creature.cart)
         return home ? std::optional(home->center) : std::nullopt;
@@ -437,7 +466,7 @@ void World::settle(Creature &creature) {
     }
     const bool near =
         home && kinetra::distance(camps_[*home].center, creature.position) < home_range(creature);
-    if (!near && held(creature) >= carry_limit && camp_fits(creature.position)) {
+    if (!near && held(creature) >= carry_limit && camp_fits(creature.position, creature.tribe)) {
         Camp camp;
         camp.center = creature.position;
         camp.tribe = creature.tribe;
@@ -601,8 +630,11 @@ void World::use_camp(Camp &camp, Creature &creature) {
         camp.metal -= cost.metal;
         if (!knowing) {
             ++tally_.tries;
-            if (kinetra::uniform_unit(discovery_) >= settings_.craft_chance)
+            if (kinetra::uniform_unit(discovery_) >= settings_.craft_chance) {
+                if (has_regions())
+                    camp.stock[stone] += cost.stone;
                 return;
+            }
             creature.know_how |= bit(craft);
             ++tally_.found;
             chronicle_.push_back({ticks_, EventKind::craft_found, creature.tribe, craft});
@@ -658,6 +690,30 @@ void World::raise(Camp &camp, Craft craft) {
     }
 }
 
+void World::grow_wood_near_bank() {
+    constexpr float start_share = 0.7f;
+    const float margin = settings_.creature_radius;
+    auto box = region_resource_box(1);
+    if (settings_.settling && tally_.fires_lit == 0)
+        box = {box.center() - settings_.half_extents * start_share,
+               box.center() + settings_.half_extents * start_share};
+    box.max.x = std::min(box.max.x, river_->near_x);
+    if (box.max.x - box.min.x <= 2 * margin)
+        return;
+    const auto point = free_point(margin, box);
+    if (clear(point, margin))
+        materials_.push_back({point, Material::wood});
+}
+
+void World::grow_stone_across() {
+    materials_.push_back({free_point(settings_.creature_radius, river_->stone_ground), Material::stone});
+}
+
+bool World::on_stone_ground(const Loose &piece) const {
+    return has_regions() && piece.kind == Material::stone &&
+           river_->stone_ground.overlaps({piece.position, piece.position});
+}
+
 void World::grow_materials() {
     material_due_ += settings_.material_per_second * settings_.tick_seconds;
     while (material_due_ >= 1) {
@@ -668,14 +724,16 @@ void World::grow_materials() {
                                    [kind](const Loose &piece) { return piece.kind == kind; });
         if (open_ && !creatures_.empty() && loose >= settings_.material_limit) {
             const auto distant = std::ranges::find_if(materials_, [&](const Loose &piece) {
-                return piece.kind == kind && far_from_creatures(piece.position);
+                return piece.kind == kind && far_from_creatures(piece.position) && !on_stone_ground(piece);
             });
             if (distant != materials_.end()) {
                 materials_.erase(distant);
                 --loose;
             }
         }
-        if (loose < settings_.material_limit && river_)
+        if (loose < settings_.material_limit && has_regions())
+            kind == Material::stone ? grow_stone_across() : grow_wood_near_bank();
+        else if (loose < settings_.material_limit && river_)
             materials_.push_back(
                 {free_point(settings_.creature_radius,
                             kind == Material::stone ? river_->stone_ground : river_->near_bank()),

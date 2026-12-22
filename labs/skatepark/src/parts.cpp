@@ -112,14 +112,6 @@ kinetra::Aabb centered(float length, float width) {
     return {half * -1, half};
 }
 
-Vec2 heading(int turn) {
-    constexpr float diagonal = 0.70710678f;
-    constexpr std::array<Vec2, turns> headings{
-        Vec2{1, 0},  {diagonal, diagonal},   {0, 1},  {-diagonal, diagonal},
-        Vec2{-1, 0}, {-diagonal, -diagonal}, {0, -1}, {diagonal, -diagonal}};
-    return headings.at(static_cast<std::size_t>(turn));
-}
-
 kinetra::ConvexShape outline(const Part &part, const kinetra::Aabb &box) {
     const std::array corners{in_park(part, box.min), in_park(part, {box.max.x, box.min.y}),
                              in_park(part, box.max), in_park(part, {box.min.x, box.max.y})};
@@ -251,6 +243,14 @@ kinetra::Aabb extent(const Part &part) {
     default:
         return centered(sizes[Size::length], width);
     }
+}
+
+Vec2 heading(int turn) {
+    constexpr float diagonal = 0.70710678f;
+    constexpr std::array<Vec2, turns> headings{
+        Vec2{1, 0},  {diagonal, diagonal},   {0, 1},  {-diagonal, diagonal},
+        Vec2{-1, 0}, {-diagonal, -diagonal}, {0, -1}, {diagonal, -diagonal}};
+    return headings.at(static_cast<std::size_t>(turn));
 }
 
 Vec2 in_park(const Part &part, Vec2 local) {

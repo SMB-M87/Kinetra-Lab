@@ -11,6 +11,11 @@ namespace skatepark {
 
 using Park = std::vector<Part>;
 
+struct Spot {
+    kinetra::Vec2 place{};
+    int turn{};
+};
+
 struct ParkProblem {
     std::size_t part;
     std::optional<std::size_t> other;
@@ -22,5 +27,6 @@ std::vector<ParkProblem> park_problems(const Park &park);
 kinetra::Aabb park_extent(const Park &park);
 
 Park reference_park();
+Spot reference_start();
 
 }
