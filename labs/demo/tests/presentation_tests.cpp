@@ -1,5 +1,6 @@
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
+#include "demo/presentation/theme.h"
 #include "demo/zoom.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
@@ -7,6 +8,7 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
@@ -613,75 +615,158 @@ TEST_CASE("the status says whether the paths show, which the PATHS row switches"
     CHECK(session->status().find("paths ON") != std::string::npos);
 }
 
-TEST_CASE("Demo's statistics line sits between the touch controls while they show, bottom left otherwise") {
-    const std::string text = "FPS 60 AGENTS 8/8 CHUNKS 12 AVOID LIMIT 0";
-    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}}) {
-        CAPTURE(viewport.x);
-        auto controls = demo::touch_controls();
-        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), {}, viewport);
-        REQUIRE_FALSE(controls.shown());
-        const auto keys = demo::statistics_place(viewport, text, &controls);
-        CHECK(keys.band.corner.x == 0);
-        CHECK(keys.scale == hud::text_scale);
-        CHECK(keys.origin == Vec2{hud::margin, hud::line_top(viewport, 1)});
-
-        demo::Actions touched;
-        touched.device = Device::touch;
-        touched.read = true;
-        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), touched, viewport);
-        REQUIRE(controls.shown());
-        const auto touch = demo::statistics_place(viewport, text, &controls);
-        const auto move = controls.states()[0], turn = controls.states()[1];
-        CHECK(touch.band.corner.x >= move.center.x + move.radius);
-        CHECK(touch.band.corner.x + touch.band.size.x <= turn.center.x - turn.radius + 0.01f);
-        CHECK(touch.origin.x + text_width(text) * touch.scale <=
-              touch.band.corner.x + touch.band.size.x + 0.01f);
-        CHECK(touch.band.corner.y + touch.band.size.y < viewport.y);
-        CHECK(touch.scale > 0);
-    }
+namespace {
+kinetra::ui::TouchControls<demo::Action> demo_controls(Vec2 viewport, bool touch) {
+    auto controls = demo::touch_controls();
+    demo::Actions read;
+    read.device = touch ? Device::touch : Device::keyboard;
+    read.read = true;
+    controls.read(SyntheticInput{}.next_frame(), demo::bindings(), read, viewport);
+    REQUIRE(controls.shown() == touch);
+    return controls;
+}
 }
 
-TEST_CASE("Demo's touch statistics keep their start when a number grows by a digit (#1156)") {
-    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
-        CAPTURE(viewport.x);
-        auto controls = demo::touch_controls();
-        demo::Actions touched;
-        touched.device = Device::touch;
-        touched.read = true;
-        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), touched, viewport);
-        REQUIRE(controls.shown());
-        const auto narrow = demo::statistics_place(viewport, "FPS 9 AGENTS 8/8 CHUNKS 12", &controls);
-        const auto wide = demo::statistics_place(viewport, "FPS 99 AGENTS 80/80 CHUNKS 120", &controls);
-        CHECK(wide.origin.x == narrow.origin.x);
-        CHECK(wide.band.corner.x == narrow.band.corner.x);
-    }
+TEST_CASE("Demo's strip stands bottom left, and between the touch controls while they show, whatever the "
+          "numbers (#1156, #1237)") {
+    const auto theme = demo::theme();
+    const demo::Application application(8, 42);
+    for (const Vec2 viewport :
+         {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}})
+        for (const bool touch : {false, true})
+            for (const double rate : {0.0, 9.0, 60.0, 144.0, 123456.0}) {
+                CAPTURE(viewport.x);
+                CAPTURE(touch);
+                CAPTURE(rate);
+                const auto controls = demo_controls(viewport, touch);
+                const auto rows = demo::statistics_rows(
+                    application, {.fps = rate, .ups = rate, .target_ups = 1000000}, theme);
+                const auto place = demo::statistics_place(theme, viewport, rows, &controls);
+                const auto &panel = place.strip.panel;
+                float left = 0, right = viewport.x;
+                if (touch) {
+                    const auto move = controls.states()[0], turn = controls.states()[1];
+                    left = move.center.x + move.radius;
+                    right = turn.center.x - turn.radius;
+                }
+                CHECK(panel.left() == doctest::Approx(left + hud::margin));
+                CHECK(panel.right() <= right - hud::margin + 0.01f);
+                CHECK(panel.bottom() == doctest::Approx(viewport.y - hud::margin));
+                CHECK(panel.top() > viewport.y / 2);
+                CHECK(place.scale > 0);
+                CHECK(place.scale <= hud::text_scale);
+                if (!touch)
+                    CHECK(place.scale == hud::text_scale);
+            }
 }
 
-TEST_CASE("Demo's touch statistics start a margin past the move stick and stay between the controls, "
-          "from an empty line to one too wide to fit (#1156)") {
-    const std::string long_line = "FPS 9999 AGENTS 123456/123456 CHUNKS 99999 AVOID LIMIT 123456789 "
-                                  "SLOW 0.25x PATHS ON LAYERS ON";
-    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1920, 1080}}) {
-        CAPTURE(viewport.x);
-        auto controls = demo::touch_controls();
-        demo::Actions touched;
-        touched.device = Device::touch;
-        touched.read = true;
-        controls.read(SyntheticInput{}.next_frame(), demo::bindings(), touched, viewport);
-        REQUIRE(controls.shown());
-        const auto move = controls.states()[0], turn = controls.states()[1];
-        const float left = move.center.x + move.radius;
-        const float right = turn.center.x - turn.radius;
-        for (const std::string &text : {std::string{}, std::string{"FPS 9"}, std::string{"FPS 60 AGENTS 8/8"},
-                                        std::string{"FPS 144 AGENTS 80/80 CHUNKS 120"}, long_line}) {
-            CAPTURE(text);
-            const auto place = demo::statistics_place(viewport, text, &controls);
-            CHECK(place.band.corner.x == doctest::Approx(left));
-            CHECK(place.origin.x == doctest::Approx(left + hud::margin));
-            CHECK(place.band.right() <= right + 0.01f);
-            CHECK(place.origin.x + text_width(text) * place.scale <= place.band.right() + 0.01f);
+TEST_CASE("Demo's strip names what it counts in sentence case and meters the UPS against the set rate times "
+          "the slow motion's speed (#1237)") {
+    const auto theme = demo::theme();
+    demo::Application application(8, 42, demo::Scenario::doorway);
+    const auto rows = [&] {
+        return demo::statistics_rows(application, {.fps = 60, .ups = 30, .target_ups = 60}, theme);
+    };
+    const auto shown = rows();
+    REQUIRE(shown.size() == 2);
+    CHECK(shown[0][0].name == "FPS");
+    CHECK(shown[0][1].name == "UPS");
+    CHECK(shown[0][1].value == "30 / 60");
+    CHECK(shown[0][1].meter.value() == doctest::Approx(0.5));
+    CHECK(shown[0][2].name == "Agents");
+    CHECK(shown[0][3].name == "Scene");
+    CHECK(shown[0][3].value == "Doorway");
+    CHECK(shown[1][0].value == "Running");
+    CHECK(shown[1].size() == 2);
+    application.time().slower();
+    application.time().set_paused(true);
+    const auto slowed = rows();
+    CHECK(slowed[0][1].value == "30 / 30");
+    CHECK(slowed[0][1].meter.value() == doctest::Approx(1));
+    CHECK(slowed[1][0].value == "Paused");
+    CHECK(slowed[1][1].value == "1/2x");
+    const demo::Application terrain(8, 42);
+    CHECK(demo::statistics_rows(terrain, {}, theme)[0][3].name == "Chunks");
+}
+
+TEST_CASE(
+    "Demo's strip stays in the window, clear of the touch controls and of the inspector, in every scene at "
+    "every speed (#1237)") {
+    const auto theme = demo::theme();
+    DebugMenu menu;
+    for (std::size_t scene = 0; scene < demo::scenario_labels().size(); ++scene) {
+        demo::Application application(8, 42, demo::scenario_at(scene));
+        for (std::size_t slowed = 0; slowed < TimeControl::speeds.size(); ++slowed) {
+            if (slowed > 0)
+                application.time().slower();
+            const auto rows =
+                demo::statistics_rows(application, {.fps = 144, .ups = 1000, .target_ups = 1000}, theme);
+            for (const Vec2 viewport :
+                 {Vec2{360, 640}, Vec2{390, 844}, Vec2{640, 360}, Vec2{844, 390}, Vec2{1280, 800}})
+                for (const bool touch : {false, true}) {
+                    CAPTURE(scene);
+                    CAPTURE(slowed);
+                    CAPTURE(viewport.x);
+                    CAPTURE(touch);
+                    const auto controls = demo_controls(viewport, touch);
+                    const auto &panel = demo::statistics_place(theme, viewport, rows, &controls).strip.panel;
+                    CHECK(panel.left() >= 0);
+                    CHECK(panel.right() <= viewport.x);
+                    CHECK(panel.bottom() <= viewport.y);
+                    CHECK(panel.top() >=
+                          inspector_area(menu, viewport, true, kinetra_lab::statistics_space).max.y);
+                    if (touch)
+                        for (const auto &state : controls.states()) {
+                            const Vec2 nearest{std::clamp(state.center.x, panel.left(), panel.right()),
+                                               std::clamp(state.center.y, panel.top(), panel.bottom())};
+                            CHECK(length(state.center - nearest) >= state.radius);
+                        }
+                }
         }
     }
+}
+
+TEST_CASE(
+    "Demo's strip shows the slow motion's speed only off real time, and names legacy avoidance (#1237)") {
+    const auto theme = demo::theme();
+    demo::Application application(8, 42, demo::Scenario::doorway);
+    const auto named = [&](std::string_view name) -> std::optional<std::string> {
+        for (const auto &row : demo::statistics_rows(application, {.target_ups = 60}, theme))
+            for (const auto &item : row)
+                if (item.name == name)
+                    return item.value;
+        return std::nullopt;
+    };
+    CHECK_FALSE(named("Speed").has_value());
+    CHECK(named("Avoid limit") == "0");
+    CHECK_FALSE(named("Avoidance").has_value());
+    application.time().slower();
+    application.time().slower();
+    CHECK(named("Speed") == "1/4x");
+    CHECK(named("UPS") == "0 / 15");
+    demo::FrameCommands commands;
+    commands.reciprocal_avoidance = false;
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    application.advance(0.1, commands, camera);
+    CHECK(named("Avoidance") == "Legacy");
+    CHECK_FALSE(named("Avoid limit").has_value());
+}
+
+TEST_CASE(
+    "the bar under Demo's UPS fills to the share reached, and is full but no wider than its track above "
+    "the set rate (#1237)") {
+    const auto theme = demo::theme();
+    const demo::Application application(8, 42);
+    const auto meter = [&](double reached) {
+        const auto rows = demo::statistics_rows(application, {.ups = reached, .target_ups = 60}, theme);
+        return demo::statistics_place(theme, {1280, 800}, rows).strip.rows.at(0).at(1).meter.value();
+    };
+    CHECK(meter(0).filled == 0);
+    const auto half = meter(30), full = meter(60), over = meter(90);
+    CHECK(half.filled == doctest::Approx(half.track.size.x / 2));
+    CHECK(full.filled == doctest::Approx(full.track.size.x));
+    CHECK(over.filled == doctest::Approx(over.track.size.x));
 }
 
 TEST_CASE("Demo draws its touch controls only while touch is the device") {

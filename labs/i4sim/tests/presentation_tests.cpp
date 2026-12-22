@@ -2,6 +2,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/view_control.h"
 #include "i4sim/controller.h"
+#include "i4sim/presentation/detail/blueprint_screen.h"
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/feedback.h"
@@ -234,6 +235,80 @@ TEST_CASE("a load error shows in a panel over the blueprint menu that its X clos
     session->advance(0, click_at(input, (close.min + close.max) / 2), camera);
     CHECK(session->status() == "Loadscreen");
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("the page without blueprints shows its error on a card inside the window, under its keys (#1237)") {
+    const auto theme = kinetra::ui::default_theme();
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 720}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        const auto card =
+            i4sim::load_error_card(theme, viewport, "No JSON blueprints found in /home/op/floors");
+        REQUIRE(card.lines.size() >= 2);
+        CHECK(card.lines.front().title);
+        CHECK(card.card.left() >= 0);
+        CHECK(card.card.right() <= viewport.x);
+        CHECK(card.card.top() >= hud::margin + hud::line_height);
+        CHECK(card.card.bottom() <= viewport.y);
+    }
+}
+
+TEST_CASE(
+    "the page without blueprints keeps a long error inside its card and the card inside the window (#1237)") {
+    const auto theme = kinetra::ui::default_theme();
+    const std::string path = "/home/operator/" + std::string(120, 'a') + "/floors/first_floor.json";
+    for (const Vec2 viewport :
+         {Vec2{360, 640}, Vec2{390, 844}, Vec2{640, 360}, Vec2{844, 390}, Vec2{1280, 720}})
+        for (const std::string &message : {path + ": the floor cannot hold it", std::string(600, 'b'),
+                                           std::string("one\ntwo"), std::string{}}) {
+            CAPTURE(viewport.x);
+            CAPTURE(message);
+            const auto layout = i4sim::load_error_card(theme, viewport, message);
+            const float scale = i4sim::load_error_scale(viewport);
+            REQUIRE_FALSE(layout.lines.empty());
+            CHECK(layout.lines.front().title);
+            CHECK(layout.card.left() >= 0);
+            CHECK(layout.card.right() <= viewport.x);
+            CHECK(layout.card.top() >= hud::margin + hud::line_height);
+            CHECK(layout.card.bottom() <= viewport.y);
+            for (const auto &line : layout.lines) {
+                CAPTURE(line.text);
+                CHECK(line.origin.x >= layout.card.left());
+                CHECK(line.origin.x +
+                          scale * kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, line.text) <=
+                      layout.card.right());
+                CHECK(line.origin.y + scale * kinetra::ui::text_height(theme, kinetra::ui::TextRole::body) <=
+                      layout.card.bottom());
+            }
+        }
+}
+
+TEST_CASE("the page without blueprints draws its whole key line and no red text, on a phone and on a desktop "
+          "(#1237)") {
+    const auto missing = std::filesystem::temp_directory_path() / "i4sim-no-such-blueprints";
+    REQUIRE_FALSE(std::filesystem::exists(missing));
+    for (const auto &[width, height] : {std::pair{360, 640}, std::pair{390, 844}, std::pair{1280, 720}}) {
+        CAPTURE(width);
+        Runtime runtime("i4sim without blueprints", width, height);
+        runtime.reader().read_back(true);
+        const i4sim::BlueprintScreen screen(missing);
+        screen.draw(runtime, "No JSON blueprints found");
+        const auto &frame = runtime.reader().frame();
+        REQUIRE(frame.width == width);
+        const auto background = frame.pixel(0, 0);
+        int ink = 0, margin_ink = 0, red = 0;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x) {
+                const auto pixel = frame.pixel(x, y);
+                if (y < int(hud::margin + hud::line_height) && pixel != background) {
+                    ++ink;
+                    margin_ink += x >= frame.width - 2;
+                }
+                red += pixel[0] > 200 && pixel[1] < 110 && pixel[2] < 110;
+            }
+        CHECK(ink > 100);
+        CHECK(margin_ink == 0);
+        CHECK(red == 0);
+    }
 }
 
 TEST_CASE("a rejected goal expires on the blueprint screen") {

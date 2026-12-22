@@ -32,10 +32,10 @@ inline kinetra::ui::CardCatalog demo_cards() {
         },
         kinetra::ui::ExplainCard{
             "demo.hud.statistics",
-            "Statistics line",
-            "Frames per second, awake agents, chunks or scene, avoidance model, pause and slow motion.",
-            "It counts what costs time, so a slow frame can be traced to its cause.",
-            "Walk through Terrain and watch AGENTS and CHUNKS change.",
+            "Statistics strip",
+            "Frames, updates reached of the rate set, awake agents, chunks or scene, run state, avoidance.",
+            "The bar under UPS fills to the share of the rate reached, and the counts say why.",
+            "Walk through Terrain and watch Agents and Chunks change.",
             "labs/demo/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
@@ -641,9 +641,17 @@ inline kinetra::ui::CardCatalog demo_cards() {
         kinetra::ui::ExplainCard{
             "demo.settings.statistics",
             "Statistics",
-            "Shows or hides the statistics line at the bottom.",
-            "The line costs nothing to keep; hide it for a clean picture.",
+            "Shows or hides the statistics strip at the bottom.",
+            "The strip costs nothing to keep; hide it for a clean picture.",
             "Turn it off for a screenshot.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "demo.settings.this_browser",
+            "This browser",
+            "Says whether this browser keeps your data or may clear it, and how much there is.",
+            "A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.",
+            "Press it to read what this browser answered, then EXPORT a copy.",
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

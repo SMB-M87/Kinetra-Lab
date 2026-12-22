@@ -6,6 +6,7 @@
 #include "dotio/testing/worlds.h"
 
 #include <kinetra/runtime/bitmap_text.h>
+#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/view/ui/theme.h>
 
 #include <doctest/doctest.h>
@@ -622,7 +623,8 @@ TEST_CASE("a moment's text stays on the screen and off the HUD wherever the bars
                         HudPlaces places;
                         places.map_minimized = minimized;
                         places.bars.placement = kinetra::ui::Placement{.anchor = bars_at, .offset = {}};
-                        const float width = hud_text_width(text);
+                        const float width =
+                            kinetra::ui::text_width(theme(), kinetra::ui::TextRole::body, text);
                         const auto shown = moment_text_layout(application, theme(), camera, width, inspecting,
                                                               nullptr, places);
                         const Vec2 extent = Vec2{width, kinetra::font::cap_height} * shown.scale;
@@ -633,7 +635,7 @@ TEST_CASE("a moment's text stays on the screen and off the HUD wherever the bars
                         CHECK(place.right() <= size.x);
                         CHECK(place.top() >= kinetra::SettingsOverlay::toolbar_height);
                         CHECK(place.bottom() <= size.y / 3 + 1);
-                        const auto hud = hud_layout(application, size, hud_text_width, nullptr, places);
+                        const auto hud = hud_layout(application, size, nullptr, places);
                         const auto map = map_layout(application, theme(), size, inspecting, places).corner;
                         const auto clear_of = [&](const kinetra::ui::Rect &other) {
                             return other.size.x <= 0 || place.left() >= other.right() ||
@@ -641,8 +643,7 @@ TEST_CASE("a moment's text stays on the screen and off the HUD wherever the bars
                                    other.top() >= place.bottom();
                         };
                         CHECK(clear_of(hud.bars_group));
-                        CHECK(clear_of(hud.rates_rect));
-                        CHECK(clear_of(hud.population_rect));
+                        CHECK(clear_of(hud.strip.panel));
                         if (map)
                             CHECK(clear_of(*map));
                     }

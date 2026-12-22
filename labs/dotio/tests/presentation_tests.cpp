@@ -23,6 +23,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/font.h>
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
@@ -367,19 +368,18 @@ TEST_CASE("Dotio's sticks come to where the thumb lands: no shot on the landing,
 
 TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom left otherwise") {
     dotio::Application application(42);
-    const auto width = [](std::string_view text) { return kinetra::text_width(text); };
     for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{800, 400}, Vec2{360, 640}, Vec2{390, 844}}) {
         CAPTURE(viewport.x);
         auto controls = dotio::touch_controls();
         controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
         REQUIRE_FALSE(controls.shown());
-        const auto keys = dotio::hud_layout(application, viewport, width, &controls);
+        const auto keys = dotio::hud_layout(application, viewport, &controls);
         CHECK(keys.bars[0].corner.x == doctest::Approx(8 * keys.scale + dotio::hud_grip_size(viewport)));
         dotio::Actions touched;
         touched.device = kinetra::Device::touch;
         controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
         REQUIRE(controls.shown());
-        const auto touch = dotio::hud_layout(application, viewport, width, &controls);
+        const auto touch = dotio::hud_layout(application, viewport, &controls);
         const auto move = controls.states()[0], fire = controls.states()[1];
         const float grip = dotio::hud_grip_size(viewport);
         for (const auto &bar : touch.bars) {
@@ -391,36 +391,21 @@ TEST_CASE("Dotio's HUD bars sit between the touch sticks while they show, bottom
     }
 }
 
-TEST_CASE("Dotio's touch statistics keep their start when a rate grows by a digit (#1156)") {
-    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
-    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
-        CAPTURE(viewport.x);
-        dotio::Application application(42);
-        application.statistics = true;
-        application.debug = true;
-        auto controls = dotio::touch_controls();
-        dotio::Actions touched;
-        touched.device = kinetra::Device::touch;
-        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
-        REQUIRE(controls.shown());
-        application.frame_rate.count(9);
-        application.frame_rate.advance(1);
-        const auto narrow = dotio::hud_layout(application, viewport, width, &controls);
-        application.frame_rate.count(144);
-        application.frame_rate.advance(1);
-        const auto wide = dotio::hud_layout(application, viewport, width, &controls);
-        REQUIRE(wide.rates.size() > narrow.rates.size());
-        CHECK(wide.rates_origin.x == narrow.rates_origin.x);
-        CHECK(wide.population_origin.x == narrow.population_origin.x);
-        CHECK(wide.rates_rect.right() <= viewport.x);
-        const auto fire = controls.states()[1];
-        CHECK(wide.rates_rect.bottom() <= fire.center.y - fire.radius);
-    }
+namespace {
+bool apart(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
+    return a.right() <= b.left() || b.right() <= a.left() || a.bottom() <= b.top() || b.bottom() <= a.top();
 }
 
-TEST_CASE("Dotio's touch statistics rows share the bars' start at every rate from one to four digits, "
-          "on phones and larger windows (#1156)") {
-    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
+void rates(dotio::Application &application, int rate) {
+    for (auto *counter : {&application.frame_rate, &application.update_rate, &application.decision_rate}) {
+        counter->count(rate);
+        counter->advance(1);
+    }
+}
+}
+
+TEST_CASE("Dotio's touch strip starts at the bars above the sticks, at every rate and slow label, on phones "
+          "and larger windows (#1156, #1237)") {
     for (const Vec2 viewport :
          {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
         CAPTURE(viewport.x);
@@ -434,100 +419,197 @@ TEST_CASE("Dotio's touch statistics rows share the bars' start at every rate fro
         controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
         REQUIRE(controls.shown());
         const auto move = controls.states()[0], fire = controls.states()[1];
-        float start = -1;
-        for (const int rate : {0, 7, 60, 144, 999, 2400, 9999}) {
-            CAPTURE(rate);
-            application.frame_rate.count(rate);
-            application.frame_rate.advance(1);
-            const auto hud = dotio::hud_layout(application, viewport, width, &controls);
-            REQUIRE_FALSE(hud.population.empty());
-            if (start < 0)
-                start = hud.rates_origin.x;
-            CHECK(hud.rates_origin.x == doctest::Approx(start));
-            CHECK(hud.population_origin.x == doctest::Approx(start));
-            CHECK(hud.rates_origin.x == doctest::Approx(hud.bars[0].corner.x));
-            CHECK(hud.rates_rect.left() >= move.center.x + move.radius - 0.01f);
-            CHECK(hud.rates_rect.right() <= viewport.x);
-            CHECK(hud.population_rect.right() <= viewport.x);
-            CHECK(hud.rates_rect.bottom() <=
-                  std::min(move.center.y - move.radius, fire.center.y - fire.radius));
-        }
-    }
-}
-
-TEST_CASE("Dotio's touch statistics keep one start through every slow label and four-digit rates on "
-          "phones (#1156)") {
-    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
-    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}}) {
-        CAPTURE(viewport.x);
-        CAPTURE(viewport.y);
-        dotio::Application application(42);
-        application.statistics = true;
-        application.debug = true;
-        auto controls = dotio::touch_controls();
-        dotio::Actions touched;
-        touched.device = kinetra::Device::touch;
-        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
-        REQUIRE(controls.shown());
-        const auto move = controls.states()[0], fire = controls.states()[1];
-        float start = -1, longest = 0;
         for (int slowed = 0; slowed < 4; ++slowed) {
             CAPTURE(slowed);
             if (slowed > 0)
                 application.time().slower();
             REQUIRE(application.time().speed_index() == static_cast<std::size_t>(slowed));
-            for (const int rate : {0, 7, 60, 144, 999, 9999}) {
+            for (const int rate : {0, 7, 60, 144, 999, 2400, 9999}) {
                 CAPTURE(rate);
-                for (auto *counter :
-                     {&application.frame_rate, &application.update_rate, &application.decision_rate}) {
-                    counter->count(rate);
-                    counter->advance(1);
-                }
-                const auto hud = dotio::hud_layout(application, viewport, width, &controls);
-                REQUIRE_FALSE(hud.population.empty());
-                REQUIRE((slowed == 0) == (hud.rates.find("SLOW") == std::string::npos));
-                longest = std::max(longest, width(hud.rates));
-                if (start < 0)
-                    start = hud.rates_origin.x;
-                CHECK(hud.rates_origin.x == doctest::Approx(start));
-                CHECK(hud.population_origin.x == doctest::Approx(start));
-                CHECK(hud.rates_rect.left() >= move.center.x + move.radius - 0.01f);
-                CHECK(hud.rates_rect.right() <= viewport.x);
-                CHECK(hud.population_rect.right() <= viewport.x);
-                CHECK(hud.rates_rect.bottom() <=
-                      std::min(move.center.y - move.radius, fire.center.y - fire.radius));
+                rates(application, rate);
+                const auto hud = dotio::hud_layout(application, viewport, &controls);
+                REQUIRE(hud.statistics.size() == 2);
+                CHECK(hud.statistics.back().size() == (slowed == 0 ? 3 : 4));
+                const auto &panel = hud.strip.panel;
+                CHECK(panel.left() == doctest::Approx(hud.bars_group.left()));
+                CHECK(panel.left() >= move.center.x + move.radius - 0.01f);
+                CHECK(panel.right() <= viewport.x);
+                CHECK(panel.bottom() <= std::min(move.center.y - move.radius, fire.center.y - fire.radius));
+                CHECK(panel.top() > kinetra::SettingsOverlay::toolbar_height);
+                CHECK(apart(panel, hud.bars_group));
             }
         }
-        CHECK(longest > width("FPS 9999 UPS 9999 TPS 9999"));
     }
 }
 
-TEST_CASE("Dotio's statistics rows stay right-aligned without touch, whatever the rate (#1156)") {
-    const auto width = [](std::string_view text) { return dotio::hud_text_width(text); };
-    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{1280, 800}}) {
+TEST_CASE("Dotio's strip stands in the bottom right corner without touch, clear of the bars (#1156, #1237)") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
         CAPTURE(viewport.x);
         dotio::Application application(42);
         application.statistics = true;
         application.debug = true;
-        auto controls = dotio::touch_controls();
-        controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, viewport);
-        REQUIRE_FALSE(controls.shown());
         for (const int rate : {7, 144, 9999}) {
-            application.frame_rate.count(rate);
-            application.frame_rate.advance(1);
-            const auto hud = dotio::hud_layout(application, viewport, width, &controls);
-            const float scale = hud.statistics_scale;
-            CHECK(hud.rates_origin.x == doctest::Approx(viewport.x - (width(hud.rates) + 9) * scale));
-            CHECK(hud.population_origin.x ==
-                  doctest::Approx(viewport.x - (width(hud.population) + 9) * scale));
+            CAPTURE(rate);
+            rates(application, rate);
+            const auto hud = dotio::hud_layout(application, viewport);
+            const auto &panel = hud.strip.panel;
+            CHECK(panel.right() == doctest::Approx(viewport.x - hud::margin));
+            CHECK(panel.left() >= hud::margin - 0.01f);
+            CHECK(panel.bottom() <= viewport.y - hud::margin);
+            CHECK(apart(panel, hud.bars_group));
+            if (viewport.x >= 1280)
+                CHECK(panel.bottom() == doctest::Approx(viewport.y - hud::margin));
         }
     }
+}
+
+TEST_CASE("Dotio's strip stands above bars the player moved into its corner (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    dotio::HudPlaces places;
+    places.bars.placement = kinetra::ui::Placement{kinetra::ui::Anchor::bottom_right, {}};
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(viewport.x);
+        const auto hud = dotio::hud_layout(application, viewport, nullptr, places);
+        CHECK(hud.strip.panel.bottom() <= hud.bars_group.top());
+    }
+}
+
+TEST_CASE(
+    "Dotio's strip stays in the window under the toolbar and clear of the bars and the sticks, wherever the "
+    "player puts the bars (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    application.debug = true;
+    application.time().slower();
+    rates(application, 144);
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{640, 360}, Vec2{667, 375},
+                                Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}})
+        for (const bool touch : {false, true}) {
+            auto controls = dotio::touch_controls();
+            dotio::Actions read;
+            read.device = touch ? kinetra::Device::touch : kinetra::Device::keyboard;
+            controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), read, viewport);
+            REQUIRE(controls.shown() == touch);
+            const auto free = dotio::hud_layout(application, viewport, &controls);
+            const Vec2 room = viewport - free.bars_group.size;
+            for (int step = 0; step < 33 * 33; ++step) {
+                const int row = step / 33;
+                const Vec2 share{float(step % 33) / 32, float(row) / 32};
+                CAPTURE(viewport.x);
+                CAPTURE(touch);
+                CAPTURE(share.x);
+                CAPTURE(share.y);
+                dotio::HudPlaces places;
+                places.bars.placement = kinetra::ui::Placement{kinetra::ui::Anchor::top_left,
+                                                               Vec2{room.x * share.x, room.y * share.y} /
+                                                                   DebugMenu::scale(viewport)};
+                const auto hud = dotio::hud_layout(application, viewport, &controls, places);
+                const auto &panel = hud.strip.panel;
+                REQUIRE(panel.size.x > 0);
+                CHECK(panel.left() >= 0);
+                CHECK(panel.right() <= viewport.x);
+                CHECK(panel.top() >= kinetra::SettingsOverlay::toolbar_height);
+                CHECK(panel.bottom() <= viewport.y);
+                CHECK(apart(panel, hud.bars_group));
+                if (touch)
+                    for (const auto &state : controls.states()) {
+                        const Vec2 nearest{std::clamp(state.center.x, panel.left(), panel.right()),
+                                           std::clamp(state.center.y, panel.top(), panel.bottom())};
+                        CHECK(kinetra::length(state.center - nearest) >= state.radius);
+                    }
+            }
+        }
+}
+
+TEST_CASE("Dotio's strip stays clear of the corner map and of the inspector's space (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    application.debug = true;
+    application.time().slower();
+    rates(application, 144);
+    DebugMenu menu;
+    const auto theme = dotio::theme();
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}, Vec2{1920, 1080}})
+        for (const bool touch : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(touch);
+            auto controls = dotio::touch_controls();
+            dotio::Actions read;
+            read.device = touch ? kinetra::Device::touch : kinetra::Device::keyboard;
+            controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), read, viewport);
+            const auto panel = dotio::hud_layout(application, viewport, &controls).strip.panel;
+            const auto map = dotio::map_layout(application, theme, viewport, false);
+            REQUIRE(map.corner.has_value());
+            CHECK(apart(panel, *map.corner));
+            if (!touch)
+                CHECK(panel.top() >=
+                      inspector_area(menu, viewport, true, kinetra_lab::statistics_space).max.y);
+        }
+}
+
+TEST_CASE("Dotio's strip above bars the player moved up stays clear of the corner map (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    rates(application, 144);
+    const auto theme = dotio::theme();
+    for (const bool debug : {false, true})
+        for (const Vec2 viewport : {Vec2{390, 844}, Vec2{568, 320}, Vec2{640, 360}, Vec2{667, 375},
+                                    Vec2{844, 390}, Vec2{1280, 800}})
+            for (const bool touch : {false, true}) {
+                application.debug = debug;
+                auto controls = dotio::touch_controls();
+                dotio::Actions read;
+                read.device = touch ? kinetra::Device::touch : kinetra::Device::keyboard;
+                controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), read, viewport);
+                const Vec2 room =
+                    viewport - dotio::hud_layout(application, viewport, &controls).bars_group.size;
+                const auto map = dotio::map_layout(application, theme, viewport, false).corner;
+                REQUIRE(map.has_value());
+                for (int step = 0; step < 33 * 33; ++step) {
+                    const int row = step / 33;
+                    const Vec2 share{float(step % 33) / 32, float(row) / 32};
+                    CAPTURE(viewport.x);
+                    CAPTURE(debug);
+                    CAPTURE(touch);
+                    CAPTURE(share.x);
+                    CAPTURE(share.y);
+                    dotio::HudPlaces places;
+                    places.bars.placement = kinetra::ui::Placement{kinetra::ui::Anchor::top_left,
+                                                                   Vec2{room.x * share.x, room.y * share.y} /
+                                                                       DebugMenu::scale(viewport)};
+                    const auto hud = dotio::hud_layout(application, viewport, &controls, places);
+                    if (!apart(hud.bars_group, *map))
+                        continue;
+                    CHECK(apart(hud.strip.panel, *map));
+                    CHECK(apart(hud.strip.panel, hud.bars_group));
+                    CHECK(hud.strip.panel.left() >= 0);
+                }
+            }
+}
+
+TEST_CASE("Dotio's UPS meter measures against the set rate times the slow motion's speed (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    const auto ups = [&] {
+        const auto hud = dotio::hud_layout(application, {1280, 800});
+        return hud.statistics.back().at(1);
+    };
+    rates(application, 30);
+    CHECK(ups().value == "30 / 60");
+    CHECK(ups().meter.value() == doctest::Approx(0.5));
+    application.time().slower();
+    CHECK(ups().value == "30 / 30");
+    CHECK(ups().meter.value() == doctest::Approx(1));
+    application.statistics = false;
+    const auto off = dotio::hud_layout(application, {1280, 800});
+    CHECK(off.statistics.empty());
+    CHECK(off.strip.panel.size.x == 0);
 }
 
 TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sticks away from their rest "
           "(#1072)") {
     dotio::Application application(42);
-    const auto width = [](std::string_view text) { return kinetra::text_width(text); };
     constexpr Vec2 viewport{390, 844};
     auto controls = dotio::touch_controls();
     dotio::Actions touched;
@@ -535,7 +617,7 @@ TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sti
     SyntheticInput input;
     touched = controls.read(input.next_frame(), dotio::bindings(), touched, viewport);
     touched.device = kinetra::Device::touch;
-    const auto rest = dotio::hud_layout(application, viewport, width, &controls);
+    const auto rest = dotio::hud_layout(application, viewport, &controls);
     const auto move = controls.states()[0], fire = controls.states()[1];
     const Vec2 move_landing = move.center + Vec2{1.5f * move.radius, -1.5f * move.radius};
     const Vec2 fire_landing = fire.center + Vec2{-1.5f * fire.radius, -1.5f * fire.radius};
@@ -545,7 +627,7 @@ TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sti
     REQUIRE(controls.holds(2));
     REQUIRE(controls.states()[0].origin == move_landing);
     REQUIRE(controls.states()[1].origin == fire_landing);
-    const auto held = dotio::hud_layout(application, viewport, width, &controls);
+    const auto held = dotio::hud_layout(application, viewport, &controls);
     REQUIRE(held.bars.size() == rest.bars.size());
     for (std::size_t i = 0; i < rest.bars.size(); ++i) {
         CAPTURE(i);
@@ -578,18 +660,20 @@ TEST_CASE("Dotio draws its touch controls only while touch is the device") {
 }
 
 namespace {
-int statistics_pixels(const Runtime &runtime, std::vector<bool> *rows = nullptr) {
+int statistics_pixels(const Runtime &runtime, const kinetra::ui::Rect &panel,
+                      std::vector<bool> *rows = nullptr) {
     const auto &frame = runtime.reader().frame();
-    if (rows)
-        rows->assign(std::size_t(frame.height), false);
     int count = 0;
-    for (int y = 0; y < frame.height; ++y)
-        for (int x = frame.width - frame.width / 4; x < frame.width; ++x)
-            if (const auto pixel = frame.pixel(x, y); pixel[0] > 200 && pixel[1] > 200 && pixel[2] < 80) {
+    for (int y = int(panel.top()); y < std::min(frame.height, int(panel.bottom())); ++y) {
+        bool row = false;
+        for (int x = int(panel.left()); x < std::min(frame.width, int(panel.right())); ++x)
+            if (const auto pixel = frame.pixel(x, y); pixel[0] > 180 && pixel[1] > 180 && pixel[2] > 190) {
                 ++count;
-                if (rows)
-                    (*rows)[std::size_t(y)] = true;
+                row = true;
             }
+        if (rows)
+            rows->push_back(row);
+    }
     return count;
 }
 int ghost_marker_pixels(const Runtime &runtime) {
@@ -661,14 +745,14 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
     application.layers.deselect(dotio::Layer::ai_states);
     runtime.camera.pixels_per_unit = 25;
 }
-int statistics_bands(const Runtime &runtime) {
+int statistics_bands(const Runtime &runtime, const kinetra::ui::Rect &panel) {
     std::vector<bool> rows;
-    statistics_pixels(runtime, &rows);
-    int bands = 0;
-    bool previous = false;
+    statistics_pixels(runtime, panel, &rows);
+    constexpr int line_gap = 5;
+    int bands = 0, dark = line_gap;
     for (const bool row : rows) {
-        bands += row && !previous;
-        previous = row;
+        bands += row && dark >= line_gap;
+        dark = row ? 0 : dark + 1;
     }
     return bands;
 }
@@ -757,7 +841,14 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
     dotio::Application application(42);
     application.advance(0, {}, reopened.camera);
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
-    CHECK_MESSAGE(statistics_pixels(reopened) == 0, "Disabled statistics rendered outside debug mode");
+    const auto panel = [&] {
+        dotio::Application shown(42);
+        shown.statistics = true;
+        shown.debug = application.debug;
+        return dotio::hud_layout(shown, reopened.camera.viewport).strip.panel;
+    };
+    CHECK_MESSAGE(statistics_pixels(reopened, panel()) == 0,
+                  "Disabled statistics rendered outside debug mode");
     const auto geometry_triangles = [&]() {
         GLuint query = 0;
         glGenQueries(1, &query);
@@ -794,17 +885,17 @@ TEST_CASE("input culling statistics AI labels and the Ghost marker render as spe
 
     application.statistics = true;
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
-    CHECK_MESSAGE((!application.debug && statistics_pixels(reopened) > 0),
+    CHECK_MESSAGE((!application.debug && statistics_pixels(reopened, panel()) > 0),
                   "Enabled statistics are hidden outside debug mode");
-    CHECK_MESSAGE(statistics_bands(reopened) == 1, "Normal statistics is not a single row");
+    CHECK_MESSAGE(statistics_bands(reopened, panel()) == 1, "Normal statistics is not a single row");
     application.debug = true;
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
-    CHECK_MESSAGE(statistics_bands(reopened) == 2,
+    CHECK_MESSAGE(statistics_bands(reopened, panel()) == 2,
                   "Agent counts are not on a separate row above timing statistics");
     application.debug = false;
     application.statistics = false;
     dotio::render(reopened, application, settings_for(application), kinetra::DebugMenu{});
-    CHECK_MESSAGE(statistics_pixels(reopened) == 0, "Statistics toggle did not hide the overlay");
+    CHECK_MESSAGE(statistics_pixels(reopened, panel()) == 0, "Statistics toggle did not hide the overlay");
     application.debug = application.statistics = true;
     for (const auto layer : {dotio::Layer::velocity, dotio::Layer::collision_shapes, dotio::Layer::ai_states,
                              dotio::Layer::forces})
@@ -833,12 +924,14 @@ TEST_CASE(
     dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
     const auto &frame = runtime.reader().frame();
     REQUIRE(frame.width == 320);
+    const auto hud = dotio::hud_layout(application, runtime.camera.viewport);
+    const float edge = hud.strip.rows.back().back().item.right();
     int rightmost = -1;
-    for (int y = 0; y < frame.height; ++y)
-        for (int x = frame.width - frame.width / 4; x < frame.width; ++x)
-            if (const auto pixel = frame.pixel(x, y); pixel[0] > 200 && pixel[1] > 200 && pixel[2] < 80)
+    for (int y = int(hud.strip.panel.top()); y < int(hud.strip.panel.bottom()); ++y)
+        for (int x = int(hud.strip.panel.center().x); x < frame.width; ++x)
+            if (const auto pixel = frame.pixel(x, y); pixel[0] > 180 && pixel[1] > 180 && pixel[2] > 190)
                 rightmost = std::max(rightmost, x);
-    CHECK_MESSAGE((rightmost >= 320 - 9 - 3 && rightmost < 320 - 9),
+    CHECK_MESSAGE((float(rightmost) >= edge - 4 && float(rightmost) < edge + 1),
                   "right-aligned statistics do not end at their edge: ", rightmost);
 }
 
@@ -1704,7 +1797,6 @@ TEST_CASE("Dotio reaches the same states with sound on, with sound off, and neve
 
 TEST_CASE("Dotio's moved bars sit at their placement in both input modes, inside the window (#943)") {
     dotio::Application application(42);
-    const auto width = [](std::string_view text) { return kinetra::text_width(text); };
     using kinetra::ui::Anchor;
     using kinetra::ui::Placement;
     for (const Vec2 viewport : {Vec2{1920, 1080}, Vec2{1280, 800}, Vec2{390, 844}, Vec2{844, 390}}) {
@@ -1720,8 +1812,8 @@ TEST_CASE("Dotio's moved bars sit at their placement in both input modes, inside
             if (touch)
                 controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), touched, viewport);
             REQUIRE(controls.shown() == touch);
-            const auto automatic = dotio::hud_layout(application, viewport, width, &controls);
-            const auto none = dotio::hud_layout(application, viewport, width, &controls, dotio::HudPlaces{});
+            const auto automatic = dotio::hud_layout(application, viewport, &controls);
+            const auto none = dotio::hud_layout(application, viewport, &controls, dotio::HudPlaces{});
             CHECK(none.bars == automatic.bars);
             CHECK(automatic.bars_group.corner == automatic.bars[0].corner);
             CHECK(automatic.bars_group.bottom() == doctest::Approx(automatic.bars[2].bottom()));
@@ -1729,7 +1821,7 @@ TEST_CASE("Dotio's moved bars sit at their placement in both input modes, inside
 
             dotio::HudPlaces places;
             places.bars.placement = Placement{Anchor::top, {0, 20}};
-            const auto moved = dotio::hud_layout(application, viewport, width, &controls, places);
+            const auto moved = dotio::hud_layout(application, viewport, &controls, places);
             CHECK(moved.bars_group.size == automatic.bars_group.size);
             CHECK(moved.bars_group.center().x == doctest::Approx(viewport.x / 2));
             CHECK(moved.bars_group.top() ==
@@ -1742,7 +1834,7 @@ TEST_CASE("Dotio's moved bars sit at their placement in both input modes, inside
                       doctest::Approx(automatic.bars[i].corner.y - automatic.bars_group.corner.y));
             }
             places.bars.placement = Placement{Anchor::bottom_right, {300, 300}};
-            const auto clamped = dotio::hud_layout(application, viewport, width, &controls, places);
+            const auto clamped = dotio::hud_layout(application, viewport, &controls, places);
             CHECK(clamped.bars_group.left() >= 0);
             CHECK(clamped.bars_group.right() <= viewport.x + 0.01f);
             CHECK(clamped.bars_group.bottom() <= viewport.y + 0.01f);
@@ -1817,8 +1909,7 @@ TEST_CASE("the map's and the bars' opacity reach their drawing (#943)") {
         session->advance(0, input.next_frame(), runtime.camera);
         session->render(runtime);
         const auto map = dotio::map_layout(session->application(), theme, runtime.camera.viewport, false);
-        const auto hud = dotio::hud_layout(session->application(), runtime.camera.viewport,
-                                           [](std::string_view text) { return dotio::hud_text_width(text); });
+        const auto hud = dotio::hud_layout(session->application(), runtime.camera.viewport);
         const auto &frame = runtime.reader().frame();
         REQUIRE(map.corner.has_value());
         const auto at = [&](Vec2 point) {
@@ -3036,8 +3127,11 @@ TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again 
 namespace {
 struct FakePage final : kinetra_lab::PageFiles {
     std::vector<std::string> names, texts, media_types;
+    bool refuses{};
 
     bool download(std::string_view name, std::string_view bytes, std::string_view media_type) override {
+        if (refuses)
+            return false;
         names.emplace_back(name);
         texts.emplace_back(bytes);
         media_types.emplace_back(media_type);
@@ -3096,6 +3190,57 @@ TEST_CASE("on a page, DOWNLOAD in Dotio's studio and in its list hands out the k
     CHECK(page->media_types == std::vector<std::string>{"text/plain", "text/plain"});
     CHECK(page->names[0] == page->names[1]);
     CHECK(page->names[0].starts_with("dotio-replay-42-"));
+}
+
+TEST_CASE("a page that refuses a download shows the refusal in the studio's note, until a download is made "
+          "(#475)") {
+    Runtime runtime("Dotio replay refused", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+    const auto page = std::make_shared<FakePage>();
+    page->refuses = true;
+    memory->files = page;
+    auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
+    SyntheticInput input;
+    play_to_death(*session, input, runtime.camera);
+    session->render(runtime);
+    const auto watch = explained_rect(*session, dotio::studio_card);
+    REQUIRE(watch);
+    click(*session, input, runtime.camera, watch->center());
+    session->render(runtime);
+
+    const auto refusal_pixels = [&] {
+        const auto card = explained_rect(*session, dotio::studio_card);
+        REQUIRE(card);
+        const auto danger = dotio::theme().colors.danger;
+        const auto &frame = runtime.reader().frame();
+        const auto near = [](std::uint8_t channel, float value) {
+            return std::abs(float(channel) - value * 255) <= 8;
+        };
+        int count = 0;
+        for (int y = int(card->top()); y < int(card->bottom()); ++y)
+            for (int x = int(card->left()); x < int(card->right()); ++x) {
+                const auto pixel = frame.pixel(x, y);
+                count += near(pixel[0], danger.r) && near(pixel[1], danger.g) && near(pixel[2], danger.b);
+            }
+        return count;
+    };
+    const auto press_download = [&] {
+        const auto button = last_explained_rect(*session, dotio::studio_card);
+        REQUIRE(button);
+        click(*session, input, runtime.camera, button->center());
+        session->render(runtime);
+    };
+    CHECK(refusal_pixels() == 0);
+    press_download();
+    CHECK(page->texts.empty());
+    CHECK(refusal_pixels() > 50);
+
+    page->refuses = false;
+    press_download();
+    CHECK(page->texts.size() == 1);
+    CHECK(refusal_pixels() == 0);
 }
 
 #ifndef _WIN32
@@ -3511,7 +3656,7 @@ TEST_CASE("Dotio's moment texts stand inside the upper third, clear of the playe
                     dotio::map_layout(scene.application, scene.runtime.theme(), size, false).corner;
                 REQUIRE(map);
                 CHECK_FALSE(overlap(text, *map));
-                const auto hud = dotio::hud_layout(scene.application, size, dotio::hud_text_width);
+                const auto hud = dotio::hud_layout(scene.application, size);
                 CHECK_FALSE(overlap(text, hud.bars_group));
                 scene.advance(dotio::wave_text_seconds);
                 CHECK((scene.pixels() == before) == !death);
@@ -3528,7 +3673,7 @@ TEST_CASE("a moment's text makes room for bars dragged to the top of the screen"
         camera.viewport = size;
         camera.pixels_per_unit = dotio::initial_zoom;
         application.advance(0, {}, camera);
-        const float width = dotio::hud_text_width(dotio::wave_text);
+        const float width = ui::text_width(dotio::theme(), ui::TextRole::body, dotio::wave_text);
         const auto place = [&](const dotio::HudPlaces &places) {
             return dotio::moment_text_layout(application, dotio::theme(), camera, width, false, nullptr,
                                              places);
@@ -3537,8 +3682,7 @@ TEST_CASE("a moment's text makes room for bars dragged to the top of the screen"
         places.map_minimized = true;
         places.bars.placement = ui::Placement{.anchor = ui::Anchor::top, .offset = {}};
         const auto moved = place(places);
-        const auto bars =
-            dotio::hud_layout(application, size, dotio::hud_text_width, nullptr, places).bars_group;
+        const auto bars = dotio::hud_layout(application, size, nullptr, places).bars_group;
         const Vec2 text = Vec2{width, font::cap_height} * moved.scale;
         CHECK_FALSE(overlap({moved.center - text / 2, text}, bars));
     }

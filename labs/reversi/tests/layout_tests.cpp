@@ -90,3 +90,28 @@ TEST_CASE("a window without room still gives a board") {
         CHECK(layout.board.size.x == layout.board.size.y);
     }
 }
+
+TEST_CASE("while a window is dragged from small to large, every part stays whole and has its place") {
+    for (float width = 320; width <= 2000; width += 24)
+        for (float height = 390; height <= 1400; height += 22) {
+            if (width < 844 && height < 568)
+                continue;
+            CAPTURE(width);
+            CAPTURE(height);
+            const Layout layout = layout_for({width, height});
+            REQUIRE(layout.board.size.x == layout.board.size.y);
+            const std::array parts{layout.board,  layout.human,   layout.opponent,
+                                   layout.status, layout.insight, layout.actions};
+            for (std::size_t one = 0; one < parts.size(); ++one) {
+                CAPTURE(one);
+                REQUIRE(parts[one].size.x > 0);
+                REQUIRE(parts[one].left() >= 0);
+                REQUIRE(parts[one].top() >= kinetra::SettingsOverlay::toolbar_height);
+                REQUIRE(parts[one].right() <= width);
+                REQUIRE(parts[one].bottom() <= height);
+                for (std::size_t other = one + 1; other < parts.size(); ++other)
+                    REQUIRE_FALSE(overlap(parts[one], parts[other]));
+            }
+            REQUIRE(layout.actions.size.y >= kinetra::min_touch_target);
+        }
+}

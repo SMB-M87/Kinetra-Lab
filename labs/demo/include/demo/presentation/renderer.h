@@ -10,12 +10,14 @@
 #include <kinetra/runtime/inspector_view.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/touch_controls.h>
 #include <kinetra/view/motion.h>
 #include <kinetra/view/particles.h>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace demo {
 namespace motion_color {
@@ -47,11 +49,14 @@ struct FrameOverlays {
 
 kinetra::ui::TouchControls<Action> touch_controls();
 struct StatisticsPlace {
-    kinetra::ui::Rect band;
-    kinetra::Vec2 origin{};
+    kinetra::ui::StatusStripLayout strip;
     float scale{};
 };
-StatisticsPlace statistics_place(kinetra::Vec2 viewport, std::string_view text,
+std::vector<kinetra::ui::StatusRow> statistics_rows(const Application &application,
+                                                    const FrameOverlays &overlays,
+                                                    const kinetra::ui::Theme &theme);
+StatisticsPlace statistics_place(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
+                                 const std::vector<kinetra::ui::StatusRow> &rows,
                                  const kinetra::ui::TouchControls<Action> *controls = nullptr);
 
 void render(kinetra::Runtime &runtime, const Application &application, const Layers &layers = {},

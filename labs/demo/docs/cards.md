@@ -450,8 +450,8 @@ try: Hide the menu and see that the layers stay on.
 
 ```card id=demo.settings.statistics
 title: Statistics
-what: Shows or hides the statistics line at the bottom.
-why: The line costs nothing to keep; hide it for a clean picture.
+what: Shows or hides the statistics strip at the bottom.
+why: The strip costs nothing to keep; hide it for a clean picture.
 try: Turn it off for a screenshot.
 ```
 
@@ -511,6 +511,13 @@ why: It replaces what this browser keeps under the same names, then the page sta
 try: Import the file you exported elsewhere.
 ```
 
+```card id=demo.settings.this_browser
+title: This browser
+what: Says whether this browser keeps your data or may clear it, and how much there is.
+why: A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.
+try: Press it to read what this browser answered, then EXPORT a copy.
+```
+
 ```card id=demo.settings.sim_controls
 title: Sim controls
 what: The keys and clicks that move the player and command agents.
@@ -548,13 +555,13 @@ try: Start the same scene with the same seed and see it repeat.
 
 ## The rest of the screen
 
-The statistics line, the touch controls, the frame-time graph, the inspector and the `?` button.
+The statistics strip, the touch controls, the frame-time graph, the inspector and the `?` button.
 
 ```card id=demo.hud.statistics
-title: Statistics line
-what: Frames per second, awake agents, chunks or scene, avoidance model, pause and slow motion.
-why: It counts what costs time, so a slow frame can be traced to its cause.
-try: Walk through Terrain and watch AGENTS and CHUNKS change.
+title: Statistics strip
+what: Frames, updates reached of the rate set, awake agents, chunks or scene, run state, avoidance.
+why: The bar under UPS fills to the share of the rate reached, and the counts say why.
+try: Walk through Terrain and watch Agents and Chunks change.
 ```
 
 ```card id=demo.hud.move_stick

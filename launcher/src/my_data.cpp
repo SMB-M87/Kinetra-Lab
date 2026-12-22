@@ -34,6 +34,23 @@ std::string size_text(std::size_t bytes) {
     return text;
 }
 
+std::string kept_size(std::size_t bytes) {
+    constexpr std::size_t kilobyte = 1024, megabyte = kilobyte * kilobyte;
+    const auto kilobytes = (bytes + kilobyte - 1) / kilobyte;
+    if (kilobytes < kilobyte)
+        return std::to_string(kilobytes) + " KB";
+    char text[32];
+    std::snprintf(text, sizeof text, "%.1f MB", static_cast<double>(bytes) / static_cast<double>(megabyte));
+    return text;
+}
+
+std::optional<kinetra_lab::Keeping> browser_keeping(const kinetra_lab::Store &store) {
+    if (dynamic_cast<const kinetra_lab::MemoryStore *>(&store))
+        return std::nullopt;
+    const auto *web = dynamic_cast<const kinetra_lab::WebStore *>(&store);
+    return web ? web->keeping() : kinetra_lab::Keeping::unknown;
+}
+
 std::string folder_text(const kinetra_lab::Store &store) {
     if (dynamic_cast<const kinetra_lab::FolderStore *>(&store))
         return "Your settings, Dotio's records and your scene files are files in\n" + data_place(store) +
@@ -42,6 +59,41 @@ std::string folder_text(const kinetra_lab::Store &store) {
     return "Your settings, Dotio's records and your scene files are kept in " + data_place(store) + ".";
 }
 
+}
+
+std::string browser_info(const kinetra_lab::Store &store) {
+    const auto keeping = browser_keeping(store);
+    if (!keeping)
+        return "KEEPS NOTHING. EXPORT KEEPS A COPY.";
+    const auto size = " (" + kept_size(kinetra_lab::kept_bytes(store)) + ")";
+    if (*keeping == kinetra_lab::Keeping::kept)
+        return "KEEPS IT" + size;
+    return "MAY CLEAR WHAT IT KEEPS" + size + ". EXPORT KEEPS A COPY.";
+}
+
+std::string browser_text(const kinetra_lab::Store &store) {
+    const auto keeping = browser_keeping(store);
+    if (!keeping)
+        return "This page keeps nothing in the browser: your settings, Dotio's records and your scene files "
+               "are gone when the page closes.\nEXPORT keeps a copy in a file; IMPORT takes it into a "
+               "browser "
+               "that keeps them.";
+    const auto kept = "Your settings, Dotio's records and your scene files take " +
+                      kept_size(kinetra_lab::kept_bytes(store)) + " in this browser. ";
+    const std::string copy = "\nEXPORT keeps a copy in a file; IMPORT takes it back, here or elsewhere.";
+    switch (*keeping) {
+    case kinetra_lab::Keeping::kept:
+        return kept + "It has agreed to keep them; they go only when you clear this site's data yourself." +
+               copy;
+    case kinetra_lab::Keeping::may_clear:
+        return kept +
+               "It may clear them when it runs short of space or when you stay away for a while. Coming back "
+               "often, or adding the page to your home screen, can make it keep them." +
+               copy;
+    case kinetra_lab::Keeping::unknown:
+        break;
+    }
+    return kept + "It has not said yet whether it keeps them, so it may clear them." + copy;
 }
 
 std::string data_place(const kinetra_lab::Store &store) {
@@ -67,8 +119,10 @@ std::vector<kinetra::ActionRow> MyData::rows() {
         };
     };
     if (files_)
-        return {{.label = "EXPORT", .on_press = pressed(my_data_export), .info = "TO A FILE"},
-                {.label = "IMPORT", .on_press = pressed(my_data_import), .info = "FROM A FILE"}};
+        return {
+            {.label = "EXPORT", .on_press = pressed(my_data_export), .info = "TO A FILE"},
+            {.label = "IMPORT", .on_press = pressed(my_data_import), .info = "FROM A FILE"},
+            {.label = "THIS BROWSER", .on_press = pressed(my_data_browser), .info = browser_info(*store_)}};
     const bool folder = dynamic_cast<const kinetra_lab::FolderStore *>(store_.get()) != nullptr;
     return {
         {.label = "DATA FOLDER", .on_press = pressed(0), .info = folder ? data_place(*store_) : "NOT KEPT"}};
@@ -79,6 +133,8 @@ std::unique_ptr<kinetra::Session> MyData::press(std::size_t row) {
         return std::make_unique<Notice>("DATA FOLDER", folder_text(*store_), window());
     if (row == my_data_export)
         return export_data(*store_, *files_);
+    if (row == my_data_browser)
+        return std::make_unique<Notice>("THIS BROWSER", browser_text(*store_), window());
     files_->choose();
     return std::make_unique<ImportWait>(store_, files_);
 }

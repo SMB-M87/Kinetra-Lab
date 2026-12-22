@@ -7,10 +7,10 @@
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/status.h"
 #include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/frame_time_graph.h>
-#include <kinetra/runtime/help_view.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/inspector_view.h>
@@ -486,12 +486,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         draw_world(runtime, application);
     }
     const auto &player = world.get_player();
-    const auto hud = hud_layout(
-        application, runtime.camera.viewport,
-        [&runtime](std::string_view text) {
-            return ui::drawn_text_width(runtime, runtime.theme(), ui::TextRole::body, text);
-        },
-        controls, places);
+    const auto hud = hud_layout(application, runtime.camera.viewport, controls, places);
     const std::array values{player.health / player.max_health, player.mana / player.max_mana,
                             static_cast<float>(player.kills - 1) / player.max_bullet_kills};
     {
@@ -507,12 +502,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                           bar.corner + Vec2{4, 4} * hud.scale, hud.scale, runtime.theme().colors.bright);
         }
     }
-    if (!hud.population.empty())
-        ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, hud.population, hud.population_origin,
-                      hud.statistics_scale, hud::statistics_color);
-    if (!hud.rates.empty())
-        ui::draw_text(runtime, runtime.theme(), ui::TextRole::body, hud.rates, hud.rates_origin,
-                      hud.statistics_scale, hud::statistics_color);
+    ui::draw_status_strip(runtime, runtime.theme(), hud.statistics, hud.strip, hud.statistics_scale);
     if (controls)
         controls->draw(runtime, runtime.theme());
     draw_map(runtime, application, snapshot.has_value(), places);
@@ -527,10 +517,6 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     if (on_top)
         on_top(runtime.camera);
     runtime.end();
-}
-
-float hud_text_width(std::string_view text) {
-    return ui::text_width(dotio::theme(), ui::TextRole::body, text);
 }
 
 float hud_grip_size(Vec2 viewport) {
@@ -548,20 +534,31 @@ ui::Rect hud_bounds(Vec2 viewport) {
 
 namespace {
 
-float widest_statistics(const std::function<float(std::string_view)> &width, bool debug) {
-    const std::string rates = "FPS 9999 UPS 9999 TPS 9999";
-    float widest = debug ? width("AGENTS 9999 ACTIVE 9999") : 0;
-    TimeControl time;
-    for (std::size_t i = 0; i < TimeControl::speeds.size(); ++i, time.slower())
-        widest = std::max(widest, width(rates + " SLOW " + std::string(time.speed_label())));
-    return widest;
+std::vector<ui::StatusRow> statistics_rows(Application &application) {
+    std::vector<ui::StatusRow> rows;
+    if (application.debug) {
+        const auto counts = application.agent_counts();
+        rows.push_back(
+            {{"Agents", std::to_string(counts.loaded)}, {"Active", std::to_string(counts.active)}});
+    }
+    const auto &time = application.time();
+    rows.push_back({{"FPS", std::to_string(int(application.frame_rate.rate()))},
+                    kinetra_lab::ups_item(application.update_rate.rate(), time.rate(double(application.ups))),
+                    {"TPS", std::to_string(int(application.decision_rate.rate()))}});
+    if (time.speed() != 1)
+        rows.back().push_back({"Speed", std::string(time.speed_label())});
+    return rows;
+}
+
+bool overlap(const ui::Rect &a, const ui::Rect &b) {
+    const auto box = [](const ui::Rect &rect) { return kinetra::Aabb{rect.corner, rect.corner + rect.size}; };
+    return box(a).overlaps(box(b));
 }
 
 }
 
-HudLayout hud_layout(Application &application, Vec2 viewport,
-                     const std::function<float(std::string_view)> &width,
-                     const ui::TouchControls<Action> *controls, const HudPlaces &places) {
+HudLayout hud_layout(Application &application, Vec2 viewport, const ui::TouchControls<Action> *controls,
+                     const HudPlaces &places) {
     HudLayout hud;
     const float window_scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
     hud.scale = window_scale;
@@ -595,36 +592,33 @@ HudLayout hud_layout(Application &application, Vec2 viewport,
     }
     if (!application.statistics)
         return hud;
-    hud.rates = "FPS " + std::to_string(int(application.frame_rate.rate())) + " UPS " +
-                std::to_string(int(application.update_rate.rate())) + " TPS " +
-                std::to_string(int(application.decision_rate.rate()));
-    if (application.time().speed() != 1)
-        hud.rates += " SLOW " + std::string(application.time().speed_label());
-    if (application.debug) {
-        const auto counts = application.agent_counts();
-        hud.population =
-            "AGENTS " + std::to_string(counts.loaded) + " ACTIVE " + std::to_string(counts.active);
-    }
-    const float widest = std::max(width(hud.rates), width(hud.population));
-    hud.statistics_scale = std::min(window_scale, viewport.x / (widest + 17));
-    const bool overlaps_hud = viewport.x - (widest + 9) * hud.statistics_scale < 200 * hud.scale;
-    float start = 0;
-    if (touch) {
-        const float held = std::max(widest, widest_statistics(width, application.debug));
-        const float room = viewport.x - std::min(hud.bars_group.corner.x, viewport.x / 2);
-        hud.statistics_scale = std::min(window_scale, room / (held + 9));
-        start = std::min(hud.bars_group.corner.x, viewport.x - (held + 9) * hud.statistics_scale);
-    }
-    const float baseline = touch ? controls_top - 11 * hud.statistics_scale
-                                 : viewport.y - (overlaps_hud ? 80 : 18) * hud.statistics_scale;
-    const auto row = [&](const std::string &text, float y, Vec2 &origin, ui::Rect &rect) {
-        const float scale = hud.statistics_scale;
-        origin = {touch ? start : viewport.x - (width(text) + 9) * scale, y};
-        rect = {origin - Vec2{2, 2} * scale, Vec2{width(text) + 4, 11} * scale};
+    hud.statistics = statistics_rows(application);
+    hud.statistics_scale = std::min(hud::text_scale, window_scale);
+    const auto look = dotio::theme();
+    const float start = touch ? std::min(hud.bars_group.left(), viewport.x / 2) : hud::margin;
+    const float bottom = touch ? controls_top - hud::margin : viewport.y - hud::margin;
+    const auto strip_at = [&](Vec2 bottom_left) {
+        return ui::status_strip_layout(look, hud.statistics, bottom_left, viewport.x - hud::margin - start,
+                                       hud.statistics_scale);
     };
-    if (!hud.population.empty())
-        row(hud.population, baseline - 12 * hud.statistics_scale, hud.population_origin, hud.population_rect);
-    row(hud.rates, baseline, hud.rates_origin, hud.rates_rect);
+    hud.strip = strip_at({start, bottom});
+    const float strip_left = touch ? start : viewport.x - hud::margin - hud.strip.panel.size.x;
+    hud.strip = strip_at({strip_left, bottom});
+    if (overlap(hud.strip.panel, hud.bars_group)) {
+        const Vec2 above{strip_left, hud.bars_group.top() - hud::margin};
+        hud.strip = strip_at(above);
+        const float room = above.y - hud_bounds(viewport).top();
+        if (hud.strip.panel.size.y > room) {
+            hud.statistics_scale *= room / hud.strip.panel.size.y;
+            hud.strip = strip_at(above);
+        }
+        const auto map = map_layout(application, look, viewport, false, places).corner;
+        if (map && overlap(hud.strip.panel, *map)) {
+            const float beside = map->left() - hud::margin - hud.strip.panel.size.x;
+            if (beside >= hud::margin)
+                hud.strip = strip_at({beside, above.y});
+        }
+    }
     return hud;
 }
 
@@ -640,11 +634,9 @@ MomentTextLayout moment_text_layout(Application &application, const ui::Theme &t
     const float gap = theme.metrics.padding * window_scale;
 
     std::vector<ui::Rect> taken;
-    const auto hud = hud_layout(
-        application, viewport, [](std::string_view text) { return hud_text_width(text); }, controls, places);
+    const auto hud = hud_layout(application, viewport, controls, places);
     taken.push_back(hud.bars_group);
-    taken.push_back(hud.rates_rect);
-    taken.push_back(hud.population_rect);
+    taken.push_back(hud.strip.panel);
     if (const auto corner = map_layout(application, theme, viewport, inspecting, places).corner)
         taken.push_back(*corner);
     const auto &body = application.simulation().get_player().body;
@@ -716,14 +708,13 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         circle(player.body.position, player.body.radius, "dotio.object.player");
     }
     const auto viewport = camera.viewport;
-    const auto hud = hud_layout(
-        application, viewport, [](std::string_view text) { return hud_text_width(text); }, controls, places);
+    const auto hud = hud_layout(application, viewport, controls, places);
     for (std::size_t i = 0; i < hud.bars.size(); ++i)
         frame.explain(hud.bars[i], bar_cards[i]);
-    if (!hud.population.empty())
-        frame.explain(hud.population_rect, "dotio.hud.population");
-    if (!hud.rates.empty())
-        frame.explain(hud.rates_rect, "dotio.hud.rates");
+    for (std::size_t row = 0; row < hud.strip.rows.size(); ++row)
+        for (const auto &place : hud.strip.rows[row])
+            frame.explain(place.item,
+                          row + 1 < hud.strip.rows.size() ? "dotio.hud.population" : "dotio.hud.rates");
     if (controls && controls->shown()) {
         constexpr std::array control_cards{"dotio.hud.move_stick", "dotio.hud.fire_stick"};
         const auto states = controls->states();
