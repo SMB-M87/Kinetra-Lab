@@ -105,9 +105,7 @@ class Simulation {
 
     bool select_or_target(kinetra::Vec2 destination);
 
-    void select(std::size_t agent);
-
-    bool target_selected(kinetra::Vec2 destination);
+    bool select(kinetra::BodyHandle body);
 
     void target_agents(kinetra::Vec2 destination);
 

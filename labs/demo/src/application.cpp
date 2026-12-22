@@ -55,16 +55,9 @@ void Application::update_camera(double elapsed, const FrameCommands &commands, k
     camera.position.y = std::clamp(camera.position.y, -100000.f, 100000.f);
 }
 
-bool Application::select_agent(const kinetra::SceneCamera &eye, kinetra::Vec2 pixel) {
-    const auto agent = picked_agent(simulation_, eye, pixel);
-    if (agent)
-        simulation_.select(*agent);
-    return agent.has_value();
-}
-
 void Application::apply_pointer(const PointerCommand &command, const kinetra::SceneCamera &eye) {
-    const bool flat = eye.view().mode == kinetra::ViewMode::flat;
-    const auto destination = eye.ground(command.screen_position);
+    const auto pointed = pointed_at(simulation_, eye, command.screen_position);
+    const auto destination = pointed.at;
     switch (command.action) {
     case PointerAction::clear_selection:
         simulation_.clear_selection();
@@ -78,8 +71,7 @@ void Application::apply_pointer(const PointerCommand &command, const kinetra::Sc
         report(ActionResult::agent_goals_set, destination);
         break;
     case PointerAction::walk:
-        if (flat ? simulation_.select_or_target(destination)
-                 : select_agent(eye, command.screen_position) || simulation_.target_selected(destination))
+        if ((pointed.body && simulation_.select(*pointed.body)) || simulation_.select_or_target(destination))
             break;
         report(simulation_.walk_to(destination) ? ActionResult::walking : ActionResult::no_route,
                destination);

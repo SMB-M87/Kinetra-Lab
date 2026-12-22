@@ -215,14 +215,8 @@ bool Simulation::walk_to(Vec2 destination) {
 }
 
 bool Simulation::select_or_target(Vec2 destination) {
-    return selection_.pick(population_.agents(), bodies_, destination) || target_selected(destination);
-}
-
-void Simulation::select(std::size_t agent) {
-    selection_.choose(population_.agents()[agent]);
-}
-
-bool Simulation::target_selected(Vec2 destination) {
+    if (selection_.pick(population_.agents(), bodies_, destination))
+        return true;
     if (selection_.home()) {
         if (const auto index = selection_.index(population_.agents())) {
             command_agent(*index, destination);
@@ -230,6 +224,15 @@ bool Simulation::target_selected(Vec2 destination) {
         }
         selection_.clear();
     }
+    return false;
+}
+
+bool Simulation::select(BodyHandle body) {
+    for (const auto &agent : population_.agents())
+        if (agent.active() && agent.body() == body) {
+            selection_.choose(agent);
+            return true;
+        }
     return false;
 }
 

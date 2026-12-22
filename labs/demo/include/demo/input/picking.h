@@ -6,7 +6,6 @@
 #include <kinetra/simulation/physics.h>
 #include <kinetra/view/scene_camera.h>
 
-#include <cstddef>
 #include <optional>
 
 namespace demo {
@@ -21,7 +20,11 @@ inline constexpr float farthest_floor = 1000;
 
 kinetra::Aabb visible_floor(const kinetra::SceneCamera &eye);
 
-std::optional<std::size_t> picked_agent(const Simulation &simulation, const kinetra::SceneCamera &eye,
-                                        kinetra::Vec2 pixel);
+struct Pointed {
+    std::optional<kinetra::BodyHandle> body;
+    kinetra::Vec2 at;
+};
+
+Pointed pointed_at(const Simulation &simulation, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
 
 }

@@ -1,13 +1,15 @@
 #include "demo/input/picking.h"
 
+#include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math3.h>
-#include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
-#include <vector>
 
 namespace demo {
 using namespace kinetra;
+namespace {
+constexpr float sight_radius = 0.001f;
+}
 
 float height_of(const Body &body, bool is_player) {
     if (is_player)
@@ -40,28 +42,40 @@ Aabb visible_floor(const SceneCamera &eye) {
             {std::min(floor.max.x, farthest.x), std::min(floor.max.y, farthest.y)}};
 }
 
-std::optional<std::size_t> picked_agent(const Simulation &simulation, const SceneCamera &eye, Vec2 pixel) {
-    struct Candidate {
-        std::size_t agent;
-        float depth;
+Pointed pointed_at(const Simulation &simulation, const SceneCamera &eye, Vec2 pixel) {
+    const Vec2 floor = eye.ground(pixel);
+    if (eye.view().mode == ViewMode::flat)
+        return {std::nullopt, floor};
+    const Ray3 sight = eye.ray(pixel);
+    const auto &world = simulation.bodies().world();
+    struct Hit {
+        BodyHandle body;
+        Vec2 at;
+        float height, off_center;
     };
-    const auto agents = simulation.population().agents();
-    const auto body_of = [&](std::size_t agent) -> const Body & {
-        return simulation.bodies().body(agents[agent].body());
-    };
-    std::vector<Candidate> candidates;
-    for (std::size_t i = 0; i < agents.size(); ++i)
-        if (agents[i].active())
-            candidates.push_back({i, eye.depth(at_height(body_of(i).position, 0))});
-    std::ranges::stable_sort(candidates, {}, &Candidate::depth);
-    std::vector<ui::Rect> boxes;
-    boxes.reserve(candidates.size());
-    for (const auto &candidate : candidates) {
-        const Body &body = body_of(candidate.agent);
-        boxes.push_back(screen_bounds(eye, bounds(body), 0, height_of(body, false)).value_or(ui::Rect{}));
+    std::optional<Hit> nearest;
+    for (const auto handle : world.handles()) {
+        Body solid = world.body(handle);
+        const float top = height_of(solid, handle == simulation.bodies().player());
+        const Vec3 entered = sight.at((top - sight.origin.z) / sight.direction.z);
+        Body tip;
+        tip.radius = sight_radius;
+        tip.position = {entered.x, entered.y};
+        tip.velocity = floor - tip.position;
+        if (!bounds(tip).merged(Aabb{floor, floor}).overlaps(bounds(solid)))
+            continue;
+        solid.velocity = {};
+        solid.angular_velocity = 0;
+        const auto met = time_of_impact(tip, solid, 1);
+        if (!met)
+            continue;
+        const Hit hit{handle, lerp(tip.position, floor, met->time), top * (1 - met->time),
+                      distance(tip.position, solid.position)};
+        if (!nearest || hit.height > nearest->height ||
+            (hit.height == nearest->height && hit.off_center < nearest->off_center))
+            nearest = hit;
     }
-    const auto hit = ui::touch_hit(boxes, pixel, 2 * Selection::reach * eye.camera().pixels_per_unit);
-    return hit ? std::optional(candidates[*hit].agent) : std::nullopt;
+    return nearest ? Pointed{nearest->body, nearest->at} : Pointed{std::nullopt, floor};
 }
 
 }

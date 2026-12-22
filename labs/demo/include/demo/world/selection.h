@@ -14,8 +14,6 @@ namespace demo {
 
 class Selection {
   public:
-    static constexpr float reach = 1;
-
     std::optional<kinetra::Vec2> home() const { return home_; }
 
     bool pick(std::span<const Agent> agents, const BodyStore &bodies, kinetra::Vec2 point);

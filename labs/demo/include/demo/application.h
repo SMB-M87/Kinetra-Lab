@@ -72,7 +72,6 @@ class Application {
     void run_ticks(std::uint64_t steps, const FrameCommands &commands);
     void update_camera(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera);
     void apply_pointer(const PointerCommand &command, const kinetra::SceneCamera &eye);
-    bool select_agent(const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
     void report(ActionResult result, kinetra::Vec2 at);
 };
 
