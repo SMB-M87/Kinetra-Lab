@@ -15,7 +15,7 @@ namespace reversi {
 inline constexpr std::uint64_t review_node_budget = 20'000;
 inline constexpr kinetra::GameValue points_per_disc = 100;
 
-int discs_in(kinetra::GameValue value);
+int discs_between(kinetra::GameValue best, kinetra::GameValue played);
 
 struct Judgement {
     Side mover{Side::black};

@@ -45,14 +45,24 @@ std::vector<Judgement> judgements(const Review &review) {
 }
 }
 
-TEST_CASE("a value of the search is told in discs, rounded to the nearest") {
-    CHECK(discs_in(0) == 0);
-    CHECK(discs_in(points_per_disc) == 1);
-    CHECK(discs_in(points_per_disc / 2 - 1) == 0);
-    CHECK(discs_in(-points_per_disc / 2) == -1);
-    CHECK(discs_in(-3 * points_per_disc) == -3);
-    CHECK(discs_in(12 * final_disc_value) == 12);
-    CHECK(discs_in(-64 * final_disc_value) == -64);
+TEST_CASE("a cost is the gap between two values in discs, rounded once") {
+    constexpr kinetra::GameValue half = points_per_disc / 2;
+    CHECK(discs_between(half, half - 1) == 0);
+    CHECK(discs_between(half - 1, -half) == 1);
+    CHECK(discs_between(half - 1, 0) == 0);
+    CHECK(discs_between(half, 0) == 1);
+    CHECK(discs_between(points_per_disc, -2 * points_per_disc) == 3);
+    CHECK(discs_between(0, points_per_disc) == 0);
+    CHECK(discs_between(12 * final_disc_value, -3 * final_disc_value) == 15);
+    CHECK(discs_between(12 * final_disc_value, 0) == 12);
+}
+
+TEST_CASE("a sure end and an estimate are compared on one scale, and a better move always costs") {
+    CHECK(discs_between(47 * final_disc_value, 40 * points_per_disc) == 7);
+    CHECK(discs_between(47 * final_disc_value, 66 * points_per_disc) == 1);
+    CHECK(discs_between(-66 * points_per_disc, -58 * final_disc_value) == 1);
+    CHECK(discs_between(-20 * points_per_disc, -58 * final_disc_value) == 38);
+    CHECK(discs_between(80 * points_per_disc, -80 * points_per_disc) == 2 * square_count);
 }
 
 TEST_CASE("a review is the same in any slices, and after a rest") {

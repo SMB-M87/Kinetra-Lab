@@ -26,10 +26,15 @@ kinetra::GameValue value_of(const Answer &answer, Move move) {
     return found->value;
 }
 
+kinetra::GameValue points_of(kinetra::GameValue value) {
+    constexpr kinetra::GameValue full_board = square_count * points_per_disc;
+    return ends_game(value) ? value / final_disc_value * points_per_disc
+                            : std::clamp(value, -full_board, full_board);
+}
+
 Judgement judged_by(const Answer &answer, Side mover, Move played) {
-    const int best = discs_in(value_for(mover, answer.value));
-    const int got = discs_in(value_for(mover, value_of(answer, played)));
-    const int lost = std::max(0, best - got);
+    const int lost =
+        discs_between(value_for(mover, answer.value), value_for(mover, value_of(answer, played)));
     return {.mover = mover,
             .played = played,
             .best = lost > 0 ? answer.move : played,
@@ -39,11 +44,12 @@ Judgement judged_by(const Answer &answer, Side mover, Move played) {
 }
 }
 
-int discs_in(kinetra::GameValue value) {
-    if (ends_game(value))
-        return static_cast<int>(value / final_disc_value);
-    const kinetra::GameValue half = value < 0 ? -points_per_disc / 2 : points_per_disc / 2;
-    return static_cast<int>((value + half) / points_per_disc);
+int discs_between(kinetra::GameValue best, kinetra::GameValue played) {
+    if (best <= played)
+        return 0;
+    const kinetra::GameValue gap = points_of(best) - points_of(played);
+    const int discs = static_cast<int>((gap + points_per_disc / 2) / points_per_disc);
+    return ends_game(best) == ends_game(played) ? discs : std::max(1, discs);
 }
 
 struct Review::Search {
