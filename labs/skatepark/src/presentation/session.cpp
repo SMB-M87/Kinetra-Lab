@@ -11,6 +11,7 @@
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/presentation/ride_camera.h"
 #include "skatepark/presentation/ride_screen.h"
+#include "skatepark/presentation/rider_model.h"
 #include "skatepark/presentation/skateboard.h"
 #include "skatepark/presentation/surroundings_model.h"
 #include "skatepark/presentation/theme.h"
@@ -76,7 +77,8 @@ class ParkSession final : public RideSession {
     ParkSession(Park park, const Spot &start, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : park_(std::move(park)), extent_(park_extent(park_)), place_(park_scene(park_)),
           rider_(place_.scene, start), model_(park_), surroundings_(surroundings(park_)),
-          motion_(rider_.state().board), accessibility_(kinetra_lab::accessibility_of(guide)),
+          motion_(rider_.state().board), figure_(place_.scene, rider_.state()),
+          figure_motion_(figure_.pose()), accessibility_(kinetra_lab::accessibility_of(guide)),
           my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
         scene_.murals = mural_image();
@@ -123,7 +125,7 @@ class ParkSession final : public RideSession {
         sound_.flush(runtime);
         if (view_ == RideView::behind) {
             runtime.begin(scene_.light.horizon);
-            show_board();
+            show_board_and_rider();
             runtime.draw(scene_, camera_.eye(runtime.camera.viewport));
         } else {
             runtime.begin(park_surroundings);
@@ -194,8 +196,14 @@ class ParkSession final : public RideSession {
                                            double elapsed, kinetra::Runtime *runtime) {
         std::optional<RideAction> pressed;
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            if (guide_.explaining() && view_ == RideView::behind)
-                explain_park(frame, camera_.eye(camera.viewport), park_, place_);
+            if (guide_.explaining() && view_ == RideView::behind) {
+                const auto eye = camera_.eye(camera.viewport);
+                explain_park(frame, eye, park_, place_);
+                const auto rider = seen_rider();
+                const auto box = rider_on_screen(eye, rider);
+                if (box && !rider_fills_the_view(camera_.view().place, rider))
+                    frame.explain(*box, "skatepark.ride.rider");
+            }
             strip_frame(frame, camera.viewport, controls_, strip());
             if (runtime)
                 controls_.draw(*runtime, frame.theme());
@@ -226,11 +234,17 @@ class ParkSession final : public RideSession {
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
             const bool lay = rider_.state().stance == Stance::fallen;
             rider_.step(place_.scene, controls);
+            if (controls.restart && !lay)
+                figure_ = RiderFigure(place_.scene, rider_.state());
+            else
+                figure_.step(place_.scene, rider_.state(), moves_of(rider_.state()));
             if (controls.restart || (lay && rider_.state().stance == Stance::riding)) {
                 motion_.put(rider_.state().board);
+                figure_motion_.put(figure_.pose());
                 restarted_ = true;
             } else {
                 motion_.ticked(rider_.state().board, feel::tick_seconds);
+                figure_motion_.ticked(figure_.pose());
             }
             controls.restart = false;
         }
@@ -238,6 +252,8 @@ class ParkSession final : public RideSession {
     }
 
     SeenBoard seen() const { return motion_.seen(static_cast<float>(clock_.interpolation())); }
+
+    RiderPose seen_rider() const { return figure_motion_.seen(static_cast<float>(clock_.interpolation())); }
 
     void film(double elapsed, kinetra::Vec2 viewport) {
         const auto board = seen();
@@ -250,11 +266,13 @@ class ParkSession final : public RideSession {
         camera_.advance(place_.scene, filmed, elapsed, accessibility_->calm, viewport);
     }
 
-    void show_board() {
+    void show_board_and_rider() {
         const auto board = seen();
         const auto sky = kinetra::sky_seen(place_.scene, board.middle(), {0, 0, 1}, sky_, look::sky_reach);
         scene_.moving.clear();
         board_.show(board, sky, scene_.moving);
+        if (const auto rider = seen_rider(); !rider_fills_the_view(eye().place, rider))
+            rider_model_.show(rider, sky, scene_.moving);
         if (appearance_.shadows == ShadowDetail::off)
             board_.show_shadow(place_.scene, board, scene_.moving);
     }
@@ -297,6 +315,9 @@ class ParkSession final : public RideSession {
     look::Hour shown_hour_{};
     SkateboardModel board_;
     BoardMotion motion_;
+    RiderFigure figure_;
+    RiderMotion figure_motion_;
+    RiderModel rider_model_;
     RideCamera camera_;
     kinetra::LitScene scene_;
     std::vector<kinetra::Vec3> sky_{kinetra::sky_directions(look::sky_directions)};
