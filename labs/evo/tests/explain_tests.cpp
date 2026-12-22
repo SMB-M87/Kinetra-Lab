@@ -3047,6 +3047,262 @@ TEST_CASE("each shown number opens its own card, with the pointer and under a fi
     }
 }
 
+namespace {
+constexpr std::uint64_t minute_of_ticks = 3600;
+
+evo::WorldSettings short_dark_nights(int pack) {
+    auto settings = evo::one_line_settings();
+    settings.night.day_seconds = 4;
+    settings.night.night_seconds = 2;
+    settings.night.shelter = false;
+    settings.night.pack = pack;
+    return settings;
+}
+
+evo::World with_deaths(const evo::World &world, const evo::WorldSettings &settings,
+                       const std::array<std::uint64_t, 3> &starved_aged_caught) {
+    std::ostringstream out;
+    world.store(out);
+    std::istringstream in(out.str());
+    std::string edited, line;
+    bool tallied = false;
+    while (std::getline(in, line)) {
+        auto words = words_of(line);
+        if (!words.empty() && words[0] == "tally") {
+            REQUIRE(words.size() > 5);
+            words[2] = std::to_string(starved_aged_caught[0]);
+            words[3] = std::to_string(starved_aged_caught[1]);
+            words[5] = std::to_string(starved_aged_caught[2]);
+            line = line_of(words);
+            tallied = true;
+        }
+        edited += line + "\n";
+    }
+    REQUIRE(tallied);
+    std::istringstream stored(edited);
+    return evo::World::restored(stored, settings);
+}
+
+std::size_t grazers_in(const evo::World &world) {
+    return static_cast<std::size_t>(
+        std::ranges::count(world.creatures(), evo::Role::grazer, &evo::Creature::role));
+}
+}
+
+TEST_CASE("every life is counted once: at each tick the lives so far are the founders, the births and the "
+          "rescued, with hunters that live in the world and through nights with a pack (#1071)") {
+    std::mt19937 random(7);
+    const auto brain = evo::Brain::random(random, 0.6f);
+    const std::vector<evo::Founder> both{{brain, 0}, {brain, 1, evo::Role::hunter}};
+    const auto line = evo::graduate_founders(evo::stored_schools());
+    auto nights = short_dark_nights(2);
+    nights.founders = 12;
+    const auto check = [](evo::World world, std::uint64_t ticks) {
+        const auto founders = evo::lives_of(world).total();
+        CHECK(founders == world.creatures().size());
+        bool even = true;
+        while (world.ticks() < ticks) {
+            world.tick();
+            const auto &tally = world.tally();
+            even = even && evo::lives_of(world).total() == founders + tally.births + tally.rescued;
+        }
+        CHECK(even);
+        return world;
+    };
+    const auto hunted =
+        check(evo::World(settings_of(evo::Configuration::meadow_with_hunters), 7, both), minute_of_ticks);
+    CHECK(hunted.tally().starved > 0);
+    CHECK(hunted.tally().caught > 0);
+    const auto dark = check(evo::World(nights, 1, line), minute_of_ticks / 3);
+    CHECK(dark.tally().nights == 3);
+    CHECK(dark.tally().night_hunters == 6);
+}
+
+TEST_CASE("hunters released by hand in a world with nights are lives like any other, for they stay after "
+          "dawn and can starve (#1071)") {
+    std::mt19937 random(7);
+    const evo::Founder hunter{evo::Brain::random(random, 0.6f), 0, evo::Role::hunter};
+    evo::World world(short_dark_nights(1), 1, evo::graduate_founders(evo::stored_schools()));
+    const auto founders = evo::lives_of(world).total();
+    const auto released = world.release_hunters(world.bounds().center(), hunter);
+    REQUIRE(released > 0);
+    REQUIRE_FALSE(world.night());
+    CHECK(evo::lives_of(world).alive == world.creatures().size());
+    bool even = true;
+    while (world.ticks() < minute_of_ticks) {
+        world.tick();
+        const auto &tally = world.tally();
+        even = even &&
+               evo::lives_of(world).total() == founders + tally.births + tally.rescued + tally.hand_hunters;
+    }
+    CHECK(even);
+}
+
+TEST_CASE("a family the night took shows no energy, no diligence and no generation while its hunters still "
+          "roam (#1071)") {
+    auto settings = short_dark_nights(64);
+    settings.night.night_seconds = 60;
+    evo::World world(settings, 1, evo::graduate_founders(evo::stored_schools()));
+    while (world.ticks() < minute_of_ticks && (grazers_in(world) > 0 || world.creatures().empty()))
+        world.tick();
+    REQUIRE(grazers_in(world) == 0);
+    REQUIRE_FALSE(world.creatures().empty());
+    REQUIRE(world.tally().caught > 0);
+    evo::Application application(std::move(world));
+    open_statistics(application);
+    for (const bool phone : {false, true}) {
+        CAPTURE(phone);
+        const auto picture = sheet_of(application, phone ? Vec2{390, 844} : Vec2{1280, 720}, phone).picture;
+        CHECK(says(picture, "0 alive"));
+        REQUIRE(picture.rings.size() == 2);
+        CHECK(picture.rings[0].share == 0);
+        CHECK(picture.rings[1].share == 0);
+        CHECK(says(picture, "Nobody lives") == phone);
+        INFO("a dash in each ring, and for the generation where it has no words");
+        CHECK(std::ranges::count(picture.texts, std::string{"-"}, &evo::PictureText::words) ==
+              (phone ? 2 : 3));
+    }
+}
+
+TEST_CASE("by night the energy ring is the family's mean, without the hunters that came with the dark "
+          "(#1071)") {
+    evo::World world(short_dark_nights(8), 1, evo::graduate_founders(evo::stored_schools()));
+    while (!world.night())
+        world.tick();
+    const auto family = grazers_in(world);
+    REQUIRE(family > 0);
+    REQUIRE(world.creatures().size() == family + 8);
+    double energy = 0;
+    for (const auto &creature : world.creatures())
+        if (creature.role == evo::Role::grazer)
+            energy += static_cast<double>(creature.energy);
+    const double share =
+        energy / static_cast<double>(family) / static_cast<double>(world.settings().energy_limit);
+    evo::Application application(std::move(world));
+    const auto picture = sheet_of(open_statistics(application), {1280, 720}).picture;
+    CHECK(picture.rings.front().share == doctest::Approx(share).epsilon(0.001));
+}
+
+TEST_CASE("the bar's parts fill it in the order starved, old age, caught, alive, as wide as their share, and "
+          "a single life among a million keeps a part and a number (#1071)") {
+    const auto settings = settings_of(evo::Configuration::settlers);
+    std::mt19937 random(7);
+    const evo::World world(settings, 7, std::vector<evo::Founder>{{evo::Brain::random(random, 0.6f), 0}});
+    const auto alive = static_cast<std::uint64_t>(world.creatures().size());
+    for (const auto &deaths :
+         {std::array<std::uint64_t, 3>{6 * alive, 2 * alive, alive},
+          std::array<std::uint64_t, 3>{1, 1, 1'000'000}, std::array<std::uint64_t, 3>{1'000'000, 1, 1},
+          std::array<std::uint64_t, 3>{1, 1'000'000, 1}, std::array<std::uint64_t, 3>{1, 1, 1},
+          std::array<std::uint64_t, 3>{0, 1'000'000, 0}})
+        for (const Vec2 viewport : {Vec2{1280, 720}, Vec2{390, 844}, Vec2{320, 568}}) {
+            CAPTURE(deaths[0]);
+            CAPTURE(deaths[1]);
+            CAPTURE(deaths[2]);
+            CAPTURE(viewport.x);
+            const bool phone = viewport.x < 1000;
+            evo::Application application(with_deaths(world, settings, deaths));
+            const auto sheet = sheet_of(open_statistics(application), viewport, phone);
+            check_picture(sheet);
+            const auto &picture = sheet.picture;
+            Shown expected;
+            for (const auto &[name, count] :
+                 {std::pair{"Starved", deaths[0]}, std::pair{"Old age", deaths[1]},
+                  std::pair{"Caught", deaths[2]}, std::pair{"Alive", alive}})
+                if (count > 0)
+                    expected.emplace_back(name, std::to_string(count));
+            REQUIRE(parts_of(picture) == expected);
+            CHECK(picture.parts.front().bar.left() == doctest::Approx(picture.band.left()));
+            CHECK(picture.parts.back().bar.right() == doctest::Approx(picture.band.right()));
+            const double total = static_cast<double>(deaths[0] + deaths[1] + deaths[2] + alive);
+            for (const auto &part : picture.parts) {
+                CHECK(part.bar.size.x >= 2);
+                const double share = static_cast<double>(part.count) / total;
+                if (share > 0.05)
+                    CHECK(static_cast<double>(part.bar.size.x / picture.band.size.x) ==
+                          doctest::Approx(share).epsilon(0.1));
+                for (const auto &other : picture.parts)
+                    if (other.count > part.count)
+                        CHECK(other.bar.size.x >= part.bar.size.x);
+            }
+        }
+}
+
+TEST_CASE("the rift's icon counts the hits of the twelve and says Open once the gate broke (#1071)") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::rift;
+    settings.half_extents = {12, 10};
+    settings.rocks = settings.food_at_start = settings.rescue_below = 0;
+    settings.founders = 96;
+    settings.mutate_founders = false;
+    settings.food_per_second = settings.rest_cost = settings.speed_cost = 0;
+    evo::Genome genome{};
+    genome[(evo::senses::count + 1) * evo::hidden_count + evo::hidden_count] = 4;
+    evo::World world(settings, 7, std::vector<evo::Founder>{{evo::Brain(genome), 0}});
+    const auto rift_of = [](const evo::World &shown) {
+        evo::Application application{evo::World(shown)};
+        const auto sheet = sheet_of(open_statistics(application), {1280, 720});
+        check_picture(sheet);
+        REQUIRE(sheet.picture.icons.size() == 1);
+        REQUIRE(sheet.picture.icons.front().built == evo::Built::rift);
+        return sheet.picture.icons.front();
+    };
+    CHECK_FALSE(rift_of(world).lit);
+    int told = 0;
+    for (int tick = 0; tick < 60 * 60 && world.rift_gate(); ++tick) {
+        const auto before = world.rift_damage();
+        world.tick();
+        if (world.rift_gate() && world.rift_damage() != before) {
+            CHECK(rift_of(world).value == std::to_string(world.rift_damage()) + "/12");
+            CHECK(rift_of(world).lit);
+            ++told;
+        }
+    }
+    CHECK(told > 0);
+    REQUIRE(world.beyond_rift().has_value());
+    CHECK(rift_of(world).value == "Open");
+    CHECK(rift_of(world).lit);
+}
+
+TEST_CASE("on a phone the curve touches its top whenever the peak it names lies in its samples, also a "
+          "moment after a short boom late in a long run (#1071)") {
+    evo::WorldSettings settings;
+    settings.founders = 1;
+    settings.rescue_below = settings.hunter_rescue_below = 0;
+    settings.food_at_start = 0;
+    settings.food_per_second = 0;
+    settings.rest_cost = 0.5f;
+    std::mt19937 random(7);
+    const auto brain = evo::Brain::random(random, 0.6f);
+    evo::Application application(evo::World(settings, 7, std::vector<evo::Founder>{{brain, 0}}));
+    application.give_hunter_founder({brain, 0, evo::Role::hunter});
+    open_statistics(application);
+    auto camera = window({390, 844});
+    application.ups = 3600;
+    while (application.world().seconds() < 500)
+        application.advance(1. / 60, {}, camera);
+    REQUIRE(application.world().creatures().empty());
+    application.set_view(evo::View::lab);
+    application.touch(evo::HandTool::hunters, application.world().bounds().center());
+    REQUIRE(application.world().creatures().size() == 3);
+    application.set_view(evo::View::play);
+    application.ups = 60;
+    int after_the_boom = 0;
+    for (int second = 0; second < 20; ++second) {
+        for (int frame = 0; frame < 60; ++frame)
+            application.advance(1. / 60, {}, camera);
+        const auto picture = sheet_of(application, {390, 844}, true).picture;
+        REQUIRE(picture.curve.has_value());
+        CAPTURE(second);
+        CAPTURE(application.world().creatures().size());
+        REQUIRE(says(picture, "3 at most"));
+        const auto top = std::ranges::min(picture.curve->living, {}, &Vec2::y);
+        CHECK(top.y == doctest::Approx(picture.curve->bounds.top()));
+        if (application.world().creatures().empty())
+            ++after_the_boom;
+    }
+    CHECK(after_the_boom > 0);
+}
+
 TEST_CASE("in debug mode the census, the flows and the chronicle stand above the picture where there is "
           "room, never over the map, each other or the counts (#1237, #1071)") {
     const auto settings = settings_of(evo::Configuration::open_world);
