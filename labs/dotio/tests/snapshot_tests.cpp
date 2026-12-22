@@ -118,6 +118,137 @@ TEST_CASE("a dotio snapshot restores with every path smoothing the tuning accept
     }
 }
 
+namespace {
+std::unique_ptr<Application> hunted_run(kinetra::Camera2D &view, int strength = 3) {
+    auto run = busy_run(7, strength);
+    for (int at = 0; at < 3600; ++at) {
+        frame(*run, view, at);
+        const auto plan = run->simulation().expected_pursuit();
+        if (plan && plan->pursuers.size() >= std::size_t(strength > 1 ? 2 : 1) && plan->player.size() > 1)
+            return run;
+    }
+    return nullptr;
+}
+}
+
+TEST_CASE("a dotio snapshot keeps the expected pursuit, who moves and in which round") {
+    auto view = camera();
+    const auto run = hunted_run(view);
+    REQUIRE(run);
+    const auto again = restored(snapshot_of(*run));
+    CHECK(again->simulation().expected_pursuit() == run->simulation().expected_pursuit());
+    REQUIRE(again->simulation().pursuit_group());
+    CHECK(again->simulation().pursuit_group()->slots == run->simulation().pursuit_group()->slots);
+    CHECK(again->simulation().pursuit_group()->goals == run->simulation().pursuit_group()->goals);
+    CHECK(state_of(*again) == state_of(*run));
+}
+
+TEST_CASE("a dotio snapshot restores after the maze moved under a plan") {
+    auto view = camera();
+    const auto run = hunted_run(view);
+    REQUIRE(run);
+    auto &world = run->simulation();
+    world.get_player().body.position.x += Grid::cell_size * 40;
+    REQUIRE(world.stream_around_player() != kinetra::Vec2{});
+    CHECK_FALSE(world.expected_pursuit());
+    const auto again = restored(snapshot_of(*run));
+    CHECK(state_of(*again) == state_of(*run));
+}
+
+TEST_CASE("a dotio run restored in a hunt expects the same pursuit as the first run, frame by frame") {
+    for (const int strength : {1, 2, 4}) {
+        CAPTURE(strength);
+        auto view = camera();
+        const auto run = hunted_run(view, strength);
+        REQUIRE(run);
+        const auto again = restored(snapshot_of(*run));
+        auto again_view = view;
+        int planned = 0;
+        for (int at = 0; at < 240; ++at) {
+            CAPTURE(at);
+            const auto expected = run->simulation().expected_pursuit();
+            REQUIRE(again->simulation().expected_pursuit() == expected);
+            planned += expected.has_value();
+            frame(*run, view, at);
+            frame(*again, again_view, at);
+        }
+        CHECK(planned > 5);
+        CHECK(state_of(*again) == state_of(*run));
+    }
+}
+
+TEST_CASE("a dotio snapshot restores after the player left the plan's window and nobody hunts any more") {
+    auto view = camera();
+    const auto run = hunted_run(view);
+    REQUIRE(run);
+    auto &world = run->simulation();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    const auto from = Grid::cell_of(world.get_player().body.position);
+    world.grid().fill(1);
+    world.grid().set_cell(from.row, from.column, 0);
+    world.plan_pursuits();
+    CHECK_FALSE(world.pursuit_group());
+    CHECK_FALSE(world.expected_pursuit());
+    const auto again = restored(snapshot_of(*run));
+    CHECK_FALSE(again->simulation().expected_pursuit());
+    CHECK(state_of(*again) == state_of(*run));
+}
+
+TEST_CASE("a dotio snapshot refuses a hunting group that its plan does not know") {
+    auto view = camera();
+    const auto run = hunted_run(view);
+    REQUIRE(run);
+    const auto text = snapshot_of(*run);
+    const auto with_line = [&text](const std::string &tag, const std::string &line) {
+        auto changed = text;
+        const auto at = changed.find("\n" + tag + " ");
+        REQUIRE(at != std::string::npos);
+        const auto start = at + 1;
+        return changed.replace(start, changed.find('\n', start) - start, line);
+    };
+    const auto slots = run->simulation().pursuit_group()->slots;
+    std::string repeated = "pursuit.group_slots " + std::to_string(slots.size());
+    for (std::size_t i = 0; i < slots.size(); ++i)
+        repeated += " " + std::to_string(slots.front());
+    std::string fewer = "pursuit.group_slots " + std::to_string(slots.size() - 1);
+    for (std::size_t i = 1; i < slots.size(); ++i)
+        fewer += " " + std::to_string(slots[i]);
+    for (const auto &damaged : {repeated, fewer}) {
+        CAPTURE(damaged);
+        CHECK_THROWS_WITH_AS(restored(with_line("pursuit.group_slots", damaged)),
+                             doctest::Contains("a pursuit plan"), std::runtime_error);
+    }
+}
+
+TEST_CASE("a dotio snapshot refuses an older version and an expected line that fits no plan") {
+    auto view = camera();
+    const auto run = hunted_run(view);
+    REQUIRE(run);
+    const auto text = snapshot_of(*run);
+    const auto replaced = [&text](const std::string &from, const std::string &to) {
+        auto changed = text;
+        const auto at = changed.find(from);
+        REQUIRE(at != std::string::npos);
+        return changed.replace(at, from.size(), to);
+    };
+    CHECK_THROWS_WITH_AS(restored(replaced(" dotio 2 ", " dotio 1 ")), doctest::Contains("version 1"),
+                         std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(replaced("dotio-state 2 ", "dotio-state 1 ")),
+                         doctest::Contains("version 1"), std::runtime_error);
+    const auto start = text.find("pursuit.move ");
+    REQUIRE(start != std::string::npos);
+    const auto first = text.substr(start, text.find('\n', start) - start);
+    REQUIRE(first.starts_with("pursuit.move 0 1 "));
+    const auto vertex = first.substr(std::string("pursuit.move 0 1 ").size());
+    for (const std::string &damaged : {"pursuit.move 9 1 " + vertex, "pursuit.move 0 0 " + vertex,
+                                       "pursuit.move 0 7 " + vertex, std::string("pursuit.move 0 1 4000")}) {
+        CAPTURE(damaged);
+        CHECK_THROWS_WITH_AS(restored(replaced(first, damaged)), doctest::Contains("a pursuit plan"),
+                             std::runtime_error);
+    }
+}
+
 TEST_CASE("a dotio snapshot refuses a path smoothing that does not exist (#1273)") {
     auto run = busy_run(3, 1);
     for (const int value : {-1, int(kinetra::PathSmoothing::fillet) + 1}) {
@@ -160,10 +291,10 @@ TEST_CASE("a dotio snapshot refuses what is not one, and a state that does not f
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
                                      "kinetra-snapshot 1 demo 1 tick 200 fingerprint 0000000000000000")),
                     std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 2")), std::runtime_error);
+    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 1")), std::runtime_error);
     CHECK_THROWS_AS(restored(text.substr(0, text.size() / 2)), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
-                                     "kinetra-snapshot 1 dotio 1 tick 200 fingerprint 0123456789abcdef")),
+                                     "kinetra-snapshot 1 dotio 2 tick 200 fingerprint 0123456789abcdef")),
                     std::runtime_error);
     CHECK_THROWS_AS(restored(changed("decide", "decide 3 0")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("arrows", "arrows 666")), std::runtime_error);

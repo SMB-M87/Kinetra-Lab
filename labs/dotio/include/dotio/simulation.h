@@ -163,6 +163,7 @@ class Simulation {
 
     void plan_pursuits() { pursuit_.plan(*this); }
     const std::optional<PursuitGroup> &pursuit_group() const { return pursuit_.group(); }
+    std::optional<ExpectedPursuit> expected_pursuit() const { return pursuit_.expected(); }
     void override_strength_level(std::optional<StrengthLevel> level) { pursuit_.override_level(level); }
 
     bool passing() const { return passing_.on(); }

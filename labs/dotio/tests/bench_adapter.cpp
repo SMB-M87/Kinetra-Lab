@@ -917,16 +917,16 @@ class CapturePolicy {
             const std::array at{state.pursuers[who]};
             const auto root = own.apply(own.start(state.evader, at), state.evader);
             const auto plan = search_.search(own, root, level_, noise_);
-            return plan.line.empty() ? moves.front() : plan.line.front();
+            return plan.line.empty() ? moves.front() : plan.line.front().vertex;
         }
         if (queued_.empty()) {
             const auto plan = search_.search(*game_, state, level_, noise_);
             auto at = state;
-            for (const auto move : plan.line) {
+            for (const auto &move : plan.line) {
                 if (game_->maximizing(at))
                     break;
-                queued_.push_back(move);
-                at = game_->apply(at, move);
+                queued_.push_back(move.vertex);
+                at = game_->apply(at, move.vertex);
             }
             if (queued_.empty())
                 return moves.front();
