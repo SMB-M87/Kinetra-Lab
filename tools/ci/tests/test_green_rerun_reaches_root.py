@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -37,6 +38,8 @@ query = {{key: values[0] for key, values in parse_qs(url.query).items()}}
 artifacts = re.search(r"/actions/runs/(\\d+)/artifacts$", url.path)
 if url.path.endswith("/git/ref/heads/main"):
     print(state["main"])
+elif "/compare/" in url.path and state.get("compare") == "down":
+    sys.exit("HTTP 502\\nBad gateway")
 elif "/compare/" in url.path:
     base, head = url.path.rsplit("/", 1)[1].split("...")
     if subprocess.run(["git", "cat-file", "-e", base + "^{{commit}}"], capture_output=True).returncode:
@@ -64,6 +67,8 @@ class Site(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         page = self.server.page
         self.send_response(200 if page else 503)
+        if self.server.cut_off:
+            self.send_header("Content-Length", str(len(page.encode("utf-8")) + 1))
         self.end_headers()
         self.wfile.write((page or "").encode("utf-8"))
 
@@ -93,6 +98,7 @@ class GreenRerunReachesTheRoot(unittest.TestCase):
                     "no_proxy": "127.0.0.1", "NO_PROXY": "127.0.0.1"}
         self.server = HTTPServer(("127.0.0.1", 0), Site)
         self.server.page = None
+        self.server.cut_off = False
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -131,6 +137,7 @@ class GreenRerunReachesTheRoot(unittest.TestCase):
                                    "GITHUB_STEP_SUMMARY": str(temp / "summary"),
                                    "RUNNER_TEMP": str(temp)}, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.printed = done.stdout
         lines = output.read_text(encoding="utf-8").splitlines()
         return dict(line.split("=", 1) for line in lines)
 
@@ -214,6 +221,57 @@ class GreenRerunReachesTheRoot(unittest.TestCase):
             with self.subTest(name):
                 self.server.page = page
                 self.assertEqual(self.published(self.merge, 1, "success"), (self.merge, self.newest))
+
+    def test_in_any_order_of_completion_the_root_never_goes_back_and_ends_on_the_newest_green_build(self) -> None:
+        head = self.commit("head")
+        history = [self.older, self.merge, self.newest]
+        for order in itertools.permutations(history):
+            with self.subTest(order=[history.index(sha) for sha in order]):
+                self.server.page = None
+                root = -1
+                for count, sha in enumerate(order, start=1):
+                    green = sorted(order[:count], key=history.index, reverse=True)
+                    self.github(head, *((commit, "success", True) for commit in green))
+                    shown = self.published(sha, 1, "success")
+                    if shown:
+                        self.assertGreaterEqual(history.index(shown[0]), root)
+                        root = history.index(shown[0])
+                    self.assertEqual(root, history.index(green[0]))
+
+    def test_a_green_run_without_a_web_build_moves_the_progress_page_and_leaves_the_root(self) -> None:
+        head = self.commit("head")
+        self.github(self.merge, (self.merge, "success", True))
+        self.assertEqual(self.published(self.merge, 1, "success"), (self.merge, self.merge))
+        self.github(head, (self.newest, "success", False), (self.merge, "success", True))
+        self.assertEqual(self.published(self.newest, 1, "success"), (self.merge, head))
+
+    def test_a_run_that_publishes_without_the_sites_commit_says_so_in_one_warning(self) -> None:
+        self.git("checkout", "--quiet", "--detach", self.merge)
+        aside = self.commit("aside")
+        self.github(self.newest, (self.merge, "success", True))
+        working = self.state.read_text(encoding="utf-8")
+        broken = json.dumps({**json.loads(working), "compare": "down"})
+        link = 'main at \\x3ca href="https://github.com/owner/lab/commit/{}">'
+        covered = link.format(self.merge)
+        cases = {"no answer": (None, False, working),
+                 "an answer cut off after the stamp": (covered, True, working),
+                 "no stamp": ("<html>a version</html>", False, working),
+                 "a commit outside main": (link.format(aside), False, working),
+                 "no comparison": (covered, False, broken)}
+        run = self.completed(self.merge, 1, "success")
+        for name, (page, cut_off, github) in cases.items():
+            with self.subTest(name):
+                self.server.page, self.server.cut_off = page, cut_off
+                self.state.write_text(github, encoding="utf-8")
+                self.assertEqual(self.gate(run), "true")
+                lines = self.printed.splitlines()
+                self.assertEqual(len(lines), 2, self.printed)
+                self.assertTrue(lines[0].startswith("::warning "), self.printed)
+                self.assertIn(self.merge[:7], lines[0])
+        self.server.page, self.server.cut_off = covered, False
+        self.state.write_text(working, encoding="utf-8")
+        self.assertEqual(self.gate(run), "false")
+        self.assertNotIn("::warning", self.printed)
 
     def test_no_rerun_that_ends_in_anything_but_success_publishes(self) -> None:
         self.github(self.merge, (self.merge, "failure", True), (self.older, "success", True))
