@@ -437,6 +437,15 @@ TEST_CASE("Every part of a rider's state is in its fingerprint") {
     CHECK(changed([](RiderState &s) { s.still_seconds += 1; }));
     CHECK(changed([](RiderState &s) { s.air_seconds += 1; }));
     CHECK(changed([](RiderState &s) { s.safe_age += 1; }));
+    CHECK(changed([](RiderState &s) { s.tricks.now.kind = Trick::grab; }));
+    CHECK(changed([](RiderState &s) { s.tricks.now.backwards = true; }));
+    CHECK(changed([](RiderState &s) { s.tricks.seconds = 1; }));
+    CHECK(changed([](RiderState &s) { s.tricks.same_press = true; }));
+    CHECK(changed([](RiderState &s) { s.tricks.grind_seconds = 1; }));
+    CHECK(changed([](RiderState &s) { s.tricks.grind_backwards = true; }));
+    CHECK(changed([](RiderState &s) { s.tricks.last.kind = Trick::grind; }));
+    CHECK(changed([](RiderState &s) { s.tricks.last.backwards = true; }));
+    CHECK(changed([](RiderState &s) { s.tricks.landed = 1; }));
     CHECK(changed([](RiderState &s) { s.safe.position.y += 1; }));
     CHECK(changed([](RiderState &s) { s.next_safe.rotation.z += 1; }));
     CHECK(changed([](RiderState &s) { s.proven = !s.proven; }));
