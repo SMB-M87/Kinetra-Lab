@@ -4,6 +4,7 @@
 #include "kinetra_lab/settings.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
 
