@@ -26,8 +26,13 @@ constexpr float deck_bottom = 0.052f, underside_top = 0.0025f, plies_top = 0.009
 constexpr float narrowest = 0.12f;
 constexpr int cap_rows = 9, straight_rows = 14, across = 10;
 
-constexpr float truck_reach = 0.225f, wheel_reach = 0.1f, wheel_radius = 0.027f;
-constexpr float shadow_lift = 0.008f, shadow_reach = 6;
+constexpr float truck_reach = kinetra::RollingSettings{}.wheelbase / 2,
+                wheel_reach = kinetra::RollingSettings{}.track / 2;
+constexpr float wheel_radius = kinetra::RollingSettings{}.wheel_radius;
+constexpr float shadow_half_length = 0.42f, shadow_half_width = 0.16f, shadow_core = 0.55f;
+constexpr float shadow_lift = 0.008f, shadow_reach = 6, shadow_step = 0.12f;
+constexpr int shadow_slices = 5, slice_rows = 8;
+constexpr float slice_length = 2 * shadow_half_length / shadow_slices;
 
 float part_of(int step, int steps) {
     return static_cast<float>(step) / static_cast<float>(steps);
@@ -117,6 +122,37 @@ std::shared_ptr<const kinetra::LitMesh> lit(kinetra::SurfaceMesh mesh) {
     return std::make_shared<kinetra::LitMesh>(std::move(mesh));
 }
 
+float shadow_edge(float share, float reach) {
+    return share < reach ? shadow_half_width * reach * kinetra::unit_vector(kinetra::asin(share / reach)).x
+                         : 0;
+}
+
+float ring_reach(std::size_t ring) {
+    constexpr auto last = static_cast<float>(look::shadow_strengths.size() - 1);
+    return shadow_core + (1 - shadow_core) * static_cast<float>(ring) / last;
+}
+
+kinetra::SurfaceMesh shadow_slice(int slice, std::size_t ring) {
+    kinetra::SurfaceMesh mesh;
+    const auto at = [&](float x, float y) { mesh.mesh.vertices.push_back({{x, y, 0}, {0, 0, 1}}); };
+    for (int row = 0; row <= slice_rows; ++row) {
+        const float x = slice_length * (part_of(row, slice_rows) - 0.5f);
+        const float share =
+            std::min(std::abs(x + slice_length * static_cast<float>(slice)) / shadow_half_length, 1.f);
+        const float outer = shadow_edge(share, ring_reach(ring));
+        const float inner = ring == 0 ? 0 : shadow_edge(share, ring_reach(ring - 1));
+        for (const float y : {-outer, -inner, inner, outer})
+            at(x, y);
+    }
+    for (int row = 0; row < slice_rows; ++row)
+        for (const int side : {0, 2}) {
+            const int first = 4 * row + side;
+            for (const int corner : {first, first + 4, first + 5, first, first + 5, first + 1})
+                mesh.mesh.indices.push_back(static_cast<std::uint16_t>(corner));
+        }
+    return mesh;
+}
+
 Pose placed(const Pose &parent, const Pose &local) {
     return {kinetra::to_world(parent, local.position), parent.rotation * local.rotation};
 }
@@ -178,8 +214,10 @@ SkateboardModel::SkateboardModel()
                          {0.017f, 0.022f},
                          {0.017f, 0.014f}},
                         24, 0.9f))),
-      hub_(lit(turned({{-0.0185f, 0.012f}, {0.0185f, 0.012f}}, 5))),
-      shadow_(lit(kinetra::placed_mesh(turned({{0, 0.17f}, {0.001f, 0.17f}}, 24), {{}, upright}))) {
+      hub_(lit(turned({{-0.0185f, 0.012f}, {0.0185f, 0.012f}}, 5))) {
+    for (int slice = 0; slice <= shadow_slices / 2; ++slice)
+        for (std::size_t ring = 0; ring < look::shadow_strengths.size(); ++ring)
+            shadow_.push_back(lit(shadow_slice(slice, ring)));
 }
 
 void SkateboardModel::show(const SeenBoard &board, float sky, std::vector<kinetra::LitPiece> &pieces) const {
@@ -215,11 +253,27 @@ void SkateboardModel::show_shadow(const kinetra::SolidScene &scene, const SeenBo
     if (!ground)
         return;
     const Vec3 normal = ground->surface.normal;
-    pieces.push_back(
-        {.mesh = shadow_,
-         .surface = {.color = look::board_shadow},
-         .pose = {ground->point() + normal * shadow_lift,
-                  kinetra::normalized(kinetra::rotation_between(up, normal) * board.pose.rotation)}});
+    const Pose middle{ground->point(),
+                      kinetra::normalized(kinetra::rotation_between(up, normal) * board.pose.rotation)};
+    constexpr std::size_t rings = look::shadow_strengths.size();
+    const auto half_turn = kinetra::rotation_between({1, 0, 0}, {-1, 0, 0});
+    for (int slice = -shadow_slices / 2; slice <= shadow_slices / 2; ++slice) {
+        const Vec3 above =
+            kinetra::to_world(middle, {slice_length * static_cast<float>(slice), 0, shadow_step});
+        const auto under = scene.cast({above, -normal}, 2 * shadow_step);
+        if (!under)
+            continue;
+        const Vec3 out = under->surface.normal;
+        const auto along = kinetra::rotation_between(normal, out) * middle.rotation;
+        const Pose at{under->point() + out * shadow_lift,
+                      kinetra::normalized(slice < 0 ? along * half_turn : along)};
+        const auto shape = static_cast<std::size_t>(std::abs(slice)) * rings;
+        for (std::size_t ring = 0; ring < rings; ++ring) {
+            auto color = look::board_shadow;
+            color.a = look::shadow_strengths[ring];
+            pieces.push_back({.mesh = shadow_[shape + ring], .surface = {.color = color}, .pose = at});
+        }
+    }
 }
 
 }

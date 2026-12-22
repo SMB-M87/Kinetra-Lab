@@ -19,7 +19,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "Explain mode",
             "This button explains whatever you point at.",
             "The ride waits while you read.",
-            "Point at a ramp, the strip or a button.",
+            "Point at the strip or a button, or at a ramp from behind the board.",
             "labs/skatepark/docs/cards.md#the-screen",
         },
         kinetra::ui::ExplainCard{

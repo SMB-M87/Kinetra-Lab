@@ -16,7 +16,7 @@ namespace {
 
 using kinetra::Vec3;
 
-constexpr float under_the_park = 0.15f, slopes_out = 30, level_enough = 0.9f, slab_side = 3;
+constexpr float level_enough = 0.9f, slab_side = 3;
 
 struct Triangle {
     Vec3 middle, normal;
@@ -52,35 +52,6 @@ template <class Keep> kinetra::SurfaceMesh kept(const kinetra::SurfaceMesh &from
 kinetra::SurfaceMesh without_underside(const kinetra::SurfaceMesh &mesh) {
     return kept(
         mesh, [](const Triangle &each) { return each.normal.z > -level_enough || each.highest > touching; });
-}
-
-HeightGrid flat_land(const kinetra::Aabb &extent) {
-    return {.across = {extent.min.x, extent.max.x},
-            .along = {extent.min.y, extent.max.y},
-            .heights = std::vector<float>(4, -under_the_park)};
-}
-
-std::vector<float> widened(const std::vector<float> &lines) {
-    std::vector<float> wide{lines.front() - look::land_reaches, lines.front() - slopes_out};
-    wide.insert(wide.end(), lines.begin(), lines.end());
-    wide.insert(wide.end(), {lines.back() + slopes_out, lines.back() + look::land_reaches});
-    return wide;
-}
-
-kinetra::SurfaceMesh land_around(const HeightGrid &grid) {
-    constexpr std::size_t added = 2;
-    const std::size_t columns = grid.across.size(), rows = grid.along.size();
-    std::vector<float> heights;
-    for (std::size_t row = 0; row < rows + 2 * added; ++row)
-        for (std::size_t column = 0; column < columns + 2 * added; ++column) {
-            const bool out =
-                row < added || column < added || row >= rows + added || column >= columns + added;
-            heights.push_back(out ? -under_the_park : grid.at(column - added, row - added));
-        }
-    const float bottom = std::min(std::ranges::min(grid.heights), -under_the_park) - ground_depth;
-    const kinetra::Field field{{.x = widened(grid.across), .y = widened(grid.along), .bottom = bottom},
-                               std::move(heights)};
-    return kinetra::surface_mesh(field, {.deviation = look::detail});
 }
 
 kinetra::Color dimmed(kinetra::Color color, float share) {
@@ -145,22 +116,17 @@ void ParkModel::add_slabs(const Part &part, kinetra::Color color) {
             const auto top = kept(kinetra::surface_mesh(slab, {look::detail, look::shade_every}),
                                   [](const Triangle &each) { return each.normal.z > level_enough; });
             add(kinetra::placed_mesh(top, pose(part)),
-                (row + column) % 2 == 0 ? color : dimmed(color, look::slab_shade));
+                part.surface != Surface::asphalt || (row + column) % 2 == 0
+                    ? color
+                    : dimmed(color, look::slab_shade));
         }
 }
 
 void ParkModel::add_land(const Park &park) {
-    const auto terrain = std::ranges::find(park, PartKind::terrain, &Part::kind);
-    const bool found = terrain != park.end();
-    const auto grid = found ? terrain->grid : flat_land(park_extent(park));
-    const kinetra::Aabb inside{{grid.across.front(), grid.along.front()},
-                               {grid.across.back(), grid.along.back()}};
-    const auto around = kept(land_around(grid), [&](const Triangle &each) {
-        const bool within = each.middle.x > inside.min.x && each.middle.x < inside.max.x &&
-                            each.middle.y > inside.min.y && each.middle.y < inside.max.y;
-        return each.normal.z > 0 && (!found || !within);
-    });
-    add(kinetra::placed_mesh(around, found ? pose(*terrain) : kinetra::Pose{}), look::grass);
+    for (const auto &each : land_around(park))
+        add(kept(kinetra::surface_mesh(each, {.deviation = look::detail}),
+                 [](const Triangle &side) { return side.normal.z > level_enough; }),
+            look::grass);
 }
 
 std::size_t ParkModel::triangles() const {

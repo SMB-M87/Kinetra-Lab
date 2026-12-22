@@ -21,6 +21,7 @@
 #include <kinetra/view/time_control.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -102,8 +103,7 @@ class ParkSession final : public RideSession {
         started_ = started_ || rider_.speed() > rolling;
         film(live ? elapsed : 0, camera.viewport);
         look_from_above(camera);
-        if (model_.shade(place_.scene, look::shaded_each_frame))
-            scene_.fixed = model_.pieces();
+        shade();
         sound_.click_if((live && pressed) || (kinetra_lab::pointer_pressed(pointer) &&
                                               (modal || !kinetra_lab::pointer_pressed(input))));
     }
@@ -157,6 +157,17 @@ class ParkSession final : public RideSession {
     kinetra::Device device() const override { return guide_.device(); }
 
   private:
+    void shade() {
+        const auto begun = std::chrono::steady_clock::now();
+        while (!model_.shaded()) {
+            if (model_.shade(place_.scene, look::shaded_at_once))
+                scene_.fixed = model_.pieces();
+            if (!runs_every_due_tick() &&
+                std::chrono::steady_clock::now() - begun >= look::shading_each_frame)
+                return;
+        }
+    }
+
     kinetra::SettingsOverlay settings_panel() {
         return kinetra::SettingsOverlay(
             settings_rows(*accessibility_, sound_.settings(), frame_times_, my_data_.rows()));
@@ -196,8 +207,9 @@ class ParkSession final : public RideSession {
         const auto limit = runs_every_due_tick() ? std::numeric_limits<std::uint64_t>::max() : most_ticks;
         const auto ticks = clock_.advance(elapsed, limit, time_.mode());
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+            const bool lay = rider_.state().stance == Stance::fallen;
             rider_.step(place_.scene, controls);
-            if (controls.restart) {
+            if (controls.restart || (lay && rider_.state().stance == Stance::riding)) {
                 motion_.put(rider_.state().board);
                 restarted_ = true;
             } else {

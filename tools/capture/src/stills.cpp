@@ -107,11 +107,9 @@ void play_reversi(Stage &stage, reversi::Opponent opponent) {
 
 void ride_skatepark(Stage &stage) {
     using kinetra::Key;
-    constexpr double shaded = 10;
     const auto ride = [&stage](double seconds, std::initializer_list<Key> keys) {
         stage.play(static_cast<int>(seconds * Stage::clip_fps), [&](int) { stage.hold(keys); });
     };
-    stage.wait(shaded);
     ride(1.0, {Key::w});
     ride(0.3, {Key::d});
     ride(1.2, {Key::w});

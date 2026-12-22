@@ -130,7 +130,7 @@ try: Ride over it twice, at 5 and at 15 km/h.
 title: Explain mode
 what: This button explains whatever you point at.
 why: The ride waits while you read.
-try: Point at a ramp, the strip or a button.
+try: Point at the strip or a button, or at a ramp from behind the board.
 ```
 
 ```card id=skatepark.hud.strip

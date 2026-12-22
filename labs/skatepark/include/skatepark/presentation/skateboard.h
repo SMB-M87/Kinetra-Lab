@@ -40,7 +40,8 @@ class SkateboardModel {
 
   private:
     using Shape = std::shared_ptr<const kinetra::LitMesh>;
-    Shape grip_, plies_, underside_, truck_, hanger_, bushing_, wheel_, hub_, shadow_;
+    Shape grip_, plies_, underside_, truck_, hanger_, bushing_, wheel_, hub_;
+    std::vector<Shape> shadow_;
 };
 
 }

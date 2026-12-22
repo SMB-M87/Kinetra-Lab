@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -245,10 +246,40 @@ TEST_CASE("After a fall the rider gets up at the last safe place, and restart go
     CHECK(ride.rider.state().falls == 1);
 }
 
-TEST_CASE("A rider who leaves the park gets up again in it") {
+TEST_CASE("The grass around the park carries a rider, without a bump where it begins") {
+    const auto park = reference_park();
+    const auto edge = park_extent(park);
+    const kinetra::Vec2 size = edge.max - edge.min;
+    const std::array starts{Spot{.place = {edge.max.x - 1, edge.min.y + 0.35f * size.y}, .turn = 0},
+                            Spot{.place = {edge.min.x + 0.2f * size.x, edge.max.y - 1}, .turn = 2},
+                            Spot{.place = {edge.min.x + 1, edge.min.y + 0.5f * size.y}, .turn = 4},
+                            Spot{.place = {edge.min.x + 0.5f * size.x, edge.min.y + 1}, .turn = 6}};
+    for (const auto &start : starts) {
+        CAPTURE(start.turn);
+        const kinetra::Vec2 out = heading(start.turn), near = start.place;
+        Ride ride(park, start);
+        ride.go(0.5f);
+        ride.roll(6);
+        float lowest = 1;
+        for (int tick = 0; tick < 240; ++tick) {
+            ride.go(feel::tick_seconds, {.direction = {0, 1}});
+            const auto at = ride.rider.state().board.pose().position;
+            const auto grass = ride.place.scene.cast({at + kinetra::Vec3{0, 0, 1}, {0, 0, -1}}, 3);
+            REQUIRE(grass);
+            lowest = std::min(lowest, at.z - grass->point().z);
+        }
+        CHECK(kinetra::dot(ride.at() - near, out) > 5);
+        CHECK(ride.rider.state().falls == 0);
+        CHECK(lowest > 0);
+    }
+}
+
+TEST_CASE("A rider who leaves the land gets up again in the park") {
     Ride ride({ground(10, 10)}, {.place = {0, 0}});
     ride.go(1);
-    ride.roll(8);
+    auto state = ride.rider.state();
+    state.board.position.x += 2 * land_reaches;
+    ride.rider.state(state);
     ride.go(5);
     CHECK(ride.rider.state().falls > 0);
     CHECK(ride.rider.state().stance == Stance::riding);
@@ -493,7 +524,7 @@ TEST_CASE("A rider who gets up after riding a turn stands on the wheels, not in 
     ride.go(3, {.direction = {0.5f, 1}});
     REQUIRE(ride.rider.state().proven);
     auto state = ride.rider.state();
-    state.board.position.x += 100;
+    state.board.position.x += 2 * land_reaches;
     ride.rider.state(state);
     float lowest = 1;
     const auto falls = state.falls;
