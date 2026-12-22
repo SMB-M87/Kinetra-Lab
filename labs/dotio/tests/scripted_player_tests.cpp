@@ -1,6 +1,5 @@
 #include "dotio/presentation/scripted_player.h"
 
-#include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/theme.h"
