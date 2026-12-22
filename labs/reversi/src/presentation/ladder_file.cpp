@@ -23,8 +23,33 @@ struct LoadedColor {
     Document::Read status{Document::Read::fresh};
 };
 
+Document::Result read_entry(const Document &format, kinetra_lab::Store &store, std::string_view entry) {
+    try {
+        return format.read(store, entry, nlohmann::json::object());
+    } catch (const std::exception &) {
+        return {nlohmann::json::object(), Document::Read::unreadable};
+    }
+}
+
+void set_aside(kinetra_lab::Store &store, std::string_view entry) {
+    try {
+        (void)Document::set_aside(store, entry);
+    } catch (const std::exception &) {
+        return;
+    }
+}
+
+bool write_entry(const Document &format, kinetra_lab::Store &store, std::string_view entry,
+                 const nlohmann::json &data) {
+    try {
+        return format.write(store, entry, data);
+    } catch (const std::exception &) {
+        return false;
+    }
+}
+
 LoadedColor load_color(kinetra_lab::Store &store) {
-    const auto result = settings_format().read(store, settings_entry, nlohmann::json::object());
+    const auto result = read_entry(settings_format(), store, settings_entry);
     try {
         if (!result.data.is_object())
             throw std::invalid_argument("Reversi's settings are an object");
@@ -33,13 +58,17 @@ LoadedColor load_color(kinetra_lab::Store &store) {
             return {Side::black, result.status};
         return {side_named(found->get<std::string>()), result.status};
     } catch (const std::exception &) {
-        (void)Document::set_aside(store, settings_entry);
+        set_aside(store, settings_entry);
         return {Side::black, Document::Read::unreadable};
     }
 }
 
 bool blocked(const kinetra_lab::Store &store, std::string_view entry, Document::Read status) {
-    return status == Document::Read::newer || (status == Document::Read::unreadable && store.read(entry));
+    try {
+        return status == Document::Read::newer || (status == Document::Read::unreadable && store.read(entry));
+    } catch (const std::exception &) {
+        return true;
+    }
 }
 }
 
@@ -84,11 +113,11 @@ Ladder ladder_from(const nlohmann::json &data) {
 }
 
 LoadedLadder load_ladder(kinetra_lab::Store &store) {
-    const auto result = ladder_format().read(store, ladder_entry, nlohmann::json::object());
+    const auto result = read_entry(ladder_format(), store, ladder_entry);
     try {
         return {ladder_from(result.data), result.status};
     } catch (const std::exception &) {
-        (void)Document::set_aside(store, ladder_entry);
+        set_aside(store, ladder_entry);
         return {Ladder{}, Document::Read::unreadable};
     }
 }
@@ -99,7 +128,7 @@ std::optional<Ladder> keep_results(kinetra_lab::Store &store, std::span<const Op
         return std::nullopt;
     for (const auto &[opponent, result] : results)
         ladder.record(opponent, result);
-    if (!ladder_format().write(store, ladder_entry, ladder_data(ladder)))
+    if (!write_entry(ladder_format(), store, ladder_entry, ladder_data(ladder)))
         return std::nullopt;
     return ladder;
 }
@@ -117,6 +146,6 @@ bool save_color(kinetra_lab::Store &store, Side color) {
     const auto saved = load_color(store);
     if (saved.color == color || blocked(store, settings_entry, saved.status))
         return false;
-    return settings_format().write(store, settings_entry, {{"color", std::string(side_key(color))}});
+    return write_entry(settings_format(), store, settings_entry, {{"color", std::string(side_key(color))}});
 }
 }

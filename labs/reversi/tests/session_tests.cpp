@@ -6,6 +6,7 @@
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
 #include "reversi/testing/positions.h"
+#include "reversi/testing/throwing_store.h"
 
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/storage.h"
@@ -398,6 +399,45 @@ TEST_CASE("results that could not be saved reach the file once, with the next re
         give_up_a_game(player);
         CHECK(load_ladder(*store).ladder.tally(Opponent::greedy) == Tally{.lost = lost});
         CHECK(player.session->ladder() == load_ladder(*store).ladder);
+    }
+}
+
+TEST_CASE("a data folder that fails costs the saving, not the game, and the end screen says so") {
+    const auto notes = [](const Player &player) {
+        std::vector<std::string> lines;
+        for (const auto &section : player.session->end_screen()->sections)
+            if (const auto *found = std::get_if<ui::EndNotes>(&section))
+                lines.insert(lines.end(), found->lines.begin(), found->lines.end());
+        return lines;
+    };
+    const auto store = std::make_shared<testing::ThrowingStore>();
+    for (const bool reading : {false, true}) {
+        CAPTURE(reading);
+        const auto guide = kinetra_lab::guide_memory(store, "reversi");
+        store->fail_read = reading;
+        store->fail_write = !reading;
+        Player player(desktop, {.seed = 4, .opponent = Opponent::greedy, .human = Side::white}, guide);
+        while (player.table().stage() != Stage::choosing)
+            player.touch.frames(1);
+        give_up_a_game(player);
+        player.reach_end_screen();
+        CHECK(player.session->ladder().tally(Opponent::greedy) == Tally{.lost = 1});
+        CHECK(notes(player) ==
+              std::vector<std::string>{
+                  "Against GREEDY: 0 won, 0 drawn, 1 lost.",
+                  "This result could not be saved: it counts until you leave for the menu."});
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(1);
+        player.click(player.layout.swap_color.center());
+        CHECK(player.table().match().settings().human == Side::black);
+        CHECK(store->kept.entries().empty());
+        store->fail_read = store->fail_write = false;
+        give_up_a_game(player);
+        player.reach_end_screen();
+        CHECK(notes(player) == std::vector<std::string>{"Against GREEDY: 0 won, 0 drawn, 2 lost."});
+        CHECK(load_ladder(*store).ladder.tally(Opponent::greedy) == Tally{.lost = 2});
+        store->kept.remove(ladder_entry);
+        store->kept.remove(settings_entry);
     }
 }
 
@@ -1150,7 +1190,7 @@ TEST_CASE("a finger that went down before the turn, the game or a held screen ta
         player.tap(player.center(first_choice()));
         CHECK(moves() == 1);
     }
-    SUBCASE("PLAY AGAIN, by a finger from the settings panel, explain mode or the game before") {
+    SUBCASE("REMATCH, by a finger from the settings panel, explain mode or the game before") {
         play_a_game(player, [&](Vec2 point) { player.tap(point); });
         player.reach_end_screen();
         player.wait(1);

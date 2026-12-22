@@ -1,4 +1,5 @@
 #include "reversi/presentation/ladder_file.h"
+#include "reversi/testing/throwing_store.h"
 
 #include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/page_storage.h"
@@ -159,6 +160,38 @@ TEST_CASE("a tally at its most games is read, stays there with one more, and one
     CHECK(load_ladder(store).ladder.tally(Opponent::greedy) == Tally{.won = Ladder::most_games});
     store.write(ladder_entry, with_won(Ladder::most_games + 1));
     CHECK(load_ladder(store).status == Document::Read::unreadable);
+}
+
+TEST_CASE("a folder that cannot be written or read keeps its files, and costs only the saving") {
+    testing::ThrowingStore store;
+    REQUIRE(keep_result(store, Opponent::greedy, Result::won));
+    REQUIRE(save_color(store, Side::white));
+    const auto ladder = store.kept.read(ladder_entry), settings = store.kept.read(settings_entry);
+    for (const bool reading : {false, true}) {
+        CAPTURE(reading);
+        store.fail_read = reading;
+        store.fail_write = !reading;
+        CHECK_FALSE(keep_result(store, Opponent::greedy, Result::lost));
+        CHECK_FALSE(save_color(store, Side::black));
+        CHECK(load_ladder(store).ladder.tally(Opponent::greedy).won == (reading ? 0 : 1));
+        CHECK(saved_color(store) == (reading ? Side::black : Side::white));
+    }
+    store.fail_read = store.fail_write = false;
+    CHECK(store.kept.read(ladder_entry) == ladder);
+    CHECK(store.kept.read(settings_entry) == settings);
+    CHECK(store.kept.entries().size() == 2);
+}
+
+TEST_CASE("a broken file that cannot be set aside is left as it is") {
+    testing::ThrowingStore store;
+    for (const std::string text : {"cut o", R"({"format": "reversi.ladder", "version": 1, "data": 3})"}) {
+        CAPTURE(text);
+        store.kept.write(ladder_entry, text);
+        store.fail_write = true;
+        CHECK(load_ladder(store).status == Document::Read::unreadable);
+        CHECK_FALSE(keep_result(store, Opponent::greedy, Result::won));
+        CHECK(store.kept.read(ladder_entry) == text);
+    }
 }
 
 TEST_CASE("the color is Black until White is saved, and a broken or newer file gives Black") {

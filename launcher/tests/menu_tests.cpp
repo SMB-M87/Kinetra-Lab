@@ -1010,6 +1010,22 @@ class FailingStore final : public kinetra_lab::Store {
 };
 }
 
+TEST_CASE("a data folder that cannot be read costs REVERSI its counts, not its cards or its games") {
+    auto store = std::make_shared<FailingStore>();
+    REQUIRE(reversi::keep_result(store->kept, reversi::Opponent::random, reversi::Result::won));
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = store;
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    store->fail_read = true;
+    CHECK(reversi_lab.refresh().entries.at(0).text == reversi::opponent_cards.at(0).idea);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    CHECK(reversi_lab.create(camera, 0));
+    store->fail_read = false;
+    CHECK(reversi_lab.refresh().entries.at(0).text.starts_with("1 won, 0 drawn, 0 lost. "));
+}
+
 TEST_CASE("a data folder that fails gives a notice or a row that informs, never an ended launcher") {
     auto store = std::make_shared<FailingStore>();
     (void)store->kept.write("demo/scenes/corridor.json",
