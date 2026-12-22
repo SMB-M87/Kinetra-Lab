@@ -12,6 +12,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -1242,4 +1243,128 @@ TEST_CASE("only moving bodies can be placed through the scene") {
         scene.moving_body(scene.bodies().world().handle(scene.bodies().world().bodies().size() - 1)),
         std::out_of_range);
     CHECK_THROWS_AS(scene.moving_body(kinetra::BodyHandle{}), std::out_of_range);
+}
+
+namespace {
+using WallKey = std::array<float, 6>;
+using WallCounts = std::map<WallKey, int>;
+
+WallKey wall_key(const Body &wall) {
+    return {wall.position.x,     wall.position.y,     wall.radius,
+            wall.half_extents.x, wall.half_extents.y, wall.angle};
+}
+
+WallCounts walls_of_floor(const demo::Simulation &scene, std::uint32_t seed) {
+    const Vec2 origin = scene.origin();
+    demo::Terrain terrain(seed);
+    terrain.update({scene.view().min + origin, scene.view().max + origin});
+    WallCounts walls;
+    for (const auto &[coordinate, chunk] : terrain.chunks())
+        for (Body wall : chunk) {
+            wall.position -= origin;
+            if (scene.view().overlaps(bounds(wall)))
+                ++walls[wall_key(wall)];
+        }
+    return walls;
+}
+
+WallCounts walls_shown(const demo::Simulation &scene) {
+    WallCounts walls;
+    for (const auto &wall : scene.streamer().loaded())
+        if (scene.view().overlaps(bounds(wall)))
+            ++walls[wall_key(wall)];
+    for (const auto &wall : scene.unloaded_terrain())
+        ++walls[wall_key(wall)];
+    return walls;
+}
+
+void place_player(demo::Simulation &scene, Vec2 at) {
+    scene.moving_body(scene.bodies().player()).position = at;
+}
+}
+
+TEST_CASE("loaded and unloaded walls are every wall of a free camera's floor exactly once, wherever the "
+          "player goes (#1355)") {
+    constexpr std::uint32_t seed = 7;
+    for (const Vec2 step : {Vec2{3, 0}, Vec2{-3, 0}, Vec2{0, 3}, Vec2{0, -3}, Vec2{-2, 1.5f}}) {
+        CAPTURE(step.x);
+        CAPTURE(step.y);
+        demo::Simulation scene(0, seed);
+        scene.set_following(false);
+        Camera2D camera;
+        camera.viewport = {1280, 800};
+        camera.pixels_per_unit = 5;
+        camera.position = step * 40.f;
+        std::size_t unloaded = 0;
+        for (int i = 0; i <= 16; ++i) {
+            place_player(scene, step * float(i));
+            scene.stream(camera);
+            const auto expected = walls_of_floor(scene, seed);
+            REQUIRE(expected.size() > 50);
+            CHECK(walls_shown(scene) == expected);
+            unloaded += scene.unloaded_terrain().size();
+        }
+        CHECK(unloaded > 0);
+    }
+}
+
+TEST_CASE("the unloaded walls lie in the frame of a floating origin that moved (#1355)") {
+    constexpr std::uint32_t seed = 42;
+    const float limit = float(demo::Simulation::rebase_chunks) * demo::Terrain::chunk_size;
+    demo::Simulation scene(0, seed);
+    scene.set_following(false);
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = 5;
+    int moves = 0;
+    for (float x = limit - 20; x < limit + 20; x += 4) {
+        const Vec2 before = scene.origin();
+        const Vec2 at = Vec2{x, -40} - before;
+        place_player(scene, at);
+        camera.position = at + Vec2{90, 0};
+        scene.stream(camera);
+        moves += scene.origin() != before;
+        CHECK_FALSE(scene.unloaded_terrain().empty());
+        CHECK(walls_shown(scene) == walls_of_floor(scene, seed));
+    }
+    CHECK(moves == 1);
+}
+
+TEST_CASE("a floor far from the player is all unloaded, and what a free camera sees loads nothing (#1355)") {
+    demo::Simulation watched(0, 42);
+    demo::Simulation alone(0, 42);
+    watched.set_following(false);
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = 17;
+    alone.stream(camera);
+    camera.position = {-3000, 2000};
+    camera.pixels_per_unit = 5;
+    watched.stream(camera);
+    const auto expected = walls_of_floor(watched, 42);
+    REQUIRE(expected.size() > 50);
+    WallCounts unloaded;
+    for (const auto &wall : watched.unloaded_terrain())
+        ++unloaded[wall_key(wall)];
+    CHECK(unloaded == expected);
+    CHECK(watched.streamer().loaded().size() == alone.streamer().loaded().size());
+    CHECK(watched.streamer().terrain().chunks().size() == alone.streamer().terrain().chunks().size());
+    CHECK(watched.bodies().world().bodies().size() == alone.bodies().world().bodies().size());
+}
+
+TEST_CASE("a restored scene has the unloaded walls of the scene that was stored (#1355)") {
+    demo::Simulation scene(0, 42);
+    scene.set_following(false);
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = 5;
+    camera.position = {100, 0};
+    scene.stream(camera);
+    place_player(scene, {14, 0});
+    scene.stream(camera);
+    std::stringstream stored;
+    scene.store(stored);
+    const auto restored = demo::Simulation::restored(stored);
+    CHECK_FALSE(restored.unloaded_terrain().empty());
+    CHECK(walls_shown(restored) == walls_of_floor(scene, 42));
 }

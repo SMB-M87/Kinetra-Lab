@@ -2728,6 +2728,92 @@ TEST_CASE("Space typed into Dotio's seed field is the field's: it starts nothing
     CHECK(session->seed() == 7);
 }
 
+TEST_CASE(
+    "M on Dotio's end screen opens no map behind the card, and opens it again in the next run (#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    REQUIRE_FALSE(application.large_map);
+    for (int press = 0; press < 3; ++press) {
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        CHECK_FALSE(application.large_map);
+    }
+    REQUIRE(session->end_screen());
+    CHECK(application.simulation().round_over());
+    input.press(Key::m);
+    idle(*session, input, camera, 2);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    idle(*session, input, camera, 2);
+    CHECK_FALSE_MESSAGE(application.large_map, "a key held since the end screen opens nothing");
+    input.release(Key::m);
+    idle(*session, input, camera, 1);
+    session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+    CHECK(application.large_map);
+}
+
+TEST_CASE("a large map open when Dotio's run ends closes with the end screen, whose keys and buttons keep "
+          "working (#1384)") {
+    enum class Way { space, enter, click, fresh, launcher, escape };
+    for (const Way way : {Way::space, Way::enter, Way::click, Way::fresh, Way::launcher, Way::escape}) {
+        CAPTURE(static_cast<int>(way));
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &application = session->application();
+        auto camera = end_camera();
+        SyntheticInput input;
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        REQUIRE(application.large_map);
+        to_open_card(*session, input, camera);
+        CHECK_FALSE(application.large_map);
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        CHECK_FALSE(application.large_map);
+        if (way == Way::space)
+            input.tap(Key::space);
+        else if (way == Way::enter)
+            input.tap(Key::enter);
+        else if (way == Way::escape)
+            input.tap(Key::escape);
+        else if (way == Way::click)
+            input.move_to({640, 790}).click();
+        else if (way == Way::fresh)
+            input.move_to(seed_entry(*session, camera).fresh.center()).click();
+        else
+            input.move_to(launcher_on(*session, camera).center()).click();
+        session->advance(end_frame, input.next_frame(), camera);
+        if (way == Way::launcher || way == Way::escape) {
+            CHECK(session->request() == kinetra::SessionRequest::menu);
+            continue;
+        }
+        REQUIRE_FALSE(session->end_screen());
+        CHECK_FALSE(application.large_map);
+        session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+        CHECK(application.large_map);
+    }
+}
+
+TEST_CASE("no input reaches Dotio's world, camera or HUD behind the end screen (#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = end_camera();
+    SyntheticInput input;
+    application.debug = true;
+    to_open_card(*session, input, camera);
+    const auto player = application.simulation().get_player().body.position;
+    const auto position = camera.position;
+    const auto zoom = camera.pixels_per_unit;
+    session->advance(end_frame, input.scroll(3).tap(Key::t).next_frame(), camera);
+    input.press(Key::d);
+    idle(*session, input, camera, 20);
+    REQUIRE(session->end_screen());
+    CHECK(camera.pixels_per_unit == zoom);
+    CHECK(camera.position.x == position.x);
+    CHECK(camera.position.y == position.y);
+    CHECK(application.simulation().get_player().body.position.x == player.x);
+    CHECK(application.simulation().get_player().body.position.y == player.y);
+}
+
 TEST_CASE("NEW and an empty seed field on Dotio's end screen start a fresh maze on another seed (#477)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
@@ -3140,6 +3226,150 @@ void play_to_death(dotio::Session &session, SyntheticInput &input, kinetra::Came
     for (int frame = 0; frame < 40; ++frame)
         session.advance(end_frame, input.next_frame(), camera);
 }
+}
+
+TEST_CASE("Dotio's large map never shows with the end screen, however late in the slow-down M is pressed "
+          "(#1384)") {
+    for (const bool calm : {false, true})
+        for (const bool open_at_death : {false, true}) {
+            CAPTURE(calm);
+            CAPTURE(open_at_death);
+            auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+            memory->accessibility->calm = calm;
+            auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+            auto &application = session->application();
+            auto camera = end_camera();
+            SyntheticInput input;
+            idle(*session, input, camera, 5);
+            if (open_at_death)
+                session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+            REQUIRE(application.large_map == open_at_death);
+            die(*session);
+            int opened = 0, frames = 0;
+            while (!session->end_screen() && frames < 240) {
+                session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+                opened += application.large_map ? 1 : 0;
+                ++frames;
+            }
+            REQUIRE(session->end_screen());
+            CHECK_MESSAGE(opened > 0, "M still works until the end screen shows");
+            CHECK_FALSE(application.large_map);
+            for (int frame = 0; frame < 5; ++frame) {
+                session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+                CHECK_FALSE(application.large_map);
+            }
+        }
+}
+
+TEST_CASE("a click or tap where Dotio's small map lies under the end screen opens no large map, not in the "
+          "next run either (#1384)") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &application = session->application();
+        auto camera = end_camera();
+        SyntheticInput input;
+        idle(*session, input, camera, 5);
+        const auto map = shown_rect(*session, "dotio.hud.map");
+        REQUIRE(map);
+        to_open_card(*session, input, camera);
+        if (touch)
+            input.touch_tap(1, map->center());
+        else
+            input.move_to(map->center()).click();
+        session->advance(end_frame, input.next_frame(), camera);
+        CHECK_FALSE(application.large_map);
+        idle(*session, input, camera, 3);
+        CHECK_FALSE(application.large_map);
+    }
+}
+
+TEST_CASE("M does nothing on Dotio's end screen after its replay was watched and left (#1384)") {
+    auto memory = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio");
+    auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
+    auto &application = session->application();
+    auto camera = end_camera();
+    SyntheticInput input;
+    play_to_death(*session, input, camera);
+    const auto watch = shown_rect(*session, dotio::studio_card);
+    REQUIRE(watch);
+    click(*session, input, camera, watch->center());
+    idle(*session, input, camera, 2);
+    REQUIRE(shown_rect(*session, dotio::studio_bar_card));
+    session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), camera);
+    idle(*session, input, camera, 1);
+    REQUIRE(session->end_screen());
+    REQUIRE_FALSE(shown_rect(*session, dotio::studio_bar_card));
+    CHECK_FALSE(application.large_map);
+    session->advance(end_frame, input.tap(Key::m).next_frame(), camera);
+    CHECK_FALSE(application.large_map);
+}
+
+TEST_CASE("SHIFT with a right click behind Dotio's end screen inspects no enemy (#1384)") {
+    for (const bool card : {false, true}) {
+        CAPTURE(card);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto &application = session->application();
+        auto camera = end_camera();
+        SyntheticInput input;
+        idle(*session, input, camera, 5);
+        if (card)
+            to_open_card(*session, input, camera);
+        auto &world = application.simulation();
+        auto &enemy = world.get_enemies()[0];
+        enemy.is_active = true;
+        enemy.body.position = world.get_player().body.position;
+        enemy.body.position.y += 3 * enemy.body.radius;
+        application.clear_selected_enemy();
+        const auto at = camera.world_to_screen(dotio::to_world(enemy.body.position));
+        input.move_to(at).press(Key::shift).click(MouseButton::right);
+        session->advance(0, input.next_frame(), camera);
+        CHECK((application.selected_enemy() != nullptr) == !card);
+    }
+}
+
+TEST_CASE("a finger that taps Dotio's PLAY AGAIN after a run by keyboard finds the move stick at its first "
+          "touch in the next run (#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.tap(Key::d).next_frame(), camera);
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.touch_tap(1, {640, 200}).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    idle(*session, input, camera, 2);
+    REQUIRE(session->device() == kinetra::Device::touch);
+
+    auto layout = dotio::touch_controls();
+    layout.read(SyntheticInput{}.next_frame(), dotio::bindings(), {}, camera.viewport);
+    const auto move = layout.states()[0];
+    auto &world = session->application().simulation();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    const auto start = world.get_player().body.position + world.world_offset();
+    session->advance(0, input.touch_down(2, move.center).next_frame(), camera);
+    input.touch_move(2, move.center + Vec2{move.radius, 0});
+    idle(*session, input, camera, 20);
+    const auto walked = world.get_player().body.position + world.world_offset() - start;
+    CHECK_MESSAGE(walked.x > 1, "the first finger on the move stick must move the player");
+}
+
+TEST_CASE("Space on Dotio's end screen after a run by touch puts the touch controls away in the next run "
+          "(#1384)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.touch_tap(1, {640, 200}).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    REQUIRE(session->device() == kinetra::Device::touch);
+    REQUIRE(shown_rect(*session, "dotio.hud.move_stick"));
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    idle(*session, input, camera, 2);
+    CHECK(session->device() == kinetra::Device::keyboard);
+    CHECK_FALSE(shown_rect(*session, "dotio.hud.move_stick"));
 }
 
 TEST_CASE("a Dotio run's end screen opens its replay, which plays the run again and keeps it (#477)") {
@@ -3834,6 +4064,65 @@ TEST_CASE("Dotio's REPLAYS keeps its hint and its notes inside the panel, on a p
     }
 }
 
+TEST_CASE(
+    "on a 360x640 phone the longest notes of Dotio's REPLAYS are drawn whole, inside the panel (#1296)") {
+    const kinetra::Vec2 size{360, 640};
+    Runtime runtime("Dotio replays whole notes", static_cast<int>(size.x), static_cast<int>(size.y));
+    runtime.reader().read_back(true);
+    const auto theme = dotio::theme();
+    const float scale = kinetra::DebugMenu::scale(size);
+    const auto small = kinetra::ui::TextRole::small;
+    const std::string fixed = "OPEN A FILE opens your computer's file dialog; dropping a file still works.";
+    const std::string refusal =
+        std::string(kinetra_lab::longest_shown_name - 4, 'W') + ".txt is larger than 8 MB.";
+    std::string saved = "Saved to ";
+    while (saved.size() < dotio::longest_list_note - 20)
+        saved += "/a-folder";
+    saved += "/dotio.txt.";
+    REQUIRE(saved.size() <= dotio::longest_list_note);
+    for (const auto &text : {fixed, refusal, saved}) {
+        CAPTURE(text);
+        dotio::ReplayList list({}, true, true);
+        if (text != fixed)
+            list.set_note({text, false});
+        const auto input = SyntheticInput{}.next_frame();
+        kinetra::ui::FrameState state;
+        runtime.begin();
+        kinetra::ui::Frame frame(input, theme, scale, state, &runtime);
+        list.frame(frame, {{0, 0}, size}, true);
+        runtime.end();
+        const auto pixels = runtime.reader().frame();
+        const auto &entries = frame.explained().entries();
+        REQUIRE(entries.size() == 6);
+        const auto panel = entries[0].rect, rows = entries[1].rect, button = entries[2].rect;
+        const auto background =
+            pixels.pixel(static_cast<int>(panel.left()) + 4, static_cast<int>(rows.bottom()) + 3);
+        const auto last_ink = [&](float top, float bottom) {
+            int last = -1;
+            for (int y = static_cast<int>(top); y < static_cast<int>(bottom); ++y)
+                for (int x = static_cast<int>(panel.left()) + 4; x < static_cast<int>(panel.right()) - 3; ++x)
+                    if (pixels.pixel(x, y) != background)
+                        last = std::max(last, x);
+            return static_cast<float>(last);
+        };
+        const auto lines = kinetra::ui::wrap_text(theme, small, text, rows.size.x / scale);
+        REQUIRE(lines.size() > 1);
+        const float gap = theme.metrics.gap * scale;
+        const float line = kinetra::ui::text_height(theme, small) * scale + gap;
+        float top = rows.bottom() + 2 * gap;
+        for (const auto &each : lines) {
+            CAPTURE(each);
+            const float end = rows.left() + kinetra::ui::text_width(theme, small, each) * scale;
+            CHECK(end <= rows.right());
+            CHECK_MESSAGE(std::abs(last_ink(top, top + line - 1) - end) < 4,
+                          "the line does not end where its text ends");
+            top += line;
+        }
+        CHECK_MESSAGE(top <= button.top(), "the note runs into the buttons");
+        CHECK_MESSAGE(button.bottom() <= panel.bottom(), "the note pushes the buttons out of the panel");
+    }
+}
+
 #if defined(__linux__) && !defined(__EMSCRIPTEN__)
 namespace {
 class DialogDesktop {
@@ -4058,6 +4347,99 @@ int differing_pixels(const ListPicture &a, const ListPicture &b, bool inside_row
                      a.pixels.pixel(x, y) != b.pixels.pixel(x, y);
     return count;
 }
+}
+
+TEST_CASE(
+    "at every phone width from 360 to 430 each note Dotio's REPLAYS can get shows its last word, beside "
+    "nothing and above the buttons (#1296)") {
+    const std::string name = std::string(300, 'W') + ".txt";
+    const kinetra_lab::HandoutPlace no_place{nullptr, {}, "the Downloads folder"};
+    const auto unsaved =
+        kinetra_lab::hand_out({"dotio-replay-4294967295.txt", "replay", "text/plain"}, no_place);
+    REQUIRE(unsaved.refused);
+    const std::vector<std::string> notes{kinetra_lab::taken_too_large(name, dotio::replay_file_limit).refusal,
+                                         kinetra_lab::taken_unread(name).refusal,
+                                         unsaved.note,
+                                         dotio::open_replay("").refusal,
+                                         dotio::open_replay("no replay at all\n").refusal,
+                                         "This browser refused the download.",
+                                         "Saved to /home/" + std::string(200, 'W') + "/dotio.txt."};
+    for (int width = 360; width <= 430; width += 10) {
+        CAPTURE(width);
+        Runtime runtime("Dotio replays every note", width, 640);
+        runtime.reader().read_back(true);
+        for (const bool can_open : {false, true})
+            for (const bool full : {false, true})
+                for (const auto &note : notes) {
+                    CAPTURE(can_open);
+                    CAPTURE(full);
+                    CAPTURE(note);
+                    REQUIRE(note.size() > 2);
+                    REQUIRE(note.size() <= dotio::longest_list_note);
+                    const auto shown = [&](const std::string &text) {
+                        dotio::ReplayList list(full ? widest_replays() : std::vector<dotio::ListedReplay>{},
+                                               can_open);
+                        list.set_note({text, true});
+                        return list_picture(runtime, list);
+                    };
+                    auto other = note;
+                    other[other.size() - 2] = '#';
+                    const auto whole = shown(note);
+                    CHECK_MESSAGE(differing_pixels(whole, shown(other), false) > 0,
+                                  "the end of the note is not drawn");
+                    const auto background = whole.pixels.pixel(static_cast<int>(whole.panel.left()) + 4,
+                                                               static_cast<int>(whole.rows.bottom()) + 3);
+                    int beside = 0;
+                    for (int y = static_cast<int>(whole.rows.bottom()) + 2;
+                         y < static_cast<int>(whole.panel.bottom()) - 4; ++y)
+                        for (int x = static_cast<int>(whole.rows.right()) + 2;
+                             x < static_cast<int>(whole.panel.right()) - 3; ++x)
+                            beside += whole.pixels.pixel(x, y) != background;
+                    CHECK_MESSAGE(beside == 0, "the note runs past the rows");
+                }
+    }
+}
+
+TEST_CASE(
+    "on a desktop window a note of Dotio's REPLAYS that fits keeps one line and the room of the replays "
+    "(#1296)") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 720}, kinetra::Vec2{1920, 1080}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Dotio replays desktop note", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        const float scale = kinetra::DebugMenu::scale(size);
+        const auto theme = dotio::theme();
+        const float text_height = kinetra::ui::text_height(theme, kinetra::ui::TextRole::small) * scale;
+        const float button_height =
+            (kinetra::ui::text_height(theme, kinetra::ui::TextRole::body) + 2 * theme.metrics.padding) *
+            scale;
+        std::optional<float> room;
+        for (const std::string note : {"", "Could not read none.txt.", "This browser refused the download.",
+                                       "Saved to /home/me/Downloads/dotio.txt."}) {
+            CAPTURE(note);
+            dotio::ReplayList list(widest_replays(), true, true);
+            list.set_note({note, false});
+            const auto shown = list_picture(runtime, list);
+            const float gap = theme.metrics.gap * scale;
+            if (!room)
+                room = shown.rows.size.y;
+            CHECK(shown.rows.size.y == doctest::Approx(*room));
+            const auto background = shown.pixels.pixel(static_cast<int>(shown.panel.left()) + 4,
+                                                       static_cast<int>(shown.rows.bottom()) + 3);
+            int first = -1, last = -1;
+            const int from = static_cast<int>(shown.rows.bottom()) + 2;
+            const int to = static_cast<int>(shown.rows.bottom() + gap + button_height);
+            for (int y = from; y < to; ++y)
+                for (int x = static_cast<int>(shown.rows.left()); x < static_cast<int>(shown.rows.right());
+                     ++x)
+                    if (shown.pixels.pixel(x, y) != background) {
+                        first = first < 0 ? y : first;
+                        last = y;
+                    }
+            REQUIRE(first >= 0);
+            CHECK(static_cast<float>(last - first) <= text_height);
+        }
+    }
 }
 
 TEST_CASE("on a phone 360 to 430 wide every row of Dotio's REPLAYS stays inside the panel and shows its "
