@@ -1000,7 +1000,9 @@ TEST_CASE("a hunter shows as a ring in the census's hunter color around a dark c
                    {0.06f, 0.02f, 0.03f}));
 }
 
-TEST_CASE("a recording films the session into a GIF of the window's picture, shrunk") {
+TEST_CASE(
+    "a recording films the session into a GIF of the window's picture, shrunk, and with --brain LAB's panel "
+    "of a creature that stood above the window") {
     kinetra::Runtime runtime("Evo recording", 640, 400);
     auto session = evo::create_session(3, wanderers(2));
     evo::Recording recording;
@@ -1009,6 +1011,8 @@ TEST_CASE("a recording films the session into a GIF of the window's picture, shr
     recording.frames_per_second = 10;
     recording.shrink = 2;
     recording.brain = true;
+    session->advance(0, {}, runtime.camera);
+    runtime.camera.position.y -= 100;
     std::ostringstream out;
     CHECK(evo::record(runtime, *session, recording, out) == 6);
     const auto file = out.str();
