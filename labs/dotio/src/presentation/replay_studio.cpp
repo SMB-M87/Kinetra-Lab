@@ -6,10 +6,12 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/status_strip.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 namespace dotio {
 
@@ -69,6 +71,41 @@ void draw_marks(kinetra::Runtime &runtime, ui::Rect bar, const std::vector<std::
     }
 }
 
+void two_line_list(ui::Frame &frame, ui::Rect rect, const std::vector<std::array<std::string, 2>> &items,
+                   ui::ListState &state, ui::FrameState &frame_state, std::string_view card) {
+    const auto &theme = frame.theme();
+    const float scale = frame.scale();
+    const float padding = theme.metrics.padding * scale;
+    const float height = ui::text_height(theme, ui::TextRole::body);
+    const float line = height + theme.metrics.gap;
+    ui::Theme tall = theme;
+    tall.metrics.row_height += line;
+    ui::Frame rows(frame.input(), tall, scale, frame_state, frame.runtime());
+    if (frame.covered(kinetra::ui_actions(frame.input()).point.position))
+        rows.cover(rect);
+    frame.explain(rect, card);
+    ui::list(rows, rect, std::vector<std::string>(items.size()), state, card);
+    auto *runtime = frame.runtime();
+    if (!runtime)
+        return;
+    const auto measure = [&](std::string_view text) {
+        return ui::drawn_text_width(*runtime, theme, ui::TextRole::body, text) * scale;
+    };
+    for (std::size_t item = 0; item < items.size(); ++item) {
+        const ui::Rect at = ui::list_row(rows, rect, state, item);
+        if (at.size.y <= 0)
+            continue;
+        kinetra::Vec2 origin{at.left() + padding, at.center().y - (height + line) * scale / 2};
+        for (const auto &text : items[item]) {
+            ui::draw_text(*runtime, theme, ui::TextRole::body,
+                          ui::elided(text, at.size.x - 2 * padding, measure), origin, scale,
+                          item == state.selected ? theme.colors.bright
+                                                 : theme.style(ui::TextRole::body).color);
+            origin.y += line * scale;
+        }
+    }
+}
+
 }
 
 std::string speed_text(double speed) {
@@ -106,14 +143,20 @@ std::string divergence_text(const OpenedReplay &replay, const kinetra::RunDiverg
            replay_length(at - std::min(at, replay.first_tick)) + " on; it is shown up to there.";
 }
 
-std::string listed_text(const ListedReplay &listed) {
-    std::string text = listed.best ? "BEST  " : "";
-    text += std::string(difficulty_presets[static_cast<std::size_t>(listed.difficulty)].name) + "  " +
-            replay_length(listed.ticks) + "  " + std::to_string(listed.kills) +
-            (listed.kills == 1 ? " KILL" : " KILLS") + "  SEED " + std::to_string(listed.seed);
+std::array<std::string, 2> listed_lines(const ListedReplay &listed) {
+    std::string run = listed.best ? "BEST  " : "";
+    run += std::string(difficulty_presets[static_cast<std::size_t>(listed.difficulty)].name) + "  " +
+           replay_length(listed.ticks) + "  " + std::to_string(listed.kills) +
+           (listed.kills == 1 ? " KILL" : " KILLS");
+    std::string origin = "SEED " + std::to_string(listed.seed);
     if (!listed.date.empty())
-        text += "  " + listed.date;
-    return text;
+        origin += "  " + listed.date;
+    return {std::move(run), std::move(origin)};
+}
+
+std::string listed_text(const ListedReplay &listed) {
+    const auto lines = listed_lines(listed);
+    return lines[0] + "  " + lines[1];
 }
 
 ReplayStudio::ReplayStudio(OpenedReplay replay) : player_(std::move(replay)) {
@@ -265,11 +308,23 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const ui::Rect note{{content.left(), buttons.top() - gap - row}, {content.size.x, row}};
     const ui::Rect rows{content.corner, {content.size.x, std::max(0.f, note.top() - gap - content.top())}};
     std::vector<std::string> items;
-    for (const auto &listed : replays_)
+    std::vector<std::array<std::string, 2>> lines;
+    for (const auto &listed : replays_) {
         items.push_back(listed_text(listed));
-    if (items.empty())
-        items.emplace_back("No replay kept yet: every run that counts for the record keeps one.");
-    ui::list(frame, rows, items, state_, replays_card);
+        lines.push_back(listed_lines(listed));
+    }
+    if (items.empty()) {
+        lines.push_back({"No replay kept yet: every run that", "counts for the record keeps one."});
+        items.push_back(lines.front()[0] + " " + lines.front()[1]);
+    }
+    const float across = rows.size.x - 2 * theme.metrics.padding * scale;
+    const bool one_line = std::ranges::all_of(items, [&](const std::string &item) {
+        return ui::text_width(theme, ui::TextRole::body, item) * scale <= across;
+    });
+    if (one_line)
+        ui::list(frame, rows, items, state_, replays_card);
+    else
+        two_line_list(frame, rows, lines, state_, rows_state_, replays_card);
     if (auto *runtime = frame.runtime()) {
         const std::string text = !note_.text.empty() ? note_.text
                                  : can_open_         ? "OPEN A FILE adds a replay someone sent you."

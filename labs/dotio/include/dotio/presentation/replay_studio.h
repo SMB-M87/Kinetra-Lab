@@ -34,6 +34,7 @@ std::string speed_text(double speed);
 std::string replay_length(std::uint64_t ticks);
 std::string replay_card_text(const OpenedReplay &replay);
 std::string divergence_text(const OpenedReplay &replay, const kinetra::RunDivergence &divergence);
+std::array<std::string, 2> listed_lines(const ListedReplay &listed);
 std::string listed_text(const ListedReplay &listed);
 double next_speed(double speed);
 
@@ -89,6 +90,7 @@ class ReplayList {
     std::vector<ListedReplay> replays_;
     bool can_open_{};
     kinetra::ui::ListState state_;
+    kinetra::ui::FrameState rows_state_;
     StudioNote note_;
 };
 

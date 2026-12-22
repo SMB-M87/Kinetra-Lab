@@ -3080,6 +3080,157 @@ TEST_CASE("on a phone upright and on its side, Dotio's death overview draws the 
     }
 }
 
+namespace {
+std::vector<dotio::ListedReplay> widest_replays() {
+    std::vector<dotio::ListedReplay> replays;
+    for (int row = 0; row < 14; ++row)
+        replays.push_back({.entry = std::to_string(row),
+                           .seed = 4294967295u - static_cast<std::uint32_t>(row),
+                           .difficulty = dotio::Difficulty::legendary,
+                           .kills = 1234,
+                           .ticks = static_cast<std::uint64_t>(dotio::Application::real_time_ups) * 5999,
+                           .date = "2026-12-21",
+                           .best = row < 4});
+    return replays;
+}
+
+struct ListPicture {
+    kinetra::FramePixels pixels;
+    kinetra::ui::Rect panel, rows;
+};
+
+ListPicture list_picture(Runtime &runtime, dotio::ReplayList &list, const kinetra::Input &input = {}) {
+    const Vec2 viewport = runtime.camera.viewport;
+    const auto theme = dotio::theme();
+    kinetra::ui::FrameState state;
+    runtime.begin();
+    kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(viewport), state, &runtime);
+    list.frame(frame, {{0, 0}, viewport}, true);
+    runtime.end();
+    const auto &entries = frame.explained().entries();
+    REQUIRE(entries.size() >= 2);
+    return {runtime.reader().frame(), entries[0].rect, entries[1].rect};
+}
+
+int lit_pixels_right_of_panel(const ListPicture &picture) {
+    const auto background = picture.pixels.pixel(0, 0);
+    int count = 0;
+    for (int y = 0; y < picture.pixels.height; ++y)
+        for (int x = static_cast<int>(std::ceil(picture.panel.right())) + 1; x < picture.pixels.width; ++x)
+            count += picture.pixels.pixel(x, y)[1] > background[1] + 8;
+    return count;
+}
+
+int differing_pixels(const ListPicture &a, const ListPicture &b, bool inside_rows) {
+    REQUIRE(a.pixels.width == b.pixels.width);
+    REQUIRE(a.pixels.height == b.pixels.height);
+    int count = 0;
+    for (int y = 0; y < a.pixels.height; ++y)
+        for (int x = 0; x < a.pixels.width; ++x)
+            count += a.rows.contains({float(x) + 0.5f, float(y) + 0.5f}) == inside_rows &&
+                     a.pixels.pixel(x, y) != b.pixels.pixel(x, y);
+    return count;
+}
+}
+
+TEST_CASE("on a phone 360 to 430 wide every row of Dotio's REPLAYS stays inside the panel and shows its "
+          "whole run (#1230)") {
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{360, 640}, Vec2{360, 800}, Vec2{430, 932}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        Runtime runtime("Dotio replays phone", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        for (const bool can_open : {false, true}) {
+            CAPTURE(can_open);
+            dotio::ReplayList none({}, can_open), full(widest_replays(), can_open);
+            const auto empty = list_picture(runtime, none), shown = list_picture(runtime, full);
+            CHECK(shown.panel.right() <= size.x);
+            CHECK(shown.rows.right() <= shown.panel.right());
+            CHECK_MESSAGE(lit_pixels_right_of_panel(empty) == 0, "the empty list's text runs past the panel");
+            CHECK_MESSAGE(lit_pixels_right_of_panel(shown) == 0, "a row runs past the panel");
+            CHECK_MESSAGE(differing_pixels(shown, empty, false) == 0, "a row runs past the list");
+            CHECK(differing_pixels(shown, empty, true) > 0);
+
+            const auto changed = [&](auto change) {
+                auto replays = widest_replays();
+                change(replays.front());
+                dotio::ReplayList other(std::move(replays), can_open);
+                return differing_pixels(shown, list_picture(runtime, other), true);
+            };
+            CHECK_MESSAGE(changed([](auto &run) { run.best = false; }) > 0, "BEST shows");
+            CHECK_MESSAGE(changed([](auto &run) { run.difficulty = dotio::Difficulty::easy; }) > 0,
+                          "the difficulty shows");
+            CHECK_MESSAGE(changed([](auto &run) { run.ticks /= 2; }) > 0, "the length shows");
+            CHECK_MESSAGE(changed([](auto &run) { run.kills = 1235; }) > 0, "the kills show");
+            CHECK_MESSAGE(changed([](auto &run) { run.seed -= 5; }) > 0, "the seed's last digit shows");
+            CHECK_MESSAGE(changed([](auto &run) { run.date = "2026-12-22"; }) > 0,
+                          "the date's last digit shows");
+        }
+    }
+}
+
+TEST_CASE("on a phone a tap on either line of a Dotio replay selects it, and PLAY opens that one (#1230)") {
+    const Vec2 size{390, 844};
+    const auto theme = dotio::theme();
+    const float scale = kinetra::DebugMenu::scale(size);
+    kinetra::ui::FrameState state;
+    dotio::ReplayList list(widest_replays(), true);
+    const auto step = [&](const kinetra::Input &input, std::vector<kinetra::ui::Rect> &rects) {
+        kinetra::ui::Frame frame(input, theme, scale, state);
+        const auto choice = list.frame(frame, {{0, 0}, size}, false);
+        rects.clear();
+        for (const auto &entry : frame.explained().entries())
+            rects.push_back(entry.rect);
+        return choice;
+    };
+    SyntheticInput input;
+    std::vector<kinetra::ui::Rect> rects;
+    step(input.next_frame(), rects);
+    REQUIRE(rects.size() == 6);
+    const auto rows = rects[1], play = rects[3];
+    const float row = (theme.metrics.row_height + theme.metrics.gap +
+                       kinetra::ui::text_height(theme, kinetra::ui::TextRole::body)) *
+                      scale;
+    int finger = 0;
+    for (const std::size_t item : {std::size_t{0}, std::size_t{3}, std::size_t{7}})
+        for (const float line : {0.25f, 0.75f}) {
+            CAPTURE(item);
+            CAPTURE(line);
+            const Vec2 at{rows.center().x, rows.top() + (static_cast<float>(item) + line) * row};
+            CHECK(step(input.touch_tap(++finger, at).next_frame(), rects).action == dotio::ListAction::none);
+            step(input.next_frame(), rects);
+            const auto choice = step(input.touch_tap(++finger, play.center()).next_frame(), rects);
+            CHECK(choice.action == dotio::ListAction::play);
+            CHECK(choice.index == item);
+            step(input.next_frame(), rects);
+        }
+}
+
+TEST_CASE("on a desktop window Dotio's REPLAYS keeps one line per replay (#1230)") {
+    for (const Vec2 size : {Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Dotio replays desktop", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        dotio::ReplayList list(widest_replays(), true);
+        const auto shown = list_picture(runtime, list);
+        std::vector<std::string> items;
+        for (const auto &replay : widest_replays())
+            items.push_back(dotio::listed_text(replay));
+        CHECK(items.front() == "BEST  LEGENDARY  99:59  1234 KILLS  SEED 4294967295  2026-12-21");
+        const auto theme = dotio::theme();
+        const kinetra::Input none;
+        kinetra::ui::FrameState state;
+        kinetra::ui::ListState selected;
+        runtime.begin();
+        kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, &runtime);
+        kinetra::ui::panel(frame, shown.panel, "REPLAYS", dotio::replays_card);
+        kinetra::ui::list(frame, shown.rows, items, selected, dotio::replays_card);
+        runtime.end();
+        const ListPicture plain{runtime.reader().frame(), shown.panel, shown.rows};
+        CHECK(differing_pixels(shown, plain, true) == 0);
+    }
+}
+
 TEST_CASE(
     "on a phone a tap on ? turns Dotio's explain mode on, and it stays on after the finger lifts (#1167)") {
     Runtime runtime("Dotio phone", 412, 915);
