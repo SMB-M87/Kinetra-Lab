@@ -1,0 +1,212 @@
+#include "build_helpers.h"
+#include "ride_helpers.h"
+
+#include "skatepark/offers.h"
+#include "skatepark/park_change.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <optional>
+#include <random>
+#include <utility>
+#include <vector>
+
+using kinetra::Vec2;
+using skatepark::Park;
+using skatepark::PartKind;
+using skatepark::Size;
+
+namespace {
+
+skatepark::Part block(Vec2 place, float side = 4, float height = 1) {
+    return {.kind = PartKind::platform,
+            .place = place,
+            .sizes = {{Size::length, side}, {Size::width, side}, {Size::height, height}}};
+}
+
+bool same_solids(const skatepark::ParkScene &one, const skatepark::ParkScene &other) {
+    if (one.scene.size() != other.scene.size() || one.parts.size() != other.parts.size() ||
+        one.land.size() != other.land.size())
+        return false;
+    const auto same = [&](const auto &mine, const auto &theirs) {
+        return std::ranges::equal(mine, theirs, [&](auto a, auto b) {
+            return kinetra::bounds(one.scene.solid(a)) == kinetra::bounds(other.scene.solid(b)) &&
+                   one.scene.solid(a).pose() == other.scene.solid(b).pose() &&
+                   one.scene.solid(a).shape().index() == other.scene.solid(b).shape().index();
+        });
+    };
+    for (std::size_t part = 0; part < one.parts.size(); ++part)
+        if (!same(one.parts[part], other.parts[part]))
+            return false;
+    return same(one.land, other.land);
+}
+
+std::vector<kinetra::Vec3> ride_through(const skatepark::ParkScene &place, const skatepark::Spot &start) {
+    skatepark::Rider rider(place.scene, start);
+    std::vector<kinetra::Vec3> line;
+    for (int tick = 0; tick < 360; ++tick) {
+        rider.step(place.scene, {.direction = {tick > 200 ? 0.4f : 0.f, 1}, .pop = tick % 90 > 60});
+        line.push_back(rider.state().board.position);
+    }
+    return line;
+}
+
+}
+
+TEST_CASE("Every part on offer can stand in every turn, on the grid, and be built") {
+    std::vector<PartKind> kinds;
+    for (const auto &offer : skatepark::parts_on_offer()) {
+        CAPTURE(skatepark::name(offer.kind));
+        CHECK(std::ranges::find(kinds, offer.kind) == kinds.end());
+        kinds.push_back(offer.kind);
+        const float drop = offer.sizes[Size::drop];
+        for (int turn = 0; turn < skatepark::turns; ++turn) {
+            auto part = offer;
+            part.turn = turn;
+            part.base = drop;
+            CHECK_FALSE(skatepark::size_problem(part));
+            CHECK_FALSE(skatepark::build_problem(part));
+            const auto floor =
+                part.kind == PartKind::ground ? Park{} : Park{skatepark::testing::wide_ground()};
+            if (drop == 0)
+                CHECK(skatepark::Builder(floor).try_place(part).allowed());
+        }
+    }
+    CHECK(kinds.size() == static_cast<std::size_t>(PartKind::count) - 1);
+}
+
+TEST_CASE("Ramps, stairs and their rails on offer fit against the platform on offer") {
+    const auto offered = [](PartKind kind) {
+        return *std::ranges::find(skatepark::parts_on_offer(), kind, &skatepark::Part::kind);
+    };
+    skatepark::Builder builder({skatepark::testing::wide_ground()});
+    REQUIRE(builder.place(offered(PartKind::platform)).allowed());
+    for (const auto kind : {PartKind::bank, PartKind::stairs}) {
+        CAPTURE(skatepark::name(kind));
+        auto ramp = offered(kind);
+        ramp.place = {3, 0};
+        const auto stands = builder.place(ramp);
+        REQUIRE(stands.allowed());
+        CHECK(stands.parts.front().base == 0);
+        for (const auto &[slider, x] : {std::pair{PartKind::down_rail, 3.f}, {PartKind::down_ledge, 2.f}}) {
+            CAPTURE(skatepark::name(slider));
+            auto along = offered(slider);
+            along.place = {x, 0};
+            const auto attempt = builder.try_place(along);
+            CAPTURE(attempt.refusal);
+            CHECK(attempt.allowed());
+        }
+        builder.undo();
+    }
+}
+
+TEST_CASE("A scene changed part by part is the scene of the whole park, and rides the same") {
+    for (const unsigned seed : {1u, 2u, 3u}) {
+        CAPTURE(seed);
+        std::mt19937 random{seed};
+        skatepark::Builder builder({skatepark::testing::wide_ground()});
+        Park park = builder.park();
+        auto place = skatepark::park_scene(park);
+        for (int step = 0; step < 60; ++step) {
+            if (step % 7 == 6)
+                builder.undo();
+            else
+                skatepark::testing::random_step(builder, random);
+            const auto change = skatepark::park_change(park, builder.park());
+            skatepark::change_scene(place, builder.park(), change);
+            park = builder.park();
+            const auto whole = skatepark::park_scene(park);
+            REQUIRE(same_solids(place, whole));
+            if (step % 20 == 19)
+                CHECK(ride_through(place, {.place = {-8, 0}}) == ride_through(whole, {.place = {-8, 0}}));
+        }
+    }
+}
+
+TEST_CASE("One change keeps every other part as it was built") {
+    skatepark::Builder builder(skatepark::reference_park());
+    const auto before = builder.park();
+    const auto fresh = [&] {
+        const auto change = skatepark::park_change(before, builder.park());
+        return std::ranges::count(change.kept, std::optional<std::size_t>{});
+    };
+    auto pad = block({4, -25}, 2, 0.25f);
+    REQUIRE(builder.place(pad).allowed());
+    CHECK(fresh() == 1);
+    builder.undo();
+    CHECK(fresh() == 0);
+    const auto gone = builder.remove(5);
+    CHECK(gone > 1);
+    CHECK(fresh() == 0);
+    CHECK(skatepark::park_change(before, builder.park()).kept.size() == before.size() - gone);
+}
+
+TEST_CASE("The land follows the edge of a park without grass, and the grass that is there") {
+    const Park small{skatepark::testing::ground(20, 20)};
+    auto inside = small, outside = small, grass = small;
+    inside.push_back(block({0, 0}));
+    outside.push_back(block({20, 0}));
+    grass.push_back(skatepark::reference_park().front());
+    CHECK_FALSE(skatepark::park_change(small, inside).land);
+    CHECK(skatepark::park_change(small, outside).land);
+    CHECK(skatepark::park_change(small, grass).land);
+    CHECK_FALSE(skatepark::park_change(grass, grass).land);
+}
+
+TEST_CASE("The start stays where it is while it is level there, and else goes to the nearest level part") {
+    const skatepark::Spot wanted{.place = {5, 0}, .turn = 3};
+    const auto start = [&](const Park &park) {
+        return skatepark::nearest_start(park, skatepark::park_scene(park), wanted);
+    };
+    const auto ground = skatepark::testing::ground(20, 20);
+    CHECK(start({ground}).place.x == 5);
+    CHECK(start({ground, block({5, 0})}).place.x == 5);
+    const skatepark::Part ledge{.kind = PartKind::ledge,
+                                .place = {5, 0},
+                                .sizes = {{Size::length, 3}, {Size::width, 0.5f}, {Size::height, 0.5f}}};
+    const auto beside = start({ground, ledge});
+    CHECK(kinetra::distance(beside.place, wanted.place) > 0.4f);
+    CHECK(beside.turn == 3);
+    auto far = ground;
+    far.place = {40, 0};
+    const auto moved = start({far});
+    CHECK(moved.place.x == doctest::Approx(31));
+    CHECK(moved.place.y == doctest::Approx(0));
+    CHECK(start({}).place.x == 5);
+    CHECK(start({skatepark::reference_park().front()}).place.x == 5);
+}
+
+TEST_CASE("Whoever is left alone rides on, and whoever gets a part over them begins at the start") {
+    const skatepark::Spot start{.place = {-8, 0}};
+    const Park park{skatepark::testing::ground(30, 30)};
+    skatepark::testing::Ride ride(park, start);
+    ride.go(1, {.direction = {0, 1}});
+    REQUIRE(ride.rider.speed() > 1);
+    const auto before = ride.rider.state();
+    const auto room = skatepark::room_around(ride.place.scene, before);
+    const auto changed = [&](const Park &after) {
+        auto place = skatepark::park_scene(park);
+        skatepark::change_scene(place, after, skatepark::park_change(park, after));
+        return skatepark::ride_on(place, ride.rider, start, room).state();
+    };
+    auto away = park;
+    away.push_back(block({0, 10}));
+    const auto on = changed(away);
+    CHECK(on.board == before.board);
+    CHECK(on.ticks == before.ticks);
+    CHECK_FALSE(on.proven);
+    CHECK(on.safe.position.x == doctest::Approx(-8));
+
+    for (const float height : {0.25f, 3.f}) {
+        CAPTURE(height);
+        auto over = park;
+        over.push_back(block({before.board.position.x, before.board.position.y}, 4, height));
+        const auto anew = changed(over);
+        CHECK(anew.board.pose().position.x == doctest::Approx(-8));
+        CHECK(anew.ticks == before.ticks);
+        CHECK(kinetra::length(anew.board.velocity) == 0);
+    }
+    CHECK(changed({}).board.pose().position.x == doctest::Approx(-8));
+}

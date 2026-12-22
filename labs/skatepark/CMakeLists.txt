@@ -1,5 +1,5 @@
-add_library(kinetra_skatepark_logic src/builder.cpp src/park.cpp src/parts.cpp src/pieces.cpp
-    src/reference_park.cpp src/rider.cpp src/rider_pose.cpp src/tricks.cpp)
+add_library(kinetra_skatepark_logic src/builder.cpp src/offers.cpp src/park.cpp src/park_change.cpp
+    src/parts.cpp src/pieces.cpp src/reference_park.cpp src/rider.cpp src/rider_pose.cpp src/tricks.cpp)
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
@@ -7,8 +7,8 @@ add_library(kinetra_skatepark_saves src/park_file.cpp)
 target_link_libraries(kinetra_skatepark_saves PUBLIC kinetra_skatepark_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_tests PREFIX kinetra_skatepark
-        SOURCES tests/builder_tests.cpp tests/control_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
-            tests/pieces_tests.cpp tests/reference_park_tests.cpp tests/rider_pose_tests.cpp
+        SOURCES tests/builder_tests.cpp tests/control_tests.cpp tests/park_change_tests.cpp
+            tests/parts_tests.cpp tests/park_tests.cpp tests/pieces_tests.cpp tests/reference_park_tests.cpp tests/rider_pose_tests.cpp
             tests/rider_tests.cpp tests/trick_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
     kinetra_lab_label_long(kinetra_skatepark_tests kinetra_skatepark --test-suite=long)
@@ -27,7 +27,8 @@ if(KINETRA_BUILD_RUNTIME)
         PUBLIC kinetra_skatepark_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
-            SOURCES tests/play_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
+            SOURCES tests/play_tests.cpp
+            LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
     endif()
 endif()

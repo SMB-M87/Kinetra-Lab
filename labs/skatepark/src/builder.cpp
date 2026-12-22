@@ -111,11 +111,12 @@ Attempt Builder::try_changed(std::size_t part, const Part &changed) const {
     return stand(park_, part, changed, along);
 }
 
-Attempt Builder::try_move(std::size_t part, kinetra::Vec2 place) const {
+Attempt Builder::try_move(std::size_t part, kinetra::Vec2 place, int steps) const {
     auto changed = park_.at(part);
     changed.place = place;
     if (!size_problem(ready_to_stand(changed)))
         changed.place = park_[part].place + on_grid(place - park_[part].place);
+    changed.turn = turned(changed.turn, steps);
     return try_changed(part, changed);
 }
 
@@ -154,8 +155,8 @@ Attempt Builder::place(const Part &part) {
     return attempt;
 }
 
-Attempt Builder::move(std::size_t part, kinetra::Vec2 place) {
-    return change(try_move(part, place));
+Attempt Builder::move(std::size_t part, kinetra::Vec2 place, int steps) {
+    return change(try_move(part, place, steps));
 }
 
 Attempt Builder::turn(std::size_t part, int steps) {
