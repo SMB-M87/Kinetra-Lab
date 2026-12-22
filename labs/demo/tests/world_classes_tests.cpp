@@ -12,6 +12,8 @@
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tick.h"
 
+#include <kinetra/simulation/path_smoothing.h>
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -137,7 +139,7 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     const Vec2 from{-6, 0}, to{6, 0};
     const auto route = navigation.path(from, to);
     REQUIRE(route.size() > 1);
-    int fallbacks = 0;
+    int fallbacks = 0, expected_fallbacks = 0;
     const auto off =
         demo::route_planning(navigation, grid, demo::PathSettings{}, demo::MotionTuning{}, 1, &fallbacks);
     CHECK(demo::route_planner(off)(from, to) == route);
@@ -149,6 +151,9 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
         const auto planning = demo::route_planning(navigation, grid, demo::PathSettings{.smoothing = method},
                                                    demo::MotionTuning{}, 1, &fallbacks);
         const auto smoothed = demo::route_planner(planning)(from, to);
+        const auto path = kinetra::smooth_path(
+            from, route, [&](Vec2 a, Vec2 b) { return navigation.clear(a, b); }, planning.smoothing);
+        expected_fallbacks += path.fallbacks;
         REQUIRE_FALSE(smoothed.empty());
         CHECK(smoothed.back() == route.back());
         Vec2 previous = from;
@@ -157,7 +162,8 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
             previous = point;
         }
     }
-    CHECK(fallbacks >= 0);
+    REQUIRE(expected_fallbacks > 0);
+    CHECK(fallbacks == expected_fallbacks);
     const Vec2 pressed{-1.5f, 0};
     REQUIRE_FALSE(navigation.clear(pressed, pressed));
     const auto departing = navigation.path(pressed, to);
@@ -862,34 +868,45 @@ TEST_CASE("the passing coordinator's tuning keeps its rules in seconds at every 
 }
 
 TEST_CASE("reciprocal avoidance escapes an overlap within one reference tick at every tick rate") {
-    BodyStore bodies;
-    Body player = at(0);
-    player.motion = kinetra::Motion::controlled;
-    bodies.add_mover(player);
-    bodies.set_player(bodies.movers()[0]);
+    demo::Tuning tuning;
+    tuning.motion.max_acceleration = 1000;
     TerrainStreamer terrain(1);
     terrain.arrange({}, {{-20, -20}, {20, 20}});
-    std::vector<demo::Agent> agents;
-    PlayerWalker walker;
-    SteeringRecord record;
-    demo::PassingAdapter passing;
-    record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
     const PlayerControl control;
-    for (const float dt : {1.f / 60, 1.f / 240}) {
+    for (const float dt : {1.f / 60, 1.f / 120, 1.f / 240}) {
         CAPTURE(dt);
-        const demo::Tuning tuning;
+        BodyStore bodies;
+        const float touching = 2 * kinetra::bounding_radius(at(0));
+        const auto left = bodies.add_mover(at(0));
+        const auto right = bodies.add_mover(at(touching - 0.01f));
+        const auto player = bodies.add_mover(at(-15));
+        bodies.set_player(player);
+        demo::PassingAdapter passing;
+        Population population;
+        population.place(std::vector{left, right}, 7, bodies, passing);
+        PlayerWalker walker;
+        SteeringRecord record;
+        record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
         demo::TickContext tick{.dt = dt,
                                .control = control,
                                .tuning = tuning,
                                .reciprocal_avoidance = true,
                                .bodies = bodies,
                                .terrain = terrain,
-                               .agents = agents,
+                               .agents = population.agents(),
                                .walker = walker,
                                .record = record,
                                .passing = passing};
         demo::PrepareTick{}.run(tick);
-        CHECK(tick.snapshot.avoidance.overlap_horizon == demo::reference_tick_seconds);
+        for (const auto body : {left, right})
+            tick.targets.push_back(bodies.body(body).position);
+        demo::SteerAgents{}.run(tick);
+        const auto after = [&](kinetra::BodyHandle handle) {
+            const Body &body = bodies.body(handle);
+            return body.position + (body.velocity + body.acceleration * dt) * demo::reference_tick_seconds;
+        };
+        CHECK(kinetra::distance(after(left), after(right)) ==
+              doctest::Approx(touching + tuning.motion.clearance));
     }
     CHECK(demo::reference_tick_seconds == float(demo::tick_seconds));
 }
