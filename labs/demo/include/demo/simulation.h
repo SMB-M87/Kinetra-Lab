@@ -74,6 +74,7 @@ class Simulation {
     std::optional<kinetra::BodyHandle> selected_body() const;
     bool following() const { return following_; }
     kinetra::Aabb view() const { return view_; }
+    std::vector<kinetra::Body> unloaded_terrain() const;
     bool reciprocal_avoidance() const { return reciprocal_avoidance_; }
     Tuning &tuning() { return tuning_; }
     const Tuning &tuning() const { return tuning_; }

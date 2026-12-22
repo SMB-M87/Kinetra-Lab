@@ -159,26 +159,14 @@ void render(Runtime &runtime, const Application &application, const Layers &laye
         return shown;
     };
     const auto position = [&](BodyHandle handle) { return application.presented_pose(handle).position; };
-    const bool streamed = simulation.scenario() == Scenario::terrain;
     const kinetra::ScopedCameraShift follow_drawn_body(runtime.camera, drawn_camera_shift(application));
     runtime.begin();
     std::optional<kinetra::ScopedShake> shaken;
     if (overlays.shake)
         shaken.emplace(runtime, *overlays.shake);
-    if (streamed && !simulation.following()) {
-        const auto center = world.body(player).position;
-        const auto half = runtime.camera.viewport * (1.25f / 10.f);
-        const Aabb resident{center - half, center + half};
-        if (simulation.view().min.x < resident.min.x || simulation.view().min.y < resident.min.y ||
-            simulation.view().max.x > resident.max.x || simulation.view().max.y > resident.max.y) {
-            for (const auto &[coordinate, bodies] : simulation.streamer().preview().chunks())
-                for (const auto &chunk_body : bodies) {
-                    const auto body = simulation.streamer().local(chunk_body);
-                    if (simulation.view().overlaps(bounds(body)) && !resident.overlaps(bounds(body)))
-                        draw_scene_body(runtime, body, false);
-                }
-        }
-    }
+    if (!simulation.following())
+        for (const auto &body : simulation.unloaded_terrain())
+            draw_scene_body(runtime, body, false);
     std::vector<std::span<const Vec2>> routes;
     if (layers.shows(Layer::paths)) {
         routes.resize(simulation.bodies().moving_count());
