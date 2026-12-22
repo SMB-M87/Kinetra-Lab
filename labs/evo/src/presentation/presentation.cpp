@@ -2302,6 +2302,16 @@ void draw_chronicle(Runtime &runtime, const Application &application, bool brain
 }
 }
 
+void explain_settings(kinetra::ui::Frame &frame, const kinetra::SettingsOverlay &settings, Vec2 viewport) {
+    settings.explain(frame, viewport,
+                     kinetra::SettingsCards{.panel = "evo.settings.panel",
+                                            .settings_button = "evo.settings.settings_button",
+                                            .debug_button = "evo.settings.debug_button",
+                                            .leave = "evo.settings.habitats",
+                                            .resume = "evo.settings.resume",
+                                            .exit = "evo.settings.exit"});
+}
+
 std::string_view rung_card(Rung rung) {
     constexpr std::array<std::string_view, rung_count> cards{
         "evo.line.child", "evo.line.camp",   "evo.line.fire", "evo.line.hut",
@@ -2418,7 +2428,6 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
         draw_statistics(runtime, application, controls);
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
-    settings.draw(runtime);
     if (on_top)
         on_top(runtime.camera);
     runtime.end();
@@ -3397,13 +3406,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "evo.menu.panel");
-    settings.explain(frame, viewport,
-                     kinetra::SettingsCards{.panel = "evo.settings.panel",
-                                            .settings_button = "evo.settings.settings_button",
-                                            .debug_button = "evo.settings.debug_button",
-                                            .leave = "evo.settings.habitats",
-                                            .resume = "evo.settings.resume",
-                                            .exit = "evo.settings.exit"});
+    explain_settings(frame, settings, viewport);
 }
 
 }

@@ -2707,6 +2707,79 @@ TEST_CASE("the end of a run is drawn as a card, gold in the tree after a win and
     CHECK(dead > 5);
 }
 
+TEST_CASE("the settings open over the card at the end of a run as over the world (#1206)") {
+    for (const Vec2 window : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(window.x);
+        kinetra::Runtime runtime("Evo settings over the end card", static_cast<int>(window.x),
+                                 static_cast<int>(window.y));
+        runtime.reader().read_back(true);
+        auto starving = evo::one_line_settings();
+        starving.food_per_second = 0;
+        starving.food_at_start = 0;
+        const auto founders = evo::graduate_founders(evo::stored_schools());
+        kinetra::SyntheticInput input;
+        const auto play = [&](evo::Session &session, int frames) {
+            for (int frame = 0; frame < frames; ++frame) {
+                REQUIRE(runtime.poll(false));
+                session.advance(1.0 / 60, input.next_frame(), runtime.camera);
+            }
+        };
+        const auto panel_of = [&](evo::Session &session) {
+            for (const auto &entry : session.explained().entries())
+                if (entry.card == "evo.settings.panel")
+                    return entry.rect;
+            return kinetra::ui::Rect{};
+        };
+        const auto drawn = [&](evo::Session &session) {
+            session.render(runtime);
+            return runtime.reader().frame();
+        };
+        const auto open_settings = [&](evo::Session &session) {
+            input.move_to({20, 12}).click();
+            play(session, 1);
+            input.move_to({2, window.y - 2});
+            play(session, 2);
+        };
+
+        auto running = evo::create_session(7, founders, starving);
+        open_settings(*running);
+        const auto panel = panel_of(*running);
+        REQUIRE(panel.size.x > 200);
+        const auto over_world = drawn(*running);
+
+        auto ended = evo::create_session(7, founders, starving);
+        ended->application().ups = 6000;
+        while (!ended->application().run_end() && ended->application().world().seconds() < 600)
+            play(*ended, 1);
+        play(*ended, 100);
+        REQUIRE(ended->end_screen());
+        const auto card = drawn(*ended);
+        open_settings(*ended);
+        REQUIRE(ended->end_screen());
+        const auto over_card = drawn(*ended);
+
+        const float scale = static_cast<float>(over_card.width) / window.x;
+        const auto alike = [](const auto &one, const auto &other) {
+            constexpr int shine_through = 24;
+            return std::ranges::equal(
+                one, other, [](int left, int right) { return std::abs(left - right) <= shine_through; });
+        };
+        const auto differing = [&](const auto &one, const auto &other) {
+            int differ = 0, all = 0;
+            for (int y = static_cast<int>(panel.top() * scale) + 2;
+                 y < static_cast<int>(panel.bottom() * scale) - 2; ++y)
+                for (int x = static_cast<int>(panel.left() * scale) + 2;
+                     x < static_cast<int>(panel.right() * scale) - 2; ++x, ++all)
+                    differ += !alike(one.pixel(x, y), other.pixel(x, y));
+            return static_cast<float>(differ) / static_cast<float>(all);
+        };
+        CHECK(differing(over_card, over_world) < 0.01f);
+        CHECK_MESSAGE(differing(over_card, card) > 0.05f, "the card alone is another picture");
+        CHECK(panel_of(*ended).size == panel.size);
+        CHECK(panel_of(*ended).corner == panel.corner);
+    }
+}
+
 TEST_CASE(
     "the map draws the river over its whole height once the line reached it, and nothing of it before") {
     kinetra::Runtime runtime("Evo river on the map", 1280, 800);

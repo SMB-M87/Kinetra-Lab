@@ -56,8 +56,13 @@ struct Play {
         camera.viewport = viewport;
     }
     void frames(int count) {
-        for (int frame = 0; frame < count; ++frame)
-            session->advance(frame_seconds, input.next_frame(), camera);
+        for (int done = 0; done < count; ++done)
+            frame();
+    }
+    void frame() {
+        auto shown = input.next_frame();
+        shown.density = density;
+        session->advance(frame_seconds, shown, camera);
     }
     void run_out() {
         auto &application = session->application();
@@ -97,6 +102,7 @@ struct Play {
     std::unique_ptr<evo::Session> session;
     kinetra::Camera2D camera;
     SyntheticInput input;
+    float density{1};
 };
 
 evo::RunEnd ended_run(Ending ending, std::uint32_t generation) {
@@ -392,6 +398,29 @@ TEST_CASE("the settings open over the card, and neither they nor the guide start
     CHECK(play.session->end_screen());
     REQUIRE(play.session->shown_card());
     CHECK(play.session->shown_card()->id == "evo.end.tree");
+}
+
+TEST_CASE("the panel over the card explains itself and takes its presses, at every density (#1206)") {
+    for (const float density : {1.f, 2.f})
+        for (const auto viewport : {Vec2{390, 844}, Vec2{1280, 800}, Vec2{2560, 1600}}) {
+            CAPTURE(density);
+            CAPTURE(viewport.x);
+            Play play(viewport);
+            play.density = density;
+            play.to_open_card();
+            CHECK(play.shows("evo.settings.settings_button"));
+            play.input.move_to({20, 12}).click();
+            play.frames(2);
+            CHECK(play.shows("evo.settings.panel"));
+            CHECK(ui::unexplained(play.session->explained(), play.session->cards()).empty());
+            play.input.move_to(play.button("evo.settings.resume").center()).click();
+            play.frames(2);
+            CHECK_FALSE(play.shows("evo.settings.panel"));
+            CHECK(play.session->end_screen());
+            play.input.tap(Key::space);
+            play.frames(1);
+            CHECK(play.began_again());
+        }
 }
 
 TEST_CASE("every part of the card has its own explain card (#1206)") {

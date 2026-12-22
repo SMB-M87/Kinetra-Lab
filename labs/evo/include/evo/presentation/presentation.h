@@ -271,6 +271,8 @@ struct LiveObject {
 
 std::string live_values(const Application &application, const LiveObject &object);
 
+void explain_settings(kinetra::ui::Frame &frame, const kinetra::SettingsOverlay &settings,
+                      kinetra::Vec2 viewport);
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live = nullptr,

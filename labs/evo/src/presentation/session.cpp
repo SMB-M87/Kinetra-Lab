@@ -164,6 +164,9 @@ class EvoSession final : public Session {
             [&](ui::Frame &frame) {
                 if (end_card_.screen()) {
                     choice = end_card_.frame(frame, camera.viewport, guide_.explaining());
+                    if (runtime)
+                        settings_.draw(*runtime);
+                    explain_settings(frame, settings_, camera.viewport);
                     return;
                 }
                 explain_screen(frame, application_, settings_, menu_, camera, name_draft_.has_value(), &live_,
@@ -184,11 +187,10 @@ class EvoSession final : public Session {
         return choice;
     }
 
-    kinetra::Input end_input(const kinetra::Input &raw, bool modal) const {
-        if (!modal)
-            return raw;
+    static kinetra::Input idle_input(const kinetra::Input &input) {
         kinetra::Input idle;
-        idle.mouse = raw.mouse;
+        idle.mouse = input.mouse;
+        idle.density = input.density;
         return idle;
     }
 
@@ -396,8 +398,7 @@ class EvoSession final : public Session {
         const kinetra::Input panels = input;
         if (ended) {
             name_draft_.reset();
-            input = {};
-            input.mouse = panels.mouse;
+            input = idle_input(panels);
         }
         Commands commands;
         if (name_draft_ && !application_.inspected())
@@ -420,9 +421,7 @@ class EvoSession final : public Session {
                         (!kinetra_lab::pointer_pressed(world) || modal || captured));
         if (!naming && !modal && !captured)
             work_sliders(input, camera.viewport);
-        kinetra::Input idle;
-        idle.mouse = input.mouse;
-        const kinetra::Input played = naming || modal         ? idle
+        const kinetra::Input played = naming || modal         ? idle_input(input)
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
         const bool grabbing = actions_.drag_from.has_value();
@@ -450,8 +449,10 @@ class EvoSession final : public Session {
         log_rift();
         const bool covered = settings_open || modal || settings_.visible();
         end_card_.follow(application_, elapsed, covered);
-        const auto choice =
-            ui_frame(end_card_.screen() ? end_input(raw, covered) : pointer, camera, elapsed, nullptr);
+        const auto choice = ui_frame(!end_card_.screen() ? pointer
+                                     : covered           ? idle_input(raw)
+                                                         : raw,
+                                     camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
         take(choice);
     }
@@ -465,6 +466,8 @@ class EvoSession final : public Session {
         evo::render(
             runtime, application_, settings_, menu_, census_state_, name_draft, guide_.explaining(),
             [this, &runtime](const kinetra::Camera2D &camera) {
+                if (!end_card_.screen())
+                    settings_.draw(runtime);
                 if (const auto &pressing = long_press_.pressing();
                     pressing && pressing->share >= hold_ring_from && !guide_.explaining() &&
                     on_meadow(pressing->at, camera))
