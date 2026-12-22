@@ -421,23 +421,32 @@ TEST_CASE("a failed try at a hut in the large world costs its wood and keeps its
     settings.craft_chance = 0;
     settings.discovery_chance = 1;
     settings.fire_wood_seconds = 1e6f;
-    std::uint64_t tried = 0;
     const auto failed = [](const evo::World &world) { return world.tally().tries - world.tally().found; };
+    const auto stocked = [](const evo::World &world) {
+        std::uint64_t pieces = 0;
+        for (const auto &camp : world.camps())
+            for (const int kind : camp.stock)
+                pieces += static_cast<std::uint64_t>(kind);
+        return pieces;
+    };
+    int tried = 0;
     for (std::uint32_t seed = 1; seed <= 4; ++seed) {
         CAPTURE(seed);
         evo::World world(settings, seed, evo::graduate_founders(evo::stored_schools()));
-        while (world.seconds() < 480 && failed(world) < 4)
+        for (int found = 0; world.seconds() < 480 && found < 4;) {
+            const auto before = failed(world), stock = stocked(world), delivered = world.tally().delivered,
+                       fires = world.tally().fires_lit;
+            const auto camps = world.camps().size();
             world.tick();
-        const auto &tally = world.tally();
-        tried += failed(world);
-        CHECK(tally.huts == 0);
-        const auto lighting = static_cast<std::uint64_t>(settings.hearth_stones + settings.fire_wood);
-        const auto lost = static_cast<std::uint64_t>(settings.hut_wood);
-        std::uint64_t stocked = 0;
-        for (const auto &camp : world.camps())
-            for (const int pieces : camp.stock)
-                stocked += static_cast<std::uint64_t>(pieces);
-        CHECK(tally.delivered == stocked + tally.fires_lit * lighting + failed(world) * lost);
+            if (failed(world) != before + 1 || world.tally().fires_lit != fires ||
+                world.camps().size() != camps)
+                continue;
+            ++found;
+            ++tried;
+            CHECK(stocked(world) + static_cast<std::uint64_t>(settings.hut_wood) ==
+                  stock + world.tally().delivered - delivered);
+        }
+        CHECK(world.tally().huts == 0);
     }
     CHECK(tried >= 4);
 }

@@ -139,7 +139,7 @@ kinetra_lab_add_record_session(kinetra_evo_control_record_session:open-world kin
     SESSION "rule food 0|hand wood -19.4 9.3|step 5|hand hunters 24 1|run-to 36040" PART 36010 WHOLE 36040)
 kinetra_lab_add_record_session(kinetra_evo_control_record_session:regions kinetra_evo --unschooled --settle
     --one-founder --habitat regions --start river
-    SESSION "rule food 2.5|rule hunters 3|rule speed 8|hand food 32 1|run-to 600|rule reset|run-to 700"
+    SESSION "rule food 2.5|rule hunters 3|rule speed 8|hand food 8 1|run-to 600|rule reset|run-to 700"
     PART 304 WHOLE 700)
 kinetra_lab_add_record_session(kinetra_evo_control_record_session:observed kinetra_evo --unschooled --seed 7
     --observe ${CMAKE_CURRENT_BINARY_DIR}/observed-session
