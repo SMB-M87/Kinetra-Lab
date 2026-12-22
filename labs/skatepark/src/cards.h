@@ -65,9 +65,9 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
         kinetra::ui::ExplainCard{
             "skatepark.hud.trick",
             "TRICK",
-            "Held in the air together with a direction it will do a trick.",
-            "The tricks themselves come in a later step.",
-            "Keep it for later; ride and pop first.",
+            "In the air, hold it with left, right or down for a flip, or with up for a grab.",
+            "The ride counts the trick, but the board does not show its turn yet.",
+            "Pop at speed, then hold TRICK and left; land too early and you fall.",
             "labs/skatepark/docs/cards.md#the-screen",
         },
         kinetra::ui::ExplainCard{

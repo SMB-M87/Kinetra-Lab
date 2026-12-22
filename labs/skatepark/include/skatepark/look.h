@@ -41,6 +41,7 @@ constexpr kinetra::Color color(Surface surface) {
 }
 
 inline constexpr float slab_shade = 0.90f;
+inline constexpr float map_margin = 4;
 inline constexpr float detail = 0.003f, shade_every = 0.5f, grass_shade_every = 1.5f;
 inline constexpr std::size_t sky_directions = 32, shaded_at_once = 4;
 inline constexpr std::chrono::microseconds shading_each_frame{1500};

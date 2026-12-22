@@ -879,7 +879,37 @@ TEST_CASE("In a tight transition the whole shadow lies on the concrete, and past
          {.kind = skatepark::PartKind::platform,
           .sizes = {
               {skatepark::Size::length, 4}, {skatepark::Size::width, 4}, {skatepark::Size::height, 1}}}});
+    for (const float x : {-2.05f, -2.15f, -2.25f, -2.35f}) {
+        const auto beside = shadow(box, {x, 0, 0.63f});
+        REQUIRE_FALSE(beside.empty());
+        for (const auto &piece : beside)
+            CHECK(kinetra::rotated({0, 0, 1}, piece.pose.rotation).z > 0.99f);
+    }
     CHECK(shadow(box, {1.95f, 0, 2.2f}).size() < shadow(box, {0, 0, 2.2f}).size());
+}
+
+TEST_CASE("The map keeps a rider who leaves the park in view, on every screen and side") {
+    for (const Vec2 viewport : {desktop, phone, phone_on_its_side})
+        for (const int turn : {0, 2, 4, 6}) {
+            CAPTURE(viewport.x);
+            CAPTURE(turn);
+            const Vec2 out = skatepark::heading(turn);
+            Player player(viewport, skatepark::Park{skatepark::testing::ground(24, 24)},
+                          {.place = out * 8, .turn = turn});
+            player.tap(Key::c);
+            const auto &camera = player.touch.camera;
+            CHECK(away({camera.position.x, camera.position.y, 0}, {}) < 0.01f);
+            player.touch.input.press(Key::w);
+            const kinetra::ui::Rect screen{{0, 0}, viewport};
+            bool seen = true;
+            for (int frame = 0; frame < 900; ++frame) {
+                player.touch.frames(1);
+                const auto at = player.board();
+                seen = seen && screen.contains(camera.world_to_screen({at.x, at.y}));
+            }
+            CHECK(seen);
+            CHECK(away(player.board(), {}) > 30);
+        }
 }
 
 TEST_CASE("The wheel zooms the map and does nothing to it from behind the board") {
