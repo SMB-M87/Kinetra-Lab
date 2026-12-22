@@ -36,7 +36,7 @@ One trap: do not add `-LE` to a preset that already excludes something, such as 
 
 | Label | Meaning | Runs in a pull request |
 | --- | --- | --- |
-| `soak` | A very long run that looks for slow drift | No, on `main` |
+| `soak` | A very long run: one that looks for slow drift, or a tournament between strong opponents | No, on `main` |
 | `slow` | Tens of seconds in Release | No, on `main` |
 | `graphics` | Needs OpenGL | Yes |
 | `gate` | Replays recorded runs and adds nothing to coverage; stands beside `unit` | Yes; only `coverage` leaves it out, as it does Evo's suites |

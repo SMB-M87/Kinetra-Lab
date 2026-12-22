@@ -1,6 +1,6 @@
 # Reversi: a board game against the computer
 
-Reversi is a board game for two. You place a disc, and every enemy disc caught in a line between it and another of yours changes color. Here you play it against the computer, in a window, on a phone or in the browser. This page tells how a game goes, how the lab keeps one, and how to give it another opponent.
+Reversi is a board game for two. You place a disc, and every enemy disc caught in a line between it and another of yours changes color. Here you play it against the computer, in a window, on a phone or in the browser. This page tells how a game goes, how the lab keeps one, and which opponents you can choose.
 
 ![A game of Reversi: the board, and beside it the score and whose turn it is](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/sketches/1303/built-desktop.png)
 
@@ -17,7 +17,7 @@ Reversi is a board game for two. You place a disc, and every enemy disc caught i
 
 [Labs](Labs) · [Documentation index](Home)
 
-Subpages: [The rules](Reversi-rules)
+Subpages: [The rules](Reversi-rules) · [The computer opponents](Reversi-opponents)
 
 ## Playing a game
 
@@ -62,13 +62,13 @@ How do you store a game so that you can play it again? The lab keeps four things
 
 An opponent that plays by chance needs a random draw each turn. Its number for a turn is computed from the game's seed and how many moves were played. No random generator runs along that would have to be saved too. The same seed and the same presses therefore give the same game, passes included.
 
-NEW GAME adds one to the seed: another game each time, and still one you can repeat with `--seed`. The program prints the seed it starts with.
+NEW GAME adds one to the seed, and you can repeat any game with `--seed`. Only RANDOM and GREEDY use chance, so only they may choose differently in the new game. The others answer the same moves in the same way. The program prints the seed it starts with.
 
 ## The opponent
 
-There is one, RANDOM. It places a disc on any square it may, without looking at what that does.
+There are six, each with one idea more than the one before: RANDOM, GREEDY, MINIMAX 2, ALPHA-BETA 4, STRATEGIST and SOLVER. The first places a disc on any square it may. The last looks as far ahead as its budget allows, and plays the end of the game almost always perfectly. [The computer opponents](Reversi-opponents) explains how each one chooses and how much stronger it is than the one below.
 
-Every opponent stands behind one function in [opponents.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/opponents.h): `answer` gets the opponent, the position and the number for this turn, and returns an `Answer` with the move. `opponent_cards` holds the name and the line of text of each, in the order of the `Opponent` values. The launcher makes its cards from that list.
+Every opponent stands behind one function in [opponents.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/opponents.h): `answer` gets the opponent, the position and the number for this turn, and returns an `Answer` with the move and what the opponent saw. `opponent_cards` holds the name and the line of text of each, in the order of the `Opponent` values. The launcher makes its cards from that list.
 
 ## The screen
 
@@ -85,11 +85,11 @@ The lab has no statistics and no debug mode, so [its settings](Launcher-overlays
 
 ## Common changes
 
-**Add an opponent.** Add a value to `Opponent`, its card to `opponent_cards` and its case to `answer`. Then make the picture for its card in the launcher ([cards and their pictures](Launcher-code#cards-and-their-pictures)); `kinetra_menu` fails without it.
+**Add or change an opponent.** That is on the page of [the opponents](Reversi-opponents#common-changes).
 
 **Put something new on the screen.** Give it an explain card in [cards.md](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/docs/cards.md) and [make the header again](Shared-cards#writing-a-card).
 
-**Change the rules or the search's estimate.** That is on the page of [the rules](Reversi-rules#common-changes).
+**Change the rules.** That is on the page of [the rules](Reversi-rules#common-changes).
 
 ## Tests
 
@@ -100,4 +100,4 @@ ctest --preset dev -R '^kinetra_reversi'
 ctest --preset graphics -R '^kinetra_reversi_graphics'
 ```
 
-The first line includes the slow count of [the rules' tests](Reversi-rules#tests).
+The first line includes two slow suites: the count of [the rules' tests](Reversi-rules#tests) and the tournaments of [the strongest opponents](Reversi-opponents#tests).

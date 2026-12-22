@@ -32,6 +32,7 @@ The rules are functions in [board.h](https://github.com/SMB-M87/Kinetra-Lab/blob
 - `flips` gives the discs that one placement would turn.
 - `legal` tells whether a move is allowed, and `play` returns the position after it.
 - `finished`, `outcome` and `disc_difference` tell whether the game is over, who won, and how far black is ahead.
+- `stable_discs` gives discs of a side that can never turn again, such as one in a corner.
 
 ## Passing and the end
 
@@ -58,20 +59,21 @@ The end is worked out from the discs, and not by counting two passes in a row. T
 `Game` in [game.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/game.h) describes Reversi in the form that [Kinetra's game search](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation-game-search) asks for. Black wants a high value, white a low one.
 
 - **A finished game** is worth the disc difference times `final_disc_value`, a million. Black winning by 10 discs is worth 10,000,000. Every real win thus beats every estimate, and dividing by a million gives the exact result back.
-- **An unfinished game** is estimated by the plain disc difference. That is a weak guess, because discs turn back easily. A strong opponent needs an estimate of its own.
+- **An unfinished game** is estimated by the plain disc difference. That is a weak guess, because discs turn back easily. The stronger opponents therefore bring [an estimate of their own](Reversi-opponents#what-makes-a-position-good).
 - **The hash** of a position is computed from the discs and the turn each time it is asked for. The position stores no copy that could go out of date.
 
 ## Invariants and contracts
 
 - **An illegal move throws.** `play` throws `std::invalid_argument` for a square that turns nothing, and for a pass while a disc can be placed or the game is over. A faulty opponent is noticed at once. Ask `legal` first when a move comes from outside.
 - **`outcome` is empty until the game is over.** For the lead during a game, use `disc_difference`: above zero, black is ahead.
+- **`stable_discs` may miss some, but never names a disc that can still turn.** Use it as a safe lower bound, not as a count.
 - **Moves come in square order,** a1 first. Of equally good moves the search takes the first, so another order can change which move it picks.
 - **An estimate stays well below `final_disc_value`,** on both sides of zero. Otherwise it could outrank a win.
 - **The rules know no window and no file.** They are part of the library `kinetra_reversi_logic`, which links what [every lab's logic](Shared-architecture-targets#the-layers-of-one-lab) links.
 
 ## Common changes
 
-**Give the search a better estimate.** Write a game type with its own `evaluate`, and keep the rules in `board.h` as the only ones.
+**Give the search a better estimate.** Write a function that returns an `Evaluation` and give it to `EvaluatedGame` ([the opponents](Reversi-opponents#common-changes)). Keep the rules in `board.h` as the only ones.
 
 **Change the rules or make them faster.** Run the tests below, the slow one included. A fault in one rare corner changes the counts.
 
