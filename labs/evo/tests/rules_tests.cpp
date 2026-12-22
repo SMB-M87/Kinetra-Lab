@@ -328,10 +328,12 @@ TEST_CASE("the speed runs the clock from an eighth to eight times, and the V key
     evo::Application application(15, wanderers(), feeding());
     application.change_rule(evo::LiveRule::speed, 8);
     application.time().slower();
+    CHECK(application.speed() == 0.5);
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
     application.advance(1.0 / 60, {}, camera);
-    CHECK(application.speed() == 0.5);
+    application.time().faster();
+    CHECK(application.speed() == 1);
     CHECK_THROWS_WITH_AS(application.change_rule(evo::LiveRule::speed, 3),
                          "speed takes 0.125, 0.25, 0.5, 1, 2, 4 or 8", std::invalid_argument);
 }

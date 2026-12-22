@@ -124,7 +124,7 @@ class Application {
     std::string rule_text(LiveRule rule) const;
     void change_rule(LiveRule rule, float value);
     void reset_rules();
-    double speed() const { return time_.speed() * fast_; }
+    double speed() const { return time_.speed_index() != 0 ? time_.speed() : fast_; }
 
     std::uint64_t ups{real_time_ups};
     std::uint64_t tick_limit{std::numeric_limits<std::uint64_t>::max()};
