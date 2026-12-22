@@ -10,7 +10,7 @@
 {"policy":"rules","difficulty":"hard","seed":1002,"seconds":60.00000312924385,"kills":12,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"6d7e532ad0e2bc2c"}
 {"policy":"rules","difficulty":"hard","seed":1003,"seconds":60.00000312924385,"kills":13,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"6fc940c1b4cfb336"}
 {"policy":"rules","difficulty":"hard","seed":1004,"seconds":31.30000114440918,"kills":5,"reason":"arrow","counts":true,"capped":false,"ticks":1878,"fingerprint":"71efad90951bd57d"}
-{"policy":"rules","difficulty":"legendary","seed":1001,"seconds":26.616668701171875,"kills":5,"reason":"arrow","counts":true,"capped":false,"ticks":1597,"fingerprint":"41b9e1728b64f041"}
-{"policy":"rules","difficulty":"legendary","seed":1002,"seconds":18.150001525878906,"kills":2,"reason":"kamikaze","counts":true,"capped":false,"ticks":1089,"fingerprint":"e935bc1a9ec3f78b"}
-{"policy":"rules","difficulty":"legendary","seed":1003,"seconds":26.71666717529297,"kills":1,"reason":"arrow","counts":true,"capped":false,"ticks":1603,"fingerprint":"1b2d5860ed713a53"}
-{"policy":"rules","difficulty":"legendary","seed":1004,"seconds":15.166666984558105,"kills":1,"reason":"arrow","counts":true,"capped":false,"ticks":910,"fingerprint":"a02db4d231c2d20d"}
+{"policy":"rules","difficulty":"legendary","seed":1001,"seconds":33.483333587646484,"kills":6,"reason":"arrow","counts":true,"capped":false,"ticks":2009,"fingerprint":"e41f68a088a7c1cb"}
+{"policy":"rules","difficulty":"legendary","seed":1002,"seconds":44.616668701171875,"kills":9,"reason":"arrow","counts":true,"capped":false,"ticks":2677,"fingerprint":"59f5d9b87e5a73c5"}
+{"policy":"rules","difficulty":"legendary","seed":1003,"seconds":42.38333511352539,"kills":8,"reason":"arrow","counts":true,"capped":false,"ticks":2543,"fingerprint":"430eb4ea80cf020c"}
+{"policy":"rules","difficulty":"legendary","seed":1004,"seconds":60.00000312924385,"kills":11,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"b14d2afcdac649f0"}
