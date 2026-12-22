@@ -184,6 +184,43 @@ TEST_CASE("The rider is drawn on the board, and a restart does not smear the rid
     }
 }
 
+TEST_CASE("A rider who gets up is drawn beside the board at once, not on the way from where the rider lay") {
+    Runtime runtime("Skatepark getting up", 640, 400);
+    const auto session = skatepark::create_session({skatepark::testing::ground(),
+                                                    {.kind = skatepark::PartKind::platform,
+                                                     .place = {4, 0},
+                                                     .sizes = {{skatepark::Size::length, 2},
+                                                               {skatepark::Size::width, 10},
+                                                               {skatepark::Size::height, 2}}}},
+                                                   {.place = {-9, 0}});
+    const auto stance = [&] { return session->rider().state().stance; };
+    const auto board = [&] { return session->rider().state().board.pose().position; };
+    SyntheticInput input;
+    input.press(Key::w);
+    for (int i = 0; i < 1200 && stance() != skatepark::Stance::fallen; ++i)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    input.release(Key::w);
+    REQUIRE(stance() == skatepark::Stance::fallen);
+    auto lay = board();
+    for (int i = 0; i < 2400 && stance() == skatepark::Stance::fallen; ++i) {
+        lay = board();
+        session->advance(0.5 / skatepark::feel::ticks_per_second, input.next_frame(), runtime.camera);
+    }
+    REQUIRE(stance() == skatepark::Stance::riding);
+    const float moved = kinetra::length(board() - lay);
+    CAPTURE(moved);
+    REQUIRE(moved > 2);
+    session->render(runtime);
+    int shirts = 0;
+    for (const auto &piece : session->scene().moving)
+        if (piece.surface.color.g == skatepark::look::shirt.g) {
+            CHECK(kinetra::length(piece.pose.position - board()) < 1.8f);
+            CHECK(kinetra::length(piece.pose.position - lay) > moved - 1.8f);
+            ++shirts;
+        }
+    CHECK(shirts > 0);
+}
+
 TEST_CASE("TRICK with up in the air brings a drawn hand to the board, a plain jump does not") {
     for (const bool grabs : {true, false}) {
         CAPTURE(grabs);

@@ -408,6 +408,36 @@ TEST_CASE("What the tricks ask of the body: a hand for a grab, free feet until a
     }
 }
 
+TEST_CASE("A flip that is missed and a grab that has landed ask nothing more of the body") {
+    const auto in_a_trick = [](float height, const RideControls &controls) {
+        Ride ride({ground()});
+        auto state = ride.rider.state();
+        state.board.position.z += height;
+        state.air_seconds = 0.2f;
+        ride.rider.state(state);
+        ride.go(feel::tick_seconds, controls);
+        return ride;
+    };
+    auto flip = in_a_trick(0.25f, {.direction = {-1, 0}, .trick = true});
+    REQUIRE(flip.rider.state().tricks.now.kind == Trick::kickflip);
+    CHECK(moves_of(flip.rider.state()).feet_free);
+    for (int i = 0; i < 240 && flip.rider.state().stance != Stance::fallen; ++i)
+        flip.go(feel::tick_seconds);
+    REQUIRE(flip.rider.state().stance == Stance::fallen);
+    CHECK_FALSE(moves_of(flip.rider.state()).feet_free);
+    CHECK(moves_of(flip.rider.state()).grab == Grab::none);
+
+    constexpr RideControls holding{.direction = {0, 1}, .trick = true};
+    auto grab = in_a_trick(1, holding);
+    REQUIRE(grab.rider.state().tricks.now.kind == Trick::grab);
+    CHECK(moves_of(grab.rider.state()).grab != Grab::none);
+    CHECK_FALSE(moves_of(grab.rider.state()).feet_free);
+    grab.go(1.5f, holding);
+    REQUIRE(grab.rider.state().stance == Stance::riding);
+    REQUIRE_FALSE(grab.rider.airborne());
+    CHECK(moves_of(grab.rider.state()).grab == Grab::none);
+}
+
 TEST_CASE("Steering to the toes brings the hips over the toes, to the heels over the heels") {
     for (const auto footing : footings) {
         const auto hips_to_the_front = [&](const RideControls &controls) {

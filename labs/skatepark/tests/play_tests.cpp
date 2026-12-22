@@ -6,6 +6,7 @@
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/presentation/ride_camera.h"
 #include "skatepark/presentation/ride_screen.h"
+#include "skatepark/presentation/rider_model.h"
 #include "skatepark/presentation/session.h"
 #include "skatepark/presentation/skateboard.h"
 
@@ -362,6 +363,35 @@ TEST_CASE("Explain mode names the rider under the pointer, and the ground beside
         };
         CHECK(card_at(at + Vec3{0, 0, 1}) == "skatepark.ride.rider");
         CHECK(card_at(at + Vec3{0, 1.2f, 0}) == skatepark::card_of(skatepark::PartKind::ground));
+    }
+}
+
+TEST_CASE("Explain mode names the rider over every piece of the body that is drawn, the helmet as well") {
+    const skatepark::RiderModel model;
+    for (const Vec2 viewport : {desktop, phone, phone_on_its_side}) {
+        CAPTURE(viewport.x);
+        Player player(viewport);
+        player.click(kinetra_lab::Guide::help_rect().center());
+        const auto place = skatepark::park_scene(small_park());
+        const skatepark::RiderFigure figure(place.scene, player.state());
+        std::vector<kinetra::LitPiece> pieces;
+        model.show(figure.pose(), 1, pieces);
+        REQUIRE_FALSE(pieces.empty());
+        const kinetra::EyeCamera eye{player.session->eye(), viewport};
+        for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+            CAPTURE(piece);
+            const auto &vertices = pieces[piece].mesh->mesh().vertices;
+            Vec3 low = vertices.front().position, high = low;
+            for (const auto &[at, normal] : vertices) {
+                low = {std::min(low.x, at.x), std::min(low.y, at.y), std::min(low.z, at.z)};
+                high = {std::max(high.x, at.x), std::max(high.y, at.y), std::max(high.z, at.z)};
+            }
+            const auto seen = eye.screen(kinetra::to_world(pieces[piece].pose, (low + high) / 2));
+            REQUIRE(seen);
+            const auto *entry =
+                kinetra::ui::explained_at(player.session->explained(), *seen, player.touch.camera);
+            CHECK((entry ? entry->card : std::string{}) == "skatepark.ride.rider");
+        }
     }
 }
 
