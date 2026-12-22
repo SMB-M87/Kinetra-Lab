@@ -654,7 +654,7 @@ TEST_CASE("a tap where the touch target of `?` or SETTINGS meets the board opens
     };
     int on_settings = 0;
     for (const auto &[viewport, density, seed] :
-         {Window{{640, 360}, 1, 4}, Window{{667, 375}, 1, 4}, Window{{1600, 1200}, 2, 1}}) {
+         {Window{{1000, 700}, 1.5f, 2}, Window{{960, 640}, 2, 3}, Window{{1366, 1024}, 2, 1}}) {
         CAPTURE(viewport.x);
         Player player(viewport, {.seed = seed});
         const auto frame = [&, density = density] {

@@ -91,9 +91,9 @@ void place_buttons(Layout &layout, ui::Rect area, const Sizes &sizes) {
 }
 
 Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
-    const float room = area.size.x - board - 2 * sizes.gap;
-    const float panel = std::clamp(room, 0.f, sizes.panel_most);
-    const float left = area.left() + (room - panel) / 2;
+    const float beside_panel = area.right() - sizes.panel_least - 2 * sizes.gap - board;
+    const float left = std::max(area.left(), std::min(area.center().x - board / 2, beside_panel));
+    const float panel = std::clamp(area.right() - left - board - 2 * sizes.gap, 0.f, sizes.panel_most);
     const float top = area.top() + std::max(0.f, area.size.y - board) / 2;
     const bool stacked = panel < sizes.scores_side_by_side();
     const float scores = stacked ? 2 * sizes.score + sizes.gap : sizes.score;
@@ -119,9 +119,13 @@ ui::Rect middle_of(ui::Rect area, float width) {
 
 Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board, bool looking, bool game_buttons) {
     const float width = std::min(area.size.x, std::max(board, sizes.scores_side_by_side()));
-    const ui::Rect column = middle_of(area, width);
     const ui::Rect buttons =
-        area.size.x >= sizes.in_a_row(5) ? middle_of(area, std::max(width, sizes.in_a_row(5))) : column;
+        middle_of(area, area.size.x >= sizes.in_a_row(5) ? std::max(width, sizes.in_a_row(5)) : width);
+    const float above = sizes.score + sizes.status + 2 * sizes.gap;
+    const float below = sizes.buttons(buttons.size.x) + sizes.looking_high + 2 * sizes.gap;
+    const float down =
+        std::max(0.f, std::min(area.size.y - below - board, (area.size.y - board) / 2) - above);
+    const ui::Rect column = middle_of({area.corner + Vec2{0, down}, area.size - Vec2{0, down}}, width);
     const auto rows =
         ui::rows(column,
                  std::array{sizes.score, sizes.status, board,

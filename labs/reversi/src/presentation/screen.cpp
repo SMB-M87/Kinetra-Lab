@@ -226,8 +226,8 @@ struct LadderRow {
     std::array<float, 3> counts{};
 };
 
-LadderRow ladder_row(ui::Rect place, float padding) {
-    const float count = place.size.x * 0.17f, mark = place.size.y / 4;
+LadderRow ladder_row(ui::Rect place, float padding, float longest) {
+    const float count = std::max(place.size.x * 0.17f, longest + padding), mark = place.size.y / 4;
     LadderRow row{.place = place, .mark = mark, .name = place.left() + 2 * padding + 2 * mark};
     for (std::size_t column = 0; column < row.counts.size(); ++column)
         row.counts.at(column) =
@@ -264,9 +264,11 @@ void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent
     if (!runtime)
         return;
     ui::draw_frame(*runtime, panel, ui::panel_frame(look), scale);
+    const float longest = ui::text_width(look, ui::TextRole::small, "DRAWN") * scale;
     const auto place = [&](std::size_t index) {
         return ladder_row(
-            {{panel.left(), panel.top() + static_cast<float>(index) * line}, {panel.size.x, line}}, padding);
+            {{panel.left(), panel.top() + static_cast<float>(index) * line}, {panel.size.x, line}}, padding,
+            longest);
     };
     const auto rung = [&](std::size_t index, Opponent opponent) {
         const LadderRow row = place(index);

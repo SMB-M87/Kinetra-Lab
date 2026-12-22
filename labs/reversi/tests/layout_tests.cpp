@@ -1,5 +1,6 @@
 #include "reversi/presentation/layout.h"
 
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/gestures.h>
 
@@ -63,13 +64,13 @@ TEST_CASE("a desktop has the panel beside the board, a phone held upright above 
     const Layout desktop = layout_for({1280, 800});
     CHECK(desktop.beside);
     CHECK(desktop.board.size.y >= 0.9f * 800);
-    CHECK(desktop.insight.size.x >= 350);
-    CHECK(desktop.insight.size.y >= 500);
+    CHECK(desktop.insight.size.x >= 300);
+    CHECK(desktop.insight.size.y >= 400);
     const Layout phone = layout_for({390, 844});
     CHECK_FALSE(phone.beside);
     CHECK(phone.board.size.x >= 0.9f * 390);
     CHECK(phone.square(0).size.x >= kinetra::min_touch_target);
-    CHECK(phone.insight.size.y >= 220);
+    CHECK(phone.insight.size.y >= 115);
     CHECK(layout_for({844, 390}).beside);
 }
 
@@ -172,4 +173,55 @@ TEST_CASE(
         CHECK(looking.look_inside == closed.look_inside);
         CHECK(looking.insight.size.y >= closed.insight.size.y + kinetra::min_touch_target);
     }
+}
+
+TEST_CASE(
+    "the board stands in the middle of the window, or as near to it as the panel and the buttons allow") {
+    constexpr float snap = 2;
+    const auto middle_down = [](Vec2 window) {
+        return (kinetra::SettingsOverlay::toolbar_height + window.y) / 2;
+    };
+    for (const Vec2 window : {Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{1000, 700}, Vec2{390, 844},
+                              Vec2{320, 568}, Vec2{844, 390}, Vec2{700, 700}}) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        for (const bool looking : {false, true}) {
+            CAPTURE(looking);
+            const Layout layout = layout_for(window, looking);
+            const float scale = kinetra::DebugMenu::scale(window);
+            const float across = window.x / 2 - layout.board.center().x;
+            const float down = middle_down(window) - layout.board.center().y;
+            CHECK(across >= -snap);
+            if (layout.beside) {
+                CHECK(std::abs(down) <= snap);
+                CHECK((across <= snap || layout.insight.size.x <= 200 * scale + snap));
+            } else {
+                CHECK(across <= snap);
+                const float under = window.y - 8 * scale - layout.insight.top();
+                const float over = layout.human.top() - kinetra::SettingsOverlay::toolbar_height - 8 * scale;
+                CHECK((std::abs(down) <= snap || (down > 0 && under <= 90 * scale + snap) ||
+                       (down < 0 && over <= snap) || !layout.game_buttons));
+            }
+        }
+    }
+    CHECK(layout_for({1920, 1080}).board.center().x == doctest::Approx(960).epsilon(0.002));
+    CHECK(layout_for({844, 390}).board.center().x == doctest::Approx(422).epsilon(0.005));
+    CHECK(std::abs(layout_for({390, 844}).board.center().y - middle_down({390, 844})) <= 14);
+    CHECK(640 - layout_for({1280, 800}).board.center().x <= 67);
+}
+
+TEST_CASE("the board stays where it is when the view opens, wherever the panel has its room without it") {
+    for (const Vec2 window :
+         {Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{1000, 700}, Vec2{390, 844}, Vec2{320, 568}, Vec2{844, 390}})
+        CHECK(layout_for(window, true).board == layout_for(window).board);
+    for (float width = 320; width <= 2000; width += 24)
+        for (float height = 390; height <= 1400; height += 22) {
+            if (width < 844 && height < 568)
+                continue;
+            CAPTURE(width);
+            CAPTURE(height);
+            const Layout closed = layout_for({width, height}), looking = layout_for({width, height}, true);
+            if (looking.board.size == closed.board.size)
+                REQUIRE(looking.board == closed.board);
+        }
 }
