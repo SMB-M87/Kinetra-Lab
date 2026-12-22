@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <random>
 #include <set>
 #include <sstream>
@@ -454,4 +455,22 @@ TEST_CASE("Keys and controller give the same direction, POP and TRICK") {
         CHECK(read({key}).trick);
     CHECK(read({Key::r}).restart);
     CHECK(read({}) == RideControls{});
+}
+
+TEST_CASE("A stored ride with a number that is not finite is refused") {
+    const auto state = Ride({ground()}).rider.state();
+    const auto refused = [&](auto change) {
+        auto broken = state;
+        change(broken);
+        std::stringstream text;
+        broken.store(text);
+        CHECK_THROWS_AS(RiderState::restored(text), std::runtime_error);
+    };
+    const float nothing = std::numeric_limits<float>::quiet_NaN();
+    refused([&](RiderState &s) { s.travel = nothing; });
+    refused([&](RiderState &s) { s.stance_seconds = nothing; });
+    refused([&](RiderState &s) { s.safe.position.x = nothing; });
+    refused([&](RiderState &s) { s.safe.rotation = {0, 0, 0, 0}; });
+    refused([&](RiderState &s) { s.next_safe.position.z = nothing; });
+    refused([&](RiderState &s) { s.next_safe.rotation = {0, 0, 0, 0}; });
 }

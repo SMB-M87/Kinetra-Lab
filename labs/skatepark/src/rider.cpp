@@ -4,6 +4,7 @@
 #include <kinetra/simulation/state_text.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <stdexcept>
 
@@ -46,6 +47,16 @@ void add_pose(kinetra::Fingerprint &print, const kinetra::Pose &pose) {
     print.add(pose.rotation.vector());
 }
 
+std::array<float, 8> numbers(const RiderState &state) {
+    return {state.travel,  state.stance_seconds, state.push_left,   state.stopped_seconds,
+            state.backing, state.still_seconds,  state.air_seconds, state.safe_age};
+}
+
+bool sound(const kinetra::Pose &pose) {
+    const float size = dot(pose.rotation, pose.rotation);
+    return finite(pose.position) && std::isfinite(size) && size > 0;
+}
+
 bool flat_under(const kinetra::RollingState &board, float flatness) {
     return std::ranges::all_of(
         board.wheels, [flatness](const auto &wheel) { return !wheel || wheel->normal.z >= flatness; });
@@ -63,8 +74,7 @@ std::uint64_t RiderState::fingerprint() const {
     kinetra::Fingerprint print;
     print.add(board.fingerprint());
     print.add(static_cast<int>(stance));
-    for (const float value :
-         {travel, stance_seconds, push_left, stopped_seconds, backing, still_seconds, air_seconds, safe_age})
+    for (const float value : numbers(*this))
         print.add(value);
     add_pose(print, safe);
     add_pose(print, next_safe);
@@ -95,6 +105,9 @@ RiderState RiderState::restored(std::istream &in) {
     state.safe = read_pose(reader, "safe");
     state.next_safe = read_pose(reader, "next-safe");
     reader.end_line();
+    if (!std::ranges::all_of(numbers(state), [](float value) { return std::isfinite(value); }) ||
+        !sound(state.safe) || !sound(state.next_safe))
+        throw std::runtime_error("A rider needs finite values and safe places with a rotation");
     return state;
 }
 
