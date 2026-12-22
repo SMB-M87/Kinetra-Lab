@@ -423,6 +423,16 @@ TEST_CASE("LAUNCHER leaves the run, by a click and by a tap that just misses it 
     }
 }
 
+TEST_CASE("a tap that just misses LAUNCHER leaves the run while a key goes down (Kinetra#731)") {
+    Play play({360, 800});
+    play.to_open_card();
+    play.input.press(Key::d).touch_tap(1, play.button("evo.end.launcher").center() +
+                                              Vec2{0, kinetra::min_touch_target / 2 - 1});
+    play.frames(1);
+    CHECK(play.session->request() == kinetra::SessionRequest::menu);
+    CHECK(play.session->end_screen());
+}
+
 TEST_CASE("no input reaches the world or the hand behind the card (#1206)") {
     Play play;
     play.to_card();
