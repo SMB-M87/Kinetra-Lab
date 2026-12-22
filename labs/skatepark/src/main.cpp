@@ -1,6 +1,9 @@
 #include "kinetra_lab/arguments.h"
+#include "kinetra_lab/control.h"
+#include "kinetra_lab/record.h"
 #include "kinetra_lab/run_log.h"
 #include "kinetra_lab/storage.h"
+#include "skatepark/control.h"
 #include "skatepark/park.h"
 #ifdef SKATEPARK_RUNTIME
 #include "skatepark/presentation/session.h"
@@ -9,8 +12,11 @@
 #endif
 
 #include <cstddef>
+#include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -27,13 +33,46 @@ void print_parts(const skatepark::Park &park) {
     std::cout << "Parts: " << park.size() << '\n';
 }
 
+std::optional<std::filesystem::path> record_path(const std::optional<std::string> &path) {
+    if (!path)
+        return std::nullopt;
+    return kinetra_lab::utf8_path(*path);
+}
+
+int replay(const skatepark::Park &park, const kinetra_lab::RecordOptions &options,
+           const kinetra_lab::LogOptions &log_options) {
+    const auto record = kinetra_lab::read_record(kinetra_lab::utf8_path(*options.replay),
+                                                 skatepark::record_kind, skatepark::record_version);
+    kinetra_lab::RunLog run_log(log_options, "skatepark", 0, std::cerr);
+    run_log.log().info("skatepark.run", "configuration", {{"mode", "replay"}, {"parts", park.size()}});
+    skatepark::ControlledRun run(park, skatepark::reference_start(), &run_log.log());
+    const int code =
+        kinetra_lab::replay_and_report(run, record, options.to, record_path(options.record), std::cout);
+    run_log.log().info("skatepark.run", "ended", {{"ticks", run.ticks()}});
+    return code;
+}
+
+void control(const skatepark::Park &park, std::uint16_t port, const std::optional<std::string> &record,
+             const kinetra_lab::LogOptions &log_options) {
+    kinetra_lab::RunLog run_log(log_options, "skatepark", 0, std::cerr);
+    run_log.log().info("skatepark.run", "configuration",
+                       {{"mode", "control"}, {"parts", park.size()}, {"port", port}});
+    skatepark::ControlledRun run(park, skatepark::reference_start(), &run_log.log());
+    kinetra_lab::control_and_record(
+        run, port, record_path(record),
+        kinetra_lab::record_header(run, skatepark::record_kind, skatepark::record_version, 0, {}), std::cerr);
+    run_log.log().info("skatepark.run", "ended", {{"ticks", run.ticks()}});
+}
+
 }
 
 int main(int argc, char **argv) {
     try {
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         int frames = 0;
-        bool parts = false;
+        bool parts = false, data = false;
+        kinetra_lab::ControlOptions control_options;
+        kinetra_lab::RecordOptions record_options;
         kinetra_lab::LogOptions log_options;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
             const std::string &option = arguments[i];
@@ -41,17 +80,35 @@ int main(int argc, char **argv) {
                 parts = true;
             else if (option == "--frames" && i + 1 < arguments.size())
                 frames = kinetra_lab::number_argument<int>(arguments[++i], "Invalid frame count", 1);
-            else if (i + 1 < arguments.size() &&
-                     (option == "--data" || kinetra_lab::log_argument(option, arguments[i + 1], log_options)))
+            else if (option == "--data" && i + 1 < arguments.size()) {
+                data = true;
+                ++i;
+            } else if (i + 1 < arguments.size() &&
+                       (kinetra_lab::log_argument(option, arguments[i + 1], log_options) ||
+                        kinetra_lab::control_argument(option, arguments[i + 1], control_options) ||
+                        kinetra_lab::record_argument(option, arguments[i + 1], record_options)))
                 ++i;
             else
                 throw std::invalid_argument("Usage: kinetra_skatepark [--parts | --frames N] "
                                             "[--data DIR|memory] " +
+                                            std::string(kinetra_lab::control_usage) + ' ' +
+                                            std::string(kinetra_lab::record_usage) + ' ' +
                                             std::string(kinetra_lab::log_usage));
         }
         if (parts && frames)
             throw std::invalid_argument("--parts prints without a window: it takes no --frames");
+        const bool headless = control_options.port || record_options.replay;
+        kinetra_lab::check_record_options(record_options, control_options.port.has_value());
+        if (headless && (parts || frames || data))
+            throw std::invalid_argument("--control-port and --replay run without a window: they take no "
+                                        "--parts, --frames or --data");
         const auto park = skatepark::reference_park();
+        if (record_options.replay)
+            return replay(park, record_options, log_options);
+        if (control_options.port) {
+            control(park, *control_options.port, record_options.record, log_options);
+            return 0;
+        }
         if (parts) {
             print_parts(park);
             return 0;
@@ -62,11 +119,11 @@ int main(int argc, char **argv) {
                            {{"mode", "window"}, {"parts", park.size()}, {"frames", frames}});
         kinetra::Runtime runtime("Skatepark", kinetra_lab::window_width, kinetra_lab::window_height,
                                  &run_log.log());
-        const auto session = skatepark::create_session(park);
+        const auto session = skatepark::create_session(park, skatepark::reference_start());
         kinetra::run_session(runtime, *session, frames);
         run_log.log().info("skatepark.run", "ended", {});
 #else
-        throw std::invalid_argument("This build has no window: run --parts");
+        throw std::invalid_argument("This build has no window: run --parts, --control-port or --replay");
 #endif
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

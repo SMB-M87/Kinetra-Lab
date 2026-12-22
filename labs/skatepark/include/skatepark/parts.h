@@ -115,6 +115,7 @@ std::optional<std::string> size_problem(const Part &part);
 float ramp_run(const Part &part);
 float top(const Part &part);
 kinetra::Aabb extent(const Part &part);
+kinetra::Vec2 heading(int turn);
 kinetra::Vec2 in_park(const Part &part, kinetra::Vec2 local);
 kinetra::ConvexShape footprint(const Part &part);
 
