@@ -6,6 +6,7 @@
 #include "evo/graduates.h"
 #include "evo/hand.h"
 #include "evo/open_world.h"
+#include "evo/overlays.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
@@ -2805,6 +2806,31 @@ TEST_CASE("the statistics show the world's own numbers as one bar, a curve, two 
                 {"Fire by hand", "1029"},
                 {"Drought by hand", "1043"},
                 {"Hunters by hand", "1044"}});
+}
+
+TEST_CASE("the energy ring is the mean share of what each body can hold, also where bodies differ in size "
+          "(#1071)") {
+    std::mt19937 random(7);
+    const auto brain = evo::Brain::random(random, 0.6f);
+    std::vector<evo::Founder> founders(2, {brain, 0});
+    founders[0].body.size = 0.7f;
+    founders[1].body.size = 1.4f;
+    evo::WorldSettings settings;
+    settings.founders = 8;
+    evo::Application application(evo::World(settings, 7, founders));
+    float shares = 0;
+    std::set<float> most;
+    for (const auto &creature : application.world().creatures()) {
+        shares += evo::energy_share(creature, settings);
+        most.insert(evo::most_energy(creature, settings));
+    }
+    REQUIRE(most.size() > 1);
+    const auto count = static_cast<float>(application.world().creatures().size());
+    const auto picture = sheet_of(open_statistics(application), {1280, 720}).picture;
+    REQUIRE_FALSE(picture.rings.empty());
+    CHECK(picture.rings.front().share == doctest::Approx(shares / count));
+    CHECK(picture.rings.front().share !=
+          doctest::Approx(evo::census(application.world()).mean_energy / settings.energy_limit));
 }
 
 TEST_CASE("the rift, the wedges and the mines have an icon only in a world that has them, and a world "

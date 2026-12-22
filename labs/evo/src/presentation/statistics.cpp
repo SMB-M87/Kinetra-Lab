@@ -1,6 +1,7 @@
 #include "evo/presentation/statistics.h"
 
 #include "drawing.h"
+#include "evo/overlays.h"
 
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/ui/draw.h>
@@ -359,13 +360,20 @@ struct Gauge {
     Color color;
 };
 
+std::optional<float> mean_energy_share(const World &world) {
+    float whole = 0;
+    std::size_t living = 0;
+    for (const auto &creature : world.creatures())
+        if (!world.night_hunter(creature)) {
+            whole += energy_share(creature, world.settings());
+            ++living;
+        }
+    return living > 0 ? std::optional(whole / static_cast<float>(living)) : std::nullopt;
+}
+
 std::vector<Gauge> gauges_of(const World &world, const Census &count) {
     std::vector<Gauge> gauges;
-    const float limit = world.settings().energy_limit;
-    const auto energy = count.population > 0 && limit > 0
-                            ? std::optional(std::clamp(count.mean_energy / limit, 0.f, 1.f))
-                            : std::nullopt;
-    gauges.push_back({"Energy", "evo.hud.energy", energy, energy_color});
+    gauges.push_back({"Energy", "evo.hud.energy", mean_energy_share(world), energy_color});
     if (world.settings().settling) {
         const auto diligence = count.population > count.hunters
                                    ? std::optional(std::clamp(count.diligence, 0.f, 1.f))
