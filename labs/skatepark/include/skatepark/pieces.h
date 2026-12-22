@@ -27,7 +27,7 @@ std::vector<kinetra::Solid> land_around(const Park &park);
 struct ParkScene {
     kinetra::SolidScene scene;
     std::vector<std::vector<kinetra::SolidHandle>> parts;
-    std::vector<kinetra::SolidHandle> land;
+    std::vector<kinetra::SolidHandle> land, around;
 };
 
 ParkScene park_scene(const Park &park);

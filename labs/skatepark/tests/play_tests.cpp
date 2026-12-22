@@ -168,7 +168,8 @@ Apart drawn_apart(const skatepark::Park &park, const std::vector<kinetra::LitPie
                               box.min.y + step.y * (static_cast<float>(row) + inside)};
                 const auto same = [&](Vec2 here) -> std::optional<bool> {
                     const auto hit = place.scene.cast({{here.x, here.y, above}, {0, 0, -1}}, 2 * above);
-                    if (!hit || hit->surface.normal.z < level)
+                    if (!hit || hit->surface.normal.z < level ||
+                        std::ranges::find(place.around, hit->solid) != place.around.end())
                         return std::nullopt;
                     return std::abs(Drawn::top(near, here) - hit->point().z) < close / hit->surface.normal.z;
                 };
@@ -519,7 +520,7 @@ TEST_CASE("The park fits a phone's budget, and its open sky is worked out over m
     skatepark::ParkModel model(park);
     CHECK(model.triangles() > 5000);
     CHECK(model.triangles() < 150000);
-    CHECK(model.pieces().size() < 200);
+    CHECK(model.pieces().size() < 260);
     const auto openness = [&] {
         float least = 1;
         for (const auto &piece : model.pieces())

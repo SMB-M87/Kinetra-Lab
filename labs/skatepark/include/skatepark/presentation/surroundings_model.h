@@ -1,0 +1,26 @@
+#pragma once
+
+#include "skatepark/look.h"
+#include "skatepark/surroundings.h"
+
+#include <kinetra/runtime/lit_scene.h>
+
+#include <cstddef>
+#include <memory>
+#include <vector>
+
+namespace skatepark {
+
+class SurroundingsModel {
+  public:
+    explicit SurroundingsModel(const Surroundings &around);
+
+    std::vector<kinetra::LitPiece> pieces(look::Hour hour) const;
+    std::size_t triangles() const;
+
+  private:
+    using Shape = std::shared_ptr<const kinetra::LitMesh>;
+    Shape round_, slender_, trunks_, shade_, walls_, roofs_, windows_;
+};
+
+}

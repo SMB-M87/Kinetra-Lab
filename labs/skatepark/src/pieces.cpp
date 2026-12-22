@@ -1,5 +1,7 @@
 #include "skatepark/pieces.h"
 
+#include "skatepark/surroundings.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -391,6 +393,8 @@ ParkScene park_scene(const Park &park) {
     }
     for (auto &each : land_around(park))
         built.land.push_back(built.scene.insert(std::move(each)));
+    for (auto &each : solids(surroundings(park)))
+        built.around.push_back(built.scene.insert(std::move(each)));
     return built;
 }
 

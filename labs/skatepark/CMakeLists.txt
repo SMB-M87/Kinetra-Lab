@@ -1,5 +1,5 @@
 add_library(kinetra_skatepark_logic src/park.cpp src/parts.cpp src/pieces.cpp
-    src/reference_park.cpp src/rider.cpp)
+    src/reference_park.cpp src/rider.cpp src/surroundings.cpp)
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
@@ -13,14 +13,15 @@ if(BUILD_TESTING)
         SOURCES tests/hole_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS slow TIMEOUT 600)
 endif()
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_skatepark_presentation src/presentation/park_model.cpp
-        src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/session.cpp
-        src/presentation/skateboard.cpp src/presentation/top_view.cpp)
+    add_library(kinetra_skatepark_presentation src/presentation/appearance.cpp
+        src/presentation/murals.cpp src/presentation/paints.cpp src/presentation/park_model.cpp
+        src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/session.cpp src/presentation/skateboard.cpp
+        src/presentation/surroundings_model.cpp src/presentation/top_view.cpp)
     target_link_libraries(kinetra_skatepark_presentation
         PUBLIC kinetra_skatepark_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
-            SOURCES tests/play_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
+            SOURCES tests/look_tests.cpp tests/play_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
     endif()
 endif()

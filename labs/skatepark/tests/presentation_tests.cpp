@@ -1,6 +1,8 @@
 #include "ride_helpers.h"
 
+#include "skatepark/look.h"
 #include "skatepark/presentation/session.h"
+#include "skatepark/presentation/surroundings_model.h"
 #include "skatepark/presentation/top_view.h"
 
 #include <kinetra/runtime/engine.h>
@@ -12,6 +14,9 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <map>
+#include <memory>
+#include <string>
 #include <string_view>
 
 using kinetra::Key;
@@ -393,4 +398,126 @@ TEST_CASE("A funbox is drawn only where one of its pieces takes a place") {
         CHECK(seen_at(runtime, {1.5f, 0}) != free);
         CHECK((seen_at(runtime, {-1.75f, 0.5f}) != free) == (skatepark::pieces(part).size() == 3));
     }
+}
+
+namespace {
+
+struct Cost {
+    std::size_t draws{}, triangles{}, bytes{};
+};
+
+Cost cost_of(const kinetra::LitScene &scene) {
+    constexpr std::size_t sky = 1, park = 1, depth_bytes = 2, color_bytes = 4;
+    Cost cost{.draws = sky + park};
+    const bool shadows = scene.shadows.moving_pixels > 0;
+    const auto triangles = [](const kinetra::LitPiece &piece) {
+        return piece.mesh->mesh().indices.size() / 3;
+    };
+    for (const auto &piece : scene.fixed)
+        cost.triangles += triangles(piece);
+    std::map<std::pair<const kinetra::LitMesh *, bool>, int> shapes;
+    for (const auto &piece : scene.moving) {
+        const bool casts = shadows && piece.surface.color.a >= 1;
+        cost.triangles += triangles(piece) * (casts ? 2 : 1);
+        if (shapes[{piece.mesh.get(), casts}]++ == 0)
+            cost.draws += casts ? 2 : 1;
+    }
+    const auto square = [](int pixels) { return static_cast<std::size_t>(pixels * pixels); };
+    cost.bytes = depth_bytes * (square(scene.shadows.fixed_pixels) + square(scene.shadows.moving_pixels)) +
+                 color_bytes * square(scene.murals->width()) * 4 / 3;
+    return cost;
+}
+
+struct Looker {
+    explicit Looker(kinetra::Vec2 size)
+        : runtime("Skatepark look", static_cast<int>(size.x), static_cast<int>(size.y)),
+          session(skatepark::create_session(skatepark::reference_park(), skatepark::reference_start())) {
+        runtime.reader().read_back(true);
+        frame();
+    }
+    void frame() { session->advance(1.0 / 60, input.next_frame(), runtime.camera); }
+    void choose(std::string_view card, float from_right) {
+        input.tap(Key::control);
+        frame();
+        frame();
+        for (const auto &entry : session->explained().entries())
+            if (entry.card == card) {
+                const auto right =
+                    entry.rect.corner + kinetra::Vec2{entry.rect.size.x, entry.rect.size.y / 2};
+                input.move_to(right - kinetra::Vec2{from_right, 0}).click();
+                break;
+            }
+        frame();
+        frame();
+        input.tap(Key::control);
+        frame();
+        frame();
+    }
+    long light() {
+        session->render(runtime);
+        long sum = 0;
+        for (int x = 20; x < 620; x += 20)
+            for (int y = 60; y < 460; y += 20)
+                sum += brightness(runtime.reader().frame().pixel(x, y));
+        return sum;
+    }
+
+    Runtime runtime;
+    std::unique_ptr<skatepark::RideSession> session;
+    SyntheticInput input;
+};
+
+}
+
+TEST_CASE("The whole look stays within a phone's budget, whatever is chosen") {
+    Looker looker({640, 480});
+    for (const char *setting : {"", "skatepark.settings.shadows", "skatepark.settings.fine_grain"}) {
+        CAPTURE(setting);
+        if (*setting)
+            looker.choose(setting, 26);
+        looker.session->render(looker.runtime);
+        const auto cost = cost_of(looker.session->scene());
+        CHECK(cost.draws <= 40);
+        CHECK(cost.triangles < 150000);
+        CHECK(cost.bytes <= 16 * 1024 * 1024);
+        MESSAGE(cost.draws << " draws, " << cost.triangles << " triangles, " << cost.bytes << " bytes");
+    }
+}
+
+TEST_CASE("Hour, shadows and fine grain are chosen in the settings, and each choice draws") {
+    Looker looker({640, 480});
+    const long afternoon = looker.light();
+    const auto &scene = looker.session->scene();
+    const float sun = scene.light.toward_sun.x;
+    CHECK(sun > 0);
+    looker.choose("skatepark.settings.hour", 26);
+    CHECK(scene.light.toward_sun.x < 0);
+    const long evening = looker.light();
+    CHECK(evening < afternoon);
+    CHECK(scene.fixed.back().surface.color.r == skatepark::look::lamplight.r);
+    REQUIRE(scene.fine_grain);
+    looker.choose("skatepark.settings.fine_grain", 80);
+    CHECK_FALSE(scene.fine_grain);
+    CHECK(looker.light() != evening);
+    const auto pieces = scene.moving.size();
+    looker.choose("skatepark.settings.shadows", 26);
+    CHECK(scene.shadows.moving_pixels == 0);
+    (void)looker.light();
+    CHECK(scene.moving.size() > pieces);
+}
+
+TEST_CASE("A phone starts with half shadows and without fine grain, and may choose otherwise") {
+    Looker looker({390, 844});
+    const auto &scene = looker.session->scene();
+    CHECK(scene.fine_grain);
+    looker.input.touch_tap(1, {195, 300});
+    looker.frame();
+    looker.frame();
+    CHECK_FALSE(scene.fine_grain);
+    CHECK(scene.shadows.fixed_pixels == skatepark::look::fixed_shadow_pixels / 2);
+    looker.choose("skatepark.settings.fine_grain", 80);
+    looker.input.touch_tap(1, {195, 300});
+    looker.frame();
+    looker.frame();
+    CHECK(scene.fine_grain);
 }
