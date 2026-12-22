@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -350,12 +351,21 @@ class ExitCodes(unittest.TestCase):
     def test_the_filters_reach_the_program_as_separate_words(self) -> None:
         self.assertTrue(self.run_experiment(0).stdout.startswith(f"run {GUARANTEE} --seed 1 --seed 2 --jobs"))
 
+    def step_minutes(self) -> dict[str, int]:
+        limit = re.fullmatch(r"\$\{\{ matrix\.command == 'tune' && (\d+) \|\| (\d+) \}\}", self.step["timeout-minutes"])
+        self.assertIsNotNone(limit, self.step["timeout-minutes"])
+        return {"tune": int(limit[1]), "run": int(limit[2])}
+
     def test_a_tuning_gets_a_budget_that_ends_before_the_step_and_the_job(self) -> None:
         words = self.run_experiment(0, "tune", MOTION, "").stdout.split()
         self.assertEqual(words[:3], ["tune", MOTION, "--budget"])
-        self.assertLess(int(words[3]), 60 * self.step["timeout-minutes"])
-        others = [step["timeout-minutes"] for step in self.run_job["steps"] if "timeout-minutes" in step]
-        self.assertLess(sum(others), self.run_job["timeout-minutes"])
+        self.assertLess(int(words[3]), 60 * self.step_minutes()["tune"])
+        others = [step["timeout-minutes"] for step in self.run_job["steps"] if "timeout-minutes" in step and step is not self.step]
+        self.assertLess(sum(others) + self.step_minutes()["tune"], self.run_job["timeout-minutes"])
+
+    def test_an_experiment_keeps_the_time_of_the_job(self) -> None:
+        self.assertNotIn("--budget", self.run_experiment(0).stdout)
+        self.assertGreaterEqual(self.step_minutes()["run"], self.run_job["timeout-minutes"])
 
     def test_every_value_of_a_job_reaches_the_step(self) -> None:
         self.assertEqual(
