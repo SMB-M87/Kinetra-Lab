@@ -557,6 +557,45 @@ TEST_CASE("a grazer goes the whole way to its camp's ford, also past a camp that
     }
 }
 
+namespace {
+
+evo::World told_a_ford(const evo::World &world, std::size_t camp, evo::Ford ford) {
+    std::istringstream lines(stored(world));
+    std::ostringstream told;
+    std::size_t at = 0;
+    for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with("k ") && at++ == camp) {
+            REQUIRE(line.ends_with(" 0"));
+            line.back() = '1';
+            line += ' ' + std::to_string(static_cast<unsigned>(ford)) + " 600";
+        }
+        told << line << '\n';
+    }
+    std::istringstream in(told.str());
+    return evo::World::restored(in, world.settings());
+}
+
+}
+
+TEST_CASE("a grazer keeps to its camp's ford when a nearer camp knows the other one") {
+    const auto knower = knower_of_a_quiet_way();
+    const auto entry = knower.world.river()->ford_beyond(*knower.camp.ford, false);
+    const auto camps = knower.world.camps();
+    const auto nearer = std::ranges::find_if(camps, [&](const evo::Camp &camp) {
+        return camp.tribe == knower.creature.tribe && !camp.ford &&
+               kinetra::distance(camp.center, entry) < kinetra::distance(knower.camp.center, entry);
+    });
+    REQUIRE(nearer != camps.end());
+    const auto other = *knower.camp.ford == evo::Ford::narrow ? evo::Ford::wide : evo::Ford::narrow;
+    const auto index = static_cast<std::size_t>(nearer - camps.begin());
+    const Knower between{told_a_ford(knower.world, index, other), knower.creature, knower.camp};
+    REQUIRE(between.world.camps()[index].ford == other);
+    for (const float share : {0.6f, 0.75f, 0.9f}) {
+        CAPTURE(share);
+        CHECK(between.goes_from(between.along_the_way(share), 1));
+    }
+}
+
 TEST_CASE("a grazer with its hands full of wood is not drawn to the ford") {
     auto knower = knower_of_a_quiet_way();
     const auto halfway = knower.along_the_way(0.5f);

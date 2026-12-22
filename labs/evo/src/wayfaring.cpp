@@ -6,7 +6,7 @@ namespace evo {
 
 namespace {
 
-constexpr float leaves_camp_at = 0.8f, keeps_going_at = 0.48f;
+constexpr float leaves_camp_at = 0.8f, on_the_way_at = 0.48f;
 
 bool knows_across(const Creature &creature) {
     return (creature.know_how & across_know_how) != 0;
@@ -46,11 +46,12 @@ void World::wayfare(Creature &creature) {
             way.path.push_back(creature.position);
     }
     way.last = creature.position;
-    if (!way.stone_across && knows_across(creature) && !river_->across(creature.position)) {
-        const auto home = home_of(creature);
-        const bool goes = can_settle(creature) && empty_handed(creature) &&
-                          sets_out(creature, home ? &camps_[*home] : nullptr,
-                                   demand_of(creature.tribe)[static_cast<std::size_t>(Material::stone)]);
+    const bool followed_from_the_start = !way.path.empty() && way.path.front() == way.from;
+    if (!way.stone_across && followed_from_the_start && knows_across(creature) &&
+        !river_->across(creature.position)) {
+        const bool goes =
+            can_settle(creature) && empty_handed(creature) &&
+            sets_out(creature, demand_of(creature.tribe)[static_cast<std::size_t>(Material::stone)]);
         if (goes && !way.set_out) {
             way.set_out = SetOut{.tick = ticks_, .walked = way.walked, .from = creature.position};
         } else if (!goes && way.set_out) {
@@ -111,35 +112,57 @@ void World::bring_across(Creature &creature, Camp &camp) {
     }
 }
 
-std::optional<Ford> World::sets_out(const Creature &creature, const Camp *home, int stone_wanted) const {
-    if (!settings_.across || !knows_across(creature) || !home || !home->ford || stone_wanted <= 0)
-        return std::nullopt;
-    const auto entry = river_->ford_beyond(*home->ford, false), exit = river_->ford_beyond(*home->ford, true);
-    const float reach = settings_.camp_radius;
-    const bool at_camp = kinetra::distance(creature.position, home->center) < reach;
-    const bool on_the_way = river_->ford_at(creature.position).has_value() ||
-                            kinetra::distance_to_segment(creature.position, home->center, entry) < reach ||
-                            kinetra::distance_to_segment(creature.position, entry, exit) < reach;
-    const float share = at_camp ? leaves_camp_at : keeps_going_at;
-    if (!on_the_way || creature.energy < settings_.breed_energy * scale_of(creature.body).mass * share)
-        return std::nullopt;
-    return home->ford;
+float World::off_the_way(kinetra::Vec2 position, const Camp &camp) const {
+    const auto entry = river_->ford_beyond(*camp.ford, false), exit = river_->ford_beyond(*camp.ford, true);
+    return std::min(kinetra::distance_to_segment(position, camp.center, entry),
+                    kinetra::distance_to_segment(position, entry, exit));
 }
 
-std::optional<kinetra::Vec2> World::way_across(const Creature &creature, const Camp *home, int carrying,
+const Camp *World::camp_whose_way(const Creature &creature) const {
+    const Camp *nearest = nullptr;
+    float least = 0;
+    for (const auto &camp : camps_) {
+        if (camp.tribe != creature.tribe || !camp.ford)
+            continue;
+        const float off = off_the_way(creature.position, camp);
+        if (!nearest || off < least) {
+            nearest = &camp;
+            least = off;
+        }
+    }
+    return nearest;
+}
+
+std::optional<Ford> World::sets_out(const Creature &creature, int stone_wanted) const {
+    if (!settings_.across || !knows_across(creature) || stone_wanted <= 0)
+        return std::nullopt;
+    const auto *camp = camp_whose_way(creature);
+    if (!camp)
+        return std::nullopt;
+    const float reach = settings_.camp_radius;
+    const bool at_camp = kinetra::distance(creature.position, camp->center) < reach;
+    const bool on_the_way =
+        river_->ford_at(creature.position).has_value() || off_the_way(creature.position, *camp) < reach;
+    const float share = at_camp ? leaves_camp_at : on_the_way_at;
+    if (!on_the_way || creature.energy < settings_.breed_energy * scale_of(creature.body).mass * share)
+        return std::nullopt;
+    return camp->ford;
+}
+
+std::optional<kinetra::Vec2> World::way_across(const Creature &creature, int carrying,
                                                int stone_wanted) const {
     const auto &way = creature.wayfare;
     const bool far = river_->across(creature.position);
-    const bool known = settings_.across && knows_across(creature) && home && home->ford;
+    const auto *camp = settings_.across && knows_across(creature) ? camp_whose_way(creature) : nullptr;
     std::optional<Ford> ford;
     bool to_far = false;
     if (carrying > 0 && far) {
-        ford = way.ford ? way.ford : known ? home->ford : std::nullopt;
-    } else if (carrying == 0 && far && known && stone_wanted > 0 &&
-               creature.energy >= settings_.breed_energy * scale_of(creature.body).mass * keeps_going_at) {
+        ford = way.ford ? way.ford : camp ? camp->ford : std::nullopt;
+    } else if (carrying == 0 && far && camp && stone_wanted > 0 &&
+               creature.energy >= settings_.breed_energy * scale_of(creature.body).mass * on_the_way_at) {
         return river_->stone_ground.center();
     } else if (carrying == 0 && !far) {
-        ford = sets_out(creature, home, stone_wanted);
+        ford = sets_out(creature, stone_wanted);
         to_far = true;
     }
     if (!ford)
