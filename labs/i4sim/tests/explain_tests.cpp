@@ -3,6 +3,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/control/compare.h"
+#include "i4sim/control/picking.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/hud.h"
@@ -13,6 +14,7 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/device_words.h"
+#include "kinetra_lab/testing/scene_views.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/launcher.h>
@@ -802,4 +804,39 @@ TEST_CASE("a message splits at its first colon and space only, and only an all-c
     const auto written = i4sim::hud_message("UPS must be in 1..1000");
     CHECK(written.title == "UPS must be in 1..1000");
     CHECK(written.detail.empty());
+}
+
+TEST_CASE("F pressed right after TAB fits the floor in the view that TAB chose, not in one on the way") {
+    const auto plan = i4sim::load_blueprint(catalog / "3840x2400.json");
+    for (const int tabs : {1, 2})
+        for (const int wait : {0, 3, 12, 40}) {
+            CAPTURE(tabs);
+            CAPTURE(wait);
+            const auto guide =
+                kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "i4sim");
+            auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, guide);
+            session->run_every_due_tick();
+            auto camera = window();
+            SyntheticInput input;
+            run(*session, input, camera);
+            for (int tab = 0; tab < tabs; ++tab) {
+                input.tap(Key::tab);
+                run(*session, input, camera, 1);
+            }
+            run(*session, input, camera, wait);
+            input.tap(Key::f);
+            run(*session, input, camera, 60);
+            const auto view = tabs == 1 ? kinetra::angled_view : kinetra::perspective_view;
+            REQUIRE(guide->view == view);
+            const float producer = i4sim::solid_height(plan, i4sim::solid_share::producer);
+            for (const Vec2 corner :
+                 {Vec2{0, 0}, Vec2{plan.dimension.x, 0}, Vec2{0, plan.dimension.y}, plan.dimension})
+                for (const float height : {0.f, producer}) {
+                    const Vec2 at =
+                        kinetra_lab::testing::pixel_at(camera, view, kinetra::flip_y(corner), height);
+                    CAPTURE(at.x);
+                    CAPTURE(at.y);
+                    CHECK(kinetra_lab::testing::in_window(camera, at));
+                }
+        }
 }
