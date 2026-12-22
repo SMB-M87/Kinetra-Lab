@@ -1,4 +1,5 @@
 #include "i4sim/simulation/flow_metrics.h"
+#include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/pressure.h"
 #include "i4sim/testing/recorder.h"
@@ -20,6 +21,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -357,6 +359,8 @@ struct ScaledRun {
     std::uint64_t limited{};
     double waiting_seconds{};
     std::size_t stuck{};
+    std::vector<std::pair<std::size_t, std::size_t>> waits;
+    std::vector<double> planning;
 };
 
 ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::span<const Vec2> goals,
@@ -371,11 +375,19 @@ ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::spa
     simulation.record_events(true);
     simulation.run();
     FlowMetrics flow(scaled(FlowLimits{}, factor));
+    PlanningLimits planning_limits;
+    planning_limits.progress_distance *= factor;
+    PlanningMetrics planning(planning_limits);
+    planning.start(simulation, flow.windows());
     ScaledRun result;
     const auto ticks = std::uint64_t{seconds} * motion.steps_per_second;
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
         simulation.tick();
         flow.observe(simulation);
+        planning.observe(simulation, flow.windows());
+        const auto graph = simulation.wait_graph();
+        for (const auto &wait : graph.waits())
+            result.waits.emplace_back(wait.from, wait.to);
         result.limited += simulation.motion().avoidance_limited();
         for (const auto &m : simulation.fleet().movers) {
             result.positions.push_back(m.body.position);
@@ -389,6 +401,14 @@ ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::spa
     result.completed = simulation.production().completed();
     result.waiting_seconds = flow.waiting_by_displacement();
     result.stuck = flow.stuck_movers();
+    result.planning = {planning.longest_standstill(), planning.empty_travel() / double(factor)};
+    for (const auto &standstills : {planning.cycles(), planning.seals()}) {
+        result.planning.push_back(double(standstills.found));
+        result.planning.push_back(double(standstills.late));
+        result.planning.push_back(standstills.longest_seconds);
+    }
+    for (std::size_t cause = 0; cause < wait_cause_count; ++cause)
+        result.planning.push_back(planning.waiting_seconds(WaitCause(cause)));
     return result;
 }
 
@@ -449,6 +469,8 @@ void check_scaling(std::string_view label, const Blueprint &blueprint, const Mot
         CHECK(other.completed == base.completed);
         CHECK(other.waiting_seconds == base.waiting_seconds);
         CHECK(other.stuck == base.stuck);
+        CHECK((other.waits == base.waits));
+        CHECK((other.planning == base.planning));
     }
 }
 
