@@ -257,7 +257,7 @@ The debug menu (`Application::debug_entries()`, tested without a window) has one
 | --- | --- |
 | SIMULATION | RUNNING, SINGLE TICK, UPS (60 is real time), FPS, INVULNERABLE, ZOOM, GHOST CAMERA |
 | LAYERS | VELOCITY, FORCES, AIDS, PATHS (each with its parts while on), PLAN, COLLISION SHAPES, ACTIVE AGENTS, AI STATES, HIDING HITS; all start off |
-| ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, STRENGTH (0 to 2, the [pursuit search](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#pursuit-search)'s level), PASSING |
+| ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, STRENGTH (0 to 4, the [pursuit search](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#pursuit-search)'s level), PASSING |
 | SPAWNING | ACTIVE LIMIT, SPAWN RATE, CROWD LOAD, SPACING |
 | SYSTEMS | MOVE PLAYER, STREAM WINDOW, CONSTRAIN PLAYER, SHOOT BOLT, DECIDE, MOVE ENEMIES, MOVE CRATES, MOVE BOLTS, MOVE ARROWS, CLAMP PLAYER; all start on |
 | Below the rule | RESET PARAMETERS |
