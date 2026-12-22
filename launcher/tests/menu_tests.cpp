@@ -21,6 +21,7 @@
 #include "launcher/png_reader.h"
 #include "launcher/stills.h"
 #include "reversi/opponents.h"
+#include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
 
 #include <kinetra/runtime/settings_view.h>
@@ -320,6 +321,21 @@ TEST_CASE("REVERSI is on the menu's second page, and its page starts a game agai
     const auto session = registrations[reversi_row].create(camera, picked->configuration);
     REQUIRE(session);
     CHECK(session->title() == "Reversi");
+}
+
+TEST_CASE("REVERSI plays the seed the launcher was given, with Black for you, at every start") {
+    const auto registrations = launcher::applications({0, 1234, dotio::default_difficulty});
+    for (int start = 0; start < 2; ++start) {
+        CAPTURE(start);
+        kinetra::Camera2D camera;
+        const auto session = registrations[reversi_row].create(camera, 0);
+        const auto *game = dynamic_cast<const reversi::Session *>(session.get());
+        REQUIRE(game);
+        CHECK(game->table().match().settings() ==
+              reversi::MatchSettings{
+                  .seed = 1234, .opponent = reversi::Opponent::random, .human = reversi::Side::black});
+        CHECK(game->table().match().moves().empty());
+    }
 }
 
 TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and starts the one named") {
