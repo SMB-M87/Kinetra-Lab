@@ -295,14 +295,16 @@ void Rider::judge_tricks(const RiderState &before, RideEvents &events) {
     if (before.air_seconds > feel::landing_air_seconds && wheel != board.wheels.end())
         events.landing_speed = std::max(0.f, -dot(before.board.velocity, (*wheel)->normal));
     const bool grinds = grinding(), rolls = board.wheels_touching() == kinetra::RollingState::wheel_count;
+    if (state_.tricks.misses(help_)) {
+        fall();
+        return;
+    }
     if (grinds)
         state_.tricks.grind(state_.travel);
-    else if (rolls)
-        events.trick_landed = state_.tricks.leave_the_edge();
+    else if (rolls && state_.tricks.leave_the_edge())
+        events.grind_landed = state_.tricks.last;
     const auto end = state_.tricks.touch_down(help_, grinds || rolls);
-    events.trick_landed = events.trick_landed || end == TrickEnd::landed;
-    if (end == TrickEnd::missed)
-        fall();
+    events.trick_landed = events.grind_landed || end == TrickEnd::landed;
 }
 
 void Rider::move_weight(const RideControls &controls, kinetra::RollingControls &out) {

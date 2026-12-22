@@ -665,3 +665,21 @@ TEST_CASE("Whatever the rider does around an edge, the events tell exactly what 
     CHECK(heard.falls > 0);
     CHECK(heard.pops > 0);
 }
+
+TEST_CASE("A grind and the flip off its edge that land in one step are both told") {
+    Ride ride({ground()});
+    fly_at(ride, {0, 0, kinetra::RollingSettings{}.wheel_radius + 0.02f}, {1, 0}, -3);
+    auto state = ride.rider.state();
+    state.tricks.grind_seconds = 2 * feel::grind_seconds;
+    state.tricks.grind_backwards = true;
+    state.tricks.now = {Trick::kickflip, true};
+    state.tricks.seconds = feel::flip_seconds;
+    ride.rider.state(state);
+    RideEvents events;
+    for (int i = 0; i < 30 && !events.trick_landed; ++i)
+        events = ride.rider.step(ride.place.scene, {});
+    REQUIRE(events.trick_landed);
+    CHECK(events.grind_landed == LandedTrick{Trick::grind, true});
+    CHECK(ride.rider.state().tricks.last == LandedTrick{Trick::kickflip, true});
+    CHECK(ride.rider.state().tricks.landed == 2);
+}

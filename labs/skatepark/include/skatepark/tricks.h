@@ -40,6 +40,7 @@ struct TrickState {
     kinetra::Quaternion board_turn() const;
 
     bool fly(const RideControls &controls, float air_seconds, float travel);
+    bool misses(float help) const;
     TrickEnd touch_down(float help, bool settled);
     void grind(float travel);
     bool leave_the_edge();
@@ -60,6 +61,7 @@ struct RideEvents {
     bool trick_started{};
     bool grind_started{}, grind_ended{};
     bool trick_landed{};
+    std::optional<LandedTrick> grind_landed{};
     bool fell{};
 };
 

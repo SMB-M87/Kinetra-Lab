@@ -84,19 +84,21 @@ bool TrickState::fly(const RideControls &controls, float air_seconds, float trav
     return true;
 }
 
+bool TrickState::misses(float help) const {
+    return now.kind != Trick::none && now.kind != Trick::grab && share() > feel::trick_begun &&
+           share() < 1 - feel::catch_help * help;
+}
+
 TrickEnd TrickState::touch_down(float help, bool settled) {
     if (now.kind == Trick::none)
         return TrickEnd::nothing;
-    const bool grabs = now.kind == Trick::grab;
-    const bool done = share() >= (grabs ? 1 : 1 - feel::catch_help * help);
-    if (!done && !grabs && share() > feel::trick_begun)
+    if (misses(help))
         return TrickEnd::missed;
+    const bool done = share() >= (now.kind == Trick::grab ? 1 : 1 - feel::catch_help * help);
     if (done && !settled)
         return TrickEnd::nothing;
     if (done)
         earn(now);
-    else
-        same_press = false;
     now = {};
     seconds = 0;
     return done ? TrickEnd::landed : TrickEnd::nothing;
