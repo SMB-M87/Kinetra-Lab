@@ -50,8 +50,7 @@ inline kinetra::ui::CardCatalog reversi_cards() {
             "reversi.hud.new_game",
             "New game",
             "Clears the board and starts the next game; R does the same.",
-            "Random and Greedy may choose differently this time; the others answer the same moves the same "
-            "way.",
+            "Random and Greedy may choose differently this time; the others answer the same moves the same way.",
             "Start one when the result is on the screen.",
             "labs/reversi/docs/cards.md#the-panel",
         },
