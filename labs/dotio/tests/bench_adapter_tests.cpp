@@ -556,7 +556,85 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
                               }));
         ++files;
     }
-    CHECK(files == 12);
+    CHECK(files == 21);
+}
+
+namespace {
+nlohmann::json bundled(const std::string &name) {
+    std::ifstream in(std::filesystem::path(KINETRA_DOTIO_EXPERIMENT_DIR) / (name + ".json"));
+    REQUIRE(in);
+    return nlohmann::json::parse(in);
+}
+
+bool holds_seed(const nlohmann::json &seeds, std::uint32_t first, std::uint32_t last) {
+    const auto from = seeds.at("from").get<std::uint32_t>();
+    return from <= last && first < from + seeds.at("count").get<std::uint32_t>();
+}
+}
+
+TEST_CASE(
+    "the search tunings set one level each, by valid variants, on seeds no verdict is given on (#248)") {
+    for (const int level : {2, 3, 4}) {
+        CAPTURE(level);
+        const auto tuning = bundled("tuning/level-" + std::to_string(level));
+        REQUIRE(tuning.at("experiment") == "../search-tuning.json");
+        const auto experiment = bundled("search-tuning");
+        const auto &baseline = experiment.at("variants").at(tuning.at("baseline").get<std::string>());
+        CHECK(baseline.at("strength") == (level == 2 ? 0 : 2));
+        CHECK(baseline.at("paths") ==
+              nlohmann::json::parse(R"({"pathSmoothing": "fillet", "pathFollowing": "pursuit"})"));
+        const auto &parameters = tuning.at("parameters");
+        REQUIRE(parameters.size() == 4);
+        for (std::size_t corner = 0; corner < (std::size_t{1} << parameters.size()); ++corner) {
+            auto variant = baseline;
+            for (std::size_t i = 0; i < parameters.size(); ++i) {
+                const auto &parameter = parameters[i];
+                CHECK(parameter.at("integer") == true);
+                const double end = parameter.at((corner >> i) & 1 ? "max" : "min").get<double>();
+                variant[nlohmann::json::json_pointer(parameter.at("path").get<std::string>())] = int(end);
+            }
+            CAPTURE(variant.dump());
+            const auto bench = adapter(tuning.at("scenarios").get<std::vector<std::string>>(),
+                                       {{"candidate", variant.dump()}});
+            CHECK(bench.variants()[0].strength == level);
+            CHECK(valid_weights(bench.variants()[0].level.value().weights()));
+        }
+        for (const char *seeds : {"seeds", "validationSeeds"}) {
+            CAPTURE(seeds);
+            CHECK_FALSE(holds_seed(tuning.at(seeds), 1, 30));
+            CHECK_FALSE(holds_seed(tuning.at(seeds), 101, 300));
+        }
+    }
+    CHECK_FALSE(holds_seed(bundled("search-tuning").at("seeds"), 1, 300));
+    CHECK_FALSE(holds_seed(bundled("presets-sweep").at("seeds"), 1, 300));
+}
+
+TEST_CASE("the verdict files name one variant per level, on the seeds held out for them (#248)") {
+    std::vector<std::pair<std::string, nlohmann::json>> levels;
+    for (const char *name :
+         {"search-tuning", "presets-sweep", "verdict-hard", "verdict-capture", "verdict-band",
+          "verdict-paths", "verdict-speed", "verdict-strength", "verdict-strength-agreed"}) {
+        CAPTURE(name);
+        const auto experiment = bundled(name);
+        for (const auto &[variant, settings] : experiment.at("variants").items()) {
+            CAPTURE(variant);
+            if (!variant.starts_with("level-"))
+                continue;
+            CHECK(settings.at("strength").get<int>() == variant.back() - '0');
+            const auto same = std::find_if(levels.begin(), levels.end(),
+                                           [&](const auto &level) { return level.first == variant; });
+            if (same == levels.end())
+                levels.emplace_back(variant, settings);
+            else
+                CHECK(settings == same->second);
+        }
+        if (!std::string(name).starts_with("verdict-"))
+            continue;
+        const auto &seeds = experiment.at("seeds");
+        CHECK(seeds.at("from") == (std::string(name) == "verdict-strength-agreed" ? 1 : 101));
+        CHECK(seeds.at("count") == (std::string(name) == "verdict-capture" ? 200 : 30));
+    }
+    CHECK(levels.size() == 4);
 }
 
 TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)" *

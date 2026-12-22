@@ -1,0 +1,20 @@
+{
+  "lab": "dotio",
+  "description": "Verdict on the levels 3 and 4 on Hard (#248, step 5), on the seeds 1 to 30 agreed for this gate on 2026-12-05: both against level 2, all with smoothed routes and their tuned weights. It passes when pursuit duration is not worse than 10 %, pursuit success not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %. The weights are today's until the tunings are done; the tuned ones go into every file that names the level",
+  "seconds": 180,
+  "budgetSeconds": 180,
+  "scenarios": ["hard", "hard:mixed"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "level-2",
+  "gates": [
+    {"metric": "pursuit_s", "rule": "not_worse", "floor": 0, "relative": 0.1},
+    {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "stuck", "rule": "not_worse", "floor": 1, "relative": 0.1}
+  ],
+  "variants": {
+    "level-2": {"strength": 2, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
+    "level-3": {"strength": 3, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
+    "level-4": {"strength": 4, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
+  }
+}
