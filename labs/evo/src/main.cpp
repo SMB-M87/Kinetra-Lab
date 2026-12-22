@@ -5,7 +5,6 @@
 #include "evo/crowd.h"
 #include "evo/ladder.h"
 #include "evo/lessons.h"
-#include "evo/observatory.h"
 #include "evo/open_world.h"
 #include "evo/saves.h"
 #include "evo/school/curricula.h"
@@ -79,13 +78,15 @@ constexpr const char *usage =
     "[--movement glide|body] [--ecology pieces|flow]\n"
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world [FILE]] "
     "[--observe DIR] | "
-    "--frames N | --record FILE.gif] [--imitation] [--experience] [--no-bodies] [--body-drift X] "
+    "--frames N [--observe DIR] | --record FILE.gif] [--imitation] [--experience] [--no-bodies] "
+    "[--body-drift X] "
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
     "[--movement glide|body] [--ecology pieces|flow]\n"
     "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
-    "       kinetra_evo --control-port N [--record FILE] [the options that found a world, --load-world FILE "
+    "       kinetra_evo --control-port N [--record FILE] [--observe DIR] [the options that found a world, "
+    "--load-world FILE "
     "or --open-world]\n"
-    "       kinetra_evo --replay FILE [--to TICK] [--record FILE]\n"
+    "       kinetra_evo --replay FILE [--to TICK] [--record FILE] [--observe DIR]\n"
     "       and with --seconds N: [--save-world [FILE]]\n"
     "       --save and --save-world without a directory or file keep it in the run's store (--data), "
     "under evo/, within 200 MB, the oldest removed first";
@@ -373,7 +374,8 @@ struct Replayed {
 };
 
 bool recording_option(std::string_view option) {
-    return option == "--control-port" || option == "--record" || option == "--log" || option == "--log-level";
+    return option == "--control-port" || option == "--record" || option == "--observe" || option == "--log" ||
+           option == "--log-level";
 }
 
 std::vector<kinetra::RunSetting> founding_config(std::span<const std::string> arguments) {
@@ -394,16 +396,16 @@ Replayed replayed_arguments(std::vector<std::string> &arguments) {
             throw std::invalid_argument("--to TICK is for --replay FILE");
         return replayed;
     }
-    std::vector<std::string> kept{arguments.front()}, logging;
+    std::vector<std::string> kept{arguments.front()}, beside;
     for (std::size_t i = 1; i < arguments.size(); i += 2) {
         const std::string &option = arguments[i];
         if (i + 1 == arguments.size())
             throw std::invalid_argument(usage);
-        if (option == "--log" || option == "--log-level")
-            logging.insert(logging.end(), {option, arguments[i + 1]});
+        if (option == "--log" || option == "--log-level" || option == "--observe")
+            beside.insert(beside.end(), {option, arguments[i + 1]});
         else if (!kinetra_lab::record_argument(option, arguments[i + 1], replayed.options))
             throw std::invalid_argument("--replay FILE takes its world from the record: it takes only --to, "
-                                        "--record, --log and --log-level");
+                                        "--record, --observe, --log and --log-level");
     }
     kinetra_lab::check_record_options(replayed.options, false);
     replayed.record = kinetra_lab::read_record(kinetra_lab::utf8_path(*replayed.options.replay),
@@ -411,7 +413,7 @@ Replayed replayed_arguments(std::vector<std::string> &arguments) {
     for (const auto &setting : replayed.record->config)
         if (setting.key == founding_key)
             kept.push_back(setting.value);
-    kept.insert(kept.end(), logging.begin(), logging.end());
+    kept.insert(kept.end(), beside.begin(), beside.end());
     arguments = std::move(kept);
     return replayed;
 }
@@ -811,17 +813,19 @@ class Saves {
     std::string stamp_;
 };
 
+void print_observed(const evo::saves::ObservedRuns &observed) {
+    for (const auto &run : observed.ended())
+        std::cout << "Observed " << run.observations << " times in "
+                  << kinetra_lab::utf8_text(run.folder.u8string()) << '\n';
+}
+
 evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t report,
                      const std::optional<std::string> &keep, std::uint64_t keep_every,
-                     const std::optional<std::string> &observe, TribeNames tribes, const Saves &saves,
+                     evo::saves::ObservedRuns *observed, TribeNames tribes, const Saves &saves,
                      kinetra_lab::RunLog &run_log) {
     auto &log = run_log.log();
-    std::optional<evo::saves::ObservationFolder> observed;
-    std::optional<evo::Observatory> observatory;
-    if (observe) {
-        observed.emplace(kinetra_lab::utf8_path(*observe));
-        observatory.emplace(*observed, world, tribes, &log);
-    }
+    if (observed)
+        observed->begin(world);
     print_heading(tribes);
     print_census(world, tribes);
     const auto begin = world.seconds(), end = begin + static_cast<double>(seconds);
@@ -839,8 +843,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
             [&world] { world.tick(); });
         if (one_line)
             ladder.observe(world);
-        if (observatory)
-            observatory->observe(world);
+        if (observed)
+            observed->tick(world);
         if (!rift_reported && world.beyond_rift()) {
             std::cout << "Rift opened at tick " << world.ticks() << " after " << world.rift_hits() << " hits";
             if (world.settings().tools)
@@ -868,9 +872,9 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     if (keep)
         std::cout << "Stored " << kept << " generations in " << (keep->empty() ? saves.where() : *keep)
                   << '\n';
-    if (observatory) {
-        observatory->close(world);
-        std::cout << "Observed " << observatory->observations() << " times in " << *observe << '\n';
+    if (observed) {
+        observed->end(world);
+        print_observed(*observed);
     }
     if (world.settings().tools) {
         const auto &tally = world.tally();
@@ -1096,10 +1100,10 @@ int main(int argc, char **argv) {
         const bool commanded = control_options.port || replayed.record;
         if (commanded && (stored_schools || speed_table || tournament || school_file || hunter_file ||
                           school_exam || seconds || frames || report || speed || brain || keep ||
-                          keep_every || keep_world || observe || code || data || (replayed.record && record)))
+                          keep_every || keep_world || code || data || (replayed.record && record)))
             throw std::invalid_argument("--control-port and --replay run a world without a window by the "
                                         "commands they get: they take only the options that found a world, "
-                                        "--record, --log and --log-level");
+                                        "--record, --observe, --log and --log-level");
         if (stored_schools) {
             if (arguments.size() != 2)
                 throw std::invalid_argument("--stored-schools takes no other option");
@@ -1230,8 +1234,8 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--save-every is for --save [DIR]");
         if (keep && (!seconds || record))
             throw std::invalid_argument("--save [DIR] is for a run without a window: pass --seconds N");
-        if (observe && (!seconds || record))
-            throw std::invalid_argument("--observe DIR is for a run without a window: pass --seconds N");
+        if (observe && record && !commanded)
+            throw std::invalid_argument("--observe DIR observes a run, not a film: leave --record out");
         if (graduates && (schools || load || duel))
             throw std::invalid_argument("--graduates founds a world of the stored schools' graduates, so "
                                         "--school, --unschooled, --load and --duel have no meaning");
@@ -1402,36 +1406,51 @@ int main(int argc, char **argv) {
                                schools != Schools::none, seed,
                                stored ? stored->settings().brain_kind : start.settings.brain_kind, watching);
         };
+        const bool of_graduates = stored ? std::ranges::any_of(stored->founders(),
+                                                               [](const evo::Founder &founder) {
+                                                                   return founder.role == evo::Role::grazer &&
+                                                                          founder.tribe >= lab_schools.size();
+                                                               })
+                                         : graduates;
+        const auto tribes = of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools};
+        const auto observed = observe ? std::make_shared<evo::saves::ObservedRuns>(
+                                            kinetra_lab::utf8_path(*observe), tribes, &run_log.log())
+                                      : nullptr;
         if (commanded) {
             auto hunter = founder_of_hand();
             auto run = stored ? std::make_unique<evo::ControlledRun>(std::move(*stored), std::move(hunter),
                                                                      &run_log.log())
                               : std::make_unique<evo::ControlledRun>(seed, start.founders, start.settings,
                                                                      std::move(hunter), &run_log.log());
-            if (replayed.record)
-                return kinetra_lab::replay_and_report(*run, *replayed.record, replayed.options.to,
-                                                      record_path(replayed.options.record), std::cout);
+            if (observed)
+                run->application().watch(observed);
+            const auto ended = [&] {
+                run.reset();
+                if (observed)
+                    print_observed(*observed);
+            };
+            if (replayed.record) {
+                const int status =
+                    kinetra_lab::replay_and_report(*run, *replayed.record, replayed.options.to,
+                                                   record_path(replayed.options.record), std::cout);
+                ended();
+                return status;
+            }
             kinetra::RunRecord header{.kind = std::string(evo::record_kind),
                                       .version = evo::record_version,
                                       .seed = world_seed,
                                       .config = founding_config(arguments)};
             kinetra_lab::control_and_record(*run, *control_options.port, record_path(record),
                                             std::move(header), std::cerr);
+            ended();
             return 0;
         }
         if (seconds && !record) {
             const Saves saves(data, (keep && keep->empty()) || (keep_world && keep_world->empty()));
-            const bool of_graduates =
-                stored ? std::ranges::any_of(stored->founders(),
-                                             [](const evo::Founder &founder) {
-                                                 return founder.role == evo::Role::grazer &&
-                                                        founder.tribe >= lab_schools.size();
-                                             })
-                       : graduates;
-            auto world = print_run(
-                stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders), *seconds,
-                report.value_or(default_report), keep, keep_every.value_or(default_keep), observe,
-                of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools}, saves, run_log);
+            auto world =
+                print_run(stored ? std::move(*stored) : evo::World(start.settings, seed, start.founders),
+                          *seconds, report.value_or(default_report), keep, keep_every.value_or(default_keep),
+                          observed.get(), tribes, saves, run_log);
             run_log.log().set_time({world.ticks(), 0});
             run_log.log().info("evo.run", "ended",
                                {{"ticks", world.ticks()},
@@ -1477,10 +1496,14 @@ int main(int argc, char **argv) {
             std::cout << "Filmed " << filmed << " frames into " << *record << '\n';
             return 0;
         }
+        if (observed)
+            session->application().watch(observed);
         run_log.log().info("evo.session", "started", {{"seed", world_seed}});
         launcher::run_alone(runtime, launcher::Variant::evo,
                             {.seed = seed, .guide = guide, .store = store, .log = &run_log.log()},
                             std::move(session), frames);
+        if (observed)
+            print_observed(*observed);
 #endif
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

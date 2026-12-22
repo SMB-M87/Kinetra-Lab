@@ -21,6 +21,38 @@ bool within(float value, float most) {
 
 }
 
+float rule_of(const WorldRules &rules, LiveRule rule) {
+    switch (rule) {
+    case LiveRule::food:
+        return rules.food_share;
+    case LiveRule::mutation:
+        return rules.mutation_chance;
+    case LiveRule::hunters:
+        return rules.night_hunters ? static_cast<float>(*rules.night_hunters) : automatic_hunters;
+    case LiveRule::speed:
+        break;
+    }
+    return 1;
+}
+
+WorldRules with_rule(WorldRules rules, LiveRule rule, float value) {
+    switch (rule) {
+    case LiveRule::food:
+        rules.food_share = value;
+        break;
+    case LiveRule::mutation:
+        rules.mutation_chance = value;
+        break;
+    case LiveRule::hunters:
+        rules.night_hunters =
+            value == automatic_hunters ? std::nullopt : std::optional{static_cast<int>(value)};
+        break;
+    case LiveRule::speed:
+        break;
+    }
+    return rules;
+}
+
 void check_rules(const WorldRules &rules, const WorldRules &own) {
     if (!within(rules.food_share, most_food_share))
         throw std::invalid_argument("food takes a share of the world's own growth from 0 to 2.5");

@@ -3,6 +3,7 @@
 #include "evo/clusters.h"
 #include "evo/hand.h"
 #include "evo/ladder.h"
+#include "evo/observatory.h"
 #include "evo/overlays.h"
 #include "evo/rules.h"
 #include "evo/world.h"
@@ -19,6 +20,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -98,6 +100,7 @@ class Application {
 
     Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings = {});
     explicit Application(World world);
+    ~Application();
     Application(const Application &) = delete;
     Application &operator=(const Application &) = delete;
 
@@ -117,6 +120,7 @@ class Application {
     std::string drought_countdown() const;
     std::string touched() const;
     std::function<void(std::string_view)> executed{};
+    void watch(std::shared_ptr<WorldWatcher> watcher);
 
     float rule(LiveRule rule) const;
     float own_rule(LiveRule rule) const;
@@ -200,6 +204,7 @@ class Application {
     WorldSettings settings_;
     std::optional<World> began_;
     World world_;
+    std::shared_ptr<WorldWatcher> watcher_;
     Territory territory_;
     Walks walks_;
     View view_{View::play};

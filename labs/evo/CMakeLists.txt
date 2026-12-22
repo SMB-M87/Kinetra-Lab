@@ -78,6 +78,11 @@ if(KINETRA_BUILD_RUNTIME)
         kinetra_lab_smoke_log(evo-record record_log)
         kinetra_lab_smoke_log(evo-open-world-hunter hunter_log)
         kinetra_lab_smoke_log(evo-load-world-no-hunter no_hunter_log)
+        kinetra_lab_smoke_log(evo-observe observe_log)
+        add_test(NAME kinetra_smoke:evo-observe COMMAND kinetra_evo --unschooled --frames 30 --data memory
+            --observe ${CMAKE_CURRENT_BINARY_DIR}/observed-window ${observe_log})
+        set_tests_properties(kinetra_smoke:evo-observe PROPERTIES LABELS "graphics;unit" TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "\nObserved 1 times in [^\n]*observed-window\n")
         add_test(NAME kinetra_smoke:evo-record COMMAND kinetra_evo --unschooled --seconds 6 --speed 4 --brain
             --record ${CMAKE_CURRENT_BINARY_DIR}/evo-smoke.gif ${record_log})
         set_tests_properties(kinetra_smoke:evo-record PROPERTIES LABELS "graphics;unit" TIMEOUT 120
@@ -118,6 +123,19 @@ kinetra_lab_add_record_session(kinetra_evo_control_record_session:rules kinetra_
     PART 304 WHOLE 700)
 kinetra_lab_add_record_session(kinetra_evo_control_record_session:open-world kinetra_evo --open-world
     SESSION "rule food 0|hand wood -19.4 9.3|step 5|hand hunters 24 1|run-to 36040" PART 36010 WHOLE 36040)
+kinetra_lab_add_record_session(kinetra_evo_control_record_session:observed kinetra_evo --unschooled --seed 7
+    --observe ${CMAKE_CURRENT_BINARY_DIR}/observed-session
+    SESSION "rule food 2|run-to 60|do evo.menu.restart|run-to 90|rule reset|run-to 120" PART 40 WHOLE 120)
+if(TEST kinetra_evo_control_record_session:observed)
+    set_tests_properties(kinetra_evo_control_record_session:observed PROPERTIES FIXTURES_SETUP evo_observed_session)
+    add_test(NAME kinetra_evo_control_observed COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:kinetra_evo>"
+        "-DRECORD=${CMAKE_CURRENT_BINARY_DIR}/kinetra_evo_control_record_session:observed.run"
+        "-DOBSERVED=${CMAKE_CURRENT_BINARY_DIR}/observed-session"
+        "-DAGAIN=${CMAKE_CURRENT_BINARY_DIR}/observed-replay"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/observed_session.cmake")
+    set_tests_properties(kinetra_evo_control_observed PROPERTIES LABELS unit TIMEOUT 120
+        FIXTURES_REQUIRED evo_observed_session)
+endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:replay-missing kinetra_evo
     "^Cannot read the run record " --replay no-such-file.run)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:replay-and-seed kinetra_evo
@@ -231,8 +249,8 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:open-world-and-load-world k
     "^--open-world is the stored world of the release" --open-world --load-world a.world --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
     "^Unknown school unknown" --school unknown --seconds 5)
-kinetra_lab_add_argument_check(kinetra_evo_arguments:observe-without-seconds kinetra_evo
-    "^--observe DIR is for a run without a window" --observe observed)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:observe-film kinetra_evo
+    "^--observe DIR observes a run, not a film" --observe observed --record film.gif)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:observe-tournament kinetra_evo
     "^--tournament only takes" --tournament a b c --seconds 5 --observe observed)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:code-without-seconds kinetra_evo
