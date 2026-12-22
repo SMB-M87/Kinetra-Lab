@@ -8,6 +8,7 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/hud_text.h>
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
 #include <kinetra/view/debug_arrow.h>
@@ -686,6 +687,86 @@ TEST_CASE("Demo's strip names what it counts in sentence case and meters the UPS
     CHECK(slowed[1][1].value == "1/2x");
     const demo::Application terrain(8, 42);
     CHECK(demo::statistics_rows(terrain, {}, theme)[0][3].name == "Chunks");
+}
+
+TEST_CASE(
+    "Demo's strip stays in the window, clear of the touch controls and of the inspector, in every scene at "
+    "every speed (#1237)") {
+    const auto theme = demo::theme();
+    DebugMenu menu;
+    for (std::size_t scene = 0; scene < demo::scenario_labels().size(); ++scene) {
+        demo::Application application(8, 42, demo::scenario_at(scene));
+        for (std::size_t slowed = 0; slowed < TimeControl::speeds.size(); ++slowed) {
+            if (slowed > 0)
+                application.time().slower();
+            const auto rows =
+                demo::statistics_rows(application, {.fps = 144, .ups = 1000, .target_ups = 1000}, theme);
+            for (const Vec2 viewport :
+                 {Vec2{360, 640}, Vec2{390, 844}, Vec2{640, 360}, Vec2{844, 390}, Vec2{1280, 800}})
+                for (const bool touch : {false, true}) {
+                    CAPTURE(scene);
+                    CAPTURE(slowed);
+                    CAPTURE(viewport.x);
+                    CAPTURE(touch);
+                    const auto controls = demo_controls(viewport, touch);
+                    const auto &panel = demo::statistics_place(theme, viewport, rows, &controls).strip.panel;
+                    CHECK(panel.left() >= 0);
+                    CHECK(panel.right() <= viewport.x);
+                    CHECK(panel.bottom() <= viewport.y);
+                    CHECK(panel.top() >=
+                          inspector_area(menu, viewport, true, kinetra_lab::statistics_space).max.y);
+                    if (touch)
+                        for (const auto &state : controls.states()) {
+                            const Vec2 nearest{std::clamp(state.center.x, panel.left(), panel.right()),
+                                               std::clamp(state.center.y, panel.top(), panel.bottom())};
+                            CHECK(length(state.center - nearest) >= state.radius);
+                        }
+                }
+        }
+    }
+}
+
+TEST_CASE(
+    "Demo's strip shows the slow motion's speed only off real time, and names legacy avoidance (#1237)") {
+    const auto theme = demo::theme();
+    demo::Application application(8, 42, demo::Scenario::doorway);
+    const auto named = [&](std::string_view name) -> std::optional<std::string> {
+        for (const auto &row : demo::statistics_rows(application, {.target_ups = 60}, theme))
+            for (const auto &item : row)
+                if (item.name == name)
+                    return item.value;
+        return std::nullopt;
+    };
+    CHECK_FALSE(named("Speed").has_value());
+    CHECK(named("Avoid limit") == "0");
+    CHECK_FALSE(named("Avoidance").has_value());
+    application.time().slower();
+    application.time().slower();
+    CHECK(named("Speed") == "1/4x");
+    CHECK(named("UPS") == "0 / 15");
+    demo::FrameCommands commands;
+    commands.reciprocal_avoidance = false;
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    application.advance(0.1, commands, camera);
+    CHECK(named("Avoidance") == "Legacy");
+    CHECK_FALSE(named("Avoid limit").has_value());
+}
+
+TEST_CASE(
+    "the bar under Demo's UPS fills to the share reached, and is full but no wider than its track above "
+    "the set rate (#1237)") {
+    const auto theme = demo::theme();
+    const demo::Application application(8, 42);
+    const auto meter = [&](double reached) {
+        const auto rows = demo::statistics_rows(application, {.ups = reached, .target_ups = 60}, theme);
+        return demo::statistics_place(theme, {1280, 800}, rows).strip.rows.at(0).at(1).meter.value();
+    };
+    CHECK(meter(0).filled == 0);
+    const auto half = meter(30), full = meter(60), over = meter(90);
+    CHECK(half.filled == doctest::Approx(half.track.size.x / 2));
+    CHECK(full.filled == doctest::Approx(full.track.size.x));
+    CHECK(over.filled == doctest::Approx(over.track.size.x));
 }
 
 TEST_CASE("Demo draws its touch controls only while touch is the device") {
