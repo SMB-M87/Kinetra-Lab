@@ -215,7 +215,7 @@ class ParkSession final : public RideSession {
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
             const bool lay = rider_.state().stance == Stance::fallen;
             rider_.step(place_.scene, controls);
-            figure_.step(place_.scene, rider_.state());
+            figure_.step(place_.scene, rider_.state(), moves_of(rider_.state()));
             if (controls.restart || (lay && rider_.state().stance == Stance::riding)) {
                 motion_.put(rider_.state().board);
                 figure_motion_.put(figure_.pose());

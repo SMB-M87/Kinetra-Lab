@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <random>
+#include <utility>
 #include <vector>
 
 using namespace skatepark;
@@ -387,6 +388,24 @@ TEST_CASE(
                 CHECK(both_feet(watched.pose()));
                 CHECK(moves.biggest < biggest_move);
             }
+}
+
+TEST_CASE("What the tricks ask of the body: a hand for a grab, free feet until a flip is done") {
+    RiderState ride;
+    const auto asks = [&ride](Trick trick, float seconds, bool same_press) {
+        ride.tricks.now = {trick};
+        ride.tricks.seconds = seconds;
+        ride.tricks.same_press = same_press;
+        const auto moves = moves_of(ride);
+        return std::pair{moves.grab != Grab::none, moves.feet_free};
+    };
+    CHECK(asks(Trick::none, 0, false) == std::pair{false, false});
+    CHECK(asks(Trick::grab, 0.1f, true) == std::pair{true, false});
+    CHECK(asks(Trick::grab, 0.1f, false) == std::pair{false, false});
+    for (const auto flip : {Trick::kickflip, Trick::heelflip, Trick::shove_it}) {
+        CHECK(asks(flip, feel::flip_seconds / 2, true) == std::pair{false, true});
+        CHECK(asks(flip, feel::flip_seconds, true) == std::pair{false, false});
+    }
 }
 
 TEST_CASE("Steering to the toes brings the hips over the toes, to the heels over the heels") {

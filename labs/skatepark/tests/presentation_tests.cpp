@@ -184,6 +184,44 @@ TEST_CASE("The rider is drawn on the board, and a restart does not smear the rid
     }
 }
 
+TEST_CASE("TRICK with up in the air brings a drawn hand to the board, a plain jump does not") {
+    for (const bool grabs : {true, false}) {
+        CAPTURE(grabs);
+        Runtime runtime("Skatepark grab", 640, 400);
+        const auto session = skatepark::create_session({skatepark::testing::ground()}, {.place = {-9, 0}});
+        SyntheticInput input;
+        const auto run = [&](int frames) {
+            for (int i = 0; i < frames; ++i)
+                session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        };
+        input.press(Key::w);
+        run(40);
+        input.release(Key::w);
+        input.press(Key::space);
+        run(24);
+        input.release(Key::space);
+        for (int i = 0; i < 30 && !session->rider().airborne(); ++i)
+            run(1);
+        REQUIRE(session->rider().airborne());
+        if (grabs) {
+            input.press(Key::w);
+            input.press(Key::f);
+        }
+        float nearest = 10;
+        for (int i = 0; i < 30 && session->rider().airborne(); ++i) {
+            run(1);
+            session->render(runtime);
+            const auto board = session->rider().state().board.pose().position;
+            for (const auto &piece : session->scene().moving)
+                if (piece.surface.color.g == skatepark::look::skin.g)
+                    for (const auto &vertex : piece.mesh->mesh().vertices)
+                        nearest = std::min(
+                            nearest, kinetra::length(kinetra::to_world(piece.pose, vertex.position) - board));
+        }
+        CHECK((nearest < 0.2f) == grabs);
+    }
+}
+
 TEST_CASE("The open sky worked out in the first seconds darkens what lies under the concrete's edges") {
     Runtime runtime("Skatepark sky", 640, 400);
     runtime.reader().read_back(true);

@@ -74,6 +74,8 @@ struct RiderMoves {
     bool feet_free{};
 };
 
+RiderMoves moves_of(const RiderState &ride);
+
 struct RiderPose {
     std::array<kinetra::Vec3, joint_count> joints{};
     kinetra::Quaternion pelvis{}, chest{}, head{};
