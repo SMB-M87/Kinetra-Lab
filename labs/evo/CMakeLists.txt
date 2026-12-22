@@ -127,7 +127,8 @@ endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     find_package(SDL2 REQUIRED)
     kinetra_add_doctest(kinetra_evo_presentation_tests PREFIX kinetra_evo_graphics
-        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing SDL2::SDL2
+        SOURCES tests/presentation_tests.cpp
+        LIBRARIES kinetra_evo_presentation kinetra_lab_testing Kinetra::Film SDL2::SDL2
         LABELS graphics)
     set(evo_cursor_lock "${CMAKE_CURRENT_BINARY_DIR}/kinetra_evo_presentation_tests_cursor.cmake")
     file(WRITE "${evo_cursor_lock}"
