@@ -23,6 +23,7 @@
 #include "launcher/stills.h"
 #include "reversi/opponents.h"
 #include "reversi/presentation/ladder_file.h"
+#include "reversi/presentation/layout.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
 
@@ -36,6 +37,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -376,6 +378,38 @@ TEST_CASE("each opponent's card tells your games against it, and the menu reads 
     CHECK(again.entries.at(1).text.starts_with("1 won, 0 drawn, 1 lost. "));
     CHECK(again.entries.at(1).text.ends_with(reversi::opponent_cards.at(1).idea));
     CHECK(again.entries.at(0).text == reversi::opponent_cards.at(0).idea);
+}
+
+TEST_CASE("a game of REVERSI from the menu is on its opponent's card, and on the ladder of the next game") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    const auto greedy = std::size_t(reversi::Opponent::greedy);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto layout = reversi::layout_for(camera.viewport);
+    {
+        const auto session = reversi_lab.create(camera, greedy);
+        const auto *game = dynamic_cast<const reversi::Session *>(session.get());
+        REQUIRE(game);
+        kinetra::SyntheticInput input;
+        session->advance(1.0 / 60, input.next_frame(), camera);
+        const auto first = static_cast<reversi::Square>(std::countr_zero(game->table().match().choices()));
+        for (const kinetra::Vec2 point : {layout.square(first).center(), layout.give_up.center()}) {
+            input.move_to(point).click();
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        }
+        REQUIRE(game->table().match().given_up());
+    }
+    REQUIRE(reversi_lab.refresh);
+    const auto again = reversi_lab.refresh();
+    CHECK(again.entries.at(greedy).text.starts_with("0 won, 0 drawn, 1 lost. "));
+    CHECK(again.entries.at(greedy + 1).text == reversi::opponent_cards.at(greedy + 1).idea);
+    const auto next = reversi_lab.create(camera, std::size_t(reversi::Opponent::solver));
+    const auto *game = dynamic_cast<const reversi::Session *>(next.get());
+    REQUIRE(game);
+    CHECK(game->ladder().tally(reversi::Opponent::greedy) == reversi::Tally{.lost = 1});
+    CHECK(game->ladder().tally(reversi::Opponent::solver) == reversi::Tally{});
 }
 
 TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and starts the one named") {
