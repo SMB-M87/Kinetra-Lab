@@ -9,11 +9,14 @@
 namespace dotio {
 using namespace kinetra;
 namespace {
-constexpr float sight_radius = 0.02f;
+constexpr float sight_radius = 0.02f, longest_sight = 100;
 
 class Sight {
   public:
-    Sight(const SceneCamera &eye, Vec2 pixel) : ray_(eye.ray(pixel)), floor_(eye.ground(pixel)) {}
+    Sight(const SceneCamera &eye, Vec2 pixel)
+        : floor_(eye.ground(pixel)), ray_(eye.ray(eye.screen(at_height(floor_, 0)).value_or(pixel))) {}
+
+    Vec2 floor() const { return from_world(floor_); }
 
     Vec2 at(float height) const {
         const Vec3 point = ray_.at((height - ray_.origin.z) / ray_.direction.z);
@@ -21,7 +24,7 @@ class Sight {
     }
 
     void meet(Body solid, float top, std::optional<std::size_t> enemy = std::nullopt) {
-        const Vec2 floor = from_world(floor_);
+        const Vec2 floor = this->floor();
         Body tip;
         tip.radius = sight_radius;
         tip.position = at(top);
@@ -44,14 +47,14 @@ class Sight {
     Pointed pointed() const { return nearest_.value_or(Pointed{std::nullopt, floor_}); }
 
   private:
-    Ray3 ray_;
     Vec2 floor_;
+    Ray3 ray_;
     std::optional<Pointed> nearest_;
     float height_{-1}, off_center_{};
 };
 
 void meet_walls(Sight &sight, const Simulation &simulation) {
-    const Vec2 from = sight.at(solid_height::wall), to = sight.at(0);
+    const Vec2 from = sight.at(solid_height::wall), to = sight.floor();
     const Aabb passed = Aabb{from, from}.merged(Aabb{to, to}).expanded({sight_radius, sight_radius});
     const auto first = grid_cell(passed.min, Grid::cell_size, Grid::origin),
                last = grid_cell(passed.max, Grid::cell_size, Grid::origin);
@@ -90,6 +93,8 @@ Pointed pointed_at(Simulation &simulation, const SceneCamera &eye, Vec2 pixel) {
     if (eye.view().mode == ViewMode::flat)
         return {std::nullopt, eye.ground(pixel)};
     Sight sight(eye, pixel);
+    if (world_length(distance(sight.at(solid_height::player), sight.floor())) > longest_sight)
+        return sight.pointed();
     meet_walls(sight, simulation);
     for (const auto &crate : simulation.get_objects())
         sight.meet(crate.body, solid_height::crate);
