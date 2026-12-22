@@ -7,7 +7,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -16,7 +18,7 @@ import test_pages_publication as publication
 ROOT = publication.ROOT
 REPO = publication.REPO
 FAKE_GH = """#!{python}
-import json, os, re, sys
+import json, os, re, subprocess, sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -35,6 +37,14 @@ query = {{key: values[0] for key, values in parse_qs(url.query).items()}}
 artifacts = re.search(r"/actions/runs/(\\d+)/artifacts$", url.path)
 if url.path.endswith("/git/ref/heads/main"):
     print(state["main"])
+elif "/compare/" in url.path:
+    base, head = url.path.rsplit("/", 1)[1].split("...")
+    if subprocess.run(["git", "cat-file", "-e", base + "^{{commit}}"], capture_output=True).returncode:
+        sys.exit("HTTP 404: no common ancestor")
+    within = [subprocess.run(["git", "merge-base", "--is-ancestor", *pair]).returncode == 0
+              for pair in ((base, head), (head, base))]
+    print({{(True, True): "identical", (True, False): "ahead", (False, True): "behind",
+           (False, False): "diverged"}}[tuple(within)])
 elif url.path.endswith("/actions/workflows/ci.yml/runs"):
     for run in state["runs"]:
         if query.get("status", run["conclusion"]) in (run["conclusion"], "completed"):
@@ -47,6 +57,18 @@ elif url.path.endswith("/releases"):
 else:
     sys.exit("unexpected gh api call: " + args[1])
 """
+
+
+
+class Site(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        page = self.server.page
+        self.send_response(200 if page else 503)
+        self.end_headers()
+        self.wfile.write((page or "").encode("utf-8"))
+
+    def log_message(self, *args) -> None:
+        pass
 
 
 @unittest.skipIf(publication.yaml is None, "PyYAML is not installed")
@@ -67,7 +89,13 @@ class GreenRerunReachesTheRoot(unittest.TestCase):
         self.repo.mkdir()
         self.state = self.folder / "github.json"
         self.env = {**os.environ, "PATH": f"{binaries}{os.pathsep}{os.environ['PATH']}",
-                    "FAKE_GITHUB": str(self.state), "GITHUB_REPOSITORY": REPO, "GH_TOKEN": "none"}
+                    "FAKE_GITHUB": str(self.state), "GITHUB_REPOSITORY": REPO, "GH_TOKEN": "none",
+                    "no_proxy": "127.0.0.1", "NO_PROXY": "127.0.0.1"}
+        self.server = HTTPServer(("127.0.0.1", 0), Site)
+        self.server.page = None
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.git("init", "--quiet", "--initial-branch=main")
         for tool in ("tools/ci/pages_gate.py", "tools/progress/main_page.py"):
             target = self.repo / tool
@@ -117,12 +145,14 @@ class GreenRerunReachesTheRoot(unittest.TestCase):
         step = next(s for s in steps if s.get("id") == "gate")
         self.git("checkout", "--quiet", "--detach", "main")
         extra = {key: str(publication.resolve(value, context)) for key, value in step["env"].items()}
+        extra["SITE"] = f"http://127.0.0.1:{self.server.server_port}/"
         return self.run_step(step, extra)["publish"]
 
     def published(self, sha: str, attempt: int, conclusion: str) -> tuple[str, str] | None:
         context = self.completed(sha, attempt, conclusion)
-        if self.gate(context) != "true":
-            return None
+        return self.build(context) if self.gate(context) == "true" else None
+
+    def build(self, context: publication.Context) -> tuple[str, str]:
         steps = self.site["jobs"]["site"]["steps"]
         checkout = next(s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@"))
         self.git("checkout", "--quiet", "--detach",
@@ -133,6 +163,7 @@ class GreenRerunReachesTheRoot(unittest.TestCase):
         page = (self.repo / "site" / "index.html").read_text(encoding="utf-8")
         root = re.search(r"/commit/([0-9a-f]{40})", page)
         self.assertIsNotNone(root)
+        self.server.page = page
         return root.group(1), self.git("rev-parse", "HEAD")
 
     def test_the_root_moves_from_the_older_build_to_the_merge_when_its_rerun_turns_green(self) -> None:
@@ -150,6 +181,39 @@ class GreenRerunReachesTheRoot(unittest.TestCase):
         self.github(self.newest, (self.newest, "success", True), (self.merge, "success", True),
                     (self.older, "success", True))
         self.assertEqual(self.published(self.merge, 3, "success"), (self.newest, self.newest))
+
+    def test_green_runs_behind_mains_head_move_the_root_forward_only(self) -> None:
+        green = [(sha, "success", True) for sha in (self.newest, self.merge, self.older)]
+        head = self.commit("head")
+        self.github(head, (head, "failure", False), *green[2:])
+        self.assertEqual(self.published(self.older, 1, "success"), (self.older, head))
+        self.github(head, (head, "failure", False), *green[1:])
+        self.assertEqual(self.published(self.merge, 1, "success"), (self.merge, head))
+        self.assertIsNone(self.published(self.older, 1, "success"))
+        self.assertIsNone(self.published(self.merge, 1, "success"))
+        self.github(head, (head, "failure", False), *green)
+        self.assertEqual(self.published(self.newest, 1, "success"), (self.newest, head))
+
+    def test_an_older_run_that_passed_the_gate_publishes_the_newer_build_when_it_comes_last(self) -> None:
+        head = self.commit("head")
+        self.github(head, (head, "failure", False), (self.newest, "success", True),
+                    (self.merge, "success", True), (self.older, "success", True))
+        self.assertEqual([self.gate(self.completed(sha, 1, "success"))
+                          for sha in (self.newest, self.merge)], ["true", "true"])
+        for sha in (self.newest, self.merge):
+            self.assertEqual(self.build(self.completed(sha, 1, "success")), (self.newest, head))
+
+    def test_a_green_run_publishes_when_the_sites_commit_cannot_be_read_or_is_not_in_main(self) -> None:
+        self.git("checkout", "--quiet", "--detach", self.merge)
+        aside = self.commit("aside")
+        self.github(self.newest, (self.newest, "failure", False), (self.merge, "success", True))
+        link = 'main at \\x3ca href="https://github.com/owner/lab/commit/{}">'
+        pages = {"no answer": None, "no stamp": "<html>a version</html>",
+                 "unknown commit": link.format("0" * 40), "outside main": link.format(aside)}
+        for name, page in pages.items():
+            with self.subTest(name):
+                self.server.page = page
+                self.assertEqual(self.published(self.merge, 1, "success"), (self.merge, self.newest))
 
     def test_no_rerun_that_ends_in_anything_but_success_publishes(self) -> None:
         self.github(self.merge, (self.merge, "failure", True), (self.older, "success", True))
