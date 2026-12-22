@@ -24,6 +24,7 @@ flowchart LR
     Apps --> Dotio
     Apps --> I4sim["i4sim"]
     Apps --> Evo
+    Apps --> Reversi
     Apps --> Run["Kinetra's run_launcher:<br/>menu and loop"]
     Main --> Run
 ```
@@ -62,7 +63,7 @@ All of it is in [launcher/](https://github.com/SMB-M87/Kinetra-Lab/tree/main/lau
 - `stills` and `png_reader`: the pictures on the cards;
 - `main.cpp`: the options.
 
-Everything except `main.cpp` and the pictures is the library `kinetra_sessions`, which the four labs' programs and the [capture tool](Tools-capture) use too.
+Everything except `main.cpp` and the pictures is the library `kinetra_sessions`, which the labs' programs and the [capture tool](Tools-capture) use too.
 
 ## Adding a lab
 
@@ -74,7 +75,7 @@ Everything except `main.cpp` and the pictures is the library `kinetra_sessions`,
 
 ## Adding an option
 
-Add it to `Options`, read it in `main.cpp`, and use it in the function that makes the session. What a player can choose on a page should come from the lab, as Dotio's difficulties do, not from the launcher. Evo's worlds are the exception: the launcher chooses which of its many worlds are worth a card.
+Add it to `Options`, read it in `main.cpp`, and use it in the function that makes the session. What a player can choose on a page should come from the lab, as Dotio's difficulties and Reversi's opponents do, not from the launcher. Evo's worlds are the exception: the launcher chooses which of its many worlds are worth a card.
 
 ## Cards and their pictures
 

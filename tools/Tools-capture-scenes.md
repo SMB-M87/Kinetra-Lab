@@ -68,7 +68,7 @@ Kinetra's README shows how to go from the start menu into a scene. For those cli
 
 Each card in the launcher shows a still of its scene, 480 by 270. They come from `kinetra_capture --stills`: start the card's scene with seed 42, let it run for a few seconds, and keep the middle of the picture, where no panel of the lab lies.
 
-How long to wait and how far to zoom out is set per lab in `framing()` in [stills.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/stills.cpp). The moment matters more than it seems. At 20 seconds, Dotio's LEGENDARY player has just died and started again exactly where HARD starts, and both cards would show the same picture.
+How long to wait and how far to zoom out is set per lab in `framing()` in [stills.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/stills.cpp). The moment matters more than it seems. At 20 seconds, Dotio's LEGENDARY player has just died and started again exactly where HARD starts, and both cards would show the same picture. Reversi's board does not move by itself, so there the tool plays 26 moves and shows the board after them (`play_reversi()`).
 
 ## Seeing with other eyes
 

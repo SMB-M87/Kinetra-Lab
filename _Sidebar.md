@@ -172,9 +172,10 @@
 </details>
 
 <details>
-<summary><b>Reversi</b> (1)</summary>
+<summary><b>Reversi</b> (2)</summary>
 
 - [Overview](Reversi)
+- [The rules](Reversi-rules)
 
 </details>
 

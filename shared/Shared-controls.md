@@ -1,6 +1,6 @@
 # Touch and pointer
 
-The labs are played with a keyboard and mouse, with a gamepad, or with fingers on a phone. In two of them you steer someone; in the other two you only look around and click. This page explains what that means for the controls, and what a developer has to keep in mind when adding one.
+The labs are played with a keyboard and mouse, with a gamepad, or with fingers on a phone. In two of them you steer someone; in two others you only look around and click; and Reversi is a board on which you press a square. This page explains what that means for the controls, and what a developer has to keep in mind when adding one.
 
 ## Table of contents
 
@@ -17,6 +17,8 @@ The labs are played with a keyboard and mouse, with a gamepad, or with fingers o
 In Demo and Dotio there is a player to steer. WASD, the arrow keys and a gamepad move it, and on a phone there is a stick.
 
 In Evo and i4sim nobody is steered. Keys that move the camera would suggest otherwise, so there the camera moves only by dragging: with the left mouse button, or with a finger. Those two are called *pointer-only* labs. The launcher itself keeps its keys and gamepad everywhere.
+
+Reversi has no camera to move, so it needs neither. A click or a tap places a disc, and no sticks or buttons appear at a touch.
 
 Not every key is gone in a pointer-only lab. The wheel, pinching, Space, T and V for time, the lab's own letter and number keys, Ctrl and Enter all still work. Only the fourteen keys that steer are left out: WASD, the arrows and the six of the gamepad.
 

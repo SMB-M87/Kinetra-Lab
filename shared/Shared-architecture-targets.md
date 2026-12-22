@@ -36,7 +36,7 @@ flowchart TD
 
 `kinetra_lab` is a folder of headers, and that leaves a gap the compiler does not guard. Some of those headers, such as `guide.h`, `route.h` and `sound.h`, need the window and are for presentations only. Which ones logic may include is a rule you keep yourself: [lab boundaries](Work-agent-guide#lab-boundaries) names them.
 
-A second oddity is the order of the folders. `labs/` is added to the build before `launcher/`, so a lab's own build file cannot name `kinetra_sessions` yet. The launcher's [CMakeLists.txt](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/CMakeLists.txt) therefore links it into the four programs afterwards.
+A second oddity is the order of the folders. `labs/` is added to the build before `launcher/`, so a lab's own build file cannot name `kinetra_sessions` yet. The launcher's [CMakeLists.txt](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/CMakeLists.txt) therefore links it into the labs' programs afterwards.
 
 ## Where a lab differs
 
@@ -55,9 +55,9 @@ Demo is the picture above and nothing more. The others add something, each for a
 - `kinetra_evo_saves` writes generations and worlds to disk, beside the logic, which stays free of files.
 - `kinetra_evo_film` writes a GIF and is used only by the presentation.
 
-Evo's program links the school and the saves, and has no control channel yet.
+Evo's program links the school and the saves as well.
 
-**Reversi** has only its logic, `kinetra_reversi_logic`: no presentation, no program and no place in the launcher. [Reversi](Reversi) tells what it holds.
+**Reversi** leaves something out: its program has no control channel, so it does not link `Kinetra::Control`.
 
 ## The composition roots
 
@@ -67,14 +67,14 @@ flowchart TD
     Capture["kinetra_capture"] --> CaptureCore["kinetra_capture_core"]
     CaptureCore --> Sessions
     CaptureCore --> School["kinetra_evo_school"]
-    Sessions --> Presentations["the four presentations"]
+    Sessions --> Presentations["the labs' presentations"]
     Sessions --> School
     Sessions --> Launcher["Kinetra::Launcher"]
 ```
 
 *Takeaway:* the launcher and the capture tool start sessions through the same registrations, so a capture shows what the launcher starts.
 
-`kinetra_sessions` is the one place where all four labs meet. A presentation never links it back. Because of that a lab's session can be reused by any program without dragging a menu along.
+`kinetra_sessions` is the one place where all labs meet. A presentation never links it back. Because of that a lab's session can be reused by any program without dragging a menu along.
 
 The [capture tool](Tools-capture) is built only where zlib is found.
 
