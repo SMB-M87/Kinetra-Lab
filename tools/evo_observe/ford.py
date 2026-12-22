@@ -10,6 +10,15 @@ seconds and the share of trips through the narrow ford. A seed has learned the f
 directness is at least `--factor` times then's and most of now's trips take the narrow ford.
 Standard library only; it reads, it runs nothing.
 
+The generation alone does not separate those who can know the way from those who cannot, so it also
+compares a line's trips before its camp knew a ford with those after (issue 1138). The camp knows one
+from the first `crossed` event of its tribe in `events.jsonl`, in the control too, where nobody can
+use it. A trip that was under way at that moment belongs to neither. The same factor and the same
+share of the narrow ford decide whether a line learned it. A knower's trip has two parts: the walk
+before it set out for the ford, on which it ate, and the walk from there; both are reported.
+The trips before are few, and only the lucky ones arrive, so a line is a poor measure of itself:
+`--control` also pairs the trips after with the control's by seed, in the same sign test.
+
 With `--control`, the same seeds run with `--no-across`, it decides instead whether THEN AND NOW may
 be drawn on the river of the large world (issue 1205), by four rules whose thresholds are fixed in
 this file. "Then" is the first 8 grazers born in generation 1, at least 3, each scored by its first
@@ -72,6 +81,12 @@ class Trip:
     directness: float
     narrow: bool
     knew: bool
+    tribe: int = 0
+    start_tick: int = 0
+    end_tick: int = 0
+    turns: int = 0
+    share_before: float | None = None
+    straight: float | None = None
 
 
 @dataclass
@@ -98,24 +113,63 @@ class Seed:
     trips: list[Trip] = field(default_factory=list)
     then: Group | None = None
     now: Group | None = None
+    before: list[Trip] = field(default_factory=list)
+    after: list[Trip] = field(default_factory=list)
 
     def learned(self, factor: float) -> bool:
         if self.then is None or self.now is None or self.now.generation == self.then.generation:
             return False
-        return self.now.directness >= factor * self.then.directness and self.now.narrow > 0.5
+        return better(self.then, self.now, factor)
+
+    def learned_from_the_camp(self, factor: float, least: int) -> bool:
+        if not self.compares_the_camp(least):
+            return False
+        return better(Group(0, self.before), Group(0, self.after), factor)
+
+    def compares_the_camp(self, least: int) -> bool:
+        return min(len(self.before), len(self.after)) >= least
+
+
+def better(first: Group, second: Group, factor: float) -> bool:
+    return at_least(second.directness, factor * first.directness) and second.narrow > 0.5
+
+
+def share_of(shortest: float, walked: float) -> float:
+    return min(1.0, shortest / walked) if walked > 0 else 1.0
 
 
 def trip_of(line: dict, tick_seconds: float) -> Trip:
     walked = float(line["walked"])
-    directness = min(1.0, float(line["shortest"]) / walked) if walked > 0 else 1.0
+    set_out = line.get("set_out_walked")
     return Trip(
         walker=int(line["id"]),
         generation=int(line["generation"]),
         seconds=(int(line["end_tick"]) - int(line["start_tick"])) * tick_seconds,
-        directness=directness,
+        directness=share_of(float(line["shortest"]), walked),
         narrow=line["ford"] == "narrow",
         knew=bool(line.get("knew", False)),
+        tribe=int(line.get("tribe", 0)),
+        start_tick=int(line["start_tick"]),
+        end_tick=int(line["end_tick"]),
+        turns=int(line.get("turns", 0)),
+        share_before=None if set_out is None or walked <= 0 else float(set_out) / walked,
+        straight=None if set_out is None else share_of(float(line["set_out_shortest"]), walked - float(set_out)),
     )
+
+
+def first_crossings(events: list[dict]) -> dict[int, int]:
+    first: dict[int, int] = {}
+    for event in events:
+        if event.get("kind") == "crossed":
+            first[event["tribe"]] = min(event["tick"], first.get(event["tribe"], event["tick"]))
+    return first
+
+
+def around_the_crossing(seed_dir: Path, trips: list[Trip]) -> tuple[list[Trip], list[Trip]]:
+    crossings = first_crossings(read_jsonl(seed_dir / "events.jsonl"))
+    before = [trip for trip in trips if trip.tribe not in crossings or trip.end_tick <= crossings[trip.tribe]]
+    after = [trip for trip in trips if trip.tribe in crossings and trip.start_tick >= crossings[trip.tribe]]
+    return before, after
 
 
 def seed_of(seed_dir: Path, seed: int, least: int = LEAST_TRIPS) -> Seed:
@@ -128,6 +182,7 @@ def seed_of(seed_dir: Path, seed: int, least: int = LEAST_TRIPS) -> Seed:
     groups = [Group(generation, trips) for generation, trips in sorted(by_generation.items()) if len(trips) >= least]
     if groups:
         found.then, found.now = groups[0], groups[-1]
+    found.before, found.after = around_the_crossing(seed_dir, found.trips)
     return found
 
 
@@ -148,7 +203,37 @@ def group_cell(group: Group | None) -> str:
     )
 
 
-def report(found: list[Seed], factor: float = FACTOR) -> str:
+def trips_line(name: str, trips: list[Trip]) -> str:
+    if not trips:
+        return f"- {name}: 0"
+    return (f"- {name}: {len(trips)}, directness {statistics.median(trip.directness for trip in trips):.2f}, "
+            f"{statistics.median(trip.seconds for trip in trips):.0f} s, "
+            f"{sum(trip.narrow for trip in trips) / len(trips):.0%} narrow")
+
+
+def camp_lines(found: list[Seed], factor: float, least: int) -> list[str]:
+    before = [trip for seed in found for trip in seed.before]
+    after = [trip for seed in found for trip in seed.after]
+    under_way = sum(len(seed.trips) for seed in found) - len(before) - len(after)
+    lines = [
+        trips_line("Trips before the camp knew a ford", before),
+        trips_line("Trips after the camp knew a ford", after),
+        f"- Trips under way when the camp came to know it, in neither: {under_way}",
+    ]
+    set_out = [trip for trip in after if trip.straight is not None]
+    if set_out:
+        shares = statistics.median(trip.share_before for trip in set_out if trip.share_before is not None)
+        lines.append(f"- Of those after, {len(set_out)} set out for the ford: {shares:.0%} of the walk came before that, "
+                     f"directness from there {statistics.median(trip.straight for trip in set_out):.2f}, "
+                     f"turned back {sum(trip.turns for trip in set_out)} times on the way")
+    compared = [seed for seed in found if seed.compares_the_camp(least)]
+    learned = sum(seed.learned_from_the_camp(factor, least) for seed in compared)
+    lines.append(f"- Learned the ford from the camp (after ≥ {factor:g} × before, most of after through the narrow "
+                 f"ford): {learned} of the {len(compared)} seeds with at least {least} trips on both sides")
+    return lines
+
+
+def report(found: list[Seed], factor: float = FACTOR, least: int = LEAST_TRIPS) -> str:
     rows = ["| Seed | Trips | Then | Now | Learned |", "| --- | --- | --- | --- | --- |"]
     for seed in found:
         learned = "yes" if seed.learned(factor) else "no"
@@ -175,12 +260,8 @@ def report(found: list[Seed], factor: float = FACTOR) -> str:
     for knew in (False, True):
         chosen = [trip for trip in trips if trip.knew == knew]
         if chosen:
-            lines.append(
-                f"- Trips by grazers who {'knew' if knew else 'did not know'} ACROSS: {len(chosen)}, "
-                f"directness {statistics.median(trip.directness for trip in chosen):.2f}, "
-                f"{statistics.median(trip.seconds for trip in chosen):.0f} s, "
-                f"{sum(trip.narrow for trip in chosen) / len(chosen):.0%} narrow"
-            )
+            lines.append(trips_line(f"Trips by grazers who {'knew' if knew else 'did not know'} ACROSS", chosen))
+    lines += camp_lines(found, factor, least)
     return "\n".join(lines)
 
 
@@ -192,6 +273,7 @@ class Family:
     trips: list[Trip]
     now_trips: list[Trip]
     died_out: bool
+    after: list[Trip] = field(default_factory=list)
 
     @property
     def pictured(self) -> bool:
@@ -250,6 +332,7 @@ def family_of(seed_dir: Path, seed: int) -> Family:
         trips=trips,
         now_trips=now_trips,
         died_out=pace_of(seed_dir, seed).died_out is not None,
+        after=around_the_crossing(seed_dir, trips)[1],
     )
 
 
@@ -267,6 +350,17 @@ def gains(found: list[Family], control: list[Family]) -> list[float]:
     without = {family.seed: family.now for family in control if family.now is not None}
     return [family.now - without[family.seed] for family in found
             if family.now is not None and family.seed in without]
+
+
+def camp_gain(found: list[Family], control: list[Family]) -> str:
+    without = {family.seed: score([trip.directness for trip in family.after]) for family in control}
+    paired = [score([trip.directness for trip in family.after]) - without[family.seed] for family in found
+              if len(family.after) >= GROUP_LEAST and without.get(family.seed) is not None]
+    untied = [difference for difference in paired if abs(difference) > ROUNDING]
+    higher = sum(difference > 0 for difference in untied)
+    return (f"- After the camp knew a ford, over {len(paired)} seeds with at least {GROUP_LEAST} such trips in both: "
+            f"median gain in directness {number(middle(paired), '+.3f')}, higher on {higher} of {len(untied)} pairs, "
+            f"p = {sign_test(higher, len(untied)):.4f}")
 
 
 def judge(found: list[Family], control: list[Family]) -> list[Rule]:
@@ -334,7 +428,7 @@ def verdict(found: list[Family], control: list[Family]) -> str:
     if unmatched:
         lines += [f"Seeds without a control run, left out of rule 4: {', '.join(unmatched)}", ""]
     lines += ["Reported, not deciding:", ""]
-    lines += figures("Run", found) + figures("Control", control)
+    lines += figures("Run", found) + figures("Control", control) + [camp_gain(found, control)]
     return "\n".join(lines)
 
 
@@ -355,11 +449,12 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
         print(verdict(found, control))
         return 0
-    found = seeds(arguments.output, LEAST_TRIPS if arguments.least is None else arguments.least)
+    least = LEAST_TRIPS if arguments.least is None else arguments.least
+    found = seeds(arguments.output, least)
     if not found:
         print(f"No observed seeds in {arguments.output}", file=sys.stderr)
         return 2
-    print(report(found, FACTOR if arguments.factor is None else arguments.factor))
+    print(report(found, FACTOR if arguments.factor is None else arguments.factor, least))
     return 0
 
 

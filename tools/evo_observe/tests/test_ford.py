@@ -17,13 +17,16 @@ import ford  # noqa: E402
 TICK = 0.1
 
 
-def write_seed(output: Path, seed: int, trips: list[dict], lineage: list[dict] | None = None) -> None:
+def write_seed(output: Path, seed: int, trips: list[dict], lineage: list[dict] | None = None,
+               events: list[dict] | None = None) -> None:
     directory = output / f"seed-{seed}"
     directory.mkdir(parents=True)
     (directory / "run.json").write_text(json.dumps({"seed": seed, "tick_seconds": TICK}), encoding="utf-8")
     (directory / "trips.jsonl").write_text("".join(json.dumps(line) + "\n" for line in trips), encoding="utf-8")
     (directory / "lineage.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lineage or []),
                                              encoding="utf-8")
+    (directory / "events.jsonl").write_text("".join(json.dumps(line) + "\n" for line in events or []),
+                                            encoding="utf-8")
 
 
 def born(walker: int, generation: int = 1, role: str = "grazer") -> dict:
@@ -141,6 +144,96 @@ class FordTests(unittest.TestCase):
     def test_an_empty_output_is_an_error(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(ford.main([str(self.output)]), 2)
+
+
+def between(start: int, end: int, directness: float, ford_name: str = "narrow", tribe: int = 0, **more) -> dict:
+    return {**trip(3, 1, 100, 100 * directness, ford_name), "start_tick": start, "end_tick": end, "tribe": tribe,
+            **more}
+
+
+def crossed(tick: int, tribe: int = 0) -> dict:
+    return {"tick": tick, "kind": "crossed", "tribe": tribe}
+
+
+class CampTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.output = Path(self.temporary.name)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def only(self, trips: list[dict], events: list[dict] | None = None) -> ford.Seed:
+        write_seed(self.output, 1, trips, events=events)
+        [seed] = ford.seeds(self.output)
+        return seed
+
+    def test_the_first_crossing_splits_the_trips_and_one_under_way_belongs_to_neither(self):
+        seed = self.only([between(10, 200, 0.1), between(10, 201, 0.2), between(199, 300, 0.3),
+                          between(200, 300, 0.4)], [crossed(500), crossed(200), {"tick": 5, "kind": "fire_lit", "tribe": 0}])
+        self.assertEqual([round(made.directness, 1) for made in seed.before], [0.1])
+        self.assertEqual([round(made.directness, 1) for made in seed.after], [0.4])
+        self.assertIn("in neither: 2", ford.report([seed]))
+
+    def test_a_camp_that_never_knew_a_ford_has_only_trips_before(self):
+        seed = self.only([between(10, 200, 0.5)] * 4)
+        self.assertEqual((len(seed.before), len(seed.after)), (4, 0))
+        self.assertFalse(seed.compares_the_camp(3))
+        self.assertIn("Trips after the camp knew a ford: 0", ford.report([seed]))
+
+    def test_each_tribe_learns_from_its_own_crossing(self):
+        seed = self.only([between(300, 400, 0.5, tribe=0), between(300, 400, 0.5, tribe=1)], [crossed(200, 1)])
+        self.assertEqual([made.tribe for made in seed.before], [0])
+        self.assertEqual([made.tribe for made in seed.after], [1])
+
+    def test_a_line_learned_from_the_camp_by_the_same_factor_and_the_narrow_ford(self):
+        for after, name, learned in ((0.6, "narrow", True), (0.59, "narrow", False), (0.9, "wide", False)):
+            with self.subTest(after=after, ford=name):
+                seed = ford.Seed(1, before=[ford.trip_of(between(1, 2, 0.4), TICK)] * 3,
+                                 after=[ford.trip_of(between(3, 4, after, name), TICK)] * 3)
+                self.assertEqual(seed.learned_from_the_camp(1.5, 3), learned)
+                self.assertFalse(seed.learned_from_the_camp(1.5, 4))
+
+    def test_the_walk_from_setting_out_is_scored_apart_from_the_walk_before_it(self):
+        made = ford.trip_of(between(1, 500, 0.3, set_out_tick=400, set_out_walked=60, set_out_shortest=30, turns=2),
+                            TICK)
+        self.assertAlmostEqual(made.share_before, 0.6)
+        self.assertAlmostEqual(made.straight, 0.75)
+        text = ford.report([ford.Seed(1, trips=[made], after=[made])])
+        self.assertIn("1 set out for the ford: 60% of the walk came before that, directness from there 0.75, "
+                      "turned back 2 times", text)
+
+    def test_a_trip_without_setting_out_is_read_as_before(self):
+        made = ford.trip_of(between(1, 500, 0.3), TICK)
+        self.assertIsNone(made.share_before)
+        self.assertIsNone(made.straight)
+        self.assertNotIn("set out for the ford", ford.report([ford.Seed(1, trips=[made], after=[made])]))
+
+
+class CampGainTests(unittest.TestCase):
+    def pair(self, seed: int, run: float, control: float, trips: int = 3) -> tuple[ford.Family, ford.Family]:
+        made = [[ford.trip_of(between(1, 2, directness), TICK)] * trips for directness in (run, control)]
+        first, second = family(seed), family(seed)
+        first.after, second.after = made
+        return first, second
+
+    def gain(self, *pairs: tuple[ford.Family, ford.Family]) -> str:
+        return ford.camp_gain([first for first, _ in pairs], [second for _, second in pairs])
+
+    def test_the_trips_after_are_paired_with_the_controls_by_seed(self):
+        text = self.gain(self.pair(1, 0.8, 0.5), self.pair(2, 0.7, 0.5), self.pair(3, 0.4, 0.5), self.pair(4, 0.5, 0.5))
+        self.assertIn("over 4 seeds", text)
+        self.assertIn("median gain in directness +0.100, higher on 2 of 3 pairs, p = 0.5000", text)
+
+    def test_a_seed_with_too_few_trips_after_or_no_control_is_left_out(self):
+        alone, _ = self.pair(2, 0.9, 0.1)
+        few = self.pair(3, 0.9, 0.1, trips=2)
+        whole = self.pair(1, 0.6, 0.5)
+        text = ford.camp_gain([whole[0], alone, few[0]], [whole[1], few[1]])
+        self.assertIn("over 1 seeds", text)
+
+    def test_nothing_to_pair_says_so_without_failing(self):
+        self.assertIn("over 0 seeds", ford.camp_gain([family(1)], []))
 
 
 class GroupTests(unittest.TestCase):
