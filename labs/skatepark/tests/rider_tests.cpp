@@ -546,9 +546,9 @@ TEST_CASE("A rider who gets up after riding a turn stands on the wheels, not in 
 }
 
 TEST_CASE("A rider who pops too late against a ledge does not hang on it for good") {
-    Ride ride({ground(), ledge(0.4f)}, {.place = {0, -0.9f}, .turn = 2});
-    ride.roll(1.5f);
-    ride.go(0.2f, popping);
+    Ride ride({ground(), ledge(0.4f)}, {.place = {0, -1.05f}, .turn = 2});
+    ride.roll(1.75f);
+    ride.go(0.25f, popping);
     auto before = ride.rider.state();
     while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 600) {
         before = ride.rider.state();
@@ -590,7 +590,7 @@ TEST_CASE("A rider who stands on the wheels and leans over a ledge is not thrown
         Ride ride({ground(), ledge(height)}, {.place = {-1, -0.86f}});
         int leaning = 0;
         for (int i = 0; i < 5 * feel::ticks_per_second; ++i) {
-            ride.go(feel::tick_seconds, {.direction = {i < 240 ? -0.6f : 0, 0}, .pop = pop});
+            ride.go(feel::tick_seconds, {.direction = {i < 360 ? -0.6f : 0, 0}, .pop = pop});
             const auto &board = ride.rider.state().board;
             const bool on_top = board.weight_contact && board.weight_contact->normal.z > 0.5f;
             leaning += on_top && board.wheels_touching() == kinetra::RollingState::wheel_count ? 1 : 0;
