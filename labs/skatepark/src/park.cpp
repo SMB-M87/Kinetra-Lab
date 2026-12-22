@@ -1,15 +1,14 @@
 #include "skatepark/park.h"
 
+#include "skatepark/pieces.h"
+
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <numeric>
 #include <utility>
 
 namespace skatepark {
 namespace {
-
-constexpr float smallest_gap = 0.05f;
 
 bool level(float a, float b) {
     return std::abs(a - b) <= touching;
@@ -69,42 +68,6 @@ bool may_share_a_place(const Part &a, const Places &places_a, const Part &b, con
     return runs_down(a, b) || runs_down(b, a) || !any_pair(places_a, places_b, meet);
 }
 
-struct Floor {
-    const Part *part;
-    kinetra::Aabb box;
-};
-
-bool lies_on(const Floor &floor, kinetra::Vec2 place) {
-    const auto at = in_part(*floor.part, place);
-    const auto box = floor.box.expanded({touching, touching});
-    return at.x >= box.min.x && at.x <= box.max.x && at.y >= box.min.y && at.y <= box.max.y;
-}
-
-bool covered(const Part &part, const kinetra::Aabb &foot, std::span<const Floor> floors) {
-    const std::array corners{in_park(part, foot.min), in_park(part, {foot.max.x, foot.min.y}),
-                             in_park(part, foot.max), in_park(part, {foot.min.x, foot.max.y})};
-    const auto holds = [](const Floor &floor) {
-        return [&floor](kinetra::Vec2 corner) { return lies_on(floor, corner); };
-    };
-    if (std::ranges::any_of(floors,
-                            [&](const Floor &floor) { return std::ranges::all_of(corners, holds(floor)); }))
-        return true;
-    if (!std::ranges::all_of(corners, [&](kinetra::Vec2 corner) {
-            return std::ranges::any_of(floors, [&](const Floor &floor) { return lies_on(floor, corner); });
-        }))
-        return false;
-    const auto middle = foot.center(), half = foot.half_extents();
-    const bool longer = half.x >= half.y;
-    if (std::max(half.x, half.y) * 2 <= smallest_gap)
-        return true;
-    auto first = foot, second = foot;
-    if (longer)
-        first.max.x = second.min.x = middle.x;
-    else
-        first.max.y = second.min.y = middle.y;
-    return covered(part, first, floors) && covered(part, second, floors);
-}
-
 template <class Counts>
 std::optional<ParkProblem> footing_problem(const Park &park, std::size_t at, Counts counts) {
     const Part &part = park[at];
@@ -116,7 +79,7 @@ std::optional<ParkProblem> footing_problem(const Park &park, std::size_t at, Cou
         const bool run = piece.bottom < 0;
         const float bottom = part.base + piece.bottom;
         const auto foot = outline(part, piece.box);
-        std::vector<Floor> floors, ramps;
+        std::vector<kinetra::ConvexShape> floors, ramps;
         for (std::size_t other = 0; other < park.size(); ++other) {
             const Part &lower = park[other];
             if (other == at || !counts(other))
@@ -131,12 +94,12 @@ std::optional<ParkProblem> footing_problem(const Park &park, std::size_t at, Cou
                 box.min.x = ramp_start(lower);
             else if (along)
                 box.max.x = ramp_start(lower);
-            (along && run ? ramps : floors).push_back({&lower, box});
+            (along && run ? ramps : floors).push_back(outline(lower, box));
             if ((along || !run) && !below)
                 below = other;
         }
         const bool on_ground = ramps.empty() && bottom <= touching;
-        if (on_ground || covered(part, piece.box, ramps.empty() ? floors : ramps))
+        if (on_ground || kinetra::covered(foot, ramps.empty() ? floors : ramps, touching))
             continue;
         (run && ramps.empty() ? in_the_air : hangs) = true;
     }
@@ -207,6 +170,11 @@ std::vector<ParkProblem> park_problems(const Park &park, std::span<const std::si
         if (asked[at] || over_a_changed_slope(park[at]))
             if (auto problem = footing_problem(park, at, [](std::size_t) { return true; }))
                 problems.push_back(std::move(*problem));
+    if (!problems.empty())
+        return problems;
+    for (const auto at : changed)
+        if (auto problem = build_problem(park[at]))
+            problems.push_back({at, std::nullopt, std::move(*problem)});
     return problems;
 }
 

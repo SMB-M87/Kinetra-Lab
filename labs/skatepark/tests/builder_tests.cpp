@@ -1,8 +1,11 @@
 #include "build_helpers.h"
 
+#include "skatepark/pieces.h"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -472,4 +475,62 @@ TEST_CASE("Doing gives the answer that asking gave, and only what is allowed can
         --changes;
     CHECK(changes == 0);
     CHECK(builder.park() == Park{wide_ground()});
+}
+
+TEST_CASE("A part whose sizes are allowed but cannot be built is refused with the reason") {
+    const std::array parts{Part{.kind = PartKind::square_rail,
+                                .surface = Surface::metal,
+                                .sizes = {{Size::length, 2}, {Size::width, 0.2f}, {Size::height, 0.1f}}},
+                           Part{.kind = PartKind::bank,
+                                .sizes = {{Size::length, 15},
+                                          {Size::width, 30},
+                                          {Size::height, 0.177158f},
+                                          {Size::deck, 0.01019f}}},
+                           Part{.kind = PartKind::funbox,
+                                .sizes = {{Size::length, 1},
+                                          {Size::width, 15},
+                                          {Size::height, 0.1f},
+                                          {Size::deck, 0.2f},
+                                          {Size::deck_width, 0.2f},
+                                          {Size::ledge_height, 3},
+                                          {Size::bench_length, 15},
+                                          {Size::bench_width, 0.0001425f},
+                                          {Size::bench_height, 0.50451f}}},
+                           Part{.kind = PartKind::down_ledge,
+                                .sizes = {{Size::length, 1.5e-05f},
+                                          {Size::run, 15},
+                                          {Size::width, 3},
+                                          {Size::height, 2},
+                                          {Size::drop, 5}}},
+                           Part{.kind = PartKind::speed_bump,
+                                .sizes = {{Size::length, 10},
+                                          {Size::width, 20},
+                                          {Size::height, 0.05f},
+                                          {Size::radius, 6.7827f},
+                                          {Size::crest_radius, 0.02f}}}};
+    const Builder flat({wide_ground()});
+    const Builder sloping(
+        {wide_ground(),
+         {.kind = PartKind::bank,
+          .sizes = {{Size::length, 15}, {Size::width, 4}, {Size::height, 5}, {Size::deck, 1}}}});
+    for (auto part : parts) {
+        const std::string kind(name(part.kind));
+        CAPTURE(kind);
+        const bool falls = part.sizes[Size::drop] > 0;
+        const auto &builder = falls ? sloping : flat;
+        part.place = {falls ? 0.5f : 0.0f, 0};
+        part.base = part.sizes[Size::drop];
+        REQUIRE_FALSE(size_problem(part));
+        CHECK_THROWS_AS(park_scene({part}), std::logic_error);
+        const auto attempt = builder.try_place(part);
+        CHECK(attempt.refusal == kind + " cannot be built in these sizes");
+        CHECK_FALSE(attempt.in_the_way);
+        auto park = builder.park();
+        park.push_back(part);
+        const auto problems = park_problems(park);
+        REQUIRE(problems.size() == 1);
+        CHECK(problems.front().part == park.size() - 1);
+        CHECK(problems.front().text == attempt.refusal);
+        CHECK_THROWS_AS(Builder{park}, std::invalid_argument);
+    }
 }

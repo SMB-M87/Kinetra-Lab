@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <ranges>
+#include <stdexcept>
 #include <utility>
 
 namespace skatepark {
@@ -332,6 +333,15 @@ std::vector<PartSolid> solids(const Part &part) {
         break;
     }
     return builder.taken();
+}
+
+std::optional<std::string> build_problem(const Part &part) {
+    try {
+        static_cast<void>(park_scene({part}));
+        return std::nullopt;
+    } catch (const std::logic_error &) {
+        return std::string(name(part.kind)) + " cannot be built in these sizes";
+    }
 }
 
 ParkScene park_scene(const Park &park) {
