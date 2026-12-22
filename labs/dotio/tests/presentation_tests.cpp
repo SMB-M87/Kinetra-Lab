@@ -2414,6 +2414,93 @@ TEST_CASE(
 }
 
 namespace {
+struct EndedRound {
+    EndedRound() {
+        frames(1);
+        die(*session);
+        REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+        frames(60);
+        REQUIRE(over());
+    }
+    void frames(int count) {
+        for (int frame = 0; frame < count; ++frame) {
+            auto now = input.next_frame();
+            now.density = density;
+            session->advance(end_frame, now, camera);
+        }
+    }
+    void tap(kinetra::Vec2 at) {
+        input.touch_tap(++finger, at);
+        frames(3);
+    }
+    bool over() const { return session->application().simulation().round_over(); }
+
+    std::unique_ptr<dotio::Session> session{dotio::create_session(42, dotio::default_difficulty)};
+    kinetra::Camera2D camera{end_camera()};
+    SyntheticInput input;
+    int finger{};
+    float density{1};
+};
+}
+
+TEST_CASE("a finger that just misses a toolbar button starts no round, with a key down and on a dense screen "
+          "(#731)") {
+    for (const float density : {1.f, 2.f}) {
+        const float inside = density * kinetra::min_touch_target / 2;
+        const float y = kinetra::SettingsOverlay::toolbar_height / 2 + inside - 2;
+        for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f})
+            for (const bool key : {false, true}) {
+                CAPTURE(density);
+                CAPTURE(x);
+                CAPTURE(key);
+                EndedRound round;
+                round.density = density;
+                const auto aimed =
+                    kinetra::SettingsOverlay::toolbar_at({x, y}, kinetra::Device::touch, density);
+                REQUIRE(aimed);
+                if (key)
+                    round.input.press(Key::d);
+                round.tap({x, y});
+                CHECK(round.over());
+                CHECK(round.session->explaining() == (aimed == kinetra::ToolbarButton::help));
+            }
+    }
+}
+
+TEST_CASE("a click just below the toolbar and a tap below its touch targets start the next round (#731)") {
+    for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f}) {
+        CAPTURE(x);
+        EndedRound clicked;
+        clicked.input.move_to({x, kinetra::SettingsOverlay::toolbar_height + 1}).click();
+        clicked.frames(1);
+        CHECK_FALSE(clicked.over());
+        EndedRound tapped;
+        tapped.tap({x, kinetra::SettingsOverlay::toolbar_height / 2 + kinetra::min_touch_target / 2 + 2});
+        CHECK_FALSE(tapped.over());
+    }
+}
+
+TEST_CASE("no key acts on Dotio's end screen while explain mode is open, and each does after it (#731)") {
+    for (const Key key : {Key::space, Key::enter, Key::escape}) {
+        CAPTURE(static_cast<int>(key));
+        EndedRound round;
+        round.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE(round.session->explaining());
+        round.input.tap(key);
+        round.frames(3);
+        CHECK(round.over());
+        CHECK(round.session->request() != kinetra::SessionRequest::menu);
+        round.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE_FALSE(round.session->explaining());
+        CHECK(round.over());
+        round.input.tap(key);
+        round.frames(1);
+        CHECK(round.over() == (key == Key::escape));
+        CHECK((round.session->request() == kinetra::SessionRequest::menu) == (key == Key::escape));
+    }
+}
+
+namespace {
 kinetra::ui::EndScreen card_of_round(std::shared_ptr<kinetra_lab::GuideMemory> memory, std::size_t difficulty,
                                      int frames, bool invulnerable = false) {
     auto session = dotio::create_session(42, difficulty, std::move(memory));
