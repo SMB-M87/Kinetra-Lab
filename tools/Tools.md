@@ -31,7 +31,7 @@ Pictures and films are made by scripts, so that they can be made again when the 
 
 - [Windows release and web page](Tools-release): download the labs, or play them in a browser, and how both are made.
 - [Web page tests](Tools-web): does the page work in a real browser, by touch and without a network?
-- [Progress page](Tools-progress): what was merged since the last version?
+- [Progress page](Tools-progress): how far is the next version, and what was merged since the last one?
 
 ## Checks
 

@@ -50,7 +50,7 @@ GitHub gives a project one website, and each publication replaces all of it. If 
 | Address | What | From |
 | --- | --- | --- |
 | `/` | [The labs](Tools-release-web), as of `main`'s newest merge | The page that CI built |
-| `/progress/` | [What was merged](Tools-progress) since the last version | Built on the spot |
+| `/progress/` | [How far the next version is](Tools-progress), and what was merged since the last | Built on the spot |
 | `/coverage/` | [Which lines the tests run](Tools-coverage) | The report that CI made |
 | `/bench/` | [The experiments over time](Tools-bench-history) | The branch `bench-data` |
 
