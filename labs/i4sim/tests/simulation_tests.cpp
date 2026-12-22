@@ -659,6 +659,105 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("a contact that never ends lasts as long as the run, whatever STEP does") {
+    auto blueprint = fixture();
+    blueprint.movers.push_back({"overlap", Model::apm4220, blueprint.movers[0].position + Vec2{10, 0}});
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    simulation.toggle_mover(0);
+    simulation.toggle_mover(1);
+    simulation.run();
+    auto settings = simulation.motion_settings();
+    const auto rate = [&](unsigned steps) {
+        settings.steps_per_second = steps;
+        simulation.configure_motion(settings);
+    };
+    struct Stretch {
+        unsigned rate, ticks;
+        double seconds_so_far;
+    };
+    std::uint64_t ticks = 0;
+    for (const auto &stretch : {Stretch{200, 1, 0.005}, Stretch{25, 50, 2.005}, Stretch{6400, 1600, 2.255},
+                                Stretch{1, 3, 5.255}, Stretch{200, 149, 6}}) {
+        CAPTURE(stretch.rate);
+        rate(3200);
+        rate(stretch.rate);
+        for (unsigned tick = 0; tick < stretch.ticks; ++tick)
+            simulation.tick();
+        ticks += stretch.ticks;
+        CHECK(simulation.time() == doctest::Approx(stretch.seconds_so_far).epsilon(1e-9));
+        CHECK(simulation.motion().contact_seconds() == doctest::Approx(stretch.seconds_so_far).epsilon(1e-9));
+        for (const auto &mover : simulation.fleet().movers)
+            CHECK(mover.contact_seconds == doctest::Approx(stretch.seconds_so_far).epsilon(1e-9));
+        const auto report = run_report(simulation);
+        CHECK(report.contact_ticks == ticks);
+        CHECK(report.movers.at(0).contact_ticks == ticks);
+        CHECK(report.movers.at(1).contact_ticks == ticks);
+    }
+    CHECK(simulation.motion().collisions() == 1);
+}
+
+TEST_CASE("a mover's contact time counts each neighbor and wall it touches, and the total each pair once") {
+    auto blueprint = fixture();
+    blueprint.movers = {{"left", Model::apm4220, {1000, 700}},
+                        {"middle", Model::apm4220, {1100, 700}},
+                        {"right", Model::apm4220, {1200, 700}},
+                        {"wall", Model::apm4220, {-10, 700}},
+                        {"alone", Model::apm4220, {1800, 700}}};
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    for (std::size_t mover = 0; mover < blueprint.movers.size(); ++mover)
+        simulation.toggle_mover(mover);
+    simulation.run();
+    for (int tick = 0; tick < 100; ++tick)
+        simulation.tick();
+    auto settings = simulation.motion_settings();
+    settings.steps_per_second = 50;
+    simulation.configure_motion(settings);
+    for (int tick = 0; tick < 75; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.motion().contact_ticks() == 3 * 175);
+    REQUIRE(simulation.motion().border_contact_ticks() == 175);
+    CHECK(simulation.motion().contact_seconds() == doctest::Approx(3 * 2.0));
+    const std::array<double, 5> expected{2, 4, 2, 2, 0};
+    for (std::size_t mover = 0; mover < expected.size(); ++mover) {
+        CAPTURE(mover);
+        CHECK(inspection_value(inspect_mover(simulation, mover), "CONTACT") ==
+              kinetra::inspector_number(expected[mover]) + " S");
+    }
+}
+
+TEST_CASE("the time of a contact that ended stays when STEP changes") {
+    auto blueprint = fixture();
+    blueprint.movers.push_back({"overlap", Model::apm4220, blueprint.movers[0].position + Vec2{100, 0}});
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    simulation.toggle_mover(0);
+    simulation.toggle_mover(1);
+    simulation.run();
+    for (int tick = 0; tick < 200; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.motion().contact_ticks() == 200);
+    simulation.toggle_mover(1);
+    REQUIRE(simulation.move_to(1, {1900, 700}));
+    for (int tick = 0; tick < 2000 && simulation.fleet().movers[0].contacting; ++tick)
+        simulation.tick();
+    REQUIRE_FALSE(simulation.fleet().movers[0].contacting);
+    const double lasted = simulation.motion().contact_seconds();
+    const auto shown = inspection_value(inspect_mover(simulation, 0), "CONTACT");
+    CHECK(lasted == doctest::Approx(double(simulation.motion().contact_ticks()) / 200));
+    for (const unsigned rate : {25u, 1600u}) {
+        CAPTURE(rate);
+        auto settings = simulation.motion_settings();
+        settings.steps_per_second = rate;
+        simulation.configure_motion(settings);
+        for (int tick = 0; tick < 20; ++tick)
+            simulation.tick();
+        CHECK(simulation.motion().contact_seconds() == lasted);
+        CHECK(inspection_value(inspect_mover(simulation, 0), "CONTACT") == shown);
+    }
+}
+
 TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held") {
     Simulation standstill(corridor_fixture());
     start_corridor(standstill, false, {1900, 700}, {300, 700});

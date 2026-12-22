@@ -203,6 +203,61 @@ TEST_CASE("an i4sim snapshot taken at any tick goes on as the run does") {
     }
 }
 
+TEST_CASE(
+    "an i4sim snapshot taken during a contact goes on with the same contact times, across STEP changes") {
+    i4sim::Blueprint blueprint;
+    blueprint.name = "overlapping movers";
+    blueprint.dimension = {2400, 1600};
+    blueprint.cell_size = {200, 200};
+    blueprint.mover_max_extent = 155;
+    blueprint.producer_max_queue = 2;
+    blueprint.movers = {{"left", i4sim::Model::apm4220, {1000, 700}},
+                        {"middle", i4sim::Model::apm4220, {1100, 700}},
+                        {"right", i4sim::Model::apm4220, {1200, 700}}};
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    for (std::size_t mover = 0; mover < blueprint.movers.size(); ++mover)
+        simulation.toggle_mover(mover);
+    simulation.run();
+    const auto go_on = [](Simulation &run, unsigned rate, int ticks) {
+        auto motion = run.motion_settings();
+        motion.steps_per_second = rate;
+        run.configure_motion(motion);
+        for (int tick = 0; tick < ticks; ++tick)
+            run.tick();
+    };
+    go_on(simulation, 200, 7);
+    go_on(simulation, 300, 11);
+    const auto text = snapshot_of(simulation);
+    auto again = restored(text);
+    CHECK(snapshot_of(again) == text);
+    for (Simulation *run : {&simulation, &again}) {
+        go_on(*run, 300, 5);
+        go_on(*run, 70, 13);
+    }
+    CHECK(snapshot_of(again) == snapshot_of(simulation));
+    const double seconds = 7.0 / 200 + 16.0 / 300 + 13.0 / 70;
+    CHECK(again.motion().contact_seconds() == doctest::Approx(2 * seconds));
+    CHECK(again.fleet().movers[0].contact_seconds == doctest::Approx(seconds));
+    CHECK(again.fleet().movers[1].contact_seconds == doctest::Approx(2 * seconds));
+    CHECK(again.fleet().movers[2].contact_seconds == doctest::Approx(seconds));
+}
+
+TEST_CASE("an i4sim snapshot from before the contact seconds is refused by its version") {
+    auto text = pinned_snapshot();
+    const std::string version = " i4sim " + std::to_string(i4sim::snapshot_version) + ' ';
+    const auto at = text.find(version);
+    REQUIRE(at != std::string::npos);
+    text.replace(at, version.size(), " i4sim 3 ");
+    CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("version 3 is not supported"), std::runtime_error);
+
+    auto state = pinned_state();
+    const auto heading = state.substr(0, state.find('\n'));
+    state.replace(0, heading.size(), "i4sim-state 4");
+    CHECK_THROWS_WITH_AS(restored_state(state), doctest::Contains("Not an i4sim state of version"),
+                         std::runtime_error);
+}
+
 TEST_CASE("an i4sim snapshot restores without running again: it costs no ticks") {
     auto simulation = showcase("corridor-passing");
     simulation.run();
