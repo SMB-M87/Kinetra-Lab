@@ -68,6 +68,7 @@ class ReplayStudio {
   private:
     void toggle_debug_panel();
     void toggle_ghost();
+    void press_follow();
     bool on_controls(kinetra::Vec2 point) const;
     kinetra::Vec2 dragged(const kinetra::Input &input) const;
     void seek_on_bar(kinetra::ui::Frame &frame, kinetra::ui::Rect bar);
@@ -79,6 +80,7 @@ class ReplayStudio {
     kinetra::ZoomControl zoom_;
     kinetra::Actions<> actions_;
     std::vector<kinetra::ui::Rect> controls_;
+    Layer open_layer_{Layer::paths};
     bool ghost_{};
     bool frame_scene_{};
     kinetra::Vec2 center_{};

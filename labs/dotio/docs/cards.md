@@ -806,7 +806,7 @@ why: The game runs again tick by tick, checked against its record each second.
 try: Pinch or turn the wheel to zoom out, and drag to look around; FOLLOW returns to you.
 ```
 
-DEBUG opens the debug menu with two sections that only look, so the replayed run stays the same: VIEW with DEBUG VIEW, ZOOM, GHOST CAMERA and FRAME SCENE, and LAYERS with the rows of [the debug menu](#the-debug-menu). In a replay AI STATES and PATHS start on, and AIDS shows every enemy.
+DEBUG opens the debug menu with two sections that only look, so the replayed run stays the same: VIEW with DEBUG VIEW, ZOOM, GHOST CAMERA and FRAME SCENE, and LAYERS with the rows of [the debug menu](#the-debug-menu). In a replay AI STATES and PATHS start on, AIDS shows every enemy, and one group's parts are open at a time, so the panel fits a phone; a closed group keeps its layers on.
 
 ```card id=dotio.replay.debug
 title: Debug view of a replay

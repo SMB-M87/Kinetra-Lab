@@ -298,23 +298,44 @@ TEST_CASE("DEBUG opens the replay's panel, whose rows a tap reaches on every scr
     }
 }
 
-TEST_CASE("with every layer's row open the replay's panel leaves its bar and buttons free (#1171)") {
+TEST_CASE("the replay's panel opens one group of layers at a time and leaves the bar free (#1171)") {
+    constexpr std::array<std::pair<const char *, const char *>, 3> groups{
+        {{"dotio.layer.forces", "dotio.layer.separation"},
+         {"dotio.layer.aids", "dotio.layer.sensing"},
+         {"dotio.layer.paths", "dotio.layer.recovery"}}};
     for (const Vec2 size : screens) {
         CAPTURE(size.x);
         CAPTURE(size.y);
         Desk desk(size);
         desk.tap(desk.button(debug).center());
         desk.tap(desk.row("dotio.menu.layers").center());
-        for (const auto *part : {"dotio.layer.forces", "dotio.layer.aids"})
-            desk.tap(desk.row(part).center());
-        const auto rows = desk.studio.debug_entries();
-        CHECK(rows.size() == dotio::layer_count + 2);
-        const Rect panel = desk.rects(dotio::studio_debug_card).front();
-        CHECK(inside(panel, size));
-        CHECK_FALSE(overlap(panel, desk.bar()));
-        for (std::size_t each = 0; each < button_count; ++each)
-            CHECK_FALSE(overlap(panel, desk.button(static_cast<Button>(each))));
+        desk.tap(desk.row("dotio.layer.paths").center());
+        for (const auto &[group, part] : groups) {
+            CAPTURE(group);
+            CHECK(desk.rects(part).empty());
+            desk.tap(desk.row(group).center());
+            for (const auto &[other, other_part] : groups)
+                CHECK(desk.rects(other_part).empty() == (std::string_view(other) != group));
+            const Rect panel = desk.rects(dotio::studio_debug_card).front();
+            CHECK(inside(panel, size));
+            CHECK_FALSE(overlap(panel, desk.bar()));
+        }
+        const auto &layers = desk.studio.player().shown().layers;
+        CHECK_MESSAGE(layers.shows(dotio::Layer::separation_force), "a closed group keeps its layers on");
+        CHECK(layers.shows(dotio::Layer::sensing));
+        CHECK(layers.shows(dotio::Layer::recover_paths));
     }
+}
+
+TEST_CASE("one press on FOLLOW brings the game's view back after a pinch (#1171)") {
+    Desk desk({390, 844});
+    desk.pinch({195, 380}, 150, 30);
+    REQUIRE(desk.camera.pixels_per_unit < dotio::initial_zoom);
+    desk.tap(desk.button(follow).center());
+    CHECK(desk.camera.pixels_per_unit == dotio::initial_zoom);
+    CHECK(desk.studio.following());
+    desk.tap(desk.button(follow).center());
+    CHECK_FALSE(desk.studio.following());
 }
 
 TEST_CASE("the replay's buttons hold their text and stand apart on every screen (#1171)") {

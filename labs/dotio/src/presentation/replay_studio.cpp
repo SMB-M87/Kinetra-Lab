@@ -36,7 +36,17 @@ float share(std::uint64_t tick, const OpenedReplay &replay) {
 
 constexpr std::array<std::string_view, 8> studio_buttons{"BACK",  "< STEP", "PAUSE", "STEP >",
                                                          "0.25x", "FOLLOW", "DEBUG", "DOWNLOAD"};
-constexpr std::size_t most_debug_rows = layer_count + 2;
+constexpr std::size_t most_debug_rows() {
+    std::size_t groups = 0, most_parts = 0;
+    for (std::size_t group = 0; group < layer_count; ++group) {
+        std::size_t parts = 0;
+        for (std::size_t each = 0; each < layer_count; ++each)
+            parts += each != group && parent_layer(static_cast<Layer>(each)) == static_cast<Layer>(group);
+        groups += parent_layer(static_cast<Layer>(group)) == static_cast<Layer>(group);
+        most_parts = std::max(most_parts, parts);
+    }
+    return 2 + groups + most_parts;
+}
 
 constexpr kinetra_lab::RowCard view_cards[]{{"DEBUG VIEW", "dotio.replay.debug_view"},
                                             {"ZOOM", "dotio.replay.zoom"},
@@ -88,28 +98,23 @@ StudioLayout studio_layout(const ui::Frame &frame, ui::Rect area, float text_wid
         widest = std::max(widest, ui::text_width(frame.theme(), ui::TextRole::body, label));
     const float least_button = widest * scale + 2 * inner;
 
-    const auto stacked = [&](float width) {
-        const std::size_t rows =
-            least_button * studio_buttons.size() + gap * (studio_buttons.size() - 1) > width ? 2 : 1;
-        const float height = row * float(rows) + gap * float(rows - 1);
-        const ui::Rect buttons{{area.left() + pad, area.bottom() - pad - height}, {width, height}};
-        const ui::Rect bar{{area.left() + pad, buttons.top() - gap - row}, {width, row}};
-        return StudioLayout{card, bar, buttons, {}, rows};
-    };
-    auto layout = stacked(whole);
+    const std::size_t rows =
+        least_button * studio_buttons.size() + gap * (studio_buttons.size() - 1) > whole ? 2 : 1;
+    const float height = row * float(rows) + gap * float(rows - 1);
+    const ui::Rect buttons{{area.left() + pad, area.bottom() - pad - height}, {whole, height}};
+    const ui::Rect bar{{area.left() + pad, buttons.top() - gap - row}, {whole, row}};
+    StudioLayout layout{card, bar, buttons, {}, rows};
     if (!debug_open)
         return layout;
     const kinetra::Vec2 panel =
-        kinetra::Vec2{kinetra::DebugMenu::panel_width, kinetra::DebugMenu::height(most_debug_rows)} * scale;
+        kinetra::Vec2{kinetra::DebugMenu::panel_width, kinetra::DebugMenu::height(most_debug_rows())} *
+        kinetra::DebugMenu::scale(area.size, frame.input().density);
     const float left = area.right() - pad - panel.x;
     const float high = area.top() + kinetra::SettingsOverlay::toolbar_height + gap;
     const float under_card = card.bottom() + gap;
     const bool beside_card = card.right() + gap <= left;
     const bool fits_under = under_card + panel.y + gap <= layout.bar.top();
-    const float top = std::min(beside_card || !fits_under ? high : under_card, area.bottom() - gap - panel.y);
-    const float beside_panel = left - gap - (area.left() + pad);
-    if (top + panel.y + gap > layout.bar.top() && beside_panel > whole / 2)
-        layout = stacked(beside_panel);
+    const float top = beside_card || !fits_under ? high : under_card;
     layout.debug = {{left, top}, panel};
     return layout;
 }
@@ -206,7 +211,7 @@ void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra:
     if (input.hit(Key::left))
         player_.step_back();
     if (input.hit(Key::f))
-        toggle_ghost();
+        press_follow();
     if (kinetra::debug_chord(input))
         toggle_debug_panel();
     const bool had_divergence = player_.divergence().has_value();
@@ -230,6 +235,13 @@ void ReplayStudio::toggle_ghost() {
         pixels_per_unit_ = initial_zoom;
 }
 
+void ReplayStudio::press_follow() {
+    if (!ghost_ && pixels_per_unit_ != initial_zoom)
+        pixels_per_unit_ = initial_zoom;
+    else
+        toggle_ghost();
+}
+
 std::vector<kinetra::DebugEntry> ReplayStudio::debug_entries() {
     auto &shown = player_.shown();
     std::vector<kinetra::DebugEntry> entries;
@@ -245,9 +257,11 @@ std::vector<kinetra::DebugEntry> ReplayStudio::debug_entries() {
         rows.push_back({.label = "FRAME SCENE", .action = [this] { frame_scene_ = true; }, .depth = 1});
         kinetra_lab::name_cards(rows, first, view_cards);
     };
-    folds_.sections(entries, {{"VIEW", view_rows, std::string(studio_debug_card)},
-                              {"LAYERS", [&shown](auto &rows) { add_layer_entries(shown.layers, rows); },
-                               "dotio.menu.layers"}});
+    folds_.sections(
+        entries,
+        {{"VIEW", view_rows, std::string(studio_debug_card)},
+         {"LAYERS", [this, &shown](auto &rows) { add_layer_entries(shown.layers, open_layer_, rows); },
+          "dotio.menu.layers"}});
     kinetra_lab::name_rows(entries, "dotio");
     return entries;
 }
@@ -401,7 +415,7 @@ StudioChoice ReplayStudio::frame(ui::Frame &frame, ui::Rect area, bool drawn_onl
     if (ui::button(frame, rects[4], speed_text(player_.speed()), studio_card) && !drawn_only)
         player_.set_speed(next_speed(player_.speed()));
     if (ui::button(frame, rects[5], ghost_ ? "FREE" : "FOLLOW", studio_card) && !drawn_only)
-        toggle_ghost();
+        press_follow();
     if (ui::button(frame, rects[6], "DEBUG", studio_card) && !drawn_only)
         toggle_debug_panel();
     if (ui::button(frame, rects[7], "DOWNLOAD", studio_card) && !drawn_only)
