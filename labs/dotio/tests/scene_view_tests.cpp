@@ -700,7 +700,7 @@ TEST_CASE("Dotio's killcam draws inside its frame in every view, and in each vie
         constexpr Color outside{1, 0, 1};
         runtime.camera = played.camera;
         runtime.begin(outside);
-        const kinetra::Input none{};
+        const kinetra::Input none = SyntheticInput{}.next_frame();
         ui::FrameState state;
         const auto theme = dotio::theme();
         ui::Frame frame(none, theme, 1, state, &runtime);
@@ -1093,7 +1093,7 @@ TEST_CASE("Dotio's killcam shows the player at its place in the frame in every v
         CAPTURE(name);
         runtime.camera = played.camera;
         runtime.begin({});
-        const kinetra::Input none{};
+        const kinetra::Input none = SyntheticInput{}.next_frame();
         ui::FrameState state;
         const auto theme = dotio::theme();
         ui::Frame frame(none, theme, 1, state, &runtime);
@@ -1283,7 +1283,7 @@ TEST_CASE("Dotio's end screen plays the killcam in the lab's view, inside its fr
     Played played(desktop);
     played.fight(200);
     played.die();
-    const kinetra::Input none{};
+    const kinetra::Input none = SyntheticInput{}.next_frame();
     ui::FrameState state;
     const auto theme = dotio::theme();
     const ui::Frame frame(none, theme, kinetra::DebugMenu::scale(desktop), state);
