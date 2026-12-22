@@ -1,3 +1,4 @@
+#include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/simulation.h"
@@ -413,6 +414,241 @@ TEST_CASE("with ties by travel a mover that another made way for passes a pillar
     CHECK_MESSAGE(farthest < same_side_mm, "Farthest apart " << farthest << " mm");
 }
 
+namespace {
+Vec2 on_turned_floor(Vec2 point, const Blueprint &floor, int quarters) {
+    return i4sim::test::transformed_point(point, floor.dimension, turned(quarters));
+}
+
+Vec2 corner_of(Vec2 center) {
+    return center - mover_spec(Model::apm4220).dimension / 2;
+}
+
+Blueprint two_cell_lane_into_a_room() {
+    Blueprint floor;
+    floor.name = "a room with a lane two cells wide";
+    floor.dimension = {1000, 600};
+    floor.cell_size = {100, 100};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"above the lane", {600, 0}, {400, 200}}, {"below the lane", {600, 400}, {400, 200}}};
+    return floor;
+}
+
+Simulation with_ties(const Blueprint &floor, bool by_travel) {
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    auto motion = simulation.motion_settings();
+    motion.numerics.route_ties_by_travel = by_travel;
+    simulation.configure_motion(motion);
+    return simulation;
+}
+
+Vec2 waiting_place(const Blueprint &blueprint, std::size_t mover, Vec2 from, Vec2 target) {
+    const detail::FloorPlan floor(blueprint);
+    const Simulation parked(blueprint);
+    detail::Fleet fleet;
+    fleet.movers = parked.fleet().movers;
+    fleet.progress.resize(fleet.movers.size());
+    fleet.enclosed.resize(fleet.movers.size());
+    for (const auto &m : fleet.movers)
+        fleet.max_half = {std::max(fleet.max_half.x, m.body.half_extents.x),
+                          std::max(fleet.max_half.y, m.body.half_extents.y)};
+    fleet.movers[mover].body.position = from;
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    MotionSettings motion;
+    motion.numerics = ties_by_travel;
+    const auto step = detail::per_tick_settings(motion);
+    const detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+    return goals.holding_position(fleet.movers[mover], target);
+}
+}
+
+TEST_CASE("with ties by travel a manual goal is accepted wherever a route leads, on every turned floor") {
+    auto lane = two_cell_lane_into_a_room();
+    const Vec2 start{700, 300}, goal{900, 300};
+    lane.movers = {{"mover", Model::apm4220, corner_of(start)}};
+    for (const int quarters : {0, 1, 2, 3}) {
+        CAPTURE(quarters);
+        const auto floor = i4sim::test::transformed(lane, turned(quarters));
+        const auto target = on_turned_floor(goal, lane, quarters);
+        CHECK(with_ties(floor, false).move_to(0, target).rejection == GoalRejection::unreachable);
+        auto simulation = with_ties(floor, true);
+        REQUIRE(simulation.move_to(0, target));
+        const auto &mover = simulation.fleet().movers[0];
+        CHECK(mover.lifecycle == MoverLifecycle::moving);
+        simulation.run();
+        for (int tick = 0; tick < 2000; ++tick)
+            simulation.tick();
+        CHECK(i4sim::test::at_goal(mover));
+        CHECK(kinetra::distance(mover.body.position, target) < 1);
+    }
+}
+
+TEST_CASE("with ties by travel a mover waits at the turned place on every turned floor") {
+    auto floor = two_cell_lane_into_a_room();
+    SUBCASE("its parking place, two cells into the lane") {
+        const Vec2 parking{800, 300}, from{600, 300}, target{250, 260};
+        floor.movers = {{"waiting", Model::apm4220, corner_of(parking)}};
+        for (const int quarters : {0, 1, 2, 3}) {
+            CAPTURE(quarters);
+            const auto place = waiting_place(i4sim::test::transformed(floor, turned(quarters)), 0,
+                                             on_turned_floor(from, floor, quarters),
+                                             on_turned_floor(target, floor, quarters));
+            CHECK(kinetra::distance(place, on_turned_floor(parking, floor, quarters)) < 0.01f);
+        }
+    }
+    SUBCASE("the free cell nearest its goal, when its parking place is out of reach") {
+        const Vec2 parking{900, 300}, from{600, 300}, target{250, 260}, nearest{250, 450};
+        floor.movers = {{"waiting", Model::apm4220, corner_of(parking)},
+                        {"at the goal", Model::apm4220, corner_of({250, 250})}};
+        for (const int quarters : {0, 1, 2, 3}) {
+            CAPTURE(quarters);
+            const auto place = waiting_place(i4sim::test::transformed(floor, turned(quarters)), 0,
+                                             on_turned_floor(from, floor, quarters),
+                                             on_turned_floor(target, floor, quarters));
+            CHECK(kinetra::distance(place, on_turned_floor(nearest, floor, quarters)) < 0.01f);
+        }
+    }
+}
+
+TEST_CASE("a change of the rule for ties replans every moving mover") {
+    const auto scenario = three_oncoming_scenario();
+    const auto original = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture));
+    const auto floor = i4sim::test::transformed(original, turned(2));
+    const auto routes_after = [&](bool planned_by_travel, bool changed_to_travel) {
+        auto simulation = with_ties(floor, planned_by_travel);
+        for (std::size_t i = 0; i < scenario.goals.size(); ++i)
+            REQUIRE(simulation.move_to(i, on_turned_floor(scenario.goals[i], original, 2)));
+        auto motion = simulation.motion_settings();
+        motion.numerics.route_ties_by_travel = changed_to_travel;
+        simulation.configure_motion(motion);
+        std::vector<std::vector<Vec2>> routes;
+        for (const auto &mover : simulation.fleet().movers)
+            routes.emplace_back(mover.route.route().begin(), mover.route.route().end());
+        return routes;
+    };
+    const auto by_travel = routes_after(true, true), by_index = routes_after(false, false);
+    REQUIRE(by_travel != by_index);
+    CHECK_MESSAGE(routes_after(false, true) == by_travel, "Switched on, a mover keeps its route by index");
+    CHECK_MESSAGE(routes_after(true, false) == by_index, "Switched off, a mover keeps its route by travel");
+}
+
+namespace {
+struct RouteComparison {
+    std::size_t compared{}, unlike{};
+};
+
+RouteComparison compare_routes(const Blueprint &blueprint, int quarters, bool heatmap) {
+    auto floor = with_ties(blueprint, true);
+    auto turned_floor = with_ties(i4sim::test::transformed(blueprint, turned(quarters)), true);
+    for (auto *simulation : {&floor, &turned_floor}) {
+        auto motion = simulation->motion_settings();
+        motion.heatmap = heatmap;
+        simulation->configure_motion(motion);
+    }
+    const auto &grid = floor.floor_plan().grid();
+    const int cells = grid.width() * grid.height();
+    const std::size_t movers = blueprint.movers.size();
+    RouteComparison result;
+    for (std::size_t mover = 0; mover < movers; mover += 1 + movers / 12)
+        for (int cell = 0; cell < cells; cell += 1 + cells / 80) {
+            if (grid.blocked(cell))
+                continue;
+            const auto goal = grid.center(cell);
+            const bool accepted = bool(floor.move_to(mover, goal));
+            const bool turned_accepted =
+                bool(turned_floor.move_to(mover, on_turned_floor(goal, blueprint, quarters)));
+            CHECK(turned_accepted == accepted);
+            if (!accepted || !turned_accepted)
+                continue;
+            const auto &route = floor.fleet().movers[mover].route.route();
+            const auto &other = turned_floor.fleet().movers[mover].route.route();
+            const bool alike = std::equal(
+                route.begin(), route.end(), other.begin(), other.end(), [&](Vec2 point, Vec2 turned_point) {
+                    return kinetra::distance(turned_point, on_turned_floor(point, blueprint, quarters)) <
+                           0.1f;
+                });
+            ++result.compared;
+            result.unlike += !alike;
+        }
+    return result;
+}
+
+void check_routes(const Blueprint &blueprint, int quarters, bool heatmap) {
+    CAPTURE(blueprint.name);
+    CAPTURE(quarters);
+    const auto result = compare_routes(blueprint, quarters, heatmap);
+    CHECK(result.compared > 100);
+    CHECK_MESSAGE(result.unlike == 0,
+                  result.unlike << " of " << result.compared << " routes do not turn with the floor");
+}
+}
+
+TEST_CASE("with ties by travel the routes from every part of a floor turn with it, without the heatmap") {
+    const auto square = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    for (const int quarters : {1, 2, 3})
+        check_routes(square, quarters, false);
+    for (const char *name : {"3840x2400.json", "8640x4800.json"})
+        check_routes(load_blueprint(i4sim::test::blueprint_directory() / name), 2, false);
+}
+
+TEST_CASE("with ties by travel the routes of 8640x4800 turn with the floor under the heatmap") {
+    check_routes(load_blueprint(i4sim::test::blueprint_directory() / "8640x4800.json"), 2, true);
+}
+
+TEST_CASE("with ties by travel three quarter turns keep the path of every head-on pair") {
+    for (const auto profile : profiles)
+        check_each("three quarter turns, by path, ties by travel",
+                   {three_oncoming_scenario(), simultaneous_scenario()}, profile, turned(3), divergence_mm,
+                   ties_by_travel);
+}
+
+namespace {
+struct Retreat {
+    std::size_t mover{};
+    Vec2 refuge{};
+};
+
+std::optional<Retreat> corridor_retreat(const Blueprint &blueprint, int quarters) {
+    auto simulation = with_ties(i4sim::test::transformed(blueprint, turned(quarters)), true);
+    auto motion = simulation.motion_settings();
+    motion.profile = SteeringProfile::reciprocal;
+    motion.corridor_traffic = true;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(0, on_turned_floor({1900, 700}, blueprint, quarters)));
+    REQUIRE(simulation.move_to(1, on_turned_floor({300, 700}, blueprint, quarters)));
+    simulation.run();
+    std::optional<Retreat> last;
+    for (int tick = 0; tick < 6000; ++tick) {
+        simulation.tick();
+        for (std::size_t mover = 0; mover < 2; ++mover)
+            if (const auto target = simulation.traffic().retreat_target(mover))
+                last = Retreat{mover, *target};
+    }
+    CHECK(simulation.motion().collisions() == 0);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK(i4sim::test::at_goal(mover));
+    return last;
+}
+}
+
+TEST_CASE("with ties by travel a mover backs out of a corridor to the turned refuge") {
+    const auto blueprint = load_blueprint(i4sim::test::showcase_blueprint("corridor-recovery"));
+    const auto base = corridor_retreat(blueprint, 0);
+    REQUIRE(base);
+    for (const int quarters : {1, 2, 3}) {
+        CAPTURE(quarters);
+        const auto other = corridor_retreat(blueprint, quarters);
+        REQUIRE(other);
+        CHECK(other->mover == base->mover);
+        const float apart =
+            kinetra::distance(other->refuge, on_turned_floor(base->refuge, blueprint, quarters));
+        CHECK_MESSAGE(apart < 1, "The refuge lies " << apart << " mm from the turned one");
+    }
+}
+
 TEST_CASE("a move by five and three cells keeps every pressure scenario") {
     for (const auto profile : profiles)
         check_each("near move",
@@ -622,6 +858,19 @@ constexpr SteeringProfile every_profile[] = {SteeringProfile::improved, Steering
 TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
     for (const auto profile : every_profile)
         check_pressure_scaling(pressure_motion(profile));
+}
+
+TEST_CASE(
+    "with ties by travel a pressure scenario and a factory scaled by a power of two run bit for bit scaled") {
+    const auto factory = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    for (const auto profile : profiles) {
+        auto pressure = pressure_motion(profile);
+        pressure.numerics = ties_by_travel;
+        check_pressure_scaling(pressure);
+        auto motion = factory_motion(profile);
+        motion.numerics = ties_by_travel;
+        check_scaling("3840x2400 with ties by travel", factory, motion, {}, 60);
+    }
 }
 
 TEST_CASE("a factory with its workload and every policy, scaled by a power of two, runs bit for bit scaled") {
