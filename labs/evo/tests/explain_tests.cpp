@@ -3272,48 +3272,95 @@ TEST_CASE("on a phone the SEE strip scrolls sideways under a finger, shows its l
 }
 
 namespace {
-bool known_to_overlap(const Screen &screen, std::string_view one, std::string_view two, bool lab) {
+bool known_to_overlap(const Screen &screen, std::string_view one, std::string_view two, bool lab,
+                      bool statistics) {
+    if (one == "evo.hud.frame_times" || two == "evo.hud.frame_times") {
+        const auto other = one == "evo.hud.frame_times" ? two : one;
+        return (screen.touch || screen.viewport.y <= 600) &&
+               (other == "evo.lab.panel" || other == "evo.hud.map" || other == "evo.hand.toolbar" ||
+                other.ends_with("_button"));
+    }
+    if (!statistics)
+        return false;
     const auto pair = [&](std::string_view a, std::string_view b) {
         return (one == a && two == b) || (one == b && two == a);
     };
     const bool sheet = one == "evo.hud.statistics" || two == "evo.hud.statistics";
     if (screen.touch && !lab)
         return sheet && (one.ends_with("_button") || two.ends_with("_button"));
+    if (screen.viewport.y == 600 && pair("evo.hud.statistics", "evo.hud.map"))
+        return true;
     return screen.viewport.x == 640 && (pair("evo.hud.statistics", "evo.hud.map") ||
                                         (lab && pair("evo.hud.statistics", "evo.hand.toolbar")));
 }
+
+constexpr std::string_view chrome[]{"evo.hud.help",
+                                    "evo.hud.stats",
+                                    "evo.lab.play",
+                                    "evo.lab.lab",
+                                    "evo.lab.see",
+                                    "evo.lab.panel",
+                                    "evo.hud.statistics",
+                                    "evo.hand.toolbar",
+                                    "evo.hud.map",
+                                    "evo.hud.night_clock",
+                                    "evo.hud.frame_times",
+                                    "evo.line.child",
+                                    "evo.line.field",
+                                    "evo.habitat.open_world",
+                                    "evo.hand.food_button",
+                                    "evo.hand.wood_button",
+                                    "evo.hand.stone_button",
+                                    "evo.hand.fire_button",
+                                    "evo.hand.drought_button",
+                                    "evo.hand.hunters_button"};
+
+void check_chrome(Window &seen, const Screen &screen) {
+    auto &application = seen.application();
+    const bool lab = application.lab(), statistics = application.statistics;
+    CAPTURE(screen.viewport.x);
+    CAPTURE(screen.viewport.y);
+    CAPTURE(lab);
+    CAPTURE(statistics);
+    for (const bool timed : {false, true}) {
+        CAPTURE(timed);
+        application.frame_times = timed;
+        seen.frames();
+        CHECK(unexplained(*seen.session) == 0);
+        CHECK(seen.sees("evo.hud.frame_times") == timed);
+        CHECK(seen.sees("evo.hud.night_clock") == application.one_line());
+        const kinetra::ui::Rect whole{{}, screen.viewport};
+        for (std::size_t one = 0; one < std::size(chrome); ++one) {
+            const auto a = rect_of(*seen.session, chrome[one]);
+            if (!a)
+                continue;
+            CAPTURE(chrome[one]);
+            CHECK(inside(*a, whole));
+            for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
+                const auto b = rect_of(*seen.session, chrome[two]);
+                if (!b || known_to_overlap(screen, chrome[one], chrome[two], lab, statistics))
+                    continue;
+                CAPTURE(chrome[two]);
+                CHECK_FALSE(overlap(*a, *b));
+            }
+        }
+    }
+    application.frame_times = false;
+    seen.frames();
+}
 }
 
-TEST_CASE("in PLAY and LAB nothing lies over anything else and nothing lacks a card, with STATS open and "
-          "closed, a creature chosen or not, except where STATS covers PLAY's thumb buttons (#1200) and the "
-          "smallest window's map and LAB hand reach over it (#1202)") {
-    constexpr std::string_view chrome[]{"evo.hud.help",
-                                        "evo.hud.stats",
-                                        "evo.lab.play",
-                                        "evo.lab.lab",
-                                        "evo.lab.see",
-                                        "evo.lab.panel",
-                                        "evo.hud.statistics",
-                                        "evo.hand.toolbar",
-                                        "evo.hud.map",
-                                        "evo.line.child",
-                                        "evo.line.field",
-                                        "evo.habitat.open_world",
-                                        "evo.hand.food_button",
-                                        "evo.hand.wood_button",
-                                        "evo.hand.stone_button",
-                                        "evo.hand.fire_button",
-                                        "evo.hand.drought_button",
-                                        "evo.hand.hunters_button"};
+TEST_CASE(
+    "in PLAY and LAB nothing lies over anything else and nothing lacks a card, with STATS and FRAME "
+    "TIMES open and closed, a creature chosen or not, except where STATS covers PLAY's thumb buttons "
+    "(#1200), the smallest window's map and LAB hand reach over it, and FRAME TIMES has no free place on "
+    "a phone or in a low window (#1202)") {
     for (const auto &screen : screens)
         for (const auto configuration : {evo::Configuration::one_line, evo::Configuration::open_world})
             for (const bool lab : {false, true})
                 for (const bool statistics : {false, true})
                     for (const bool chosen : {false, true}) {
-                        CAPTURE(screen.viewport.x);
                         CAPTURE(evo::configuration_label(configuration));
-                        CAPTURE(lab);
-                        CAPTURE(statistics);
                         CAPTURE(chosen);
                         Window seen(configuration, screen);
                         auto &application = seen.application();
@@ -3321,19 +3368,7 @@ TEST_CASE("in PLAY and LAB nothing lies over anything else and nothing lacks a c
                         application.statistics = statistics;
                         if (chosen)
                             application.follow(application.world().creatures().front().id);
-                        seen.frames();
-                        CHECK(unexplained(*seen.session) == 0);
-                        for (std::size_t one = 0; one < std::size(chrome); ++one)
-                            for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
-                                const auto a = rect_of(*seen.session, chrome[one]),
-                                           b = rect_of(*seen.session, chrome[two]);
-                                if (!a || !b ||
-                                    (statistics && known_to_overlap(screen, chrome[one], chrome[two], lab)))
-                                    continue;
-                                CAPTURE(chrome[one]);
-                                CAPTURE(chrome[two]);
-                                CHECK_FALSE(overlap(*a, *b));
-                            }
+                        check_chrome(seen, screen);
                     }
 }
 
@@ -3893,67 +3928,26 @@ TEST_CASE("on a phone a finger on a tool's button holds the world off until it l
 }
 
 TEST_CASE("PLAY's and LAB's rows, panel, hand and map keep inside the window and clear of one another in "
-          "other windows too: laptops, a wide screen, tablets and larger phones, STATS open and closed, "
-          "except where STATS reaches the open world's map in a low window (#1202)") {
-    constexpr Screen others[]{{{800, 600}, false},   {{1024, 768}, false}, {{1366, 768}, false},
-                              {{1920, 1080}, false}, {{768, 1024}, true},  {{1024, 768}, true},
-                              {{412, 915}, true},    {{667, 375}, true},   {{932, 430}, true}};
-    constexpr std::string_view chrome[]{"evo.hud.help",
-                                        "evo.hud.stats",
-                                        "evo.lab.play",
-                                        "evo.lab.lab",
-                                        "evo.lab.see",
-                                        "evo.lab.panel",
-                                        "evo.hud.statistics",
-                                        "evo.hand.toolbar",
-                                        "evo.hud.map",
-                                        "evo.line.child",
-                                        "evo.line.field",
-                                        "evo.habitat.open_world",
-                                        "evo.hand.food_button",
-                                        "evo.hand.wood_button",
-                                        "evo.hand.stone_button",
-                                        "evo.hand.fire_button",
-                                        "evo.hand.drought_button",
-                                        "evo.hand.hunters_button"};
+          "other windows too: laptops, a wide screen, tablets and larger phones, STATS and FRAME TIMES open "
+          "and closed, except where STATS reaches the open world's map in a low window (#1202)") {
+    constexpr Screen others[]{{{800, 600}, false},  {{1024, 768}, false}, {{1120, 800}, false},
+                              {{1280, 800}, false}, {{1366, 768}, false}, {{1920, 1080}, false},
+                              {{768, 1024}, true},  {{1024, 768}, true},  {{412, 915}, true},
+                              {{667, 375}, true},   {{932, 430}, true}};
     for (const auto &screen : others)
         for (const auto configuration :
              {evo::Configuration::one_line, evo::Configuration::river, evo::Configuration::open_world}) {
+            CAPTURE(evo::configuration_label(configuration));
             Window seen(configuration, screen);
             auto &application = seen.application();
             for (const bool lab : {false, true})
                 for (const bool statistics : {false, true}) {
-                    CAPTURE(screen.viewport.x);
-                    CAPTURE(screen.viewport.y);
-                    CAPTURE(evo::configuration_label(configuration));
-                    CAPTURE(lab);
-                    CAPTURE(statistics);
                     application.set_view(lab ? evo::View::lab : evo::View::play);
                     application.statistics = statistics;
                     application.follow(application.world().creatures().front().id);
-                    seen.frames();
-                    CHECK(unexplained(*seen.session) == 0);
+                    check_chrome(seen, screen);
                     if (lab && !statistics)
                         CHECK_MESSAGE(seen.sees("evo.lab.panel"), "the panel has room");
-                    const kinetra::ui::Rect whole{{}, screen.viewport};
-                    for (std::size_t one = 0; one < std::size(chrome); ++one) {
-                        const auto a = rect_of(*seen.session, chrome[one]);
-                        if (!a)
-                            continue;
-                        CAPTURE(chrome[one]);
-                        CHECK(inside(*a, whole));
-                        for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
-                            const auto b = rect_of(*seen.session, chrome[two]);
-                            const bool low_map = screen.viewport.y == 600 &&
-                                                 chrome[one] == "evo.hud.statistics" &&
-                                                 chrome[two] == "evo.hud.map";
-                            if (!b || (statistics &&
-                                       (low_map || known_to_overlap(screen, chrome[one], chrome[two], lab))))
-                                continue;
-                            CAPTURE(chrome[two]);
-                            CHECK_FALSE(overlap(*a, *b));
-                        }
-                    }
                 }
         }
 }
