@@ -3,6 +3,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/control/compare.h"
+#include "i4sim/control/picking.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/hud.h"
@@ -10,9 +11,12 @@
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/device_words.h"
+#include "kinetra_lab/testing/explain_session.h"
+#include "kinetra_lab/testing/scene_views.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/launcher.h>
@@ -29,6 +33,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -39,8 +44,16 @@ using kinetra::Key;
 using kinetra::MouseButton;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
+using kinetra_lab::testing::check_toolbar;
+using kinetra_lab::testing::click_card;
+using kinetra_lab::testing::count_shown;
+using kinetra_lab::testing::run;
+using kinetra_lab::testing::shows;
+using kinetra_lab::testing::toggle_debug_mode;
+using kinetra_lab::testing::unexplained;
 
 constexpr Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
+constexpr Vec2 rest{640, 790};
 
 const std::filesystem::path catalog{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
 
@@ -48,50 +61,6 @@ kinetra::Camera2D window() {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
     return camera;
-}
-
-std::size_t unexplained(const kinetra_lab::Session &session) {
-    const auto missing = kinetra::ui::unexplained(session.explained(), session.cards());
-    for (const auto &entry : missing)
-        MESSAGE("no card for '" << entry.card << "' at " << entry.rect.corner.x << ","
-                                << entry.rect.corner.y);
-    return missing.size();
-}
-
-std::size_t count_shown(const kinetra_lab::Session &session, std::string_view card) {
-    std::size_t count = 0;
-    for (const auto &entry : session.explained().entries())
-        count += !entry.world && entry.card == card ? std::size_t{1} : std::size_t{0};
-    return count;
-}
-
-bool shows(const kinetra_lab::Session &session, std::string_view card) {
-    for (const auto &entry : session.explained().entries())
-        if (entry.card == card)
-            return true;
-    return false;
-}
-
-void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
-    for (int frame = 0; frame < frames; ++frame)
-        session.advance(1.0 / 60, input.next_frame(), camera);
-}
-
-void click_card(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
-                std::string_view card, std::size_t nth = 0) {
-    std::optional<Vec2> center;
-    std::size_t seen = 0;
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.card == card && seen++ == nth) {
-            center = entry.rect.center();
-            break;
-        }
-    INFO(card);
-    REQUIRE(center.has_value());
-    input.move_to(*center).click();
-    run(session, input, camera, 1);
-    input.move_to({640, 790});
-    run(session, input, camera, 1);
 }
 
 std::optional<Vec2> world_point(const kinetra_lab::Session &session, const kinetra::Camera2D &camera,
@@ -113,48 +82,6 @@ std::optional<Vec2> world_point(const kinetra_lab::Session &session, const kinet
     return std::nullopt;
 }
 
-std::vector<kinetra::ui::ExplainEntry> toolbar(const kinetra_lab::Session &session) {
-    using Overlay = kinetra::SettingsOverlay;
-    std::vector<kinetra::ui::ExplainEntry> cells;
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.rect.corner.y < Overlay::toolbar_height &&
-            entry.rect.corner.x < Overlay::debug_button_right)
-            cells.push_back(entry);
-    std::ranges::sort(cells, {}, [](const kinetra::ui::ExplainEntry &entry) { return entry.rect.corner.x; });
-    return cells;
-}
-
-void check_toolbar(const kinetra_lab::Session &session, const std::vector<std::string> &cards) {
-    const auto cells = toolbar(session);
-    std::string shown, expected;
-    for (const auto &cell : cells)
-        shown += cell.card + " ";
-    for (const auto &card : cards)
-        expected += card + " ";
-    CHECK(shown == expected);
-    for (std::size_t index = 1; index < cells.size(); ++index)
-        CHECK(cells[index - 1].rect.corner.x + cells[index - 1].rect.size.x <= cells[index].rect.corner.x);
-    if (!cells.empty())
-        CHECK(cells.back().rect.corner.x + cells.back().rect.size.x <=
-              kinetra::SettingsOverlay::debug_button_right);
-}
-
-void toggle_debug_mode(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera,
-                       kinetra::Vec2 rest) {
-    bool statistics{}, debug{}, frame_times{};
-    kinetra::Accessibility accessibility;
-    kinetra::SoundSettings sound;
-    const kinetra::SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), &debug);
-    input.tap(kinetra::Key::control);
-    run(session, input, camera, 1);
-    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
-    run(session, input, camera, 1);
-    input.tap(kinetra::Key::control);
-    run(session, input, camera, 1);
-    input.move_to(rest);
-    run(session, input, camera, 1);
-}
 }
 
 TEST_CASE("the blueprint screen shows nothing without an explain card") {
@@ -207,32 +134,32 @@ TEST_CASE("a running blueprint shows nothing without an explain card") {
                                        std::pair{"i4sim.menu.systems", "i4sim.menu.prepare_routes"},
                                        std::pair{"i4sim.menu.layers", "i4sim.layer.grid"}}) {
         if (!shows(*session, row))
-            click_card(*session, input, camera, section);
+            click_card(*session, input, camera, section, rest);
         CHECK_MESSAGE(shows(*session, row), row);
         CHECK(unexplained(*session) == 0);
     }
     REQUIRE(shows(*session, "i4sim.layer.grid"));
-    click_card(*session, input, camera, "i4sim.layer.heatmap");
-    click_card(*session, input, camera, "i4sim.layer.contact_shapes");
+    click_card(*session, input, camera, "i4sim.layer.heatmap", rest);
+    click_card(*session, input, camera, "i4sim.layer.contact_shapes", rest);
     if (!shows(*session, "i4sim.layer.encounter"))
-        click_card(*session, input, camera, "i4sim.layer.aids");
+        click_card(*session, input, camera, "i4sim.layer.aids", rest);
     CHECK(shows(*session, "i4sim.layer.routes"));
     CHECK(shows(*session, "i4sim.layer.seek"));
     CHECK(shows(*session, "i4sim.layer.encounter"));
     CHECK(shows(*session, "i4sim.layer.walls"));
     CHECK(unexplained(*session) == 0);
 
-    click_card(*session, input, camera, "i4sim.menu.motion");
-    click_card(*session, input, camera, "i4sim.menu.profile");
+    click_card(*session, input, camera, "i4sim.menu.motion", rest);
+    click_card(*session, input, camera, "i4sim.menu.profile", rest);
     CHECK(unexplained(*session) == 0);
-    click_card(*session, input, camera, "i4sim.menu.profile", 4);
-    click_card(*session, input, camera, "i4sim.menu.planner");
+    click_card(*session, input, camera, "i4sim.menu.profile", rest, 4);
+    click_card(*session, input, camera, "i4sim.menu.planner", rest);
     CHECK(unexplained(*session) == 0);
-    click_card(*session, input, camera, "i4sim.menu.planner");
-    click_card(*session, input, camera, "i4sim.menu.traffic");
+    click_card(*session, input, camera, "i4sim.menu.planner", rest);
+    click_card(*session, input, camera, "i4sim.menu.traffic", rest);
     for (const std::string_view policy : {"i4sim.menu.corridor_traffic", "i4sim.menu.junction_traffic",
                                           "i4sim.menu.parking_traffic", "i4sim.menu.predictive_pass"})
-        click_card(*session, input, camera, policy);
+        click_card(*session, input, camera, policy, rest);
     for (const std::string_view counter :
          {"i4sim.hud.pass", "i4sim.hud.retreat", "i4sim.hud.avoid_limit", "i4sim.hud.park_wait",
           "i4sim.hud.cross_wait", "i4sim.hud.lane_wait", "i4sim.hud.exit"})
@@ -302,7 +229,9 @@ TEST_CASE("no card and no settings row of i4sim names WASD, the arrow keys, a ga
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const auto rows = i4sim::settings_panel_rows(statistics, debug, frame_times, accessibility, sound);
+    kinetra::ViewSettings view;
+    const auto rows = i4sim::settings_panel_rows(statistics, debug, frame_times, accessibility, sound, {},
+                                                 kinetra::view_row(view));
     const auto texts = kinetra_lab::testing::texts_of(rows);
     CHECK(std::find(texts.begin(), texts.end(), "SIM CONTROLS") != texts.end());
     for (const auto &text : texts) {
@@ -617,7 +546,6 @@ TEST_CASE("i4sim's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mod
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
                                          std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
-    constexpr Vec2 rest{640, 790};
     SyntheticInput input;
     input.move_to(rest);
     run(*session, input, camera);
@@ -627,7 +555,7 @@ TEST_CASE("i4sim's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mod
         INFO("i4sim starts in debug mode: three buttons");
         check_toolbar(*session, three);
     }
-    toggle_debug_mode(*session, input, camera, rest);
+    toggle_debug_mode(*session, input, camera, rest, true);
     {
         INFO("DEBUG MODE off: two buttons");
         check_toolbar(*session, two);
@@ -640,7 +568,6 @@ TEST_CASE("Space and T change nothing in a running blueprint with DEBUG MODE off
     auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200,
                                          std::make_shared<kinetra_lab::GuideMemory>());
     auto camera = window();
-    constexpr Vec2 rest{640, 790};
     SyntheticInput input;
     input.move_to(rest);
     run(*session, input, camera);
@@ -655,7 +582,7 @@ TEST_CASE("Space and T change nothing in a running blueprint with DEBUG MODE off
     REQUIRE(session->status().ends_with("| RUNNING"));
 
     INFO("DEBUG MODE off: neither Space, nor T, nor V pauses the run");
-    toggle_debug_mode(*session, input, camera, rest);
+    toggle_debug_mode(*session, input, camera, rest, true);
     REQUIRE(session->status().ends_with("| RUNNING"));
     for (const Key key : {Key::space, Key::t, Key::v}) {
         CAPTURE(static_cast<int>(key));
@@ -665,7 +592,7 @@ TEST_CASE("Space and T change nothing in a running blueprint with DEBUG MODE off
     }
 
     INFO("DEBUG MODE on again: T pauses after one tick");
-    toggle_debug_mode(*session, input, camera, rest);
+    toggle_debug_mode(*session, input, camera, rest, true);
     input.tap(Key::t);
     run(*session, input, camera, 1);
     CHECK(session->status().ends_with("| PAUSED"));
@@ -796,4 +723,181 @@ TEST_CASE("a message splits at its first colon and space only, and only an all-c
     const auto written = i4sim::hud_message("UPS must be in 1..1000");
     CHECK(written.title == "UPS must be in 1..1000");
     CHECK(written.detail.empty());
+}
+
+TEST_CASE("explain mode explains both standing barriers of a closed aisle, all over the side you see") {
+    using kinetra::flip_y;
+    constexpr std::string_view aisle_card = "i4sim.object.closed_aisle";
+    const i4sim::Simulation plan_of(i4sim::load_blueprint(catalog / "3840x2400.json"), 42);
+    const auto &plan = plan_of.floor_plan();
+    const auto &grid = plan.grid();
+    const float top = i4sim::solid_height(plan_of.blueprint(), i4sim::solid_share::barrier);
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        const auto guide = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "i4sim");
+        guide->chosen_view->mode = view.mode;
+        auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, guide);
+        auto camera = window();
+        SyntheticInput input;
+        run(*session, input, camera, 40);
+        REQUIRE(guide->view == view);
+        int closed = 0, looked_at = 0;
+        for (int aisle = 0; aisle < grid.width() * grid.height(); aisle += 7) {
+            if (!plan.aisle_origin(aisle))
+                continue;
+            CAPTURE(aisle);
+            input.move_to(kinetra_lab::testing::pixel_at(camera, view, flip_y(grid.center(aisle)))).click();
+            run(*session, input, camera, 1);
+            input.tap(i4sim::bindings()[i4sim::FactoryAction::disrupt].chords.front().front());
+            run(*session, input, camera, 2);
+            const auto entries = std::ranges::count(session->explained().entries(), aisle_card,
+                                                    &kinetra::ui::ExplainEntry::card);
+            if (entries == 0)
+                continue;
+            ++closed;
+            const kinetra::SceneCamera eye{camera, view};
+            if (view.mode == kinetra::ViewMode::flat) {
+                CHECK(entries == 1);
+                input.tap(i4sim::bindings()[i4sim::FactoryAction::disrupt].chords.front().front());
+                run(*session, input, camera, 2);
+                continue;
+            }
+            for (const auto &[from, to] : i4sim::aisle_barriers(plan, aisle))
+                for (const float along : {0.02f, 0.25f, 0.5f, 0.75f, 0.98f})
+                    for (const float height : {0.4f * top, top}) {
+                        CAPTURE(from.x);
+                        CAPTURE(from.y);
+                        CAPTURE(along);
+                        CAPTURE(height);
+                        const Vec2 place = flip_y(from + (to - from) * along);
+                        const Vec2 pixel = kinetra_lab::testing::pixel_at(camera, view, place, height);
+                        const auto *under = kinetra::ui::explained_at(session->explained(), pixel, eye);
+                        if (under && !under->world)
+                            continue;
+                        ++looked_at;
+                        CHECK((under ? under->card : "nothing") == aisle_card);
+                    }
+            input.tap(i4sim::bindings()[i4sim::FactoryAction::disrupt].chords.front().front());
+            run(*session, input, camera, 2);
+        }
+        CHECK(closed > 2);
+        CHECK(looked_at >= (view.mode == kinetra::ViewMode::flat ? 0 : 18 * closed));
+    }
+}
+
+TEST_CASE("F pressed right after TAB fits the floor in the view that TAB chose, not in one on the way") {
+    const auto plan = i4sim::load_blueprint(catalog / "3840x2400.json");
+    for (const int tabs : {1, 2})
+        for (const int wait : {0, 3, 12, 40}) {
+            CAPTURE(tabs);
+            CAPTURE(wait);
+            const auto guide =
+                kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "i4sim");
+            auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, guide);
+            session->run_every_due_tick();
+            auto camera = window();
+            SyntheticInput input;
+            run(*session, input, camera);
+            for (int tab = 0; tab < tabs; ++tab) {
+                input.tap(Key::tab);
+                run(*session, input, camera, 1);
+            }
+            run(*session, input, camera, wait);
+            input.tap(Key::f);
+            run(*session, input, camera, 60);
+            const auto view = tabs == 1 ? kinetra::angled_view : kinetra::perspective_view;
+            REQUIRE(guide->view == view);
+            const float producer = i4sim::solid_height(plan, i4sim::solid_share::producer);
+            for (const Vec2 corner :
+                 {Vec2{0, 0}, Vec2{plan.dimension.x, 0}, Vec2{0, plan.dimension.y}, plan.dimension})
+                for (const float height : {0.f, producer}) {
+                    const Vec2 at =
+                        kinetra_lab::testing::pixel_at(camera, view, kinetra::flip_y(corner), height);
+                    CAPTURE(at.x);
+                    CAPTURE(at.y);
+                    CHECK(kinetra_lab::testing::in_window(camera, at));
+                }
+        }
+}
+
+TEST_CASE("the first picture and the end of a comparison fit the view that TAB chose just before") {
+    enum class Fit { first_picture, comparison_ends };
+    for (const Fit fit : {Fit::first_picture, Fit::comparison_ends})
+        for (const int tabs : {1, 2}) {
+            CAPTURE(int(fit));
+            CAPTURE(tabs);
+            const auto guide =
+                kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "i4sim");
+            auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, guide);
+            session->run_every_due_tick();
+            auto camera = window();
+            SyntheticInput input;
+            if (fit == Fit::first_picture) {
+                guide->chosen_view->mode = kinetra::view_modes.at(std::size_t(tabs) - 1);
+                run(*session, input.tap(Key::tab), camera, 1);
+            } else {
+                input.tap(Key::c);
+                run(*session, input, camera, 1);
+                input.tap(Key::enter);
+                run(*session, input, camera, 2);
+                REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+                for (int tab = 0; tab < tabs; ++tab)
+                    run(*session, input.tap(Key::tab), camera, 1);
+                run(*session, input.tap(Key::c), camera, 1);
+                REQUIRE(session->status().find(" | COMPARE ") == std::string::npos);
+            }
+            run(*session, input, camera, 60);
+            REQUIRE(guide->view == (tabs == 1 ? kinetra::angled_view : kinetra::perspective_view));
+            const auto shown = camera;
+            run(*session, input.tap(Key::f), camera, 1);
+            CHECK(shown.pixels_per_unit == doctest::Approx(camera.pixels_per_unit));
+            CHECK(kinetra::distance(shown.position, camera.position) < 0.01f);
+        }
+}
+
+TEST_CASE("the contact duration in the HUD keeps the seconds that passed when STEP changes") {
+    for (const unsigned rate : {100u, 400u}) {
+        CAPTURE(rate);
+        i4sim::Blueprint blueprint;
+        blueprint.name = "overlapping movers";
+        blueprint.dimension = {2400, 1600};
+        blueprint.cell_size = {200, 200};
+        blueprint.mover_max_extent = 155;
+        blueprint.producer_max_queue = 2;
+        blueprint.movers = {{"APM4220_1", i4sim::Model::apm4220, {1000, 700}},
+                            {"APM4220_2", i4sim::Model::apm4220, {1010, 700}}};
+        i4sim::Simulation simulation(blueprint);
+        simulation.set_workload(false);
+        simulation.toggle_mover(0);
+        simulation.toggle_mover(1);
+        simulation.run();
+        const auto duration = [](const i4sim::Simulation &shown) {
+            const auto counters = i4sim::totals_counters(shown, 0);
+            const auto found = std::ranges::find(counters, "Duration", &i4sim::HudCounter::name);
+            REQUIRE(found != counters.end());
+            return found->value;
+        };
+        REQUIRE(simulation.motion_settings().steps_per_second == 200);
+        for (int tick = 0; tick < 400; ++tick)
+            simulation.tick();
+        REQUIRE(simulation.motion().contact_ticks() == 400);
+        CHECK(duration(simulation) == "2.00 s");
+
+        auto settings = simulation.motion_settings();
+        settings.steps_per_second = rate;
+        simulation.configure_motion(settings);
+        CHECK(duration(simulation) == "2.00 s");
+        for (unsigned tick = 0; tick < rate; ++tick)
+            simulation.tick();
+        REQUIRE(simulation.motion().contact_ticks() == 400 + rate);
+        CHECK(duration(simulation) == "3.00 s");
+
+        std::stringstream stored;
+        i4sim::store_snapshot(stored, simulation);
+        auto again = i4sim::restored_snapshot(stored);
+        CHECK(duration(again) == "3.00 s");
+        for (unsigned tick = 0; tick < rate; ++tick)
+            again.tick();
+        CHECK(duration(again) == "4.00 s");
+    }
 }

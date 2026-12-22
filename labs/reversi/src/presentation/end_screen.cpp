@@ -54,6 +54,9 @@ ui::EndScreen end_screen_of(const Match &match, const Tally &tally, Kept kept) {
     screen.sections.emplace_back(ui::EndFigures{{figure("YOU", own), figure(name, other)}, 2});
     if (tally.games() > 0)
         screen.sections.emplace_back(ui::EndNotes{{"Against " + name + ": " + tally_line(tally) + "."}});
+    if (match.take_backs() > 0)
+        screen.sections.emplace_back(ui::EndNotes{{"You took back " + std::to_string(match.take_backs()) +
+                                                   (match.take_backs() == 1 ? " move." : " moves.")}});
     if (kept == Kept::for_now)
         screen.sections.emplace_back(
             ui::EndNotes{{"This result could not be saved: it counts until you leave for the menu."}});

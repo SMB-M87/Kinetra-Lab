@@ -30,6 +30,7 @@ MomentKind result(const Match &match) {
 
 Effects::Effects(const Table &table)
     : seed_(table.match().settings().seed), moves_(table.match().moves().size()),
+      take_backs_(table.match().take_backs()),
       placed_(kinetra::feedback_tight.pulse_seconds, kinetra::feedback_tight.pulse_growth,
               kinetra::feedback_tight.pulse_ring),
       breath_(breath_seconds), pointed_at_(square_count, kinetra::Transition(grow_seconds)),
@@ -38,8 +39,11 @@ Effects::Effects(const Table &table)
 
 void Effects::follow(const Table &table) {
     const std::size_t moves = table.match().moves().size();
-    if (table.match().settings().seed != seed_ || moves < moves_) {
+    const bool new_game = table.match().settings().seed != seed_ ||
+                          (moves < moves_ && table.match().take_backs() == take_backs_);
+    if (new_game || table.match().take_backs() != take_backs_) {
         *this = Effects(table);
+        since_ = new_game ? 0 : start_seconds;
         return;
     }
     if (table.match().given_up() && !given_up_) {

@@ -19,6 +19,7 @@ class ContactResolver {
 
     std::uint64_t collisions() const { return collisions_; }
     std::uint64_t contact_ticks() const { return contact_ticks_; }
+    double contact_seconds() const { return contact_seconds_; }
     std::uint64_t border_contact_ticks() const { return border_contact_ticks_; }
 
     void store_state(kinetra::StateWriter &out) const;
@@ -27,6 +28,7 @@ class ContactResolver {
   private:
     kinetra::ContactTracker tracker_;
     std::uint64_t contact_ticks_{}, border_contact_ticks_{}, collisions_{};
+    double contact_seconds_{};
     std::vector<kinetra::Body> integrated_;
     std::vector<kinetra::Aabb> boxes_;
     std::vector<kinetra::ContactPair> touching_;

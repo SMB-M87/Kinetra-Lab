@@ -49,6 +49,30 @@ Answer Match::opponent_answer() const {
     return answer(settings_.opponent, position_, turn_seed(settings_.seed, moves_.size()));
 }
 
+std::optional<std::size_t> Match::own_newest() const {
+    const std::size_t opening = settings_.human == Side::black ? 0 : 1;
+    for (std::size_t index = moves_.size(); index-- > 0;)
+        if (index % 2 == opening && !moves_[index].is_pass())
+            return index;
+    return std::nullopt;
+}
+
+void Match::take_back() {
+    if (!can_take_back())
+        throw std::logic_error("reversi::Match: no move of yours to take back");
+    moves_.resize(*own_newest());
+    position_ = {};
+    for (const Move move : moves_)
+        position_ = reversi::play(position_, move);
+    ++take_backs_;
+}
+
+void Match::set_take_backs(int count) {
+    if (count < 0)
+        throw std::invalid_argument("reversi::Match: the moves taken back are counted from 0");
+    take_backs_ = count;
+}
+
 bool Match::under_way() const {
     const std::size_t opening = settings_.human == Side::black ? 0 : 1;
     return turn() != Turn::over && moves_.size() > opening;

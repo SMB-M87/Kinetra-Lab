@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -22,12 +23,12 @@ std::string file_of(const std::string &data, int version = 1) {
 
 }
 
-TEST_CASE("the list names the settings of decision O3 and Dotio's HUD places") {
+TEST_CASE("the list names the settings of decision O3, Dotio's HUD places and each lab's view") {
     CHECK(kinetra_lab::saved_settings == kinetra_lab::SavedSet{SavedSetting::calm_mode, SavedSetting::sound,
                                                                SavedSetting::dotio_difficulty,
-                                                               SavedSetting::dotio_hud});
+                                                               SavedSetting::dotio_hud, SavedSetting::view});
     for (const auto setting : {SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty,
-                               SavedSetting::dotio_hud}) {
+                               SavedSetting::dotio_hud, SavedSetting::view}) {
         CHECK(kinetra_lab::saved(setting));
         CHECK_FALSE(kinetra_lab::saved_settings.without(setting).has(setting));
     }
@@ -49,6 +50,38 @@ TEST_CASE("the settings survive a write and a read") {
     const auto loaded = kinetra_lab::load_settings(store, defaults);
     CHECK(loaded.status == Document::Read::read);
     CHECK(loaded.settings == settings);
+}
+
+TEST_CASE("each lab's view survives a write and a read, under the name its row shows") {
+    kinetra_lab::MemoryStore store;
+    Settings settings{.calm = true, .sound_on = false, .volume = 0.5f};
+    settings.views = {{"demo", kinetra::ViewMode::perspective},
+                      {"dotio", kinetra::ViewMode::flat},
+                      {"i4sim", kinetra::ViewMode::angled}};
+    REQUIRE(kinetra_lab::save_settings(store, settings));
+    CHECK(kinetra_lab::settings_data(settings)["views"] ==
+          nlohmann::json{{"demo", "3D"}, {"dotio", "2D"}, {"i4sim", "2.5D"}});
+    CHECK(kinetra_lab::load_settings(store, defaults).settings == settings);
+}
+
+TEST_CASE("a file without views, or with damaged ones, leaves out what it cannot read and keeps the rest") {
+    for (const auto &[views, demo] :
+         {std::pair{std::string(), false}, std::pair{std::string(R"(,"views":null)"), false},
+          std::pair{std::string(R"(,"views":["3D"])"), false},
+          std::pair{std::string(R"(,"views":{"demo":"4D"})"), false},
+          std::pair{std::string(R"(,"views":{"demo":3})"), false},
+          std::pair{std::string(R"(,"views":{"demo":"3D","dotio":"","i4sim":{}})"), true}}) {
+        CAPTURE(views);
+        kinetra_lab::MemoryStore store;
+        REQUIRE(store.write(kinetra_lab::settings_entry,
+                            file_of(R"({"calm_mode":true,"sound":{"on":false,"volume":0.5})" + views + "}")));
+        const auto loaded = kinetra_lab::load_settings(store, defaults);
+        CHECK(loaded.status == Document::Read::read);
+        CHECK(loaded.settings.calm);
+        CHECK(loaded.settings.volume == 0.5f);
+        CHECK(loaded.settings.views.size() == (demo ? 1 : 0));
+        CHECK(loaded.settings.views.contains("demo") == demo);
+    }
 }
 
 TEST_CASE("no file, or a file without a value, keeps the fallback's") {

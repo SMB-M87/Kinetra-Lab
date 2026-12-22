@@ -3,6 +3,7 @@
 #include "reversi/insight.h"
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/screen.h"
+#include "reversi/presentation/table.h"
 #include "reversi/presentation/theme.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -26,7 +27,7 @@ using kinetra::Vec2;
 constexpr std::string_view list_card = "reversi.games.list", board_card = "reversi.games.board",
                            about_card = "reversi.games.about", chart_card = "reversi.games.chart",
                            filter_card = "reversi.games.filter", leave_card = "reversi.games.leave",
-                           steps_card = "reversi.games.steps";
+                           steps_card = "reversi.games.steps", judgement_card = "reversi.games.judgement";
 constexpr std::array<std::string_view, 4> step_labels{"START", "<", ">", "END"};
 
 float whole_squares(float side) {
@@ -42,8 +43,9 @@ struct Sizes {
 
     explicit Sizes(float scale)
         : margin(snapped(8 * scale)), gap(snapped(6 * scale)),
-          control(std::max(kinetra::min_touch_target, snapped(30 * scale))), about(snapped(26 * scale)),
-          limit(snapped(10 * scale)), chart(snapped(62 * scale)),
+          control(std::max(kinetra::min_touch_target, snapped(30 * scale))),
+          about(std::max(control, snapped(38 * scale))), limit(snapped(10 * scale)),
+          chart(snapped(62 * scale)),
           side_least(std::max(snapped(190 * scale), 4 * kinetra::min_touch_target + 3 * gap)),
           side_most(snapped(300 * scale)), row(snapped(50 * scale)) {}
 };
@@ -108,6 +110,10 @@ std::string_view result_word(const Match &match) {
     return result == Result::won ? "WON" : result == Result::lost ? "LOST" : "DREW";
 }
 
+std::string taken_back_text(const Match &match) {
+    return match.take_backs() == 0 ? "" : ", " + std::to_string(match.take_backs()) + " undone";
+}
+
 Color result_color(const ui::Palette &colors, const Match &match) {
     const auto result = match.result();
     return result == Result::won ? colors.on : result == Result::lost ? colors.danger : colors.text;
@@ -119,6 +125,18 @@ int discs_of(const Position &position, Side side) {
 
 void words(ui::Frame &frame, ui::TextRole role, std::string_view text, Vec2 corner, Color color) {
     ui::draw_text(*frame.runtime(), frame.theme(), role, text, corner, frame.scale(), color);
+}
+
+void words_within(ui::Frame &frame, ui::TextRole role, std::string_view text, Vec2 corner, float width,
+                  Color color) {
+    const float drawn = ui::drawn_text_width(*frame.runtime(), frame.theme(), role, text) * frame.scale();
+    const float fit = drawn > width ? width / drawn : 1.f;
+    ui::draw_text(*frame.runtime(), frame.theme(), role, text, corner, frame.scale() * fit, color);
+}
+
+std::string discs_text(const Judgement &judgement) {
+    return (judgement.exact ? "" : "about ") + std::to_string(judgement.lost) +
+           (judgement.lost == 1 ? " disc" : " discs");
 }
 
 void small_board(ui::Frame &frame, ui::Rect area, const Position &position) {
@@ -155,8 +173,8 @@ std::string game_lines(const SavedGame &game) {
     const Match &match = game.match;
     const Side human = match.settings().human;
     return std::string(result_word(match)) + " " + std::to_string(discs_of(match.position(), human)) +
-           " to " + std::to_string(discs_of(match.position(), opponent(human))) + "\nagainst " +
-           std::string(card_of(match.settings().opponent).name) + "\nas " +
+           " to " + std::to_string(discs_of(match.position(), opponent(human))) + taken_back_text(match) +
+           "\nagainst " + std::string(card_of(match.settings().opponent).name) + "\nas " +
            (human == Side::black ? "Black" : "White") + ", " + game.date;
 }
 
@@ -168,6 +186,32 @@ std::string step_line(const Replay &replay, const MatchSettings &settings) {
         replay.mover() == settings.human ? "you" : std::string(card_of(settings.opponent).name);
     return "Move " + std::to_string(replay.step()) + " of " + std::to_string(replay.last()) + ": " + who +
            ", " + move_name(replay.move());
+}
+
+std::string judgement_line(const Replay &replay, const Review &review) {
+    if (replay.step() == 0)
+        return "Step on to see what SOLVER thinks of each move";
+    const auto &judgement = review.of_move(replay.step());
+    if (!judgement)
+        return "SOLVER has not looked at this move yet";
+    if (judgement->forced)
+        return judgement->played.is_pass() ? "No move to make: a pass" : "The only move there was";
+    if (judgement->lost == 0)
+        return judgement->exact ? "No move was better, searched to the end"
+                                : "SOLVER's estimate: no move was better";
+    return move_name(judgement->best) + (judgement->exact ? " was better by " : " looked better by ") +
+           discs_text(*judgement);
+}
+
+std::string costliest_line(const Match &match, const Review &review) {
+    if (!review.done())
+        return "SOLVER looks back: " + std::to_string(review.judged()) + " of " +
+               std::to_string(review.moves()) + " moves";
+    const auto step = review.costliest();
+    if (!step)
+        return "SOLVER found no move that cost you a disc";
+    return (match.result() == Result::lost ? "LOST AT MOVE " : "COSTLIEST: MOVE ") + std::to_string(*step) +
+           ", " + discs_text(*review.of_move(*step)) + "  >";
 }
 
 std::string totals_line(const Ladder &ladder, std::optional<Opponent> opponent) {
@@ -212,6 +256,28 @@ void draw_disc_chart(ui::Frame &frame, ui::Rect area, const DiscChart &chart) {
     };
     const float half = height(square_count / 2);
     line({inner.left(), half}, {inner.right(), half}, 1, look.colors.border);
+    const auto bar = [&](std::size_t index, const Judgement &judgement) {
+        const bool yours = judgement.mover == chart.human;
+        const float reach =
+            std::min(0.5f, 2 * static_cast<float>(judgement.lost) / static_cast<float>(square_count)) *
+            inner.size.y;
+        const float width = std::max(2.f, 0.6f * inner.size.x / static_cast<float>(last));
+        Color color = yours ? look.colors.accent : board_color::newest;
+        color.a = 0.5f;
+        ui::draw_frame(*runtime, {{across(index) - width / 2, yours ? half : half - reach}, {width, reach}},
+                       {.fill = color}, 1);
+    };
+    if (chart.review) {
+        for (std::size_t index = 1; index <= last; ++index)
+            if (const auto &judgement = chart.review->of_move(index); judgement && judgement->lost > 0)
+                bar(index, *judgement);
+        if (const auto costliest = chart.review->done() ? chart.review->costliest() : std::nullopt) {
+            const float at = across(*costliest);
+            line({at, plot.top()}, {at, plot.bottom()}, 1.5f * scale, look.colors.warning);
+            runtime->renderer().circle(runtime->camera.screen_to_world({at, plot.top()}),
+                                       3.5f * scale / pixels, look.colors.warning);
+        }
+    }
     const std::size_t step = std::min(chart.step, last);
     line({across(step), plot.top()}, {across(step), plot.bottom()}, std::max(1.f, scale), look.colors.dim);
     float word = area.left();
@@ -235,7 +301,7 @@ void draw_disc_chart(ui::Frame &frame, ui::Rect area, const DiscChart &chart) {
 }
 
 GamesScreen::GamesScreen(std::vector<SavedGame> games, bool waiting, std::string_view first_shown)
-    : games_(std::move(games)), waiting_(waiting) {
+    : games_(std::move(games)), reviews_(games_.size()), waiting_(waiting) {
     show_only(std::nullopt);
     const auto first = std::ranges::find(games_, first_shown, &SavedGame::entry);
     if (first == games_.end())
@@ -247,6 +313,43 @@ GamesScreen::GamesScreen(std::vector<SavedGame> games, bool waiting, std::string
 
 const SavedGame *GamesScreen::shown() const {
     return list_.selected < listed_.size() ? &games_.at(listed_[list_.selected]) : nullptr;
+}
+
+const Review *GamesScreen::review() const {
+    if (list_.selected >= listed_.size())
+        return nullptr;
+    const auto &review = reviews_.at(listed_[list_.selected]);
+    return review ? &*review : nullptr;
+}
+
+void GamesScreen::look_back() {
+    const auto now = list_.selected < listed_.size() ? std::optional(listed_[list_.selected]) : std::nullopt;
+    if (reviewed_ && reviewed_ != now)
+        reviews_.at(*reviewed_)->rest();
+    reviewed_ = now;
+    if (!now)
+        return;
+    auto &review = reviews_.at(*now);
+    if (review)
+        review->advance(nodes_per_frame);
+    else
+        review.emplace(games_.at(*now).match);
+}
+
+bool GamesScreen::costliest_button(ui::Frame &frame, ui::Rect area, bool live, bool pointed) {
+    const Review *review = this->review();
+    const auto step = review && review->done() ? review->costliest() : std::nullopt;
+    frame.explain(area, step ? judgement_card : about_card);
+    if (!step)
+        return false;
+    const auto actions = kinetra::ui_actions(frame.input());
+    const bool over = area.contains(actions.point.position);
+    if (kinetra::Runtime *runtime = frame.runtime())
+        ui::draw_frame(*runtime, area, ui::control_frame(frame.theme(), over), frame.scale());
+    const bool pressed = live && pointed && over && actions.point.started;
+    if (live && (pressed || frame.input().hit(kinetra::Key::m)))
+        replay_->go_to(*step);
+    return pressed;
 }
 
 void GamesScreen::show_only(std::optional<Opponent> opponent) {
@@ -346,23 +449,46 @@ void GamesScreen::draw_rows(ui::Frame &frame, ui::Rect area, const ui::ListState
 
 void GamesScreen::draw_words(ui::Frame &frame, const GamesLayout &layout, const Ladder &ladder) const {
     frame.explain(layout.limit, list_card);
-    frame.explain(layout.about, about_card);
     if (!frame.runtime())
         return;
     const ui::Theme &look = frame.theme();
     const auto count = std::to_string(listed_.size()) + (listed_.size() == 1 ? " game" : " games");
-    words(frame, ui::TextRole::small,
-          waiting_ ? count + ", the newest not saved yet"
-                   : count + ", the newest " + std::to_string(kinetra_lab::budgets::reversi_games_kept) +
-                         " are kept",
-          layout.limit.corner, waiting_ ? look.colors.warning : look.colors.dim);
+    words_within(frame, ui::TextRole::small,
+                 waiting_ ? count + ", the newest not saved yet" : totals_line(ladder, filter_),
+                 layout.limit.corner, layout.limit.size.x, waiting_ ? look.colors.warning : look.colors.text);
     const SavedGame *game = shown();
-    words(frame, ui::TextRole::heading,
-          replay_ && game ? step_line(*replay_, game->match.settings()) : "No game to replay",
-          layout.about.corner, look.colors.bright);
-    const float below = (ui::text_height(look, ui::TextRole::heading) + look.metrics.gap) * frame.scale();
-    words(frame, ui::TextRole::small, totals_line(ladder, filter_), layout.about.corner + Vec2{0, below},
-          look.colors.text);
+    const Review *review = this->review();
+    const float heading = ui::text_height(look, ui::TextRole::heading) * frame.scale();
+    const float small = ui::text_height(look, ui::TextRole::small) * frame.scale();
+    const float side = look.metrics.padding * frame.scale();
+    const float space = std::max(0.f, (layout.about.size.y - heading - 2 * small) / 4);
+    Vec2 corner = layout.about.corner + Vec2{side, space};
+    const float width = layout.about.size.x - 2 * side;
+    words_within(frame, ui::TextRole::heading,
+                 replay_ && game ? step_line(*replay_, game->match.settings()) : "No game to replay", corner,
+                 width, look.colors.bright);
+    if (!replay_ || !game || !review)
+        return;
+    corner.y += heading + space;
+    words_within(frame, ui::TextRole::small, judgement_line(*replay_, *review), corner, width,
+                 look.colors.text);
+    corner.y += small + space;
+    words_within(frame, ui::TextRole::small, costliest_line(game->match, *review), corner, width,
+                 review->done() && review->costliest() ? look.colors.warning : look.colors.dim);
+}
+
+void GamesScreen::mark_better(ui::Frame &frame, ui::Rect area) const {
+    const Review *review = this->review();
+    if (!frame.runtime() || !replay_ || !review || replay_->step() == 0)
+        return;
+    const auto &judgement = review->of_move(replay_->step());
+    if (judgement && judgement->lost > 0)
+        ui::draw_frame(*frame.runtime(),
+                       ui::inset(Layout{.board = area}.square(judgement->best.square), area.size.x / 240),
+                       {.fill = {0, 0, 0, 0},
+                        .border = frame.theme().colors.warning,
+                        .border_width = area.size.x / 160 + 1},
+                       1);
 }
 
 GamesScreen::Press GamesScreen::frame(ui::Frame &frame, const GamesLayout &layout, const Ladder &ladder,
@@ -385,18 +511,21 @@ GamesScreen::Press GamesScreen::frame(ui::Frame &frame, const GamesLayout &layou
     frame.explain(layout.board, board_card);
     still_board(frame, layout.board, replay_ ? replay_->position() : Position{},
                 replay_ ? replay_->move().square : Move::no_square);
+    mark_better(frame, layout.board);
     const bool sought = seek_on_chart(frame, layout.chart, pressable);
     const bool stepped = step_buttons(frame, layout, live, pressable);
+    const bool jumped = costliest_button(frame, layout.about, live, pressable);
     const SavedGame *game = shown();
     if (replay_ && game)
         draw_disc_chart(frame, layout.chart,
                         {.positions = replay_->positions(),
                          .human = game->match.settings().human,
                          .opponent = game->match.settings().opponent,
-                         .step = replay_->step()});
+                         .step = replay_->step(),
+                         .review = review()});
     draw_words(frame, layout, ladder);
     ladder_table(frame, layout.ladder, ladder, filter_);
-    press.pressed = press.leave || filtered || selected || sought || stepped;
+    press.pressed = press.leave || filtered || selected || sought || stepped || jumped;
     if (live && (frame.input().hit(kinetra::Key::escape) || frame.input().hit(kinetra::Key::g)))
         press.leave = true;
     return press;

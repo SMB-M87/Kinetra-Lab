@@ -30,6 +30,7 @@ void ContactResolver::run(MotionTick &tick) {
     auto &movers = goals.fleet.movers;
     const auto &motion = goals.motion;
     const auto settings = motion.contact();
+    const double step_seconds = 1.0 / motion.settings.steps_per_second;
     const auto walls = goals.floor.border_walls();
     const auto borders = goals.floor.borders();
     const auto border_boxes = goals.floor.border_boxes();
@@ -59,9 +60,11 @@ void ContactResolver::run(MotionTick &tick) {
             movers[b].contacting = true;
         touching.push_back({a, b});
         ++contact_ticks_;
+        contact_seconds_ += step_seconds;
         if (b >= movers.size())
             ++border_contact_ticks_;
         ++movers[a].collision_ticks;
+        movers[a].contact_seconds += step_seconds;
     };
     auto border_contact = [&](std::size_t i, std::size_t j) {
         if (auto c = collide(body(i), walls[j], settings); c && c->penetration > motion.scaled(0.0011f)) {
@@ -88,6 +91,7 @@ void ContactResolver::run(MotionTick &tick) {
                     keep_integrated();
                     contact(i, j);
                     ++movers[j].collision_ticks;
+                    movers[j].contact_seconds += step_seconds;
                     auto &a = movers[i].body;
                     auto &b = movers[j].body;
                     if (movers[i].operator_held || !movers[i].moving())

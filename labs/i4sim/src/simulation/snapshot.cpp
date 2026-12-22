@@ -23,7 +23,7 @@ using namespace detail;
 
 namespace {
 
-constexpr std::string_view state_heading = "i4sim-state 4";
+constexpr std::string_view state_heading = "i4sim-state 5";
 
 constexpr std::size_t most_units = 10000;
 
@@ -171,7 +171,7 @@ Simulation Simulation::restored(std::istream &in) {
     {
         std::string heading;
         if (!std::getline(in, heading) || heading != state_heading)
-            throw std::runtime_error("Not an i4sim state of version 4: '" + heading + "'");
+            throw std::runtime_error("Not an i4sim state of version 5: '" + heading + "'");
     }
     kinetra::StateReader state(in);
     const auto seed = state.line("seed").value<std::uint32_t>();
@@ -190,12 +190,13 @@ Simulation Simulation::restored(std::istream &in) {
     state >> s.workload_ >> s.ups_ >> s.ticks_;
     if (s.ups_ < 1 || s.ups_ > most_updates_per_second)
         throw std::runtime_error("i4sim state: invalid UPS");
-    s.step_changes_.resize(state.value<std::size_t>());
-    if (s.step_changes_.size() > s.ticks_)
+    const auto step_changes = state.value<std::size_t>();
+    if (step_changes > s.ticks_)
         throw std::runtime_error("i4sim state: too many step changes");
     std::uint64_t last_tick = 0;
     double last_time = 0;
-    for (auto &change : s.step_changes_) {
+    for (std::size_t i = 0; i < step_changes; ++i) {
+        auto &change = s.step_changes_.emplace_back();
         state.line("step_change") >> change.ticks >> change.time >> change.steps_before;
         if (change.ticks <= last_tick || change.ticks > s.ticks_ || !std::isfinite(change.time) ||
             change.time < last_time || change.steps_before < fewest_steps_per_second ||

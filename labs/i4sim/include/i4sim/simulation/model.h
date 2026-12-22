@@ -109,7 +109,7 @@ struct Mover {
     kinetra::RouteFollower route{route_settings};
     kinetra::SteeringForces forces;
     std::uint64_t idle_ticks{}, transport_ticks{}, interactions{}, collision_ticks{};
-    double distance{};
+    double distance{}, contact_seconds{};
     bool detour{};
     Coordination coordination;
     bool contacting{};

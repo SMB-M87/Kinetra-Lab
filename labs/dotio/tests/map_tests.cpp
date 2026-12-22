@@ -7,6 +7,7 @@
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/hud_text.h>
@@ -21,7 +22,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <string_view>
 
 namespace {
@@ -32,6 +32,9 @@ using dotio::MapStyle;
 using kinetra::Key;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
+using kinetra_lab::testing::overlap;
+using kinetra_lab::testing::rect_of;
+using kinetra_lab::testing::run;
 
 constexpr Vec2 rest{600, 500};
 
@@ -40,23 +43,6 @@ kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
     camera.viewport = viewport;
     camera.pixels_per_unit = dotio::initial_zoom;
     return camera;
-}
-
-void run(kinetra_lab::Session &session, SyntheticInput &input, kinetra::Camera2D &camera, int frames = 3) {
-    for (int frame = 0; frame < frames; ++frame)
-        session.advance(1.0 / 60, input.next_frame(), camera);
-}
-
-std::optional<kinetra::ui::Rect> rect_of(const kinetra_lab::Session &session, std::string_view card) {
-    for (const auto &entry : session.explained().entries())
-        if (!entry.world && entry.card == card)
-            return entry.rect;
-    return std::nullopt;
-}
-
-bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
-    return a.corner.x < b.corner.x + b.size.x && b.corner.x < a.corner.x + a.size.x &&
-           a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;
 }
 
 bool inside(const kinetra::ui::Rect &rect, Vec2 viewport) {
@@ -786,10 +772,11 @@ TEST_CASE("RESET HUD returns the map and the bars to today's layout and saves it
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    kinetra::SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility,
-                                                               sound, {}, {},
-                                                               {kinetra::ActionRow{"RESET HUD", [] {}}}));
-    const auto row = kinetra_lab::settings_row("SIM CONTROLS", dotio::settings_action_rows) - 1;
+    kinetra::ViewSettings view;
+    kinetra::SettingsOverlay mirror(
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {},
+                                   {kinetra::ActionRow{"RESET HUD", [] {}}}, kinetra::view_row(view)));
+    const auto row = kinetra_lab::settings_row("SIM CONTROLS", dotio::settings_action_rows, true) - 1;
     input.tap(Key::control);
     run(*session, input, camera, 1);
     SyntheticInput mirrored;
@@ -877,21 +864,22 @@ TEST_CASE("Dotio's settings panel with MY DATA and RESET HUD fits its windows (#
             bool statistics{}, debug_mode{}, frame_times{};
             kinetra::Accessibility accessibility;
             kinetra::SoundSettings sound;
+            kinetra::ViewSettings view;
             kinetra::SettingsOverlay overlay(kinetra_lab::settings_rows(statistics, debug_mode, frame_times,
                                                                         accessibility, sound, sim, debug,
-                                                                        data),
+                                                                        data, kinetra::view_row(view)),
                                              &debug_mode);
             auto camera = window(viewport);
             SyntheticInput input;
             overlay.update(input.tap(Key::control).next_frame(), camera);
             for (const auto *label : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
-                const auto row = kinetra_lab::settings_row(label, data.size());
+                const auto row = kinetra_lab::settings_row(label, data.size(), true);
                 overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(),
                                camera);
                 REQUIRE(overlay.expanded(row));
             }
             CHECK(2 * overlay.half_extent().x <= 228);
-            CHECK(2 * overlay.half_extent().y <= 420);
+            CHECK(2 * overlay.half_extent().y <= 440);
             const float scale = kinetra::SettingsOverlay::scale(viewport);
             CHECK(2 * overlay.half_extent().y * scale <= viewport.y);
         }

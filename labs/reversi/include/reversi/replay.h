@@ -13,7 +13,7 @@ namespace reversi {
 std::string moves_text(std::span<const Move> moves);
 std::vector<Move> moves_from(std::string_view text);
 
-Match replayed(const MatchSettings &settings, std::span<const Move> moves, bool given_up);
+Match replayed(const MatchSettings &settings, std::span<const Move> moves, bool given_up, int take_backs = 0);
 
 class Replay {
   public:

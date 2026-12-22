@@ -919,6 +919,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "dotio.settings.view",
+            "View",
+            "Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.",
+            "Only the camera moves; the game runs the same in every view, so a run replays equal in each.",
+            "Press TAB in the middle of a fight; the third press brings you back.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.settings.volume",
             "Volume",
             "Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.",

@@ -11,10 +11,12 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/status_strip.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/ui/density.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -40,6 +42,7 @@ float share(std::uint64_t tick, const OpenedReplay &replay) {
 
 constexpr std::array<std::string_view, 8> studio_buttons{"BACK",  "< STEP", "PAUSE", "STEP >",
                                                          "0.25x", "FOLLOW", "DEBUG", "DOWNLOAD"};
+constexpr std::array<std::string_view, 4> list_buttons{"BACK", "PLAY", "DOWNLOAD", "OPEN A FILE"};
 constexpr std::size_t most_debug_rows() {
     std::size_t groups = 0, most_parts = 0;
     for (std::size_t group = 0; group < layer_count; ++group) {
@@ -52,7 +55,7 @@ constexpr std::size_t most_debug_rows() {
     return 2 + groups + most_parts;
 }
 
-float scene_zoom(kinetra::Vec2 viewport, kinetra::Vec2 recorded) {
+float scene_zoom(kinetra::Vec2 viewport, kinetra::Vec2 recorded, kinetra::SceneView scene) {
     if (viewport.x <= 0 || viewport.y <= 0)
         return debug_zoom_limits.minimum;
     const auto view = recorded.x > 0 && recorded.y > 0 ? recorded : viewport;
@@ -60,8 +63,22 @@ float scene_zoom(kinetra::Vec2 viewport, kinetra::Vec2 recorded) {
         const float widest = std::max(watched, studio_widest_view);
         return world_length(2 * Application::active_view * std::min(pixels, widest));
     };
-    return ui::fit_scale(viewport, {reach(view.x, viewport.x), reach(view.y, viewport.y)},
-                         debug_zoom_limits.maximum);
+    const kinetra::Vec2 whole{reach(view.x, viewport.x), reach(view.y, viewport.y)}, middle = viewport / 2;
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    camera.pixels_per_unit = ui::fit_scale(viewport, whole, debug_zoom_limits.maximum);
+    if (scene.mode == kinetra::ViewMode::flat)
+        return camera.pixels_per_unit;
+    constexpr int rounds = 12;
+    for (int round = 0; round < rounds; ++round) {
+        const auto seen = screen_bounds(kinetra::SceneCamera{camera, scene}, {whole / -2, whole / 2}, 0, 0);
+        if (!seen)
+            break;
+        const kinetra::Vec2 farthest{std::max(middle.x - seen->left(), seen->right() - middle.x),
+                                     std::max(middle.y - seen->top(), seen->bottom() - middle.y)};
+        camera.pixels_per_unit *= ui::fit_scale(middle, farthest, debug_zoom_limits.maximum);
+    }
+    return std::min(camera.pixels_per_unit, debug_zoom_limits.maximum);
 }
 
 constexpr kinetra_lab::RowCard view_cards[]{{"DEBUG VIEW", "dotio.replay.debug_view"},
@@ -98,6 +115,16 @@ float card_line(const ui::Theme &theme, float scale) {
     return (ui::text_height(theme, ui::TextRole::body) + 2 * theme.metrics.gap) * scale;
 }
 
+std::size_t rows_for(const ui::Frame &frame, std::span<const std::string_view> labels, float across) {
+    const auto &metrics = frame.theme().metrics;
+    float widest = 0;
+    for (const auto label : labels)
+        widest = std::max(widest, ui::text_width(frame.theme(), ui::TextRole::body, label));
+    const float least_button = (widest + 2 * metrics.padding) * frame.scale();
+    const float gaps = metrics.gap * frame.scale() * float(labels.size() - 1);
+    return least_button * float(labels.size()) + gaps > across ? 2 : 1;
+}
+
 StudioLayout studio_layout(const ui::Frame &frame, ui::Rect area, float text_width, bool debug_open) {
     const auto &metrics = frame.theme().metrics;
     const float scale = frame.scale();
@@ -109,13 +136,7 @@ StudioLayout studio_layout(const ui::Frame &frame, ui::Rect area, float text_wid
     const float card_height = 3 * card_line(frame.theme(), scale) + 2 * inner;
     const ui::Rect card{{area.left() + pad, area.top() + pad + row},
                         {std::min(whole, text_width * scale + 2 * inner), card_height}};
-    float widest = 0;
-    for (const auto label : studio_buttons)
-        widest = std::max(widest, ui::text_width(frame.theme(), ui::TextRole::body, label));
-    const float least_button = widest * scale + 2 * inner;
-
-    const std::size_t rows =
-        least_button * studio_buttons.size() + gap * (studio_buttons.size() - 1) > whole ? 2 : 1;
+    const std::size_t rows = rows_for(frame, studio_buttons, whole);
     const float height = row * float(rows) + gap * float(rows - 1);
     const ui::Rect buttons{{area.left() + pad, area.bottom() - pad - height}, {whole, height}};
     const ui::Rect bar{{area.left() + pad, buttons.top() - gap - row}, {whole, row}};
@@ -236,7 +257,8 @@ ReplayStudio::ReplayStudio(OpenedReplay replay) : player_(std::move(replay)), pi
         player_.set_playing(true);
 }
 
-void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) {
+void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
+                           kinetra::SceneView view, std::optional<kinetra::SceneView> settled) {
     using kinetra::Key;
     if (input.hit(Key::space))
         player_.set_playing(!player_.playing());
@@ -258,7 +280,7 @@ void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra:
         if (const auto divergence = player_.divergence())
             note_ = {divergence_text(player_.replay(), *divergence), true};
     player_.shown().mark_aided();
-    move_camera(elapsed, input, camera);
+    move_camera(elapsed, input, camera, view, settled.value_or(view));
 }
 
 void ReplayStudio::toggle_debug_panel() {
@@ -316,7 +338,8 @@ kinetra::Vec2 ReplayStudio::dragged(const kinetra::Input &input) const {
     return actions_.panning && (by_mouse || by_finger) ? actions_.pan : kinetra::Vec2{};
 }
 
-void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) {
+void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
+                               kinetra::SceneView view, kinetra::SceneView settled) {
     using kinetra::Key;
     kinetra::Input on_view = input;
     std::erase_if(on_view.fingers,
@@ -331,7 +354,10 @@ void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kine
 
     auto &world = player_.shown().simulation();
     const auto offset = world.world_offset();
-    const float scene = scene_zoom(camera.viewport, player_.recorded_view());
+    const auto fit = [&](kinetra::SceneView in) {
+        return scene_zoom(camera.viewport, player_.recorded_view(), in);
+    };
+    const float scene = fit(settled);
     if (std::exchange(frame_scene_, false)) {
         ghost_ = false;
         pixels_per_unit_ = scene;
@@ -342,13 +368,16 @@ void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kine
     camera.position = to_world(center_ - offset);
     camera.pixels_per_unit = pixels_per_unit_;
     kinetra::zoom(camera, actions_.zoom + zoom_.take_steps(),
-                  {std::min(scene, debug_zoom_limits.minimum), debug_zoom_limits.maximum});
+                  {std::min({scene, fit(view), debug_zoom_limits.minimum}), debug_zoom_limits.maximum});
     zoom_.observe(camera);
     pixels_per_unit_ = camera.pixels_per_unit;
     if (!moved)
         return;
     camera.position += pan * kinetra::pan_step(camera, elapsed, ghost_pan_pixels_per_second);
-    camera.position += camera.screen_to_world({}) - camera.screen_to_world(drag);
+    const kinetra::SceneCamera eye{camera, view};
+    const kinetra::Vec2 at = on_view.fingers.empty() ? on_view.mouse : on_view.fingers.front().position;
+    const kinetra::Vec2 from = view.mode == kinetra::ViewMode::flat ? kinetra::Vec2{} : at - drag;
+    camera.position += eye.ground(from) - eye.ground(from + drag);
     center_ = from_world(camera.position) + offset;
 }
 
@@ -464,8 +493,8 @@ StudioChoice ReplayStudio::frame(ui::Frame &frame, ui::Rect area, bool drawn_onl
     return choice;
 }
 
-void ReplayStudio::render(kinetra::Runtime &runtime) {
-    render_world(runtime, player_.shown());
+void ReplayStudio::render(kinetra::Runtime &runtime, kinetra::SceneView view) {
+    render_world(runtime, player_.shown(), view);
 }
 
 void ReplayList::set_note(const StudioNote &note) {
@@ -491,7 +520,11 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const ui::Rect bounds{area.center() - kinetra::Vec2{width, height} / 2, {width, height}};
     const auto content = ui::panel(frame, bounds, "REPLAYS", replays_card);
     const float gap = theme.metrics.gap * scale;
-    const ui::Rect buttons{{content.left(), content.bottom() - row}, {content.size.x, row}};
+    const std::size_t button_count = can_open_ ? list_buttons.size() : list_buttons.size() - 1;
+    const std::size_t rows_of_buttons = can_open_ ? rows_for(frame, list_buttons, content.size.x) : 1;
+    const float buttons_height = row * float(rows_of_buttons) + gap * float(rows_of_buttons - 1);
+    const ui::Rect buttons{{content.left(), content.bottom() - buttons_height},
+                           {content.size.x, buttons_height}};
     const float line = ui::text_height(theme, ui::TextRole::small) * scale + gap;
     const float half = (buttons.top() - gap - content.top()) / 2;
     const auto hint_lines = wrapped_within(theme, hint(), content.size.x / scale,
@@ -530,17 +563,17 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
             at.y += line;
         }
     }
-    const auto rects = button_row(buttons, can_open_ ? 4 : 3, gap);
+    const auto rects = button_rows(buttons, button_count, rows_of_buttons, gap);
     ListChoice choice;
     const bool any = !replays_.empty();
     const std::size_t selected = std::min(state_.selected, any ? replays_.size() - 1 : 0);
-    if (ui::button(frame, rects[0], "BACK", replays_card) && !drawn_only)
+    if (ui::button(frame, rects[0], list_buttons[0], replays_card) && !drawn_only)
         choice = {ListAction::back, 0};
-    if (ui::button(frame, rects[1], "PLAY", replays_card) && !drawn_only && any)
+    if (ui::button(frame, rects[1], list_buttons[1], replays_card) && !drawn_only && any)
         choice = {ListAction::play, selected};
-    if (ui::button(frame, rects[2], "DOWNLOAD", replays_card) && !drawn_only && any)
+    if (ui::button(frame, rects[2], list_buttons[2], replays_card) && !drawn_only && any)
         choice = {ListAction::download, selected};
-    if (can_open_ && ui::button(frame, rects[3], "OPEN A FILE", replays_card) && !drawn_only)
+    if (can_open_ && ui::button(frame, rects[3], list_buttons[3], replays_card) && !drawn_only)
         choice = {ListAction::open, 0};
     if (!drawn_only && frame.input().hit(kinetra::Key::escape))
         choice = {ListAction::back, 0};

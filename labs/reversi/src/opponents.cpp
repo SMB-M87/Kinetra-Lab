@@ -60,6 +60,6 @@ Answer answer(Opponent opponent, const Position &position, std::uint32_t seed) {
     if (opponent == Opponent::greedy)
         return greedy_answer(position, moves, seed);
     const SearchPlan plan = search_plan(opponent, position).value();
-    return answer_from(kinetra::alpha_beta_search(EvaluatedGame{plan.evaluation}, position, plan.settings));
+    return answer_from(kinetra::alpha_beta_search(EvaluatedGame{plan}, position, plan.settings));
 }
 }

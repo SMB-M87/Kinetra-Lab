@@ -44,7 +44,8 @@ std::vector<kinetra::SettingsRow> settings_rows(kinetra::Accessibility &accessib
     rows.insert(rows.end(), data.begin(), data.end());
     rows.emplace_back(kinetra::HelpSection{"CONTROLS",
                                            {"CLICK OR TAP  PLACE A DISC", "H  HINT", "V  LOOK INSIDE",
-                                            "R  NEW GAME", "G  YOUR GAMES", "CTRL  SETTINGS"}});
+                                            "U  TAKE BACK", "R  NEW GAME", "G  YOUR GAMES",
+                                            "M  COSTLIEST MOVE, IN YOUR GAMES", "CTRL  SETTINGS"}});
     return kinetra_lab::with_cards(std::move(rows), "reversi");
 }
 
@@ -202,6 +203,15 @@ class ReversiSession final : public Session {
                         {{"seed", table_.match().settings().seed}, {"color", std::string(side_key(human))}});
     }
 
+    bool take_back() {
+        if (!table_.take_back())
+            return false;
+        if (log())
+            log()->info("reversi.match", "taken back",
+                        {{"moves", table_.match().moves().size()}, {"count", table_.match().take_backs()}});
+        return true;
+    }
+
     void keep_end() {
         const auto result = table_.match().result();
         if (!result || end_kept_)
@@ -229,7 +239,8 @@ class ReversiSession final : public Session {
                     {{"black", disc_count(position.of(Side::black))},
                      {"white", disc_count(position.of(Side::white))},
                      {"moves", table_.match().moves().size()},
-                     {"given_up", table_.match().given_up()}});
+                     {"given_up", table_.match().given_up()},
+                     {"taken_back", table_.match().take_backs()}});
     }
 
   public:
@@ -258,6 +269,8 @@ class ReversiSession final : public Session {
         effects_.advance(played, table_, motion);
         table_.advance(played);
         insight_.advance(played, table_);
+        if (games_ && live && elapsed > 0)
+            games_->look_back();
         keep_end();
         const bool moving = moved_lock_ > 0;
         moved_lock_ = std::max(0.0, moved_lock_ - (live ? elapsed : 0));
@@ -277,6 +290,7 @@ class ReversiSession final : public Session {
         const bool again = pressed && (press.screen.new_game || press.play_again);
         const bool swapped = pressed && press.screen.swap_color;
         const bool gave_up = pressed && press.screen.give_up && table_.give_up();
+        const bool took_back = pressed && press.screen.take_back;
         const bool opened = pressed && press.open_games;
         if (games_ && awake && press.games.leave) {
             games_.reset();
@@ -292,6 +306,10 @@ class ReversiSession final : public Session {
         } else if (again || swapped || (playing && input.hit(kinetra::Key::r))) {
             const Side human = table_.match().settings().human;
             new_game(swapped ? opponent(human) : human);
+            touches_before_game_ = touches_before_turn_ = pointer.touch_events;
+        } else if ((took_back || (playing && input.hit(kinetra::Key::u))) && take_back()) {
+            if (took_back)
+                moved_lock_ = ui::EndScreenState{}.lock;
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         } else if (gave_up) {
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
@@ -311,7 +329,7 @@ class ReversiSession final : public Session {
         effects_.throw_sparks(table_, shown_layout(camera), camera, motion);
         play_moments(effects_.moments(), sound_);
         sound_.click_if(
-            again || swapped || gave_up || opened || press.games.pressed || looked ||
+            again || swapped || gave_up || took_back || opened || press.games.pressed || looked ||
             (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input))));
     }
 
