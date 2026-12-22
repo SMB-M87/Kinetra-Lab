@@ -383,12 +383,14 @@ StatisticsPlace statistics_place(const ui::Theme &theme, Vec2 viewport,
                                  const std::vector<ui::StatusRow> &rows,
                                  const ui::TouchControls<Action> *controls) {
     float left = 0, right = viewport.x;
-    if (controls && controls->shown())
-        for (const auto &state : controls->states())
+    if (controls && controls->shown()) {
+        for (const auto &state : controls->states()) {
             if (state.center.x < viewport.x / 2)
                 left = std::max(left, state.center.x + state.radius);
             else
                 right = std::min(right, state.center.x - state.radius);
+        }
+    }
     const float room = std::max(0.f, right - left - 2 * hud::margin);
     float widest = 0;
     for (const auto &row :
