@@ -902,6 +902,8 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
             const auto runs = runs_of(evaluation.runs, name, name);
             rows[c].score = bench::score_runs(baseline_runs_, runs, metric_, tuned_.direction);
             rows[c].failed = failed_constraints(runs);
+            for (const auto &scenario : bench::unmeasured_scenarios(tuned_, rows[c].score))
+                rows[c].failed.push_back(tuned_.name + ':' + scenario + " not measured");
             if (evaluation.violated[c])
                 rows[c].failed.emplace_back("invariants");
             rows[c].ranking =

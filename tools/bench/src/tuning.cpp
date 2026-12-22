@@ -440,6 +440,15 @@ std::vector<std::string> failed_constraints(const Objective &constraints, std::s
     return failed;
 }
 
+std::vector<std::string> unmeasured_scenarios(const Metric &metric, const Score &score) {
+    std::vector<std::string> names;
+    if (metric.direction == Direction::lower_is_better && !metric.zero_means_none())
+        for (const auto &worst : score.scenarios)
+            if (worst.scored && worst.value == 0)
+                names.push_back(worst.scenario);
+    return names;
+}
+
 double ranking_value(double score, Direction direction, std::size_t failed) {
     const double oriented = direction == Direction::lower_is_better ? score : -score;
     return std::clamp(oriented, -ranking_bound, ranking_bound) + constraint_penalty * double(failed);

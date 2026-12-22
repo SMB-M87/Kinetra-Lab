@@ -645,3 +645,19 @@ TEST_CASE(
     CHECK(bench::failed_constraints(limit, baseline, lost_hard) == Names{"pursuit_s"});
     CHECK(bench::failed_constraints(limit, only_easy, copy).empty());
 }
+
+TEST_CASE("a candidate that measures nothing of the tuned metric is named, a count of none is not") {
+    using bench::Direction;
+    const std::vector<bench::RunValues> baseline{run("b", "easy", 1, 2), run("b", "hard", 1, 4),
+                                                 run("b", "open", 1, 0)};
+    const std::vector<bench::RunValues> candidate{run("c", "easy", 1, 2), run("c", "hard", 1, 0),
+                                                  run("c", "open", 1, 0)};
+    const auto score = bench::score_runs(baseline, candidate, 0, Direction::lower_is_better);
+    bench::Metric metric{"pursuit_s", "pursuits", Direction::lower_is_better};
+    CHECK(bench::unmeasured_scenarios(metric, score) == std::vector<std::string>{"hard"});
+    metric.zero_is_none = true;
+    CHECK(bench::unmeasured_scenarios(metric, score).empty());
+    metric.zero_is_none = false;
+    metric.direction = Direction::higher_is_better;
+    CHECK(bench::unmeasured_scenarios(metric, score).empty());
+}
