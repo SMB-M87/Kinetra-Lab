@@ -251,6 +251,15 @@ void ReplayStudio::render(kinetra::Runtime &runtime) {
     render_world(runtime, player_.shown());
 }
 
+std::string ReplayList::hint() const {
+    if (!note_.text.empty())
+        return note_.text;
+    if (!can_open_)
+        return "Drop a replay file on the window to open it.";
+    return dialog_ ? "OPEN A FILE opens your computer's file dialog; dropping a file still works."
+                   : "OPEN A FILE adds a replay someone sent you.";
+}
+
 ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const auto &theme = frame.theme();
     const float scale = frame.scale();
@@ -262,7 +271,10 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const auto content = ui::panel(frame, bounds, "REPLAYS", replays_card);
     const float gap = theme.metrics.gap * scale;
     const ui::Rect buttons{{content.left(), content.bottom() - row}, {content.size.x, row}};
-    const ui::Rect note{{content.left(), buttons.top() - gap - row}, {content.size.x, row}};
+    const auto hint_lines = ui::wrap_text(theme, ui::TextRole::small, hint(), content.size.x / scale);
+    const float line = ui::text_height(theme, ui::TextRole::small) * scale + gap;
+    const float note_height = std::max(row, gap + static_cast<float>(hint_lines.size()) * line);
+    const ui::Rect note{{content.left(), buttons.top() - gap - note_height}, {content.size.x, note_height}};
     const ui::Rect rows{content.corner, {content.size.x, std::max(0.f, note.top() - gap - content.top())}};
     std::vector<std::string> items;
     for (const auto &listed : replays_)
@@ -271,11 +283,12 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
         items.emplace_back("No replay kept yet: every run that counts for the record keeps one.");
     ui::list(frame, rows, items, state_, replays_card);
     if (auto *runtime = frame.runtime()) {
-        const std::string text = !note_.text.empty() ? note_.text
-                                 : can_open_         ? "OPEN A FILE adds a replay someone sent you."
-                                                     : "Drop a replay file on the window to open it.";
-        ui::draw_text(*runtime, theme, ui::TextRole::small, text, note.corner + kinetra::Vec2{0, gap}, scale,
-                      note_.bad ? theme.colors.danger : theme.colors.dim);
+        kinetra::Vec2 at = note.corner + kinetra::Vec2{0, gap};
+        for (const auto &text : hint_lines) {
+            ui::draw_text(*runtime, theme, ui::TextRole::small, text, at, scale,
+                          note_.bad ? theme.colors.danger : theme.colors.dim);
+            at.y += line;
+        }
     }
     const auto rects = button_row(buttons, can_open_ ? 4 : 3, gap);
     ListChoice choice;

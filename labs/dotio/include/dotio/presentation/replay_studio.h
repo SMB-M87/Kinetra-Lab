@@ -77,10 +77,11 @@ struct ListChoice {
 
 class ReplayList {
   public:
-    ReplayList(std::vector<ListedReplay> replays, bool can_open)
-        : replays_(std::move(replays)), can_open_(can_open) {}
+    ReplayList(std::vector<ListedReplay> replays, bool can_open, bool dialog = false)
+        : replays_(std::move(replays)), can_open_(can_open), dialog_(dialog) {}
 
     ListChoice frame(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool drawn_only);
+    std::string hint() const;
     const std::vector<ListedReplay> &replays() const { return replays_; }
     void set_note(StudioNote note) { note_ = std::move(note); }
     const StudioNote &note() const { return note_; }
@@ -88,6 +89,7 @@ class ReplayList {
   private:
     std::vector<ListedReplay> replays_;
     bool can_open_{};
+    bool dialog_{};
     kinetra::ui::ListState state_;
     StudioNote note_;
 };

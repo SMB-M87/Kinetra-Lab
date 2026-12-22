@@ -931,8 +931,8 @@ struct FakePage final : kinetra_lab::PageFiles {
         media_type = type;
         return !refuse;
     }
-    void choose() override {}
-    Choice chosen(std::string &) override { return Choice::cancelled; }
+    void choose(const kinetra_lab::FileWanted &) override {}
+    kinetra_lab::TakenIn chosen() override { return {kinetra_lab::TakenIn::State::cancelled}; }
     void restart() override {}
 };
 }
@@ -1239,3 +1239,45 @@ TEST_CASE("outside Windows the command line is argv as given, already UTF-8") {
           std::vector<std::string>{"kinetra", "--data", "/home/zo\u00eb/\u6771\u4eac"});
 }
 #endif
+
+TEST_CASE("a file taken in keeps its bytes and its name, and its size is checked before it is read (#475)") {
+    using State = kinetra_lab::TakenIn::State;
+    const TemporaryFolder folder("kinetra-lab-take-in");
+    const auto bytes = every_byte();
+    const auto path = folder.path / fs::path(u8"Zo\u00eb \u6771.gif");
+    put_file(path, bytes);
+    const auto taken = kinetra_lab::take_in(path, bytes.size());
+    CHECK(taken.state == State::chosen);
+    CHECK(taken.name == "Zo\xc3\xab \xe6\x9d\xb1.gif");
+    CHECK(taken.bytes == bytes);
+    CHECK(taken.refusal.empty());
+
+    const auto over = kinetra_lab::take_in(path, bytes.size() - 1);
+    CHECK(over.state == State::too_large);
+    CHECK(over.name == taken.name);
+    CHECK(over.bytes.empty());
+    CHECK(over.refusal == taken.name + " is larger than " + std::to_string(bytes.size() - 1) + " bytes.");
+
+    const auto huge = folder.path / "huge.txt";
+    put_file(huge, "");
+    CHECK(kinetra_lab::take_in(huge, 0).state == State::chosen);
+    fs::resize_file(huge, std::uintmax_t{9} * kinetra_lab::budgets::megabyte);
+    CHECK(kinetra_lab::take_in(huge, 8 * kinetra_lab::budgets::megabyte).refusal ==
+          "huge.txt is larger than 8 MB.");
+
+    for (const auto &unread : {folder.path / "none.txt", folder.path}) {
+        const auto failed = kinetra_lab::take_in(unread, 100);
+        CHECK(failed.state == State::failed);
+        CHECK(failed.bytes.empty());
+        CHECK(failed.refusal ==
+              "Could not read " + kinetra_lab::utf8_text(unread.filename().u8string()) + ".");
+    }
+}
+
+TEST_CASE("the browser's picker gets every extension and media type wanted (#475)") {
+    CHECK(kinetra_lab::accepted_files({}) == "");
+    CHECK(kinetra_lab::accepted_files({"Open", {{"Every file"}}, 1}) == "");
+    CHECK(kinetra_lab::accepted_files(
+              {"Open", {{"Pictures", {"gif", "png"}, "image/*"}, {"Text", {"txt"}}, {"Every file"}}, 1}) ==
+          ".gif,.png,image/*,.txt");
+}

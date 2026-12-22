@@ -111,22 +111,61 @@ void import_frame(void *state) {
     if (!import.asked) {
         if (kinetra_lab_check_may_choose() == 0)
             return;
-        import.files->choose();
+        import.files->choose({"Import", {{"Kinetra-Lab data", {"json"}, "application/json"}}, chunk});
         import.asked = true;
         return;
     }
-    std::string text;
-    const auto choice = import.files->chosen(text);
-    if (choice == kinetra_lab::PageFiles::Choice::waiting)
+    const auto taken = import.files->chosen();
+    if (taken.state == kinetra_lab::TakenIn::State::waiting)
         return;
-    if (choice == kinetra_lab::PageFiles::Choice::cancelled)
+    if (taken.state != kinetra_lab::TakenIn::State::chosen)
         return finish(fail("the picker gave no file"));
-    const auto result = kinetra_lab::import_bundle(*import.store, text);
+    const auto result = kinetra_lab::import_bundle(*import.store, taken.bytes);
     std::printf("store check: %s\n", result.message.c_str());
     if (result.added.size() != 2 || !written(*import.store))
         return finish(fail("the import did not bring both entries back"));
     import.store->remove(entry);
     import.store->remove(text_entry);
+    finish(0);
+}
+
+struct Take {
+    std::string wanted;
+    std::unique_ptr<kinetra_lab::PageFiles> files{kinetra_lab::page_files()};
+    bool asked{};
+};
+
+void take_frame(void *state) {
+    using State = kinetra_lab::TakenIn::State;
+    auto &take = *static_cast<Take *>(state);
+    if (!take.asked) {
+        if (kinetra_lab_check_may_choose() == 0)
+            return;
+        take.files->choose({"Take in", {{"Pictures", {"gif"}, "image/gif"}, {"Every file"}}, 256});
+        take.asked = true;
+        return;
+    }
+    const auto taken = take.files->chosen();
+    if (taken.state == State::waiting)
+        return;
+    const std::string name = "every byte \xc3\xbc.gif";
+    std::string bytes;
+    for (int value = 0; value < 256; ++value)
+        bytes += static_cast<char>(value);
+    const bool right =
+        take.wanted == "bytes"    ? taken.state == State::chosen && taken.name == name && taken.bytes == bytes
+        : take.wanted == "empty"  ? taken.state == State::chosen && taken.name == name && taken.bytes.empty()
+        : take.wanted == "cancel" ? taken.state == State::cancelled
+        : take.wanted == "large"  ? taken.state == State::too_large && taken.bytes.empty() &&
+                                        taken.refusal == name + " is larger than 256 bytes."
+        : take.wanted == "broken"
+            ? taken.state == State::failed && taken.refusal == "Could not read " + name + "."
+            : false;
+    if (!right)
+        return finish(fail("the picker's answer '" + take.wanted + "' came as state " +
+                           std::to_string(static_cast<int>(taken.state)) + ", " + taken.name + ", " +
+                           std::to_string(taken.bytes.size()) + " bytes, " + taken.refusal));
+    std::printf("store check: took in '%s'\n", take.wanted.c_str());
     finish(0);
 }
 
@@ -190,6 +229,10 @@ int main(int argc, char **argv) {
         else if (step == "import") {
             static Import import{store};
             emscripten_set_main_loop_arg(import_frame, &import, 0, false);
+            return 0;
+        } else if (step == "take") {
+            static Take take{argc > 2 ? argv[2] : ""};
+            emscripten_set_main_loop_arg(take_frame, &take, 0, false);
             return 0;
         }
 #endif
