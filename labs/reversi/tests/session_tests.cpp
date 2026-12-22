@@ -474,6 +474,67 @@ TEST_CASE("the end screen waits while you read, and a tap that opens explain mod
     CHECK(player.table().match().settings().seed == 5);
 }
 
+TEST_CASE("a press on `?` over the end screen opens explain mode and never reaches PLAY AGAIN") {
+    struct Pointer {
+        kinetra::Device device;
+        float density;
+    };
+    constexpr double at_once = 0, open = 1;
+    constexpr int past_the_lock = 40;
+    const ui::Rect help = kinetra_lab::Guide::help_rect();
+    for (const Vec2 viewport : {desktop, phone})
+        for (const auto &[device, density] :
+             {Pointer{kinetra::Device::mouse, 1}, Pointer{kinetra::Device::touch, 1},
+              Pointer{kinetra::Device::touch, 2}}) {
+            const bool touch = device == kinetra::Device::touch;
+            Vec2 lowest = help.center();
+            while (kinetra_lab::Guide::on_help(lowest + Vec2{0, 1}, device, density))
+                ++lowest.y;
+            REQUIRE((lowest.y > kinetra::SettingsOverlay::toolbar_height) == touch);
+            for (const Vec2 point : {help.center(), lowest})
+                for (const double shown : {at_once, open})
+                    for (const int held : {0, past_the_lock}) {
+                        CAPTURE(viewport.x);
+                        CAPTURE(touch);
+                        CAPTURE(density);
+                        CAPTURE(point.y);
+                        CAPTURE(shown);
+                        CAPTURE(held);
+                        Player player(viewport, {.seed = 4});
+                        play_a_game(player, [&](Vec2 square) { player.tap(square); });
+                        player.reach_end_screen();
+                        player.wait(shown);
+                        const auto seed = [&] { return player.table().match().settings().seed; };
+                        const auto frames = [&, density = density](int count) {
+                            for (int frame = 0; frame < count; ++frame) {
+                                auto input = player.touch.input.next_frame();
+                                input.density = density;
+                                player.session->advance(player.touch.step, input, player.touch.camera);
+                                REQUIRE(seed() == 4);
+                                REQUIRE(player.session->end_screen() != nullptr);
+                            }
+                        };
+                        auto &input = player.touch.input;
+                        for (const bool explaining : {true, false}) {
+                            if (touch)
+                                input.touch_down(1, point);
+                            else
+                                input.move_to(point).press_button(kinetra::MouseButton::left);
+                            frames(held);
+                            if (touch)
+                                input.touch_up(1);
+                            else
+                                input.release_button(kinetra::MouseButton::left);
+                            frames(2);
+                            REQUIRE(player.session->explaining() == explaining);
+                        }
+                        frames(60);
+                        player.click(viewport / 2);
+                        CHECK(seed() == 5);
+                    }
+        }
+}
+
 TEST_CASE("a frame holds at most one move, also when you click before the opponent has answered") {
     const MatchSettings settings{.seed = 4};
     Player patient(desktop, settings), hasty(desktop, settings);
