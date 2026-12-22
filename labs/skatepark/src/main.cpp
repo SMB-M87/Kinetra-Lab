@@ -20,6 +20,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -71,7 +72,7 @@ int main(int argc, char **argv) {
     try {
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         int frames = 0;
-        bool parts = false;
+        bool parts = false, watch = false;
         std::optional<std::string> data;
         kinetra_lab::ControlOptions control_options;
         kinetra_lab::RecordOptions record_options;
@@ -80,6 +81,8 @@ int main(int argc, char **argv) {
             const std::string &option = arguments[i];
             if (option == "--parts")
                 parts = true;
+            else if (option == "--watch")
+                watch = true;
             else if (option == "--frames" && i + 1 < arguments.size())
                 frames = kinetra_lab::number_argument<int>(arguments[++i], "Invalid frame count", 1);
             else if (option == "--data" && i + 1 < arguments.size()) {
@@ -90,19 +93,20 @@ int main(int argc, char **argv) {
                         kinetra_lab::record_argument(option, arguments[i + 1], record_options)))
                 ++i;
             else
-                throw std::invalid_argument("Usage: kinetra_skatepark [--parts | --frames N] "
+                throw std::invalid_argument("Usage: kinetra_skatepark [--parts | [--watch] [--frames N]] "
                                             "[--data DIR|memory] " +
                                             std::string(kinetra_lab::control_usage) + ' ' +
                                             std::string(kinetra_lab::record_usage) + ' ' +
                                             std::string(kinetra_lab::log_usage));
         }
-        if (parts && frames)
-            throw std::invalid_argument("--parts prints without a window: it takes no --frames");
+        if (parts && (frames || watch))
+            throw std::invalid_argument(
+                "--parts prints without a window: it takes no --frames and no --watch");
         const bool headless = control_options.port || record_options.replay;
         kinetra_lab::check_record_options(record_options, control_options.port.has_value());
-        if (headless && (parts || frames || data))
+        if (headless && (parts || frames || watch || data))
             throw std::invalid_argument("--control-port and --replay run without a window: they take no "
-                                        "--parts, --frames or --data");
+                                        "--parts, --frames, --watch or --data");
         const auto park = skatepark::reference_park();
         if (record_options.replay)
             return replay(park, record_options, log_options);
@@ -116,16 +120,18 @@ int main(int argc, char **argv) {
         }
 #ifdef SKATEPARK_RUNTIME
         kinetra_lab::RunLog run_log(log_options, "skatepark", 0, std::cerr);
-        run_log.log().info("skatepark.run", "configuration",
-                           {{"mode", "window"}, {"parts", park.size()}, {"frames", frames}});
+        run_log.log().info(
+            "skatepark.run", "configuration",
+            {{"mode", "window"}, {"parts", park.size()}, {"frames", frames}, {"watch", watch}});
         kinetra::Runtime runtime("Skatepark", kinetra_lab::window_width, kinetra_lab::window_height,
                                  &run_log.log());
         const auto store = kinetra_lab::run_store(data);
         const launcher::Options options{
             .guide = kinetra_lab::guide_memory(store, "skatepark"), .store = store, .log = &run_log.log()};
-        launcher::run_alone(runtime, launcher::Variant::skatepark, options,
-                            skatepark::create_session(park, skatepark::reference_start(), options.guide),
-                            frames);
+        auto session = skatepark::create_session(park, skatepark::reference_start(), options.guide);
+        if (watch)
+            session->open_watch();
+        launcher::run_alone(runtime, launcher::Variant::skatepark, options, std::move(session), frames);
         run_log.log().info("skatepark.run", "ended", {});
 #else
         throw std::invalid_argument("This build has no window: run --parts, --control-port or --replay");

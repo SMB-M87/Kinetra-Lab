@@ -1,20 +1,12 @@
 #include "skatepark/presentation/ride_screen.h"
 
 #include "kinetra_lab/status.h"
+#include "skatepark/presentation/screen_parts.h"
 
-#include <kinetra/runtime/engine.h>
-#include <kinetra/runtime/settings_view.h>
-#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/simulation/solid_scene.h>
-#include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
 #include <cstddef>
-#include <iomanip>
-#include <limits>
-#include <span>
-#include <sstream>
-#include <string_view>
 #include <utility>
 
 namespace skatepark {
@@ -24,23 +16,11 @@ namespace ui = kinetra::ui;
 using kinetra::Vec2;
 using kinetra::Vec3;
 
-constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5;
-constexpr std::array<float, screen_actions.size()> button_widths{58, 60, 48};
-constexpr std::array<std::string_view, screen_actions.size()> button_cards{
-    "skatepark.hud.camera", "skatepark.hud.restart", "skatepark.hud.pause"};
-
-std::string_view label(RideAction action, bool paused) {
-    if (action == RideAction::camera)
-        return "CAMERA";
-    if (action == RideAction::restart)
-        return "RESTART";
-    return paused ? "RIDE" : "PAUSE";
-}
-
-std::string whole_number(float value, std::string_view unit) {
-    std::ostringstream text;
-    text << std::fixed << std::setprecision(0) << std::max(value, 0.f) << ' ' << unit;
-    return text.str();
+std::array<ScreenButton, screen_actions.size()> screen_buttons(bool paused) {
+    return {{{"WATCH", "skatepark.hud.watch", 50},
+             {"CAMERA", "skatepark.hud.camera", 58},
+             {"RESTART", "skatepark.hud.restart", 60},
+             {paused ? "RIDE" : "PAUSE", "skatepark.hud.pause", 48}}};
 }
 
 std::array<Vec3, 8> corners(const kinetra::Aabb3 &box) {
@@ -85,38 +65,15 @@ TouchControls ride_touch_controls() {
 }
 
 ui::Rect button_rect(RideAction action, Vec2 viewport) {
-    constexpr float inset = kinetra::SettingsOverlay::toolbar_inset;
-    float right = viewport.x - inset;
-    for (std::size_t i = screen_actions.size(); i-- > 0;) {
-        const float left = right - button_widths[i];
-        if (screen_actions[i] == action)
-            return {{left, inset}, {button_widths[i], kinetra::SettingsOverlay::toolbar_height - 2 * inset}};
-        right = left - button_gap;
-    }
-    return {};
+    const auto rects = button_rects(screen_buttons(false), viewport);
+    const auto found = std::ranges::find(screen_actions, action);
+    return found == screen_actions.end() ? ui::Rect{}
+                                         : rects[static_cast<std::size_t>(found - screen_actions.begin())];
 }
 
 std::optional<RideAction> buttons_frame(ui::Frame &frame, Vec2 viewport, bool paused) {
-    const auto actions = kinetra::ui_actions(frame.input());
-    const Vec2 at = actions.point.position;
-    std::optional<RideAction> pointed;
-    float nearest = std::numeric_limits<float>::infinity();
-    for (std::size_t i = 0; i < screen_actions.size(); ++i) {
-        const ui::Rect drawn = button_rect(screen_actions[i], viewport);
-        frame.explain(drawn, button_cards[i]);
-        const ui::Rect reach =
-            ui::touch_target(drawn, ui::touch_minimum(actions.device, frame.input().density));
-        const float away = std::abs(at.x - drawn.center().x);
-        if (reach.contains(at) && away < nearest) {
-            nearest = away;
-            pointed = screen_actions[i];
-        }
-    }
-    if (kinetra::Runtime *runtime = frame.runtime())
-        for (const auto action : screen_actions)
-            ui::draw_text_button(*runtime, frame.theme(), button_rect(action, viewport),
-                                 label(action, paused), 1, pointed == action);
-    return actions.point.started ? pointed : std::nullopt;
+    const auto pressed = buttons_frame(frame, screen_buttons(paused), viewport);
+    return pressed ? std::optional{screen_actions[*pressed]} : std::nullopt;
 }
 
 std::string doing(const Rider &rider) {
@@ -131,7 +88,7 @@ std::string doing(const Rider &rider) {
 }
 
 std::vector<ui::StatusRow> status_rows(const ui::Theme &theme, const Told &told) {
-    std::vector<ui::StatusRow> rows{{{"Speed", whole_number(told.speed * km_per_hour, "km/h")},
+    std::vector<ui::StatusRow> rows{{{"Speed", speed_text(told.speed)},
                                      kinetra_lab::running_item(theme, !told.paused),
                                      {"", told.doing}}};
     if (!told.started) {
@@ -145,20 +102,7 @@ std::vector<ui::StatusRow> status_rows(const ui::Theme &theme, const Told &told)
 
 void strip_frame(ui::Frame &frame, Vec2 viewport, const TouchControls &controls,
                  const std::vector<ui::StatusRow> &rows) {
-    const auto &theme = frame.theme();
-    const auto span = controls.free_span(viewport);
-    const float room = std::max(0.f, span.width() - 2 * strip_margin);
-    float widest = 1;
-    for (const auto &row :
-         ui::status_strip_layout(theme, rows, {}, std::numeric_limits<float>::max(), 1).rows)
-        for (const auto &item : row)
-            widest = std::max(widest, item.item.size.x);
-    const float scale = std::min(1.f, room / (widest + 2 * theme.metrics.padding));
-    const auto layout = ui::status_strip_layout(
-        theme, rows, {span.left + strip_margin, viewport.y - strip_margin}, room, scale);
-    frame.explain(layout.panel, "skatepark.hud.strip");
-    if (frame.runtime())
-        ui::draw_status_strip(*frame.runtime(), theme, rows, layout, scale);
+    strip_frame(frame, viewport, controls.free_span(viewport), rows, "skatepark.hud.strip");
 }
 
 std::string card_of(PartKind kind) {

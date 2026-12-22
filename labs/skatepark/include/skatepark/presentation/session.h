@@ -3,6 +3,7 @@
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "skatepark/park.h"
+#include "skatepark/presentation/watch_session.h"
 #include "skatepark/rider.h"
 
 #include <kinetra/runtime/lit_scene.h>
@@ -24,6 +25,8 @@ class RideSession : public kinetra_lab::Session {
     virtual const kinetra::EyeView &eye() const = 0;
     virtual const kinetra::LitScene &scene() const = 0;
     virtual std::vector<kinetra::ui::StatusRow> strip() const = 0;
+    virtual void open_watch() = 0;
+    virtual const WatchSession *watch() const = 0;
 };
 
 std::unique_ptr<RideSession> create_session(Park park, const Spot &start = {},

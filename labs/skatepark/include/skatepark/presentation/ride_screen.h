@@ -22,7 +22,8 @@ using TouchControls = kinetra::ui::TouchControls<RideAction>;
 
 TouchControls ride_touch_controls();
 
-inline constexpr std::array screen_actions{RideAction::camera, RideAction::restart, RideAction::pause};
+inline constexpr std::array screen_actions{RideAction::watch, RideAction::camera, RideAction::restart,
+                                           RideAction::pause};
 
 kinetra::ui::Rect button_rect(RideAction action, kinetra::Vec2 viewport);
 

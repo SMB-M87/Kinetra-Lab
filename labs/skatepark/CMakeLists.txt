@@ -1,6 +1,6 @@
-add_library(kinetra_skatepark_logic src/builder.cpp src/lines.cpp src/park.cpp src/parts.cpp
-    src/pieces.cpp src/pilot.cpp src/reference_park.cpp src/rider.cpp src/rider_pose.cpp src/riders.cpp
-    src/surroundings.cpp src/tricks.cpp)
+add_library(kinetra_skatepark_logic src/builder.cpp src/frame_room.cpp src/lines.cpp src/park.cpp
+    src/parts.cpp src/pieces.cpp src/pilot.cpp src/reference_park.cpp src/rider.cpp src/rider_pose.cpp
+    src/riders.cpp src/surroundings.cpp src/tricks.cpp src/watch_controls.cpp)
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
@@ -22,10 +22,12 @@ if(BUILD_TESTING)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_skatepark_presentation src/presentation/appearance.cpp
-        src/presentation/murals.cpp src/presentation/paints.cpp src/presentation/park_model.cpp
-        src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/rider_model.cpp
-        src/presentation/session.cpp src/presentation/skateboard.cpp
-        src/presentation/surroundings_model.cpp src/presentation/top_view.cpp)
+        src/presentation/crowd.cpp src/presentation/murals.cpp src/presentation/paints.cpp
+        src/presentation/park_model.cpp src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp
+        src/presentation/rider_model.cpp
+        src/presentation/screen_parts.cpp src/presentation/session.cpp src/presentation/skateboard.cpp
+        src/presentation/surroundings_model.cpp src/presentation/top_view.cpp src/presentation/watch_camera.cpp
+        src/presentation/watch_screen.cpp src/presentation/watch_session.cpp)
     target_link_libraries(kinetra_skatepark_presentation
         PUBLIC kinetra_skatepark_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
     if(BUILD_TESTING)
@@ -33,11 +35,18 @@ if(KINETRA_BUILD_RUNTIME)
             SOURCES tests/look_tests.cpp tests/play_tests.cpp tests/rider_model_tests.cpp
             LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
+        kinetra_add_doctest(kinetra_skatepark_watch_tests PREFIX kinetra_skatepark_watch
+            SOURCES tests/watch_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
+        kinetra_lab_label_long(kinetra_skatepark_watch_tests kinetra_skatepark_watch --test-suite=long)
+        kinetra_add_doctest(kinetra_skatepark_watch_soak_tests PREFIX kinetra_skatepark_watch_soak
+            SOURCES tests/watch_soak_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing
+            LABELS soak TIMEOUT 2400)
     endif()
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_skatepark_presentation_tests PREFIX kinetra_skatepark_graphics
-        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_skatepark_presentation
+        SOURCES tests/presentation_tests.cpp tests/watch_picture_tests.cpp
+        LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing
         LABELS graphics)
 endif()
 add_executable(kinetra_skatepark src/main.cpp)
@@ -49,12 +58,15 @@ if(KINETRA_BUILD_RUNTIME)
     target_link_libraries(kinetra_skatepark PRIVATE kinetra_skatepark_presentation)
 endif()
 kinetra_lab_add_smoke(skatepark kinetra_skatepark)
+kinetra_lab_add_smoke(skatepark-watch kinetra_skatepark --watch)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:frames-text kinetra_skatepark
     "^Invalid frame count" --frames abc)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:unknown kinetra_skatepark
     "^Usage: kinetra_skatepark" --unknown)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-frames kinetra_skatepark
     "^--parts prints without a window" --parts --frames 3)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-watch kinetra_skatepark
+    "^--parts prints without a window" --parts --watch)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts kinetra_skatepark
     "bowl: concrete.*Parts: 30" --parts)
 kinetra_lab_add_control_session(kinetra_skatepark_control_session kinetra_skatepark)
