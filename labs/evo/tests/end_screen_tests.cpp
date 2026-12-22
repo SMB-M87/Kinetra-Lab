@@ -196,6 +196,15 @@ TEST_CASE("the ladder on the card has every step, CART and MINE too, dim where i
     CHECK_MESSAGE(ladder_of(dry).rows.size() == 7, "a meadow without a river has no ACROSS");
 }
 
+TEST_CASE("a step on the card has the time it was reached at, not the time of the end (#1206)") {
+    auto end = ended_run(Ending::field, 6);
+    end.ladder = climbed();
+    const auto screen = evo::end_screen_of(end, "SAMI", evo::regions_settings());
+    const auto &rows = ladder_of(screen).rows;
+    CHECK(rows.at(0).cells == std::vector<std::string>{"CHILD", "0:05", "GEN 1"});
+    CHECK(rows.at(1).cells == std::vector<std::string>{"CAMP", "0:28", "GEN 2"});
+}
+
 TEST_CASE("a step from before a world was loaded has no generation, and CHILD is told as earlier (#1206)") {
     auto end = ended_run(Ending::field, 6);
     end.ladder = climbed_when_loaded();
@@ -207,6 +216,16 @@ TEST_CASE("a step from before a world was loaded has no generation, and CHILD is
     CHECK_FALSE(rows.at(1).dim);
     CHECK(rows.at(7).cells == std::vector<std::string>{"MINE", "-", ""});
     CHECK(rows.at(7).dim);
+}
+
+TEST_CASE("each ending has the explain card of its own (#1206)") {
+    const auto settings = evo::regions_settings();
+    const auto card = [&](Ending ending) {
+        return evo::end_screen_of(ended_run(ending, 6), "SAMI", settings).card;
+    };
+    CHECK(card(Ending::field) == "evo.end.field");
+    CHECK(card(Ending::river) == "evo.end.river");
+    CHECK(card(Ending::died_out) == "evo.end.died_out");
 }
 
 TEST_CASE("the ladder's words fit their columns, EARLIER beside a generation too (#1206)") {
@@ -615,6 +634,13 @@ TEST_CASE(
     const auto &screen = *session->end_screen();
     CHECK(screen.title == "THE RIVER IS REACHED");
     CHECK(screen.action == "AGAIN");
+    const auto shown = [&](std::string_view card) {
+        return std::ranges::any_of(session->explained().entries(),
+                                   [&](const auto &entry) { return entry.card == card; });
+    };
+    CHECK(shown("evo.end.river"));
+    CHECK(shown("evo.end.again"));
+    CHECK_FALSE(shown("evo.end.try_again"));
     const auto &rows = ladder_of(screen).rows;
     REQUIRE(rows.size() == 8);
     CHECK(rows[5].cells.front() == "ACROSS");
