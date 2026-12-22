@@ -123,9 +123,10 @@ TEST_CASE("a sense bar is empty exactly when it counts nothing, and food in reac
           "it is, for every creature of a crowded world with rocks and hunters (#1202)") {
     std::mt19937 random(5);
     auto settings = bare(24, 5);
-    settings.rocks = 10;
-    settings.food_at_start = 80;
-    settings.food_per_second = 10;
+    settings.half_extents = {30, 25};
+    settings.rocks = 8;
+    settings.food_at_start = 200;
+    settings.food_per_second = 20;
     const std::vector<evo::Founder> crowd{
         {evo::Brain::random(random, 0.6f), 0}, {chaser(), 1}, {chaser(), 2, evo::Role::hunter}};
     evo::World world(settings, 9, crowd);

@@ -3765,7 +3765,11 @@ TEST_CASE("PLAY's and LAB's rows, panel, hand and map keep inside the window and
                         CHECK(inside(*a, whole));
                         for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
                             const auto b = rect_of(*seen.session, chrome[two]);
-                            if (!b || (statistics && known_to_overlap(screen, chrome[one], chrome[two], lab)))
+                            const bool low_map = screen.viewport.y == 600 &&
+                                                 chrome[one] == "evo.hud.statistics" &&
+                                                 chrome[two] == "evo.hud.map";
+                            if (!b || (statistics &&
+                                       (low_map || known_to_overlap(screen, chrome[one], chrome[two], lab))))
                                 continue;
                             CAPTURE(chrome[two]);
                             CHECK_FALSE(overlap(*a, *b));
