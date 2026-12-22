@@ -3748,6 +3748,65 @@ TEST_CASE("Dotio's REPLAYS keeps its hint and its notes inside the panel, on a p
     }
 }
 
+TEST_CASE(
+    "on a 360x640 phone the longest notes of Dotio's REPLAYS are drawn whole, inside the panel (#1296)") {
+    const kinetra::Vec2 size{360, 640};
+    Runtime runtime("Dotio replays whole notes", static_cast<int>(size.x), static_cast<int>(size.y));
+    runtime.reader().read_back(true);
+    const auto theme = dotio::theme();
+    const float scale = kinetra::DebugMenu::scale(size);
+    const auto small = kinetra::ui::TextRole::small;
+    const std::string fixed = "OPEN A FILE opens your computer's file dialog; dropping a file still works.";
+    const std::string refusal =
+        std::string(kinetra_lab::longest_shown_name - 4, 'W') + ".txt is larger than 8 MB.";
+    std::string saved = "Saved to ";
+    while (saved.size() < dotio::longest_list_note - 20)
+        saved += "/a-folder";
+    saved += "/dotio.txt.";
+    REQUIRE(saved.size() <= dotio::longest_list_note);
+    for (const auto &text : {fixed, refusal, saved}) {
+        CAPTURE(text);
+        dotio::ReplayList list({}, true, true);
+        if (text != fixed)
+            list.set_note({text, false});
+        const auto input = SyntheticInput{}.next_frame();
+        kinetra::ui::FrameState state;
+        runtime.begin();
+        kinetra::ui::Frame frame(input, theme, scale, state, &runtime);
+        list.frame(frame, {{0, 0}, size}, true);
+        runtime.end();
+        const auto pixels = runtime.reader().frame();
+        const auto &entries = frame.explained().entries();
+        REQUIRE(entries.size() == 6);
+        const auto panel = entries[0].rect, rows = entries[1].rect, button = entries[2].rect;
+        const auto background =
+            pixels.pixel(static_cast<int>(panel.left()) + 4, static_cast<int>(rows.bottom()) + 3);
+        const auto last_ink = [&](float top, float bottom) {
+            int last = -1;
+            for (int y = static_cast<int>(top); y < static_cast<int>(bottom); ++y)
+                for (int x = static_cast<int>(panel.left()) + 4; x < static_cast<int>(panel.right()) - 3; ++x)
+                    if (pixels.pixel(x, y) != background)
+                        last = std::max(last, x);
+            return static_cast<float>(last);
+        };
+        const auto lines = kinetra::ui::wrap_text(theme, small, text, rows.size.x / scale);
+        REQUIRE(lines.size() > 1);
+        const float gap = theme.metrics.gap * scale;
+        const float line = kinetra::ui::text_height(theme, small) * scale + gap;
+        float top = rows.bottom() + 2 * gap;
+        for (const auto &each : lines) {
+            CAPTURE(each);
+            const float end = rows.left() + kinetra::ui::text_width(theme, small, each) * scale;
+            CHECK(end <= rows.right());
+            CHECK_MESSAGE(std::abs(last_ink(top, top + line - 1) - end) < 4,
+                          "the line does not end where its text ends");
+            top += line;
+        }
+        CHECK_MESSAGE(top <= button.top(), "the note runs into the buttons");
+        CHECK_MESSAGE(button.bottom() <= panel.bottom(), "the note pushes the buttons out of the panel");
+    }
+}
+
 #if defined(__linux__) && !defined(__EMSCRIPTEN__)
 namespace {
 class DialogDesktop {
