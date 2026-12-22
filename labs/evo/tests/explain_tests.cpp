@@ -3778,3 +3778,110 @@ TEST_CASE("PLAY's and LAB's rows, panel, hand and map keep inside the window and
                 }
         }
 }
+
+TEST_CASE("the overlays' legend keeps its title and a row where the desktop's hand or LAB's SEE row "
+          "reaches into its column, with every overlay on and the statistics open, and the SEE row above it "
+          "still takes a press on each of its buttons (#1229, #1202)") {
+    for (const Vec2 viewport : {Vec2{800, 800}, Vec2{1024, 800}, Vec2{1280, 800}, Vec2{1366, 768}}) {
+        for (const auto &[lab, chosen] : {std::pair{false, false}, std::pair{false, true},
+                                          std::pair{true, false}, std::pair{true, true}}) {
+            CAPTURE(viewport.x);
+            CAPTURE(lab);
+            CAPTURE(chosen);
+            auto camera = window(viewport);
+            SyntheticInput input;
+            auto session = desktop_session(evo::Configuration::open_world, camera, input);
+            auto &application = session->application();
+            application.set_view(lab ? evo::View::lab : evo::View::play);
+            application.debug = application.statistics = true;
+            application.overlays = {true, true, true, true, true, true};
+            if (chosen)
+                application.follow(application.world().creatures().back().id);
+            run(*session, input, camera, 1);
+            const auto legend = rect_of(*session, "evo.overlay.legend");
+            REQUIRE(legend.has_value());
+            const kinetra::Input none{};
+            kinetra::ui::FrameState state;
+            const kinetra::ui::Frame frame(none, evo::theme(), kinetra::DebugMenu::scale(viewport), state);
+            CHECK(legend->size.y >= kinetra::ui::legend_height(frame, 1, {}));
+            check_cells_pick(*session, input, camera);
+            if (!lab)
+                continue;
+            const auto see = evo::see_row(application, viewport, nullptr, evo::theme());
+            REQUIRE(see.has_value());
+            for (std::size_t index = 0; index < evo::see_layers.size(); ++index) {
+                CAPTURE(index);
+                const bool on = application.sees(evo::see_layers[index]);
+                input.move_to(see->buttons[index].center()).click();
+                run(*session, input, camera, 1);
+                CHECK(application.sees(evo::see_layers[index]) != on);
+                CHECK(application.legend_open);
+                CHECK(application.overlays.any());
+            }
+        }
+    }
+}
+
+TEST_CASE("the desktop's hand leaves the statistics sheet's close button free after it stepped aside for the "
+          "folded map (#1229)") {
+    auto settings = settings_of(evo::Configuration::open_world);
+    settings.ecology = evo::Ecology::flow;
+    for (const Vec2 viewport : {Vec2{640, 650}, Vec2{640, 680}, Vec2{700, 650}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        std::mt19937 random(7);
+        std::vector<evo::Founder> founders;
+        for (std::uint8_t tribe = 0; tribe < 3; ++tribe)
+            founders.push_back({evo::Brain::random(random, 0.6f), tribe});
+        auto session = evo::create_session(7, std::move(founders), settings,
+                                           std::make_shared<kinetra_lab::GuideMemory>());
+        auto &application = session->application();
+        auto camera = window(viewport);
+        SyntheticInput input;
+        show_paused(*session, input, camera);
+        application.debug = application.map_folded = true;
+        for (const auto view : {evo::View::play, evo::View::lab}) {
+            application.set_view(view);
+            CAPTURE(application.lab());
+            application.statistics = true;
+            run(*session, input, camera, 1);
+            const auto hand = rect_of(*session, "evo.hand.toolbar");
+            const auto close = rect_of(*session, "evo.hud.statistics_close");
+            const auto map = evo::map_layout(application, evo::theme(), viewport);
+            REQUIRE(hand.has_value());
+            REQUIRE(close.has_value());
+            REQUIRE(map.has_value());
+            CHECK_FALSE(overlap(*hand, *close));
+            CHECK_FALSE(overlap(*hand, map->bounds));
+            input.move_to(close->center()).click();
+            run(*session, input, camera, 1);
+            CHECK_FALSE(application.statistics);
+        }
+    }
+}
+
+TEST_CASE(
+    "the desktop's hand has a place with the statistics closed in a window lower than the hand (#1229)") {
+    for (const Vec2 viewport : {Vec2{640, 90}, Vec2{500, 150}}) {
+        for (const auto &[debug, view] :
+             {std::pair{false, evo::View::play}, std::pair{true, evo::View::play},
+              std::pair{false, evo::View::lab}, std::pair{true, evo::View::lab}}) {
+            CAPTURE(viewport.x);
+            CAPTURE(debug);
+            auto camera = window(viewport);
+            SyntheticInput input;
+            auto session = desktop_session(evo::Configuration::meadow, camera, input);
+            auto &application = session->application();
+            application.set_view(view);
+            CAPTURE(application.lab());
+            application.debug = debug;
+            application.statistics = false;
+            run(*session, input, camera, 1);
+            const auto hand = rect_of(*session, "evo.hand.toolbar");
+            REQUIRE(hand.has_value());
+            CHECK(hand->top() >= kinetra::SettingsOverlay::toolbar_height);
+            CHECK(hand->right() == std::max(viewport.x, hand->size.x + 2 * evo::HandToolbar::margin) -
+                                       evo::HandToolbar::margin);
+        }
+    }
+}

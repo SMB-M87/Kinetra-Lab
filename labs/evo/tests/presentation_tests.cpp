@@ -2087,6 +2087,22 @@ void warp_on_desktop(SDL_Window *window, Vec2 point) {
     SDL_WarpMouseInWindow(window, static_cast<int>(point.x), static_cast<int>(point.y));
 }
 
+void point_on_desktop(kinetra::Runtime &runtime, SDL_Window *window, Vec2 point) {
+    const auto arrived = [&] {
+        const auto mouse = runtime.input().mouse;
+        return static_cast<int>(mouse.x) == static_cast<int>(point.x) &&
+               static_cast<int>(mouse.y) == static_cast<int>(point.y);
+    };
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        warp_on_desktop(window, point);
+        REQUIRE(runtime.poll(false));
+        if (arrived())
+            return;
+        SDL_Delay(10);
+    }
+    REQUIRE_MESSAGE(arrived(), "the desktop's pointer never reached the point the test moved it to");
+}
+
 }
 
 TEST_CASE(
@@ -2193,8 +2209,7 @@ TEST_CASE("on the desktop the hand's ring and the drought frame stay off the ope
     REQUIRE(runtime.poll(false));
     SDL_Window *window = SDL_GL_GetCurrentWindow();
     const auto frame_at = [&](Vec2 pointer) {
-        warp_on_desktop(window, pointer);
-        REQUIRE(runtime.poll(false));
+        point_on_desktop(runtime, window, pointer);
         session->advance(0, input.next_frame(), runtime.camera);
         session->render(runtime);
     };
