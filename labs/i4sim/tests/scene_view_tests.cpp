@@ -471,7 +471,9 @@ TEST_CASE("in COMPARE a click on a mover's drawn top selects it, also after a dr
                 Camera2D half;
                 half.viewport = sides.a.size;
                 i4sim::ViewControl control;
-                control.frame_scene_now(half, simulation.blueprint().dimension);
+                control.frame_scene_now(
+                    half, simulation.blueprint().dimension, view,
+                    i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::producer));
 
                 const Vec2 grab = dragged.center() + Vec2{30, 60};
                 played.input.move_to(grab).press_button(kinetra::MouseButton::left);
