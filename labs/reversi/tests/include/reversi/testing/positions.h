@@ -3,6 +3,7 @@
 #include "reversi/board.h"
 #include "reversi/game.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -42,6 +43,28 @@ inline Position diagram(const std::array<std::string_view, board_side> &rows, Si
         }
     }
     return position;
+}
+
+inline std::vector<Move> moves_of(const Position &position) {
+    std::vector<Move> moves;
+    Game{}.moves(position, moves);
+    return moves;
+}
+
+inline Position colours_swapped(const Position &position) {
+    return {.discs = {position.of(Side::white), position.of(Side::black)},
+            .to_move = opponent(position.to_move)};
+}
+
+inline kinetra::GameValue brute_force(const Game &game, const Position &position) {
+    if (const auto end = game.terminal_value(position))
+        return *end;
+    std::vector<Move> moves;
+    game.moves(position, moves);
+    std::vector<kinetra::GameValue> values;
+    for (const Move move : moves)
+        values.push_back(brute_force(game, game.apply(position, move)));
+    return game.maximizing(position) ? *std::ranges::max_element(values) : *std::ranges::min_element(values);
 }
 
 inline std::uint64_t perft(const Game &game, const Position &position, int depth) {

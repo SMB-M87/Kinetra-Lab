@@ -1,32 +1,52 @@
 #include "reversi/opponents.h"
 
+#include "reversi/search.h"
+
 #include <kinetra/simulation/random.h>
 
-#include <bit>
+#include <algorithm>
 #include <random>
 #include <stdexcept>
 
 namespace reversi {
 namespace {
-Move any_placement(Bitboard open, std::uint32_t seed) {
+Move draw(const std::vector<Move> &moves, std::uint32_t seed) {
     std::mt19937 random(seed);
-    for (int skipped = kinetra::uniform_index(random, disc_count(open)); skipped > 0; --skipped)
-        open &= open - 1;
-    return Move{static_cast<Square>(std::countr_zero(open))};
+    const int index = kinetra::uniform_index(random, static_cast<int>(moves.size()));
+    return moves[static_cast<std::size_t>(index)];
+}
+
+Answer greedy_answer(const Position &position, const std::vector<Move> &moves, std::uint32_t seed) {
+    Answer result{.depth = 1, .nodes = moves.size()};
+    int most = -1;
+    std::vector<Move> best;
+    for (const Move move : moves) {
+        const int flipped = disc_count(flips(position, position.to_move, move.square));
+        result.values.push_back({move, disc_difference(play(position, move))});
+        if (flipped > most) {
+            most = flipped;
+            best.clear();
+        }
+        if (flipped == most)
+            best.push_back(move);
+    }
+    result.move = draw(best, seed);
+    result.value = disc_difference(play(position, result.move));
+    result.principal_variation = {result.move};
+    return result;
 }
 }
 
 Answer answer(Opponent opponent, const Position &position, std::uint32_t seed) {
-    const Bitboard open = placements(position, position.to_move);
-    if (open == 0) {
-        if (finished(position))
-            throw std::invalid_argument("reversi::answer: the game is over");
-        return {pass_move};
-    }
-    switch (opponent) {
-    case Opponent::random:
-        return {any_placement(open, seed)};
-    }
-    throw std::invalid_argument("reversi::answer: no opponent has that number");
+    std::vector<Move> moves;
+    Game{}.moves(position, moves);
+    if (moves.empty())
+        throw std::invalid_argument("reversi::answer: the game is over, no move to answer with");
+    if (opponent == Opponent::random)
+        return {.move = draw(moves, seed)};
+    if (opponent == Opponent::greedy)
+        return greedy_answer(position, moves, seed);
+    const SearchPlan plan = search_plan(opponent, position).value();
+    return answer_from(kinetra::alpha_beta_search(EvaluatedGame{plan.evaluation}, position, plan.settings));
 }
 }
