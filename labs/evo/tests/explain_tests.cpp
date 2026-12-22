@@ -1723,6 +1723,15 @@ TEST_CASE(
         const auto &application = session->application();
         const auto content =
             evo::map_content(application, kinetra::ui::default_theme(), evo::camera_view(camera));
+        const auto on_map = [&](Vec2 point) {
+            return std::ranges::any_of(content.areas,
+                                       [&](const auto &area) { return area.area.overlaps({point, point}); });
+        };
+        const auto &terrain = *application.world().open_terrain();
+        for (const auto cell : terrain.revealed()) {
+            const auto *tile = terrain.at(kinetra::grid_cell_center(cell, evo::OpenTerrain::tile_size));
+            CHECK(on_map(tile->area.center()) == tile->explored);
+        }
         REQUIRE_FALSE(application.clusters().empty());
         kinetra::ui::FrameState state;
         const kinetra::Input none{};

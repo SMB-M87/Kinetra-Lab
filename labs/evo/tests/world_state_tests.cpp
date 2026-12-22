@@ -161,6 +161,8 @@ TEST_CASE("a stored open world keeps the terrain it revealed, and goes on, settl
     const auto *far = again.open_terrain()->at({320, 320});
     REQUIRE(far);
     CHECK(far->rock.position == world.open_terrain()->at({320, 320})->rock.position);
+    CHECK_FALSE(world.open_terrain()->at({320, 320})->explored);
+    CHECK(far->explored);
     evo::testing::run(world, 600);
     evo::testing::run(again, 600);
     CHECK(stored(again) == stored(world));
