@@ -217,6 +217,19 @@ TEST_CASE("line files make their folder, start each file empty and append one li
     CHECK(!fs::exists(folder.path / "outside.jsonl"));
 }
 
+TEST_CASE("line files write each line whole at once, so another program can read them (#1203)") {
+    const TemporaryFolder folder("kinetra_lab_storage_line_files_whole");
+    kinetra_lab::LineFiles files(folder.path);
+    files.open("run.jsonl");
+    std::string expected;
+    for (const std::size_t length : {1u, 700u, 5000u, 20000u, 3u}) {
+        const std::string text(length, 'x');
+        files.line("run.jsonl", text);
+        expected += text + '\n';
+        CHECK(file_text(folder.path / "run.jsonl") == expected);
+    }
+}
+
 TEST_CASE("line files refuse a folder or a file they cannot make") {
     const TemporaryFolder folder("kinetra_lab_storage_line_files_refused");
     put_file(folder.path / "file", "not a folder");
