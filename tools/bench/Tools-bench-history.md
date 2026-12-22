@@ -1,4 +1,4 @@
-# Experiment history
+# Experiment history: did a lab slowly get worse?
 
 Some changes make a lab a little worse without anyone noticing at the time. So after every merge the same experiments are played again and the results are kept. A web page draws them as lines over time: [the experiment results](https://smb-m87.github.io/Kinetra-Lab/bench/). A flat line means that nothing changed; a step means that a merge changed how a lab behaves.
 

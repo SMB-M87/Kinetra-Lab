@@ -1,4 +1,4 @@
-# Panels in every lab
+# The panels you find in every lab
 
 Demo and Evo could hardly be more different, and still you find the same buttons in the same corner, the same settings in the same order and the same menu for looking inside. This page describes those panels: what each setting does, and what happens to the lab while a panel is open.
 

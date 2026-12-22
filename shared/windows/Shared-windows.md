@@ -1,4 +1,4 @@
-# Windows
+# Kinetra-Lab on Windows
 
 Kinetra-Lab runs as a normal Windows program. You can make it on a Linux system inside Windows (WSL) or on Windows itself. This page has both ways, and tells what to expect of the result. If you only want to play, download the ready-made zip from the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases) instead.
 

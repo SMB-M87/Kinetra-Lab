@@ -1,4 +1,4 @@
-# The command line
+# Running Evo from the command line
 
 The launcher shows three worlds of Evo. The lab also has a program of its own, which can do far more: found any world, run it for hours without a window, film it, store it, and let creatures compete. This page shows what you can ask of it, with an example for each, and where its options are listed.
 

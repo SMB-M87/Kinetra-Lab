@@ -1,4 +1,4 @@
-# Bodies and genes
+# Bodies and genes of Evo's creatures
 
 A creature in Evo is more than its brain. It has a body with weight that cannot stop on the spot, and a character that makes one bold and another shy. Both can be inherited with small changes. This page explains how bodies move, what it costs to be big, and which traits evolution can shape beside the brain.
 

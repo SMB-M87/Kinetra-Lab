@@ -1,4 +1,4 @@
-# Evo: decisions
+# Why Evo is built the way it is
 
 Evo is a world where creatures eat, breed, die and slowly learn to live together, and where nobody tells them how. Such a world can be built in a hundred ways. These pages explain why it is built this way: which choice was made, what it costs, and what would break if you changed it.
 

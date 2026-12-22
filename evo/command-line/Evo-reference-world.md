@@ -1,4 +1,4 @@
-# Options for a world
+# Evo's options for a world
 
 These options decide what kind of world you get: where it lies, who lives in it, how they are built and what they can learn. Each has a short line here and a link to the page that explains the idea. Leaving an option out gives the default.
 

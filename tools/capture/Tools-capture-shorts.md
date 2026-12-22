@@ -1,4 +1,4 @@
-# Shorts
+# Shorts: upright videos of one idea
 
 A short is an upright video of 20 to 60 seconds with one idea, made for a phone. It is meant for people who have never heard of the project: it shows one surprising thing and leads them to the repository. The program tells it itself, in the first person. Like all pictures here, shorts are rendered from a script and not recorded by hand.
 

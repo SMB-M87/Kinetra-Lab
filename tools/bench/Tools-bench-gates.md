@@ -1,4 +1,4 @@
-# Gates
+# Gates: what must hold in an experiment
 
 The normal verdict asks whether a candidate is better. Sometimes that is the wrong question. Turning a factory floor by 90 degrees should change nothing, so "better" would be as suspicious as "worse". And a promise such as "robots never touch" is broken by one touch in three hundred runs. For such questions an experiment names *gates*: the exact things that must hold.
 

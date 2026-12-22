@@ -1,4 +1,4 @@
-# The river
+# Evo's river between a tribe and its stone
 
 On this map a river separates a tribe from the stone it needs. There are two places to wade across. The question it asks is whether a family can learn the way, and pass it on, instead of stumbling across by chance each time.
 

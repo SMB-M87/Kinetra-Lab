@@ -1,4 +1,4 @@
-# Scenes turned, moved and reordered
+# Demo's scenes turned, moved and reordered
 
 Four agents pass each other in a corridor from left to right. Turn the scene a quarter and they do so from top to bottom, but otherwise nothing should be different. You do not need to know how such a scene *ought* to go to test that. This page tells which of these comparisons Demo makes, and the one scene that fails them.
 

@@ -1,4 +1,4 @@
-# Tuning a variant
+# Letting the experiment harness tune a variant
 
 Some settings have no obviously right value. How strongly should an enemy be drawn toward the player: 0.8, or 1.2? Tuning lets the computer search. It tries many values, keeps the ones that do well, and tries again around those. At the end it checks the winner on rounds it has never seen.
 

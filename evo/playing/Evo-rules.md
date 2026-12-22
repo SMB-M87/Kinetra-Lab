@@ -1,4 +1,4 @@
-# Changing the rules while it runs
+# Changing Evo's rules while it runs
 
 What happens to a family when food becomes scarce? You can wait for a drought, or you can make one that lasts. LAB has a panel with four rules of the world: how fast food grows, how much children differ from their parents, how many hunters a night brings, and how fast time runs. You change a rule and watch what it does to this very world. This page tells how, and what the program promises about it.
 

@@ -1,4 +1,4 @@
-# Why brains and schools work this way
+# Why Evo's brains and schools work this way
 
 A creature in Evo gets what it knows in two ways: from a school before the world starts, and from generations of selection inside it. Most choices on this page keep those two apart, so that each can be measured. The rest keep old brains usable when a new idea is added.
 

@@ -1,4 +1,4 @@
-# Housekeeping workflows
+# Workflows that keep Kinetra-Lab tidy
 
 Besides building and publishing, a number of small workflows keep the project tidy. They give labels, look after the wiki, remove forgotten branches and turn security warnings into issues. Each does one thing. This page tells what that is, when it happens, and what to watch out for.
 

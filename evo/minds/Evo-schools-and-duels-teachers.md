@@ -1,4 +1,4 @@
-# Learning from the labs
+# How Evo's creatures learn from the other labs
 
 Before a creature lives in a world of its own, it can learn to move by watching. Its teachers are the characters of three other labs, whose behavior was written by hand. This page tells how watching turns into lessons, what each lab teaches, and which extra lessons were tried and left out.
 

@@ -1,4 +1,4 @@
-# Logic file access check
+# Checking that lab logic never touches files
 
 The rules of a lab must work everywhere: in a test, in an experiment without a window, in a browser that has no ordinary files. So that part of the code, the *logic*, may not open or change files. It hands out text, and a program around it decides where the text goes. This check reads every pull request and fails when logic starts to do its own file work.
 

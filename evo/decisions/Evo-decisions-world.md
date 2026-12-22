@@ -1,4 +1,4 @@
-# Why the world and its bodies work this way
+# Why Evo's world and its bodies work this way
 
 The world of Evo must be interesting to watch, give the same result on every computer, and stay comparable with last month's measurements. Those wishes pull in different directions. This page tells how the choices about places, bodies, hunters and energy settle it.
 

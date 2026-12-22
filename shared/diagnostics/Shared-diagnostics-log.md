@@ -1,4 +1,4 @@
-# Run log
+# The run log: a lab's diary
 
 A run log is the diary of a lab: when it started and with what, which mover got stuck at which tick, what you changed in the debug menu, how it ended. You ask for it with one option, and you can read it by eye or with any tool that understands JSON.
 

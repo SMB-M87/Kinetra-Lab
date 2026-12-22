@@ -1,4 +1,4 @@
-# Combat and difficulty
+# Combat and difficulty in Dotio
 
 You have two reserves: health, which keeps you alive, and mana, which you shoot with. Enemies take the first, shooting costs the second, and killing gives some of both back. This page gives the numbers, what the four difficulties change, and how the game decides that it is time for a new enemy.
 

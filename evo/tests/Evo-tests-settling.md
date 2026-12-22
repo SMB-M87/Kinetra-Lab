@@ -1,4 +1,4 @@
-# Testing camps, one line, night and river
+# Testing Evo's camps, one family, night and river
 
 Settling is a chain: wood, a camp, a fire, a hut, a field. If one link breaks, the story simply stops, and you would have to watch for minutes to notice. These tests check each link in a small scene, and then the whole chain on real seeds, against the times that were measured.
 

@@ -1,4 +1,4 @@
-# Measuring a change
+# Measuring whether a change made a lab faster
 
 You changed something and want to know whether a lab became faster or slower. That takes less than you might think: one build, one command per lab and the patience to run it three times, before and after. This page has the commands, how to find out *where* the time goes, and what makes a comparison fair.
 

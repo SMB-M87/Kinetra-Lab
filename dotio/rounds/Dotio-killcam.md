@@ -1,4 +1,4 @@
-# The killcam
+# How Dotio's killcam works
 
 When you die, the last five seconds play again in a small window on the end screen, next to the line of your health in those same seconds. So you can see which arrow it was, and where it came from. It is not a film. The game goes back five seconds and simply plays them again.
 

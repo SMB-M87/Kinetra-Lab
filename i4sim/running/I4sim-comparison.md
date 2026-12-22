@@ -1,4 +1,4 @@
-# Two runs side by side
+# Two i4sim runs side by side
 
 Does a traffic rule help, or does it only look busy? To find out, i4sim runs the same factory twice in one window: the same floor, the same orders, one setting different. The measurements of both stand between them, and you see them drift apart while you watch.
 

@@ -1,4 +1,4 @@
-# Passing head-on
+# How i4sim's movers pass head-on
 
 Two people walk toward each other in a wide hallway. Without a word, one moves a little left and the other a little right. Movers cannot do that by themselves: they drive on, brake in front of each other, and lose time. *Predictive passing* lets two movers agree on a side while they are still apart. It is one of i4sim's traffic policies and is off by default.
 

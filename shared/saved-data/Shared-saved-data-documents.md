@@ -1,4 +1,4 @@
-# Documents and large files
+# How the labs store documents and large files
 
 A file written today will be read by a program from next month, and the other way around. It may also be half written, or edited by hand. This page tells how the labs store data so that none of that loses anything: small data as versioned documents, large files within a budget, and long records line by line.
 

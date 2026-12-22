@@ -1,4 +1,4 @@
-# Observed runs
+# Observed runs: writing down what happens in Evo
 
 When a run without a window ends, its census is a few lines on a screen, and the story is gone. An observed run writes the story down: who was born to whom, who died and why, what each tribe knew and built. You can then ask questions afterwards that you had not thought of before.
 

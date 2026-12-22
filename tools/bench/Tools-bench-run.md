@@ -1,4 +1,4 @@
-# Running an experiment
+# Running an experiment with the harness
 
 An experiment is a small text file. It names what to play, for how long, with which random seeds and which variants to try. The harness plays every combination and writes one line of results per run. This page explains the file, the command, what comes out, and how to use a run to prove that a change altered nothing.
 

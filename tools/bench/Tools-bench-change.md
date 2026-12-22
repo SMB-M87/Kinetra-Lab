@@ -1,4 +1,4 @@
-# Changing the harness
+# Changing the experiment harness
 
 The harness itself knows no game. Kinetra runs the matrix of runs and does the statistics; each lab explains its own scenarios and measures; the tool in between reads files, writes tables and gives the verdict. This page is for whoever adds a lab, a measure or a rule.
 

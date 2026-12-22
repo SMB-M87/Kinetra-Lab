@@ -1,4 +1,4 @@
-# Labs
+# What the labs have in common
 
 A lab is a small program built on the Kinetra engine to try something out: a crowd that avoids itself, a survival game with thinking enemies, a factory floor, a world of artificial creatures. There are four you can play, and each owns its own rules, its own look and its own tests. A fifth, [Reversi](Reversi), has only its rules so far. [Skatepark](Skatepark) has a park to look at. This page tells what they have in common, so that you do not have to learn it four times.
 

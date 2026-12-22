@@ -1,4 +1,4 @@
-# The endless maze
+# How Dotio's endless maze is made
 
 You can walk in one direction for an hour and never meet an edge. The maze is not stored anywhere and is not made in advance. It is computed, piece by piece, just ahead of you, and always the same way for the same seed.
 

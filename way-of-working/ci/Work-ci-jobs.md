@@ -1,4 +1,4 @@
-# The build jobs
+# How CI builds and tests Kinetra-Lab
 
 If a change can break something, CI builds and tests the project on Linux, on Windows and for the browser. After the merge, slower checks follow on the main branch. This page tells what each job proves and which traps it avoids. Read it before you change one: many of its odd lines are there because of a fault that somebody ran into.
 

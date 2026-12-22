@@ -1,4 +1,4 @@
-# The hand
+# Helping Evo's creatures with the hand
 
 You are not only a spectator in Evo. With a right click, or a finger held still, you can drop food where it is needed or give a camp the wood that keeps its fire alive through the night. This page tells what your hand can do, why it runs out, and how the game keeps track of your help.
 

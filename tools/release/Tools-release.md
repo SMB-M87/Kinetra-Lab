@@ -1,4 +1,4 @@
-# Windows release and web page
+# How the download and the web page are made
 
 You can try the labs without building anything: download a zip for Windows, or open a page in your browser. Both are made automatically from the source code. This page tells how to get them and how to check that a download is genuine. Its subpages explain how they are made and published.
 

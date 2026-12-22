@@ -1,4 +1,4 @@
-# The web page
+# How the labs run in a browser
 
 The labs also run in a browser, with nothing to install: [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/). It is the same launcher with the same four labs, translated for the browser. The page always shows the newest merged state, so new work can be tried on the day it is merged, on a phone too.
 

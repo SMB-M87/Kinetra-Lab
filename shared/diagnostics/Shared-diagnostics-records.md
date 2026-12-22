@@ -1,4 +1,4 @@
-# Run records
+# Run records: playing a lab's run again
 
 You drove a lab through an hour of commands and at tick 160 something went wrong. A run record keeps that. It holds the seed, the settings and every command, so the lab can do the whole thing again and stop at the tick you want to see. This page tells how to make one, how to play it, and how it becomes a test.
 

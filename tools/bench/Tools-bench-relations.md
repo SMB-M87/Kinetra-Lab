@@ -1,4 +1,4 @@
-# Metamorphic relations
+# Metamorphic relations between two runs of a lab
 
 How do you test a simulation when nobody knows the right answer? You cannot look up how many products a factory should make. But you do know that it should make as many when the whole floor is turned a quarter. Such a rule, about how two runs relate and not about one result, is a *metamorphic relation*. This page lists the ones the labs use.
 

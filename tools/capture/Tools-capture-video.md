@@ -1,4 +1,4 @@
-# A version's video
+# Making a version's video
 
 Each official version has a video of a few minutes about what is new. It is not recorded by hand: a script films the labs, a computer voice speaks the text, and an edit puts them together. This page tells how to make one, what the workflow does, and what a person still has to look at.
 

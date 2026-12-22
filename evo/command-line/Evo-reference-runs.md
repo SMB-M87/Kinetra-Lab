@@ -1,4 +1,4 @@
-# Options for a run
+# Evo's options for a run
 
 These options decide what the program does with a world: show it, run it without a window, film it, store it, observe it, or set creatures against each other. The last section lists which of them exclude each other, because most jobs accept only a few of the rest.
 

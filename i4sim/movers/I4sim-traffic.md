@@ -1,4 +1,4 @@
-# Traffic policies
+# i4sim's traffic policies for narrow corridors
 
 Two movers enter a corridor that is one mover wide, each from its own end. In the middle they meet, and there they stay. No steering can solve that, because there is no room to steer. It has to be prevented before they go in, by a traffic rule. i4sim has seven such rules, called *policies*. This page lists them and explains the ones for narrow places.
 

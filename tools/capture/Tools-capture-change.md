@@ -1,4 +1,4 @@
-# Changing the captures
+# Changing a picture or clip in the documentation
 
 A picture in the documentation should show how the program looks today. When it no longer does, you record it again, and sometimes the script has to change first. This page says what to change for what, and which rules keep the pictures repeatable.
 

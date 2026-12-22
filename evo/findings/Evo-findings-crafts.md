@@ -1,4 +1,4 @@
-# What fire, fields and engines are worth
+# What fire, fields and engines are worth in Evo
 
 In a settling world creatures light fires, build huts, sow fields and in the end smelt metal. All of that takes time in which they do not eat. Is it worth it? Fire is, by a wide margin, as soon as there are hunters. Fields help a little, and industry about breaks even. And work turns out to pay the tribe but not the one who does it.
 

@@ -1,4 +1,4 @@
-# Mathematics check
+# Checking that no lab writes its own mathematics
 
 Turning a vector, measuring a distance, drawing a random number: every lab needs these. If each writes its own, there are soon four versions, and a fault that is repaired in one lives on in the others. So such mathematics exists once, in Kinetra. This check reads every pull request and fails when a lab starts to write its own again.
 

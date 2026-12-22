@@ -1,4 +1,4 @@
-# Stored generations and worlds
+# Evo's stored generations and worlds
 
 You can keep creatures of Evo in two ways. A stored *generation* keeps who they were: their brains, to be put in a fresh meadow. A stored *world* keeps everything, so it goes on as if it had never stopped. Both are text files that read the same on every computer.
 

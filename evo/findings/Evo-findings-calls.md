@@ -1,4 +1,4 @@
-# Hunters, calls and food in patches
+# What Evo's creatures do with hunters and calls
 
 Creatures in Evo can call, and nobody told them what a call means. Would they find a use for it: a warning, or a dinner bell? This page follows that question. It first looks at the hunters that could make a warning useful, and then at food in patches that could make news worth hearing. The answer was a surprise: calling is a habit and not a profit.
 

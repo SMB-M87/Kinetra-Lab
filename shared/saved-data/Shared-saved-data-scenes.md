@@ -1,4 +1,4 @@
-# Scene files
+# Scene files: changing a scene without building
 
 You can change a scene without being able to build the program: more agents, other walls, another gravity. You edit a text file, start it, and if something is wrong the program tells you every mistake at once, with its place. This page explains how such a file is built and read. To make one, go to [your own scenes](Demo-scenes).
 

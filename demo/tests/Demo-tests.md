@@ -1,4 +1,4 @@
-# Demo's tests
+# How Demo is tested
 
 A crowd is hard to test. There is no right answer for where agent 17 should be after a minute, and yet you want to notice when a change makes the crowd worse. Demo therefore tests three things: rules that must always hold, runs that may not change unnoticed, and in experiments, whether the crowd as a whole gets better. This page tells what there is and how to run it.
 

@@ -1,4 +1,4 @@
-# The standing checks
+# Four questions about i4sim, asked after every change
 
 Some questions about i4sim come back with every change to the engine or the factory. Does the result depend on how finely we cut the time? Does the guarantee against contacts really hold? Is that one policy still worth having? For each there is an experiment that answers it. This page explains the four, with their latest answer.
 

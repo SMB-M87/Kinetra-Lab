@@ -1,4 +1,4 @@
-# Why files and codes look as they do
+# Why Evo's files and codes look as they do
 
 A world in Evo must be able to stop, travel to another computer and go on as if nothing happened. A creature must fit in a chat message. And a file from last year must still open. This page explains what those three demands did to the formats.
 

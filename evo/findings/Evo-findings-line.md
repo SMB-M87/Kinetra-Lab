@@ -1,4 +1,4 @@
-# How fast one line grows
+# How fast one family grows in Evo
 
 Evo opens on a single creature. For that to work as a story, its family must stay small enough to follow, and still light its first fire before the first night. The first measurement showed the opposite: the crafts came in time, but the family exploded. This page tells how that was found and what fixed it.
 

@@ -1,4 +1,4 @@
-# Hunting as a group
+# How Dotio's enemies hunt as a group
 
 Normally every enemy that chases you takes the shortest way. That sounds clever, but it makes them end up behind each other, and one row of enemies is easy to outrun. Dotio can also let the nearest few think together: some follow you while another goes around to meet you. This is switched off by default; the row STRENGTH in the debug menu turns it on.
 

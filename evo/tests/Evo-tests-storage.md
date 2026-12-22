@@ -1,4 +1,4 @@
-# Testing files, replays and the program
+# Testing Evo's files, replays and program
 
 A world can be stopped, written to a file and continued on another computer. The promise is not that it "looks the same" but that it is the same, down to the last bit. This page tells how that is tested, what happens to damaged files, and how the command line is checked.
 

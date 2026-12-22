@@ -1,4 +1,4 @@
-# Release and video workflows
+# Workflows that make a release and its videos
 
 A version starts with a tag, and the tag starts three workflows. One builds the program and publishes the release, one renders the video about it, one renders the short films. This page explains when each runs, why it sometimes does nothing, and how they stay out of each other's way. How to make a version, step by step, is on [the releases page](Releases#making-a-version).
 

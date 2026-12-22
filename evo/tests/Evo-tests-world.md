@@ -1,4 +1,4 @@
-# Testing the world, bodies and ecology
+# Testing Evo's world, bodies and ecology
 
 A world of creatures that eat, crash into each other and die has no "right answer" to compare with. These tests therefore look for rules that may never be broken: nobody stands in a rock, no energy disappears, and the same seed gives the same world. This page goes through them, from a single starving creature to books that are checked on every tick.
 

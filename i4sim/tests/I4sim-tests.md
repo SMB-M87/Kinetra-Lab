@@ -1,4 +1,4 @@
-# i4sim's tests
+# How i4sim is tested
 
 A traffic rule that is a little wrong does not crash. The factory just makes fewer products, or a mover gets stuck after an hour, with one seed out of thirty. So i4sim is tested at several levels, from a single rule that takes milliseconds to thousands of whole runs. This page tells what each level is for, how to run it, and how things stand.
 

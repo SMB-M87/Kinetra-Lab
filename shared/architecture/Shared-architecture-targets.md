@@ -1,4 +1,4 @@
-# Build targets
+# Kinetra-Lab's libraries and build targets
 
 Which library may use which other library is decided in the build files, and the compiler enforces it. This page is the map of those libraries for someone who adds code to a lab: what each one is for, where a lab differs from the standard, and how the programs are put together from them.
 

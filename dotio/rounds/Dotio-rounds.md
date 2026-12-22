@@ -1,4 +1,4 @@
-# When you die
+# When you die in Dotio
 
 A round ends when your health reaches zero. The world slows down and stops, and a card tells what hit you, how long you lasted and whether that is a new record. From there you can walk into the same maze again, choose another, or watch what went wrong.
 

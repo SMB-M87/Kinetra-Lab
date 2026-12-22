@@ -1,4 +1,4 @@
-# Time and speed
+# Pausing a lab and changing its speed
 
 You can pause a lab, take it one step further, watch it at an eighth of its speed or let it run a thousand times faster than real time. In none of those cases does it compute anything else than it would have done. This page explains how that is possible, and what the two rates in the debug menu mean.
 

@@ -1,4 +1,4 @@
-# Demo
+# Demo: a playground for crowds
 
 Demo is a playground for crowds. You walk through a world full of little figures who all want to go somewhere, and watch how they get past each other, through a doorway, around a pillar, in formation. Everything you see is done by the engine underneath, Kinetra, so Demo is also the place to see what that engine can do.
 

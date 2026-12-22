@@ -1,4 +1,4 @@
-# Reading the debug layers
+# Reading the debug layers of a lab
 
 Turn on debug mode in a lab and the screen fills with lines, arrows and circles. They tell what each body is about to do and why. The marks mean the same in Demo, Dotio and i4sim, so this page explains them once. Evo has [overlays of its own](Evo-reference).
 

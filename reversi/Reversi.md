@@ -1,4 +1,4 @@
-# Reversi
+# Reversi: a board game of turning discs
 
 Reversi is a board game for two: you place a disc, and every enemy disc caught in a line between it and another of yours changes color. When neither side can place a disc, whoever has the most wins. Lab has the rules of this game, ready for a computer to search. There is no window, program or opponent yet. This page explains how the rules are stored and what you may rely on.
 

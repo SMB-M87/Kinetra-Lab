@@ -1,4 +1,4 @@
-# Watching a run again
+# Watching a round of Dotio again
 
 Dotio keeps your rounds so that you can watch them again later: from start to end, faster or slower, and from another angle than you played them. A round of twenty minutes fits in a small text file that you can also send to someone else.
 

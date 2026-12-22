@@ -1,4 +1,4 @@
-# Evo: tests
+# How Evo is tested
 
 How do you test a world that evolves, when nobody can say beforehand what should happen? Evo's tests do not ask whether creatures turn out clever. They ask whether the rules hold: whether the same start gives the same world, whether energy adds up, and whether a stored world goes on as if it had never stopped. What a school or a craft is *worth* is measured instead.
 

@@ -1,4 +1,4 @@
-# The newcomer test
+# The newcomer test before a release
 
 Someone who builds a game knows too much to see what is missing from its explanation. So before every version a fresh session, without any context, answers fixed questions about Evo. It may use only what a newcomer has: the text of the release, the explain cards in the game and the documentation.
 

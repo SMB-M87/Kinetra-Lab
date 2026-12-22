@@ -1,4 +1,4 @@
-# What the night does to one line
+# What the night does to one family in Evo
 
 Every four minutes night falls over a young family, and hunters walk in from the edge. The light of a fire keeps them off. Is that night a real threat, or does it simply end the story? Measured over thirty seeds, it is a threat you survive if you have a fire, and often not if you have none.
 

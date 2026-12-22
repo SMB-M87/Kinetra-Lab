@@ -1,4 +1,4 @@
-# How a mover moves
+# How a mover in i4sim moves
 
 A mover in i4sim does two things at the same time. It follows a route through the factory, planned before it left, and on the way it avoids whatever happens to be there. This page follows one mover from its order to its arrival, and then opens the 5 milliseconds in which a single step is computed.
 

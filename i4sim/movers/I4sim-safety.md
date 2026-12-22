@@ -1,4 +1,4 @@
-# Keeping movers apart
+# Keeping i4sim's movers from touching
 
 Steering avoids collisions most of the time. In a busy factory "most of the time" is not enough: two movers that brush against each other for an hour would make every other measurement worthless. So i4sim has a layer on top of the steering that makes contact impossible. There are two forms of it, and this page explains how each works and what it costs.
 

@@ -1,4 +1,4 @@
-# Making a version
+# Making a version of Kinetra-Lab
 
 A version is the state of Kinetra-Lab at one moment, with a text that explains it, a build to try and a video that shows it. This page holds the steps from an almost finished milestone to a closed one. The most important rule comes first: nothing gets a version number before the user has watched the video and read the text of exactly that state.
 

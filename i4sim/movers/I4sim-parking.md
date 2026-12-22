@@ -1,4 +1,4 @@
-# Parking and leaving
+# Parking and leaving in i4sim
 
 Every mover has a parking place of its own and goes there when it has no work. The places lie close together, often in a block. Getting out of such a block is harder than it sounds: a mover in the middle can leave only when its neighbors are not there. This page explains how i4sim keeps movers from locking each other in.
 

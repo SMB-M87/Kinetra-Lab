@@ -1,4 +1,4 @@
-# Testing brains and schools
+# Testing Evo's brains and schools
 
 You cannot write a test that says "this creature is clever". You can test that a brain computes what it should, that a school lowers its errors, and that adding memory to a brain leaves the old decisions exactly as they were. This page tells which of those promises the tests keep, and how.
 

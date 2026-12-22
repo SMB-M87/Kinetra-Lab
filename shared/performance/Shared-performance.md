@@ -1,4 +1,4 @@
-# Performance
+# How fast the labs run
 
 How much of the computer does each lab need, and what does it spend that on? This page answers both for Demo, i4sim and Dotio, and lists what could still be made faster. If you want to know whether your own change made something slower, go to [measuring a change](Shared-performance-measuring).
 

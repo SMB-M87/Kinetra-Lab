@@ -1,4 +1,4 @@
-# Progress page
+# The progress page
 
 How far is the next version, and what has been done since the last one? The [progress page](https://smb-m87.github.io/Kinetra-Lab/progress/) answers that for anyone, without a GitHub account. It opens with the version in the making, then shows the videos and the newest clips, every change that was merged, and one line for each earlier version. It is rebuilt after every merge.
 

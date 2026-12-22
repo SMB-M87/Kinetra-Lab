@@ -1,4 +1,4 @@
-# The world of the release
+# Where Evo's open world comes from
 
 When you choose OPEN WORLD in the launcher, you do not start a new world. You open one that already has a past: ten simulated minutes in which four tribes spread, met and built their first camps. This page tells where that world comes from and how it lives on from one release to the next.
 

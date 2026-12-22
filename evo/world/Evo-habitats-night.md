@@ -1,4 +1,4 @@
-# Hunters, night and calls
+# Hunters, night and calls in Evo
 
 Three things make life in Evo less peaceful, or could make it more social. Hunters eat grazers. At night a whole pack of them walks in. And every creature can call out, which others hear, though nobody has told them what a call means.
 

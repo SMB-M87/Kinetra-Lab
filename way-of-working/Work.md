@@ -1,4 +1,4 @@
-# Way of working
+# How Kinetra-Lab is made
 
 Kinetra-Lab is made by a user and a number of AI agents. The user decides what matters and judges what comes out; the agents write the code, test each other's work and keep the records. This page tells how a change gets in, what is special about Lab, and where to read more.
 

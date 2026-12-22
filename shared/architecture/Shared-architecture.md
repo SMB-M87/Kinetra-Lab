@@ -1,4 +1,4 @@
-# System architecture
+# How Kinetra-Lab is put together
 
 Kinetra-Lab holds four playable labs, a launcher that starts them, and tools that look at them. All of it is built on the Kinetra engine. This page shows how those parts fit together: the three layers inside a lab, what starts a lab, and what happens in one frame.
 

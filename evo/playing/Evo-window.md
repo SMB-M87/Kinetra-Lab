@@ -1,4 +1,4 @@
-# Reading the world
+# Reading what you see in Evo's world
 
 The window shows Evo's world from above. Everything in it means something: a rim says which tribe a creature belongs to, a spark on its back that it knows how to make fire. This page tells you how to read what you see. If you forget, the button with the question mark explains anything you point at.
 

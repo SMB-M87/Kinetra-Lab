@@ -1,4 +1,4 @@
-# Saved settings
+# Which settings a lab remembers
 
 If you turned the sound off yesterday you do not want to do it again today. But a debug switch that is still on from last week is a nuisance. This page tells which settings survive a restart, when they are written, and what happens when two programs share one folder.
 

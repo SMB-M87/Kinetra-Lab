@@ -1,4 +1,4 @@
-# Dotio tests
+# How Dotio is tested
 
 Dotio's tests play small pieces of the game, and sometimes whole rounds, and check that they come out as they should. Nearly all of them run without a window. Whether a change makes the game *better* is something a test cannot say; for that there are experiments, which play many rounds and compare.
 

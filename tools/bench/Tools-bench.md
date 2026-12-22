@@ -1,4 +1,4 @@
-# Experiment harness
+# The experiment harness: is a change really better?
 
 You changed how robots avoid each other. Is the factory better now? One run cannot tell you: with another random start the answer may turn around. The experiment harness plays the same rounds with the old and the new version, dozens of times, without a window and on every processor core. Then it says whether the difference is real.
 

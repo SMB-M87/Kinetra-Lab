@@ -1,4 +1,4 @@
-# Moving your data
+# Moving your data to another computer
 
 You have records, scenes and settings on one computer and want them on another, or you played in the browser and want to continue on the desktop. On a desktop that is copying a folder. A browser has no folder, so the web page can make a file of it. This page tells how, and what the code behind it takes care of.
 

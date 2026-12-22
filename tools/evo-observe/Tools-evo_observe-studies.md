@@ -1,4 +1,4 @@
-# Three studies of one family
+# Three studies of one family in Evo
 
 Evo can start with a single creature. From then on everything depends on its descendants, so one lucky run proves little. Three scripts read a set of runs that you have already made and each answers one question: how fast does the family learn, does it survive the night, and do its grandchildren know the way better than it did?
 

@@ -1,4 +1,4 @@
-# Saved data
+# What the labs save, and where
 
 Turn the sound off, close the program, and it is still off tomorrow. Your best round in Dotio is kept, and so is a scene you wrote yourself. This page tells what a lab keeps between two runs, where it is on your computer, and why a test or a screenshot never touches it.
 

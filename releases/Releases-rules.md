@@ -1,4 +1,4 @@
-# When and what
+# When there is a new version, and what it holds
 
 Not everything that is merged becomes a version. This page tells when there is one, how it is numbered, what a preview is, and what its text has to say. The steps themselves are in [making a version](Releases-making); why the user sets every tag is explained in Kinetra's [previews and releases](https://github.com/SMB-M87/Kinetra/wiki/Work-releases).
 

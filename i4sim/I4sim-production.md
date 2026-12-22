@@ -1,4 +1,4 @@
-# From order to product
+# From order to product in i4sim
 
 The movers in i4sim do not drive around for fun. Each trip serves a product that has to visit a number of stations in a fixed order. This page follows such a product from the moment it is ordered, and explains how the factory chooses the station and the mover for it.
 

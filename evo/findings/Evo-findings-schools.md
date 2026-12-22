@@ -1,4 +1,4 @@
-# Is school worth it?
+# Is school worth it for Evo's creatures?
 
 The creatures of Evo learn from agents that never saw food, and then evolve for generations in a world of their own. Does either of those help? The answer is yes, clearly, twice. A third way to learn, copying a neighbor, helps a beginner and not an expert.
 

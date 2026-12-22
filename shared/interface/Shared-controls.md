@@ -1,4 +1,4 @@
-# Touch and pointer
+# Playing the labs by mouse, gamepad or touch
 
 The labs are played with a keyboard and mouse, with a gamepad, or with fingers on a phone. In two of them you steer someone; in the other two you only look around and click. This page explains what that means for the controls, and what a developer has to keep in mind when adding one.
 

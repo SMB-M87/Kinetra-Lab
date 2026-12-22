@@ -1,4 +1,4 @@
-# Habitats
+# Evo's habitats: meadow, maze, gate and river
 
 A habitat is the kind of place a world of Evo is: an open meadow, a maze, a land behind a gate, a map without an edge, or a meadow cut in two by a river. The creatures and their rules are the same everywhere. What differs is what the place asks of them, and so what evolution makes of them.
 

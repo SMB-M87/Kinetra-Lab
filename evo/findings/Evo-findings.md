@@ -1,4 +1,4 @@
-# Evo: findings
+# What Evo's experiments have shown
 
 Evo is a world in which nobody tells the creatures what to do. That makes it a place for questions: does school help, does calling help, is it worth building a fire? These pages give the answers that were measured. Each page asks a question, tells how it was tested, and gives the commands to test it again.
 

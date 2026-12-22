@@ -1,4 +1,4 @@
-# Web page tests
+# Testing the labs in a real browser
 
 The labs also run [in a browser](Tools-release-web), and a browser is a different world. The program may not block, the space bar scrolls the page, saved games live in the browser's own storage. Tests of the desktop program see none of that. So after each build two scripts open the real page in a real browser, without a window, and use it.
 

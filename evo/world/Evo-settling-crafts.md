@@ -1,4 +1,4 @@
-# The crafts
+# The crafts a tribe in Evo can learn
 
 Once a tribe has fire it can learn six more crafts, one after the other. Each one makes something at the camp: a shelter, a field, a cart, and later metal and machines. This page tells what each costs, what it gives, and how one leads to the next.
 

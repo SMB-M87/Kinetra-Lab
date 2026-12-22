@@ -1,4 +1,4 @@
-# Runs pinned to one line
+# i4sim runs pinned to one line
 
 You tidy up some code and are sure that it does nothing different. How do you prove that for a factory with dozens of movers and tens of thousands of ticks? By running it before and after, and comparing one line of text. i4sim keeps such a line for a number of runs. This page explains what is in it, and when you may change it.
 

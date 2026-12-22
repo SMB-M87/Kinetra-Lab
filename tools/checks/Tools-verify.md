@@ -1,4 +1,4 @@
-# Verification by impact
+# Which tests a change needs
 
 You changed three files. Which tests do you have to run? All of them takes long, and guessing misses some. This tool looks at your changes, looks them up in one table, and prints the commands for exactly what they can affect. If you ask, it runs them too.
 

@@ -1,4 +1,4 @@
-# Media capture
+# How the pictures and clips of the labs are made
 
 The documentation is full of pictures and clips of the labs. Made by hand, they would all differ: another window size, another random start, an old version. So a tool makes them. It starts a lab without showing it, plays a fixed script and saves what the lab draws. The same code gives the same pictures, down to the pixel, and refreshing them all is one command.
 

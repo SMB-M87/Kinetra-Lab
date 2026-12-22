@@ -1,4 +1,4 @@
-# Moving through the maze
+# Moving through Dotio's maze
 
 Everything that moves in Dotio is a circle that gets pushed: you, the enemies, the crates. This page tells how a push becomes speed, how bodies and shots keep out of walls and each other, and how an enemy finds its way from one place to another.
 

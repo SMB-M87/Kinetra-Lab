@@ -1,4 +1,4 @@
-# What the agents do
+# What the agents in Demo do
 
 The figures that walk around in Demo are called *agents*. They are not clever. An agent strolls about, goes where it is told, or stands still, and that is all. What makes them interesting is that there are many of them and they all want to get past each other. This page explains their three moods, and the scripts that keep the scenes moving.
 

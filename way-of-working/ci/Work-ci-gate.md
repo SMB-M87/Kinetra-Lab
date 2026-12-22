@@ -1,4 +1,4 @@
-# What a pull request must pass
+# What a pull request in Lab must pass
 
 Before a change can be merged, one light has to be green. Behind it stand a few quick inspections and, if the change can break anything, a full build on Linux, Windows and for the browser. This page tells what is looked at, how CI decides whether a build is needed, and why a pull request cannot talk its way out of it.
 

@@ -1,4 +1,4 @@
-# Explain cards
+# Explain cards: how a lab explains itself
 
 Every lab can explain itself. You press the question mark beside the settings button, rest the pointer on something, and a card says what it is, why it does what it does and what you could try. This page tells how that feels to a player, how to write a card, and which rules the code behind it keeps.
 

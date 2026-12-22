@@ -1,4 +1,4 @@
-# The life of a creature
+# The life of a creature in Evo
 
 A creature in Evo senses, decides, moves, eats, may have children, and dies. Nothing else happens to it, and nobody gives it points. Whoever finds enough food leaves descendants, and that is all the selection there is. This page follows one grazer from birth to death, with the numbers that rule its life.
 

@@ -1,4 +1,4 @@
-# Settling
+# How Evo's creatures build a village
 
 In a settling world a family of creatures can build a village. Its members carry wood and stone to a shared place, find out how to make fire, and from there work their way up to huts, fields, carts and even mines. Nobody tells them how. Each step has to be discovered by one of them, and what it knows can spread, or be lost when the last one that knew it dies.
 

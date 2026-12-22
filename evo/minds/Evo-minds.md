@@ -1,4 +1,4 @@
-# Minds and learning
+# Evo's brains with memory, and learning while alive
 
 Most creatures in Evo act on what they sense right now. When food disappears behind a rock, they have already forgotten it. This page is about the ones that can do more: brains with a memory, that choose what to pay attention to and learn from what turned out well, and creatures that copy a neighbor or learn by trying. All of it is optional and off by default.
 

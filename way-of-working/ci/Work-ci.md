@@ -1,4 +1,4 @@
-# Continuous integration
+# Continuous integration in Kinetra-Lab
 
 Every change to this project is checked by GitHub's computers before it is merged, and again after. The same computers publish the website, make the releases and keep the wiki current. This page follows a change through all of that. Its subpages explain each part and, above all, *why* it is built the way it is. Read the one that concerns you before you change a workflow, so that you do not bring back a fault that somebody already found.
 

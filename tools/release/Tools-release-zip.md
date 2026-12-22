@@ -1,4 +1,4 @@
-# Building the zip
+# Building the Windows zip
 
 Someone who wants to try the labs should not need a compiler. So a workflow builds the program for Windows and packs it with everything it needs. The same workflow also checks, after a merge, that this still works. Most of its care goes into one question: does this change need a new build at all?
 

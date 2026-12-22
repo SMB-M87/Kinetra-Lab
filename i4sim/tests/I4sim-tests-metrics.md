@@ -1,4 +1,4 @@
-# What a run measures
+# What a run of i4sim measures
 
 When is one factory better than another? More products per hour, certainly. But not if the movers scrape past each other to get there. This page explains what an experiment counts in every run, in which order the numbers decide, and what must be true of every run whatever its settings.
 

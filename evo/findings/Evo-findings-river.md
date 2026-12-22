@@ -1,4 +1,4 @@
-# Do creatures learn the ford?
+# Do Evo's creatures learn the ford?
 
 On the river map all stone lies on the other side, and there are two places to cross: a narrow ford near the straight line, and a wide one. The hope was a beautiful picture, in which the twelfth generation walks straight to the ford where the first one wandered. The measurement says no. Creatures that know the way do walk better, but the knowledge spreads so fast that one generation does not differ from the next.
 

@@ -1,4 +1,4 @@
-# Does group hunting work?
+# Does group hunting work in Dotio?
 
 When enemies [hunt as a group](Dotio-pursuit), they think ahead and try to cut you off. It costs computing time, so it has to earn something. This page tells how that was measured, first in a small game of which the best outcome is known, and then in Dotio itself.
 

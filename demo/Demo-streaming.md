@@ -1,4 +1,4 @@
-# A world that follows the player
+# Demo's endless world, made around you as you walk
 
 Demo's terrain has no edge. You can walk in one direction for as long as you like, and there is always more: rocks, walls, and others who live there. No computer can hold an endless world, so Demo makes only the part around you, and forgets what you leave behind. This page explains how, and why you find the same rocks when you come back.
 

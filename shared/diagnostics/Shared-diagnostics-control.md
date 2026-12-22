@@ -1,4 +1,4 @@
-# Driving a run
+# Driving a lab from a program
 
 A program, for example an AI agent looking for a fault, cannot click and does not want to look at pixels. It can start a lab without a window, let it take exactly sixty steps, ask what mover 3 is doing, change a setting and go on. This page shows how, and explains the snapshot: the whole state of a lab as a piece of text.
 

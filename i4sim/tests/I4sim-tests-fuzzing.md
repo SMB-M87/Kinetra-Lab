@@ -1,4 +1,4 @@
-# Fuzzing blueprints
+# Fuzzing i4sim's blueprints
 
 Anyone may write a blueprint, and anyone makes mistakes. A broken file should give a clear message and never crash the program. You can think of ten ways to break a file, but a computer can try millions. That is *fuzzing*: a program makes up input, looks whether something goes wrong, and builds on what it finds.
 

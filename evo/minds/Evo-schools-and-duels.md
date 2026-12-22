@@ -1,4 +1,4 @@
-# Schools and duels
+# Schools and duels in Evo
 
 Most worlds in Evo do not start with creatures that know nothing. Their founders have been to school. There are two very different kinds of school: in one a creature copies a teacher, in the other there is no teacher and whole generations live and die until something good comes out. This page explains both, and how you can take one creature out of a world, share it, and let it compete.
 

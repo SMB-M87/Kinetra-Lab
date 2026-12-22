@@ -1,4 +1,4 @@
-# How the code is laid out
+# How Evo's code is laid out
 
 Evo's code has one rule at its center: the world does not know whether anyone is watching. Everything the creatures do can run without a window, hundreds of times faster than on a screen. This page shows the parts around that center, what a world is made of, and where to find each rule.
 

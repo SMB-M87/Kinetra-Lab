@@ -1,4 +1,4 @@
-# What must stay true
+# What must stay true in Evo
 
 Evo compares worlds: one with fire and one without, today's rules against last month's. That only means something if everything else is exactly equal. This page lists the promises that make it so. If you change Evo's code, these are what you must not break, and most have a test that will tell you when you do.
 

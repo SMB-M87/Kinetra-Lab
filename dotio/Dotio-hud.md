@@ -1,4 +1,4 @@
-# Bars, help and sound
+# Dotio's bars, help and sound
 
 Around the maze Dotio shows a few things that belong to you and not to the world: three bars, some numbers, a map and a row of buttons. You can move them out of the way, make them fainter, or ask what they mean. This page also lists what you hear.
 

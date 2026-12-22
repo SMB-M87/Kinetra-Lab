@@ -1,4 +1,4 @@
-# Breaking things on purpose
+# Breaking things on purpose in i4sim
 
 A factory that runs well on a good day tells you little. What happens when a vehicle dies in the middle of the busiest aisle? In i4sim you can cause that yourself while the factory runs, and then watch how it copes and how long it takes to get back to its old pace. Such an event is called a *disruption*.
 

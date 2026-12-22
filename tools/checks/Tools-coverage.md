@@ -1,4 +1,4 @@
-# Coverage report
+# Coverage report: lines that no test runs
 
 Which lines of the labs does no test ever run? The coverage report shows that, line by line. It is made after every merge and stands [on the site](https://smb-m87.github.io/Kinetra-Lab/coverage/). It sets no minimum and stops nobody. It is there so that a reviewer can ask: this part you changed, does anything test it?
 

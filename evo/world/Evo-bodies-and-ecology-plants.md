@@ -1,4 +1,4 @@
-# A star and plants
+# A star, plants and grazers: where Evo's food comes from
 
 In most worlds of Evo food appears out of nothing. Here it does not. A star gives light, plants turn light into growth, grazers eat their fruit, hunters eat grazers, and what dies feeds the soil. Nothing is created or lost on the way, so you can follow where every bit of energy went.
 

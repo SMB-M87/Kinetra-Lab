@@ -1,4 +1,4 @@
-# Diagnostics
+# Finding out what went wrong in a lab
 
 A mover on the factory floor stopped after eleven minutes, and nobody was watching. How do you find out why? Every lab can write down what it does, freeze and hand over its whole state, be driven step by step by a program, and be played again to the moment where it went wrong. This page helps you choose among those.
 

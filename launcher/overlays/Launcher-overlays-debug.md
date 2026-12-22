@@ -1,4 +1,4 @@
-# Debug menu
+# Looking inside a lab with the debug menu
 
 The debug menu opens the hood of a lab while it is running. You can see what every body is up to, change the numbers the simulation works with, and switch whole parts of it off to see what they were for. This page goes through it from top to bottom, for whoever uses it and for whoever adds a row.
 

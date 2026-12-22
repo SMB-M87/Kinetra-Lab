@@ -1,4 +1,4 @@
-# How an enemy decides
+# How an enemy in Dotio decides
 
 An enemy in Dotio does not know where you are until it sees you. From then on it does one of a few things: shoot, chase, hide or throw itself at you. This page follows one enemy through its life, and then explains the rules behind the two decisions that surprise players most.
 

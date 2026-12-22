@@ -1,4 +1,4 @@
-# Do smoothed routes look better?
+# Do smoothed routes look better in Dotio?
 
 An enemy follows a route from cell to cell, so it moves in short straight lines with corners between them. Kinetra can round those corners. This experiment asked whether enemies then walk more smoothly, and whether they are still as good at finding you. The answer to both is yes, but smoothing is still switched off by default.
 

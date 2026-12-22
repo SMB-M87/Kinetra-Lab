@@ -1,4 +1,4 @@
-# CI tools
+# Watching main, and other scripts behind CI
 
 A pull request does not run every check, because the slow ones would hold everyone up. They run after the merge, on the main branch. But who looks at that branch? A script does: when a run there fails, it opens one issue that says what broke and since when, and closes it when the fault is gone. This page explains that watch and the other small scripts behind Lab's checks.
 

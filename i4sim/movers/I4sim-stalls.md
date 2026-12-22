@@ -1,4 +1,4 @@
-# When a mover gets stuck
+# When a mover in i4sim gets stuck
 
 However good the rules, sooner or later a mover stands still while it wants to go somewhere. Then two things matter: noticing it, with the right reason, and getting it loose without starting the next jam. This page explains how i4sim diagnoses a standstill, and the three remedies you can turn on.
 

@@ -1,4 +1,4 @@
-# Look and sound
+# Look and sound of the labs
 
 The four labs look like family: the same calm panels and buttons, each with an accent color of its own. They sound alike too, and one switch silences them all. This page explains how a lab gets its look, how sound is kept out of the simulation, and which rules keep both the same everywhere.
 

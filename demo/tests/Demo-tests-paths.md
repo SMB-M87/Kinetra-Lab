@@ -1,4 +1,4 @@
-# Smoother paths and shared routes
+# Smoother paths and shared routes in Demo
 
 Agents in Demo walk from point to point along a net with a distance of one unit. You can see that: their path has corners. And if forty of them go to the same place, forty routes are planned that are almost the same. This page describes three improvements, how each was measured, and what came out. All three are built and off by default; only an experiment turns them on.
 

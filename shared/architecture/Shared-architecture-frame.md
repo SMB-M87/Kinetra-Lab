@@ -1,4 +1,4 @@
-# One frame
+# One frame of a lab
 
 A lab on the screen is a loop that runs many times a second: read the input, move the world on, draw it. This page follows one turn of that loop, from the launcher into a lab and back, and then explains why a lab never draws its bodies exactly where the simulation has them.
 

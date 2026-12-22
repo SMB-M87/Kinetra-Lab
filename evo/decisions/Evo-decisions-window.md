@@ -1,4 +1,4 @@
-# Why the screen and the hand work this way
+# Why Evo's screen and hand work this way
 
 Evo opens on one small creature with a name, in a meadow, with nothing else to read. The numbers, the brain and the tools for experiments are all there, but behind a button. This page explains why the screen shows so little, and why the hand, the camera and the drawing behave as they do.
 

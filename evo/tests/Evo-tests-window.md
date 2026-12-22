@@ -1,4 +1,4 @@
-# Testing the window and the hand
+# Testing Evo's window and the hand
 
 What a player sees and touches is the hardest part to test, and the part where mistakes are noticed first. Evo splits it in three. Most of it runs without a window. A few cases draw a real frame and read the pixels back. And one suite walks over the whole screen to check that everything on it can be explained.
 

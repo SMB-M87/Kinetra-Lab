@@ -1,4 +1,4 @@
-# Performance log
+# Performance log of the labs
 
 *Moved from [`docs/wiki/Performance-log.md`](https://github.com/SMB-M87/Kinetra-Lab/blob/053389ea082922c5bf76d7cd47861bcb477f57f9/docs/wiki/Performance-log.md) at commit 053389e.*
 

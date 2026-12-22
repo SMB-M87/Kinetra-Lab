@@ -1,4 +1,4 @@
-# How a scene is filmed
+# How a scene of a lab is filmed
 
 Every clip in the documentation is a small script: open this lab, press these keys, film from here to there. This page follows one clip from script to picture and then explains the tricks behind the harder ones, such as a player that aims by itself.
 

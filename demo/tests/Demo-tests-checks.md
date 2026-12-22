@@ -1,4 +1,4 @@
-# Convergence, the guarantee and tuning
+# Three questions about Demo's crowd, measured
 
 Three questions about Demo's crowd need more than a test. Does the outcome depend on how small a tick is? Can agents be kept from touching each other altogether? And are the numbers in the steering any good, or did somebody once pick them by feel? This page gives for each the question, the way it is measured, and the latest answer.
 

@@ -1,4 +1,4 @@
-# After a merge
+# What happens in Lab after a merge
 
 Merging is not the end. When the checks of the merged state have finished, their results are put to use: the labs become playable on the web, the progress page gets a card, the measurements a new point. This page follows a merge to the website, and explains when a run may publish and why that is safe.
 

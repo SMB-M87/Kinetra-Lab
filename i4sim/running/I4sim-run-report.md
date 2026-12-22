@@ -1,4 +1,4 @@
-# The run report
+# Reading i4sim's run report
 
 After an hour of factory time, was it a good hour? The report answers that on one screen: how much was made, how long movers stood waiting, where the crowds were, and what went wrong. A run without a window writes the same numbers to a file.
 

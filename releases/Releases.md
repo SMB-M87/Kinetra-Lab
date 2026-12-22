@@ -1,4 +1,4 @@
-# Releases and videos
+# Releases and videos of Kinetra-Lab
 
 Every version of Kinetra-Lab comes with a text about what changed, a build to try and a video that shows it, so that someone who was not there can follow the project. In between come previews: the newest state, to try and to criticize while changing course is still cheap. This page lists them all, newest first, and tells in short how one is made.
 

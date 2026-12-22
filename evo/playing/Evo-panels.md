@@ -1,4 +1,4 @@
-# Statistics and map
+# Evo's statistics and map
 
 While you play, Evo keeps its numbers out of the way. One button brings up a sheet that tells how each tribe is doing, how the population rose and fell, and what has happened so far. In the open world a small map is always at hand. This page tells what each panel shows.
 

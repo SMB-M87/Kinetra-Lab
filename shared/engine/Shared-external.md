@@ -1,4 +1,4 @@
-# Using the engine
+# How Kinetra-Lab uses the engine
 
 Kinetra-Lab does not contain the engine it runs on. It points to one exact state of another repository, Kinetra, and builds that along with its own code. This page explains how that pointer works, what to do when you get a new version of Lab, and how to try an engine you are still working on.
 

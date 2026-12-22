@@ -1,4 +1,4 @@
-# One seed, one run
+# One seed, one run: how Dotio repeats a round
 
 Start Dotio twice with the same seed, press the same keys at the same moments, and you get exactly the same round: every arrow, every enemy, every death. The replay, the killcam and most tests rest on this. This page tells how the game keeps time, in which order things happen, and what it takes to keep that promise.
 

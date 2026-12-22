@@ -1,4 +1,4 @@
-# Why camps, crafts and the river work this way
+# Why Evo's camps, crafts and river work this way
 
 When Evo's creatures began to build, one question came first: should the brain learn it? The answer was no. Building is a fixed job, the brain only walks, and knowledge passes from creature to creature at the fire. This page gives the reasons for that, for the order and prices of the crafts, and for the map with a river through it.
 

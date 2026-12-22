@@ -1,4 +1,4 @@
-# Comparing and the verdict
+# How the experiment harness reaches a verdict
 
 Two variants never score exactly the same, so a difference alone says little. The harness asks a better question: is the difference larger than chance would give, and large enough to care about? This page explains the three ways to compare, how the verdict comes about, and how to read the report.
 

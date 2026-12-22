@@ -1,4 +1,4 @@
-# Which v0.3.0 options became the default
+# Which v0.3.0 options became Evo's default
 
 Version 0.3.0 brought five large ideas: brains with memory, bodies with momentum, energy that is never lost, genes that drift, and new ways to teach. Each was added as an option, and the question whether it should be the normal way was put off. Then all were measured at once, under the same conditions. Only the bodies made it.
 

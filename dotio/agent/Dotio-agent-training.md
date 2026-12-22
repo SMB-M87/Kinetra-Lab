@@ -1,4 +1,4 @@
-# Training the agent
+# Training the agent that plays Dotio
 
 The [agent player](Dotio-agent) has sixteen numbers that decide how strongly it reacts to arrows, enemies and walls. Training looks for better numbers by trying: play many rounds with slightly different ones, keep what lasts longest, and try again around that. This page tells how to start it and how to put the result into the game.
 
