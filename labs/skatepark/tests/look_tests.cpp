@@ -227,7 +227,7 @@ TEST_CASE("Only the first device decides how the park starts") {
 
 TEST_CASE("Every tree and house stands on the land itself, however the terrain lies") {
     std::vector<skatepark::Park> all = parks();
-    all.push_back({});
+    all.emplace_back();
     for (int turn = 1; turn < skatepark::turns; ++turn) {
         auto park = skatepark::reference_park();
         park.front().turn = turn;
