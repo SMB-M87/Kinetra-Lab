@@ -34,7 +34,8 @@ struct PlanningRun {
     std::array<double, wait_cause_count> waiting_seconds{};
     std::uint64_t replans{}, route_recoveries{}, corridor_recoveries{}, right_of_ways{}, make_ways{},
         stranded{}, passing_timeouts{}, departures{};
-    double empty_travel_per_product{};
+    std::uint64_t products{};
+    double empty_travel{};
 };
 
 struct MotionRun {

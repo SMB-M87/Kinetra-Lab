@@ -572,3 +572,37 @@ TEST_CASE("a mover holds another on its route within the look-ahead, not at a co
         CHECK_FALSE(holder(from, within, {within.x, within.y + 400}, {beside.x, beside.y + 2}));
     }
 }
+
+TEST_CASE("a wait behind a mover that waits for its turn is a turn, and a seal once the operator holds it") {
+    auto simulation = factory(reciprocal(true), 5);
+    const auto &movers = simulation.fleet().movers;
+    std::optional<std::size_t> processed, queued;
+    while (!processed || !queued) {
+        REQUIRE(simulation.ticks() < 40000);
+        simulation.tick();
+        processed = queued = std::nullopt;
+        for (const auto &product : simulation.production().products()) {
+            if (!product.mover || movers[*product.mover].moving())
+                continue;
+            (product.state == ProductState::processing ? processed : queued) = product.mover;
+        }
+    }
+    std::vector<std::size_t> waiters;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != *processed && i != *queued)
+            waiters.push_back(i);
+    REQUIRE(waiters.size() >= 2);
+    kinetra::WaitForGraph graph(movers.size());
+    graph.add_wait(waiters[1], waiters[0]);
+    graph.add_wait(waiters[0], *processed);
+    CHECK(wait_causes(simulation, graph, {})[waiters[1]] == WaitCause::processing);
+    graph.add_wait(waiters[0], *queued);
+    for (std::size_t i = 0; i < 2; ++i)
+        CHECK(wait_causes(simulation, graph, {})[waiters[i]] == WaitCause::turn);
+    for (const auto held : {*processed, *queued}) {
+        auto stopped = simulation;
+        stopped.toggle_mover(held);
+        REQUIRE(stopped.fleet().movers[held].operator_held);
+        CHECK(wait_causes(stopped, graph, {})[waiters[1]] == WaitCause::seal);
+    }
+}

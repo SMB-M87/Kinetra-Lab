@@ -37,8 +37,8 @@ PlanningRun planning_run(const PlanningMetrics &metrics, const Simulation &simul
         if (event.end == PassingEnd::no_progress)
             ++run.passing_timeouts;
     }
-    if (completed > 0)
-        run.empty_travel_per_product = metrics.empty_travel() / 1000 / double(completed);
+    run.products = completed;
+    run.empty_travel = metrics.empty_travel() / 1000;
     return run;
 }
 }
