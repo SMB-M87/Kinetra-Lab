@@ -1015,6 +1015,7 @@ TEST_CASE("on a page that cannot end the program, Escape that cancels Evo's name
     auto first = evo::create_session(4, {{evo::Brain{}, 0}}, settings);
     auto &application = first->application();
     application.statistics = false;
+    application.debug = true;
     LeftLab lab(Variant::evo, runtime.camera, false, std::move(first),
                 launcher::selection(Variant::evo, {0, 42, dotio::default_difficulty}).configuration);
     const auto frame = [&](const Input &input) {

@@ -26,7 +26,7 @@ if(NOT ZLIB_FOUND)
 endif()
 
 add_library(kinetra_capture_core STATIC src/dotio_player.cpp src/png.cpp src/stage.cpp src/stills.cpp
-    src/scenes/busy_stretch.cpp src/scenes/launcher_cards.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
+    src/scenes/busy_stretch.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
     src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/narration.cpp src/tour/pointer_path.cpp
     src/tour/tour.cpp src/tour/tour_script.cpp)
 target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -54,12 +54,9 @@ if(BUILD_TESTING)
             COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:kinetra_capture>
                 -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/capture-smoke -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/smoke.cmake)
         set_tests_properties(kinetra_capture_smoke PROPERTIES LABELS "graphics;unit;slow")
-        add_test(NAME kinetra_capture_launcher_cards
-            COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:kinetra_capture>
-                -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/capture-launcher-cards
-                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_cards.cmake)
-        set_tests_properties(kinetra_capture_launcher_cards PROPERTIES LABELS "graphics;unit")
         kinetra_add_doctest(kinetra_capture_flash_tests PREFIX kinetra_capture_flash
             SOURCES tests/flash_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
+        kinetra_add_doctest(kinetra_capture_motion_tests PREFIX kinetra_capture_motion
+            SOURCES tests/motion_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
     endif()
 endif()
