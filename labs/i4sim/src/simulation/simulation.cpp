@@ -108,7 +108,8 @@ void Simulation::configure_motion(MotionSettings settings) {
     if (!(step.speed > 0) || !(step.acceleration_limit > 0) || !std::isfinite(step.speed) ||
         !std::isfinite(step.acceleration_limit))
         throw std::invalid_argument("Invalid motion settings");
-    const bool heatmap_changes = settings.heatmap != motion_.heatmap;
+    const bool heatmap_changes =
+        settings.heatmap != motion_.heatmap || route_ties(settings) != route_ties(motion_);
     const bool routes_change = heatmap_changes || settings.path_planning != motion_.path_planning;
     const bool passing_ends = PredictivePassing::enabled(motion_) && !PredictivePassing::enabled(settings);
     const auto right_of_way_runs = [](const MotionSettings &motion) {
