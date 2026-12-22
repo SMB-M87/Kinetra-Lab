@@ -109,14 +109,15 @@ class FactoryController {
                       PanelState panels, kinetra::SceneView view = {});
     void handle_input(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
                       PanelState panels, kinetra::SceneView view = {});
-    void update_camera(kinetra::Camera2D &camera);
+    void update_camera(kinetra::Camera2D &camera, kinetra::SceneView view = {});
     bool run_frame(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
                    PanelState panels = {}, kinetra::SceneView view = {});
 
   private:
     friend struct test::SessionAccess;
 
-    void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera);
+    float tallest_solid() const;
+    void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera, kinetra::SceneView view);
     void handle_pointer(const FactoryActions &actions, const kinetra::SceneCamera &eye, bool start_shown);
     void pick(Vec2 at, const kinetra::SceneCamera &eye, kinetra::Device device, bool toggle);
 

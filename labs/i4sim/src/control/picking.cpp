@@ -1,24 +1,21 @@
 #include "i4sim/control/picking.h"
 
-#include <kinetra/simulation/math3.h>
-#include <kinetra/simulation/physics.h>
+#include <kinetra/view/solid_height.h>
+#include <kinetra/view/solid_picker.h>
 #include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
 #include <cstdint>
-#include <span>
+#include <map>
 #include <vector>
 
 namespace i4sim {
 namespace {
 using kinetra::Aabb;
-using kinetra::Body;
-using kinetra::Motion;
+using kinetra::flip_y;
 using kinetra::SceneCamera;
-using kinetra::Vec3;
+using kinetra::SolidHeight;
 namespace ui = kinetra::ui;
-
-constexpr float thinnest_body = 0.0001f;
 
 Aabb mirrored(Aabb box) {
     return {{box.min.x, -box.max.y}, {box.max.x, -box.min.y}};
@@ -32,7 +29,7 @@ ui::Rect solid_box(const SceneCamera &eye, Aabb footprint, float height) {
     if (const auto drawn = kinetra::screen_bounds(eye, mirrored(footprint), 0, height))
         return *drawn;
     const auto &camera = eye.camera();
-    const float across = camera.world_to_screen(kinetra::flip_y(footprint.center())).x;
+    const float across = camera.world_to_screen(flip_y(footprint.center())).x;
     return {{across, camera.viewport.y}, {}};
 }
 
@@ -51,64 +48,75 @@ ui::Rect mover_box(const Simulation &simulation, const SceneCamera &eye, std::si
                      solid_height(simulation.blueprint(), solid_share::mover));
 }
 
-struct Solid {
-    Body footprint;
-    float base, top;
-    std::optional<PickedTarget> target;
+class StandingSolids {
+  public:
+    struct Solid {
+        Vec2 floor;
+        std::optional<PickedTarget> target;
+    };
+
+    void box(Vec2 center, Vec2 half, SolidHeight rise, std::optional<PickedTarget> target = {}) {
+        drawn_.box(flip_y(center), half, 0, rise);
+        solids_.push_back({center, target});
+    }
+    void circle(Vec2 center, float radius, SolidHeight rise, std::optional<PickedTarget> target = {}) {
+        drawn_.circle(flip_y(center), radius, rise);
+        solids_.push_back({center, target});
+    }
+    void line(Vec2 from, Vec2 to, float width, SolidHeight rise, Vec2 floor) {
+        drawn_.line(flip_y(from), flip_y(to), width, rise);
+        solids_.push_back({floor, std::nullopt});
+    }
+    std::optional<Solid> nearest(const SceneCamera &eye, Vec2 at) const {
+        if (const auto seen = drawn_.nearest(eye, at))
+            return solids_[*seen];
+        return std::nullopt;
+    }
+
+  private:
+    kinetra::SolidPicker drawn_;
+    std::vector<Solid> solids_;
 };
 
-std::vector<Solid> standing_solids(const Simulation &simulation) {
+StandingSolids standing_solids(const Simulation &simulation, const SceneCamera &eye) {
     const auto &blueprint = simulation.blueprint();
-    const auto &grid = simulation.floor_plan().grid();
+    const auto &plan = simulation.floor_plan();
+    const auto &grid = plan.grid();
     const auto &producers = simulation.production().producers();
     const float block_top = solid_height(blueprint, solid_share::blocked_cell);
-    std::vector<Solid> solids;
-    for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
-        if (grid.blocked(cell))
-            solids.push_back({kinetra::box_body(grid.center(cell), blueprint.cell_size / 2, Motion::fixed), 0,
-                              block_top, std::nullopt});
-    const std::size_t blocks = solids.size();
     const float reach = producer_reach(simulation);
+    StandingSolids solids;
+    std::map<int, PickedTarget> carried;
     for (std::size_t i = 0; i < producers.size(); ++i) {
         const auto &definition = producers[i].definition;
         const PickedTarget target{DisruptionKind::producer_stop, i};
-        for (auto &block : std::span(solids).first(blocks))
-            if (grid.cell(block.footprint.position) == grid.cell(definition.position))
-                block.target = target;
-        solids.push_back({definition.rectangular
-                              ? kinetra::box_body(definition.position, {reach, reach}, Motion::fixed)
-                              : kinetra::circle_body(definition.position, reach, Motion::fixed),
-                          block_top, solid_height(blueprint, solid_share::producer), target});
+        const SolidHeight rise{block_top, solid_height(blueprint, solid_share::producer) - block_top};
+        carried.insert_or_assign(grid.cell(definition.position), target);
+        if (definition.rectangular)
+            solids.box(definition.position, {reach, reach}, rise, target);
+        else
+            solids.circle(definition.position, reach, rise, target);
     }
+    for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
+        if (grid.blocked(cell)) {
+            const auto producer = carried.find(cell);
+            solids.box(grid.center(cell), blueprint.cell_size / 2, {0, block_top},
+                       producer == carried.end() ? std::nullopt : std::optional{producer->second});
+        }
+    const float width = eye.camera().world_length(barrier_pixels);
+    for (const int origin : plan.closed_aisles())
+        for (const auto &[from, to] : aisle_barriers(plan, origin))
+            solids.line(from, to, width, {0, solid_height(blueprint, solid_share::barrier)},
+                        grid.center(origin));
     return solids;
 }
-
-std::optional<float> height_entering(const Body &footprint, Vec3 from, Vec3 to) {
-    const auto over_floor = [](Vec3 point) { return kinetra::flip_y({point.x, point.y}); };
-    const auto entered = kinetra::sweep_circle(
-        kinetra::circle_body(over_floor(from), thinnest_body, Motion::controlled), over_floor(to), footprint);
-    if (!entered)
-        return std::nullopt;
-    return kinetra::lerp(from, to, entered->fraction).z;
 }
 
-const Solid *seen_solid(std::span<const Solid> solids, const SceneCamera &eye, Vec2 at) {
-    const Vec3 above = eye.ray(at).origin, below = kinetra::at_height(eye.ground(at), 0);
-    const Solid *seen = nullptr;
-    float highest = 0;
-    for (const auto &solid : solids) {
-        const auto entering = height_entering(solid.footprint, above, below);
-        const auto leaving = height_entering(solid.footprint, below, above);
-        if (!entering || !leaving)
-            continue;
-        const float met = std::min(*entering, solid.top);
-        if (met >= solid.base && met >= *leaving && met > highest) {
-            seen = &solid;
-            highest = met;
-        }
-    }
-    return seen;
-}
+std::array<Barrier, 2> aisle_barriers(const detail::FloorPlan &floor, int origin) {
+    const auto [low, high] = floor.aisle_bounds(origin);
+    if (high.x - low.x >= high.y - low.y)
+        return {Barrier{low, {low.x, high.y}}, Barrier{{high.x, low.y}, high}};
+    return {Barrier{low, {high.x, low.y}}, Barrier{{low.x, high.y}, high}};
 }
 
 float solid_height(const Blueprint &blueprint, float share) {
@@ -156,11 +164,12 @@ std::optional<PickedTarget> picked_target(const Simulation &simulation, const Sc
     for (const auto &target : targets)
         boxes.push_back(target_screen_box(simulation, eye, target.kind, target.index));
     if (eye.view().mode != kinetra::ViewMode::flat) {
-        auto solids = standing_solids(simulation);
+        auto solids = standing_solids(simulation, eye);
         for (std::size_t i = 0; i < movers.size(); ++i)
-            solids.push_back({movers[i].body, 0, solid_height(simulation.blueprint(), solid_share::mover),
-                              PickedTarget{DisruptionKind::mover_failure, i}});
-        if (const auto *seen = seen_solid(solids, eye, at); seen && seen->target)
+            solids.box(movers[i].body.position, movers[i].body.half_extents,
+                       {0, solid_height(simulation.blueprint(), solid_share::mover)},
+                       PickedTarget{DisruptionKind::mover_failure, i});
+        if (const auto seen = solids.nearest(eye, at); seen && seen->target)
             return seen->target;
         std::ranges::replace_if(
             boxes,
@@ -174,11 +183,9 @@ std::optional<PickedTarget> picked_target(const Simulation &simulation, const Sc
 }
 
 Vec2 pointed_floor(const Simulation &simulation, const SceneCamera &eye, Vec2 at) {
-    if (eye.view().mode != kinetra::ViewMode::flat) {
-        const auto solids = standing_solids(simulation);
-        if (const auto *seen = seen_solid(solids, eye, at))
-            return seen->footprint.position;
-    }
-    return kinetra::flip_y(eye.ground(at));
+    if (eye.view().mode != kinetra::ViewMode::flat)
+        if (const auto seen = standing_solids(simulation, eye).nearest(eye, at))
+            return seen->floor;
+    return flip_y(eye.ground(at));
 }
 }

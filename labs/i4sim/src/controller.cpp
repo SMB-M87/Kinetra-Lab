@@ -109,12 +109,17 @@ void FactoryController::restart() {
     view_.forget_selection();
 }
 
-void FactoryController::update_camera(Camera2D &camera) {
+void FactoryController::update_camera(Camera2D &camera, kinetra::SceneView view) {
     if (loaded())
-        view_.update_camera(camera, simulation().blueprint().dimension);
+        view_.update_camera(camera, simulation().blueprint().dimension, view, tallest_solid());
 }
 
-void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &camera) {
+float FactoryController::tallest_solid() const {
+    return solid_height(simulation().blueprint(), solid_share::producer);
+}
+
+void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &camera,
+                                    kinetra::SceneView view) {
     const auto hit = [&actions](FactoryAction action) { return actions[action].started; };
     if (hit(FactoryAction::restart)) {
         restart();
@@ -124,7 +129,7 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
     if (hit(FactoryAction::workload))
         blueprint_.simulation().set_workload(!simulation().workload());
     if (hit(FactoryAction::fit))
-        view_.frame_scene_now(camera, simulation().blueprint().dimension);
+        view_.frame_scene_now(camera, simulation().blueprint().dimension, view, tallest_solid());
     if (hit(FactoryAction::disrupt))
         if (const auto next = selected_disruption())
             disrupt(*next);
@@ -255,8 +260,8 @@ void FactoryController::handle_input(double elapsed, const FactoryActions &actio
                                      PanelState panels, kinetra::SceneView view) {
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
-    update_camera(camera);
-    handle_keys(actions, camera);
+    update_camera(camera, view);
+    handle_keys(actions, camera, view);
     if (!loaded())
         return;
     const bool wheel_zooms = panels.debug_mode && !panels.pointer_captured;

@@ -56,8 +56,10 @@ class ViewControl {
         fit_later();
         camera_locked_ = false;
     }
-    void frame_scene_now(kinetra::Camera2D &camera, Vec2 floor);
-    void update_camera(kinetra::Camera2D &camera, Vec2 floor);
+    void frame_scene_now(kinetra::Camera2D &camera, Vec2 floor, kinetra::SceneView view = {},
+                         float tallest = 0);
+    void update_camera(kinetra::Camera2D &camera, Vec2 floor, kinetra::SceneView view = {},
+                       float tallest = 0);
     void move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 drag, Vec2 pointer = {},
                      kinetra::SceneView view = {});
     void follow_selected(kinetra::Camera2D &camera, const Simulation &simulation) const;

@@ -144,11 +144,15 @@ void toggle_debug_mode(kinetra_lab::Session &session, SyntheticInput &input, kin
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const kinetra::SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), &debug);
+    kinetra::ViewSettings view;
+    const kinetra::SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times,
+                                                                     accessibility, sound, {}, {}, {},
+                                                                     kinetra::view_row(view)),
+                                          &debug);
     input.tap(kinetra::Key::control);
     run(session, input, camera, 1);
-    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
+    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", 0, true)))
+        .click();
     run(session, input, camera, 1);
     input.tap(kinetra::Key::control);
     run(session, input, camera, 1);
@@ -302,7 +306,9 @@ TEST_CASE("no card and no settings row of i4sim names WASD, the arrow keys, a ga
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const auto rows = i4sim::settings_panel_rows(statistics, debug, frame_times, accessibility, sound);
+    kinetra::ViewSettings view;
+    const auto rows = i4sim::settings_panel_rows(statistics, debug, frame_times, accessibility, sound, {},
+                                                 kinetra::view_row(view));
     const auto texts = kinetra_lab::testing::texts_of(rows);
     CHECK(std::find(texts.begin(), texts.end(), "SIM CONTROLS") != texts.end());
     for (const auto &text : texts) {
