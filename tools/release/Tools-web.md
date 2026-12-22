@@ -38,13 +38,14 @@ With `--site` the script tests the packed site, as it will be published. It read
 
 [web_store.mjs](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/web/web_store.mjs) checks [saved data](Shared-saved-data). It uses two small pages of its own, which are built with the web version and are not published.
 
-The first page is loaded five times in one browser:
+The first page goes through six steps in one browser, each with a fresh load:
 
 1. it saves something;
 2. it reads that back, fills the storage until nothing more fits, and must survive that without losing what was there;
 3. it saves again and exports everything as one file, which the browser downloads;
 4. it imports that file through the page's file button and must find everything again;
-5. it [hands out](Shared-saved-data-moving#handing-out-a-file) a file with every possible byte, which must arrive unchanged and marked as a GIF.
+5. it [hands out](Shared-saved-data-moving#handing-out-a-file) a file with every possible byte, which must arrive unchanged and marked as a GIF;
+6. it [takes in](Shared-saved-data-moving#taking-a-file-in) a file, in five loads: one with every possible byte, an empty one, one a single byte over the limit, one that cannot be read, and a cancel. Each must give its own answer, the browser must be asked for the right kind of file, and the one that is too large must never be read.
 
 The second page is opened twelve times:
 

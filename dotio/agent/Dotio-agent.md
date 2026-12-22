@@ -59,6 +59,6 @@ Numbers do not tell you *why* it died. Watch the round:
 
 1. Take a file named `rules-legendary-best-<seed>.txt` or `-worst-<seed>.txt`. It is in the folder you gave with `--out`. After a training run on GitHub it is in the `evaluation` folder of the files attached to that run.
 2. Start Dotio, play a round and let it end.
-3. Drop the file on the window. In the browser press REPLAYS and then OPEN A FILE.
+3. Press REPLAYS and then OPEN A FILE, and choose it. [Dropping it on the window](Dotio-replay#sending-one-to-someone) works as well.
 
 It opens in the same [studio](Dotio-replay#in-the-studio) as your own rounds. Press DEBUG to see [what every enemy was up to](Dotio-replay#what-an-enemy-was-up-to), slow it down, and look at the last few seconds.

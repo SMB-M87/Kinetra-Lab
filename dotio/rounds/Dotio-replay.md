@@ -57,7 +57,13 @@ In the browser there is room for 2 MB in all. If a replay no longer fits, you ca
 
 DOWNLOAD saves the replay. On a desktop it goes into your Downloads folder, and the studio tells you under which name. In the browser it is an ordinary download.
 
-To open one, drop the file on the window while the end screen, the list or the studio is showing. In the browser, press REPLAYS and then OPEN A FILE. A good file is added to your own and plays at once. During a round nothing happens when you drop a file, because opening it would end your round.
+To open one, press REPLAYS and then OPEN A FILE, and choose it in the window of your computer or browser. A good file is added to your own and plays at once. For any other, the list says what is wrong with it.
+
+On a desktop you can also drop the file on the window while the end screen, the list or the studio is showing. On a Linux computer [without a file dialog](https://github.com/SMB-M87/Kinetra/wiki/Engine-runtime-file-dialog#which-dialog-appears) that is the only way: the button is not there, and the list tells you to drop the file.
+
+Opening a replay would end a round you are playing, so that never happens. A file you *drop* during a round is ignored. A file you *choose* during one, because you started to play with the dialog still open, waits and opens the next time you press REPLAYS.
+
+In the code this is a [`FilePicker`](Shared-saved-data-moving#taking-a-file-in), and `take_files()` in Dotio's session decides when a file may open.
 
 ## What is in the file
 
