@@ -226,6 +226,11 @@ bool RuleGrips::grab(Application &application, const RulePanel &panel, std::opti
         const auto &slider = panel.slider(rule);
         if (!slider.grip.contains(at) || !application.rule_counts(rule))
             continue;
+        if (std::ranges::any_of(grips_,
+                                [rule](const Grip &grip) { return grip.rule == rule && grip.moves; })) {
+            grips_.push_back({touch, rule, 0, false});
+            return true;
+        }
         const float beside = at.x - slider.at(rule_share(rule, application.rule(rule))).x;
         const bool on_knob = beside >= -rule_knob && beside <= rule_knob;
         grips_.push_back({touch, rule, on_knob ? beside : 0});
@@ -250,7 +255,7 @@ void RuleGrips::follow(kinetra::Input &input, Application &application,
             at = input.mouse;
             input.mouse_down = false;
         }
-        if (at && panel && application.rule_counts(grip.rule)) {
+        if (at && panel && grip.moves && application.rule_counts(grip.rule)) {
             const auto &track = panel->slider(grip.rule).track;
             change_to(application, grip.rule,
                       step_near(grip.rule, (at->x - grip.beside - track.left()) / track.size.x));
