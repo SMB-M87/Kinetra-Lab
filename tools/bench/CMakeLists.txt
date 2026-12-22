@@ -18,7 +18,7 @@ add_dependencies(kinetra_bench kinetra_bench_build_info)
 target_include_directories(kinetra_bench PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(kinetra_bench PRIVATE "KINETRA_BENCH_BUILD_TYPE=\"$<IF:$<CONFIG:>,unknown,$<CONFIG>>\"")
 target_link_libraries(kinetra_bench PRIVATE kinetra_bench_core kinetra_i4sim_bench_adapter
-    kinetra_dotio_bench_adapter kinetra_demo_bench_adapter)
+    kinetra_dotio_bench_adapter kinetra_demo_bench_adapter kinetra_evo_bench_adapter)
 kinetra_i4sim_bundle_blueprints(kinetra_bench)
 
 kinetra_add_doctest(kinetra_bench_tests PREFIX kinetra_bench
@@ -58,7 +58,7 @@ foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|agent_contact_episodes")
     set_tests_properties(kinetra_bench_guarantee_mutation:${lab} PROPERTIES LABELS "unit;gate" TIMEOUT 900)
 endforeach()
 
-foreach(slice IN ITEMS "demo|--seed;1" "dotio|--seed;1" "i4sim|--seed;1;--scenario;3840x2400")
+foreach(slice IN ITEMS "demo|--seed;1" "dotio|--seed;1" "evo|--seed;1" "i4sim|--seed;1;--scenario;3840x2400")
     string(REPLACE "|" ";" parts "${slice}")
     list(POP_FRONT parts lab)
     add_test(NAME kinetra_bench_standard:${lab}

@@ -5,6 +5,7 @@
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
+#include "evo/presentation/rule_panel.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "kinetra_lab/guide.h"
@@ -2374,5 +2375,57 @@ TEST_CASE("in LAB a chosen creature's panel is drawn at the right on a desktop a
         frame();
         frame();
         CHECK(beneath() == world);
+    }
+}
+
+TEST_CASE(
+    "LAB draws each rule's knob at its value and its mark at the world's own, a dim knob where no night "
+    "falls, and RESET dim until a rule is changed (#1203)") {
+    kinetra::Runtime runtime("Evo rules", 1280, 800);
+    const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1}};
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::World(evo::testing::bare(1, 0), 4, founders));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    input.move_to({640, 700});
+    session->advance(0, input.next_frame(), runtime.camera);
+    application.set_view(evo::View::lab);
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto &colors = runtime.theme().colors;
+    const auto panel =
+        evo::rule_panel(application, runtime.camera.viewport, nullptr, kinetra::ui::overlay_theme(runtime));
+    REQUIRE(panel.has_value());
+    const auto drawn = [&](Vec2 at, kinetra::Color color) {
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        return is_color(frame.pixel(static_cast<int>(at.x * scale), static_cast<int>(at.y * scale)), color);
+    };
+    const auto lit_letters = [&] {
+        const auto &box = panel->reset;
+        for (float y = box.top() + 3; y < box.bottom() - 3; y += 0.5f)
+            for (float x = box.left() + 3; x < box.right() - 3; x += 0.5f)
+                if (drawn({x, y}, colors.text))
+                    return true;
+        return false;
+    };
+    session->render(runtime);
+    const auto knob = [&](evo::LiveRule rule) {
+        return panel->slider(rule).at(evo::rule_share(rule, application.rule(rule)));
+    };
+    CHECK(drawn(knob(evo::LiveRule::food), colors.bright));
+    CHECK(drawn(knob(evo::LiveRule::hunters), colors.button));
+    CHECK_FALSE(lit_letters());
+    application.change_rule(evo::LiveRule::food, 2);
+    application.change_rule(evo::LiveRule::speed, 0.25f);
+    session->render(runtime);
+    CHECK(lit_letters());
+    for (const auto rule : {evo::LiveRule::food, evo::LiveRule::speed}) {
+        CAPTURE(evo::rule_name(rule));
+        CHECK(drawn(knob(rule), colors.bright));
+        const auto mark = evo::rule_mark(*panel, application, rule);
+        CHECK(drawn({mark.center().x, mark.top() + 1.5f}, colors.dim));
+        CHECK(drawn({mark.center().x, mark.bottom() - 1.5f}, colors.dim));
     }
 }

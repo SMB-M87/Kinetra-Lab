@@ -620,7 +620,7 @@ TEST_CASE("a drought scales the wild plants' growth and leaves a sown field's as
     CHECK(grown(sown, 0.5) == grown(sown, 1));
     auto plants = layer(flow, 1);
     CHECK_THROWS_AS(plants.set_wild_growth(-0.1), std::invalid_argument);
-    CHECK_THROWS_AS(plants.set_wild_growth(1.1), std::invalid_argument);
+    CHECK_THROWS_AS(plants.set_wild_growth(2.6), std::invalid_argument);
 }
 
 TEST_CASE("a drought in a flow meadow slows the plants' growth for its minute, and the books balance") {
@@ -811,8 +811,8 @@ TEST_CASE("a stored flow world is refused with the reason when it is damaged") {
         };
     };
     SUBCASE("a version this program does not know") {
-        refused(with_line(text, "evo-world", [](const std::string &) { return std::string("evo-world 10"); }),
-                "reads versions 2 to 9");
+        refused(with_line(text, "evo-world", [](const std::string &) { return std::string("evo-world 11"); }),
+                "reads versions 2 to 10");
     }
     SUBCASE("kinds that are not a movement and flow") {
         refused(

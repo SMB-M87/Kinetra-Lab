@@ -18,7 +18,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world
 file(READ worlds/open.hunter EVO_STORED_OPEN_HUNTER)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.hunter)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/ladder.cpp src/river.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/inspection.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/inspection.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
@@ -36,15 +36,32 @@ target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/river_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     kinetra_add_doctest(kinetra_evo_record_tests PREFIX kinetra_evo_record
         SOURCES tests/record_tests.cpp LIBRARIES kinetra_evo_logic Kinetra::Control)
+    kinetra_add_doctest(kinetra_evo_control_tests PREFIX kinetra_evo_control
+        SOURCES tests/control_tests.cpp LIBRARIES kinetra_evo_logic kinetra_lab_testing Kinetra::Control)
     target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    add_library(kinetra_evo_bench_adapter STATIC tests/bench_adapter.cpp)
+    target_include_directories(kinetra_evo_bench_adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
+    target_link_libraries(kinetra_evo_bench_adapter
+        PUBLIC kinetra_evo_logic Kinetra::Experiment PRIVATE nlohmann_json::nlohmann_json)
+    kinetra_add_doctest(kinetra_evo_bench_adapter_tests PREFIX kinetra_evo_bench_adapter
+        SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_evo_bench_adapter)
+    add_test(NAME kinetra_evo_bench_smoke COMMAND ${CMAKE_COMMAND}
+        "-DBENCH=$<TARGET_FILE:kinetra_bench>"
+        "-DEXPERIMENT=${CMAKE_CURRENT_SOURCE_DIR}/experiments/smoke.json"
+        "-DGATED=${CMAKE_CURRENT_SOURCE_DIR}/experiments/gated-smoke.json"
+        "-DTUNING=${CMAKE_CURRENT_SOURCE_DIR}/experiments/tune-smoke.json"
+        "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
+    set_tests_properties(kinetra_evo_bench_smoke PROPERTIES LABELS unit TIMEOUT 300)
 endif()
 add_executable(kinetra_evo src/main.cpp)
-target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_evo_saves kinetra_lab kinetra_lab_storage)
+target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_evo_saves kinetra_lab kinetra_lab_storage
+    Kinetra::Control)
 kinetra_i4sim_bundle_blueprints(kinetra_evo)
 set(evo_hold_schools "")
 foreach(habitat meadow maze rift open)
@@ -65,7 +82,7 @@ add_custom_target(kinetra_evo_advance_open_world
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_evo_presentation src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/recording.cpp
-        src/presentation/session.cpp)
+        src/presentation/rule_panel.cpp src/presentation/session.cpp)
     target_link_libraries(kinetra_evo_presentation
         PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE kinetra_evo_film)
     target_compile_definitions(kinetra_evo PRIVATE EVO_RUNTIME)
@@ -75,6 +92,11 @@ if(KINETRA_BUILD_RUNTIME)
         kinetra_lab_smoke_log(evo-record record_log)
         kinetra_lab_smoke_log(evo-open-world-hunter hunter_log)
         kinetra_lab_smoke_log(evo-load-world-no-hunter no_hunter_log)
+        kinetra_lab_smoke_log(evo-observe observe_log)
+        add_test(NAME kinetra_smoke:evo-observe COMMAND kinetra_evo --unschooled --frames 30 --data memory
+            --observe ${CMAKE_CURRENT_BINARY_DIR}/observed-window ${observe_log})
+        set_tests_properties(kinetra_smoke:evo-observe PROPERTIES LABELS "graphics;unit" TIMEOUT 120
+            PASS_REGULAR_EXPRESSION "\nObserved 1 times in [^\n]*observed-window\n")
         add_test(NAME kinetra_smoke:evo-record COMMAND kinetra_evo --unschooled --seconds 6 --speed 4 --brain
             --record ${CMAKE_CURRENT_BINARY_DIR}/evo-smoke.gif ${record_log})
         set_tests_properties(kinetra_smoke:evo-record PROPERTIES LABELS "graphics;unit" TIMEOUT 120
@@ -108,6 +130,41 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
         "-DBUILD_DIR=${CMAKE_BINARY_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cursor_lock.cmake")
     set_tests_properties(kinetra_evo_graphics_cursor_lock PROPERTIES LABELS "graphics;unit" TIMEOUT 60)
 endif()
+kinetra_lab_add_control_session(kinetra_evo_control_session kinetra_evo --unschooled --seed 7)
+kinetra_lab_add_record_session(kinetra_evo_control_record_session kinetra_evo --unschooled --seed 7 --settle)
+kinetra_lab_add_record_session(kinetra_evo_control_record_session:rules kinetra_evo --unschooled --night on
+    SESSION "rule food 2.5|rule mutation 0.2|rule hunters 3|rule speed 8|hand food 1 1|hand hunters 0 0|run-to 600|do evo.sections.systems|set evo.systems.breed_and_die off|step 5|rule reset|run-to 700"
+    PART 304 WHOLE 700)
+kinetra_lab_add_record_session(kinetra_evo_control_record_session:open-world kinetra_evo --open-world
+    SESSION "rule food 0|hand wood -19.4 9.3|step 5|hand hunters 24 1|run-to 36040" PART 36010 WHOLE 36040)
+kinetra_lab_add_record_session(kinetra_evo_control_record_session:observed kinetra_evo --unschooled --seed 7
+    --observe ${CMAKE_CURRENT_BINARY_DIR}/observed-session
+    SESSION "rule food 2|run-to 60|do evo.menu.restart|run-to 90|rule reset|run-to 120" PART 40 WHOLE 120)
+if(TEST kinetra_evo_control_record_session:observed)
+    add_test(NAME kinetra_evo_control_observed_folders COMMAND ${CMAKE_COMMAND} -E rm -rf
+        "${CMAKE_CURRENT_BINARY_DIR}/observed-session" "${CMAKE_CURRENT_BINARY_DIR}/observed-session-2")
+    set_tests_properties(kinetra_evo_control_observed_folders PROPERTIES LABELS unit TIMEOUT 30
+        FIXTURES_SETUP evo_observed_folders)
+    set_tests_properties(kinetra_evo_control_record_session:observed PROPERTIES
+        FIXTURES_REQUIRED evo_observed_folders FIXTURES_SETUP evo_observed_session)
+    add_test(NAME kinetra_evo_control_observed COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:kinetra_evo>"
+        "-DRECORD=${CMAKE_CURRENT_BINARY_DIR}/kinetra_evo_control_record_session:observed.run"
+        "-DOBSERVED=${CMAKE_CURRENT_BINARY_DIR}/observed-session"
+        "-DAGAIN=${CMAKE_CURRENT_BINARY_DIR}/observed-replay"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/observed_session.cmake")
+    set_tests_properties(kinetra_evo_control_observed PROPERTIES LABELS unit TIMEOUT 120
+        FIXTURES_REQUIRED evo_observed_session)
+endif()
+kinetra_lab_add_argument_check(kinetra_evo_arguments:replay-missing kinetra_evo
+    "^Cannot read the run record " --replay no-such-file.run)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:replay-and-seed kinetra_evo
+    "^--replay FILE takes its world from the record" --replay a.run --seed 3)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:to-without-replay kinetra_evo
+    "^--to TICK is for --replay FILE" --to 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:control-port-and-seconds kinetra_evo
+    "^--control-port and --replay run a world without a window" --control-port 0 --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:control-port-text kinetra_evo
+    "^Invalid control port: high" --control-port high)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:seed-text kinetra_evo "^Invalid seed" --seed abc)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:seconds-zero kinetra_evo "^Invalid seconds" --seconds 0)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:frames-zero kinetra_evo "^Invalid frame count" --frames 0)
@@ -211,8 +268,8 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:open-world-and-load-world k
     "^--open-world is the stored world of the release" --open-world --load-world a.world --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-unknown kinetra_evo
     "^Unknown school unknown" --school unknown --seconds 5)
-kinetra_lab_add_argument_check(kinetra_evo_arguments:observe-without-seconds kinetra_evo
-    "^--observe DIR is for a run without a window" --observe observed)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:observe-film kinetra_evo
+    "^--observe DIR observes a run, not a film" --observe observed --record film.gif)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:observe-tournament kinetra_evo
     "^--tournament only takes" --tournament a b c --seconds 5 --observe observed)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:code-without-seconds kinetra_evo

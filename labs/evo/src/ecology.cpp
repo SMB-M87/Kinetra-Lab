@@ -278,8 +278,8 @@ void Plants::return_fruit(kinetra::Vec2 point) {
 }
 
 void Plants::set_wild_growth(double factor) {
-    if (!(factor >= 0 && factor <= 1))
-        throw std::invalid_argument("A wild growth factor lies within [0, 1]");
+    if (!(factor >= 0 && factor <= most_wild_growth))
+        throw std::invalid_argument("A wild growth factor lies within [0, 2.5]");
     wild_growth_ = factor;
 }
 

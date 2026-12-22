@@ -1,10 +1,12 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/tick_systems.h"
 
 #include "kinetra_lab/debug.h"
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -88,6 +90,19 @@ Application::Application(World world)
     walks_.observe(world_);
     sample();
     turn_minute();
+}
+
+Application::~Application() {
+    if (watcher_)
+        watcher_->end(world_);
+}
+
+void Application::watch(std::shared_ptr<WorldWatcher> watcher) {
+    if (watcher_)
+        watcher_->end(world_);
+    watcher_ = std::move(watcher);
+    if (watcher_)
+        watcher_->begin(world_);
 }
 
 void Application::set_view(View view) {
@@ -287,12 +302,14 @@ void Application::sample() {
 }
 
 void Application::restart() {
-    if (began_) {
-        world_ = *began_;
-    } else {
-        ++seed_;
-        world_ = World(settings_, seed_, founders_);
-    }
+    const auto seed = began_ ? seed_ : seed_ + 1;
+    auto begun = began_ ? *began_ : World(settings_, seed, founders_);
+    begun.tick_pipeline() = world_.tick_pipeline();
+    begun.set_rules(world_.rules());
+    if (watcher_)
+        watcher_->restart(world_, begun);
+    seed_ = seed;
+    world_ = std::move(begun);
     clear_selection();
     territory_.clear();
     walks_.clear();
@@ -481,15 +498,17 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         hand_tool = HandTool::food;
     if (hand_tool != HandTool::fire)
         fire_lit_by_hand_.reset();
-    if (commands.hand && charges_.left(hand_tool) > 0 && use_hand(*commands.hand))
-        charges_.spend(hand_tool);
+    if (commands.hand && charges_.left(hand_tool) > 0)
+        touch(hand_tool, *commands.hand);
     if (commands.toggle_camera_lock && selected_) {
         camera_locked_ = !camera_locked_;
         following_line_ = false;
     }
     if (camera_locked_ && !was_locked)
         return_to_overview_ = from_overview;
-    run_.follow_rate(time_.rate(static_cast<double>(ups)));
+    if (time_.speed_index() != 0)
+        fast_ = 1;
+    run_.follow_rate(time_.rate(static_cast<double>(ups)) * fast_);
     const auto ticks = run_.advance(elapsed, time_.limit(tick_limit), time_.mode());
     time_.ran(ticks);
     charges_.refill(static_cast<float>(ticks) * world_.settings().tick_seconds);
@@ -508,6 +527,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (tick + 1 == ticks)
             remember_poses();
         world_.tick();
+        if (watcher_)
+            watcher_->tick(world_);
         if (line_taken_) {
             ladder_.observe(world_);
             find_first_child();
@@ -570,6 +591,18 @@ constexpr kinetra_lab::RowCard overlay_cards[]{
     {"FOOD", "evo.overlay.food"},        {"FIRE LIGHT", "evo.overlay.light"},
     {"KILN SMOKE", "evo.overlay.smoke"}, {"HEARING", "evo.overlay.hearing"},
     {"ENERGY", "evo.overlay.energy"}};
+constexpr kinetra_lab::RowCard system_cards[]{{"SYSTEMS", "evo.menu.systems"},
+                                              {"DECIDE", "evo.system.decide"},
+                                              {"MOVE AND EAT", "evo.system.move_and_eat"},
+                                              {"PART BODIES", "evo.system.part_bodies"},
+                                              {"OPEN RIFT", "evo.system.open_rift"},
+                                              {"BREED AND DIE", "evo.system.breed_and_die"},
+                                              {"GROW FOOD", "evo.system.grow_food"},
+                                              {"WORK CAMPS", "evo.system.work_camps"},
+                                              {"GROW MATERIALS", "evo.system.grow_materials"},
+                                              {"RESCUE", "evo.system.rescue"},
+                                              {"COUNT DROUGHT", "evo.system.count_drought"},
+                                              {"TURN NIGHT", "evo.system.turn_night"}};
 }
 
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
@@ -600,6 +633,11 @@ std::vector<kinetra::DebugEntry> Application::debug_entries() {
         entries.push_back(kinetra::debug_check("ENERGY", overlays.energy));
     }
     kinetra_lab::name_cards(entries, overlays_first, overlay_cards);
+    const auto systems_first = entries.size();
+    entries.push_back(folds_.section(std::string(kinetra::systems_section)));
+    if (folds_.section_open(kinetra::systems_section))
+        kinetra::add_system_rows(entries, world_.tick_pipeline(), tick_systems, "evo.systems");
+    kinetra_lab::name_cards(entries, systems_first, system_cards);
     kinetra_lab::name_rows(entries, "evo");
     return entries;
 }
@@ -619,7 +657,11 @@ std::string Application::status() const {
            (world_.tally().hand_hunters > 0
                 ? " hunters by hand " + std::to_string(world_.tally().hand_hunters)
                 : "") +
-           (time_.paused() ? " paused" : "");
+           (time_.paused() ? " paused" : "") +
+           (world_.tick_pipeline().all_enabled()
+                ? ""
+                : " " +
+                      kinetra::systems_off_line(kinetra::systems_off(world_.tick_pipeline(), tick_systems)));
 }
 
 void Application::give_hunter_founder(Founder founder) {
@@ -630,8 +672,8 @@ void Application::give_hunter_founder(Founder founder) {
     hunter_founder_ = std::move(founder);
 }
 
-bool Application::use_hand(kinetra::Vec2 point) {
-    switch (hand_tool) {
+bool Application::use_hand(HandTool tool, kinetra::Vec2 point) {
+    switch (tool) {
     case HandTool::food:
         return world_.scatter_food(point) > 0;
     case HandTool::wood:
@@ -647,6 +689,108 @@ bool Application::use_hand(kinetra::Vec2 point) {
         return hunter_founder_ && world_.release_hunters(point, *hunter_founder_) > 0;
     }
     return false;
+}
+
+void Application::touch(HandTool tool, kinetra::Vec2 point) {
+    if (!touch_refusal(tool, point).empty()) {
+        if (tool == HandTool::fire && tool_available(tool) && charges_.left(tool) > 0)
+            fire_lit_by_hand_ = false;
+        return;
+    }
+    if (use_hand(tool, point))
+        charges_.spend(tool);
+    if (executed)
+        executed(hand_command(tool, point));
+}
+
+std::string Application::touch_refusal(HandTool tool, kinetra::Vec2 point) const {
+    const auto name = std::string(hand_tool_label(tool));
+    if (!tool_available(tool))
+        return !lab() && !play_tool(tool)  ? name + " is a tool of LAB"
+               : tool == HandTool::hunters ? "HUNTERS has no hunter to release"
+               : tool == HandTool::fire    ? "FIRE needs a world that settles"
+                                           : name + " needs a camp";
+    if (tool == HandTool::food && !world_.hand_reaches(point))
+        return "OUTSIDE THE WORLD";
+    const auto preview = hand_preview(tool, point);
+    return preview.ready ? std::string() : std::string(preview.hint);
+}
+
+std::string hand_command(HandTool tool, kinetra::Vec2 point) {
+    return "hand " + kinetra::debug_id_part(hand_tool_label(tool)) + ' ' + number_word(point.x) + ' ' +
+           number_word(point.y);
+}
+
+std::string rule_command(LiveRule rule, float value) {
+    return "rule " + std::string(rule_name(rule)) + ' ' + rule_word(rule, value);
+}
+
+float Application::rule(LiveRule rule) const {
+    return rule == LiveRule::speed ? static_cast<float>(speed()) : rule_of(world_.rules(), rule);
+}
+
+float Application::own_rule(LiveRule rule) const {
+    return rule_of(own_rules(world_.settings()), rule);
+}
+
+std::string Application::rule_text(LiveRule rule) const {
+    const auto value = this->rule(rule);
+    const auto shown = [](float number, int decimals) {
+        std::array<char, 32> digits{};
+        const auto end = std::to_chars(digits.data(), digits.data() + digits.size(), number,
+                                       std::chars_format::fixed, decimals)
+                             .ptr;
+        std::string text(digits.data(), end);
+        return text.ends_with(".0") ? text.substr(0, text.size() - 2) : text;
+    };
+    switch (rule) {
+    case LiveRule::food:
+        return world_.plants() ? shown(100 * value, 0) + "%"
+                               : shown(world_.settings().food_per_second * value, 1) + " A SECOND";
+    case LiveRule::mutation:
+        return shown(100 * value, 0) + "%";
+    case LiveRule::hunters:
+        return value == automatic_hunters ? "AUTO" : shown(value, 0);
+    case LiveRule::speed:
+        break;
+    }
+    return value < 1 ? "x1/" + shown(1 / value, 0) : "x" + shown(value, 0);
+}
+
+void Application::set_rule(LiveRule rule, float value) {
+    if (rule != LiveRule::speed) {
+        world_.set_rules(with_rule(world_.rules(), rule, rule_value(rule, rule_word(rule, value))));
+        return;
+    }
+    const auto speed = static_cast<double>(value);
+    if (std::ranges::find(run_speeds, speed) == run_speeds.end())
+        throw std::invalid_argument("speed takes 0.125, 0.25, 0.5, 1, 2, 4 or 8");
+    fast_ = std::max(speed, 1.0);
+    while (time_.speed_index() > 0)
+        time_.faster();
+    while (time_.speed() > speed)
+        time_.slower();
+}
+
+void Application::change_rule(LiveRule rule, float value) {
+    if (!rule_counts(rule))
+        throw std::invalid_argument("hunters: this world has no nights");
+    if (value == this->rule(rule))
+        return;
+    set_rule(rule, value);
+    if (executed)
+        executed(rule_command(rule, value));
+}
+
+void Application::reset_rules() {
+    bool changed = false;
+    for (const auto rule : live_rules) {
+        const auto own = own_rule(rule);
+        changed = changed || own != this->rule(rule);
+        set_rule(rule, own);
+    }
+    if (changed && executed)
+        executed(reset_rules_command);
 }
 
 bool Application::tool_available(HandTool tool) const {
@@ -674,11 +818,11 @@ HandToolFlags Application::available_tools() const {
     return available;
 }
 
-HandPreview Application::hand_preview(kinetra::Vec2 point) const {
+HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point) const {
     const auto &settings = world_.settings();
-    if (charges_.left(hand_tool) == 0)
+    if (charges_.left(tool) == 0)
         return {point, settings.hand_radius / 2, false, "NO CHARGE LEFT: IT REFILLS"};
-    switch (hand_tool) {
+    switch (tool) {
     case HandTool::food:
         break;
     case HandTool::wood:

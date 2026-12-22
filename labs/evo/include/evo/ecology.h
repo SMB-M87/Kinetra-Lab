@@ -140,6 +140,7 @@ class Plants {
     std::uint64_t sleeps() const { return sleeps_; }
     std::uint64_t wakes() const { return wakes_; }
     void set_marks(const std::vector<PlantMark> &marks);
+    static constexpr double most_wild_growth = 2.5;
     void set_wild_growth(double factor);
     std::int64_t sow_field(kinetra::Vec2 center, float radius, std::int64_t quanta);
 
