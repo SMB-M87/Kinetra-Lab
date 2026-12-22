@@ -5,12 +5,24 @@
 #include <kinetra/simulation/geometry.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace evo {
 using kinetra::Aabb;
 using kinetra::SolidHeight;
 using kinetra::Vec2;
 namespace in_radii = solid_height::in_radii;
+namespace footprint = footprint_in_radii;
+
+namespace {
+constexpr float leg_reach = 0.4f, tail_swing = 0.6f;
+constexpr float lean_shift = 0.3f, tail_bend = 0.8f;
+}
 
 CreatureRise creature_rise(const Creature &creature, const WorldSettings &settings) {
     const float radius = settings.creature_radius * creature.body.size * scale_of(creature.body).width;
@@ -23,19 +35,90 @@ CreatureRise creature_rise(const Creature &creature, const WorldSettings &settin
         .body = up_to(in_radii::body),
         .hollow = up_to(in_radii::hollow),
         .mark = up_to(in_radii::mark),
-        .eye = up_to(in_radii::eye),
+        .eye = {in_radii::eye_base * radius + step, (in_radii::eye - in_radii::eye_base) * radius},
         .spark = up_to(in_radii::spark),
-        .carried = {(in_radii::eye + in_radii::carried_above) * radius + step, in_radii::carried * radius}};
+        .carried = {(in_radii::eye + in_radii::carried_above) * radius + step, in_radii::carried * radius},
+        .load = {(in_radii::eye + in_radii::carried_above + in_radii::carried) * radius + step,
+                 in_radii::load * radius}};
+}
+
+std::array<Vec2, spine_beads> body_spine(const Pose &pose, float core, float radius, float phase) {
+    const auto left = kinetra::perpendicular(pose.facing);
+    const auto middle = pose.position + left * (lean_shift * radius * pose.lean);
+    std::array<Vec2, spine_beads> spine;
+    spine.fill(middle);
+    if (core <= 0)
+        return spine;
+    const auto side = left * (radius * (tail_swing * kinetra::sin(phase) - tail_bend * pose.swing));
+    for (std::size_t bead = 0; bead < spine_beads; ++bead) {
+        const float behind = static_cast<float>(bead) / static_cast<float>(spine_beads - 1);
+        spine[bead] = middle + pose.facing * (core * (1 - 2 * behind)) + side * (behind * behind);
+    }
+    return spine;
+}
+
+Limbs limbs(const Pose &pose, float core, float radius, float phase) {
+    const auto side = kinetra::perpendicular(pose.facing);
+    const float swing = leg_reach * radius * kinetra::sin(phase);
+    Limbs result;
+    if (core > 0) {
+        const auto shoulder = pose.position + pose.facing * (core * 0.5f);
+        for (const float hand : {1.f, -1.f})
+            result.at[result.count++] = shoulder + side * (hand * radius) + pose.facing * swing;
+        return result;
+    }
+    for (const float hand : {1.f, -1.f})
+        for (const float end : {1.f, -1.f})
+            result.at[result.count++] = pose.position + side * (hand * radius) +
+                                        pose.facing * (end * leg_reach * radius + hand * end * swing);
+    return result;
+}
+
+Back back_of(const std::array<Vec2, spine_beads> &spine, float core, Vec2 facing) {
+    const auto tail = kinetra::normalized(spine.back() - spine[spine.size() - 2]);
+    return {spine.back(), core > 0 && tail != Vec2{} ? tail : -facing};
+}
+
+CreatureShape creature_shape(const Application &application, const Creature &creature) {
+    const auto &settings = application.world().settings();
+    const auto scale = scale_of(creature.body);
+    CreatureShape shape;
+    shape.pose = application.drawn(creature);
+    shape.hunter = creature.role == Role::hunter;
+    const float phase = application.gait_phase(creature.id).value_or(0);
+    shape.radius = settings.creature_radius * creature.body.size * scale.width;
+    shape.core = settings.creature_radius * creature.body.size * scale.length - shape.radius;
+    shape.spine = body_spine(shape.pose, shape.core, shape.radius, phase);
+    shape.limbs = limbs(shape.pose, shape.core, shape.radius, phase);
+    shape.back = back_of(shape.spine, shape.core, shape.pose.facing);
+    shape.rise = creature_rise(creature, settings);
+    return shape;
+}
+
+void stand(kinetra::SolidPicker &picker, const CreatureShape &shape) {
+    const auto layer = [&](float half, SolidHeight rise) {
+        picker.circle(shape.spine.front(), half, rise);
+        if (shape.core > 0)
+            for (std::size_t bead = 1; bead < shape.spine.size(); ++bead) {
+                picker.circle(shape.spine[bead], half, rise);
+                picker.line(shape.spine[bead - 1], shape.spine[bead], 2 * half, rise);
+            }
+    };
+    layer(shape.outer(), shape.rise.rim);
+    layer(shape.outer() * footprint::body_fill, shape.rise.body);
+    if (shape.hunter)
+        layer(shape.radius * footprint::hunter_hollow, shape.rise.hollow);
+    picker.circle(shape.eye(), shape.radius * footprint::eye, shape.rise.eye);
 }
 
 float tallest_solid(const WorldSettings &settings) {
     const float unit = settings.creature_radius;
-    const float creature =
-        (in_radii::eye + in_radii::carried_above + in_radii::carried) * size_range[1] * unit +
-        solid_height::between_creatures * solid_height::creature_steps;
+    const float creature = (in_radii::eye + in_radii::carried_above + in_radii::carried + in_radii::load) *
+                               size_range[1] * unit +
+                           solid_height::between_creatures * solid_height::creature_steps;
     return std::max({solid_height::gate, solid_height::share_of_rock * settings.rock_radius_max,
-                     solid_height::share_of_food * settings.food_radius,
-                     (in_radii::hut + in_radii::roof) * unit, in_radii::kiln * unit, creature});
+                     solid_height::share_of_food * settings.food_radius, in_radii::highest_smoke * unit,
+                     creature});
 }
 
 Aabb visible_floor(const kinetra::SceneCamera &eye, float tallest) {
@@ -48,7 +131,9 @@ Aabb visible_floor(const kinetra::SceneCamera &eye, float tallest) {
             {std::min(floor.max.x, farthest.x), std::min(floor.max.y, farthest.y)}};
 }
 
-std::vector<GroundSolid> ground_solids(const World &world, TerrainLook &look, Aabb floor) {
+namespace {
+template <class EachTile>
+std::vector<GroundSolid> solids_on(const World &world, Aabb floor, EachTile each_tile) {
     const auto &settings = world.settings();
     const float unit = settings.creature_radius;
     std::vector<GroundSolid> solids;
@@ -67,7 +152,7 @@ std::vector<GroundSolid> ground_solids(const World &world, TerrainLook &look, Aa
     for (const auto &rock : world.rocks())
         add_rock(rock);
     if (const auto *terrain = world.open_terrain())
-        look.each(*terrain, floor, [&](const OpenTile &tile) { add_rock(tile.rock); });
+        each_tile(*terrain, [&](const OpenTile &tile) { add_rock(tile.rock); });
     if (!world.river())
         for (const auto &wall : world.walls())
             add_box(GroundKind::wall, wall, solid_height::wall);
@@ -90,12 +175,245 @@ std::vector<GroundSolid> ground_solids(const World &world, TerrainLook &look, Aa
     }
     return solids;
 }
+}
+
+std::vector<GroundSolid> ground_solids(const World &world, TerrainLook &look, Aabb floor) {
+    return solids_on(world, floor, [&](const OpenTerrain &terrain, const auto &visit) {
+        look.each(terrain, floor, visit);
+    });
+}
+
+std::vector<GroundSolid> revealed_solids(const World &world, Aabb floor) {
+    return solids_on(world, floor,
+                     [&](const OpenTerrain &terrain, const auto &visit) { terrain.each(floor, visit); });
+}
 
 void stand(kinetra::SolidPicker &picker, const GroundSolid &solid) {
     if (solid.is_round())
         picker.circle(solid.center, solid.half_extents.x, solid.rise);
     else
         picker.box(solid.center, solid.half_extents, 0, solid.rise);
+}
+
+namespace {
+constexpr std::size_t pile_kinds = 3;
+constexpr int most_shown_in_pile = 12;
+Vec2 pile_corner(const Camp &camp, const WorldSettings &settings) {
+    return camp.center + Vec2{-settings.camp_radius * .8f, -settings.camp_radius * .55f};
+}
+
+struct PileRow {
+    PartKind kind;
+    float rise, step;
+    Vec2 half;
+};
+
+constexpr std::array<PileRow, pile_kinds> pile_rows{{{PartKind::pile_wood, .32f, .28f, {.10f, .26f}},
+                                                     {PartKind::pile_stone, -.30f, .44f, {.18f, .18f}},
+                                                     {PartKind::pile_metal, .95f, .44f, {.20f, .12f}}}};
+
+std::array<int, pile_kinds> pile_counts(const Camp &camp) {
+    return {std::min(most_shown_in_pile, camp.stock[0]), std::min(most_shown_in_pile, camp.stock[1]),
+            std::min(most_shown_in_pile, camp.metal)};
+}
+}
+
+std::optional<Aabb> pile_box(const Camp &camp, const WorldSettings &settings) {
+    const float unit = settings.creature_radius;
+    const auto corner = pile_corner(camp, settings);
+    const auto counts = pile_counts(camp);
+    std::optional<Aabb> box;
+    for (std::size_t row = 0; row < pile_rows.size(); ++row) {
+        if (counts[row] == 0)
+            continue;
+        const auto &shape = pile_rows[row];
+        const Vec2 first = corner + Vec2{0, shape.rise * unit};
+        const Vec2 last = first + Vec2{static_cast<float>(counts[row] - 1) * shape.step * unit, 0};
+        const Aabb covered{first - shape.half * unit, last + shape.half * unit};
+        box = box ? Aabb{{std::min(box->min.x, covered.min.x), std::min(box->min.y, covered.min.y)},
+                         {std::max(box->max.x, covered.max.x), std::max(box->max.y, covered.max.y)}}
+                  : covered;
+    }
+    return box;
+}
+
+std::optional<Vec2> engine_center(const Camp &camp, const WorldSettings &settings) {
+    if (!camp.engine || !camp.field)
+        return std::nullopt;
+    return camp.field->center + Vec2{0, .75f * settings.field_radius};
+}
+
+Vec2 cart_center(const Camp &camp, const WorldSettings &settings, int cart) {
+    return camp.center +
+           Vec2{settings.camp_radius * .6f, settings.camp_radius * (.55f - .5f * static_cast<float>(cart))};
+}
+
+std::array<CampPart, 3> cart_parts(Vec2 center, Vec2 along, float unit) {
+    const auto side = kinetra::perpendicular(along) * (footprint::wheels * unit);
+    const float bed = footprint::cart_bed * unit, wheel = footprint::wheel * unit;
+    const auto part = [](PartKind kind, Vec2 at, float radius, float top, float detail_radius) {
+        return CampPart{.kind = kind,
+                        .center = at,
+                        .half_extents = {radius, radius},
+                        .rise = {0, top},
+                        .is_round = true,
+                        .detail_radius = detail_radius};
+    };
+    return {part(PartKind::cart_bed, center, bed, in_radii::cart * unit, 0),
+            part(PartKind::cart_wheel, center + side, wheel, in_radii::cart_wheel * unit, wheel),
+            part(PartKind::cart_wheel, center - side, wheel, in_radii::cart_wheel * unit, wheel)};
+}
+
+namespace {
+class CampBuilder {
+  public:
+    CampBuilder(const World &world, CampLook look, float flicker)
+        : world_(world), settings_(world.settings()), unit_(settings_.creature_radius),
+          standing_(look == CampLook::standing), flicker_(flicker), puff_(world.ticks() / ticks_per_puff) {}
+
+    std::vector<CampPart> build() {
+        for (const auto &camp : world_.camps()) {
+            add_piles(camp);
+            add_hearth(camp);
+            for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
+                add_hut(camp.huts[hut]);
+            if (camp.kiln)
+                add_kiln(*camp.kiln);
+            if (camp.mine)
+                add_mine(*camp.mine);
+            if (const auto center = engine_center(camp, settings_))
+                add_engine(*center, camp.fire && camp.metal > 0);
+            for (int cart = 0; cart < camp.carts; ++cart)
+                for (const auto &part : cart_parts(cart_center(camp, settings_, cart), Vec2{1, 0}, unit_))
+                    parts_.push_back(part);
+        }
+        return std::move(parts_);
+    }
+
+  private:
+    static constexpr std::uint64_t ticks_per_puff = 20;
+
+    SolidHeight rise(float base, float height) const { return {base * unit_, height * unit_}; }
+    CampPart &box(PartKind kind, Vec2 center, Vec2 half, SolidHeight rise) {
+        parts_.push_back({.kind = kind, .center = center, .half_extents = half * unit_, .rise = rise});
+        return parts_.back();
+    }
+    CampPart &disc(PartKind kind, Vec2 center, float radius, SolidHeight rise) {
+        parts_.push_back({.kind = kind,
+                          .center = center,
+                          .half_extents = {radius, radius},
+                          .rise = rise,
+                          .is_round = true});
+        return parts_.back();
+    }
+    void detail(PartKind kind, Vec2 center, float radius, SolidHeight rise) {
+        disc(kind, center, radius, rise).detail_radius = radius;
+    }
+
+    void add_piles(const Camp &camp) {
+        const auto corner = pile_corner(camp, settings_);
+        const auto counts = pile_counts(camp);
+        for (std::size_t row = 0; row < pile_rows.size(); ++row) {
+            const auto &shape = pile_rows[row];
+            for (int at = 0; at < counts[row]; ++at)
+                box(shape.kind, corner + Vec2{static_cast<float>(at) * shape.step, shape.rise} * unit_,
+                    shape.half, rise(0, in_radii::pile));
+        }
+    }
+
+    void add_hearth(const Camp &camp) {
+        static constexpr std::array<Vec2, 8> around{{{1, 0},
+                                                     {.707f, .707f},
+                                                     {0, 1},
+                                                     {-.707f, .707f},
+                                                     {-1, 0},
+                                                     {-.707f, -.707f},
+                                                     {0, -1},
+                                                     {.707f, -.707f}}};
+        if (camp.hearth)
+            for (const auto direction : around)
+                disc(PartKind::hearth, camp.center + direction * (footprint::hearth_ring * unit_),
+                     footprint::hearth_stone * unit_, rise(0, in_radii::hearth));
+        if (!camp.fire)
+            return;
+        disc(PartKind::flame, camp.center, footprint::flame * unit_ * flicker_, rise(0, in_radii::flame));
+        disc(PartKind::flame_core, camp.center, footprint::flame_core * unit_ * flicker_,
+             rise(0, in_radii::flame_core))
+            .detail_radius = footprint::flame_core * unit_;
+    }
+
+    void add_hut(Vec2 center) {
+        box(PartKind::hut, center, footprint::hut_walls, rise(0, in_radii::hut));
+        const auto roof = rise(in_radii::hut, in_radii::roof);
+        if (standing_)
+            box(PartKind::roof, center, footprint::standing_roof, roof);
+        else
+            box(PartKind::roof, center + Vec2{0, footprint::roof_rise * unit_}, footprint::hut_roof, roof);
+    }
+
+    void add_puff(Vec2 center, Vec2 drawn_above, float height, float radius) {
+        disc(PartKind::smoke, center + Vec2{drawn_above.x, standing_ ? 0 : drawn_above.y} * unit_,
+             radius * unit_, rise(height - radius / 2, radius));
+    }
+
+    void add_kiln(const Kiln &kiln) {
+        box(PartKind::kiln, kiln.center, footprint::kiln, rise(0, in_radii::kiln));
+        const float ahead = standing_ ? footprint::kiln.y : .5f;
+        disc(PartKind::kiln_mouth, kiln.center + Vec2{0, -ahead * unit_}, .45f * unit_,
+             rise(0, in_radii::kiln_mouth))
+            .working = kiln.working;
+        if (!kiln.working)
+            return;
+        const auto phase = static_cast<float>(puff_ % 3);
+        for (int puff = 0; puff < 3; ++puff) {
+            const auto place = static_cast<float>(puff);
+            add_puff(kiln.center, {.25f * place, 1.6f + .9f * place + .3f * phase},
+                     in_radii::kiln + in_radii::smoke_above + .9f * place + .3f * phase, .38f + .14f * place);
+        }
+    }
+
+    void add_mine(const Mine &mine) {
+        box(PartKind::mine, mine.center, footprint::mine, rise(0, in_radii::mine));
+        box(PartKind::shaft, mine.center, {1.2f, .85f}, rise(0, in_radii::shaft));
+        box(PartKind::beam, standing_ ? mine.center : mine.center + Vec2{0, .85f} * unit_, {1.45f, .25f},
+            rise(in_radii::mine + in_radii::post, in_radii::mine_beam))
+            .working = mine.remaining > 0;
+        const Vec2 post{1.25f, standing_ ? 0.f : -.15f}, half{.18f, standing_ ? .2f : .8f};
+        for (const float side : {-1.f, 1.f})
+            box(PartKind::post, mine.center + Vec2{side * post.x, post.y} * unit_, half,
+                rise(in_radii::mine, in_radii::post));
+    }
+
+    void add_engine(Vec2 center, bool running) {
+        box(PartKind::engine, center, {.9f, .6f}, rise(0, in_radii::engine));
+        const Vec2 wheel = center + Vec2{-.4f, standing_ ? -.6f : -.3f} * unit_;
+        detail(PartKind::engine_wheel, wheel, .38f * unit_, rise(0, in_radii::engine_wheel));
+        detail(PartKind::engine_hub, wheel, .14f * unit_, rise(0, in_radii::engine_hub));
+        if (!running)
+            return;
+        const float phase = .3f * static_cast<float>(puff_ % 2);
+        add_puff(center, {.5f, 1.f + phase}, in_radii::engine + in_radii::smoke_above + phase, .28f);
+    }
+
+    const World &world_;
+    const WorldSettings &settings_;
+    float unit_;
+    bool standing_;
+    float flicker_;
+    std::uint64_t puff_;
+    std::vector<CampPart> parts_;
+};
+}
+
+std::vector<CampPart> camp_parts(const World &world, CampLook look, float flicker) {
+    return CampBuilder(world, look, flicker).build();
+}
+
+void stand(kinetra::SolidPicker &picker, const CampPart &part) {
+    if (part.is_round)
+        picker.circle(part.center, part.half_extents.x, part.rise);
+    else
+        picker.box(part.center, part.half_extents, 0, part.rise);
 }
 
 }

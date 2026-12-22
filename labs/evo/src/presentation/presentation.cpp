@@ -15,6 +15,7 @@
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/overlay_style.h>
+#include <kinetra/runtime/scene.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/grip.h>
 #include <kinetra/runtime/ui/status_strip.h>
@@ -45,12 +46,9 @@ constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 
                 brain_buttons = 21, brain_node = 9;
 constexpr std::array<std::string_view, output_count> action_names{"FWD", "LEFT", "CALL"};
 constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
-constexpr Vec2 name_offset{8, -20};
 
 constexpr auto tribe_colors = kinetra::ui::default_theme().colors.categories;
 
-constexpr float leg_reach = 0.4f, tail_swing = 0.6f;
-constexpr float lean_shift = 0.3f, tail_bend = 0.8f;
 constexpr Color drought_color{0.86f, 0.74f, 0.42f};
 constexpr Color clock_by_night{0.95f, 0.75f, 0.35f};
 
@@ -125,14 +123,19 @@ std::string surprise_text(const World &world, const Creature &creature) {
     return text;
 }
 
-void draw_attention(Runtime &runtime, const World &world, const Creature &creature, const Objects &objects,
+void draw_attention(Runtime &runtime, const kinetra::SceneCamera &eye, const World &world,
+                    const Creature &creature, const Objects &objects,
                     const std::array<float, objects::slots> &attention, float lowered) {
     constexpr std::array<std::string_view, objects::count - objects::food> kinds{"FOOD", "KIN", "STRANGER",
                                                                                  "HUNTER", "FIRE"};
     const auto most = most_attended(attention);
-    if (const auto line = attention_line(world, creature, objects, attention))
-        screen_line(runtime, runtime.camera.world_to_screen(line->from),
-                    runtime.camera.world_to_screen(line->to), 1 + 6 * line->weight, attention_color);
+    if (const auto line = attention_line(world, creature, objects, attention)) {
+        const auto from =
+            eye.screen(kinetra::at_height(line->from, creature_rise(creature, world.settings()).top()));
+        const auto to = eye.screen(kinetra::at_height(line->to, 0));
+        if (from && to)
+            screen_line(runtime, *from, *to, 1 + 6 * line->weight, attention_color);
+    }
     const auto box = attention_panel(runtime.camera.viewport, lowered);
     const auto corner = box.min, size = box.max - box.min;
     kinetra::overlay::draw_rectangle(runtime, corner, size, scaled(runtime.theme().colors.surface, 0.9f));
@@ -156,8 +159,12 @@ void draw_attention(Runtime &runtime, const World &world, const Creature &creatu
     }
 }
 
-void draw_brain(Runtime &runtime, const Application &application, const Creature &creature,
-                std::size_t listeners, std::optional<std::string_view> name_draft) {
+std::size_t listeners_of(const World &world, const Creature &caller) {
+    return static_cast<std::size_t>(std::ranges::count(world.creatures(), caller.id, &Creature::heard_from));
+}
+
+void draw_brain(Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
+                const Creature &creature, std::optional<std::string_view> name_draft) {
     constexpr float node = brain_node, pad = brain_pad;
     constexpr float heavy = 0.35f;
     constexpr std::array<std::string_view, senses::count> labels{
@@ -178,7 +185,7 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
     kinetra::overlay::draw_outline(runtime, button.min, button_size, 1, button_color);
     kinetra::draw_text(runtime, locked ? "UNLOCK CAMERA" : "LOCK CAMERA", button.min + Vec2{8, 6}, 1,
                        locked ? attractor_color : runtime.theme().colors.text);
-    if (const auto heard = heard_by(creature, listeners); !heard.empty())
+    if (const auto heard = heard_by(creature, listeners_of(application.world(), creature)); !heard.empty())
         kinetra::draw_text(runtime, heard, {button.max.x + 12, button.min.y + 6}, 1, call_color);
 
     const auto field = panel.name_button;
@@ -248,7 +255,7 @@ void draw_brain(Runtime &runtime, const Application &application, const Creature
                            action_at[o] + Vec2{-kinetra::drawn_text_width(runtime, action_names[o]) / 2, 9},
                            1, runtime.theme().colors.dim);
     if (mind)
-        draw_attention(runtime, application.world(), creature, objects, thought.attention, lowered);
+        draw_attention(runtime, eye, application.world(), creature, objects, thought.attention, lowered);
     if (const auto text = surprise_text(application.world(), creature); !text.empty()) {
         const auto flash = surprise_color(creature.mind.surprise, runtime.theme().motion.flashes);
         kinetra::overlay::draw_outline(runtime, corner, size, 3, flash);
@@ -752,38 +759,6 @@ BrainPanel brain_panel(Vec2 viewport, float lowered) {
             {name, name + Vec2{brain_width - 2 * brain_pad, 18}}};
 }
 
-std::array<Vec2, spine_beads> body_spine(const Pose &pose, float core, float radius, float phase) {
-    const auto left = kinetra::perpendicular(pose.facing);
-    const auto middle = pose.position + left * (lean_shift * radius * pose.lean);
-    std::array<Vec2, spine_beads> spine;
-    spine.fill(middle);
-    if (core <= 0)
-        return spine;
-    const auto side = left * (radius * (tail_swing * kinetra::sin(phase) - tail_bend * pose.swing));
-    for (std::size_t bead = 0; bead < spine_beads; ++bead) {
-        const float behind = static_cast<float>(bead) / static_cast<float>(spine_beads - 1);
-        spine[bead] = middle + pose.facing * (core * (1 - 2 * behind)) + side * (behind * behind);
-    }
-    return spine;
-}
-
-Limbs limbs(const Pose &pose, float core, float radius, float phase) {
-    const auto side = kinetra::perpendicular(pose.facing);
-    const float swing = leg_reach * radius * kinetra::sin(phase);
-    Limbs result;
-    if (core > 0) {
-        const auto shoulder = pose.position + pose.facing * (core * 0.5f);
-        for (const float hand : {1.f, -1.f})
-            result.at[result.count++] = shoulder + side * (hand * radius) + pose.facing * swing;
-        return result;
-    }
-    for (const float hand : {1.f, -1.f})
-        for (const float end : {1.f, -1.f})
-            result.at[result.count++] = pose.position + side * (hand * radius) +
-                                        pose.facing * (end * leg_reach * radius + hand * end * swing);
-    return result;
-}
-
 namespace {
 
 Color hand_tool_color(const kinetra::ui::Theme &theme, HandTool tool) {
@@ -1030,28 +1005,33 @@ void draw_drought_countdown(Runtime &runtime, const Application &application) {
     kinetra::draw_text(runtime, text, {left, top}, 1, drought_color);
 }
 
-void draw_pack(Runtime &runtime, const Application &application, const HandPreview &preview, Color color,
-               Vec2 hint_at) {
-    switch (pack_look) {
-    case PackLook::figures: {
-        const float body = application.world().settings().creature_radius;
-        const float spacing =
-            std::min(2.5f * hunter_ring * body, 1.6f * preview.radius / static_cast<float>(preview.pack));
-        for (int hunter = 0; hunter < preview.pack; ++hunter) {
-            const float across =
-                (static_cast<float>(hunter) - static_cast<float>(preview.pack - 1) / 2) * spacing;
-            const Vec2 at = preview.center + Vec2{across, 0.45f * preview.radius};
-            draw_circle_line(runtime, at, body * hunter_ring, color);
-            draw_circle_line(runtime, at, body * hunter_hollow, color);
-        }
-        break;
+void draw_pack(Runtime &runtime, const Application &application, const HandPreview &preview, Color color) {
+    if (pack_look != PackLook::figures)
+        return;
+    const float body = application.world().settings().creature_radius;
+    const float spacing =
+        std::min(2.5f * parts::hunter_ring * body, 1.6f * preview.radius / static_cast<float>(preview.pack));
+    for (int hunter = 0; hunter < preview.pack; ++hunter) {
+        const float across =
+            (static_cast<float>(hunter) - static_cast<float>(preview.pack - 1) / 2) * spacing;
+        const Vec2 at = preview.center + Vec2{across, 0.45f * preview.radius};
+        kinetra::draw_debug_circle(runtime, at, body * parts::hunter_ring, color);
+        kinetra::draw_debug_circle(runtime, at, body * parts::hunter_hollow, color);
     }
+}
+
+void write_pack(Runtime &runtime, const kinetra::SceneCamera &eye, const HandPreview &preview, Color color,
+                Vec2 hint_at) {
+    switch (pack_look) {
+    case PackLook::figures:
+        break;
     case PackLook::number: {
         const auto size = std::to_string(preview.pack);
-        const auto middle = runtime.camera.world_to_screen(preview.center);
-        kinetra::draw_text(
-            runtime, size,
-            kinetra::overlay::snapped(middle - Vec2{kinetra::drawn_text_width(runtime, size), 7}), 2, color);
+        if (const auto middle = eye.screen(kinetra::at_height(preview.center, 0)))
+            kinetra::draw_text(
+                runtime, size,
+                kinetra::overlay::snapped(*middle - Vec2{kinetra::drawn_text_width(runtime, size), 7}), 2,
+                color);
         break;
     }
     case PackLook::hint:
@@ -1065,19 +1045,24 @@ bool pointer_known(const kinetra::Input &input) {
     return input.touch_events == 0 && (input.mouse.x != 0 || input.mouse.y != 0);
 }
 
-void draw_hand_preview(Runtime &runtime, const Application &application, const HandControls *controls,
-                       bool brain_shown) {
+void draw_hand_preview(Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
+                       const HandControls *controls, bool brain_shown) {
     const auto mouse = runtime.input().mouse;
     if (!pointer_known(runtime.input()) || !pointer_on_world(runtime, application, controls, brain_shown))
         return;
-    const auto preview = application.hand_preview(runtime.camera.screen_to_world(mouse));
+    const auto preview = application.hand_preview(eye.ground(mouse));
     const auto color =
         preview.ready ? hand_tool_color(runtime.theme(), application.hand_tool) : runtime.theme().colors.dim;
-    if (preview.radius > 0)
-        draw_circle_line(runtime, preview.center, preview.radius, color);
+    {
+        const auto scene = runtime.scene(eye.view());
+        if (preview.radius > 0)
+            kinetra::draw_debug_circle(runtime, preview.center, preview.radius, color);
+        if (preview.pack > 0)
+            draw_pack(runtime, application, preview, color);
+    }
     const auto hint_at = kinetra::overlay::snapped(mouse + Vec2{16, 8});
     if (preview.pack > 0) {
-        draw_pack(runtime, application, preview, color, hint_at);
+        write_pack(runtime, eye, preview, color, hint_at);
         if (pack_look == PackLook::hint)
             return;
     }
@@ -1416,41 +1401,19 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
         {"HABITATS", kinetra::SessionRequest::configurations});
 }
 
-void render(Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu, kinetra::ui::FrameState &census,
-            std::optional<std::string_view> name_draft, bool explaining,
+void render(Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
+            const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
+            kinetra::ui::FrameState &census, std::optional<std::string_view> name_draft, bool explaining,
             const std::function<void(const kinetra::Camera2D &)> &on_top, const HandControls *controls,
             std::optional<LiveRule> chosen_rule) {
     runtime.begin(background);
-    const auto &world = application.world();
-    draw_meadow(runtime, application);
+    const kinetra::SceneCamera eye{runtime.camera, view};
     std::optional<OverlayView> shown;
     if (overlays_shown(application))
-        shown = overlay_view(application, camera_view(runtime.camera));
-    draw_debug_layers(runtime, application);
-    if (application.sees(SeeLayer::trails))
-        draw_walks(runtime, application);
-    if (application.sees(SeeLayer::family))
-        draw_family(runtime, application);
-    if (shown)
-        draw_overlays(runtime, application, *shown);
-    const auto *chosen = application.inspected(), *whole = application.whole_brain();
+        shown = overlay_view(application, visible_floor(eye));
+    draw_world(runtime, application, eye, look, shown ? &*shown : nullptr);
+    const auto *whole = application.whole_brain();
     const bool of_line = application.one_line();
-    std::size_t listeners = 0;
-    if (chosen) {
-        const auto at = application.drawn(*chosen).position;
-        if (application.lab() || application.debug) {
-            listeners = draw_call_listeners(runtime, world, *chosen);
-            draw_inspected(runtime, world, *chosen, at);
-        }
-        draw_circle_line(runtime, at, world.settings().creature_radius * chosen->body.size * 1.5f,
-                         selection_color);
-        const auto name = application.selected_name();
-        if (!name.empty() && !of_line)
-            kinetra::draw_debug_label(runtime, chosen->position, name, selection_color, name_offset);
-    }
-    if (of_line)
-        draw_line(runtime, application);
     const bool hand_shown = !settings.visible() && !name_draft && !explaining;
     draw_drought_mark(runtime, application,
                       hand_shown && application.hand_tool == HandTool::drought &&
@@ -1460,11 +1423,11 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (application.statistics && toolbar)
         draw_statistics(runtime, application, controls, census);
     if (whole)
-        draw_brain(runtime, application, *whole, listeners, name_draft);
+        draw_brain(runtime, application, eye, *whole, name_draft);
     draw_lab_panel(runtime, application, controls, name_draft);
     draw_rule_panel(runtime, application, controls, chosen_rule);
     if (hand_shown)
-        draw_hand_preview(runtime, application, controls, whole != nullptr);
+        draw_hand_preview(runtime, application, eye, controls, whole != nullptr);
     if (!settings.visible()) {
         draw_stats_button(runtime, application);
         draw_rules_button(runtime, application, controls);
@@ -1755,10 +1718,7 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
     frame.explain(rect_of(panel.bounds), "evo.brain.panel");
     text(corner + Vec2{brain_pad, 8}, brain_title(creature), "evo.brain.title");
     frame.explain(rect_of(panel.camera_button), "evo.brain.camera");
-    std::size_t listeners = 0;
-    for (const auto &other : world.creatures())
-        listeners += other.heard_from == creature.id ? std::size_t{1} : std::size_t{0};
-    if (const auto heard = heard_by(creature, listeners); !heard.empty())
+    if (const auto heard = heard_by(creature, listeners_of(world, creature)); !heard.empty())
         text({panel.camera_button.max.x + 12, panel.camera_button.min.y + 6}, heard, "evo.brain.heard_by");
     frame.explain(rect_of(panel.name_button), "evo.brain.name");
     if (naming)
@@ -2374,7 +2334,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const auto scale = scale_of(creature.body);
         const float radius = rules.creature_radius * creature.body.size * scale.width;
         const float core = rules.creature_radius * creature.body.size * scale.length - radius;
-        const float outer = creature.role == Role::hunter ? hunter_ring : 1.f;
+        const float outer = creature.role == Role::hunter ? parts::hunter_ring : 1.f;
         if (creature.action.call > 0)
             circle(pose.position, (radius + core) * (call_circle + call_spread * creature.action.call),
                    "evo.object.call");
@@ -2392,6 +2352,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                            {kinetra::text_width(name), 8}},
                           "evo.object.name");
     if (of_line) {
+        const kinetra::SceneCamera eye{camera};
         if (const auto *followed = application.selected()) {
             const float radius = rules.creature_radius * followed->body.size * line_ring_radii;
             const auto at = application.drawn(*followed).position;
@@ -2401,14 +2362,14 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         for (const auto &creature : world.creatures())
             if (const auto name = application.name_of(creature.id); !name.empty()) {
                 const auto *followed = application.selected();
-                const auto name_box =
-                    line_name_box(camera, rules, application.drawn(creature).position, creature.body.size,
-                                  name, followed && followed->id == creature.id);
-                frame.explain(rect_of(name_box), "evo.object.name");
+                if (const auto name_box =
+                        line_name_box(eye, rules, application.drawn(creature).position, creature, name,
+                                      followed && followed->id == creature.id))
+                    frame.explain(rect_of(*name_box), "evo.object.name");
             }
         if (const auto age = first_child_age(application))
-            frame.explain(rect_of(first_child_text(camera, application.first_child()->at, *age)),
-                          "evo.line.first_child");
+            if (const auto text = first_child_text(eye, application, *age))
+                frame.explain(rect_of(*text), "evo.line.first_child");
     }
     const auto sheet = statistics_sheet(application, viewport, controls, frame.theme());
     if (sheet) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/application.h"
+#include "evo/picking.h"
 #include "evo/presentation/hand_controls.h"
 #include "evo/presentation/statistics.h"
 
@@ -15,6 +16,7 @@
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/accessibility.h>
 #include <kinetra/view/actions.h>
+#include <kinetra/view/scene_camera.h>
 
 #include <array>
 #include <cstddef>
@@ -43,17 +45,6 @@ HandControls touch_controls();
 kinetra::Color tribe_color(std::uint8_t tribe);
 kinetra::Color rim_color(const kinetra::ui::Theme &theme, const Creature &creature);
 kinetra::Color creature_color(std::uint8_t tribe, const Body &body);
-
-inline constexpr std::size_t spine_beads = 5;
-std::array<kinetra::Vec2, spine_beads> body_spine(const Pose &pose, float core, float radius, float phase);
-
-struct Limbs {
-    std::array<kinetra::Vec2, 4> at{};
-    std::size_t count{};
-    const kinetra::Vec2 *begin() const { return at.data(); }
-    const kinetra::Vec2 *end() const { return at.data() + count; }
-};
-Limbs limbs(const Pose &pose, float core, float radius, float phase);
 
 struct BrainPanel {
     kinetra::Aabb bounds, camera_button, name_button;
@@ -261,10 +252,10 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
                                        kinetra::SoundSettings &sound,
                                        std::vector<kinetra::ActionRow> my_data = {});
 
-void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu, kinetra::ui::FrameState &census,
-            std::optional<std::string_view> name_draft = std::nullopt, bool explaining = false,
-            const std::function<void(const kinetra::Camera2D &)> &on_top = {},
+void render(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
+            const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
+            kinetra::ui::FrameState &census, std::optional<std::string_view> name_draft = std::nullopt,
+            bool explaining = false, const std::function<void(const kinetra::Camera2D &)> &on_top = {},
             const HandControls *controls = nullptr, std::optional<LiveRule> chosen_rule = std::nullopt);
 
 struct LiveObject {

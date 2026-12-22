@@ -11,6 +11,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <set>
@@ -109,7 +110,7 @@ TEST_CASE("a tilted view of the whole world still ends at the farthest floor") {
     }
 }
 
-TEST_CASE("a creature is a low wide rim with higher, narrower layers and its eye on top") {
+TEST_CASE("a creature is a low wide rim with higher, narrower layers, its spark and its eye on top") {
     const evo::WorldSettings settings;
     for (const float size : {evo::size_range[0], 1.f, evo::size_range[1]})
         for (const float elongation : {evo::elongation_range[0], evo::elongation_range[1]})
@@ -119,15 +120,18 @@ TEST_CASE("a creature is a low wide rim with higher, narrower layers and its eye
                 creature.body.size = size;
                 creature.body.elongation = elongation;
                 const auto rise = evo::creature_rise(creature, settings);
-                const std::array layers{rise.limb, rise.rim, rise.body, rise.hollow, rise.mark, rise.eye};
+                const std::array layers{rise.limb, rise.rim, rise.body, rise.hollow, rise.mark, rise.spark};
                 for (std::size_t layer = 1; layer < layers.size(); ++layer)
                     CHECK(layers[layer].top() > layers[layer - 1].top());
                 for (const auto &layer : layers)
                     CHECK(layer.base == 0);
+                CHECK(rise.eye.top() > rise.spark.top());
+                CHECK(rise.eye.base > rise.rim.top());
+                CHECK(rise.eye.base < rise.body.top());
                 CHECK(rise.top() == rise.eye.top());
-                CHECK(rise.spark.top() < rise.body.top());
                 CHECK(rise.carried.base > rise.top());
-                CHECK(rise.carried.top() <= evo::tallest_solid(settings));
+                CHECK(rise.load.base > rise.carried.top() - 1e-4f);
+                CHECK(rise.load.top() <= evo::tallest_solid(settings));
                 const float radius = settings.creature_radius * size * evo::scale_of(creature.body).width;
                 CHECK(rise.body.top() > 0.8f * radius);
                 CHECK(rise.top() < 1.2f * radius + evo::solid_height::between_creatures *
@@ -258,4 +262,112 @@ TEST_CASE("the pixel on a solid's top finds that solid, or one that stands befor
             CHECK(asked > 0);
             CHECK(10 * itself >= 8 * asked);
         }
+}
+
+TEST_CASE("a building stands on the floor, and what 2D draws north of it stands straight above it") {
+    const auto world = evo::testing::industry();
+    REQUIRE(world.camps().size() == 1);
+    const auto &camp = world.camps()[0];
+    REQUIRE(camp.mine);
+    const auto parts = evo::camp_parts(world, evo::CampLook::standing);
+    const auto above = evo::camp_parts(world, evo::CampLook::from_above);
+    REQUIRE(parts.size() == above.size());
+    const auto first = [&](evo::PartKind kind) {
+        const auto found = std::ranges::find(parts, kind, &evo::CampPart::kind);
+        REQUIRE(found != parts.end());
+        return *found;
+    };
+    std::set<evo::PartKind> kinds;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        CHECK(parts[i].kind == above[i].kind);
+        CHECK(parts[i].rise.base >= 0);
+        CHECK(parts[i].rise.height > 0);
+        CHECK(parts[i].rise.top() <= evo::tallest_solid(world.settings()));
+        kinds.insert(parts[i].kind);
+    }
+    CHECK(kinds.size() == 20);
+    const auto hut = first(evo::PartKind::hut), roof = first(evo::PartKind::roof);
+    CHECK(hut.center == camp.huts[0]);
+    CHECK(roof.center == hut.center);
+    CHECK(roof.rise.base == doctest::Approx(hut.rise.top()));
+    CHECK(roof.half_extents.y > hut.half_extents.y);
+    const auto kiln = first(evo::PartKind::kiln), smoke = first(evo::PartKind::smoke);
+    CHECK(smoke.center == kiln.center);
+    CHECK(smoke.rise.base > kiln.rise.top());
+    const auto mouth = first(evo::PartKind::kiln_mouth);
+    CHECK(mouth.center.y - mouth.half_extents.y < kiln.center.y - kiln.half_extents.y);
+    const auto mine = first(evo::PartKind::mine), post = first(evo::PartKind::post),
+               beam = first(evo::PartKind::beam);
+    CHECK(beam.center == mine.center);
+    CHECK(post.rise.base == doctest::Approx(mine.rise.top()));
+    CHECK(beam.rise.base == doctest::Approx(post.rise.top()));
+}
+
+TEST_CASE("things that overlap and look different never have equal tops") {
+    const auto industry = evo::testing::industry();
+    evo::TerrainLook look;
+    struct Top {
+        int looks;
+        Aabb area;
+        float height;
+    };
+    std::vector<Top> tops;
+    const auto parts = evo::camp_parts(industry, evo::CampLook::standing);
+    for (const auto &part : parts)
+        tops.push_back({static_cast<int>(part.kind),
+                        {part.center - part.half_extents, part.center + part.half_extents},
+                        part.rise.top()});
+    for (const auto &solid : evo::ground_solids(industry, look, industry.bounds()))
+        tops.push_back({100 + static_cast<int>(solid.kind),
+                        {solid.center - solid.half_extents, solid.center + solid.half_extents},
+                        solid.rise.top()});
+    std::size_t overlapping = 0;
+    for (std::size_t one = 0; one < tops.size(); ++one)
+        for (std::size_t other = one + 1; other < tops.size(); ++other) {
+            if (tops[one].looks == tops[other].looks || !tops[one].area.overlaps(tops[other].area))
+                continue;
+            ++overlapping;
+            CAPTURE(tops[one].looks);
+            CAPTURE(tops[other].looks);
+            CHECK(std::abs(tops[one].height - tops[other].height) > 0.003f);
+        }
+    CHECK(overlapping > 10);
+}
+
+TEST_CASE("the pixel on a creature's eye, back and rim finds that creature") {
+    const auto settings = evo::testing::bare(6, 3);
+    const auto brain = evo::testing::chaser();
+    evo::Application application(3, {{brain, 0}, {brain, 0, evo::Role::hunter}}, settings);
+    kinetra::Camera2D camera = camera_at({}, {1280, 800}, 40);
+    application.advance(0, {}, camera);
+    std::size_t hunters = 0, asked = 0;
+    for (const auto &[name, view] : tilted_views)
+        for (const auto &creature : application.world().creatures()) {
+            CAPTURE(name);
+            const auto shape = evo::creature_shape(application, creature);
+            hunters += shape.hunter;
+            const SceneCamera eye{camera_at(creature.position, {1280, 800}, 40), view};
+            kinetra::SolidPicker picker;
+            evo::stand(picker, shape);
+            const Vec2 rim_edge = shape.spine.back() - shape.pose.facing * (0.95f * shape.outer());
+            const std::array points{kinetra::at_height(shape.eye(), shape.rise.eye.top() - 1e-3f),
+                                    kinetra::at_height(shape.spine[2], shape.rise.body.top() - 1e-3f),
+                                    kinetra::at_height(rim_edge, shape.rise.rim.top() - 1e-3f)};
+            for (const auto &point : points) {
+                ++asked;
+                CHECK(picker.nearest(eye, eye.screen(point).value()));
+            }
+            const Vec2 beside = shape.pose.position + Vec2{4 * (shape.outer() + shape.core), 0};
+            CHECK_FALSE(picker.nearest(eye, eye.screen(kinetra::at_height(beside, 0)).value()));
+        }
+    CHECK(hunters > 0);
+    CHECK(asked > 0);
+}
+
+TEST_CASE("at the closest zoom the eye stands above the tallest solid") {
+    const float tallest = evo::tallest_solid({});
+    for (const Vec2 window : windows) {
+        const SceneCamera eye{camera_at({}, window, 120), kinetra::perspective_view};
+        CHECK(eye.ray(window / 2).origin.z > tallest);
+    }
 }
