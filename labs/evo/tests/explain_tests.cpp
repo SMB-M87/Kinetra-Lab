@@ -3307,6 +3307,45 @@ TEST_CASE("on a phone GIF and STATS stand side by side, and each tap reaches onl
         }
 }
 
+TEST_CASE("beside GIF the narrow bar keeps STATS, RULES, PLAY and LAB apart and whole (#498)") {
+    for (const auto configuration : {evo::Configuration::one_line, evo::Configuration::open_world})
+        for (const Vec2 viewport : {Vec2{320, 568}, Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}})
+            for (const bool debug : {false, true}) {
+                INFO(viewport.x << "x" << viewport.y << " debug " << debug);
+                auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+                guide->gif = std::make_shared<kinetra_lab::GifPress>();
+                auto session = session_of(configuration, guide);
+                auto camera = window(viewport);
+                auto &application = session->application();
+                application.debug = debug;
+                application.set_view(evo::View::lab);
+                application.rules_open = false;
+                application.time().set_paused(true);
+                SyntheticInput input;
+                input.touch_tap(1, {viewport.x / 2, viewport.y / 2});
+                run(*session, input, camera);
+                float free = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).right();
+                for (const std::string_view card :
+                     {"evo.hud.stats", "evo.lab.rules", "evo.lab.play", "evo.lab.lab"}) {
+                    INFO(card);
+                    const auto button = rect_of(*session, card);
+                    REQUIRE(button.has_value());
+                    CHECK(button->left() >= free);
+                    CHECK(button->size.x >= kinetra::text_width(card.ends_with("play") ? "PLAY" : "LAB"));
+                    free = button->right();
+                }
+                CHECK(free <= viewport.x);
+                CHECK_FALSE(rect_of(*session, "evo.lab.rule_panel").has_value());
+                input.touch_tap(2, rect_of(*session, "evo.lab.rules")->center());
+                run(*session, input, camera);
+                CHECK(rect_of(*session, "evo.lab.rule_panel").has_value());
+                input.touch_tap(3, rect_of(*session, "evo.lab.play")->center());
+                run(*session, input, camera);
+                CHECK_FALSE(application.lab());
+                CHECK_FALSE(guide->gif->take());
+            }
+}
+
 TEST_CASE(
     "on the desktop the open sheet holds the flows and the chronicle as well, with and without a chosen "
     "creature (#1200)") {

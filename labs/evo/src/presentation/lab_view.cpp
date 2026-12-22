@@ -30,7 +30,7 @@ using ui::Rect;
 
 constexpr float row_height = kinetra::SettingsOverlay::toolbar_height,
                 row_inset = kinetra::SettingsOverlay::toolbar_inset, chip_height = row_height - 2 * row_inset;
-constexpr float view_width = 60, chip_width = 92, chip_gap = 6, edge = 12;
+constexpr float view_width = 60, least_view_width = 26, chip_width = 92, chip_gap = 6, edge = 12;
 constexpr float timed_chip = kinetra::text_width("ACROSS 10:00") + 14;
 constexpr std::size_t usual_rungs = 5;
 constexpr std::array<std::string_view, 2> view_labels{"PLAY", "LAB"},
@@ -339,10 +339,13 @@ TopBar top_bar(const Application &application, Vec2 viewport) {
     TopBar bar;
     float left = viewport.x / 2 + view_width + edge, right = viewport.x - edge;
     bar.two_rows = right - left < many * timed_chip + gaps;
-    const float first = bar.two_rows ? viewport.x - row_inset - 2 * view_width : viewport.x / 2 - view_width;
+    const float beside_rules =
+        viewport.x - row_inset - stats_button(application).right() - stats_button_width;
+    const float width =
+        bar.two_rows ? std::clamp((beside_rules - 1) / 2, least_view_width, view_width) : view_width;
+    const float first = bar.two_rows ? viewport.x - row_inset - 2 * width : viewport.x / 2 - width;
     for (std::size_t view = 0; view < bar.views.size(); ++view)
-        bar.views[view] = {{first + static_cast<float>(view) * view_width, row_inset},
-                           {view_width, chip_height}};
+        bar.views[view] = {{first + static_cast<float>(view) * width, row_inset}, {width, chip_height}};
     bar.bottom = row_height;
     if (application.one_line()) {
         float top = row_inset;
@@ -352,11 +355,11 @@ TopBar top_bar(const Application &application, Vec2 viewport) {
             top += row_height;
             bar.bottom += row_height;
         }
-        const float width = std::min(chip_width, (right - left - gaps) / many);
+        const float chip = std::min(chip_width, (right - left - gaps) / many);
         if (bar.two_rows)
-            left = viewport.x / 2 - (many * width + gaps) / 2;
-        for (std::size_t chip = 0; chip < rungs; ++chip, left += width + chip_gap)
-            bar.chips.push_back({{left, top}, {left + width, top + chip_height}});
+            left = viewport.x / 2 - (many * chip + gaps) / 2;
+        for (std::size_t rung = 0; rung < rungs; ++rung, left += chip + chip_gap)
+            bar.chips.push_back({{left, top}, {left + chip, top + chip_height}});
         return bar;
     }
     const auto label = configuration_label(configuration_of(world.settings()));

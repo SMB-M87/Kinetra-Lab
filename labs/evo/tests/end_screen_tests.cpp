@@ -7,6 +7,8 @@
 #include "evo/presentation/theme.h"
 #include "evo/run_end.h"
 
+#include "kinetra_lab/guide.h"
+
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
@@ -51,8 +53,9 @@ evo::WorldSettings starving_line() {
 }
 
 struct Play {
-    explicit Play(Vec2 viewport = {1280, 800})
-        : session(evo::create_session(seed, line_founders(), starving_line())) {
+    explicit Play(Vec2 viewport = {1280, 800},
+                  const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr)
+        : session(evo::create_session(seed, line_founders(), starving_line(), guide)) {
         camera.viewport = viewport;
     }
     void frames(int count) {
@@ -464,6 +467,24 @@ TEST_CASE("the settings open over the card, and neither they nor the guide start
     CHECK(play.session->end_screen());
     REQUIRE(play.session->shown_card());
     CHECK(play.session->shown_card()->id == "evo.end.tree");
+}
+
+TEST_CASE("a click and a tap on GIF over the card each save one GIF and start no new run (#498)") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    Play play({1280, 800}, guide);
+    play.to_open_card();
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    play.input.move_to(gif).click();
+    play.frames(1);
+    CHECK(guide->gif->take());
+    play.frames(2);
+    play.input.touch_tap(1, gif);
+    play.frames(1);
+    CHECK(guide->gif->take());
+    play.frames(2);
+    CHECK_FALSE(guide->gif->take());
+    CHECK(play.session->end_screen());
 }
 
 TEST_CASE("the panel over the card explains itself and takes its presses, at every density (#1206)") {
