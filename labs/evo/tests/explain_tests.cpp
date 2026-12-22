@@ -585,11 +585,12 @@ TEST_CASE("the desktop's hand sits bottom right and rides on the STATS sheet, cl
                                    (chosen && debug && hand->bottom() < floor)));
                         else
                             CHECK_FALSE(overlap(*hand, *rect_of(*session, "evo.hud.statistics_close")));
-                        const auto brain = evo::brain_panel(viewport).bounds;
+                        const auto brain =
+                            evo::brain_panel(viewport, evo::brain_lowered(application, viewport)).bounds;
                         const auto map = evo::map_layout(application, evo::theme(), viewport);
                         if (map)
                             CHECK_FALSE(overlap(*hand, map->bounds));
-                        const bool cramped = viewport.x == 640 && statistics && lab;
+                        const bool cramped = viewport.x == 640 && map && statistics && lab;
                         const bool whole_brain = chosen && debug;
                         if (whole_brain && !cramped)
                             CHECK_FALSE(overlap(*hand, {brain.min, brain.max - brain.min}));
@@ -2743,6 +2744,10 @@ void check_finite(const evo::StatisticsSheet &sheet) {
     }
 }
 
+kinetra::ui::Rect rect_from(kinetra::Aabb box) {
+    return {box.min, box.max - box.min};
+}
+
 evo::Application &open_statistics(evo::Application &application) {
     application.statistics = true;
     return application;
@@ -3556,51 +3561,92 @@ TEST_CASE("by night the exact means of debug mode are the family's, like the rin
     CHECK(value("Mean generation") == decimals(generation / family, 1));
 }
 
+namespace {
+evo::World flowing_open_world() {
+    auto settings = settings_of(evo::Configuration::open_world);
+    settings.ecology = evo::Ecology::flow;
+    std::mt19937 random(7);
+    std::vector<evo::Founder> founders;
+    for (std::uint8_t tribe = 0; tribe < 3; ++tribe)
+        founders.push_back({evo::Brain::random(random, 0.6f), tribe});
+    return evo::World(settings, 7, founders);
+}
+}
+
 TEST_CASE("in debug mode the census, the flows and the chronicle stand above the picture where there is "
-          "room, never over the map, each other or the counts (#1237, #1071)") {
-    const auto settings = settings_of(evo::Configuration::open_world);
-    const auto world = evo::stored_open_world(settings);
-    bool whole = false, bare = false;
-    for (const Vec2 viewport : {Vec2{480, 800}, Vec2{640, 480}, Vec2{800, 600}, Vec2{1024, 768},
-                                Vec2{1280, 720}, Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{2560, 1440}})
-        for (const bool folded : {false, true}) {
-            CAPTURE(viewport.x);
-            CAPTURE(viewport.y);
-            CAPTURE(folded);
-            auto session =
-                evo::create_session(evo::World(world), std::make_shared<kinetra_lab::GuideMemory>());
-            auto &application = session->application();
-            application.time().set_paused(true);
-            application.statistics = application.debug = true;
-            application.map_folded = folded;
-            auto camera = window(viewport);
-            SyntheticInput input;
-            input.move_to({viewport.x / 2, viewport.y / 3});
-            run(*session, input, camera);
-            const auto sheet = sheet_of(application, viewport);
-            check_picture(sheet);
-            const auto map = evo::map_layout(application, evo::theme(), viewport);
-            REQUIRE(map.has_value());
-            std::vector<kinetra::ui::Rect> panels{sheet.strip->layout.panel, sheet.picture.bounds};
-            if (sheet.census)
-                panels.push_back(sheet.census->bounds);
-            if (sheet.chronicle)
-                panels.push_back(sheet.chronicle->bounds);
-            for (std::size_t one = 0; one < panels.size(); ++one) {
-                CHECK(inside(panels[one], sheet.bounds));
-                if (one > 1)
-                    CHECK_FALSE(overlap(panels[one], map->bounds));
-                for (std::size_t two = one + 1; two < panels.size(); ++two)
-                    CHECK_FALSE(overlap(panels[one], panels[two]));
-            }
-            CHECK(rect_of(*session, "evo.hud.chronicle").has_value() == sheet.chronicle.has_value());
-            CHECK(rect_of(*session, "evo.hud.census").has_value() == sheet.census.has_value());
-            CHECK(unexplained(*session) == 0);
-            whole = whole || (sheet.census && sheet.chronicle);
-            bare = bare || (!sheet.census && !sheet.chronicle);
-        }
+          "room, never over the map, each other, the counts or a chosen creature's brain (#1237, #1071)") {
+    const auto told = evo::stored_open_world(settings_of(evo::Configuration::open_world));
+    const auto flowing = flowing_open_world();
+    bool whole = false, bare = false, flows = false, beside = false;
+    for (const Vec2 viewport :
+         {Vec2{480, 800}, Vec2{640, 480}, Vec2{800, 600}, Vec2{1024, 768}, Vec2{1280, 720}, Vec2{1280, 800},
+          Vec2{1366, 768}, Vec2{1920, 1080}, Vec2{2560, 1440}})
+        for (const auto *world : {&told, &flowing})
+            for (const bool lab : {false, true})
+                for (const bool folded : {false, true})
+                    for (const bool chosen : {false, true}) {
+                        CAPTURE(viewport.x);
+                        CAPTURE(viewport.y);
+                        CAPTURE((world == &flowing));
+                        CAPTURE(lab);
+                        CAPTURE(folded);
+                        CAPTURE(chosen);
+                        auto session = evo::create_session(evo::World(*world),
+                                                           std::make_shared<kinetra_lab::GuideMemory>());
+                        auto &application = session->application();
+                        application.time().set_paused(true);
+                        application.set_view(lab ? evo::View::lab : evo::View::play);
+                        application.statistics = application.debug = true;
+                        application.map_folded = folded;
+                        auto camera = window(viewport);
+                        SyntheticInput input;
+                        input.move_to({viewport.x / 2, viewport.y / 3});
+                        run(*session, input, camera);
+                        application.clear_selection();
+                        if (chosen)
+                            application.follow(application.world().creatures().back().id);
+                        run(*session, input, camera, 1);
+                        REQUIRE((application.whole_brain() != nullptr) == chosen);
+                        const auto sheet = sheet_of(application, viewport);
+                        check_picture(sheet);
+                        const auto map = evo::map_layout(application, evo::theme(), viewport);
+                        REQUIRE(map.has_value());
+                        std::vector<kinetra::ui::Rect> panels{sheet.strip->layout.panel,
+                                                              sheet.picture.bounds};
+                        if (sheet.census)
+                            panels.push_back(sheet.census->bounds);
+                        if (sheet.chronicle)
+                            panels.push_back(sheet.chronicle->bounds);
+                        if (sheet.flows)
+                            panels.push_back(rect_from(sheet.flows->bounds));
+                        const auto brain = rect_from(
+                            evo::brain_panel(viewport, evo::brain_lowered(application, viewport)).bounds);
+                        for (std::size_t one = 0; one < panels.size(); ++one) {
+                            CAPTURE(one);
+                            CHECK(inside(panels[one], sheet.bounds));
+                            if (one > 1)
+                                CHECK_FALSE(overlap(panels[one], map->bounds));
+                            if (chosen && (one > 1 || viewport.x >= 640))
+                                CHECK_FALSE(overlap(panels[one], brain));
+                            for (std::size_t two = one + 1; two < panels.size(); ++two)
+                                CHECK_FALSE(overlap(panels[one], panels[two]));
+                        }
+                        if (chosen && viewport.x >= 640)
+                            CHECK_FALSE(overlap(sheet.close, brain));
+                        CHECK(rect_of(*session, "evo.hud.chronicle").has_value() ==
+                              sheet.chronicle.has_value());
+                        CHECK(rect_of(*session, "evo.hud.census").has_value() == sheet.census.has_value());
+                        CHECK(rect_of(*session, "evo.hud.flows").has_value() == sheet.flows.has_value());
+                        CHECK(unexplained(*session) == 0);
+                        whole = whole || (sheet.census && sheet.chronicle);
+                        bare = bare || (!sheet.census && !sheet.chronicle);
+                        flows = flows || sheet.flows;
+                        beside = beside || (chosen && sheet.picture.bounds.right() <= brain.left());
+                    }
     CHECK(whole);
     CHECK(bare);
+    CHECK(flows);
+    CHECK(beside);
 }
 
 TEST_CASE("Evo's UPS meter stays full in every slow motion while the world keeps up (#1237)") {
@@ -4673,10 +4719,6 @@ void show_paused(evo::Session &session, SyntheticInput &input, kinetra::Camera2D
     run(session, input, camera);
     session.application().clear_selection();
     run(session, input, camera, 1);
-}
-
-kinetra::ui::Rect rect_from(kinetra::Aabb box) {
-    return {box.min, box.max - box.min};
 }
 
 void check_cells_pick(evo::Session &session, SyntheticInput &input, kinetra::Camera2D &camera) {

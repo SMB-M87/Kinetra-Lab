@@ -2691,15 +2691,31 @@ kinetra::ui::Rect stats_button(bool debug) {
 }
 
 namespace {
-constexpr float least_thumb_room = 130;
+constexpr float least_thumb_room = 130, least_beside_brain = 280;
+
+std::optional<kinetra::ui::Rect> brain_area(const Application &application, Vec2 viewport) {
+    const auto *creature = application.whole_brain();
+    if (!creature)
+        return std::nullopt;
+    const float lowered = brain_lowered(application, viewport);
+    auto area = brain_panel(viewport, lowered).bounds;
+    if (creature->learned.kind() == BrainKind::mind)
+        area = area.merged(attention_panel(viewport, lowered));
+    return rect_of(area);
+}
 
 void place_details(StatisticsSheet &sheet, const Application &application, Vec2 viewport,
                    const kinetra::ui::Theme &theme, float side, float bottom, float ceiling) {
     const auto &world = application.world();
     const float scale = kinetra::DebugMenu::scale(viewport), margin = kinetra::hud::margin;
+    const auto brain = attention_panel(viewport, brain_lowered(application, viewport));
+    const auto on_brain = [&](float top, float edge) {
+        return application.whole_brain() && top < brain.max.y + margin && edge > brain.min.x;
+    };
     float left = side;
     auto census = census_layout(census_panel(application), theme, scale, {side, bottom});
-    if (census.bounds.top() >= ceiling && census.bounds.right() + side <= viewport.x) {
+    if (census.bounds.top() >= ceiling && census.bounds.right() + side <= viewport.x &&
+        !on_brain(census.bounds.top(), census.bounds.right())) {
         left = census.bounds.right() + margin;
         sheet.census = std::move(census);
     }
@@ -2707,15 +2723,14 @@ void place_details(StatisticsSheet &sheet, const Application &application, Vec2 
     if (world.settings().settling && !world.chronicle().empty()) {
         auto feed =
             feed_layout(std::min(feed_length, world.chronicle().size()), theme, scale, {right, bottom});
-        const auto brain = attention_panel(viewport, brain_lowered(application, viewport));
-        const bool on_brain = application.whole_brain() && feed.bounds.top() < brain.max.y + margin &&
-                              feed.bounds.right() > brain.min.x;
-        if (feed.bounds.top() >= ceiling && feed.bounds.left() >= left && !on_brain) {
+        if (feed.bounds.top() >= ceiling && feed.bounds.left() >= left &&
+            !on_brain(feed.bounds.top(), feed.bounds.right())) {
             right = feed.bounds.left() - margin;
             sheet.chronicle = std::move(feed);
         }
     }
-    if (world.plants() && bottom - flows_panel_size.y >= ceiling && left + flows_panel_size.x <= right)
+    const float flows_top = bottom - flows_panel_size.y, flows_right = left + flows_panel_size.x;
+    if (world.plants() && flows_top >= ceiling && flows_right <= right && !on_brain(flows_top, flows_right))
         sheet.flows = flows_panel({left, bottom});
 }
 
@@ -2736,33 +2751,42 @@ std::optional<StatisticsSheet> statistics_sheet(const Application &application, 
     if (!application.statistics)
         return std::nullopt;
     const float scale = kinetra::DebugMenu::scale(viewport);
-    const float padding = theme.metrics.padding * scale, bar = theme.metrics.row_height * scale;
+    const float padding = theme.metrics.padding * scale, bar = theme.metrics.row_height * scale,
+                margin = kinetra::hud::margin;
     const bool phone = touch_shown(controls);
     const bool lifts_thumbs = application.lab() && phone;
-    float ceiling =
-        chrome_bottom(application, viewport) + kinetra::hud::margin + (lifts_thumbs ? least_thumb_room : 0);
+    float ceiling = chrome_bottom(application, viewport) + margin + (lifts_thumbs ? least_thumb_room : 0);
     if (phone && application.debug)
         ceiling = std::max(ceiling, std::min(map_clear_top(application, theme, viewport) + bar + padding,
                                              viewport.y * lowest_debug_ceiling));
     const float side = (phone ? 1.5f : 2.f) * padding, inside = bar + 2 * padding;
     StatisticsSheet sheet;
-    float strip_height = 0;
-    const auto strip_at = [&](float bottom) {
+    const auto brain = brain_area(application, viewport);
+    const float whole = viewport.x - 2 * side;
+    const float beside = brain && brain->left() - margin - side >= least_beside_brain
+                             ? std::min(whole, brain->left() - margin - side)
+                             : whole;
+    const auto width_beside = [&](float upper, float lower) {
+        return brain && upper < brain->bottom() + margin && lower > brain->top() - margin ? beside : whole;
+    };
+    const auto strip_at = [&](float bottom, float width) {
         const float room = std::min(std::max(least_strip_room, viewport.y * strip_share),
                                     (viewport.y - ceiling - inside) / 3);
-        return fitted_strip(statistics_rows(application, theme), theme, {side, bottom}, viewport.x - 2 * side,
-                            room, scale);
+        return fitted_strip(statistics_rows(application, theme), theme, {side, bottom}, width, room, scale);
     };
-    if (application.debug)
-        strip_height = strip_at(0).layout.panel.size.y + padding;
+    const float strip_height = application.debug ? strip_at(0, beside).layout.panel.size.y + padding : 0;
     const float highest = ceiling + bar + padding + strip_height, foot = viewport.y - padding;
-    sheet.picture = statistics_picture(
-        application, theme,
-        {{side, std::min(highest, viewport.y)}, {viewport.x - 2 * side, std::max(0.f, foot - highest)}},
-        scale, viewport.y * statistics_sheet_share - inside);
+    const auto picture_in = [&](float width, float upper) {
+        return statistics_picture(application, theme,
+                                  {{side, std::min(upper, viewport.y)}, {width, std::max(0.f, foot - upper)}},
+                                  scale, viewport.y * statistics_sheet_share - inside);
+    };
+    sheet.picture = picture_in(whole, highest);
+    if (const auto placed = sheet.picture.bounds; width_beside(placed.top(), placed.bottom()) < whole)
+        sheet.picture = picture_in(beside, placed.top());
     float content = sheet.picture.bounds.top();
     if (application.debug) {
-        sheet.strip = strip_at(content - padding);
+        sheet.strip = strip_at(content - padding, width_beside(content - strip_height, content));
         content = sheet.strip->layout.panel.top();
         if (!phone) {
             const float clear = std::max(ceiling, map_clear_top(application, theme, viewport));
@@ -2776,7 +2800,8 @@ std::optional<StatisticsSheet> statistics_sheet(const Application &application, 
     const kinetra::Input none{};
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, scale, state);
-    sheet.close = kinetra::ui::title_button_rect(frame, sheet.bounds, 0);
+    const float title = width_beside(top, top + bar) < whole ? side + beside : viewport.x;
+    sheet.close = kinetra::ui::title_button_rect(frame, {sheet.bounds.corner, {title, bar}}, 0);
     return sheet;
 }
 
@@ -2816,12 +2841,10 @@ HandToolbar placed_hand(const Application &application, Vec2 viewport, const Han
         return toolbar;
     };
     const auto corner = placed({viewport.x, floor});
-    if (!application.whole_brain())
+    const auto area = brain_area(application, viewport);
+    if (!area)
         return corner;
-    const float lowered = brain_lowered(application, viewport);
-    auto brain = brain_panel(viewport, lowered).bounds;
-    if (application.whole_brain()->learned.kind() == BrainKind::mind)
-        brain = brain.merged(attention_panel(viewport, lowered));
+    const kinetra::Aabb brain{area->corner, area->corner + area->size};
     if (!corner.bounds().overlaps(brain))
         return corner;
     const auto beside = placed({brain.min.x, floor});
