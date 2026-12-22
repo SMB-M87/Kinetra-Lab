@@ -81,14 +81,15 @@ jobs:
           read -r -a filters <<< "$FILTERS"
           status=0
           build-headless/kinetra_bench run "$EXPERIMENT" "${filters[@]}" --jobs "$(nproc)" --output "$OUT" || status=$?
-          if [ "$status" -gt 1 ]; then
-            exit "$status"
-          fi
-          if [ "$status" -eq 1 ]; then
-            echo "::warning title=A gate or an invariant failed::$EXPERIMENT ended with exit code 1; the report names what failed."
-          fi
+          case "$status" in
+            0) ;;
+            1) echo "::warning title=A candidate is worse or a gate failed::$EXPERIMENT ended with exit code 1; the report names it." ;;
+            3) echo "::warning title=A candidate is inconclusive::$EXPERIMENT ended with exit code 3: too few runs, or too much spread, to say." ;;
+            *) exit "$status" ;;
+          esac
 
       - name: Print the results
+        if: ${{ !cancelled() }}
         run: |
           if [ -f "$OUT/report.md" ]; then
             cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
