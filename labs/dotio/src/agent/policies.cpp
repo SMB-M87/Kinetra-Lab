@@ -176,8 +176,7 @@ AgentPolicy parse_agent_policy(std::string_view word) {
         return AgentPolicy::rules;
     if (word == "lookahead")
         return AgentPolicy::lookahead;
-    throw std::invalid_argument("Unknown policy: " + std::string(word) +
-                                " (idle, flee, rules or lookahead)");
+    throw std::invalid_argument("Unknown policy: " + std::string(word) + " (idle, flee, rules or lookahead)");
 }
 
 std::string_view agent_policy_word(AgentPolicy policy) {

@@ -9,6 +9,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -18,6 +19,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -79,8 +81,9 @@ TEST_CASE("rule weights read back what they write, and refuse an unknown or a mi
     }
 }
 
-TEST_CASE("a policy is named idle, flee or rules") {
-    for (const auto policy : {dotio::AgentPolicy::idle, dotio::AgentPolicy::flee, dotio::AgentPolicy::rules})
+TEST_CASE("a policy is named idle, flee, rules or lookahead") {
+    for (const auto policy : {dotio::AgentPolicy::idle, dotio::AgentPolicy::flee, dotio::AgentPolicy::rules,
+                              dotio::AgentPolicy::lookahead})
         CHECK(dotio::parse_agent_policy(dotio::agent_policy_word(policy)) == policy);
     CHECK_THROWS_AS(dotio::parse_agent_policy("random"), std::invalid_argument);
 }
@@ -809,4 +812,76 @@ TEST_CASE("a diagonal way out holds the stick in its corner, where Dotio's playe
                                        only_paths(), {});
     CHECK(turn.go.x == doctest::Approx(1));
     CHECK(turn.go.y == doctest::Approx(1));
+}
+
+namespace {
+
+kinetra::ControlValue round_state(double health, double mana, int kills, bool over) {
+    return kinetra::ControlObject{{"player", kinetra::ControlObject{{"health", health},
+                                                                    {"max_health", 100.0},
+                                                                    {"mana", mana},
+                                                                    {"max_mana", 100.0}}},
+                                  {"round", kinetra::ControlObject{{"kills", kills}, {"over", over}}}};
+}
+
+kinetra::ControlValue sighted(float x, float y, bool sight) {
+    auto fields = enemy(x, y, 0, 0).object();
+    fields.push_back({"sight", sight});
+    return kinetra::ControlValue(std::move(fields));
+}
+
+}
+
+TEST_CASE("a future is worth more alive than dead, later than sooner, and with more health, mana and kills") {
+    const dotio::LookAhead look;
+    const auto now = round_state(50, 50, 4, false);
+    const auto worth = [&](const kinetra::ControlValue &after, std::uint64_t ticks) {
+        return dotio::branch_worth(now, after, ticks, look);
+    };
+    const auto all = look.horizon_ticks;
+    CHECK(worth(round_state(1, 0, 4, false), all) > worth(round_state(0, 100, 9, true), all));
+    CHECK(worth(round_state(0, 0, 4, true), all / 2) > worth(round_state(0, 0, 4, true), all / 3));
+    const auto plain = worth(round_state(50, 50, 4, false), all);
+    CHECK(worth(round_state(60, 50, 4, false), all) > plain);
+    CHECK(worth(round_state(50, 60, 4, false), all) > plain);
+    CHECK(worth(round_state(50, 50, 5, false), all) > plain);
+}
+
+TEST_CASE("the tried moves are standing still and the eight directions at full stick") {
+    const auto moves = dotio::tried_moves();
+    REQUIRE(moves.size() == 9);
+    CHECK(moves.front() == kinetra::Vec2{});
+    for (std::size_t i = 1; i < moves.size(); ++i)
+        CHECK(std::max(std::abs(moves[i].x), std::abs(moves[i].y)) == doctest::Approx(1));
+}
+
+TEST_CASE("the tried shots are at the enemies in sight, the soonest hit first, up to the number asked") {
+    const auto view =
+        seen({sighted(6, 0, true), sighted(1, 0, false), sighted(0, 3, true), sighted(-9, 0, true)}, {});
+    const auto aims = dotio::tried_shots(view, 2);
+    REQUIRE(aims.size() == 2);
+    CHECK(aims[0].y == doctest::Approx(3));
+    CHECK(aims[1].x == doctest::Approx(6));
+    CHECK(dotio::tried_shots(view, 9).size() == 3);
+    CHECK(dotio::tried_shots(view, 0).empty());
+}
+
+TEST_CASE("a player that looks ahead plays the same round on one thread or two, and its record replays" *
+          doctest::test_suite("long")) {
+    const auto one = episodes(dotio::AgentPolicy::lookahead, dotio::Difficulty::legendary, {5, 6}, 3);
+    CHECK(episodes(dotio::AgentPolicy::lookahead, dotio::Difficulty::legendary, {5, 6}, 3, 2) == one);
+    REQUIRE(one[0].ticks == 180);
+    CHECK_FALSE(dotio::watchable_replay(one[0], dotio::Difficulty::legendary).empty());
+}
+
+TEST_CASE("looking ahead without dice, a move or a horizon is refused") {
+    for (const auto &look : {dotio::LookAhead{.dice = 0}, dotio::LookAhead{.hold_ticks = 0},
+                             dotio::LookAhead{.horizon_ticks = 0}}) {
+        const auto seeds = std::vector<std::uint64_t>{1};
+        CHECK_THROWS_AS(kinetra::run_episodes(
+                            dotio::dotio_episodes(dotio::Difficulty::easy, dotio::AgentPolicy::lookahead),
+                            dotio::agent_policy(dotio::AgentPolicy::lookahead, {}, look),
+                            dotio::agent_settings(seeds, 1, 1)),
+                        std::invalid_argument);
+    }
 }

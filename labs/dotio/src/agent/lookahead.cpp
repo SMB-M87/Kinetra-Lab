@@ -81,9 +81,8 @@ std::vector<kinetra::Vec2> tried_shots(const kinetra::ControlValue &seen, std::s
             continue;
         const auto position = body(enemy, "x", "y");
         const auto velocity = body(enemy, "vx", "vy");
-        if (const auto time =
-                kinetra::intercept_time(position - me, velocity, float(player.at("bolt_speed").number()),
-                                        equal_speed_tolerance))
+        if (const auto time = kinetra::intercept_time(
+                position - me, velocity, float(player.at("bolt_speed").number()), equal_speed_tolerance))
             shots.push_back({*time, position + velocity * *time});
     }
     std::stable_sort(shots.begin(), shots.end(),
