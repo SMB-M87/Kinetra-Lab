@@ -63,6 +63,15 @@ bool lies_on_the_weight(const kinetra::RollingState &board) {
            board.weight_contact->normal.z > feel::hung_up_flatness;
 }
 
+bool holds_an_edge(const kinetra::RollingState &board) {
+    return std::ranges::any_of(board.wheels, [&board](const auto &wheel) {
+        return wheel && std::ranges::any_of(board.wheels, [&wheel](const auto &other) {
+                   return other && dot(wheel->normal, other->normal) < feel::hung_up_facing &&
+                          dot(other->point - wheel->point, wheel->normal) < 0;
+               });
+    });
+}
+
 bool noses_down(const kinetra::RollingState &board, float travel) {
     const auto touches = [&board](std::size_t wheel) { return board.wheels[wheel].has_value(); };
     const bool front = touches(0) || touches(1), back = touches(2) || touches(3);
@@ -209,7 +218,8 @@ void Rider::lie() {
 void Rider::notice_ground() {
     const auto &board = state_.board;
     const bool in_the_air = board.wheels_touching() == 0 && !board.sliding();
-    const bool hangs = (in_the_air || lies_on_the_weight(board)) && speed() < feel::hung_up_speed;
+    const bool hangs =
+        (in_the_air || lies_on_the_weight(board) || holds_an_edge(board)) && speed() < feel::hung_up_speed;
     state_.still_seconds = hangs ? state_.still_seconds + feel::tick_seconds : 0;
     if (in_the_air) {
         state_.air_seconds += feel::tick_seconds;
