@@ -21,14 +21,14 @@ flowchart LR
     Merge["a merge"] --> CI["CI on main:<br/>build, test, measure"]
     CI --> Point["add the experiment point"]
     CI --> Watch["watch: did it break?"]
-    CI --> Gate{"still the<br/>newest commit?"}
+    CI --> Gate{"newest commit,<br/>or a green rerun?"}
     Point --> Site["build and publish the site"]
     Gate -->|yes| Site
-    Gate -->|no| Stop["leave it to the newer one"]
+    Gate -->|no| Stop["publish nothing"]
     Tag["a version's tag"] --> Site
 ```
 
-*Takeaway:* a merge publishes the site once, after its own checks. A new version publishes it again.
+*Takeaway:* a merge publishes the site once, after its own checks. A rerun that turns those checks green publishes it again, and so does a new version.
 
 That takes about twenty minutes, nearly all of it CI. The labs are not built a second time for the website. It gets the very page that CI built and tested.
 
@@ -38,10 +38,16 @@ That takes about twenty minutes, nearly all of it CI. The labs are not built a s
 
 1. **`bench-data`** adds the run's measurements to the branch `bench-data`, from which the [experiment history](Tools-bench-history) is drawn.
 2. **`windows-watch`** looks whether something failed, and opens or closes the issue "CI red on main" ([CI tools](Tools-ci)). It handles one run at a time, so that two runs never open the same issue twice.
-3. **`newest`** asks whether this commit is still `main`'s newest. If another merge came after it, that one will publish. If you start an old run again, it does not publish either.
+3. **`newest`** decides whether this run may publish. A first run may if its commit is still `main`'s newest; if another merge came after it, that one will publish. A rerun may if it ended green, [whatever came after it](#when-a-rerun-turns-green).
 4. **`site`** publishes, if `newest` said yes. It also does so when the measurements failed: the labs matter more than a missing point.
 
-If `newest` cannot find out what `main`'s newest commit is, nothing is published. The next merge makes that good.
+If `newest` cannot find out what `main`'s newest commit is, a first run publishes nothing. The next merge makes that good.
+
+### When a rerun turns green
+
+The front page shows the labs from the newest *green* run. So when a merge's checks fail at first, the site goes online with an older build of the labs. Start the failed checks again and they pass: only then is there a newer build, and the site is published once more to show it.
+
+This also happens when `main` has moved on. The newer merge may have changed only documentation and have no build of its own, or it may have published before the rerun was done. To keep the progress page from going back in time, a rerun builds the site from `main`'s newest commit, not from its own. A rerun that fails or is cancelled brings no new build, so it publishes nothing.
 
 ## One site, one publisher
 
@@ -54,7 +60,7 @@ GitHub gives a project one website, and each publication replaces all of it. If 
 | `/coverage/` | [Which lines the tests run](Tools-coverage) | The report that CI made |
 | `/bench/` | [The experiments over time](Tools-bench-history) | The branch `bench-data` |
 
-It runs in three cases: after a merge, after a new version, and when you start it by hand. After a version it is needed because the progress page counts from the newest tag.
+It runs in three cases: after the checks of a merge, after a new version, and when you start it by hand. After a version it is needed because the progress page counts from the newest tag.
 
 Collecting, building and publishing are *one* job, and only one such job runs at a time. Were they separate, a slow run could pick up an old page, wait, and publish it over a newer one. A run that is waiting may be replaced by a newer one, since that one collects everything anew.
 
