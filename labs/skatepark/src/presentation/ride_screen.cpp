@@ -1,6 +1,7 @@
 #include "skatepark/presentation/ride_screen.h"
 
 #include "kinetra_lab/status.h"
+#include "skatepark/feel.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
@@ -9,6 +10,7 @@
 #include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <iomanip>
 #include <limits>
@@ -130,6 +132,11 @@ std::string doing(const Rider &rider) {
     if (state.stance == Stance::crouching)
         return "Crouching";
     return state.travel < 0 ? "Backwards" : "Riding";
+}
+
+float told_speed(const Rider &rider) {
+    const auto &state = rider.state();
+    return state.air_seconds > feel::left_the_ground ? rider.speed() : std::abs(state.board.forward_speed());
 }
 
 std::vector<ui::StatusRow> status_rows(const ui::Theme &theme, const Told &told) {

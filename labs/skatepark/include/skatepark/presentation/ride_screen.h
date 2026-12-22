@@ -39,6 +39,7 @@ struct Told {
 };
 
 std::string doing(const Rider &rider);
+float told_speed(const Rider &rider);
 std::vector<kinetra::ui::StatusRow> status_rows(const kinetra::ui::Theme &theme, const Told &told);
 
 void strip_frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const TouchControls &controls,

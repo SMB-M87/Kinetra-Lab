@@ -147,6 +147,29 @@ TEST_CASE("A board that stands still does not roll, not when its rider crouches 
     CHECK(listener.times(pop_cue()) == 1);
 }
 
+TEST_CASE("The strip tells 0 km/h while a standing rider crouches, and the full speed of a turning jump") {
+    Ride standing({ground()});
+    standing.go(0.5f);
+    float moved = 0;
+    for (int tick = 0; tick < 80; ++tick) {
+        standing.go(feel::tick_seconds, {.pop = true});
+        moved = std::max(moved, standing.rider.speed());
+        CHECK(told_speed(standing.rider) < 0.1f);
+    }
+    CHECK(moved > 0.5f);
+
+    Ride turning({ground()});
+    fly_at(turning, {0, 0, 1.5f}, {1, 0}, 5);
+    float sideways = 5;
+    for (int tick = 0; tick < 50; ++tick) {
+        turning.go(feel::tick_seconds, {.direction = {-1, 0}});
+        REQUIRE(turning.rider.airborne());
+        sideways = std::min(sideways, std::abs(turning.rider.state().board.forward_speed()));
+        CHECK(told_speed(turning.rider) > 4.5f);
+    }
+    CHECK(sideways < 4);
+}
+
 TEST_CASE("A jump is a pop, silence and a landing") {
     Listener listener({ground()});
     listener.go(0.2f);

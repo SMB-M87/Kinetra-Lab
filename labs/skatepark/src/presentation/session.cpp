@@ -153,7 +153,7 @@ class ParkSession final : public RideSession {
     const RideSound &ride_sound() const override { return ride_sound_; }
 
     std::vector<ui::StatusRow> strip() const override {
-        return status_rows(guide_.theme(), {.speed = rider_.speed(),
+        return status_rows(guide_.theme(), {.speed = told_speed(rider_),
                                             .doing = doing(rider_),
                                             .trick = trick_line_.text(),
                                             .trick_is_new = trick_line_.is_new(),
