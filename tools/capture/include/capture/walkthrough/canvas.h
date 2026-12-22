@@ -34,6 +34,4 @@ inline constexpr int keycap_height = 34, keycap_padding = 10;
 int keycap_width(std::string_view label);
 
 void draw_keycap(Canvas &canvas, std::string_view label, kinetra::Vec2 corner, float strength);
-
-void dim(Canvas &canvas, float brightness);
 }

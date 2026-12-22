@@ -1,8 +1,8 @@
 find_package(Python3 COMPONENTS Interpreter)
 if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
-    add_test(NAME kinetra_capture_tour_tools
+    add_test(NAME kinetra_capture_video_tools
         COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-    set_tests_properties(kinetra_capture_tour_tools PROPERTIES LABELS unit TIMEOUT 120)
+    set_tests_properties(kinetra_capture_video_tools PROPERTIES LABELS unit TIMEOUT 120)
     if(TARGET kinetra_evo)
         add_test(NAME kinetra_capture_release_stream
             COMMAND ${Python3_EXECUTABLE} -B -m unittest
@@ -27,8 +27,8 @@ endif()
 
 add_library(kinetra_capture_core STATIC src/png.cpp src/stage.cpp src/stills.cpp
     src/scenes/busy_stretch.cpp src/scenes/reversi.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
-    src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/narration.cpp src/tour/pointer_path.cpp
-    src/tour/tour.cpp src/tour/tour_script.cpp)
+    src/walkthrough/canvas.cpp src/walkthrough/clip_recorder.cpp src/walkthrough/pointer_path.cpp
+    src/walkthrough/walkthrough.cpp)
 target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_capture_core PUBLIC ZLIB::ZLIB kinetra_sessions PRIVATE kinetra_evo_school)
 
@@ -37,14 +37,10 @@ target_link_libraries(kinetra_capture PRIVATE kinetra_capture_core)
 kinetra_i4sim_bundle_blueprints(kinetra_capture)
 
 if(BUILD_TESTING)
-    kinetra_lab_add_argument_check(kinetra_capture_arguments:unknown-part kinetra_capture
-        "^kinetra_capture: The tour has no part credits" --tour - credits)
-    kinetra_lab_add_argument_check(kinetra_capture_arguments:frames-zero kinetra_capture
-        "^kinetra_capture: The frame limit must be a positive number, not 0" --tour - --frames 0)
-    kinetra_lab_add_argument_check(kinetra_capture_arguments:frames-text kinetra_capture
-        "^kinetra_capture: The frame limit must be a positive number, not 12s" --tour - --frames 12s)
-    kinetra_lab_add_argument_check(kinetra_capture_arguments:option-without-value kinetra_capture
-        "^kinetra_capture: --transcript needs a value" --tour - --transcript)
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:unknown-option kinetra_capture
+        "^kinetra_capture: Unknown option --film; see --help" --film out)
+    kinetra_lab_add_argument_check(kinetra_capture_arguments:stills-without-directory kinetra_capture
+        "^kinetra_capture: --stills needs an output directory" --stills)
     kinetra_add_doctest(kinetra_capture_tests PREFIX kinetra_capture
         SOURCES tests/capture_tests.cpp LIBRARIES kinetra_capture_core)
     kinetra_lab_label_long(kinetra_capture_tests kinetra_capture --test-suite=long)
