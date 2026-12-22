@@ -200,7 +200,7 @@ class CampTests(unittest.TestCase):
         self.assertAlmostEqual(made.share_before, 0.6)
         self.assertAlmostEqual(made.straight, 0.75)
         text = ford.report([ford.Seed(1, trips=[made], after=[made])])
-        self.assertIn("1 set out for the ford: 60% of the walk came before that, directness from there 0.75", text)
+        self.assertIn("1 set out for the ford: 60% of the walk came before the last time they did, directness from there 0.75", text)
         self.assertIn("turned back 2 times (1 of 1 trips)", text)
 
     def test_a_trip_without_setting_out_is_read_as_before(self):
@@ -212,6 +212,12 @@ class CampTests(unittest.TestCase):
     def test_a_trip_that_turned_back_and_never_set_out_again_still_tells_it_turned_back(self):
         given_up = ford.trip_of(between(1, 500, 0.3, turns=1), TICK)
         self.assertRegex(ford.report([ford.Seed(1, trips=[given_up], after=[given_up])]), r"turned back 1\b")
+
+    def test_a_line_without_trips_on_both_sides_is_never_compared_even_with_no_least(self):
+        after = ford.trip_of(between(300, 400, 0.9), TICK)
+        seed = ford.Seed(1, trips=[after], after=[after])
+        self.assertFalse(seed.compares_the_camp(0))
+        self.assertIn("0 of the 0 seeds", ford.report([seed], least=0))
 
     def test_the_least_trips_of_the_command_line_hold_for_the_camp_too(self):
         write_seed(self.output, 1, [between(10, 100, 0.2), between(300, 400, 0.9)], events=[crossed(200)])

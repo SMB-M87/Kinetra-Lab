@@ -15,7 +15,9 @@ compares a line's trips before its camp knew a ford with those after (issue 1138
 from the first `crossed` event of its tribe in `events.jsonl`, in the control too, where nobody can
 use it. A trip that was under way at that moment belongs to neither. The same factor and the same
 share of the narrow ford decide whether a line learned it. A knower's trip has two parts: the walk
-before it set out for the ford, on which it ate, and the walk from there; both are reported.
+before it set out for the ford, on which it ate, and the walk from there; both are reported. A
+grazer sets out when the ford becomes its goal, and turns back when something else does; after a
+turn-back the last time it set out counts.
 The trips before are few, and only the lucky ones arrive, so a line is a poor measure of itself:
 `--control` also pairs the trips after with the control's by seed, in the same sign test.
 
@@ -127,7 +129,7 @@ class Seed:
         return better(Group(0, self.before), Group(0, self.after), factor)
 
     def compares_the_camp(self, least: int) -> bool:
-        return min(len(self.before), len(self.after)) >= least
+        return min(len(self.before), len(self.after)) >= max(least, 1)
 
 
 def better(first: Group, second: Group, factor: float) -> bool:
@@ -223,8 +225,8 @@ def camp_lines(found: list[Seed], factor: float, least: int) -> list[str]:
     set_out = [trip for trip in after if trip.straight is not None]
     if set_out:
         shares = statistics.median(trip.share_before for trip in set_out if trip.share_before is not None)
-        lines.append(f"- Of those after, {len(set_out)} set out for the ford: {shares:.0%} of the walk came before that, "
-                     f"directness from there {statistics.median(trip.straight for trip in set_out):.2f}")
+        lines.append(f"- Of those after, {len(set_out)} set out for the ford: {shares:.0%} of the walk came before the "
+                     f"last time they did, directness from there {statistics.median(trip.straight for trip in set_out):.2f}")
     turns = sum(trip.turns for trip in after)
     if turns:
         lines.append(f"- On the way to the ford, the trips after turned back {turns} times "
