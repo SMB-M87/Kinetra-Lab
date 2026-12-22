@@ -30,7 +30,7 @@ This plays four worlds under three sets of rules and prints a table for each set
 
 ## Worlds and variants
 
-**A scenario** is one of Evo's eleven named worlds, in small letters: `one-line`, `river`, `open-world`, `meadow`, `meadow-with-hunters`, `meadow-with-camps`, `settlers`, `maze`, `maze-with-hunters`, `rift` and `rift-with-tools`. Each is founded anew for each seed, from the graduates of the stored schools. No school is held, so a run is short. `open-world` is therefore a fresh world without an edge, not the [world of the release](Evo-schools-and-duels-world).
+**A scenario** is one of Evo's eleven named worlds, in small letters: `one-line`, `river`, `open-world`, `meadow`, `meadow-with-hunters`, `meadow-with-camps`, `settlers`, `maze`, `maze-with-hunters`, `rift` and `rift-with-tools`. Each is founded anew for each seed, from the graduates of the stored schools. No school is held, so a run is short. `open-world` is therefore a fresh world without an edge, not the [world of the release](Evo-schools-and-duels-world). The names stand for the small worlds: `one-line`, `maze`, `rift` and `river` are not the launcher's cards, which start the [large world](Evo-habitats-regions). That one is no scenario; measure it with the [scripts](#the-harness-or-the-scripts).
 
 **A variant** is what differs. An empty one is the world as it is. It may have two parts:
 

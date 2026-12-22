@@ -38,7 +38,7 @@ A *registration* holds everything the menu needs to know about a lab: its name a
 
 Whenever a lab starts, its function puts the camera back at the origin, at the zoom that lab wants, and makes a new session from the options and the number of the chosen card. Evo is an exception: it leaves the zoom alone, because its session fits the camera to the world in its first frame.
 
-Evo's worlds start at once. ONE LINE and RIVER are founded by creatures whose schooling is compiled into the program, and OPEN WORLD is a stored world.
+Evo's cards start at once, because the schooling of their founder is compiled into the program. Each card stands for a place (`evo::Region`) in the [large world](Evo-habitats-regions); `evo_starts` in `applications.cpp` ties the two together. Four cards fill the page, so a fifth would open a second one.
 
 The engine destroys the old session before it asks for the next. Dotio depends on that, because its world exists once in the program. The same holds for a preview, which is gone before a session starts.
 
@@ -78,7 +78,7 @@ Everything except `main.cpp` and the pictures is the library `kinetra_sessions`,
 
 ## A scene for the untouched menu
 
-Left alone, the menu [plays the labs in turn](Launcher#when-nobody-is-there). `attract()` in [attract.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/src/attract.cpp) makes that list. For Demo, Dotio and i4sim a scene is the preview of one card, named by its label in `attract.h`. Evo's cards have no preview, so its scene starts the world itself, on the same memory that forgets everything.
+Left alone, the menu [plays the labs in turn](Launcher#when-nobody-is-there). `attract()` in [attract.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/launcher/src/attract.cpp) makes that list. For Demo, Dotio and i4sim a scene is the preview of one card, named by its label in `attract.h`. Evo's cards have no preview, so its scene starts the stored [world of four tribes](Evo-schools-and-duels-world) itself, on the same memory that forgets everything.
 
 Choose a scene that keeps moving for 20 seconds without input, explains itself and fits a narrow window. A lab that waits for a player needs one: `PlayedDotio` wraps Dotio's session and gives it the input of its [scripted player](Tools-capture-scenes#a-player-for-dotio).
 
@@ -86,7 +86,7 @@ A scene that cannot start is passed over without a message. When i4sim's is miss
 
 ## Adding an option
 
-Add it to `Options`, read it in `main.cpp`, and use it in the function that makes the session. What a player can choose on a page should come from the lab, as Dotio's difficulties and Reversi's opponents do, not from the launcher. Evo's worlds are the exception: the launcher chooses which of its many worlds are worth a card.
+Add it to `Options`, read it in `main.cpp`, and use it in the function that makes the session. What a player can choose on a page should come from the lab, as Dotio's difficulties and Reversi's opponents do, not from the launcher. Evo is the exception: the launcher chooses which of its many worlds are worth a card.
 
 ## Cards and their pictures
 

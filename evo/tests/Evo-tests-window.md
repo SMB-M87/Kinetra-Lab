@@ -9,6 +9,7 @@ What a player sees and touches is the hardest part to test, and the part where m
 - [Smooth drawing](#smooth-drawing)
 - [Reading pixels back](#reading-pixels-back)
 - [Everything has a card](#everything-has-a-card)
+- [The map and the card at the end](#the-map-and-the-card-at-the-end)
 - [Fingers](#fingers)
 - [Tests that share one cursor](#tests-that-share-one-cursor)
 
@@ -55,6 +56,14 @@ It also checks what lies on top. A creature inside a debug circle keeps its own 
 The same suite guards the layout. Buttons in the top row must not overlap, in the launcher's smallest window and in a large one. The hand must keep clear of the map and of the brain panel's buttons, with the statistics open and shut, and every tool that is drawn must pick when you click it. The statistics sheet stays shut until STATS opens it, and is tried on eleven phone sizes: on a short screen it drops whole rows, but never the time and the generations. In windows on both sides of the width where the chronicle disappears, the strip must keep clear of everything around it.
 
 PLAY and LAB are tried in five windows, from 1280 by 800 down to a phone of 360 by 640 and one in landscape, with the statistics open and shut. Nothing may overlap there, except what the test names in `known_to_overlap`. A new panel goes into its list `chrome`.
+
+## The map and the card at the end
+
+Both are tried without a window, on sizes from a phone to a desktop.
+
+On the map no name may overlap another or leave the map, at any size of the land ([places_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/places_tests.cpp)). A tap within 22 pixels of a place puts the camera inside it, and the world's fingerprint stays the same. A place fills when the line reaches it, not when the camera does.
+
+The [card at the end](Evo-playing-end) and its three buttons must fit from 360 pixels wide to a phone on its side ([end_screen_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/end_screen_tests.cpp)). Every key, click and tap that starts the next run is tried, also too early, and none of them may reach the world or the hand behind the card.
 
 ## Fingers
 

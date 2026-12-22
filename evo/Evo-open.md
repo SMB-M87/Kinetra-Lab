@@ -17,6 +17,8 @@ Evo answers some questions and raises more. This page collects those that nobody
 
 **Work pays the tribe, not the worker.** So lines slowly grow lazier. What would make work pay the one who does it? A share of what it brings, a hut of its own, or a field that feeds the sower's family first are ideas nobody has tried.
 
+**From the maze and the rift nothing is built after the first fire** unless you help, because stone lies only [across the river](Evo-findings-line#one-line-in-the-large-world). How much a player's hand changes that has not been measured.
+
 **Huts and carts hardly show in the numbers.** A hut shelters only 1.5 units around it, while a fire shelters the whole camp, so a hut matters only when the fire is out. A cart fetches from farther away, but wood and stone are not scarce nearby. Both may come into their own where walks are long.
 
 **Industry moves food more than it makes it.** It brings food from the meadow to the fields without feeding more grazers. Whether it helps against hunters needs more than eight seeds to tell.
@@ -53,6 +55,8 @@ How much learning during life helps over many seeds is open, and so is whether t
 - A world that was stored with changed rules for settling (`--crafts`, `--diligence`, `--drift`) goes on under the normal rules, because `--load-world` does not take those options.
 - A film is half as large as the window, too small to read the brain panel.
 - RESTART keeps the [rules you changed](Evo-rules). Whether it should begin with the world's own instead, whether x8 is fast enough and whether TAB, Q and E are the right keys is for those who play it to say.
+- A press behind the [card at the end](Evo-playing-end) starts the next run, also on the PLAY and LAB switch and on STATS, which stand dimmed there. Whether those two should do their own work instead is not decided.
+- The launcher's untouched menu plays the [world of the release](Evo-schools-and-duels-world), which no card starts. Whether it should show the large world instead is not decided; a single grazer would leave that scene nearly still.
 - Go from an observed session back to the launcher's menu, and the next session is not observed.
 
 ## Speed

@@ -21,11 +21,12 @@ These options decide what kind of world you get: where it lies, who lives in it,
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--seed N` | The seed of everything random: teachers, pupils and the world | 1 |
-| `--habitat NAME` | `meadow`, `maze`, `rift`, `open` or `river` | `meadow` |
+| `--habitat NAME` | `meadow`, `maze`, `rift`, `open`, `river` or `regions`, the [large world](Evo-habitats-regions) | `meadow` |
+| `--start NAME` | With `--habitat regions`, where the founders begin: `meadow`, `maze`, `rift` or `river` | `meadow` |
 | `--tools` | Loose stones and wedges; needs `--habitat rift` | off |
 | `--patches` | Food grows in three patches that wilt and move; shorter smell, farther hearing | off |
-| `--ecology pieces` or `flow` | Food appears from nothing, or grows on plants under a star. Flow refuses `--patches` | `pieces` |
-| `--no-across` | On the river: nobody learns the ford, for comparison | it is learned |
+| `--ecology pieces` or `flow` | Food appears from nothing, or grows on plants under a star. Flow refuses `--patches` and the large world | `pieces` |
+| `--no-across` | Where a river lies: nobody learns the ford, for comparison | it is learned |
 
 ## Who founds it
 
@@ -42,13 +43,15 @@ You can also start from a stored generation, a stored world or two creature code
 
 ## One founder
 
-`--one-founder` gives the world of the launcher's first card: one grazer, one family, which can die out because nobody walks in to save it. To keep the family small enough to follow, food is sparse: 60 pieces at the start, 2 more per second, and at most 160. An ordinary meadow has 160 at the start, 14 per second and at most 260.
+`--one-founder` gives one grazer and one family, which can die out because nobody walks in to save it. With `--graduates --settle --habitat regions` it is the world of the launcher's cards. To keep the family small enough to follow, food is sparse: 60 pieces at the start, 2 more per second, and at most 160. An ordinary meadow has 160 at the start, 14 per second and at most 260.
 
 Such a world also has nights, unless you add hunters or plants. A run without a window ends with the family's ladder:
 
 ```text
 Ladder: CHILD 5 s (gen 1), CAMP 28 s (gen 2), FIRE 87 s (gen 5), HUT 167 s (gen 7)
 ```
+
+At a river ACROSS follows. In a window such a world [ends with a card](Evo-playing-end); a run without a window goes on to its last second.
 
 It cannot be stored with `--save-world`, because the file would not keep the sparse food and the missing newcomers. It also does not go with `--load`, `--duel`, `--load-world`, `--open-world`, `--tournament` or the school options.
 

@@ -50,7 +50,7 @@ Whichever you use, make sure the test can fail. The crowd test for example runs 
 | The meadow, hunters, patches, the rift, tools | `world_tests`, `crowd_tests` | [The world](Evo-tests-world) |
 | Bodies, movement, ecology | `body_tests`, `movement_tests`, `plants_tests` | [The world](Evo-tests-world) |
 | Camps and crafts | `settling_tests` | [Camps, night and river](Evo-tests-settling) |
-| One line, night, river | `ladder_tests`, `night_tests`, `river_tests` | [Camps, night and river](Evo-tests-settling) |
+| One line and its end, night, river, the large world | `ladder_tests`, `run_end_tests`, `night_tests`, `river_tests`, `regions_tests` | [Camps, night and river](Evo-tests-settling) |
 | The live rules, the systems of the tick | `rules_tests`, `systems_tests` | [The world](Evo-tests-world) |
 | Commands, records of a steered run | `control_tests` | [Files and the program](Evo-tests-storage) |
 | Experiments | `bench_adapter_tests` | [Experiments](Evo-tests-experiments) |
@@ -58,7 +58,7 @@ Whichever you use, make sure the test can fail. The crowd test for example runs 
 | The release's world, replays, observing | `open_world_tests`, `record_tests`, `observatory_tests` | [Files and the program](Evo-tests-storage) |
 | Options of the program | `CMakeLists.txt`, `*.cmake` | [Files and the program](Evo-tests-storage) |
 | Session, hand, groups, overlays | `application_tests`, `clusters_tests`, `overlays_tests` | [The window](Evo-tests-window) |
-| Drawing, films, explain cards | `presentation_tests`, `film_tests`, `explain_tests` | [The window](Evo-tests-window) |
+| Drawing, films, explain cards, the map's places, the card at the end | `presentation_tests`, `film_tests`, `explain_tests`, `places_tests`, `end_screen_tests` | [The window](Evo-tests-window) |
 
 The names of the cases say what each one holds; `ctest --preset dev -N -R '^kinetra_evo'` lists them. Two cases run for a real program's time and are worth knowing: `kinetra_evo_arguments:one-founder-pace`, which guards the balance of the opening world, and `kinetra_evo_arguments:world`, which stores and continues an ordinary world, one of bodies and one of the closed ecology.
 

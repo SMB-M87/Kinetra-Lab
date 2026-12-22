@@ -9,12 +9,13 @@ Evo is a world where creatures eat, breed, die and slowly learn to live together
 - [The world, its bodies and its ecology](#the-world-its-bodies-and-its-ecology)
 - [Camps, crafts and the river](#camps-crafts-and-the-river)
 - [Files and codes](#files-and-codes)
+- [One world and an ending](#one-world-and-an-ending)
 - [The screen and the hand](#the-screen-and-the-hand)
 - [Options that stayed options](#options-that-stayed-options)
 
 [Evo](Evo) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why files and codes look as they do](Evo-decisions-formats) · [Why the screen and the hand work this way](Evo-decisions-window)
+Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why files and codes look as they do](Evo-decisions-formats) · [Why one large world, and an end to a run](Evo-decisions-line) · [Why the screen and the hand work this way](Evo-decisions-window)
 
 ## The choices that shape everything
 
@@ -49,6 +50,10 @@ The crafts come in a fixed order, from fire to an engine, so that a run tells a 
 ## Files and codes
 
 A stored world holds everything, so it goes on tick for tick. A creature fits in a chat message. Each file is written in the oldest format that can hold it, so that old files keep working and prove it on every build. [Read the reasons](Evo-decisions-formats).
+
+## One world and an ending
+
+The launcher's cards start one large world at four places, so that a family finds the next question by itself. A run is won with the first field, or at the river from the places where no family got to a field. A run that ends is a story you can compare with the next. [Read the reasons](Evo-decisions-line).
 
 ## The screen and the hand
 

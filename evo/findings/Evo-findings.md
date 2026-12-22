@@ -55,7 +55,7 @@ Fire protects, fields feed a tenth more, huts and carts hardly show, and engines
 
 ## One line, its nights and the river
 
-Evo opens on one founder. With ordinary food its family had some 170 members by minute four; the sparse meadow brings that to about ten, with a fire before the first night. [How fast one line grows](Evo-findings-line)
+Evo opens on one founder. With ordinary food its family had some 170 members by minute four; the sparse meadow brings that to about ten, with a fire before the first night. In the large world most families reach a field from the meadow and the river, and none from the maze and the rift. [How fast one line grows](Evo-findings-line)
 
 The first night takes few, the second is the test, and without the shelter of a fire three lines in ten die in it. [What the night does to one line](Evo-findings-night)
 

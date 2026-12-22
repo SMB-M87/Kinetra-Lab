@@ -29,13 +29,17 @@ The first starts Evo with its default world. The second starts one scene of Demo
 | `--variant` | `demo`, `dotio`, `i4sim`, `evo`, `reversi` | The menu |
 | `--scenario` | `terrain`, `gravity`, `maze`, `doorway`, `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`, `rally` | `terrain` for Demo |
 | `--difficulty` | `easy`, `medium`, `hard`, `legendary` | The last one you played, else `medium` |
-| `--habitat` | `one-line`, `open-world`, `river` | `one-line` for Evo |
+| `--habitat` | `one-line`, `maze`, `rift`, `river`: a [start in Evo](Evo-habitats-regions#four-starts) | `one-line` for Evo |
+| `--start` | `meadow`, `maze`, `rift`, `river`: the same choice by the name of the place | |
+| `--after` | 1 to 3600 simulated seconds that Evo's world has already lived when you first open it | 0 |
 | `--opponent` | `random`, `greedy`, `minimax-2`, `alpha-beta-4`, `strategist`, `solver` | `random` for Reversi |
 | `--color` | `black`, `white`: your color in Reversi | [The last one you had](Reversi-ladder#choosing-your-color), else `black` |
 | `--agents` | 0 to 300, for Demo's Terrain | 48 |
 | `--scene` | A scene file of Demo | None |
 
-`--scenario`, `--habitat`, `--opponent` and `--color` start their lab by themselves; you do not have to add `--variant`. `--difficulty` does not: it only says which difficulty counts when Dotio starts. Evo's habitat ONE LINE also still answers to its older name, `ada-s-line`. More worlds of Evo, those in which its schools were held, are only in `kinetra_evo` ([Evo](Evo)).
+`--scenario`, `--habitat`, `--start`, `--after`, `--opponent` and `--color` start their lab by themselves; you do not have to add `--variant`. `--difficulty` does not: it only says which difficulty counts when Dotio starts. Names of Evo's older worlds, such as `open-world` or `settlers`, still work and start at the place that fits best. The worlds themselves are only in `kinetra_evo` ([Evo](Evo)).
+
+`--start` and `--habitat` do not go together. `--after` is meant for measuring: the program computes all that time before its first picture, which takes seconds in a browser. It counts only for the card you named, and only the first time; after that the card starts fresh.
 
 `--scene` is a choice of its own and cannot be combined with `--variant`, `--scenario`, `--difficulty`, `--habitat`, `--opponent` or `--color`.
 

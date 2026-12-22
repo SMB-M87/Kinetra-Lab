@@ -8,6 +8,7 @@ On the river map all stone lies on the other side, and there are two places to c
 - [The river and its fords](#the-river-and-its-fords)
 - [Why generations do not differ](#why-generations-do-not-differ)
 - [Hunger before the way across](#hunger-before-the-way-across)
+- [Then and now in the large world](#then-and-now-in-the-large-world)
 - [What is still open](#what-is-still-open)
 - [Measure it again](#measure-it-again)
 
@@ -67,12 +68,27 @@ The control did not change, as it should not: the rule acts only on those who kn
 
 **The trip lost its advantage.** Knowers now walk no more directly than anyone else. A likely cause is that a grazer sets out from where it got fed and not from its camp. That was not checked.
 
+## Then and now in the large world
+
+*May the picture of "then and now" be drawn there?* It would show the trails of generation 1 beside those of the latest generation. Four thresholds were written into the script before the run. It covered seeds 1 to 150, ten minutes each, and each seed once more with `--no-across`, on 2026-12-22:
+
+| Rule | River start | Needed |
+| --- | --- | --- |
+| Enough trips for a picture | 23 seeds | 75 |
+| Now at least 1.5 times as direct as then | 23 of 23 | 80% |
+| Now looks straight: median directness | 0.655 | 0.70 |
+| It is learned: median gain over the control | 0.000 | 0.10 |
+
+**No.** Only the second rule was met, and it had to be: generation 1 needs no stone, so its trails never arrive and score 0. Knowing the way did not make the walk straighter. A line's first five trips scored 0.663 and its last five 0.657. The meadow start gave the same answer.
+
+Families do cross: 141 of 150 made a trip, 838 in all. What is missing is a later generation that does it better.
+
 ## What is still open
 
 - **Compare something else than generations**: a line's trips before its camp knows a ford against those after.
 - **Lower the bar**, for instance to the energy a grazer works from. Fed grazers would cross more often, and perhaps keep the better trip. The strict bar was chosen because not losing lines came first.
 
-Until one of these gives a line that learns the ford by the rule above, or the rule itself changes, Evo shows no "then and now" picture. The [reasons behind the map](Evo-decisions-settling#the-river) are with the decisions.
+Until one of these meets the four rules, Evo shows no "then and now" picture. The [reasons behind the map](Evo-decisions-settling#the-river) are with the decisions.
 
 ## Measure it again
 
@@ -84,5 +100,7 @@ tools/evo_observe/ford.py /tmp/river
 tools/evo_observe/ford.py /tmp/river-control
 tools/evo_observe/pace.py /tmp/river
 ```
+
+[Do later generations know the way?](Tools-evo_observe-studies#may-then-and-now-be-drawn) has the commands for the large world.
 
 To compare two builds, copy the `kinetra_evo` of each aside and pass it with `--program`. Leave the sources alone while a run is going.

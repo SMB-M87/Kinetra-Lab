@@ -9,6 +9,7 @@ Settling is a chain: wood, a camp, a fire, a hut, a field. If one link breaks, t
 - [One line and its ladder](#one-line-and-its-ladder)
 - [Night and day](#night-and-day)
 - [The river](#the-river)
+- [The large world](#the-large-world)
 
 [Evo: tests](Evo-tests) · [Documentation index](Home)
 
@@ -44,6 +45,8 @@ A slow test, `kinetra_evo_arguments:one-founder-pace`, guards the balance itself
 
 The rest is about whom you follow. The seed names the founder, the same on every platform, and drawing the name changes nothing in the world. When the followed creature dies, the camera takes the oldest living grazer. After a click, the lock button or a pan the camera is yours, and nothing takes it over.
 
+**How it ends** is tested in the logic, without a card ([run_end_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/run_end_tests.cpp)). The ending must fall in the same tick with one tick a frame and with a hundred. A line is lost while hunters still live, and a field in the tick of the last death wins. The lineage must equal a separate count of births and deaths, and an application that is not asked to stop must keep the fingerprint of a world alone.
+
 ## Night and day
 
 The cases use a day of 4 seconds and a night of 2, so that one test sees several ([night_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/night_tests.cpp)).
@@ -65,3 +68,15 @@ Then the world. For 120 seconds no creature may stand in the river outside a for
 Then learning. On seed 1 a line brings stone home within 300 seconds, its camp remembers a ford, and others learn the way at the fire. With `--no-across` creatures still cross, but nobody learns it; without that control the measurement would mean nothing.
 
 A stored river goes on tick for tick, also when a grazer is carrying stone back. One limit is untested: only the first eight trips of a generation keep their path, and no test run makes more than five.
+
+## The large world
+
+[regions_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/regions_tests.cpp) holds what is particular to the [large world](Evo-habitats-regions).
+
+**Nobody gets through a wall.** The smallest and the largest body run at every wall at top speed, also across the edges of the ground's squares, and the river is crossed only by a ford. Nothing starts, grows or camps inside a wall or in the water.
+
+**Walls hide, water does not.** Each thing a creature can be drawn to is tried with and without a wall between. A founder in the maze must not starve against one, which is how the rule was found to be missing.
+
+**The old worlds did not move.** At the river a creature must feel and walk exactly as on the small river map, and there a failed try still uses up its stones.
+
+A stored large world goes on tick for tick from every start, and one of another layout is refused with the reason. No test holds how often a family reaches a step from each start; that is [measured](Evo-findings-line#one-line-in-the-large-world).

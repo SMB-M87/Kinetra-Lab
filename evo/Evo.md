@@ -32,7 +32,7 @@ Two habits run through everything. The same seed always gives the same world, on
 
 ## Run it
 
-Start the [launcher](Launcher), choose EVO and take the first card, **ONE LINE**. You get one creature in a sparse meadow and follow her family. The other cards are **OPEN WORLD**, four tribes on land without an edge, and **RIVER**, where the stone lies across the water.
+Start the [launcher](Launcher), choose EVO and take the first card, **ONE LINE**. You get one creature in a sparse meadow and follow her family, until it lays out its first field or dies out. The other cards, **MAZE**, **RIFT** and **RIVER**, start the same [large world](Evo-habitats-regions) at another place.
 
 The lab also has a program of its own, which can do much more:
 
@@ -50,7 +50,7 @@ It first sends its founders to school and tells how that went. The five minutes 
 
 Drag to move the camera, use the wheel to zoom, and click a creature to follow it. A right click uses the tool in your hand: 1 is food, 2 wood, 3 stone. On a phone you tap, drag, and hold one finger still. `?` explains whatever you point at.
 
-[Playing Evo](Evo-playing) has all controls, the goals of ONE LINE and the two views, PLAY and LAB. [The hand](Evo-hand) tells what your help can do and why it runs out.
+[Playing Evo](Evo-playing) has all controls, the goals of a family and the two views, PLAY and LAB. [How a run ends](Evo-playing-end) explains the card at the end. [The hand](Evo-hand) tells what your help can do and why it runs out.
 
 ## What you see
 
@@ -84,7 +84,7 @@ flowchart LR
 
 **School.** A random brain cannot even walk straight. So a founder first watches the characters of Demo, Dotio or i4sim walk to where they are going, and learns to do the same. "Go to that point, around what is in the way" then works for food as well. A second kind of school lets creatures evolve in a maze or a meadow for a while and keeps the best. [Schools and duels](Evo-schools-and-duels) explains both, and how to send a friend a creature as a line of text and let it fight yours. The launcher's worlds start from creatures that have already been through this, so you never wait for a school.
 
-**The world** then runs by itself, sixty steps per simulated second. It can be [stored and continued](Evo-reference-files), [observed](Evo-reference-observed) and analyzed later, or [steered by a program](Evo-reference-control). The [world of the release](Evo-schools-and-duels-world), which OPEN WORLD shows, is a stored one that goes on from version to version.
+**The world** then runs by itself, sixty steps per simulated second. It can be [stored and continued](Evo-reference-files), [observed](Evo-reference-observed) and analyzed later, or [steered by a program](Evo-reference-control). The [world of the release](Evo-schools-and-duels-world), with four tribes, is a stored one that goes on from version to version.
 
 ## Settling: camps, fire and the crafts
 
@@ -94,7 +94,7 @@ After fire come huts, fields, carts, kilns, engines and mines, always in that or
 
 ## Places, hunters and night
 
-A world can be an open meadow, a maze, a land behind a gate, an endless map or a meadow with a river: see [Habitats](Evo-habitats). Hunters may live in it, or come in packs at night, and creatures can call to each other without anyone having decided what a call means: see [Hunters, night and calls](Evo-habitats-night).
+A world can be an open meadow, a maze, a land behind a gate, an endless map or a meadow with a river: see [Habitats](Evo-habitats). The launcher starts [one large world](Evo-habitats-regions) that holds them all. Hunters may live in it, or come in packs at night, and creatures can call to each other without anyone having decided what a call means: see [Hunters, night and calls](Evo-habitats-night).
 
 ## What can be switched on
 

@@ -1,6 +1,6 @@
 # Where Evo's open world comes from
 
-When you choose OPEN WORLD in the launcher, you do not start a new world. You open one that already has a past: ten simulated minutes in which four tribes spread, met and built their first camps. This page tells where that world comes from and how it lives on from one release to the next.
+When you leave the launcher's menu alone, Evo does not show a new world. It opens one that already has a past: ten simulated minutes in which four tribes spread, met and built their first camps. This page tells where that world comes from and how it lives on from one release to the next.
 
 ## Table of contents
 
@@ -23,7 +23,7 @@ The tribes do not stay together. On most seeds one of them holds the whole world
 
 The world as it stood after ten minutes is a text file, [open.world](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.world), compiled into the program. It holds 114 creatures in 50 camps. The rift's tribe has 84 of them, the meadow's 13, the maze's 11 and the open world's 6. They are in generation 15 on average. Some have found fire; nobody has built a hut yet.
 
-The launcher opens it, and so does `--open-world` in the lab's own program. RESTART in the debug menu goes back to this same moment.
+`--open-world` in the lab's own program opens it. No card of the launcher does, but its [untouched menu](Launcher#when-nobody-is-there) plays it. RESTART in the debug menu goes back to this same moment.
 
 The file holds the world but not its rules. Those are the rules of the program that reads it. That is on purpose: a world from one release can go on living under the rules of the next.
 
@@ -40,6 +40,6 @@ cmake --build --preset release --target kinetra_evo_advance_open_world
 
 ## The hunter beside the world
 
-In [LAB](Evo-hand#three-more-in-lab) your hand can release hunters. Each is a copy of a hunter that has been to school, and the open world holds none and holds no school at its start. So one hunter is stored beside it, as a creature code in [open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter): Demo's pupil for the world's seed. The packs that come at [night](Evo-habitats-night#night-and-day) in other worlds are copies of it too.
+In [LAB](Evo-hand#three-more-in-lab) your hand can release hunters. Each is a copy of a hunter that has been to school, and the open world holds none and holds no school at its start. Neither does the large world behind the launcher's cards. So one hunter is stored for both, as a creature code in [open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter): Demo's pupil for the world's seed. The packs that come at [night](Evo-habitats-night#night-and-day) in other worlds are copies of it too.
 
 It belongs to your hand, not to the world, so no new hunter walks in after the last one dies. When Demo's school changes, `kinetra_evo_hold_open_hunter` stores it again.
