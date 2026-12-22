@@ -70,6 +70,7 @@ class ReplayStudio {
     void toggle_ghost();
     bool on_controls(kinetra::Vec2 point) const;
     kinetra::Vec2 dragged(const kinetra::Input &input) const;
+    void seek_on_bar(kinetra::ui::Frame &frame, kinetra::ui::Rect bar);
     void move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera);
 
     ReplayPlayer player_;

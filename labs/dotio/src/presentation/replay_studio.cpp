@@ -106,7 +106,7 @@ StudioLayout studio_layout(const ui::Frame &frame, ui::Rect area, float text_wid
     const float under_card = card.bottom() + gap;
     const bool beside_card = card.right() + gap <= left;
     const bool fits_under = under_card + panel.y + gap <= layout.bar.top();
-    const float top = beside_card || !fits_under ? high : under_card;
+    const float top = std::min(beside_card || !fits_under ? high : under_card, area.bottom() - gap - panel.y);
     const float beside_panel = left - gap - (area.left() + pad);
     if (top + panel.y + gap > layout.bar.top() && beside_panel > whole / 2)
         layout = stacked(beside_panel);
@@ -303,6 +303,26 @@ void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kine
     center_ = from_world(camera.position) + offset;
 }
 
+void ReplayStudio::seek_on_bar(ui::Frame &frame, ui::Rect bar) {
+    const auto id = frame.id("replay bar", studio_bar_card);
+    const auto point = kinetra::ui_actions(frame.input()).point;
+    const auto &fingers = frame.input().fingers;
+    const auto finger = std::ranges::find_if(fingers, [&](const kinetra::Finger &each) {
+        return bar.contains(each.start) && !frame.covered(each.start);
+    });
+    if (finger == fingers.end() && point.started && frame.hovered(bar, id))
+        frame.activate(id);
+    const bool by_mouse = frame.active() == id && point.held;
+    if (frame.active() == id && !by_mouse)
+        frame.activate(0);
+    if (bar.size.x <= 0 || (finger == fingers.end() && !by_mouse))
+        return;
+    const float x = by_mouse ? point.position.x : finger->position.x;
+    const auto &replay = player_.replay();
+    const double at = std::clamp(double(x - bar.left()) / double(bar.size.x), 0.0, 1.0);
+    player_.seek(replay.first_tick + std::uint64_t(at * double(replay.last_tick - replay.first_tick)));
+}
+
 StudioChoice ReplayStudio::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const auto &theme = frame.theme();
     const auto text = replay_card_text(player_.replay());
@@ -312,9 +332,9 @@ StudioChoice ReplayStudio::frame(ui::Frame &frame, ui::Rect area, bool drawn_onl
                                        ui::text_width(theme, ui::TextRole::small, details),
                                        ui::text_width(theme, ui::TextRole::small, note_.text)});
     const auto layout = studio_layout(frame, area, text_width, menu_.visible);
+    menu_.density = frame.input().density;
+    menu_.screen_origin = layout.debug.corner;
     if (!drawn_only) {
-        menu_.density = frame.input().density;
-        menu_.screen_origin = layout.debug.corner;
         const auto entries = kinetra::entries_while_visible(menu_, [this] { return debug_entries(); });
         menu_.update(frame.input(), area.size, entries);
         controls_ = {layout.bar, layout.buttons};
@@ -366,22 +386,8 @@ StudioChoice ReplayStudio::frame(ui::Frame &frame, ui::Rect area, bool drawn_onl
     }
     frame.explain(layout.bar, studio_bar_card);
     frame.explain(layout.card, studio_card);
-    const auto id = frame.id("replay bar", studio_bar_card);
-    const auto point = kinetra::ui_actions(frame.input()).point;
-    if (!drawn_only) {
-        if (point.started && frame.hovered(layout.bar, id))
-            frame.activate(id);
-        if (frame.active() == id) {
-            if (point.held && layout.bar.size.x > 0) {
-                const double at = std::clamp(
-                    double(point.position.x - layout.bar.left()) / double(layout.bar.size.x), 0.0, 1.0);
-                player_.seek(replay.first_tick +
-                             std::uint64_t(at * double(replay.last_tick - replay.first_tick)));
-            } else {
-                frame.activate(0);
-            }
-        }
-    }
+    if (!drawn_only)
+        seek_on_bar(frame, layout.bar);
     const auto rects = button_rows(layout.buttons, studio_buttons.size(), layout.button_rows, gap);
     StudioChoice choice = StudioChoice::none;
     if (ui::button(frame, rects[0], "BACK", studio_card) && !drawn_only)
