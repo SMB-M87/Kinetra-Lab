@@ -32,10 +32,6 @@ void Feedback::ring(std::size_t mover, FeedbackMoment moment) {
 
 void Feedback::observe(const Simulation &simulation) {
     seen_ticks_ = simulation.ticks();
-    const auto &orders = simulation.production().completed_products();
-    for (; seen_orders_ < orders.size(); ++seen_orders_)
-        if (const auto mover = orders[seen_orders_].mover)
-            ring(*mover, FeedbackMoment::order_done);
     for (std::size_t mover = 0; mover < seen_movers_.size(); ++mover) {
         const auto before = seen_movers_[mover], now = state_of(simulation, mover);
         seen_movers_[mover] = now;
@@ -44,6 +40,10 @@ void Feedback::observe(const Simulation &simulation) {
         else if (before.blocked() && !now.blocked())
             ring(mover, FeedbackMoment::freed);
     }
+    const auto &orders = simulation.production().completed_products();
+    for (; seen_orders_ < orders.size(); ++seen_orders_)
+        if (const auto mover = orders[seen_orders_].mover)
+            ring(*mover, FeedbackMoment::order_done);
 }
 
 void Feedback::advance(double elapsed, const Simulation &simulation, std::uint64_t generation) {

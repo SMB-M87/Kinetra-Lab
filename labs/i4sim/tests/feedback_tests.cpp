@@ -359,3 +359,23 @@ TEST_CASE("a scheduled failure and repair pulse at their mover, and show nothing
     both.advance(frame, simulation, 1);
     CHECK(visible(both) == 0);
 }
+
+TEST_CASE("the ring of a finished order lies over the ring of the same mover breaking down in that frame") {
+    auto simulation = factory();
+    Feedback feedback;
+    while (simulation.production().completed_products().empty()) {
+        REQUIRE(simulation.ticks() < 100000);
+        feedback.advance(frame, simulation, 1);
+        simulation.tick();
+    }
+    const auto mover = simulation.production().completed_products().front().mover;
+    REQUIRE(mover);
+    REQUIRE_FALSE(simulation.fleet().movers[*mover].operator_held);
+    simulation.toggle_mover(*mover);
+    feedback.advance(frame, simulation, 1);
+    std::vector<FeedbackMoment> moments;
+    for (const auto &shown : started(feedback))
+        if (shown.mover == *mover)
+            moments.push_back(shown.moment);
+    CHECK(moments == std::vector{FeedbackMoment::blocked, FeedbackMoment::order_done});
+}
