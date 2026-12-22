@@ -236,6 +236,27 @@ why: A steady line under 17 ms is 60 pictures a second; a spike is a late one.
 try: Turn it on and ride through the bowl.
 ```
 
+```card id=skatepark.settings.hour
+title: Hour
+what: Sets the time of day: morning, noon, late in the afternoon or evening.
+why: A low sun throws long shadows and turns the concrete warm; the ride is the same at any hour.
+try: Choose 20 and look at the houses beyond the trees.
+```
+
+```card id=skatepark.settings.shadows
+title: Shadows
+what: Sets how sharp the shadows of the sun are, or turns them off.
+why: HALF costs a phone less memory; without them a soft spot shows what the board is above.
+try: Turn them off and jump: the spot stays straight below the board.
+```
+
+```card id=skatepark.settings.fine_grain
+title: Fine grain
+what: Draws the small grains of concrete, asphalt, wood and metal.
+why: They cost work for each pixel; the first touch on a phone turns them off.
+try: Turn it off and look at the asphalt beside the board.
+```
+
 ```card id=skatepark.settings.data_folder
 title: Data folder
 what: Names the folder where the launcher keeps your settings, results and scene files.
