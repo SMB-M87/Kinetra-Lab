@@ -485,7 +485,7 @@ try: Close the sheet and play on.
 
 ```card id=evo.hud.rate
 title: Running and UPS
-what: Whether the world runs, and the updates a second it reaches beside the set rate times the speed.
+what: Whether the world runs, and the updates a second it reaches beside the set rate times speed.
 why: The bar under the numbers is full when your machine keeps up with the set rate.
 try: Raise UPS in the debug menu until the bar no longer fills.
 ```
