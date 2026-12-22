@@ -45,6 +45,8 @@ struct MotionRun {
     double seconds{};
     std::vector<SimulationEvent> events;
     std::size_t disruptions{};
+    double turning_per_meter{}, peak_curvature{}, path_length_ratio{};
+    std::uint64_t measured_legs{}, smoothing_fallbacks{};
 };
 
 MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettings &settings,
