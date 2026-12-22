@@ -8,11 +8,12 @@ Evo opens on a single creature. For that to work as a story, its family must sta
 - [The pace of one line](#the-pace-of-one-line)
 - [A sparse meadow for one line](#a-sparse-meadow-for-one-line)
 - [Which food was tried](#which-food-was-tried)
+- [One line in the large world](#one-line-in-the-large-world)
 - [Measure it again](#measure-it-again)
 
 [Evo: findings](Evo-findings) · [Documentation index](Home)
 
-Everything here was measured on 2026-12-18, with bodies, on seeds 1 to 10 for ten simulated minutes each. Nights came later and are on [their own page](Evo-findings-night).
+Except for the large world, everything here was measured on 2026-12-18, with bodies, on seeds 1 to 10 for ten simulated minutes each. Nights came later and are on [their own page](Evo-findings-night).
 
 ## What the story needs
 
@@ -80,6 +81,27 @@ Starting with 80 pieces looks as good here, but on seeds 11 to 30 it lost two li
 
 **One patch of food does not work either.** It keeps a family of about 30, but only 2 seeds lit a fire. Probably the family stays at the patch, away from the wood.
 
+## One line in the large world
+
+*How far does a family come by itself in the [large world](Evo-habitats-regions)?* Fifty seeds from each start, sixty simulated minutes, with nights and without a player's hand, measured on 2026-12-22. The table counts the lines that reach a step, with the median time in minutes:
+
+| Step | ONE LINE | RIVER | RIFT | MAZE |
+| --- | ---: | ---: | ---: | ---: |
+| Fire | 49 (2.5) | 46 (1.9) | 50 (2.6) | 50 (4.4) |
+| Across the river | 48 (5.1) | 47 (3.3) | 2 (48.4) | 0 |
+| Hut | 44 (7.9) | 41 (6.3) | 0 | 0 |
+| Field | 39 (10.1) | 35 (8.4) | 0 | 0 |
+| Cart | 20 (18.0) | 20 (16.5) | 0 | 0 |
+| Engine | 7 (22.7) | 8 (14.9) | 0 | 0 |
+| Mine | 0 | 0 | 0 | 0 |
+| Died out | 5 | 9 | 1 | 0 |
+
+**Stone decides.** From the rift and the maze families live on, but hardly ever cross the river, so nothing is built after the fire. Nearly all progress falls in the first half hour.
+
+**It is slower than the small meadow.** Within ten minutes 61% of the lines from the meadow have a hut (seeds 1 to 150), against 9 of 10 in the sparse meadow above, where stone lies all around.
+
+*How often does a run [end](Evo-playing-end) by itself within the hour?* On seeds 1 to 20: from ONE LINE 17 won and 2 died out, from RIVER 15 and 2, and from MAZE and RIFT all 20 reached the river and won.
+
 ## Measure it again
 
 ```sh
@@ -88,4 +110,4 @@ tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/pace
 tools/evo_observe/pace.py /tmp/pace
 ```
 
-This measures the sparse meadow; the ordinary food is no longer an option for one founder. [pace.py](Tools-evo_observe#the-pace-of-one-line) reads the steps from the recorded events. A slow test (`kinetra_evo_arguments:one-founder-pace`) guards the result on seeds 1 to 10.
+For the large world, replace `--night off` with `--habitat regions --start river`, or another start. The lines above measure the sparse meadow; the ordinary food is no longer an option for one founder. [pace.py](Tools-evo_observe#the-pace-of-one-line) reads the steps from the recorded events. A slow test (`kinetra_evo_arguments:one-founder-pace`) guards the result on seeds 1 to 10.

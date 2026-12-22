@@ -93,6 +93,7 @@
 <summary>Playing and watching</summary>
 
 - [Playing Evo](Evo-playing)
+- [How a run of Evo ends](Evo-playing-end)
 - [Helping Evo's creatures with the hand](Evo-hand)
 - [Reading what you see in Evo's world](Evo-window)
 - [Evo's statistics and map](Evo-panels)
@@ -109,6 +110,7 @@
 - [Evo's habitats: meadow, maze, gate and river](Evo-habitats)
 - [Hunters, night and calls in Evo](Evo-habitats-night)
 - [Evo's river between a tribe and its stone](Evo-habitats-river)
+- [Evo's one large world and its four starts](Evo-habitats-regions)
 - [How Evo's creatures build a village](Evo-settling)
 - [The crafts a tribe in Evo can learn](Evo-settling-crafts)
 
@@ -153,6 +155,7 @@
 - [Why Evo's world and its bodies work this way](Evo-decisions-world)
 - [Why Evo's camps, crafts and river work this way](Evo-decisions-settling)
 - [Why Evo's files and codes look as they do](Evo-decisions-formats)
+- [Why Evo has one large world, and an end to a run](Evo-decisions-line)
 - [Why Evo's screen and hand work this way](Evo-decisions-window)
 
 </details>

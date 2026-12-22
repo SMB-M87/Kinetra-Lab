@@ -1,6 +1,6 @@
 # Evo's statistics and map
 
-While you play, Evo keeps its numbers out of the way. One button brings up a sheet that tells how each tribe is doing, how the population rose and fell, and what has happened so far. In the open world a small map is always at hand. This page tells what each panel shows.
+While you play, Evo keeps its numbers out of the way. One button brings up a sheet that tells how each tribe is doing, how the population rose and fell, and what has happened so far. On land without an edge a small map is always at hand. This page tells what each panel shows.
 
 ## Table of contents
 
@@ -56,15 +56,19 @@ The panel is empty until the first whole minute has passed, and it hides when th
 
 ## The map
 
-The open world has no edge, so it is easy to lose everyone. A map at the top left shows the land seen so far, a dot for each group of creatures, and an outline of what you are looking at. A dot has the color of the largest tribe in the group and grows with the group; a group of hunters alone is red.
+The large world and the open world have no edge, so it is easy to lose everyone. A map at the top left shows the ground that creatures and camps have been near, a dot for each group of creatures, and an outline of what you are looking at. A dot has the color of the largest tribe in the group and grows with the group; a group of hunters alone is red.
 
 Click or drag on the map to look somewhere else. NEXT GROUP, or the G key, takes you to the largest group, then the next largest, and around again. The `-` folds the map to its title and `+` opens it.
+
+In the [large world](Evo-habitats-regions) the map also names its places: MAZE, RIFT, RIVER, and HOME for the meadow when your line began there, else MEADOW. A place your line has not reached is an outline with a dim name. When a grazer first has it in sight it fills with its color, and the river then runs over the whole height of the map.
+
+Click a name to look at the middle of that place. A click just beside a small place, within 22 pixels, counts as well. A click on a dot or inside a place looks exactly there. When you are so far zoomed out that two names would overlap, one moves around its place or is left out.
 
 Two creatures belong to one group when they are within two sense reaches of each other, or are linked by others that are. Groups are worked out again once per simulated second.
 
 ## The name of the world
 
-A small panel at the top names the world, such as MAZE WITH HUNTERS. Its card, which the open ground shares, says what this kind of world tests. A mixture of options that has no name of its own gets the nearest one. In ONE LINE and RIVER the [ladder](Evo-playing#one-line) takes this place.
+A small panel at the top names the world, such as MAZE WITH HUNTERS. Its card, which the open ground shares, says what this kind of world tests. A mixture of options that has no name of its own gets the nearest one. In a world of one line the [ladder](Evo-playing#one-line) takes this place.
 
 ## In the code
 

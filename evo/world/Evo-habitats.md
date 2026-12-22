@@ -9,26 +9,28 @@ A habitat is the kind of place a world of Evo is: an open meadow, a maze, a land
 - [The rift and its stone tools](#the-rift-and-its-stone-tools)
 - [The open world](#the-open-world)
 - [The river](#the-river)
+- [All of them in one world](#all-of-them-in-one-world)
 - [Food in patches](#food-in-patches)
 - [What lives there](#what-lives-there)
 
 [Evo](Evo) · [Parent guide](Labs) · [Documentation index](Home)
 
-Subpages: [Hunters, night and calls](Evo-habitats-night) · [The river](Evo-habitats-river)
+Subpages: [Hunters, night and calls](Evo-habitats-night) · [The river](Evo-habitats-river) · [The large world](Evo-habitats-regions)
 
 ## Habitats
 
-| Habitat | What it asks | Option | In the launcher |
-| --- | --- | --- | --- |
-| Meadow | Find food among a few rocks | `meadow`, the default | ONE LINE |
-| Maze | Find a way around walls | `maze` | |
-| Rift | Break a gate together | `rift` | |
-| Open world | Spread over land that keeps going | `open` | OPEN WORLD |
-| River | Fetch stone from across the water | `river` | RIVER |
+| Habitat | What it asks | Option |
+| --- | --- | --- |
+| Meadow | Find food among a few rocks | `meadow`, the default |
+| Maze | Find a way around walls | `maze` |
+| Rift | Break a gate together | `rift` |
+| Open world | Spread over land that keeps going | `open` |
+| River | Fetch stone from across the water | `river` |
+| Large world | All of these, one after the other | `regions` |
 
-You choose one when a run starts, with `--habitat NAME` in the lab's own program. The meadow measures 64 by 40 units; a creature is one unit wide. With the same seed and the same school every habitat begins with the same brains, but not with the same positions, because terrain decides where there is room.
+You choose one when a run starts, with `--habitat NAME` in the lab's own program. The launcher's cards all start the large world. The meadow measures 64 by 40 units; a creature is one unit wide. With the same seed and the same school every habitat begins with the same brains, but not with the same positions, because terrain decides where there is room.
 
-Four of the five also have a *school* of their own, in which creatures evolved in that place for a while ([habitat schools](Evo-schools-and-duels#habitat-schools)). The river uses the meadow's.
+Four of the six also have a *school* of their own, in which creatures evolved in that place for a while ([habitat schools](Evo-schools-and-duels#habitat-schools)). The river and the large world use the meadow's.
 
 ## The maze
 
@@ -44,15 +46,19 @@ With `--experience` as well, a grazer remembers how each site turned out and com
 
 ## The open world
 
-The open world has no edge. It is made of squares, and a square appears when a creature or your camera comes near it, even while the game is paused. Each square follows from the world's seed and its place on the map, so coming back shows the same rocks and the same ground, and a stored world has to remember only which squares were seen.
+The open world has no edge. It is made of squares, and a square appears when a creature or your camera comes near it, even while the game is paused. The map shows only the ones a creature or a camp has been near. Each square follows from the world's seed and its place on the map, so coming back shows the same rocks and the same ground, and a stored world has to remember only which squares were seen.
 
 Food and building material appear near the population. Once the food is at its limit, a piece that lies more than two squares from every creature is moved to where creatures are. A piece you scattered by hand is never moved.
 
-The launcher's OPEN WORLD is one particular open world, which was stored after ten simulated minutes and goes on from there ([the world of the release](Evo-schools-and-duels-world)).
+`--open-world` opens one particular open world, which was stored after ten simulated minutes and goes on from there ([the world of the release](Evo-schools-and-duels-world)).
 
 ## The river
 
 A river divides the meadow. All wood lies on one bank and all stone on the other, and there are two places to wade across, a narrow one and a wide one. A tribe can light its first fire with the stones it finds at home, but every hut needs a crossing. [The river](Evo-habitats-river) explains the map and how a tribe learns the way.
+
+## All of them in one world
+
+The large world puts a meadow, a maze, a rift and a river on one endless land. A family starts at one of them and finds the others as it spreads. Some rules differ there: a wall stops smell, and food grows near home. [The large world](Evo-habitats-regions) explains what lies where, and why.
 
 ## Food in patches
 

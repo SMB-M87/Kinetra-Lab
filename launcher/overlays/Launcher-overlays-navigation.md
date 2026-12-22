@@ -18,7 +18,8 @@ You are in a lab and want to go somewhere else: another scene, another lab, or o
 | SCENARIOS in Demo's settings | Demo's page of scenes |
 | DIFFICULTY in Dotio's settings | Dotio's four difficulties |
 | BLUEPRINTS in i4sim's settings | i4sim's own screen of floors |
-| HABITATS in Evo's settings | Evo's three worlds |
+| HABITATS in Evo's settings | Evo's four places to start |
+| LAUNCHER on [the card at the end](Evo-playing-end#what-next) of a run in Evo | The start menu |
 | OPPONENTS in Reversi's settings | Reversi's opponents |
 | LAUNCHER on i4sim's screen, or Escape or M there | The labs' cards |
 | LAUNCHER on the card at the end of a Dotio round, or Escape there | The labs' cards |

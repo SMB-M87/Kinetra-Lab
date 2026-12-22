@@ -34,7 +34,7 @@ flowchart TD
 
 - **Logic** (`kinetra_evo_logic`) holds creatures, brains, the world, camps, plants, duels, and the text formats. It also holds the stored schools and the stored open world, which is why the launcher can start a world without holding school.
 - **School** (`kinetra_evo_school`) runs the other labs and turns what it sees into [lessons](Evo-schools-and-duels-teachers).
-- **Presentation** (`kinetra_evo_presentation`) opens a session in the window, draws it, and records films. It never sees the school.
+- **Presentation** (`kinetra_evo_presentation`) opens a session in the window, draws it with its panels and [the card at the end](Evo-playing-end#in-the-code), and records films. It never sees the school.
 - **Saves** (`kinetra_evo_saves`) writes to the store the labs share. The logic can turn a world into text but never opens a file.
 - **Film** (`kinetra_evo_film`) writes a GIF and depends on nothing at all.
 
@@ -55,11 +55,13 @@ flowchart TD
 
 *Takeaway:* the `World` holds every rule and every thing; what is above it only runs, shows and touches it.
 
-The `World` ([world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h)) is made from three things: its settings, a seed and a list of founders. Every number of the rules is a field of `WorldSettings`. Terrain is laid out once at the start, except in the open world, where it appears as someone comes near.
+The `World` ([world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h)) is made from three things: its settings, a seed and a list of founders. Every number of the rules is a field of `WorldSettings`. Terrain is laid out once at the start, except on endless land, where it appears as someone comes near.
 
 The `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)) is a world in use: how fast it runs, where the camera is, who is selected, what your hand holds, whether you look at PLAY or LAB. It too has no window, so tests can click and drag without one, and [a program can steer it](Evo-reference-control). It also tells a `WorldWatcher` when a world begins, ticks, restarts and ends, which is how a run is [observed](Evo-reference-observed).
 
-A `Configuration` ([configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h)) is one of eleven named combinations of settings, such as MAZE WITH HUNTERS. The launcher offers three of them. The names give each world its title and its explain card.
+For a world of one line the `Application` keeps three records beside the world, all read from it after each tick: the `Ladder` with the steps reached, the `Lineage` with every member of the family, and the `RunEnd` once the run is won or lost. The world knows none of them, so they change no fingerprint.
+
+A `Configuration` ([configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h)) is one of eleven named combinations of settings, such as MAZE WITH HUNTERS. The names give each world its title and its explain card. The large world has no name of its own: `regions_settings()` makes it for a start, and it goes by the name of that place.
 
 ## Between two ticks
 
@@ -87,6 +89,9 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | What a tribe fetches | `demand_of()`, `takes()` | `settling.cpp` |
 | Gate and stone tools | `open_rift()`, `work()` | `world.cpp`, `crafting.cpp` |
 | Trips and fords | `River`, `Wayfare` | `river.cpp`, `wayfaring.cpp` |
+| The [large world's](Evo-habitats-regions) places, walls and water | `region_places()`, `region_walls()` | `regions.cpp` |
+| What grows near home there, and reaching a place | `region_resource_box()`, `see_regions()` | `world.cpp` |
+| How a run ends | `run_end()`, `has_ending()`, `goal_of()` | `run_end.cpp` |
 | Storing and restoring | `store()`, `restored()` | `world_state.cpp` |
 
 ## The index of places

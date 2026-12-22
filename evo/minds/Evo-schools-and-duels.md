@@ -72,4 +72,4 @@ Two things to know:
 
 ## Habitat schools and the world of the release
 
-The 32 graduates of the four schools found one world together, which each release stores and the launcher shows as OPEN WORLD. [The world of the release](Evo-schools-and-duels-world) tells how it is made and carried on.
+The 32 graduates of the four schools found one world together, which each release stores. [The world of the release](Evo-schools-and-duels-world) tells how it is made and carried on.

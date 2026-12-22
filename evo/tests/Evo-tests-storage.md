@@ -65,4 +65,4 @@ The cases named `kinetra_evo_arguments:` start the real program. Most check that
 
 `kinetra_evo_duel` prints a creature's code and lets it fight itself, once as text and once from a file. `kinetra_smoke:evo` opens the window for 120 frames, `kinetra_smoke:evo-observe` observes one, and `kinetra_smoke:evo-record` films six simulated seconds.
 
-The launcher has [its own tests](Launcher), which hold its three Evo cards: ONE LINE, OPEN WORLD and RIVER.
+The launcher has [its own tests](Launcher), which hold its four Evo cards, that each starts one line at its own place, and that the older names of `--habitat` still work.

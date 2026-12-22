@@ -91,11 +91,11 @@ For `--hold-school`, `--seed` is the seed of the first class and `--seconds` the
 
 The program refuses a combination that has no meaning and names the options it does take. The ones people run into:
 
-**A stored world brings its own seed, habitat, founders and rules of shape.** So `--load-world` and `--open-world` refuse the options that set those, among them `--settle`, `--crafts`, `--hunters` and `--patches`. They do take learning, drift, `--brain-kind`, `--reward` and `--movement`. `--ecology` may only repeat what the world already has. A world stored under `--crafts`, `--diligence` or `--drift` goes on under the lab's own values.
+**A stored world brings its own seed, habitat, founders and rules of shape.** So `--load-world` and `--open-world` refuse the options that set those, among them `--settle`, `--crafts`, `--hunters`, `--patches` and `--start`. They do take learning, drift, `--brain-kind`, `--reward` and `--movement`. `--ecology` may only repeat what the world already has. A world stored under `--crafts`, `--diligence` or `--drift` goes on under the lab's own values.
 
 **A duel has no school.** It refuses `--school`, `--hunters` and `--load`.
 
-**A tournament** takes `--seed`, `--seconds`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches`, and nothing else.
+**A tournament** takes `--seed`, `--seconds`, `--habitat`, `--imitation`, `--experience`, `--tools` and `--patches`, and nothing else. Like `--hold-school` it refuses the [large world](Evo-habitats-regions).
 
 **`--hold-school`** takes, besides its own options, the seed, the habitat, the time, `--school` or `--unschooled`, `--school-cells` and `--school-boids`. `--school-exam` takes the same school options plus `--school-debug-layers` and `--brain-kind`.
 

@@ -7,10 +7,11 @@ Evo can start with a single creature. From then on everything depends on its des
 - [How fast does the family get on?](#how-fast-does-the-family-get-on)
 - [Does it survive the night?](#does-it-survive-the-night)
 - [Do later generations know the way?](#do-later-generations-know-the-way)
+- [May then and now be drawn?](#may-then-and-now-be-drawn)
 
 [Observing Evo on many seeds](Tools-evo_observe) · [Documentation index](Home)
 
-The scripts only read; they play nothing themselves. Each needs runs made by the [observing script](Tools-evo_observe) first, as shown with each question.
+The scripts only read; they play nothing themselves. Each needs runs made by the [observing script](Tools-evo_observe) first, as shown with each question. The examples use the small worlds; add `--habitat regions` and a `--start` for the [large one](Evo-habitats-regions).
 
 ## How fast does the family get on?
 
@@ -65,3 +66,24 @@ For each seed the script compares the earliest generation with enough trips, *th
 `--least` sets how many trips a generation needs to count (3), and `--factor` how much more direct it must be (1.5). The script uses the middle value of the trips and not the average, so that one creature that got lost does not spoil the picture.
 
 It also splits the trips by who knew the way across, which Evo calls ACROSS, and who did not. Creatures teach each other this at the fire, and that could explain the gain by itself, so for a fair check make the runs once more with `--no-across`, where nobody learns it, and compare. The results are in [Evo's findings](Evo-findings-river#the-river-and-its-fords).
+
+## May then and now be drawn?
+
+```sh
+tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output /tmp/run -- --graduates --settle --one-founder --habitat regions --start river
+tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output /tmp/control -- --graduates --settle --one-founder --habitat regions --start river --no-across
+tools/evo_observe/ford.py /tmp/run --control /tmp/control
+```
+
+A picture of generation 1's trails beside the latest generation's would tell the player "look what they learned". That must be true for most families, and not only for a lucky one. With `--control`, `ford.py` decides it by four fixed rules, comparing each seed with the same seed in a world where nobody can learn the way.
+
+*Then* is the first eight grazers of generation 1, each scored by its first trip, or 0 when it never got to the stone. *Now* is the first eight trips of the latest generation with at least three. A group scores its median directness.
+
+| Rule | Met when |
+| --- | --- |
+| There is a picture | At least 75 of 150 seeds have both groups |
+| It differs | *Now* is at least 1.5 times *then* on 80% of those |
+| It looks straight | The median of *now* is at least 0.70 |
+| It is learned | *Now* beats the control by 0.10 in the middle, over at least 40 pairs of seeds, with less than 1% chance that it is luck |
+
+The thresholds stand in the script, so they cannot follow the result, and `--least` and `--factor` are refused here. All four rules must hold. The script does not notice a run that failed, so check first that both observing runs ended without an error. The [answer so far](Evo-findings-river#then-and-now-in-the-large-world) is no.

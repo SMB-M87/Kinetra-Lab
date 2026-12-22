@@ -1,10 +1,10 @@
 # Playing Evo
 
-You follow a family of small creatures and try to help it become a village. Nobody obeys you: every creature does what its own brain decides. What you can do is watch, move around, and give a hand with food, wood and stone. This page tells how to begin, which worlds there are, and what every key and gesture does.
+You follow a family of small creatures and try to help it become a village. Nobody obeys you: every creature does what its own brain decides. What you can do is watch, move around, and give a hand with food, wood and stone. This page tells how to begin, where you can start, and what every key and gesture does.
 
 ## Table of contents
 
-- [Three worlds](#three-worlds)
+- [Four places to start](#four-places-to-start)
 - [One line](#one-line)
 - [Two views: PLAY and LAB](#two-views-play-and-lab)
 - [Moving around](#moving-around)
@@ -15,19 +15,18 @@ You follow a family of small creatures and try to help it become a village. Nobo
 
 [Evo](Evo) · [Documentation index](Home)
 
-Subpages: [The hand](Evo-hand) · [Reading the world](Evo-window) · [Statistics and map](Evo-panels) · [Changing the rules while it runs](Evo-rules)
+Subpages: [How a run ends](Evo-playing-end) · [The hand](Evo-hand) · [Reading the world](Evo-window) · [Statistics and map](Evo-panels) · [Changing the rules while it runs](Evo-rules)
 
-## Three worlds
+## Four places to start
 
-Start the [launcher](Launcher) and choose EVO. Its page has a card for each world.
+Start the [launcher](Launcher) and choose EVO. Each of its four cards begins with a single creature, in the same [large world](Evo-habitats-regions) but at another place.
 
-![Evo's page in the launcher: its three worlds as cards with their stills](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-evo.png)
+- **ONE LINE** begins in a sparse meadow. Begin here.
+- **MAZE** begins between walls, where food may lie out of reach behind one.
+- **RIFT** begins before a closed gate. Twelve bumps open it, and food lies behind it.
+- **RIVER** begins on the near bank of a river, with all the stone on the far side ([the river](Evo-habitats-river)).
 
-- **ONE LINE** begins with a single creature in a sparse meadow. Begin here.
-- **OPEN WORLD** goes on from a world with a past: four tribes with fifty camps, on land that never ends ([where it comes from](Evo-schools-and-duels-world)).
-- **RIVER** is ONE LINE on a meadow divided by a river, with all the stone on the far side ([the river](Evo-habitats-river)).
-
-You can skip the menu: `kinetra --variant evo` starts ONE LINE, and `kinetra --habitat river` or `open-world` another. The lab's own program, `kinetra_evo`, can found many more kinds of worlds ([the command line](Evo-reference)).
+You can skip the menu: `kinetra --variant evo` starts ONE LINE, and `kinetra --habitat maze`, `rift` or `river` another. `kinetra_evo` can found [many more worlds](Evo-reference).
 
 ## One line
 
@@ -35,11 +34,11 @@ You can skip the menu: `kinetra --variant evo` starts ONE LINE, and `kinetra --h
 
 The game gives the founder a name that depends on the seed; on seed 1 it is YARA. The camera follows her. The ring around her fills as she eats, and when it is full she has her first child, BO. From then on it is a family. When the creature you follow dies, the camera passes to the oldest one alive.
 
-Nobody else walks into this world. If the family dies out, that is the end of it.
+Nobody else walks into this world. If the family dies out, you have lost. From ONE LINE and RIVER you win with the first field, from MAZE and RIFT by reaching the river. [A card](Evo-playing-end) then tells how the run went.
 
-The five chips at the top are your goals: CHILD, CAMP, FIRE, HUT and FIELD. Each fills in with the time at which the family got there. Below them a clock counts down to the night. After four minutes it falls, for one minute, and hunters come. Only the light of a fire or a hut [keeps them off](Evo-habitats-night#night-and-day). So the first real question is whether your family finds fire in time.
+The six chips at the top are your goals: CHILD, CAMP, FIRE, HUT, FIELD, and ACROSS for the first stone carried over the river. Each fills in with the time at which the family got there. Below them a clock counts down to the night. After four minutes it falls, for one minute, and hunters come. Only the light of a fire or a hut [keeps them off](Evo-habitats-night#night-and-day). So the first real question is whether your family finds fire in time.
 
-You cannot light it for them. You can drop food so that there are more hands, and later wood so that the fire lasts.
+You cannot light it for them. You can drop food so that there are more hands, and later wood so that the fire lasts. The [map](Evo-panels#the-map) at the top left shows which places are still to be found.
 
 ## Two views: PLAY and LAB
 
@@ -74,7 +73,7 @@ Evo is played with the pointer. The arrow keys, WASD and a gamepad do nothing he
 | 1, 2, 3 | Pick FOOD, WOOD or STONE |
 | 4, 5, 6 | In LAB: pick FIRE, DROUGHT or HUNTERS |
 | PLAY, LAB | Switch the view; there is no key for it |
-| G | In the open world: go to the next group of creatures |
+| G | On land without an edge: go to the next group of creatures |
 | STATS | Show or hide the [statistics](Evo-panels) |
 | RULES | In LAB: show or hide the [rules](Evo-rules); TAB picks one, Q and E move it |
 | `?` | Explain whatever you point at |
@@ -91,7 +90,7 @@ When you let go of a creature in a walled world, the camera returns to the overv
 
 ## On a phone
 
-Tap instead of click, drag with one finger to move, pinch to zoom, and [hold one finger still](Evo-hand#by-touch) to use the tool you picked. The buttons 1, 2 and 3 are your hand. In the open world the G button jumps to the next group, and the map folds to one line with its `-`.
+Tap instead of click, drag with one finger to move, pinch to zoom, and [hold one finger still](Evo-hand#by-touch) to use the tool you picked. The buttons 1, 2 and 3 are your hand. The G button jumps to the next group, and the map folds to one line with its `-`.
 
 The top row is too short for everything, so the ladder moves to a second row. In LAB the SEE buttons form a strip below it, which you drag sideways. A creature's panel comes up as a sheet from the bottom, one part at a time behind the tabs SENSES, GOAL and BRAIN; FOLLOW and RENAME are behind GOAL. In landscape it stands between the thumb buttons. STATS and RULES need the same room, so each takes the place of the other two; tap a creature and its panel comes back.
 
@@ -114,4 +113,4 @@ RESTART begins again on the next seed. In a stored world it goes back to the mom
 
 ## Behind the controls
 
-Which view is on, and which layers are lit, is kept in the `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)), beside the world and never in it. The session in [session.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/session.h) turns input into actions through Evo's own table of keys (`evo::bindings()`) and touch buttons (`evo::touch_controls()`). The [labs' guide](Shared-controls#one-button-that-clicks-and-drags) explains why some labs are played by pointer only. ONE LINE's rules, names and food are in [configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h), its ladder in [ladder.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/ladder.h). The ladder and the tool that measures many runs read the same events, so the chips show what the [findings](Evo-findings) report.
+Which view is on, and which layers are lit, is kept in the `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)), beside the world and never in it. The session in [session.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/session.h) turns input into actions through Evo's own table of keys (`evo::bindings()`) and touch buttons (`evo::touch_controls()`). The [labs' guide](Shared-controls#one-button-that-clicks-and-drags) explains why some labs are played by pointer only. A line's rules, names and food are in [configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h), its ladder in [ladder.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/ladder.h). The ladder and the tool that measures many runs read the same events, so the chips show what the [findings](Evo-findings) report.

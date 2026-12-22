@@ -18,17 +18,18 @@ Evo began as a world to look at. It is becoming a world to play in: you start wi
 | Piece | State |
 | --- | --- |
 | One named founder, her ring, her first child | Built, as [ONE LINE](Evo-playing#one-line) |
-| The ladder of goals, up to FIELD | Built |
+| The ladder of goals, up to FIELD and ACROSS | Built |
 | Night with hunters | [Built](Evo-habitats-night#night-and-day) |
 | A hand with FOOD, WOOD and STONE, and charges | [Built](Evo-hand) |
 | Every world starts at once, statistics only on demand | Built |
-| A river with the stone on the far side | [Built](Evo-habitats-river), as a world of its own |
-| The family strip and the family tree | Planned |
-| THEN AND NOW, the first generation beside the latest | Planned; waits for a rule that makes them differ |
-| An end screen | Planned |
+| A river with the stone on the far side | [Built](Evo-habitats-river) |
+| The family tree | [Built](Evo-playing-end#the-family-tree), on the card at the end of a run |
+| The family strip | Planned |
+| THEN AND NOW, the first generation beside the latest | Not in version 0.3.0; waits for a rule that makes them differ |
+| An end screen | [Built](Evo-playing-end) |
 | Two views of one world, PLAY and LAB | [Built](Evo-playing#two-views-play-and-lab) |
 | The rules of the world as sliders in LAB | [Built](Evo-rules) |
-| One large world, with today's habitats as its regions | Planned |
+| One large world, with the habitats as its places | [Built](Evo-habitats-regions) |
 
 The pictures below are mockups. They were drawn, not captured, and the creature is called Ada in all of them. In the game the name depends on the seed.
 
@@ -58,14 +59,16 @@ The night, the fire and the hand work like this today. The strip at the bottom, 
 
 By now there is a village, and a rival family below it. The trails are the heart of this picture. The gray ones belong to generation 1, which wandered and never found the ford. The gold ones belong to generation 12, which walks straight across. This is THEN AND NOW: what a family learned, shown instead of told.
 
-It is not built, because it would not be true yet. On today's [river map](Evo-habitats-river#learning-the-way-across) no family walks more directly in a late generation than in an early one. Knowledge of the ford spreads within a generation or two, so there is no slow learning to show. First a rule has to change, and then the measurement has to show the difference ([findings](Evo-findings)).
+It is not built, because it would not be true yet. At the [river](Evo-habitats-river#learning-the-way-across), on its own map and in the large world, no family walks more directly in a late generation than in an early one. Knowledge of the ford spreads within a generation or two, so there is no slow learning to show. First a rule has to change, and then the measurement has to show the difference ([findings](Evo-findings-river#then-and-now-in-the-large-world)).
 
 ## How a run ends
 
-A story needs an end. Two are planned:
+A story needs an end, and there are two. When it comes, the world stops and [a card](Evo-playing-end) shows the ladder with the time and generation of each step, and the family tree.
 
-- **The mine stands.** The end screen shows the ladder with the time and generation of each step, and the family tree. You can go again on a new map.
-- **The last of the family dies.** "Yara's line lasted 9 generations and reached FIELD", and you can try again.
+- **The goal is reached.** From ONE LINE and RIVER that is the first field, from MAZE and RIFT the river. AGAIN starts a new family on the next seed.
+- **The last of the family dies.** "Lasted 9 generations and reached HUT", says the card, and TRY AGAIN gives you the same founder once more.
+
+The first plan was to end with the mine. No family got that far within an hour on its own, so [a nearer goal](Evo-decisions-line#what-counts-as-winning) was chosen. The mine is still on the card, as the last step of the ladder.
 
 ## PLAY and LAB, one large world
 
@@ -73,9 +76,9 @@ Evo has two audiences. A player wants a family and a goal. Someone curious wants
 
 So there is one running world with [two views](Evo-playing#two-views-play-and-lab), and a switch between them that is built. The time, the camera and the creature you follow stay the same.
 
-- **PLAY** is what this page has shown so far: the ladder, the family, a hand with three tools, and statistics only when you ask. The parts marked as planned above are still missing there too.
+- **PLAY** is what this page has shown so far: the ladder, the family, a hand with three tools, and statistics only when you ask. The family strip and THEN AND NOW are still missing there.
 - **LAB** makes looking inside part of the game. Tap a creature to see its senses, its goal and its brain. A row of buttons shows layers over the ground. DROUGHT, FIRE and HUNTERS join the hand.
 
 The rules of the world are sliders there too. You [move them while it runs](Evo-rules), and a recorded run can be repeated with them.
 
-The world itself is to become **one large open world**. The habitats of today are small and separate. In the plan they are regions of the same land: a meadow where the family starts, a maze, a rift with its gate, a river with its fords. Before any of it is drawn, a measurement without a window has to show that a phone can keep up.
+The world itself is **one large world** without an edge. The habitats that used to be small and separate are [places of the same land](Evo-habitats-regions): a meadow, a maze, a rift with its gate, a river with its fords. Each card of the launcher starts a family at one of them, and [the map](Evo-panels#the-map) shows which ones it has yet to find.

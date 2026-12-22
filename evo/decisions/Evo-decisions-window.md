@@ -19,7 +19,7 @@ Most of these reasons are only here; the older ones have a longer version in the
 
 ## One creature to follow
 
-The first card is ONE LINE: one graduate of the stored schools in a [sparse meadow](Evo-decisions-world#one-lines-sparse-meadow-and-its-nights), without rescue. You have a creature that is yours at once, also on the web, because a stored graduate needs no school first.
+Every card starts one graduate of the stored schools in a [sparse meadow](Evo-decisions-world#one-lines-sparse-meadow-and-its-nights), without rescue. You have a creature that is yours at once, also on the web, because a stored graduate needs no school first.
 
 **The seed names the founder.** On seed 1 it is YARA. Each seed then has its own story, and restarting with the next seed gives the next name. There are 48 names, and the draw changes no run.
 
@@ -27,7 +27,7 @@ The first card is ONE LINE: one graduate of the stored schools in a [sparse mead
 
 **When the followed creature dies, the camera takes the oldest living grazer.** A founder dies of age within two minutes, and otherwise the story would end there. A click, a pan or a jump ends this.
 
-**The ladder is five chips with times.** A ring around the creature fills until it splits, and the first child gets a mark. The ladder counts a rung at its first sign, by the same rule as the measuring tool, so the window shows the times of the [findings](Evo-findings-line).
+**The ladder is a row of chips with times.** A ring around the creature fills until it splits, and the first child gets a mark. The ladder counts a rung at its first sign, by the same rule as the measuring tool, so the window shows the times of the [findings](Evo-findings-line).
 
 ## Numbers only when asked
 
@@ -67,7 +67,7 @@ FIRE, DROUGHT and HUNTERS are for experiments and have no charges. Where six cel
 
 **HUNTERS releases a pack of three.** They are copies of a hunter that the hand holds *apart* from the world's founders. A founder in the world would switch on the hunters' rescue, and they would stay for ever. This way the pack lives while it catches and then dies out, which is the lesson.
 
-The world of the release needs no school, so its hunter is stored beside it in [open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter). In a stored world without one, HUNTERS is dimmed and its card says why.
+The world of the release and the launcher's cards need no school, so their hunter is stored in [open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter). In a world without one, HUNTERS is dimmed and its card says why.
 
 ## Pointer and finger
 

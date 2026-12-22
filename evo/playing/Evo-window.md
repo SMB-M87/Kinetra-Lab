@@ -19,7 +19,7 @@ The window shows Evo's world from above. Everything in it means something: a rim
 
 ![Evo's meadow from above: grazers as discs in their tribes' orange, blue and green, some inside the pale circle of a call, among green food and gray rocks](https://github.com/SMB-M87/Kinetra-Lab/raw/main/launcher/previews/evo-meadow.png)
 
-**Grazers** are discs with a rim in the color of their tribe. The tribe says which school the founders went to: orange for Demo, sky blue for Dotio and green for i4sim. In OPEN WORLD they are the meadow's orange, the maze's sky blue, the rift's green and the open world's yellow. A creature with more energy is brighter, and a light dot shows where it faces.
+**Grazers** are discs with a rim in the color of their tribe. The tribe says which school the founders went to: orange for Demo, sky blue for Dotio and green for i4sim. In the [world of the release](Evo-schools-and-duels-world) they are the meadow's orange, the maze's sky blue, the rift's green and the open world's yellow. A creature with more energy is brighter, and a light dot shows where it faces.
 
 **Hunters** are rings in red around a dark core, whatever tribe they come from.
 

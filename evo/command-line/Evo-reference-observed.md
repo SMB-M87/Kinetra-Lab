@@ -38,7 +38,7 @@ You may read the files while the run is going. Every line is written whole and a
 | `events.jsonl` | Something happens that the chronicle tells |
 | `tribes.jsonl` | Every simulated minute and at the end, for each tribe and role |
 | `camps.jsonl` | At the same moments, for each camp |
-| `trips.jsonl` | On the river map: a grazer picks up its first stone across. Empty elsewhere |
+| `trips.jsonl` | Where a river lies: a grazer picks up its first stone across. Empty elsewhere |
 | `ledger.jsonl` | Only with plants under a star: the books, at the same moments |
 
 A `.jsonl` file holds one JSON object per line. `tick` counts from the beginning of the world, so a stored world that goes on also goes on counting. What a field means changes only together with `format` in `run.json`. That file also holds the rules a reader needs, such as the drift options, the lifespan and the length of a tick. If the run began with [rules that were changed](Evo-rules), `rules` holds those.
@@ -66,7 +66,7 @@ A tribe that has died out keeps its line, with nobody living. So every tribe tha
 
 `camps.jsonl` gives each camp's place `x` and `y`, its tribe, and what stands there: `hearth`, `fire`, `huts`, `field`, `carts`, `kiln`, `engine`, `mine`, `metal` and the `stock` of wood and stone. `camp` is its place in the list, and that number shifts when an earlier camp is left. Use the position to follow one camp.
 
-`events.jsonl` has a `kind`: `camp_founded`, `camp_left`, `craft_found`, `fire_lit`, `fire_out` or `built`; with nights also `night_lit`, `night_dark` and `died_in_night`; and on the river `crossed`. A craft that is found or built is named in `craft`.
+`events.jsonl` has a `kind`: `camp_founded`, `camp_left`, `craft_found`, `fire_lit`, `fire_out` or `built`; with nights also `night_lit`, `night_dark` and `died_in_night`; with a river `crossed`; and in the [large world](Evo-habitats-regions#reaching-a-place) `reached`, with the `place`. A craft that is found or built is named in `craft`.
 
 Why did the number of creatures jump? Perhaps somebody moved a slider. Each [changed rule](Evo-rules) is a line with `kind` `rule_changed`, the `rule`, its new `value` and the world's `own`. RESET writes one for each rule it puts back.
 

@@ -57,7 +57,7 @@ The river map asks one question: does a family learn the way to the other side? 
 
 **The river is a wall with two gaps.** Creatures already sense walls in the maze and pass the gap of the rift, so a ford needs no new sense and no new way of moving. A design with slow shallows would have needed a rule for wading, and one with a diagonal river only gave a smaller far bank. The user chose the straight river from three sketches; it also matches the picture the [redesign](Evo-redesign) has of minute ten.
 
-**It has no school of its own.** Its creatures come from the meadow's school, so the four stored schools stay as they are. In the code, `habitats` lists the four with a school and `all_habitats` all five.
+**It has no school of its own.** Its creatures come from the meadow's school, so the four stored schools stay as they are. In the code, `habitats` lists the four with a school and `all_habitats` all of them.
 
 **Stone is only across, wood only on this side.** The world starts with three stones beside the founder, just enough for a hearth. Fire can therefore come before the first night, while huts and everything after them need the river. The stones lie beside the founder and not at a fixed place, because that is where its camp will be. The field of stone lies in line with the narrow ford, so the shortest way is the harder one to find.
 
@@ -67,7 +67,7 @@ The river map asks one question: does a family learn the way to the other side? 
 
 The knowledge is called ACROSS. A grazer that brings stone from the far bank to a camp learns it and shows it there. The camp remembers the ford of its fastest trip, and others pick it up at the fire. It spreads like a craft because that is how Evo passes things on: brains do not change their route in a few generations.
 
-It is not a craft, though, since nobody builds or carries it. In the code it is a bit beside the crafts (`across_know_how`). On the ladder it is the sixth rung, after FIELD, and only on this map.
+It is not a craft, though, since nobody builds or carries it. In the code it is a bit beside the crafts (`across_know_how`). On the ladder it is the sixth rung, after FIELD, and only where a river lies.
 
 **A hungry grazer eats first.** One that knows ACROSS and has empty hands sets out only when it has the energy to breed (`breed_energy` times its mass). A trip takes 15 to 25 seconds, and before this rule grazers starved on the far bank and [whole lines died](Evo-findings-river#hunger-before-the-way-across). Two details matter:
 
