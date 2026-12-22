@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import io
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -161,6 +165,34 @@ class ThePlan(unittest.TestCase):
         self.assertNotIn("<script", text)
         self.assertIn('<a href="https://n">v0.4.0</a></p>', text)
 
+    def test_a_version_that_is_out_is_not_in_the_making(self):
+        made = b.plan(self.read({
+            f"{b.LAB_REPO}/milestones": [milestone("v0.9.0", 5, 1), milestone("v0.10.0", 5, 1),
+                                         milestone("v0.10.1", 0, 2)],
+            f"{b.LAB_REPO}/issues": [], f"{b.KINETRA_REPO}/milestones": [],
+            f"{b.KINETRA_REPO}/issues": []}), "v0.10.0")
+        self.assertEqual([m.version for m in made.milestones], ["v0.10.1"])
+
+    def test_one_unreadable_repository_warns_and_keeps_the_other(self):
+        warned = io.StringIO()
+        with contextlib.redirect_stderr(warned):
+            made = b.plan(self.read({f"{b.LAB_REPO}/milestones": [milestone("v0.3.0", 3, 1)],
+                                     f"{b.LAB_REPO}/issues": [issue("A lab issue")]}), "v0.2.3")
+        self.assertEqual([(m.done, m.total) for m in made.milestones], [(3, 4)])
+        self.assertEqual([t.title for t in made.tasks], ["A lab issue"])
+        self.assertEqual(warned.getvalue().count("::warning"), 2)
+        self.assertIn(f"{b.KINETRA_REPO}/milestones", warned.getvalue())
+
+    def test_the_bar_is_full_only_when_every_issue_is_done(self):
+        def block(done: int, total: int) -> str:
+            return "\n".join(b.render_plan(b.Plan([b.Milestone("v0.3.0", "", "https://m", done, total)], [])))
+
+        self.assertIn("width: 0%", block(0, 3))
+        self.assertIn("width: 99%", block(199, 200))
+        self.assertIn("width: 100%", block(200, 200))
+        self.assertNotIn("issues done", block(0, 0))
+        self.assertIn(">v0.3.0</a>", block(0, 0))
+
 
 class Days(unittest.TestCase):
     def test_changes_are_grouped_by_utc_day_with_only_the_newest_open(self):
@@ -174,6 +206,23 @@ class Days(unittest.TestCase):
         self.assertIn("<details><summary>10 Dec 2026 · 2 changes</summary>", text)
         self.assertEqual(text.count("<details"), 2)
         self.assertIn('<a href="#merged">3 merged</a>', text)
+
+    def test_every_change_stands_once_under_its_own_day(self):
+        made = [b.Card(b.LAB_REPO, number, f"c{number}", "", "https://p", when) for number, when in
+                ((4, "2027-01-01T00:00:00Z"), (3, "2026-12-31T23:59:59Z"),
+                 (2, "2027-01-01T00:30:00Z"), (1, "2025-12-31T12:00:00Z"))]
+        text = b.render(None, made, [], [], "a" * 40, dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc))
+        groups = [group.split("</details>")[0] for group in text.split("<details")[1:]]
+        self.assertEqual([[n for n in range(1, 5) if f"Kinetra-Lab #{n}<" in group] for group in groups],
+                         [[2, 4], [3], [1]])
+        self.assertEqual(text.count("<article>"), 4)
+
+    def test_nothing_merged_yet_has_no_days(self):
+        text = b.render("v0.1.0", [], [], [], "a" * 40, dt.datetime(2026, 12, 11, tzinfo=dt.timezone.utc))
+        self.assertIn('<a href="#merged">0 merged</a>', text)
+        self.assertIn('id="merged"', text)
+        self.assertIn("Nothing merged yet.", text)
+        self.assertNotIn("<details", text)
 
 
 class Times(unittest.TestCase):
@@ -268,6 +317,47 @@ class Repositories(unittest.TestCase):
         self.assertIn('<a href="https://youtu.be/aaa-1"><img src="videos/still.png"', text)
         self.assertIn("First &amp; old", text)
         self.assertTrue((out / "videos" / "still.png").is_file())
+
+    def test_a_video_that_left_the_readme_takes_its_picture_along(self):
+        out = Path(self.temp.name) / "site" / "progress"
+        readme = self.lab / "README.md"
+        readme.write_text("[![Tour](docs/media/still.png)](https://youtu.be/a)", encoding="utf-8")
+        b.build(self.lab, out, pull)
+        self.assertTrue((out / "videos" / "still.png").is_file())
+        readme.write_text("No videos.", encoding="utf-8")
+        text = b.build(self.lab, out, pull).read_text(encoding="utf-8")
+        self.assertNotIn("<h2>Videos</h2>", text)
+        self.assertEqual(list((out / "videos").iterdir()), [])
+
+    def test_the_command_reads_the_plan_from_github(self):
+        real = subprocess.run
+
+        def answer(path: str):
+            repo, _, rest = path.removeprefix("repos/SMB-M87/").partition("/")
+            if rest.startswith("pulls/"):
+                return pull(f"SMB-M87/{repo}", int(rest.removeprefix("pulls/")))
+            if rest.startswith("milestones?"):
+                self.assertIn("state=open", rest)
+                return [milestone("v0.1.0", 1, 1), milestone("v0.2.0", 2, 3, "The next one. More.")]
+            self.assertIn("labels=now", rest)
+            self.assertIn("state=open", rest)
+            return [issue(f"Work in {repo}")]
+
+        def fake(command, **options):
+            if command[0] != "gh":
+                return real(command, **options)
+            return subprocess.CompletedProcess(command, 0, json.dumps(answer(command[-1])), "")
+
+        out = Path(self.temp.name) / "site" / "progress"
+        with mock.patch.object(subprocess, "run", fake), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(b.main(["--root", str(self.lab), "--out", str(out)]), 0)
+        text = (out / "index.html").read_text(encoding="utf-8")
+        self.assertIn('In the making: <a href="https://github.com/m/v0.2.0">v0.2.0</a>', text)
+        self.assertIn("<p>The next one.</p>", text)
+        self.assertIn("4 of 10 issues done", text)
+        self.assertIn("Work in Kinetra-Lab<", text)
+        self.assertIn("Work in Kinetra<", text)
+        self.assertNotIn("/m/v0.1.0", text)
 
     def test_this_repositorys_readme_has_its_videos(self):
         self.assertGreaterEqual(len(b.videos(Path(__file__).resolve().parents[3])), 3)
