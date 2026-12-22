@@ -408,6 +408,36 @@ TEST_CASE("What the tricks ask of the body: a hand for a grab, free feet until a
     }
 }
 
+TEST_CASE("A flip that is missed and a grab that has landed ask nothing more of the body") {
+    const auto in_a_trick = [](float height, const RideControls &controls) {
+        Ride ride({ground()});
+        auto state = ride.rider.state();
+        state.board.position.z += height;
+        state.air_seconds = 0.2f;
+        ride.rider.state(state);
+        ride.go(feel::tick_seconds, controls);
+        return ride;
+    };
+    auto flip = in_a_trick(0.25f, {.direction = {-1, 0}, .trick = true});
+    REQUIRE(flip.rider.state().tricks.now.kind == Trick::kickflip);
+    CHECK(moves_of(flip.rider.state()).feet_free);
+    for (int i = 0; i < 240 && flip.rider.state().stance != Stance::fallen; ++i)
+        flip.go(feel::tick_seconds);
+    REQUIRE(flip.rider.state().stance == Stance::fallen);
+    CHECK_FALSE(moves_of(flip.rider.state()).feet_free);
+    CHECK(moves_of(flip.rider.state()).grab == Grab::none);
+
+    constexpr RideControls holding{.direction = {0, 1}, .trick = true};
+    auto grab = in_a_trick(1, holding);
+    REQUIRE(grab.rider.state().tricks.now.kind == Trick::grab);
+    CHECK(moves_of(grab.rider.state()).grab != Grab::none);
+    CHECK_FALSE(moves_of(grab.rider.state()).feet_free);
+    grab.go(1.5f, holding);
+    REQUIRE(grab.rider.state().stance == Stance::riding);
+    REQUIRE_FALSE(grab.rider.airborne());
+    CHECK(moves_of(grab.rider.state()).grab == Grab::none);
+}
+
 TEST_CASE("Steering to the toes brings the hips over the toes, to the heels over the heels") {
     for (const auto footing : footings) {
         const auto hips_to_the_front = [&](const RideControls &controls) {
@@ -896,6 +926,47 @@ void ride_at_random(unsigned first) {
     CHECK(biggest < biggest_move);
 }
 
+}
+
+TEST_CASE("Falls all over the park keep the hips out of it and the feet out of the ground, without a jerk" *
+          doctest::test_suite("long")) {
+    Watched watched(reference_park());
+    const auto &scene = watched.ride.place.scene;
+    const auto depth = [&scene](Vec3 point) {
+        const auto near = scene.nearest(point, 0.1f);
+        return near ? near->surface.distance : 0.1f;
+    };
+    std::mt19937 random(1);
+    int fallen_steps = 0, hips_inside = 0, feet_inside = 0;
+    float furthest = 0;
+    for (int fall = 0; fall < 150; ++fall) {
+        const kinetra::Vec2 place{kinetra::uniform_between(random, -18, 18),
+                                  kinetra::uniform_between(random, -13, 13)};
+        auto state = standing_on(scene, place, kinetra::uniform_index(random, turns));
+        state.board.velocity = state.board.forward() * kinetra::uniform_between(random, 3, 8);
+        watched.figure = RiderFigure(scene, state, footings[static_cast<std::size_t>(fall) % 2]);
+        state.stance = Stance::fallen;
+        watched.ride.rider.state(state);
+        Vec3 hips{};
+        bool started = false;
+        watched.go(0.7f, {}, {}, [&] {
+            const auto &pose = watched.pose();
+            const Vec3 now = pose.at(Joint::pelvis) - watched.state().board.position;
+            if (std::exchange(started, true)) {
+                ++fallen_steps;
+                hips_inside += depth(pose.at(Joint::pelvis)) < 0.03f;
+                feet_inside +=
+                    std::min(depth(pose.at(Joint::left_ankle)), depth(pose.at(Joint::right_ankle))) < -0.02f;
+                furthest = std::max(furthest, gap(now, hips));
+            }
+            hips = now;
+        });
+    }
+    CAPTURE(fallen_steps);
+    REQUIRE(fallen_steps > 10000);
+    CHECK(hips_inside == 0);
+    CHECK(feet_inside * 50 < fallen_steps);
+    CHECK(furthest < 0.12f);
 }
 
 TEST_CASE("Random rides in the park never tear, twist or jump the rider" * doctest::test_suite("long")) {

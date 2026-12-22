@@ -167,9 +167,6 @@ std::optional<Refusal> refusal(const KeptPark &kept) {
                                                                  std::to_string(*first.other + 1) + ")"
                                                            : first.text + " (part " + number + ")"};
     }
-    for (std::size_t at = 0; at < kept.park.size(); ++at)
-        if (const auto problem = build_problem(kept.park[at]))
-            return Refusal{part_place(at), *problem + " (part " + std::to_string(at + 1) + ")"};
     if (kept.start.turn < 0 || kept.start.turn >= turns)
         return Refusal{"/data/start", "its start has an unknown turn"};
     if (!starts_in(kept.park, kept.start.place))

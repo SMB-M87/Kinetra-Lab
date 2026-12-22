@@ -248,3 +248,186 @@ TEST_CASE("Eight riders on boards in the park keep the frame budget with cast sh
     CHECK(own.size() <= 8);
     CHECK(triangles(one).size() < 3000);
 }
+
+namespace {
+
+skatepark::Part high_wall() {
+    return {
+        .kind = skatepark::PartKind::platform,
+        .place = {12, 0},
+        .sizes = {{skatepark::Size::length, 2}, {skatepark::Size::width, 40}, {skatepark::Size::height, 2}}};
+}
+
+float lowest_shoe(const skatepark::RiderModel &model, const skatepark::RiderPose &pose) {
+    Pieces pieces;
+    model.show(pose, 1, pieces);
+    float lowest = std::numeric_limits<float>::infinity();
+    for (const auto &piece : pieces)
+        if (piece.surface.color.g == skatepark::look::shoes.g)
+            for (const auto &vertex : piece.mesh->mesh().vertices)
+                lowest = std::min(lowest, kinetra::to_world(piece.pose, vertex.position).z);
+    return lowest;
+}
+
+constexpr float deepest_shoe = skatepark::body::ankle_radius;
+
+}
+
+TEST_CASE("Showing a rider keeps what the list holds and gives every piece the open sky") {
+    const skatepark::RiderModel model;
+    Figured rider;
+    Pieces pieces;
+    model.show(rider.figure.pose(), 0.25f, pieces);
+    const Pieces first = pieces;
+    REQUIRE_FALSE(first.empty());
+    rider.ride.roll(4);
+    rider.go(0.5f);
+    model.show(rider.figure.pose(), 0.75f, pieces);
+    REQUIRE(pieces.size() == 2 * first.size());
+    for (std::size_t i = 0; i < first.size(); ++i) {
+        CHECK(pieces[i].pose == first[i].pose);
+        CHECK(pieces[i].sky == 0.25f);
+        CHECK(pieces[i + first.size()].sky == 0.75f);
+        CHECK(pieces[i + first.size()].mesh == first[i].mesh);
+    }
+}
+
+TEST_CASE("Arms and legs that hang straight down or point straight up are drawn along their bones") {
+    const skatepark::RiderModel model;
+    const Figured rider;
+    for (const float way : {-1.f, 1.f}) {
+        CAPTURE(way);
+        auto pose = rider.figure.pose();
+        const auto hang = [&](Joint from, Joint to, float length) {
+            pose.joints[static_cast<std::size_t>(to)] = pose.at(from) + Vec3{0, 0, way * length};
+        };
+        hang(Joint::left_shoulder, Joint::left_elbow, skatepark::body::upper_arm);
+        hang(Joint::left_elbow, Joint::left_hand, skatepark::body::lower_arm);
+        hang(Joint::right_shoulder, Joint::right_elbow, skatepark::body::upper_arm);
+        hang(Joint::right_elbow, Joint::right_hand, skatepark::body::lower_arm);
+        hang(Joint::left_hip, Joint::left_knee, skatepark::body::upper_leg);
+        hang(Joint::left_knee, Joint::left_ankle, skatepark::body::lower_leg);
+        hang(Joint::right_hip, Joint::right_knee, skatepark::body::upper_leg);
+        hang(Joint::right_knee, Joint::right_ankle, skatepark::body::lower_leg);
+        Pieces pieces;
+        model.show(pose, 1, pieces);
+        for (const auto &limb : skatepark::limbs) {
+            if (limb.from < Joint::left_shoulder || limb.to == Joint::left_toe || limb.to == Joint::right_toe)
+                continue;
+            CAPTURE(static_cast<int>(limb.from));
+            for (const float share : {0.25f, 0.75f}) {
+                const Vec3 on_bone = kinetra::lerp(pose.at(limb.from), pose.at(limb.to), share);
+                CHECK(seen_from(triangles(pieces), on_bone, {1, 0, 0}) > 0.02f);
+                CHECK(seen_from(triangles(pieces), on_bone, {-1, 0, 0}) > 0.02f);
+            }
+        }
+    }
+}
+
+TEST_CASE("A turn written the other way around does not spin the rider between two ticks") {
+    const Figured rider;
+    const auto pose = rider.figure.pose();
+    auto other = pose;
+    for (auto *turn : {&other.pelvis, &other.chest, &other.head, &other.feet[0], &other.feet[1]})
+        *turn = -*turn;
+    skatepark::RiderMotion motion(pose);
+    motion.ticked(other);
+    const auto same = [](kinetra::Quaternion one, kinetra::Quaternion two) {
+        return kinetra::length(kinetra::rotated({1, 2, 3}, one) - kinetra::rotated({1, 2, 3}, two)) < 1e-4f;
+    };
+    for (const float share : {0.f, 0.3f, 0.5f, 1.f}) {
+        CAPTURE(share);
+        const auto seen = motion.seen(share);
+        CHECK(same(seen.pelvis, pose.pelvis));
+        CHECK(same(seen.chest, pose.chest));
+        CHECK(same(seen.head, pose.head));
+        CHECK(same(seen.feet[0], pose.feet[0]));
+        CHECK(same(seen.feet[1], pose.feet[1]));
+    }
+}
+
+TEST_CASE("The peak of the helmet points where the rider looks, regular and goofy, forward and backwards") {
+    const skatepark::RiderModel model;
+    for (const auto footing : {skatepark::Footing::regular, skatepark::Footing::goofy})
+        for (const float way : {1.f, -1.f}) {
+            CAPTURE(way);
+            skatepark::testing::Ride ride({skatepark::testing::ground()});
+            ride.roll(4 * way);
+            skatepark::RiderFigure figure(ride.place.scene, ride.rider.state(), footing);
+            for (int tick = 0; tick < skatepark::feel::ticks_per_second / 2; ++tick) {
+                ride.rider.step(ride.place.scene, {});
+                figure.step(ride.place.scene, ride.rider.state());
+            }
+            REQUIRE(ride.rider.state().travel == way);
+            Pieces pieces;
+            model.show(figure.pose(), 1, pieces);
+            const Vec3 head = figure.pose().at(Joint::head);
+            Vec3 peak = head;
+            for (const auto &piece : pieces)
+                if (piece.surface.color.g == skatepark::look::helmet.g)
+                    for (const auto &vertex : piece.mesh->mesh().vertices) {
+                        const Vec3 at = kinetra::to_world(piece.pose, vertex.position);
+                        if (kinetra::length(kinetra::Vec2{at.x - head.x, at.y - head.y}) >
+                            kinetra::length(kinetra::Vec2{peak.x - head.x, peak.y - head.y}))
+                            peak = at;
+                    }
+            CHECK((peak.x - head.x) * way > 0.1f);
+        }
+}
+
+TEST_CASE("The shoe that pushes stays out of the ground, straight on and while steering to either side") {
+    const skatepark::RiderModel model;
+    for (const float side : {0.f, -1.f, 1.f}) {
+        CAPTURE(side);
+        Figured rider;
+        rider.ride.roll(4);
+        float lowest = 1;
+        for (int tick = 0; tick < skatepark::feel::ticks_per_second; ++tick) {
+            rider.go(skatepark::feel::tick_seconds, {.direction = {side, 1}});
+            lowest = std::min(lowest, lowest_shoe(model, rider.figure.pose()));
+        }
+        REQUIRE(rider.ride.rider.state().stance == Stance::riding);
+        CHECK(lowest > -deepest_shoe);
+    }
+}
+
+TEST_CASE(
+    "The shoes of a rider who falls against a wall stay out of the ground, all the way down and up again") {
+    const skatepark::RiderModel model;
+    for (const float speed : {3.f, 5.f, 7.f}) {
+        CAPTURE(speed);
+        Figured rider({skatepark::testing::ground(), high_wall()});
+        rider.ride.roll(speed);
+        for (int i = 0; i < 1200 && rider.ride.rider.state().stance != Stance::fallen; ++i)
+            rider.go(skatepark::feel::tick_seconds, {.direction = {0, 1}});
+        REQUIRE(rider.ride.rider.state().stance == Stance::fallen);
+        float lowest = 1;
+        int under = 0;
+        while (rider.ride.rider.state().stance == Stance::fallen) {
+            const float shoe = lowest_shoe(model, rider.figure.pose());
+            lowest = std::min(lowest, shoe);
+            under += shoe <= -deepest_shoe;
+            rider.go(skatepark::feel::tick_seconds);
+        }
+        CAPTURE(under);
+        CHECK(lowest > -deepest_shoe);
+        for (int tick = 0; tick < skatepark::feel::ticks_per_second; ++tick) {
+            lowest = std::min(lowest, lowest_shoe(model, rider.figure.pose()));
+            rider.go(skatepark::feel::tick_seconds);
+        }
+        REQUIRE(rider.figure.pose().left_foot_on_board);
+        REQUIRE(rider.figure.pose().right_foot_on_board);
+        CHECK(lowest > -deepest_shoe);
+    }
+}
+
+TEST_CASE("The rider fills the view of an eye inside or against the body, not of one an arm away") {
+    const Figured rider;
+    const auto &pose = rider.figure.pose();
+    for (const auto &limb : skatepark::limbs)
+        CHECK(
+            skatepark::rider_fills_the_view(kinetra::lerp(pose.at(limb.from), pose.at(limb.to), 0.5f), pose));
+    CHECK(skatepark::rider_fills_the_view(pose.at(Joint::chest) + Vec3{0, 0, 0.15f}, pose));
+    CHECK_FALSE(skatepark::rider_fills_the_view(pose.at(Joint::head) + Vec3{0, 0, 0.6f}, pose));
+    CHECK_FALSE(skatepark::rider_fills_the_view(pose.at(Joint::pelvis) + Vec3{-1.2f, 0, 0}, pose));
+}

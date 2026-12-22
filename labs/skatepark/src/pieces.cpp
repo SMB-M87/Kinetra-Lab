@@ -46,9 +46,9 @@ kinetra::Field land_field(const HeightGrid &grid, const std::vector<float> &acro
     return {{.x = across, .y = along, .bottom = bottom}, std::move(heights)};
 }
 
-class Builder {
+class SolidBuilder {
   public:
-    explicit Builder(const Part &part) : part_(part), pose_(pose(part)) {}
+    explicit SolidBuilder(const Part &part) : part_(part), pose_(pose(part)) {}
 
     float size(Size which) const { return part_.sizes[which]; }
     void add(kinetra::SolidShape shape, const Pose &local, Surface surface) {
@@ -110,7 +110,7 @@ class Builder {
 
 constexpr float coping_inset = coping_radius - coping_rise;
 
-void build_ground(Builder &builder, kinetra::Aabb box) {
+void build_ground(SolidBuilder &builder, kinetra::Aabb box) {
     const auto foot = box.expanded({ground_spread, ground_spread});
     const std::array corners{Vec3{box.min.x, box.min.y, 0},
                              Vec3{box.max.x, box.min.y, 0},
@@ -123,7 +123,7 @@ void build_ground(Builder &builder, kinetra::Aabb box) {
     builder.add(Block{corners});
 }
 
-void build_bowl(Builder &builder, kinetra::Aabb box) {
+void build_bowl(SolidBuilder &builder, kinetra::Aabb box) {
     const float height = builder.size(Size::height), radius = builder.size(Size::radius);
     const float aside = builder.size(Size::basin_offset);
     const Vec2 flat = Vec2{builder.size(Size::basin_length), builder.size(Size::basin_width)} / 2;
@@ -157,7 +157,7 @@ void build_bowl(Builder &builder, kinetra::Aabb box) {
     }
 }
 
-void build_quarter(Builder &builder, kinetra::Aabb box) {
+void build_quarter(SolidBuilder &builder, kinetra::Aabb box) {
     const float height = builder.size(Size::height), deck = builder.size(Size::deck);
     const float lip = box.min.x + deck;
     builder.curve(box.max.x, true, builder.size(Size::radius), height);
@@ -168,7 +168,7 @@ void build_quarter(Builder &builder, kinetra::Aabb box) {
     builder.tube({along, box.min.y, level}, {along, box.max.y, level}, coping_radius, Surface::metal);
 }
 
-void build_bank(Builder &builder, kinetra::Aabb box) {
+void build_bank(SolidBuilder &builder, kinetra::Aabb box) {
     const float height = builder.size(Size::height), deck = builder.size(Size::deck);
     const float lip = box.min.x + deck;
     if (deck > least_size)
@@ -178,7 +178,7 @@ void build_bank(Builder &builder, kinetra::Aabb box) {
         builder.prism({{box.min.x, 0}, {box.max.x, 0}, {box.min.x, height}}, box.min.y, box.max.y, {2});
 }
 
-void build_funbox(Builder &builder, const Part &part) {
+void build_funbox(SolidBuilder &builder, const Part &part) {
     const auto whole = pieces(part);
     const auto box = whole.front().box;
     const float deck = box.min.x + builder.size(Size::deck);
@@ -193,7 +193,7 @@ void build_funbox(Builder &builder, const Part &part) {
         builder.box(piece.box, piece.bottom, piece.top, true);
 }
 
-void build_stairs(Builder &builder, kinetra::Aabb box) {
+void build_stairs(SolidBuilder &builder, kinetra::Aabb box) {
     const auto steps = static_cast<int>(builder.size(Size::steps));
     const float count = static_cast<float>(steps);
     const Vec2 top{box.min.x, builder.size(Size::height)}, foot{box.max.x, 0};
@@ -204,7 +204,7 @@ void build_stairs(Builder &builder, kinetra::Aabb box) {
     }
 }
 
-void build_rail(Builder &builder, kinetra::Aabb box, bool round) {
+void build_rail(SolidBuilder &builder, kinetra::Aabb box, bool round) {
     const float width = builder.size(Size::width), height = builder.size(Size::height);
     const float half = width / 2, middle = height - half;
     if (round)
@@ -224,7 +224,7 @@ void build_rail(Builder &builder, kinetra::Aabb box, bool round) {
     }
 }
 
-void build_down_rail(Builder &builder, kinetra::Aabb box) {
+void build_down_rail(SolidBuilder &builder, kinetra::Aabb box) {
     const float width = builder.size(Size::width), height = builder.size(Size::height);
     const float drop = builder.size(Size::drop), half = width / 2;
     const Vec2 top{box.min.x, height}, end{box.max.x, height - drop}, thick{0, width};
@@ -236,7 +236,7 @@ void build_down_rail(Builder &builder, kinetra::Aabb box) {
     }
 }
 
-void build_down_ledge(Builder &builder, const Part &part) {
+void build_down_ledge(SolidBuilder &builder, const Part &part) {
     const float drop = builder.size(Size::drop);
     for (const auto &piece : pieces(part)) {
         const auto &box = piece.box;
@@ -251,7 +251,7 @@ void build_down_ledge(Builder &builder, const Part &part) {
     }
 }
 
-void build_speed_bump(Builder &builder, kinetra::Aabb box) {
+void build_speed_bump(SolidBuilder &builder, kinetra::Aabb box) {
     const float half = box.max.x, height = builder.size(Size::height);
     const float crest =
         std::min({builder.size(Size::crest_radius), half, (half * half + height * height) / (2 * height)});
@@ -300,7 +300,7 @@ Pose pose(const Part &part) {
 }
 
 std::vector<PartSolid> solids(const Part &part) {
-    Builder builder(part);
+    SolidBuilder builder(part);
     const auto box = extent(part);
     const float height = part.sizes[Size::height];
     switch (part.kind) {

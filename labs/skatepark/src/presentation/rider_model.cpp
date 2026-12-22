@@ -196,18 +196,32 @@ void RiderModel::show(const RiderPose &pose, float sky, std::vector<kinetra::Lit
     add(shoe_, {pose.at(Joint::right_ankle), pose.feet[1]});
 }
 
+bool rider_fills_the_view(Vec3 eye, const RiderPose &pose) {
+    constexpr float too_close = 0.25f;
+    return std::ranges::any_of(limbs, [&](const Limb &limb) {
+        const Vec3 from = pose.at(limb.from), to = pose.at(limb.to);
+        return std::ranges::any_of(std::array{0.f, 0.5f, 1.f}, [&](float share) {
+            return kinetra::length(eye - kinetra::lerp(from, to, share)) < too_close;
+        });
+    });
+}
+
 std::optional<kinetra::ui::Rect> rider_on_screen(const kinetra::EyeCamera &eye, const RiderPose &pose) {
     std::optional<kinetra::ui::Rect> box;
-    for (const Vec3 joint : pose.joints) {
-        const auto at = eye.screen(joint);
-        if (!at)
-            return std::nullopt;
-        if (!box)
-            box = {*at, {}};
-        const Vec2 low{std::min(box->left(), at->x), std::min(box->top(), at->y)};
-        const Vec2 high{std::max(box->right(), at->x), std::max(box->bottom(), at->y)};
-        box = {low, high - low};
-    }
+    for (const auto &limb : limbs)
+        for (const auto &[joint, radius] :
+             {std::pair{limb.from, limb.from_radius}, std::pair{limb.to, limb.to_radius}})
+            for (const Vec3 way : {Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0},
+                                   Vec3{0, 0, 1}, Vec3{0, 0, -1}}) {
+                const auto at = eye.screen(pose.at(joint) + way * radius);
+                if (!at)
+                    return std::nullopt;
+                if (!box)
+                    box = {*at, {}};
+                const Vec2 low{std::min(box->left(), at->x), std::min(box->top(), at->y)};
+                const Vec2 high{std::max(box->right(), at->x), std::max(box->bottom(), at->y)};
+                box = {low, high - low};
+            }
     return box;
 }
 

@@ -191,8 +191,10 @@ class ParkSession final : public RideSession {
             if (guide_.explaining() && view_ == RideView::behind) {
                 const auto eye = camera_.eye(camera.viewport);
                 explain_park(frame, eye, park_, place_);
-                if (const auto rider = rider_on_screen(eye, seen_rider()))
-                    frame.explain(*rider, "skatepark.ride.rider");
+                const auto rider = seen_rider();
+                const auto box = rider_on_screen(eye, rider);
+                if (box && !rider_fills_the_view(camera_.view().place, rider))
+                    frame.explain(*box, "skatepark.ride.rider");
             }
             strip_frame(frame, camera.viewport, controls_, strip());
             if (runtime)
@@ -226,7 +228,10 @@ class ParkSession final : public RideSession {
             const auto events = rider_.step(place_.scene, controls);
             ride_sound_.ticked(rider_, events, sound_);
             trick_line_.ticked(rider_, events);
-            figure_.step(place_.scene, rider_.state(), moves_of(rider_.state()));
+            if (controls.restart && !lay)
+                figure_ = RiderFigure(place_.scene, rider_.state());
+            else
+                figure_.step(place_.scene, rider_.state(), moves_of(rider_.state()));
             if (controls.restart || (lay && rider_.state().stance == Stance::riding)) {
                 motion_.put(rider_.state().board);
                 figure_motion_.put(figure_.pose());
@@ -262,7 +267,8 @@ class ParkSession final : public RideSession {
         const auto sky = kinetra::sky_seen(place_.scene, board.middle(), {0, 0, 1}, sky_);
         scene_.moving.clear();
         board_.show(turn_.shown(board, static_cast<float>(clock_.interpolation())), sky, scene_.moving);
-        rider_model_.show(seen_rider(), sky, scene_.moving);
+        if (const auto rider = seen_rider(); !rider_fills_the_view(eye().place, rider))
+            rider_model_.show(rider, sky, scene_.moving);
         board_.show_shadow(place_.scene, board, scene_.moving);
     }
 
