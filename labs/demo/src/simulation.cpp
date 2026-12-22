@@ -16,15 +16,17 @@ void require_length_scale(float length_scale) {
 }
 }
 
-Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale)
+Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale,
+                       const GeometrySettings &geometry)
     : length_scale_(length_scale), bodies_(length_scale), scenario_(scenario),
       name_(scenario_label(scenario)), streamer_(seed, length_scale), walker_(length_scale),
       population_(length_scale) {
     require_length_scale(length_scale);
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
+    tuning_.motion.geometry = geometry;
     if (scenario != Scenario::terrain) {
-        arrange_layout(builtin_layout(scenario), seed);
+        arrange_layout(builtin_layout(scenario, geometry), seed);
         return;
     }
     population_.populate_initial(count, seed, bodies_);

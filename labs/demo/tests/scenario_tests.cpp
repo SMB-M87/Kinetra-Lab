@@ -88,6 +88,79 @@ TEST_CASE("each built-in layout builds its scene's bodies: frame, walls, player,
     CHECK_THROWS_AS(demo::build_showcase(*swarm.script, swarm.homes.size() + 1, 1), std::invalid_argument);
 }
 
+TEST_CASE("Under the guarantee Swarm's agents start apart and every other showcase starts as before") {
+    demo::GeometrySettings guaranteed;
+    guaranteed.guaranteed_avoidance = true;
+    const float clearance = demo::MotionTuning{}.clearance;
+    for (std::size_t index = 0; index < demo::scenario_labels().size(); ++index) {
+        const auto scenario = demo::scenario_at(index);
+        if (scenario == demo::Scenario::terrain)
+            continue;
+        CAPTURE(demo::scenario_label(scenario));
+        const auto off = demo::builtin_layout(scenario);
+        const auto on = demo::builtin_layout(scenario, guaranteed);
+        CHECK(on.walls == off.walls);
+        CHECK(on.radius == off.radius);
+        CHECK((on.homes == off.homes) == (scenario != demo::Scenario::swarm));
+        const demo::Simulation scene(0, 42, scenario, 1, guaranteed);
+        CHECK(scene.tuning().motion.geometry.guaranteed_avoidance);
+        const auto agents = scene.population().agents();
+        REQUIRE(agents.size() == on.homes.size());
+        for (std::size_t i = 0; i < agents.size(); ++i) {
+            const auto &body = scene.bodies().body(agents[i].body());
+            CHECK(body.position == on.homes[i]);
+            const auto extent = kinetra::bounds(body);
+            const auto &area = demo::Simulation::scenario_area;
+            CHECK((extent.min.x > area.min.x && extent.min.y > area.min.y));
+            CHECK((extent.max.x < area.max.x && extent.max.y < area.max.y));
+            for (std::size_t j = 0; j < i; ++j)
+                CHECK(kinetra::distance(on.homes[i], on.homes[j]) >= 2 * on.radius + clearance);
+        }
+    }
+}
+
+TEST_CASE("Under the guarantee Swarm follows the same slots from a start clear of its wall and player") {
+    demo::GeometrySettings free, guaranteed;
+    free.guaranteed_avoidance = false;
+    guaranteed.guaranteed_avoidance = true;
+    const auto off = demo::builtin_layout(demo::Scenario::swarm, free);
+    const auto on = demo::builtin_layout(demo::Scenario::swarm, guaranteed);
+    CHECK(on.player == off.player);
+    REQUIRE(on.homes.size() == off.homes.size());
+    REQUIRE((on.script && off.script));
+    const auto followed = demo::build_showcase(*on.script, on.homes.size(), 1);
+    for (std::size_t i = 0; i < on.homes.size(); ++i) {
+        CAPTURE(i);
+        CHECK(followed.slot_target(i) == off.homes[i]);
+    }
+    const demo::Simulation scene(0, 42, demo::Scenario::swarm, 1, guaranteed);
+    const auto &world = scene.bodies().world();
+    for (const auto &agent : scene.population().agents()) {
+        const auto &body = scene.bodies().body(agent.body());
+        CHECK_FALSE(kinetra::collide(body, world.body(scene.bodies().player())));
+        for (const auto wall : scene.streamer().handles())
+            CHECK_FALSE(kinetra::collide(body, world.body(wall)));
+    }
+}
+
+TEST_CASE("A simulation takes the geometry settings it is given in every scenario") {
+    demo::GeometrySettings chosen;
+    chosen.exact_predicates = true;
+    chosen.rotational_sweep = true;
+    chosen.guaranteed_avoidance = true;
+    chosen.guarantee_mutation = kinetra::GuaranteeMutation::drop_hard_constraint;
+    for (std::size_t index = 0; index < demo::scenario_labels().size(); ++index) {
+        const auto scenario = demo::scenario_at(index);
+        CAPTURE(demo::scenario_label(scenario));
+        const demo::Simulation given(4, 42, scenario, 1, chosen);
+        const auto &geometry = given.tuning().motion.geometry;
+        CHECK(geometry.exact_predicates);
+        CHECK(geometry.rotational_sweep);
+        CHECK(geometry.guaranteed_avoidance);
+        CHECK(geometry.guarantee_mutation == kinetra::GuaranteeMutation::drop_hard_constraint);
+    }
+}
+
 TEST_CASE("Gravity drops the authored bodies with Debug Mode off") {
     demo::Application application(48, 42, demo::Scenario::gravity);
     demo::DebugChoices choices;

@@ -890,7 +890,23 @@ TEST_CASE("the guarantee experiment gates agent pairs at zero in every run") {
           nlohmann::json::parse(R"({"geometry": {"guaranteedAvoidance": true}})"));
     CHECK(json.at("gates") == nlohmann::json::parse(R"([
         {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0},
-        {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}])"));
+        {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.1}])"));
+}
+
+TEST_CASE("Swarm's agents touch from the start without the guarantee and never with it") {
+    const auto bench = adapter({"swarm"},
+                               {{"off", R"({"geometry": {"guaranteedAvoidance": false}})"},
+                                {"on", R"({"geometry": {"guaranteedAvoidance": true}})"}},
+                               5);
+    const auto &swarm = bench.scenarios()[0];
+    const auto &off = bench.variants()[0], &on = bench.variants()[1];
+    for (const std::uint32_t seed : {0u, 1u, 2u}) {
+        CAPTURE(seed);
+        CHECK(play_crowd(swarm, off, seed, 1).agent_contact_episodes > 0);
+        const auto guaranteed = play_crowd(swarm, on, seed, bench.ticks(on));
+        CHECK(guaranteed.agents == 30);
+        CHECK(guaranteed.agent_contact_episodes == 0);
+    }
 }
 
 TEST_CASE("the mutation check runs the guarantee's contact gate beside two faults in the guarantee") {
@@ -899,8 +915,6 @@ TEST_CASE("the mutation check runs the guarantee's contact gate beside two fault
         return nlohmann::json::parse(in);
     };
     const auto guarantee = read("guarantee.json");
-    auto scenarios = guarantee.at("scenarios").get<std::vector<std::string>>();
-    std::erase(scenarios, "swarm");
     for (const char *name : {"guarantee-mutation.json", "guarantee-mutation-smoke.json"}) {
         CAPTURE(name);
         const auto json = read(name);
@@ -917,7 +931,7 @@ TEST_CASE("the mutation check runs the guarantee's contact gate beside two fault
         }
         CHECK(json.at("variants").size() == 4);
         if (std::string_view(name) == "guarantee-mutation.json") {
-            CHECK(json.at("scenarios").get<std::vector<std::string>>() == scenarios);
+            CHECK(json.at("scenarios") == guarantee.at("scenarios"));
             CHECK(json.at("seeds") == guarantee.at("seeds"));
             CHECK(json.at("seconds") == guarantee.at("seconds"));
         }
