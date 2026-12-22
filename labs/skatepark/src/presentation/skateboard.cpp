@@ -96,18 +96,6 @@ kinetra::SurfaceMesh turned(std::initializer_list<Ring> rings, int corners, floa
     return kinetra::loft_mesh(outlines, crease);
 }
 
-kinetra::SurfaceMesh oval(float half_long, float half_wide) {
-    constexpr int corners = 32;
-    constexpr float thin = 0.001f;
-    std::vector<Outline> outlines(2);
-    for (int corner = 0; corner < corners; ++corner) {
-        const Vec2 at = around(part_of(corner, corners));
-        outlines[0].push_back({at.x * half_long, at.y * half_wide, 0});
-        outlines[1].push_back({at.x * half_long, at.y * half_wide, thin});
-    }
-    return kinetra::loft_mesh(outlines);
-}
-
 kinetra::SurfaceMesh joined(std::initializer_list<kinetra::SurfaceMesh> meshes) {
     kinetra::SurfaceMesh all;
     for (const auto &each : meshes) {
