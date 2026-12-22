@@ -711,7 +711,8 @@ TEST_CASE("navigation rejects invalid areas and routes around walls to reachable
                   "Occupied goal resolved across a disconnected wall");
 }
 
-TEST_CASE("teleport walking and camera follow respect free space and manual input") {
+TEST_CASE("teleport walking and camera follow respect free space and manual input" *
+          doctest::test_suite("long")) {
     demo::Simulation scene(0, 42);
     Camera2D camera;
     scene.stream(camera);
@@ -994,7 +995,8 @@ TEST_CASE("the population is seeded and dispersed and streams without duplicates
     CHECK_MESSAGE(scene.population().agents().size() <= demo::Population::maximum_agents,
                   "Population cap exceeded");
 }
-TEST_CASE("orders reach only their agents and stalled commands resume wandering") {
+TEST_CASE("orders reach only their agents and stalled commands resume wandering" *
+          doctest::test_suite("long")) {
     demo::Simulation scene(2, 42);
     Camera2D selection_camera;
     selection_camera.viewport = {4000, 4000};

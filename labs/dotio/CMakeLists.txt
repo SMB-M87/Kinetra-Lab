@@ -67,10 +67,12 @@ if(BUILD_TESTING)
         SOURCES tests/dotio_tests.cpp tests/explored_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
             tests/round_tests.cpp tests/game_over_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
+    kinetra_lab_label_long(kinetra_dotio_tests kinetra_dotio --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
     kinetra_add_doctest(kinetra_dotio_agent_tests PREFIX kinetra_dotio_agent
         SOURCES tests/agent_tests.cpp LIBRARIES kinetra_dotio_agent_logic kinetra_lab)
+    kinetra_lab_label_long(kinetra_dotio_agent_tests kinetra_dotio_agent --test-suite=long)
     target_compile_definitions(kinetra_dotio_agent_tests PRIVATE
         DOTIO_AGENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/agent")
     add_test(NAME kinetra_dotio_agent_smoke COMMAND ${CMAKE_COMMAND}
@@ -79,20 +81,22 @@ if(BUILD_TESTING)
         "-DWEIGHTS=${CMAKE_CURRENT_SOURCE_DIR}/agent/weights-legendary.json"
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/agent-smoke"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/agent_smoke.cmake")
-    set_tests_properties(kinetra_dotio_agent_smoke PROPERTIES LABELS unit TIMEOUT 300)
+    set_tests_properties(kinetra_dotio_agent_smoke PROPERTIES LABELS "unit;long" TIMEOUT 300)
     add_test(NAME kinetra_dotio_agent_check COMMAND kinetra_dotio_agent_check)
-    set_tests_properties(kinetra_dotio_agent_check PROPERTIES LABELS unit TIMEOUT 300
+    set_tests_properties(kinetra_dotio_agent_check PROPERTIES LABELS "unit;long" TIMEOUT 300
         PASS_REGULAR_EXPRESSION "equal to the recorded table")
     kinetra_add_doctest(kinetra_dotio_snapshot_tests PREFIX kinetra_dotio_snapshot
         SOURCES tests/snapshot_tests.cpp tests/killcam_tests.cpp LIBRARIES kinetra_dotio_logic)
+    kinetra_lab_label_long(kinetra_dotio_snapshot_tests kinetra_dotio_snapshot --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
         SOURCES tests/record_tests.cpp LIBRARIES kinetra_dotio_logic)
     kinetra_add_doctest(kinetra_dotio_replay_tests PREFIX kinetra_dotio_replay
         SOURCES tests/replay_tests.cpp LIBRARIES kinetra_dotio_replay)
+    kinetra_lab_label_long(kinetra_dotio_replay_tests kinetra_dotio_replay --test-suite=long)
     target_compile_definitions(kinetra_dotio_replay_tests PRIVATE
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_metamorphic_tests PREFIX kinetra_dotio_metamorphic
-        SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_dotio_testing)
+        SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_dotio_testing LABELS long)
     add_executable(kinetra_dotio_cornered_benchmark tests/cornered_benchmark.cpp)
     target_link_libraries(kinetra_dotio_cornered_benchmark PRIVATE kinetra_dotio_testing)
     add_test(NAME kinetra_dotio_cornered_smoke COMMAND kinetra_dotio_cornered_benchmark --updates 600)
@@ -101,6 +105,7 @@ if(BUILD_TESTING)
         PUBLIC kinetra_dotio_testing Kinetra::Experiment PRIVATE nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_dotio_bench_adapter_tests PREFIX kinetra_dotio_bench_adapter
         SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_dotio_bench_adapter nlohmann_json::nlohmann_json)
+    kinetra_lab_label_long(kinetra_dotio_bench_adapter_tests kinetra_dotio_bench_adapter --test-suite=long)
     target_compile_definitions(kinetra_dotio_bench_adapter_tests PRIVATE
         KINETRA_DOTIO_EXPERIMENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/experiments")
     add_executable(kinetra_dotio_strength_speed tests/strength_speed.cpp)
@@ -112,7 +117,7 @@ if(BUILD_TESTING)
         "-DEXPERIMENT=${CMAKE_CURRENT_SOURCE_DIR}/experiments/smoke.json"
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
-    set_tests_properties(kinetra_dotio_bench_smoke PROPERTIES LABELS unit)
+    set_tests_properties(kinetra_dotio_bench_smoke PROPERTIES LABELS "unit;long")
     add_test(NAME kinetra_dotio_bench_soak
         COMMAND kinetra_bench run "${CMAKE_CURRENT_SOURCE_DIR}/experiments/soak.json")
     set_tests_properties(kinetra_dotio_bench_soak PROPERTIES LABELS soak TIMEOUT 600)
@@ -142,6 +147,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_replay_studio_tests PREFIX kinetra_dotio_replay_studio
         SOURCES tests/replay_studio_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    kinetra_lab_label_long(kinetra_dotio_replay_studio_tests kinetra_dotio_replay_studio --test-suite=long)
     target_compile_definitions(kinetra_dotio_replay_studio_tests PRIVATE
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
@@ -152,12 +158,14 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
         SOURCES tests/end_screen_tests.cpp LIBRARIES kinetra_dotio_presentation)
     kinetra_add_doctest(kinetra_dotio_scripted_player_tests PREFIX kinetra_dotio_scripted_player
         SOURCES tests/scripted_player_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    kinetra_lab_label_long(kinetra_dotio_scripted_player_tests kinetra_dotio_scripted_player --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_hud_file_tests PREFIX kinetra_dotio_hud_file
         SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation nlohmann_json::nlohmann_json)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_dotio_explain_tests PREFIX kinetra_dotio_explain
         SOURCES tests/explain_tests.cpp tests/map_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_lab_testing)
+    kinetra_lab_label_long(kinetra_dotio_explain_tests kinetra_dotio_explain --test-suite=long)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_dotio_presentation_tests PREFIX kinetra_dotio_graphics

@@ -107,7 +107,7 @@ The capture tool renders the Demo, Dotio and i4sim clips, the tour and the share
 
 ### Reversi
 
-The board game on eight by eight squares: enclose the other side's discs to turn them over, and hold the most when nobody can move. You play Black by mouse or tap; a ring marks every move you can make. The launcher offers six opponents, each one idea stronger than the one below: from Random, which takes any legal move, to Solver, which looks as deep as its budget allows and nearly always plays the last twelve squares perfectly. `kinetra_reversi` on its own starts against Random.
+The board game on eight by eight squares: enclose the other side's discs to turn them over, and hold the most when nobody can move. You play Black, or White when you choose it, by mouse or tap; a ring marks every move you can make. The launcher offers six opponents, each one idea stronger than the one below: from Random, which takes any legal move, to Solver, which looks as deep as its budget allows and nearly always plays the last twelve squares perfectly. The ladder beside the board counts your games won, drawn and lost against each of them, and keeps them between runs; a game you give up counts as lost. `kinetra_reversi` on its own starts against Random; `--opponent` and `--color` choose another start.
 
 ## Quick start
 
@@ -184,7 +184,7 @@ ctest --test-dir build --output-on-failure
 ./build/kinetra_dotio --difficulty medium --frames 120
 ./build/kinetra_i4sim
 ./build/kinetra_evo --seed 1
-./build/kinetra_reversi
+./build/kinetra_reversi --opponent strategist --color white
 ```
 
 `cmake --workflow --preset dev` is a local Debug build and test run, and `tools/build.sh` builds and tests Kinetra and Lab together. The other presets, CI's gate on Ubuntu and on Windows with GCC and Clang, and the smoke runs are in [Verification in Lab](https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agent-guide#verification-in-lab) · [CI](.github/workflows/ci.yml) · [Windows CI](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-windows#continuous-integration) · [Presets](https://github.com/SMB-M87/Kinetra/wiki/Work-development#presets).

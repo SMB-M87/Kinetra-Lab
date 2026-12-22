@@ -94,7 +94,7 @@ void play_to_end(ReplayPlayer &player) {
 
 }
 
-TEST_CASE("a recorded run replays to the same end, frame by frame (#477)") {
+TEST_CASE("a recorded run replays to the same end, frame by frame (#477)" * doctest::test_suite("long")) {
     for (const std::uint32_t seed : {3u, 42u}) {
         CAPTURE(seed);
         Live *live = nullptr;
@@ -118,7 +118,7 @@ TEST_CASE("a recorded run replays to the same end, frame by frame (#477)") {
     }
 }
 
-TEST_CASE("a replay plays the same at any speed and after any seek (#477)") {
+TEST_CASE("a replay plays the same at any speed and after any seek (#477)" * doctest::test_suite("long")) {
     const auto text = played_run(42, Difficulty::hard);
     ReplayPlayer straight(opened(text));
     const auto middle = (straight.replay().first_tick + straight.replay().last_tick) / 2;
@@ -212,7 +212,8 @@ TEST_CASE(
           "Not a Dotio replay: it holds an unknown command: jump.");
 }
 
-TEST_CASE("a replay whose run no longer plays the same reports where it parted (#477)") {
+TEST_CASE("a replay whose run no longer plays the same reports where it parted (#477)" *
+          doctest::test_suite("long")) {
     auto replay = opened(played_run(42, Difficulty::hard));
     auto &frames = replay.record.frames;
     REQUIRE(frames.size() > 4);
@@ -225,7 +226,8 @@ TEST_CASE("a replay whose run no longer plays the same reports where it parted (
     CHECK(player.tick() < player.replay().last_tick);
 }
 
-TEST_CASE("an aided run keeps no replay, and a restart starts a new one (#477)") {
+TEST_CASE("an aided run keeps no replay, and a restart starts a new one (#477)" *
+          doctest::test_suite("long")) {
     Live live(42, Difficulty::legendary);
     for (int i = 0; i < 120; ++i)
         live.step();
@@ -275,7 +277,8 @@ TEST_CASE("a frame that runs no tick is kept only when the view changes with it 
     CHECK(player.shown().fingerprint() == live.application.fingerprint());
 }
 
-TEST_CASE("a replay keeps under 60 KB a minute of play at 60 and 144 frames a second (#477)") {
+TEST_CASE("a replay keeps under 60 KB a minute of play at 60 and 144 frames a second (#477)" *
+          doctest::test_suite("long")) {
     for (const double seconds : {1.0 / 60, 1.0 / 144})
         for (const std::uint32_t seed : {3u, 7u, 42u}) {
             CAPTURE(seconds);
@@ -302,7 +305,8 @@ TEST_CASE("the kept replay of a version still plays on this build (#477)") {
     CHECK(player.finished());
 }
 
-TEST_CASE("the debug view draws trails in a replay, outlasts a jump back and changes no tick (#1171)") {
+TEST_CASE("the debug view draws trails in a replay, outlasts a jump back and changes no tick (#1171)" *
+          doctest::test_suite("long")) {
     std::ifstream in(DOTIO_TEST_DATA "/replay-v1-seed-42.txt");
     REQUIRE(in);
     std::ostringstream text;
@@ -372,7 +376,8 @@ TEST_CASE("a replay whose seed, difficulty, kills or marks cannot be read is ref
 }
 
 TEST_CASE(
-    "a seek before the first tick shows the start, and a step back at the first frame stays there (#477)") {
+    "a seek before the first tick shows the start, and a step back at the first frame stays there (#477)" *
+    doctest::test_suite("long")) {
     const auto text = played_run(42, Difficulty::hard);
     ReplayPlayer player(opened(text));
     const auto first = player.replay().first_tick;
@@ -400,7 +405,7 @@ TEST_CASE(
     CHECK_FALSE(player.divergence());
 }
 
-TEST_CASE("a paused or finished replay does not move on its own (#477)") {
+TEST_CASE("a paused or finished replay does not move on its own (#477)" * doctest::test_suite("long")) {
     ReplayPlayer player(opened(played_run(42, Difficulty::hard)));
     const auto first = player.tick();
     player.advance(5.0);
@@ -415,7 +420,8 @@ TEST_CASE("a paused or finished replay does not move on its own (#477)") {
 }
 
 TEST_CASE("a kill or hit mark is a tick of the run, in order, and kills are marked only when there are kills "
-          "(#477)") {
+          "(#477)" *
+          doctest::test_suite("long")) {
     for (const std::uint32_t seed : {3u, 42u, 7u}) {
         CAPTURE(seed);
         Live *live = nullptr;

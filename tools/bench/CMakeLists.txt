@@ -36,13 +36,13 @@ add_test(NAME kinetra_bench_end_to_end COMMAND ${CMAKE_COMMAND}
     "-DVIOLATION=${CMAKE_CURRENT_SOURCE_DIR}/tests/violation.json"
     "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/end-to-end"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/end_to_end.cmake")
-set_tests_properties(kinetra_bench_end_to_end PROPERTIES LABELS unit)
+set_tests_properties(kinetra_bench_end_to_end PROPERTIES LABELS "unit;long")
 add_test(NAME kinetra_bench_tune_smoke COMMAND ${CMAKE_COMMAND}
     "-DBENCH=$<TARGET_FILE:kinetra_bench>"
     "-DTUNING=${CMAKE_CURRENT_SOURCE_DIR}/tests/tune-smoke.json"
     "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tune-smoke"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tune_smoke.cmake")
-set_tests_properties(kinetra_bench_tune_smoke PROPERTIES LABELS unit TIMEOUT 300)
+set_tests_properties(kinetra_bench_tune_smoke PROPERTIES LABELS "unit;long" TIMEOUT 300)
 
 foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|agent_contact_episodes")
     string(REPLACE "|" ";" parts "${check}")
@@ -73,9 +73,9 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND AND NOT WIN32)
     add_test(NAME kinetra_bench_history
         COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/history/tests)
-    set_tests_properties(kinetra_bench_history PROPERTIES LABELS unit TIMEOUT 60)
+    set_tests_properties(kinetra_bench_history PROPERTIES LABELS "unit;long" TIMEOUT 60)
     add_test(NAME kinetra_bench_history_smoke
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/history/tests/smoke_history.py
             --bench $<TARGET_FILE:kinetra_bench> --work ${CMAKE_CURRENT_BINARY_DIR}/history-smoke)
-    set_tests_properties(kinetra_bench_history_smoke PROPERTIES LABELS unit TIMEOUT 300)
+    set_tests_properties(kinetra_bench_history_smoke PROPERTIES LABELS "unit;long" TIMEOUT 300)
 endif()

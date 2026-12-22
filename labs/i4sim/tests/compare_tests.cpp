@@ -76,7 +76,8 @@ std::vector<double> uneven_frames(std::size_t count) {
 }
 }
 
-TEST_CASE("two runs of one seed side by side are the same as two separate runs") {
+TEST_CASE("two runs of one seed side by side are the same as two separate runs" *
+          doctest::test_suite("long")) {
     for (const auto &path : {i4sim::test::showcase_blueprint("junction-crossing"), factory()}) {
         CAPTURE(path.filename().string());
         for (const auto choice :
@@ -313,7 +314,8 @@ TEST_CASE("a closed aisle and a rush order of the leader reach the compared run 
     CHECK(second.compared_records == first.compared_records);
 }
 
-TEST_CASE("a scheduled disruption the compared run applies itself is not applied twice") {
+TEST_CASE("a scheduled disruption the compared run applies itself is not applied twice" *
+          doctest::test_suite("long")) {
     const auto path = i4sim::test::fixture_blueprint("aisle-rush-environment");
     BlueprintSession leader(seed, true, ups);
     REQUIRE(leader.load(path));

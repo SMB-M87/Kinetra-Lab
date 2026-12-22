@@ -8,10 +8,17 @@
 #include <kinetra/simulation/snapshot.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -87,6 +94,33 @@ std::string snapshot_of(const Simulation &simulation) {
 Simulation restored(const std::string &text) {
     std::istringstream in(text);
     return i4sim::restored_snapshot(in);
+}
+
+Simulation restored_state(const std::string &text) {
+    std::istringstream in(text);
+    return Simulation::restored(in);
+}
+
+std::string pinned_snapshot() {
+    std::ifstream in(std::filesystem::path(KINETRA_I4SIM_TEST_FIXTURE_DIR) / "records" / "pinned.snapshot",
+                     std::ios::binary);
+    REQUIRE(in);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+std::string pinned_state() {
+    const auto text = pinned_snapshot();
+    return text.substr(text.find('\n') + 1);
+}
+
+std::vector<std::string> words_of_line(const std::string &text, const std::string &tag) {
+    const auto at = text.find('\n' + tag + ' ');
+    REQUIRE(at != std::string::npos);
+    std::istringstream line(text.substr(at + 1, text.find('\n', at + 1) - at - 1));
+    std::vector<std::string> words;
+    for (std::string word; line >> word;)
+        words.push_back(word);
+    return words;
 }
 
 }
@@ -444,4 +478,187 @@ TEST_CASE("an i4sim snapshot refuses disruptions whose ticks go back") {
     std::stringstream in(text);
     CHECK_THROWS_WITH_AS(i4sim::restored_snapshot(in), doctest::Contains("disruption tick"),
                          std::runtime_error);
+}
+
+TEST_CASE("the pinned i4sim snapshot reads and is written back byte for byte") {
+    const auto text = pinned_snapshot();
+    const auto simulation = restored(text);
+    CHECK(snapshot_of(simulation) == text);
+    CHECK(simulation.ticks() == 30);
+    const auto &blueprint = simulation.blueprint();
+    CHECK(blueprint.name == "pinned\nfactory 7");
+    CHECK(blueprint.time_cap == 90.5);
+    CHECK(blueprint.dimension == kinetra::Vec2{1680, 960});
+    CHECK(blueprint.cell_size == kinetra::Vec2{240, 120});
+    CHECK(blueprint.origin == kinetra::Vec2{3, 4});
+    CHECK(blueprint.mover_max_extent == 155);
+    CHECK(blueprint.length_scale == 1.5f);
+    CHECK(blueprint.producer_max_queue == 5);
+    REQUIRE(blueprint.movers.size() == 2);
+    CHECK(blueprint.movers[0].id == "a b\nc");
+    CHECK(blueprint.movers[0].model == i4sim::Model::apm4330);
+    CHECK(blueprint.movers[0].position == kinetra::Vec2{360, 300});
+    REQUIRE(blueprint.producers.size() == 2);
+    CHECK(blueprint.producers[0].model == i4sim::Model::kuka);
+    CHECK(blueprint.producers[0].position == kinetra::Vec2{600, 60});
+    CHECK(blueprint.producers[0].processing_position == kinetra::Vec2{600, 180});
+    CHECK(blueprint.producers[0].rectangular);
+    CHECK_FALSE(blueprint.producers[1].rectangular);
+    REQUIRE(blueprint.zones.size() == 1);
+    CHECK(blueprint.zones[0].position == kinetra::Vec2{1200, 600});
+    CHECK(blueprint.zones[0].dimension == kinetra::Vec2{240, 120});
+    const auto &motion = simulation.motion_settings();
+    CHECK(motion.profile == i4sim::SteeringProfile::reciprocal);
+    CHECK(motion.speed == 300);
+    CHECK(motion.acceleration_limit == 20000);
+    CHECK(motion.horizon == 0.125);
+    CHECK(motion.steps_per_second == 250);
+    CHECK(motion.geometry.guarantee_mutation == kinetra::GuaranteeMutation::minimax_relaxation);
+}
+
+TEST_CASE("an i4sim snapshot refuses a blueprint or motion line that does not fit") {
+    const auto text = pinned_snapshot();
+    const std::vector<std::pair<std::string, std::string>> changes{
+        {"\nname 16 ", "\nname 15 "},         {"\nname 16 ", "\nname 99999 "},
+        {"\nmovers 2\n", "\nmovers 10001\n"}, {"\nmovers 2\n", "\nmovers 1\n"},
+        {"\nmover 3 ", "\nmover 11 "},        {"\nproducer 7 ", "\nproducer -1 "},
+        {" 5\nmovers", "\nmovers"},           {" 5\nmovers", " 5 5\nmovers"},
+        {" 1 0 2\nrun", " 1 0 3\nrun"},       {" 1 0 2\nrun", " 1 0 2 0\nrun"},
+        {" 1 0 2\nrun", " 1 2 2\nrun"},       {"\nmotion 3 ", "\nmotion -1 "}};
+    for (const auto &[from, to] : changes) {
+        CAPTURE(to);
+        auto changed = text;
+        const auto at = changed.find(from);
+        REQUIRE(at != std::string::npos);
+        changed.replace(at, from.size(), to);
+        CHECK_THROWS_AS(restored(changed), std::runtime_error);
+    }
+}
+
+TEST_CASE("each motion switch keeps its own place in an i4sim snapshot") {
+    using Switch = bool &(*)(i4sim::MotionSettings &);
+    const std::vector<std::pair<std::size_t, Switch>> switches{
+        {2, [](i4sim::MotionSettings &motion) -> bool & { return motion.path_planning; }},
+        {3, [](i4sim::MotionSettings &motion) -> bool & { return motion.heatmap; }},
+        {4, [](i4sim::MotionSettings &motion) -> bool & { return motion.route_recovery; }},
+        {5, [](i4sim::MotionSettings &motion) -> bool & { return motion.parking_traffic; }},
+        {6, [](i4sim::MotionSettings &motion) -> bool & { return motion.junction_traffic; }},
+        {7, [](i4sim::MotionSettings &motion) -> bool & { return motion.corridor_traffic; }},
+        {8, [](i4sim::MotionSettings &motion) -> bool & { return motion.predictive_passing; }},
+        {13, [](i4sim::MotionSettings &motion) -> bool & { return motion.make_way; }},
+        {14, [](i4sim::MotionSettings &motion) -> bool & { return motion.departure_check; }},
+        {15, [](i4sim::MotionSettings &motion) -> bool & { return motion.right_of_way; }},
+        {16, [](i4sim::MotionSettings &motion) -> bool & { return motion.safety_stop; }},
+        {17, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.exact_predicates; }},
+        {18, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.guaranteed_avoidance; }}};
+    const auto simulation = showcase("h-crossing");
+    const auto before = words_of_line(snapshot_of(simulation), "motion");
+    REQUIRE(before.size() == 20);
+    for (const auto &[place, at] : switches) {
+        CAPTURE(place);
+        auto changed = simulation;
+        auto motion = changed.motion_settings();
+        const bool value = !at(motion);
+        at(motion) = value;
+        changed.configure_motion(motion);
+        const auto text = snapshot_of(changed);
+        auto expected = before;
+        expected[place] = value ? "1" : "0";
+        CHECK(words_of_line(text, "motion") == expected);
+        auto read = restored(text).motion_settings();
+        CHECK(at(read) == value);
+    }
+}
+
+TEST_CASE("an i4sim snapshot cut off at any place is refused") {
+    const auto text = pinned_state();
+    REQUIRE(text.ends_with("\nend\n"));
+    for (std::size_t size = 0; size + 1 < text.size(); ++size) {
+        CAPTURE(size);
+        CHECK_THROWS_AS(restored_state(text.substr(0, size)), std::runtime_error);
+    }
+}
+
+TEST_CASE("an i4sim snapshot refuses a word too many or too few on any line of its state") {
+    const auto text = pinned_state();
+    std::size_t lines = 0;
+    for (std::size_t start = 0; start < text.size(); ++lines) {
+        const auto end = text.find('\n', start);
+        REQUIRE(end != std::string::npos);
+        const auto line = text.substr(start, end - start);
+        CAPTURE(line);
+        auto longer = text;
+        longer.insert(end, " 0");
+        CHECK_THROWS_AS(restored_state(longer), std::runtime_error);
+        const auto space = line.rfind(' ');
+        const auto kept = space == std::string::npos ? std::size_t{0} : space;
+        auto shorter = text;
+        shorter.erase(start + kept, line.size() - kept);
+        CHECK_THROWS_AS(restored_state(shorter), std::runtime_error);
+        start = end + 1;
+    }
+    CHECK(lines > 30);
+}
+
+TEST_CASE("an i4sim snapshot keeps names and ids that look like its own lines") {
+    auto blueprint = restored(pinned_snapshot()).blueprint();
+    REQUIRE(blueprint.movers.size() == 2);
+    REQUIRE(blueprint.producers.size() == 2);
+    REQUIRE(blueprint.zones.size() == 1);
+    blueprint.name = "4 name\nmovers 0\nproducers 0\nzones 0\n";
+    blueprint.movers[0].id = "\n";
+    blueprint.movers[1].id = " two  spaces ";
+    blueprint.producers[0].id = "id 1 x\nproducer 7";
+    blueprint.producers[1].id = "\ttab\r";
+    blueprint.zones[0].id = "";
+    const Simulation simulation(blueprint, 7);
+    const auto text = snapshot_of(simulation);
+    const auto read = restored(text);
+    CHECK(read.blueprint().name == blueprint.name);
+    CHECK(read.blueprint().movers[0].id == blueprint.movers[0].id);
+    CHECK(read.blueprint().movers[1].id == blueprint.movers[1].id);
+    CHECK(read.blueprint().producers[0].id == blueprint.producers[0].id);
+    CHECK(read.blueprint().producers[1].id == blueprint.producers[1].id);
+    CHECK(read.blueprint().zones[0].id.empty());
+    CHECK(snapshot_of(read) == text);
+}
+
+TEST_CASE("an i4sim snapshot keeps the outermost values of its blueprint and seed") {
+    auto blueprint = restored(pinned_snapshot()).blueprint();
+    blueprint.time_cap = std::numeric_limits<double>::infinity();
+    blueprint.origin = {-0.0f, std::numeric_limits<float>::denorm_min()};
+    blueprint.producer_max_queue = 100000;
+    blueprint.zones.clear();
+    const Simulation simulation(blueprint, std::numeric_limits<std::uint32_t>::max());
+    const auto text = snapshot_of(simulation);
+    CHECK(words_of_line(text, "seed") == std::vector<std::string>{"seed", "4294967295"});
+    const auto read = restored(text);
+    CHECK(read.blueprint().time_cap == std::numeric_limits<double>::infinity());
+    CHECK(read.blueprint().origin.x == 0);
+    CHECK(std::signbit(read.blueprint().origin.x));
+    CHECK(read.blueprint().origin.y == std::numeric_limits<float>::denorm_min());
+    CHECK(read.blueprint().producer_max_queue == 100000);
+    CHECK(read.blueprint().zones.empty());
+    CHECK(snapshot_of(read) == text);
+}
+
+TEST_CASE("an i4sim snapshot refuses a seed, a count or a flag outside its range") {
+    const auto text = pinned_state();
+    const auto seed = "\nseed " + words_of_line(text, "seed").at(1) + '\n';
+    const std::vector<std::pair<std::string, std::string>> changes{
+        {seed, "\nseed 4294967296\n"},
+        {seed, "\nseed -1\n"},
+        {"\nmovers 2\n", "\nmovers 1152921504606846976\n"},
+        {"\nproducers 2\n", "\nproducers 1152921504606846976\n"},
+        {"\nzones 1\n", "\nzones 1152921504606846976\n"},
+        {"\nzones 1\n", "\nzones -1\n"},
+        {" 1\nid ", " 2\nid "}};
+    for (const auto &[from, to] : changes) {
+        CAPTURE(to);
+        auto changed = text;
+        const auto at = changed.find(from);
+        REQUIRE(at != std::string::npos);
+        changed.replace(at, from.size(), to);
+        CHECK_THROWS_AS(restored_state(changed), std::runtime_error);
+    }
 }

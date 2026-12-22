@@ -21,12 +21,10 @@ bool still(const kinetra::ui::Motion &motion) {
 }
 
 MomentKind result(const Match &match) {
-    const Side human = match.settings().human;
-    const int own = disc_count(match.position().of(human));
-    const int other = disc_count(match.position().of(opponent(human)));
-    if (own == other)
+    const auto end = match.result();
+    if (end == Result::drawn)
         return MomentKind::drew;
-    return own > other ? MomentKind::won : MomentKind::lost;
+    return end == Result::won ? MomentKind::won : MomentKind::lost;
 }
 }
 
@@ -44,6 +42,10 @@ void Effects::follow(const Table &table) {
         *this = Effects(table);
         return;
     }
+    if (table.match().given_up() && !given_up_) {
+        given_up_ = true;
+        settled_ = false;
+    }
     if (moves == moves_)
         return;
     moves_ = moves;
@@ -60,6 +62,8 @@ void Effects::advance(double elapsed, const Table &table, const kinetra::ui::Mot
     moments_.clear();
     const double passed = std::isfinite(elapsed) && elapsed > 0 ? elapsed : 0;
     placed_.advance(passed);
+    if (motion.particle_scale <= 0)
+        sparks_.clear();
     sparks_.advance(passed);
     breathe(passed, motion);
     for (Square square = 0; square < square_count; ++square) {

@@ -57,7 +57,8 @@ std::optional<kinetra::GameValue> value_of(const Answer &answer, Move move) {
 }
 }
 
-TEST_CASE("the value of an answer is the value of the position its line leads to") {
+TEST_CASE("the value of an answer is the value of the position its line leads to" *
+          doctest::test_suite("long")) {
     for (const int empty : {54, 41, 27, 15, 8}) {
         CAPTURE(empty);
         for (std::uint32_t seed = 100; seed < 103; ++seed) {
@@ -119,7 +120,8 @@ TEST_CASE("the deep opponents value every move as a plain minimax of the depth t
     CHECK(passes > 0);
 }
 
-TEST_CASE("alpha-beta and the strategist play a whole game to their full depth within their budget") {
+TEST_CASE("alpha-beta and the strategist play a whole game to their full depth within their budget" *
+          doctest::test_suite("long")) {
     Position position;
     while (!finished(position)) {
         const Opponent opponent =
@@ -136,7 +138,8 @@ TEST_CASE("alpha-beta and the strategist play a whole game to their full depth w
     }
 }
 
-TEST_CASE("the solver looks deeper than the strategist and keeps to its budget in the middle of a game") {
+TEST_CASE("the solver looks deeper than the strategist and keeps to its budget in the middle of a game" *
+          doctest::test_suite("long")) {
     const Position position = random_position(38, 38);
     const Answer solver = answer(Opponent::solver, position, 1);
     CHECK_FALSE(solver.proven);

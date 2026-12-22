@@ -4,6 +4,8 @@
 #include "reversi/opponents.h"
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 namespace reversi {
@@ -16,6 +18,10 @@ struct MatchSettings {
 };
 
 enum class Turn : std::uint8_t { human, opponent, over };
+enum class Result : std::uint8_t { won, drawn, lost };
+
+std::string_view side_key(Side side);
+Side side_named(std::string_view key);
 
 class Match {
   public:
@@ -33,9 +39,15 @@ class Match {
     Answer opponent_answer() const;
     void play(Move move);
 
+    bool under_way() const;
+    bool given_up() const { return given_up_; }
+    void give_up();
+    std::optional<Result> result() const;
+
   private:
     MatchSettings settings_;
     Position position_;
     std::vector<Move> moves_;
+    bool given_up_{};
 };
 }

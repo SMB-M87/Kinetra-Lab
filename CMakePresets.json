@@ -302,6 +302,19 @@
       }
     },
     {
+      "name": "dev-quick",
+      "configurePreset": "dev",
+      "inherits": "dev",
+      "filter": {
+        "exclude": {
+          "label": "^(graphics|soak|slow|release-shot|gate|long)$"
+        }
+      },
+      "execution": {
+        "jobs": 4
+      }
+    },
+    {
       "name": "release",
       "configurePreset": "release",
       "inherits": "no-graphics"

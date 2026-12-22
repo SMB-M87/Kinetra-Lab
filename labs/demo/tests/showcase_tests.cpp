@@ -513,7 +513,8 @@ TEST_CASE("a holding agent moves its hold point to a tracked slot, any other age
     CHECK(agents[0].goal() == Vec2{9, 9});
 }
 
-TEST_CASE("Swarm with slot assignment holds its slots by velocity, closer than its legs do") {
+TEST_CASE("Swarm with slot assignment holds its slots by velocity, closer than its legs do" *
+          doctest::test_suite("long")) {
     const auto slot_error = [](bool assign) {
         Simulation scene(0, 42, Scenario::swarm);
         scene.tuning().paths.slot_assignment = assign;
@@ -607,7 +608,7 @@ TEST_CASE("a showcase lists what its showcase layer draws: a shuttle's stops, a 
     CHECK_THROWS_AS(follow.lure_loop(1), std::out_of_range);
 }
 
-TEST_CASE("every showcase scenario repeats without contact") {
+TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suite("long")) {
     struct Expectation {
         Scenario scenario;
         std::size_t agents;

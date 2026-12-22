@@ -38,11 +38,12 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
         SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/run_end_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
+    kinetra_lab_label_long(kinetra_evo_tests kinetra_evo --source-file=*/application_tests.cpp,*/graduates_tests.cpp,*/night_tests.cpp,*/observatory_tests.cpp,*/overlays_tests.cpp,*/plants_tests.cpp,*/river_tests.cpp,*/school_tests.cpp,*/school_run_tests.cpp,*/settling_tests.cpp,*/trials_tests.cpp,*/world_state_tests.cpp)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     kinetra_add_doctest(kinetra_evo_record_tests PREFIX kinetra_evo_record
-        SOURCES tests/record_tests.cpp LIBRARIES kinetra_evo_logic Kinetra::Control)
+        SOURCES tests/record_tests.cpp LIBRARIES kinetra_evo_logic Kinetra::Control LABELS long)
     kinetra_add_doctest(kinetra_evo_control_tests PREFIX kinetra_evo_control
-        SOURCES tests/control_tests.cpp LIBRARIES kinetra_evo_logic kinetra_lab_testing Kinetra::Control)
+        SOURCES tests/control_tests.cpp LIBRARIES kinetra_evo_logic kinetra_lab_testing Kinetra::Control LABELS long)
     target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     add_library(kinetra_evo_bench_adapter STATIC tests/bench_adapter.cpp)
     target_include_directories(kinetra_evo_bench_adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
@@ -57,7 +58,7 @@ if(BUILD_TESTING)
         "-DTUNING=${CMAKE_CURRENT_SOURCE_DIR}/experiments/tune-smoke.json"
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
-    set_tests_properties(kinetra_evo_bench_smoke PROPERTIES LABELS unit TIMEOUT 300)
+    set_tests_properties(kinetra_evo_bench_smoke PROPERTIES LABELS "unit;long" TIMEOUT 300)
 endif()
 add_executable(kinetra_evo_world_check tests/world_check.cpp)
 target_include_directories(kinetra_evo_world_check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -205,15 +206,15 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:world COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/world"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/world.cmake")
-    set_tests_properties(kinetra_evo_arguments:world PROPERTIES LABELS unit TIMEOUT 120)
+    set_tests_properties(kinetra_evo_arguments:world PROPERTIES LABELS "unit;long" TIMEOUT 120)
     add_test(NAME kinetra_evo_arguments:tournament COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tournament"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tournament.cmake")
-    set_tests_properties(kinetra_evo_arguments:tournament PROPERTIES LABELS unit TIMEOUT 120)
+    set_tests_properties(kinetra_evo_arguments:tournament PROPERTIES LABELS "unit;long" TIMEOUT 120)
     add_test(NAME kinetra_evo_arguments:hold-school COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/hold-school"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/hold_school.cmake")
-    set_tests_properties(kinetra_evo_arguments:hold-school PROPERTIES LABELS unit TIMEOUT 120)
+    set_tests_properties(kinetra_evo_arguments:hold-school PROPERTIES LABELS "unit;long" TIMEOUT 120)
     add_test(NAME kinetra_evo_arguments:stored-schools COMMAND kinetra_evo --stored-schools)
     set_tests_properties(kinetra_evo_arguments:stored-schools PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
@@ -250,20 +251,20 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION
         "^Loaded the open world of seed 4 at tick [0-9]+ with [0-9]+ creatures from this release\nMovement: bodies\n +seconds +creatures +meadow +maze +rift +open +food ")
     add_test(NAME kinetra_evo_arguments:school-i4sim COMMAND kinetra_evo --school i4sim --seconds 1)
-    set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS unit TIMEOUT 30
+    set_tests_properties(kinetra_evo_arguments:school-i4sim PROPERTIES LABELS "unit;long" TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\n +0 +48 +0 +0 +48 +160 ")
     add_test(NAME kinetra_evo_arguments:school-cells COMMAND kinetra_evo --school i4sim --school-cells 2 --seconds 1)
-    set_tests_properties(kinetra_evo_arguments:school-cells PROPERTIES LABELS unit TIMEOUT 60
+    set_tests_properties(kinetra_evo_arguments:school-cells PROPERTIES LABELS "unit;long" TIMEOUT 60
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
     add_test(NAME kinetra_evo_arguments:school-boids COMMAND kinetra_evo --school demo --school-boids --seconds 1)
-    set_tests_properties(kinetra_evo_arguments:school-boids PROPERTIES LABELS unit TIMEOUT 240
+    set_tests_properties(kinetra_evo_arguments:school-boids PROPERTIES LABELS "unit;long" TIMEOUT 240
         PASS_REGULAR_EXPRESSION "School: 95096 lessons from Demo, error")
     add_test(NAME kinetra_evo_arguments:school-debug-layers
         COMMAND kinetra_evo --school i4sim --school-debug-layers --brain-kind mind --seconds 1)
-    set_tests_properties(kinetra_evo_arguments:school-debug-layers PROPERTIES LABELS unit TIMEOUT 60
+    set_tests_properties(kinetra_evo_arguments:school-debug-layers PROPERTIES LABELS "unit;long" TIMEOUT 60
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
     add_test(NAME kinetra_evo_arguments:school-exam COMMAND kinetra_evo --school-exam 1 --school dotio)
-    set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS unit TIMEOUT 300
+    set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS "unit;long" TIMEOUT 300
         PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0268, mean 0\\.0268\n")
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-exam-unschooled kinetra_evo

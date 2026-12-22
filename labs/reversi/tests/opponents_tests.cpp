@@ -235,7 +235,7 @@ TEST_CASE("no search passes its node budget, except to finish its first move ahe
     CHECK_FALSE(search_plan(Opponent::greedy, Position{}).has_value());
 }
 
-TEST_CASE("the first rungs each beat the rung below in a seeded tournament") {
+TEST_CASE("the first rungs each beat the rung below in a seeded tournament" * doctest::test_suite("long")) {
     const Score greedy = tournament(Opponent::greedy, Opponent::random, 60, 1302);
     CHECK(greedy.points() > 0.5);
     const Score minimax = tournament(Opponent::minimax, Opponent::greedy, 60, 1302);

@@ -4,6 +4,8 @@
 #include "dotio/difficulty.h"
 #include "evo/regions.h"
 #include "kinetra_lab/guide.h"
+#include "reversi/match.h"
+#include "reversi/opponents.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +51,8 @@ struct Options {
     EvoHabitat evo_habitat{EvoHabitat::one_line};
     int evo_after{};
     std::function<void(evo::Region)> evo_started{};
+    reversi::Opponent reversi_opponent{reversi::Opponent::random};
+    std::optional<reversi::Side> reversi_color{};
     std::shared_ptr<kinetra_lab::GuideMemory> guide{};
     std::shared_ptr<kinetra_lab::Store> store{std::make_shared<kinetra_lab::MemoryStore>()};
     std::shared_ptr<kinetra_lab::RunSettings> settings{};
