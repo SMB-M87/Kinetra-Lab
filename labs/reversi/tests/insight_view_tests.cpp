@@ -12,6 +12,7 @@
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/view/gestures.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -442,7 +443,7 @@ struct Watched {
 
 struct Drawn {
     ui::Theme look = theme();
-    kinetra::Input input{};
+    kinetra::Input input = kinetra::SyntheticInput{}.next_frame();
     ui::FrameState state{};
     ui::Frame frame;
     Layout layout;
