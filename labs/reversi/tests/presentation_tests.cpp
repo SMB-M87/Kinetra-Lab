@@ -8,6 +8,7 @@
 #include "reversi/testing/positions.h"
 
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/storage.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
@@ -292,5 +293,53 @@ TEST_CASE("your games draw the board of each move, and both sides in the chart")
         }
         REQUIRE(session->games()->replay()->step() == match.moves().size() - 10);
         board_matches(session->games()->replay()->position());
+    }
+}
+
+TEST_CASE(
+    "a judged game shows the better square, and its costliest move on the chart, on a desktop and a phone") {
+    Match match({.seed = 4});
+    for (const char *square : {"d3", "c3", "c4", "c5", "b2", "a1"})
+        match.play(Move{sq(square)});
+    match.give_up();
+    for (const auto &[width, height] : {std::array{1280, 800}, std::array{390, 844}}) {
+        CAPTURE(width);
+        kinetra::Runtime runtime("Reversi look back", width, height);
+        runtime.poll(false);
+        runtime.reader().read_back(true);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        REQUIRE(keep_game(*store, saved_game(match, std::chrono::sys_seconds{})));
+        const auto session = create_session({.seed = 4}, kinetra_lab::guide_memory(store, "reversi"));
+        kinetra::SyntheticInput input;
+        const auto advance = [&](int frames) {
+            for (int frame = 0; frame < frames; ++frame)
+                session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        };
+        input.tap(kinetra::Key::g);
+        advance(2);
+        REQUIRE(session->games());
+        const GamesLayout places = games_layout(runtime.camera.viewport);
+        const kinetra::Color marked = theme().colors.warning;
+        const auto drawn_in = [&](ui::Rect place) {
+            session->render(runtime);
+            for (float y = place.top() + 1; y < place.bottom(); ++y)
+                for (float x = place.left() + 1; x < place.right(); ++x)
+                    if (shows(runtime, {x, y}, marked))
+                        return true;
+            return false;
+        };
+        CHECK_FALSE(drawn_in(places.chart));
+        for (int frame = 0; !session->games()->review()->done(); ++frame) {
+            REQUIRE(frame < 2000);
+            advance(1);
+        }
+        const Review &review = *session->games()->review();
+        const std::size_t costliest = review.costliest().value();
+        CHECK(drawn_in(places.chart));
+        input.tap(kinetra::Key::m);
+        advance(1);
+        const Layout board{.board = places.board};
+        CHECK(drawn_in(board.square(review.of_move(costliest)->best.square)));
+        CHECK_FALSE(drawn_in(board.square(sq("h8"))));
     }
 }

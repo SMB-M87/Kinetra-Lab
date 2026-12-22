@@ -204,9 +204,9 @@ std::string result_line(const Match &match) {
     return std::string(opponent_name(match)) + " wins, " + count_text(other) + " to " + count_text(own);
 }
 
-bool give_up_button(ui::Frame &frame, ui::Rect rect, bool under_way) {
-    constexpr std::string_view label = "GIVE UP", card = "reversi.hud.give_up";
-    if (under_way)
+bool button_when(ui::Frame &frame, ui::Rect rect, std::string_view label, std::string_view card,
+                 bool usable) {
+    if (usable)
         return ui::button(frame, rect, label, card);
     frame.explain(rect, card);
     if (kinetra::Runtime *runtime = frame.runtime()) {
@@ -381,6 +381,10 @@ ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &tab
     press.turn_view =
         ui::button(frame, layout.look_inside, view_button_text(insight.view()), "reversi.hud.look_inside") &&
         live;
+    if (layout.take_back.size.x > 0)
+        press.take_back = button_when(frame, layout.take_back, "TAKE BACK", "reversi.hud.take_back",
+                                      table.can_take_back()) &&
+                          live;
     if (layout.game_buttons) {
         press.new_game =
             ui::button(frame, layout.new_game, table.stage() == Stage::over ? "REMATCH" : "NEW GAME",
@@ -390,7 +394,8 @@ ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &tab
             ui::button(frame, layout.swap_color, human == Side::black ? "PLAY WHITE" : "PLAY BLACK",
                        "reversi.hud.swap_color") &&
             live;
-        press.give_up = give_up_button(frame, layout.give_up, match.under_way()) && live;
+        press.give_up =
+            button_when(frame, layout.give_up, "GIVE UP", "reversi.hud.give_up", match.under_way()) && live;
     }
     press.pointed = pointed;
     if (point.started)

@@ -37,7 +37,7 @@ bool reach_pass_of(Table &table, Turn side) {
         if (table.stage() == Stage::choosing)
             table.place(first_choice(table));
         else
-            table.advance(passing_seconds);
+            table.advance(longest_pass_seconds);
     }
     return false;
 }
@@ -108,10 +108,13 @@ TEST_CASE("a pass is shown before it is taken, for both sides") {
         CHECK(status_line(table) ==
               (side == Turn::human ? "You have no move: you pass" : "RANDOM has no move: it passes"));
         CHECK_FALSE(table.place(0));
-        table.advance(passing_seconds / 2);
+        const double shown = pass_seconds(table.newest_turn());
+        CHECK(shown >= turn_seconds(table.newest_turn()) + 1);
+        CHECK(shown <= longest_pass_seconds);
+        table.advance(0.9 * shown);
         CHECK(table.stage() == Stage::passing);
         CHECK(table.match().moves().size() == moves);
-        table.advance(passing_seconds / 2);
+        table.advance(0.11 * shown);
         REQUIRE(table.match().moves().size() == moves + 1);
         CHECK(table.match().moves().back() == pass_move);
         CHECK(table.stage() == (side == Turn::human ? Stage::thinking : Stage::choosing));
@@ -126,7 +129,7 @@ TEST_CASE("the end tells who won and with what count") {
             if (table.stage() == Stage::choosing)
                 table.place(first_choice(table));
             else
-                table.advance(passing_seconds);
+                table.advance(longest_pass_seconds);
         const int black = disc_count(table.match().position().of(Side::black));
         const int white = disc_count(table.match().position().of(Side::white));
         const std::string line = status_line(table);
@@ -289,14 +292,14 @@ TEST_CASE("a new game out of any stage starts with a whole beat of its own") {
     Table thinking({.human = Side::white});
     thinking.advance(0.9 * thinking_seconds);
     Table passing = table_at_pass_of(Turn::opponent);
-    passing.advance(0.9 * passing_seconds);
+    passing.advance(0.9 * pass_seconds(passing.newest_turn()));
     Table over;
     while (over.stage() != Stage::over)
         if (over.stage() == Stage::choosing)
             over.place(first_choice(over));
         else
-            over.advance(passing_seconds);
-    over.advance(passing_seconds);
+            over.advance(longest_pass_seconds);
+    over.advance(longest_pass_seconds);
     thinking.new_game();
     CHECK(thinking.stage() == Stage::thinking);
     thinking.advance(0.9 * thinking_seconds);
@@ -335,7 +338,7 @@ TEST_CASE("one long frame makes one move, so a pass that follows it is still sho
             REQUIRE(table.match().moves().size() == moves + 1);
             if (answered && table.stage() == Stage::passing) {
                 CHECK(table.match().turn() == Turn::human);
-                table.advance(0.9 * passing_seconds);
+                table.advance(0.9 * pass_seconds(table.newest_turn()));
                 CHECK(table.stage() == Stage::passing);
                 return;
             }

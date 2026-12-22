@@ -19,7 +19,7 @@ struct Layout {
     kinetra::ui::Rect human{}, opponent{};
     kinetra::ui::Rect status{};
     kinetra::ui::Rect insight{};
-    kinetra::ui::Rect hint{}, look_inside{};
+    kinetra::ui::Rect hint{}, look_inside{}, take_back{};
     kinetra::ui::Rect new_game{}, swap_color{}, give_up{};
     bool beside{};
     bool game_buttons{true};

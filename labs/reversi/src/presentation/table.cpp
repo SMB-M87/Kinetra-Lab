@@ -55,7 +55,7 @@ void Table::advance(double elapsed) {
     if (!std::isfinite(elapsed) || elapsed <= 0)
         return;
     waited_ += elapsed;
-    if (stage_ == Stage::passing && waited_ >= passing_seconds)
+    if (stage_ == Stage::passing && waited_ >= pass_seconds(turned_))
         play(pass_move);
     else if (stage_ == Stage::thinking)
         think();
@@ -65,8 +65,8 @@ void Table::think() {
     if (!answer_)
         answer_ = thought_();
     if (answer_ && waited_ >= turn_seconds(turned_) + thinking_seconds) {
-        answered_ = Answered{match_.position(), match_.moves().size(), *std::move(answer_)};
-        play(answered_->answer.move);
+        answers_.push_back({match_.position(), match_.moves().size(), *std::move(answer_)});
+        play(answers_.back().answer.move);
     }
 }
 
@@ -83,7 +83,7 @@ void Table::new_game(Side human) {
     settings.human = human;
     match_ = Match(settings);
     turned_ = {};
-    answered_.reset();
+    answers_.clear();
     enter_stage();
 }
 
@@ -91,6 +91,17 @@ bool Table::give_up() {
     if (!match_.under_way())
         return false;
     match_.give_up();
+    enter_stage();
+    return true;
+}
+
+bool Table::take_back() {
+    if (!match_.can_take_back())
+        return false;
+    match_.take_back();
+    std::erase_if(answers_,
+                  [this](const Answered &answered) { return answered.moves >= match_.moves().size(); });
+    turned_ = {};
     enter_stage();
     return true;
 }
