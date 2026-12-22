@@ -1,12 +1,45 @@
 #include "reversi/presentation/table.h"
 #include "reversi/presentation/pace.h"
+#include "reversi/search.h"
+
+#include <kinetra/simulation/game_search.h>
 
 #include <cmath>
+#include <memory>
 #include <utility>
 
 namespace reversi {
+namespace {
+class SlicedSearch {
+  public:
+    SlicedSearch(const SearchPlan &plan, const Position &position)
+        : game_(plan.evaluation), search_(plan.settings) {
+        search_.start(game_, position);
+    }
+    SlicedSearch(const SlicedSearch &) = delete;
+    SlicedSearch &operator=(const SlicedSearch &) = delete;
+
+    std::optional<Answer> advance() {
+        if (!search_.done() && !search_.advance(nodes_per_frame))
+            return std::nullopt;
+        return answer_from(search_.result());
+    }
+
+  private:
+    EvaluatedGame game_;
+    kinetra::AlphaBetaSearch<EvaluatedGame> search_;
+};
+}
+
 Thought think_at_once(const Match &match) {
     return [match]() -> std::optional<Answer> { return match.opponent_answer(); };
+}
+
+Thought think_in_slices(const Match &match) {
+    const std::optional<SearchPlan> plan = search_plan(match.settings().opponent, match.position());
+    if (!plan)
+        return think_at_once(match);
+    return [search = std::make_shared<SlicedSearch>(*plan, match.position())] { return search->advance(); };
 }
 
 Table::Table(MatchSettings settings, Thinking thinking) : match_(settings), thinking_(std::move(thinking)) {

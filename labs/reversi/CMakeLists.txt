@@ -28,6 +28,9 @@ if(KINETRA_BUILD_RUNTIME)
         kinetra_add_doctest(kinetra_reversi_play_tests PREFIX kinetra_reversi_play
             SOURCES tests/table_tests.cpp tests/layout_tests.cpp tests/session_tests.cpp tests/effects_tests.cpp
             LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing kinetra_lab_testing)
+        kinetra_add_doctest(kinetra_reversi_thinking_tests PREFIX kinetra_reversi_thinking
+            SOURCES tests/thinking_tests.cpp
+            LIBRARIES kinetra_reversi_presentation kinetra_reversi_testing LABELS slow TIMEOUT 1800)
         if(KINETRA_TEST_GRAPHICS)
             kinetra_add_doctest(kinetra_reversi_presentation_tests PREFIX kinetra_reversi_graphics
                 SOURCES tests/presentation_tests.cpp
