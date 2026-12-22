@@ -3233,7 +3233,8 @@ struct ListPicture {
     kinetra::ui::Rect panel, rows;
 };
 
-ListPicture list_picture(Runtime &runtime, dotio::ReplayList &list, const kinetra::Input &input = {}) {
+ListPicture list_picture(Runtime &runtime, dotio::ReplayList &list) {
+    const auto input = SyntheticInput{}.next_frame();
     const Vec2 viewport = runtime.camera.viewport;
     const auto theme = dotio::theme();
     kinetra::ui::FrameState state;
@@ -3352,7 +3353,7 @@ TEST_CASE("on a desktop window Dotio's REPLAYS keeps one line per replay (#1230)
             items.push_back(dotio::listed_text(replay));
         CHECK(items.front() == "BEST  LEGENDARY  99:59  1234 KILLS  SEED 4294967295  2026-12-21");
         const auto theme = dotio::theme();
-        const kinetra::Input none;
+        const auto none = SyntheticInput{}.next_frame();
         kinetra::ui::FrameState state;
         kinetra::ui::ListState selected;
         runtime.begin();
