@@ -187,7 +187,7 @@ bool ParkModel::shade(const kinetra::SolidScene &scene, std::size_t vertices) {
         for (const auto &[position, normal] : left.first(std::min(vertices, left.size())))
             now.push_back(
                 {kinetra::to_world(shape.pose, position), kinetra::rotated(normal, shape.pose.rotation)});
-        const auto seen = kinetra::sky_seen(scene, now, directions_);
+        const auto seen = kinetra::sky_seen(scene, now, directions_, look::sky_reach);
         shape.sky.insert(shape.sky.end(), seen.begin(), seen.end());
         vertices -= now.size();
         if (now.size() == left.size())

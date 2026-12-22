@@ -252,7 +252,7 @@ class ParkSession final : public RideSession {
 
     void show_board() {
         const auto board = seen();
-        const auto sky = kinetra::sky_seen(place_.scene, board.middle(), {0, 0, 1}, sky_);
+        const auto sky = kinetra::sky_seen(place_.scene, board.middle(), {0, 0, 1}, sky_, look::sky_reach);
         scene_.moving.clear();
         board_.show(board, sky, scene_.moving);
         if (appearance_.shadows == ShadowDetail::off)
