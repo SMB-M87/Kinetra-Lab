@@ -351,7 +351,8 @@ TEST_CASE("Demo's toolbar holds SETTINGS and ?, and DEBUG beside ? in debug mode
     }
 }
 
-TEST_CASE("on a phone Demo's explain card keeps clear of its touch controls wherever the finger rests") {
+TEST_CASE("on a phone Demo's explain card keeps clear of its touch controls wherever the finger rests" *
+          doctest::test_suite("long")) {
     auto camera = demo::testing::session_camera();
     camera.viewport = {844, 390};
     auto session =

@@ -15,6 +15,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
             SOURCES tests/menu_tests.cpp tests/attract_tests.cpp tests/png_reader_tests.cpp
             LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts)
+        kinetra_lab_label_long(kinetra_menu_tests kinetra_menu --test-suite=long)
         target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
         kinetra_i4sim_bundle_blueprints(kinetra_menu_tests)
     endif()

@@ -14,21 +14,25 @@ if(BUILD_TESTING)
         SOURCES tests/crowd_stability_tests.cpp LIBRARIES kinetra_demo_testing
         LABELS soak TIMEOUT 900)
     kinetra_add_doctest(kinetra_demo_crowd_characterization_tests PREFIX kinetra_demo_crowd_characterization
-        SOURCES tests/crowd_characterization_tests.cpp LIBRARIES kinetra_demo_testing)
+        SOURCES tests/crowd_characterization_tests.cpp LIBRARIES kinetra_demo_testing LABELS long)
     kinetra_add_doctest(kinetra_demo_characterization_tests PREFIX kinetra_demo_characterization
         SOURCES tests/scene_characterization_tests.cpp LIBRARIES kinetra_demo_testing)
+    kinetra_lab_label_long(kinetra_demo_characterization_tests kinetra_demo_characterization --test-suite=long)
     kinetra_add_doctest(kinetra_demo_passing_tests PREFIX kinetra_demo_passing
         SOURCES tests/passing_tests.cpp LIBRARIES kinetra_demo_testing)
     kinetra_add_doctest(kinetra_demo_metamorphic_tests PREFIX kinetra_demo_metamorphic
         SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_demo_testing)
+    kinetra_lab_label_long(kinetra_demo_metamorphic_tests kinetra_demo_metamorphic --test-suite=long)
     kinetra_add_doctest(kinetra_demo_snapshot_tests PREFIX kinetra_demo_snapshot
-        SOURCES tests/snapshot_tests.cpp LIBRARIES kinetra_demo_testing)
+        SOURCES tests/snapshot_tests.cpp LIBRARIES kinetra_demo_testing LABELS long)
     kinetra_add_doctest(kinetra_demo_terrain_tests PREFIX kinetra_demo_terrain
         SOURCES tests/terrain_tests.cpp LIBRARIES kinetra_demo_logic)
+    kinetra_lab_label_long(kinetra_demo_terrain_tests kinetra_demo_terrain --test-suite=long)
     kinetra_add_doctest(kinetra_demo_tests PREFIX kinetra_demo
         SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/scenario_tests.cpp
             tests/showcase_tests.cpp tests/world_classes_tests.cpp
         LIBRARIES kinetra_demo_testing kinetra_lab nlohmann_json::nlohmann_json)
+    kinetra_lab_label_long(kinetra_demo_tests kinetra_demo --test-suite=long)
     kinetra_add_doctest(kinetra_demo_control_tests PREFIX kinetra_demo_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_demo_logic Kinetra::Control)
     add_library(kinetra_demo_bench_adapter STATIC tests/bench_adapter.cpp)
@@ -36,6 +40,7 @@ if(BUILD_TESTING)
         PUBLIC kinetra_demo_testing Kinetra::Experiment PRIVATE nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_demo_bench_adapter_tests PREFIX kinetra_demo_bench_adapter
         SOURCES tests/bench_adapter_tests.cpp LIBRARIES kinetra_demo_bench_adapter nlohmann_json::nlohmann_json)
+    kinetra_lab_label_long(kinetra_demo_bench_adapter_tests kinetra_demo_bench_adapter --test-suite=long)
     target_compile_definitions(kinetra_demo_bench_adapter_tests PRIVATE
         KINETRA_DEMO_EXPERIMENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/experiments")
     add_test(NAME kinetra_demo_bench_smoke COMMAND ${CMAKE_COMMAND}
@@ -45,7 +50,7 @@ if(BUILD_TESTING)
         "-DCONVERGENCE=${CMAKE_CURRENT_SOURCE_DIR}/experiments/convergence-smoke.json"
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
-    set_tests_properties(kinetra_demo_bench_smoke PROPERTIES LABELS unit)
+    set_tests_properties(kinetra_demo_bench_smoke PROPERTIES LABELS "unit;long")
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_demo_presentation src/presentation/effects.cpp src/presentation/renderer.cpp
@@ -56,6 +61,7 @@ endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_demo_explain_tests PREFIX kinetra_demo_explain
         SOURCES tests/explain_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_demo_testing)
+    kinetra_lab_label_long(kinetra_demo_explain_tests kinetra_demo_explain --test-suite=long)
     kinetra_add_doctest(kinetra_demo_effects_tests PREFIX kinetra_demo_effects
         SOURCES tests/effects_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_demo_testing)
     kinetra_add_doctest(kinetra_demo_scene_file_tests PREFIX kinetra_demo_scene_file

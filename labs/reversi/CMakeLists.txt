@@ -10,6 +10,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_reversi_tests PREFIX kinetra_reversi
         SOURCES tests/answer_tests.cpp tests/board_tests.cpp tests/evaluation_tests.cpp tests/game_tests.cpp
             tests/match_tests.cpp tests/opponents_tests.cpp tests/othello_tests.cpp LIBRARIES kinetra_reversi_testing)
+    kinetra_lab_label_long(kinetra_reversi_tests kinetra_reversi --test-suite=long)
     kinetra_add_doctest(kinetra_reversi_perft_tests PREFIX kinetra_reversi_perft
         SOURCES tests/perft_tests.cpp LIBRARIES kinetra_reversi_testing LABELS slow TIMEOUT 600)
     kinetra_add_doctest(kinetra_reversi_ladder_tests PREFIX kinetra_reversi_ladder

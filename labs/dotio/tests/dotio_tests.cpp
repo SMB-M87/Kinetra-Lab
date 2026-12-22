@@ -525,13 +525,15 @@ std::uint64_t scripted_run(std::uint32_t seed, int seconds, Coverage *coverage =
 }
 }
 
-TEST_CASE("one seed and one command sequence give the same run and another seed differs") {
+TEST_CASE("one seed and one command sequence give the same run and another seed differs" *
+          doctest::test_suite("long")) {
     const auto first = scripted_run(42, 30);
     CHECK_MESSAGE(first == scripted_run(42, 30), "The same seed and commands gave two different runs");
     CHECK_MESSAGE(first != scripted_run(43, 30), "Two seeds gave the same run");
 }
 
-TEST_CASE("a world restarted on a seed runs as a new world of that seed and difficulty (#477)") {
+TEST_CASE("a world restarted on a seed runs as a new world of that seed and difficulty (#477)" *
+          doctest::test_suite("long")) {
     const auto restarted = [](std::uint32_t seed, dotio::Difficulty difficulty) {
         return [seed, difficulty](dotio::Application &application) {
             auto &world = application.simulation();
@@ -561,7 +563,8 @@ TEST_CASE("a world restarted on a seed runs as a new world of that seed and diff
 }
 
 TEST_CASE(
-    "a world restarted on a tuned balance runs with that balance, not the old world's or its preset (#477)") {
+    "a world restarted on a tuned balance runs with that balance, not the old world's or its preset (#477)" *
+    doctest::test_suite("long")) {
     dotio::Balance tuned(dotio::Difficulty::hard);
     tuned.settings.active_spawn_limit = 3;
     tuned.settings.projectile_speed = 21;
@@ -701,7 +704,8 @@ TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along 
     }
 }
 
-TEST_CASE("no enemy stands still in a moving state around a standing player for two seconds") {
+TEST_CASE("no enemy stands still in a moving state around a standing player for two seconds" *
+          doctest::test_suite("long")) {
     for (const auto difficulty : {dotio::Difficulty::easy, dotio::Difficulty::hard}) {
         auto application = std::make_unique<dotio::Application>(5, difficulty);
         application->debug = application->invulnerable = true;
@@ -954,14 +958,15 @@ TEST_CASE("a game tick runs all its systems and the enemies decide in every thir
     }
 }
 
-TEST_CASE("a seeded run with deaths reproduces its recorded characterization in the restart mode") {
+TEST_CASE("a seeded run with deaths reproduces its recorded characterization in the restart mode" *
+          doctest::test_suite("long")) {
     Coverage coverage;
     const auto hash = scripted_run(42, 180, &coverage, dotio::Difficulty::hard);
     CHECK(coverage.resets == 16);
     CHECK(hash == 0xb4cfe9d66b94bfddull);
 }
 
-TEST_CASE("a seeded game reproduces its recorded fingerprint") {
+TEST_CASE("a seeded game reproduces its recorded fingerprint" * doctest::test_suite("long")) {
     CHECK(scripted_run(42, 30) == 0x554d8d0ba828357aull);
     const auto cycled = [](dotio::Application &application) {
         for (std::size_t speed = 0; speed < kinetra::TimeControl::speeds.size(); ++speed)
@@ -971,7 +976,8 @@ TEST_CASE("a seeded game reproduces its recorded fingerprint") {
     CHECK(scripted_run(42, 30, nullptr, dotio::Difficulty::medium, cycled) == 0x554d8d0ba828357aull);
 }
 
-TEST_CASE("a seeded game with passing and path wander reproduces its recorded characterization") {
+TEST_CASE("a seeded game with passing and path wander reproduces its recorded characterization" *
+          doctest::test_suite("long")) {
     Coverage coverage;
     const auto first = scripted_run(7, 30, &coverage, dotio::Difficulty::hard);
     const auto second = scripted_run(8, 30, &coverage, dotio::Difficulty::hard);
@@ -988,7 +994,7 @@ TEST_CASE("a seeded game with passing and path wander reproduces its recorded ch
     CHECK(second == 0x8e16f4c83013cf2aull);
 }
 
-TEST_CASE("passing off and the passing system off give the same run") {
+TEST_CASE("passing off and the passing system off give the same run" * doctest::test_suite("long")) {
     constexpr std::size_t pass_enemies = 5;
     REQUIRE(dotio::game_systems[pass_enemies].label == "PASS ENEMIES");
     const auto run = [](const std::function<void(dotio::Application &)> &prepare) {
@@ -1530,7 +1536,7 @@ std::pair<std::uint64_t, int> timed_fight(int ticks,
     return {hash, frames};
 }
 
-TEST_CASE("slow motion plays the fight of real time in more frames") {
+TEST_CASE("slow motion plays the fight of real time in more frames" * doctest::test_suite("long")) {
     constexpr int ticks = 20 * 60;
     const auto real_time = timed_fight(ticks, [](kinetra::TimeControl &) {});
     REQUIRE(real_time.second == ticks);
@@ -2513,7 +2519,8 @@ TEST_CASE("RESET PARAMETERS switches every system back on") {
     CHECK(menu_row(application, "DECIDE").active());
 }
 
-TEST_CASE("a seeded game runs with each system off alone, and a system switched off and on changes nothing") {
+TEST_CASE("a seeded game runs with each system off alone, and a system switched off and on changes nothing" *
+          doctest::test_suite("long")) {
     for (const auto &system : dotio::game_systems) {
         if (!system.row)
             continue;
@@ -2717,7 +2724,8 @@ TEST_CASE("every difficulty's name parses back to it, and a name past LEGENDARY 
                     std::invalid_argument);
 }
 
-TEST_CASE("one seed at LEGENDARY gives the same game twice, and not HARD's game") {
+TEST_CASE("one seed at LEGENDARY gives the same game twice, and not HARD's game" *
+          doctest::test_suite("long")) {
     const auto legendary = scripted_run(42, 20, nullptr, dotio::Difficulty::legendary);
     CHECK(legendary == scripted_run(42, 20, nullptr, dotio::Difficulty::legendary));
     CHECK(legendary != scripted_run(42, 20, nullptr, dotio::Difficulty::hard));

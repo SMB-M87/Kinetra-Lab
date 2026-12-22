@@ -115,7 +115,7 @@ TEST_CASE("the factory with default motion reproduces its recorded summary") {
         "trajectory=fc9eeedc61ea73ef");
 }
 
-TEST_CASE("the coordinated factory reproduces its recorded summary") {
+TEST_CASE("the coordinated factory reproduces its recorded summary" * doctest::test_suite("long")) {
     Recorder recorder;
     const auto simulation =
         run_factory(recorder, fixture_blueprint("test-environment"), 42, coordinated_motion(), 20000);
@@ -125,7 +125,7 @@ TEST_CASE("the coordinated factory reproduces its recorded summary") {
         "trajectory=233cefb2525dba2a");
 }
 
-TEST_CASE("the coordinated large factory reproduces its recorded summary") {
+TEST_CASE("the coordinated large factory reproduces its recorded summary" * doctest::test_suite("long")) {
     Recorder recorder;
     const auto simulation =
         run_factory(recorder, catalog_blueprint("3840x2400"), 915839214, coordinated_motion(), 12000);
@@ -229,7 +229,8 @@ TEST_CASE("a factory without SAFETY STOP reproduces its recorded summary, contac
         "trajectory=5e66905cdba58460 contact=78 stall_started=0 events=78 log=89865c0e30686650");
 }
 
-TEST_CASE("a factory under the relief policies reproduces its recorded summary") {
+TEST_CASE("a factory under the relief policies reproduces its recorded summary" *
+          doctest::test_suite("long")) {
     Recorder recorder;
     auto motion = profile_motion(SteeringProfile::reciprocal);
     motion.route_recovery = motion.make_way = motion.right_of_way = true;
@@ -252,7 +253,8 @@ TEST_CASE("a factory under the relief policies reproduces its recorded summary")
         "log=9cb24447e99a8e93");
 }
 
-TEST_CASE("a factory under the relief policies and traffic coordination reproduces its recorded summary") {
+TEST_CASE("a factory under the relief policies and traffic coordination reproduces its recorded summary" *
+          doctest::test_suite("long")) {
     Recorder recorder;
     auto motion = profile_motion(SteeringProfile::reciprocal);
     motion.route_recovery = motion.make_way = motion.right_of_way = true;
