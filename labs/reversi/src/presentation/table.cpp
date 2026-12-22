@@ -12,8 +12,7 @@ namespace reversi {
 namespace {
 class SlicedSearch {
   public:
-    SlicedSearch(const SearchPlan &plan, const Position &position)
-        : game_(plan.evaluation), search_(plan.settings) {
+    SlicedSearch(const SearchPlan &plan, const Position &position) : game_(plan), search_(plan.settings) {
         search_.start(game_, position);
     }
     SlicedSearch(const SlicedSearch &) = delete;
