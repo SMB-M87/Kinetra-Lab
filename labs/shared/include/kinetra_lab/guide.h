@@ -18,6 +18,7 @@
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/layout.h>
 #include <kinetra/view/ui/theme.h>
+#include <kinetra/view/ui/touch_target.h>
 #include <kinetra/view/view_mode.h>
 #include <kinetra/view/view_switch.h>
 
@@ -182,9 +183,10 @@ class DataRows {
         if (settings.visible())
             return false;
         const auto actions = kinetra::ui_actions(input);
+        const auto device = kinetra::ui::pointing_device(input);
         return actions[kinetra::UiAction::settings].started ||
                (actions.point.started &&
-                kinetra::SettingsOverlay::toolbar_at(actions.point.position, actions.device, input.density) ==
+                kinetra::SettingsOverlay::toolbar_at(actions.point.position, device, input.density) ==
                     kinetra::ToolbarButton::settings);
     }
 
