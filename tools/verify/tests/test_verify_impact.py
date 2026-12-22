@@ -354,6 +354,39 @@ class LabTableTests(unittest.TestCase):
         self.assertEqual(missing("^a_control_", "a_program"), ["a_control_tests"])
         self.assertEqual(missing("^a_controller:", "a_program"), ["a_controller_tests"])
 
+    def test_a_graphics_row_is_checked_against_the_suites_of_every_preset_its_tree_registers(self):
+        suites = declared_suites(
+            "kinetra_add_doctest(a_rules_tests PREFIX a SOURCES a.cpp)\n"
+            "kinetra_add_doctest(a_screen_tests PREFIX a_graphics SOURCES b.cpp LABELS graphics)\n"
+        )
+
+        def missing(preset: str, regex: str, target: str) -> list[str]:
+            text = table(f"| a | `x` | Full | {preset} | `{target}` | `{regex}` | |")
+            return selected_but_not_built(vi.parse_table(text)[0], suites)
+
+        self.assertEqual(missing("graphics", "^a_graphics:", "a_screen_tests"), [])
+        self.assertEqual(missing("graphics", "^a_", "a_screen_tests"), ["a_rules_tests"])
+        self.assertEqual(missing("dev", "^a_", "a_rules_tests"), [])
+
+    def test_control_rows_select_every_session_their_programs_register(self):
+        registered = re.compile(
+            r"(?:kinetra_lab_add_(?:control_session|record_session|replay)\(|add_test\(NAME )"
+            r"(kinetra_[a-z0-9]+_control_\S+)"
+        )
+        for source, labs in (
+            ("labs/shared/include/kinetra_lab/control.h", ("demo", "dotio", "evo", "i4sim")),
+            ("labs/evo/src/main.cpp", ("evo",)),
+            ("labs/skatepark/src/main.cpp", ("skatepark",)),
+        ):
+            rows = [row for row in plan_for([source]).lab_rows() if row.preset == "dev"]
+            for lab in labs:
+                names = registered.findall((ROOT / "labs" / lab / "CMakeLists.txt").read_text(encoding="utf-8"))
+                self.assertIn(f"kinetra_{lab}_control_session", names)
+                selecting = [row.regex for row in rows if f"kinetra_{lab}" in row.targets]
+                missed = [name for name in names if not any(re.search(regex, name) for regex in selecting)]
+                with self.subTest(source=source, lab=lab):
+                    self.assertEqual(missed, [])
+
     @unittest.skipUnless(os.environ.get("KINETRA_VERIFY_BUILD_DIR"), "needs KINETRA_VERIFY_BUILD_DIR")
     def test_lab_table_regexes_select_tests(self):
         build = os.environ["KINETRA_VERIFY_BUILD_DIR"]
