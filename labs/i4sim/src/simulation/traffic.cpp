@@ -32,6 +32,7 @@ void Traffic::configure(const FloorPlan &floor, const PerTickSettings &motion) {
     retry_steps_ = motion.corridor_retry;
     stop_speed_ = motion.stop_speed;
     length_scale_ = motion.length_scale;
+    route_ties_ = route_ties(motion.settings);
     for (std::size_t j = 0; j < zones_.size(); ++j)
         if (!(floor.zones()[j].corridor ? motion.settings.corridor_traffic
                                         : motion.settings.junction_traffic)) {
@@ -174,7 +175,8 @@ void Traffic::start_corridor_recovery(const FloorPlan &floor, std::size_t j, con
             }
             if (floor.closed_cell(floor.grid().cell(refuge)))
                 continue;
-            auto route = floor.grid().path(m.body.position, refuge, m.body.half_extents + floor.clearance());
+            auto route = floor.grid().path(m.body.position, refuge, m.body.half_extents + floor.clearance(),
+                                           route_ties_);
             if (route.empty() ||
                 floor.crosses_closed(m.body.position, route, floor.closed_aisles_at(m.body.position)))
                 continue;
@@ -226,7 +228,7 @@ void Traffic::steer_corridor_recovery(const FloorPlan &floor, std::size_t j, Fle
     if (finite(yielding.body.position))
         recovery.route.advance(yielding.body.position, 1,
                                PassWithinReach<>{floor.grid(), yielding.body.half_extents,
-                                                 waypoint_reach_mm * floor.length_scale()});
+                                                 waypoint_reach_mm * floor.length_scale(), route_ties_});
     recovery.yielded = recovery.yielded || (distance(yielding.body.position, recovery.refuge) <
                                                 arrival_distance_mm * length_scale_ &&
                                             length(yielding.body.velocity) < stop_speed_);
@@ -456,7 +458,7 @@ std::optional<Aabb> Traffic::exit_space(const FloorPlan &floor, const Mover &m, 
                 braking_distance(motion.speed, motion.acceleration_limit) + motion.scaled(clearance_mm);
             const auto end = cleared + limited(to - cleared, braking_space);
             const auto footprint = m.body.half_extents + floor.clearance();
-            if (!floor.grid().clear(cleared, end, footprint))
+            if (!floor.grid().clear(cleared, end, footprint, route_ties(motion.settings)))
                 return std::nullopt;
             return Aabb{{std::min(cleared.x, end.x) - footprint.x, std::min(cleared.y, end.y) - footprint.y},
                         {std::max(cleared.x, end.x) + footprint.x, std::max(cleared.y, end.y) + footprint.y}};

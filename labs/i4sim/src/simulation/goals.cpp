@@ -33,7 +33,9 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
         floor.grid().cell(m.parking) != floor.grid().cell(target) &&
         distance(m.parking, target) > length(m.body.half_extents) * 2 &&
         (!motion.settings.parking_traffic || !parking_conflict(m, m.parking)) &&
-        !floor.grid().path(m.body.position, m.parking, m.body.half_extents).empty())
+        !floor.grid()
+             .path(m.body.position, m.parking, m.body.half_extents, route_ties(motion.settings))
+             .empty())
         return m.parking;
     const float goal_clearance =
         carrying ? length(m.body.half_extents + fleet.max_half) + 2 * floor.mover_max_extent() : 0;
@@ -57,7 +59,10 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
             continue;
         const float score = distance(candidate, target) +
                             floor.grid().weight(id) * std::max(floor.cell_size().x, floor.cell_size().y);
-        if (score < best && !floor.grid().path(m.body.position, candidate, m.body.half_extents).empty()) {
+        if (score < best &&
+            !floor.grid()
+                 .path(m.body.position, candidate, m.body.half_extents, route_ties(motion.settings))
+                 .empty()) {
             best = score;
             result = candidate;
         }

@@ -1,3 +1,4 @@
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/pressure.h"
@@ -165,9 +166,9 @@ void check_relation(std::string_view name, const PressureScenario &scenario, Ste
 
 void check_each(std::string_view name, std::initializer_list<PressureScenario> chosen,
                 SteeringProfile profile, const FloorTransform &transform,
-                std::optional<float> trajectory_mm = std::nullopt) {
+                std::optional<float> trajectory_mm = std::nullopt, const NumericsSettings &numerics = {}) {
     for (const auto &scenario : chosen)
-        check_relation(name, scenario, profile, transform, trajectory_mm);
+        check_relation(name, scenario, profile, transform, trajectory_mm, numerics);
 }
 
 FloorTransform turned(int quarters) {
@@ -255,6 +256,7 @@ using i4sim::test::simultaneous_scenario;
 using i4sim::test::three_oncoming_scenario;
 
 constexpr SteeringProfile profiles[] = {SteeringProfile::reciprocal, SteeringProfile::improved};
+constexpr NumericsSettings ties_by_travel{.route_ties_by_travel = true};
 }
 
 TEST_CASE("a quarter turn keeps three oncoming movers and two simultaneous pairs") {
@@ -274,6 +276,141 @@ TEST_CASE("three quarter turns keep every pressure scenario of square movers") {
                    {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
                     simultaneous_scenario()},
                    profile, turned(3), divergence_mm);
+}
+
+TEST_CASE("with ties by travel a quarter or a half turn keeps the path of every head-on pair") {
+    for (const auto profile : profiles)
+        for (const int quarters : {1, 2})
+            check_each("turned, by path, ties by travel",
+                       {three_oncoming_scenario(), simultaneous_scenario()}, profile, turned(quarters),
+                       divergence_mm, ties_by_travel);
+}
+
+TEST_CASE("with ties by travel a quarter turn keeps how the lane intrusion and lane stop scenarios end") {
+    for (const auto profile : profiles)
+        check_each("quarter turn, ties by travel", {lane_intrusion_scenario(), lane_stop_scenario()}, profile,
+                   turned(1), std::nullopt, ties_by_travel);
+}
+
+TEST_CASE("with ties by travel a half or three quarter turns keep how lane intrusion under Reciprocal and "
+          "lane stop end") {
+    for (const int quarters : {2, 3}) {
+        check_each("turned, ties by travel", {lane_intrusion_scenario()}, SteeringProfile::reciprocal,
+                   turned(quarters), std::nullopt, ties_by_travel);
+        for (const auto profile : profiles)
+            check_each("turned, ties by travel", {lane_stop_scenario()}, profile, turned(quarters),
+                       std::nullopt, ties_by_travel);
+    }
+}
+
+namespace {
+constexpr float blocked_goal_mm = 300;
+
+std::vector<Vec2> clearance_route_of(const Simulation &simulation, std::size_t mover, Vec2 goal,
+                                     kinetra::RouteTies ties) {
+    const auto &movers = simulation.fleet().movers;
+    std::vector<const kinetra::Body *> others;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != mover && kinetra::distance(movers[i].body.position, goal) > blocked_goal_mm)
+            others.push_back(&movers[i].body);
+    return detail::clearance_route(simulation.floor_plan(), movers[mover], goal, others, true, ties);
+}
+}
+
+TEST_CASE("with ties by travel a route around the movers in a lane turns with the floor") {
+    const auto scenario = three_oncoming_scenario();
+    const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture));
+    const Simulation floor(blueprint);
+    std::size_t bends = 0;
+    for (const int quarters : {1, 2, 3}) {
+        const Simulation turned_floor(i4sim::test::transformed(blueprint, turned(quarters)));
+        const auto on_turned = [&](Vec2 point) {
+            return i4sim::test::transformed_point(point, blueprint.dimension, turned(quarters));
+        };
+        for (std::size_t mover = 0; mover < scenario.goals.size(); ++mover) {
+            CAPTURE(quarters);
+            CAPTURE(mover);
+            const auto goal = scenario.goals[mover];
+            const auto route = clearance_route_of(floor, mover, goal, kinetra::RouteTies::travel);
+            const auto other =
+                clearance_route_of(turned_floor, mover, on_turned(goal), kinetra::RouteTies::travel);
+            REQUIRE_FALSE(route.empty());
+            REQUIRE(other.size() == route.size());
+            for (std::size_t i = 0; i < route.size(); ++i)
+                CHECK(kinetra::distance(other[i], on_turned(route[i])) < 0.01f);
+            bends += route.size() - 1;
+        }
+    }
+    CHECK_MESSAGE(bends > 0, "No route goes around a mover");
+}
+
+namespace {
+constexpr float same_side_mm = 100;
+
+Blueprint lane_into_a_room() {
+    Blueprint floor;
+    floor.name = "a lane with a side bay into a room with a pillar";
+    floor.dimension = {2600, 1000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    const auto half = mover_spec(Model::apm4220).dimension / 2;
+    floor.movers = {{"through", Model::apm4220, Vec2{300, 500} - half},
+                    {"parked", Model::apm4220, Vec2{700, 500} - half}};
+    floor.zones = {{"north", {0, 0}, {1400, 400}},
+                   {"southwest", {0, 600}, {600, 400}},
+                   {"bay end", {600, 800}, {200, 200}},
+                   {"southeast", {800, 600}, {600, 400}},
+                   {"pillar", {1800, 400}, {200, 200}}};
+    return floor;
+}
+
+struct MakeWayRun {
+    std::vector<Vec2> centers;
+    bool cleared{};
+};
+
+MakeWayRun run_make_way(int quarters, const NumericsSettings &numerics) {
+    const auto floor = lane_into_a_room();
+    Simulation simulation(i4sim::test::transformed(floor, turned(quarters)));
+    simulation.set_workload(false);
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.heatmap = false;
+    motion.make_way = true;
+    motion.numerics = numerics;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(
+        0, i4sim::test::transformed_point({2300, 500}, floor.dimension, turned(quarters))));
+    simulation.record_events(true);
+    simulation.run();
+    MakeWayRun result;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        for (const auto &mover : simulation.fleet().movers)
+            result.centers.push_back(mover.body.position);
+    }
+    const auto events = simulation.event_log().events();
+    result.cleared = std::any_of(events.begin(), events.end(), [](const SimulationEvent &event) {
+        return event.make_way_end == MakeWayEnd::cleared;
+    });
+    return result;
+}
+}
+
+TEST_CASE("with ties by travel a mover that another made way for passes a pillar on the turned side") {
+    const auto dimension = lane_into_a_room().dimension;
+    const auto base = run_make_way(0, ties_by_travel);
+    const auto other = run_make_way(2, ties_by_travel);
+    REQUIRE(base.cleared);
+    REQUIRE(other.cleared);
+    REQUIRE(other.centers.size() == base.centers.size());
+    float farthest = 0;
+    for (std::size_t i = 0; i < base.centers.size(); ++i)
+        farthest = std::max(farthest,
+                            kinetra::distance(other.centers[i], i4sim::test::transformed_point(
+                                                                    base.centers[i], dimension, turned(2))));
+    CHECK_MESSAGE(farthest < same_side_mm, "Farthest apart " << farthest << " mm");
 }
 
 TEST_CASE("a move by five and three cells keeps every pressure scenario") {
@@ -491,6 +628,15 @@ TEST_CASE("a factory with its workload and every policy, scaled by a power of tw
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
         check_scaling("3840x2400", blueprint, factory_motion(profile), {}, 120);
+}
+
+TEST_CASE(
+    "finding: with ties by travel a half or three quarter turns change how lane intrusion under Improved "
+    "ends (#546)" *
+    doctest::should_fail()) {
+    for (const int quarters : {2, 3})
+        check_each("turned, ties by travel", {lane_intrusion_scenario()}, SteeringProfile::improved,
+                   turned(quarters), std::nullopt, ties_by_travel);
 }
 
 TEST_CASE("finding: a quarter or a half turn passes a head-on pair on the other side" *

@@ -247,7 +247,7 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     const auto goal = fitting_point(grid, target, m.body.half_extents);
     if (!goal)
         return {GoalRejection::no_room};
-    if (grid.path(m.body.position, *goal, m.body.half_extents).empty())
+    if (grid.path(m.body.position, *goal, m.body.half_extents, route_ties(motion_)).empty())
         return {GoalRejection::unreachable};
     if (floor_.closed_cell(grid.cell(*goal)))
         return {GoalRejection::aisle_closed};
