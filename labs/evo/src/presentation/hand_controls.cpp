@@ -43,9 +43,23 @@ void HandControls::set_lab(bool lab) {
     if (lab == lab_)
         return;
     lab_ = lab;
+    for (const auto &state : second_.states())
+        if (state.finger)
+            resting_.push_back(*state.finger);
     second_ = second_column();
     second_fingers_.clear();
     lab_states_.clear();
+}
+
+kinetra::Input HandControls::without_resting(kinetra::Input input, const kinetra::Input &frame) {
+    std::erase_if(resting_, [&](std::int64_t id) {
+        const auto finger = std::ranges::find(frame.fingers, id, &kinetra::Finger::id);
+        return finger == frame.fingers.end() || finger->started;
+    });
+    std::erase_if(input.fingers, [this](const kinetra::Finger &finger) {
+        return std::ranges::find(resting_, finger.id) != resting_.end();
+    });
+    return input;
 }
 
 kinetra::Input HandControls::take_second(kinetra::Input &input, bool claims, float step) {
@@ -82,10 +96,10 @@ PlayActions HandControls::read(const kinetra::Input &input, const kinetra::Bindi
 PlayActions HandControls::read(const kinetra::Input &input, const kinetra::Bindings<PlayAction> &bindings,
                                const PlayActions &previous, Vec2 viewport, const kinetra::Input &frame) {
     scale_ = ui::touch_scale(viewport);
+    auto rest = without_resting(input, frame);
     if (!lab_)
-        return TouchControls::read(input, bindings, previous, viewport, frame);
+        return TouchControls::read(rest, bindings, previous, viewport, frame);
     const float step = column_step(viewport);
-    auto rest = input;
     const auto theirs = take_second(rest, previous.device == kinetra::Device::touch, step);
     auto actions = TouchControls::read(rest, bindings, previous, viewport, frame);
     const auto second = second_.read(theirs, {}, previous, viewport, frame);
@@ -105,7 +119,8 @@ PlayActions HandControls::read(const kinetra::Input &input, const kinetra::Bindi
 }
 
 bool HandControls::holds(std::int64_t finger) const {
-    return TouchControls::holds(finger) || (lab_ && second_.holds(finger));
+    return TouchControls::holds(finger) || second_.holds(finger) ||
+           std::ranges::find(resting_, finger) != resting_.end();
 }
 
 std::vector<ui::Rect> HandControls::areas(const ui::Theme &theme) const {

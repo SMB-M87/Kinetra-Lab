@@ -321,6 +321,7 @@ class World {
     std::span<const Patch> patches() const { return patches_; }
     std::span<const Neighbor> rocks() const { return rocks_; }
     std::span<const kinetra::Aabb> walls() const { return walls_; }
+    std::span<const kinetra::ConvexShape> obstacles() const { return obstacles_; }
     kinetra::Aabb bounds() const { return bounds_; }
     const Plants *plants() const { return plants_ ? &*plants_ : nullptr; }
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }

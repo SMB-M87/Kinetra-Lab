@@ -5,6 +5,7 @@
 #include "i4sim/presentation/detail/blueprint_screen.h"
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/disruption_view.h"
+#include "i4sim/presentation/detail/feedback.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/end_report.h"
@@ -114,6 +115,7 @@ class FactorySession final : public kinetra_lab::Session {
             return;
         }
         follow_compare(elapsed);
+        follow_feedback(elapsed);
         follow_report(elapsed);
         follow_message(elapsed);
         ui_frame(pointer, camera, elapsed, nullptr);
@@ -143,6 +145,7 @@ class FactorySession final : public kinetra_lab::Session {
             draw_world(runtime, simulation, debug_ ? controller_.layers() : ViewLayers::none(),
                        controller_.selected_mover(),
                        [this](std::size_t mover) { return controller_.trail(mover); });
+            draw_feedback(runtime, simulation, feedback_);
             if (const auto aisle = controller_.selected_aisle())
                 draw_selected_aisle(runtime, simulation, *aisle);
             draw_hud(runtime, simulation, hud_content());
@@ -487,6 +490,12 @@ class FactorySession final : public kinetra_lab::Session {
         compare_toggled_ = false;
         compare_.advance(controller_.blueprint(), elapsed);
     }
+    void follow_feedback(double elapsed) {
+        if (compare_.comparing())
+            feedback_.clear();
+        else
+            feedback_.advance(elapsed, controller_.simulation(), controller_.blueprint().generation());
+    }
     void start_compare(CompareChoice choice) {
         const bool running = controller_.simulation().running();
         controller_.restart();
@@ -664,6 +673,7 @@ class FactorySession final : public kinetra_lab::Session {
     InspectorView inspector_;
     bool statistics_{true}, debug_{true}, frame_times_{};
     kinetra::TickBudget budget_;
+    Feedback feedback_;
     kinetra::RateCounter ups_;
     kinetra::ui::TouchControls<FactoryAction> controls_{touch_controls()};
     FactoryActions actions_{};

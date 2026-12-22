@@ -35,10 +35,12 @@ class HandControls : public kinetra::ui::TouchControls<PlayAction> {
     void draw(kinetra::Runtime &runtime, const kinetra::ui::Theme &theme) const;
 
   private:
+    kinetra::Input without_resting(kinetra::Input input, const kinetra::Input &frame);
     kinetra::Input take_second(kinetra::Input &input, bool claims, float step);
 
     kinetra::ui::TouchControls<PlayAction> second_;
     std::vector<std::uint64_t> second_fingers_;
+    std::vector<std::int64_t> resting_;
     std::vector<kinetra::ui::TouchControlState> lab_states_;
     float scale_{1};
     bool lab_{};

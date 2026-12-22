@@ -2090,12 +2090,16 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
             if (control.center.x < viewport.x / 2)
                 bottom = std::min(bottom, control.center.y - control.radius);
     const float width = overlay_legend_width(theme, rows) * scale;
+    const auto stop_above = [&](float edge) {
+        if (edge - 6 - top >= kinetra::ui::legend_height(frame, 1, legend))
+            bottom = std::min(bottom, edge);
+    };
     if (!touch_shown(controls))
         if (const auto hand = placed_hand(application, viewport, controls, theme).bounds();
-            hand.min.x < kinetra::hud::margin + width && hand.min.y > top)
-            bottom = std::min(bottom, hand.min.y);
+            hand.min.x < kinetra::hud::margin + width)
+            stop_above(hand.min.y);
     if (const auto see = see_row(application, viewport, controls, theme); see && !see->strip)
-        bottom = std::min(bottom, see->bounds.top());
+        stop_above(see->bounds.top());
     bottom -= 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
     return {{kinetra::hud::margin, top}, {width, std::max(0.f, height)}};
@@ -2256,7 +2260,6 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (!settings.visible()) {
         draw_stats_button(runtime, application);
         draw_view_switch(runtime, application);
-        draw_see_row(runtime, application, controls);
     }
     if (of_line) {
         draw_ladder(runtime, application);
@@ -2266,8 +2269,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     draw_map(runtime, application);
     if (shown)
         draw_overlay_legend(runtime, application, *shown, controls);
-    if (toolbar && !settings.visible() && !name_draft)
-        draw_hand_toolbar(runtime, application, controls);
+    if (!settings.visible())
+        draw_see_row(runtime, application, controls);
     if (const auto text = application.fire_feedback(); !text.empty()) {
         const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
         kinetra::draw_text(runtime, text, {left, top_right_line(application, runtime.camera.viewport, 0)}, 1,
@@ -2277,6 +2280,8 @@ void render(Runtime &runtime, Application &application, const kinetra::SettingsO
     if (application.frame_times)
         kinetra::draw_frame_times(runtime, runtime.pacer().frame_times(),
                                   frame_times_origin(application, runtime.camera.viewport));
+    if (toolbar && !settings.visible() && !name_draft)
+        draw_hand_toolbar(runtime, application, controls);
     if (controls) {
         controls->draw(runtime, runtime.theme());
         if (controls->shown())
@@ -2757,26 +2762,30 @@ HandToolbar placed_hand(const Application &application, Vec2 viewport, const Han
     constexpr float margin = HandToolbar::margin;
     const float ceiling = chrome_bottom(application, viewport) + margin;
     const auto see = see_row(application, viewport, controls, theme);
-    const float near = see && !see->strip ? see->bounds.right() : margin;
+    const float left = see && !see->strip ? see->bounds.right() : margin;
     const auto sheet = statistics_sheet(application, viewport, controls, theme);
     const auto map = map_layout(application, theme, viewport);
     const float floor = sheet ? sheet->bounds.top() : viewport.y;
     const auto placed = [&](Vec2 far) {
-        const auto on_sheet = [&](const HandToolbar &toolbar) { return toolbar.bounds().max.y > floor; };
+        const auto on_sheet = [&](const HandToolbar &toolbar) {
+            return sheet && toolbar.bounds().max.y > floor;
+        };
         const auto on_map = [&](const HandToolbar &toolbar) {
             return map && toolbar.corner.x < map->bounds.right() && toolbar.corner.y < map->bounds.bottom();
         };
-        const auto beside_map = [&] {
-            const auto toolbar = hand_toolbar({near, ceiling}, far, application.lab());
-            return on_map(toolbar) ? hand_toolbar({std::max(near, map->bounds.right() + margin), ceiling},
-                                                  far, application.lab())
-                                   : toolbar;
-        };
-        const auto toolbar = beside_map();
-        if (!on_sheet(toolbar))
-            return toolbar;
-        far.x = std::min(far.x, sheet->close.left());
-        return beside_map();
+        Vec2 near{left, ceiling};
+        auto toolbar = hand_toolbar(near, far, application.lab());
+        for (int obstacle = 0; obstacle < 2; ++obstacle) {
+            if (on_sheet(toolbar)) {
+                far.x = std::min(far.x, sheet->close.left());
+                toolbar = hand_toolbar(near, far, application.lab());
+            }
+            if (on_map(toolbar)) {
+                near.x = std::max(left, map->bounds.right() + margin);
+                toolbar = hand_toolbar(near, far, application.lab());
+            }
+        }
+        return toolbar;
     };
     const auto corner = placed({viewport.x, floor});
     if (!application.whole_brain())
@@ -3242,6 +3251,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (whole)
         explain_brain(frame, application, *whole, viewport, naming);
     explain_lab_panel(frame, application, viewport, controls, naming);
+    if (application.frame_times)
+        frame.explain({frame_times_origin(application, viewport) - Vec2{4, 4},
+                       {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
+                      "evo.hud.frame_times");
     if (!settings.visible() && !naming && !touch_shown(controls)) {
         const auto toolbar = placed_hand(application, viewport, controls, frame.theme());
         frame.explain(rect_of(toolbar.bounds()), "evo.hand.toolbar");
@@ -3275,10 +3288,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const float top = drought_countdown_top(application, viewport);
         frame.explain({{viewport.x - width - 12, top}, {width, 8}}, "evo.hand.drought_countdown");
     }
-    if (application.frame_times)
-        frame.explain({frame_times_origin(application, viewport) - Vec2{4, 4},
-                       {kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height}},
-                      "evo.hud.frame_times");
     if (touch_shown(controls)) {
         const auto button = [&](const kinetra::ui::TouchControlState &state, std::string_view card) {
             frame.explain(
