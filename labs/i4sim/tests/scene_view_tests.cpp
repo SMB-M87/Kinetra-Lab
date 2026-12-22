@@ -508,20 +508,21 @@ TEST_CASE("in COMPARE a click on a mover's drawn top selects it, also after a dr
             }
 }
 
-TEST_CASE("a drag in COMPARE follows the half where it began, also over the other half and back") {
+TEST_CASE("a drag in COMPARE follows its own half, and from between the halves the one under the pointer") {
     const auto simulation = factory("3840x2400");
     const auto &movers = simulation.fleet().movers;
     const float top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::mover);
-    constexpr float clear_of_border = 40;
-    enum class End { outside, back };
+    constexpr float clear_of_border = 25;
+    enum class Start { first_half, second_half, between };
+    enum class End { first_half, second_half };
     for (const auto &[name, view] : scene_views)
         for (const Vec2 window : {desktop, phone})
-            for (const bool second_half : {false, true})
+            for (const Start start : {Start::first_half, Start::second_half, Start::between})
                 for (const bool touch : {false, true})
-                    for (const End end : {End::outside, End::back}) {
+                    for (const End end : {End::first_half, End::second_half}) {
                         CAPTURE(name);
                         CAPTURE(window.x);
-                        CAPTURE(second_half);
+                        CAPTURE(int(start));
                         CAPTURE(touch);
                         CAPTURE(int(end));
                         Played played(window, view);
@@ -531,7 +532,6 @@ TEST_CASE("a drag in COMPARE follows the half where it began, also over the othe
                         played.run(2, 0);
 
                         const auto sides = kinetra_lab::side_by_side(i4sim::compare_area(window));
-                        const auto &own = second_half ? sides.b : sides.a;
                         Camera2D half;
                         half.viewport = sides.a.size;
                         i4sim::ViewControl control;
@@ -541,10 +541,14 @@ TEST_CASE("a drag in COMPARE follows the half where it began, also over the othe
                         const Vec2 inside = sides.upright
                                                 ? Vec2{0, sides.between.size.y / 2 + clear_of_border}
                                                 : Vec2{sides.between.size.x / 2 + clear_of_border, 0};
-                        const Vec2 grab = second_half ? border + inside : border - inside;
-                        std::vector<Vec2> path{border, border + border - grab + Vec2{0, 25}};
-                        if (end == End::back)
-                            path.push_back(grab + Vec2{-15, 30});
+                        const Vec2 in_first = border - inside, in_second = border + inside;
+                        const Vec2 grab = start == Start::between      ? border
+                                          : start == Start::first_half ? in_first
+                                                                       : in_second;
+                        std::vector<Vec2> path{border, in_first + Vec2{0, 25}, border, in_second};
+                        if (end == End::first_half)
+                            path = {border, in_second + Vec2{0, 25}, border, in_first};
+                        path.push_back(path.back() + (sides.upright ? Vec2{-15, 10} : Vec2{-15, 90}));
                         touch ? played.input.touch_down(1, grab)
                               : played.input.move_to(grab).press_button(kinetra::MouseButton::left);
                         played.run(1, 0);
@@ -556,24 +560,35 @@ TEST_CASE("a drag in COMPARE follows the half where it began, also over the othe
                               : played.input.release_button(kinetra::MouseButton::left);
                         played.run(2, 0);
 
-                        const auto held = [&](Vec2 pixel) {
+                        const auto held = [&](const kinetra::ui::Rect &own, Vec2 pixel) {
                             if (view.mode == kinetra::ViewMode::perspective)
                                 pixel.y = std::max(pixel.y, own.top());
                             return kinetra::SceneCamera{half, view}.ground(pixel - own.corner);
                         };
-                        const Vec2 moved = held(grab) - held(path.back());
-                        half.position += moved;
+                        Vec2 from = grab;
+                        for (const Vec2 to : path) {
+                            const bool second =
+                                start == Start::between ? sides.b.contains(to) : start == Start::second_half;
+                            const auto &own = second ? sides.b : sides.a;
+                            const Vec2 moved = held(own, from) - held(own, to);
+                            half.position += moved;
+                            from = to;
+                        }
 
                         const kinetra::SceneCamera eye{half, view};
                         std::optional<std::size_t> shown;
                         Vec2 in_half;
-                        for (std::size_t i = 0; i < movers.size() && !shown; ++i) {
-                            in_half = pixel_at(half, view, flip_y(movers[i].body.position), top);
+                        for (std::size_t i = 0; i < movers.size(); ++i) {
+                            const Vec2 at = pixel_at(half, view, flip_y(movers[i].body.position), top);
                             const auto hit =
-                                i4sim::picked_target(simulation, eye, in_half, i4sim::mouse_pick_pixels);
-                            if (kinetra_lab::testing::in_window(half, in_half) && hit &&
-                                hit->kind == DisruptionKind::mover_failure && hit->index == i)
-                                shown = i;
+                                i4sim::picked_target(simulation, eye, at, i4sim::mouse_pick_pixels);
+                            const Vec2 middle = half.viewport / 2;
+                            if (!hit || hit->kind != DisruptionKind::mover_failure || hit->index != i ||
+                                !kinetra_lab::testing::in_window(half, at) ||
+                                (shown && distance(in_half, middle) <= distance(at, middle)))
+                                continue;
+                            shown = i;
+                            in_half = at;
                         }
                         REQUIRE(shown);
                         played.input.move_to(sides.a.corner + in_half).click();

@@ -554,7 +554,8 @@ class FactorySession final : public kinetra_lab::Session {
         const Vec2 began = actions.dragging && actions.drag_from ? *actions.drag_from
                            : finger != input.fingers.end()       ? finger->start
                                                                  : at;
-        const auto &own = sides.b.contains(began) ? sides.b : sides.a;
+        const bool between = !sides.a.contains(began) && !sides.b.contains(began);
+        const auto &own = sides.b.contains(between ? at : began) ? sides.b : sides.a;
         const auto below_top = [&](Vec2 pixel) {
             return Vec2{pixel.x, std::max(pixel.y, own.top())} - own.corner;
         };
