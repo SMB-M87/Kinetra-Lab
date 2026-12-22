@@ -74,6 +74,7 @@ class Simulation {
     std::optional<kinetra::BodyHandle> selected_body() const;
     bool following() const { return following_; }
     kinetra::Aabb view() const { return view_; }
+    std::vector<kinetra::Body> unloaded_terrain() const;
     bool reciprocal_avoidance() const { return reciprocal_avoidance_; }
     Tuning &tuning() { return tuning_; }
     const Tuning &tuning() const { return tuning_; }
@@ -97,13 +98,16 @@ class Simulation {
 
     static constexpr int rebase_chunks = 16;
 
-    void stream(const kinetra::Camera2D &camera);
+    void stream(const kinetra::Camera2D &camera, std::optional<kinetra::Aabb> visible_floor = {});
+    void see(kinetra::Aabb visible_floor);
 
     bool teleport(kinetra::Vec2 destination);
 
     bool walk_to(kinetra::Vec2 destination);
 
     bool select_or_target(kinetra::Vec2 destination);
+
+    bool select(kinetra::BodyHandle body);
 
     void target_agents(kinetra::Vec2 destination);
 
