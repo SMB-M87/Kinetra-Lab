@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 using kinetra::Key;
 using kinetra::Runtime;
@@ -23,6 +24,12 @@ Pixel seen_at(Runtime &runtime, kinetra::Vec2 place) {
     return runtime.reader().frame().pixel(static_cast<int>(at.x), static_cast<int>(at.y));
 }
 
+constexpr skatepark::Spot aside{.place = {200, 200}};
+
+void look_from_above(kinetra::Session &session, Runtime &runtime, SyntheticInput &input) {
+    session.advance(0, input.tap(Key::c).next_frame(), runtime.camera);
+}
+
 int brightness(const Pixel &pixel) {
     return pixel[0] + pixel[1] + pixel[2];
 }
@@ -32,10 +39,10 @@ int brightness(const Pixel &pixel) {
 TEST_CASE("The park is seen from above, whole, with each surface in its place") {
     Runtime runtime("Skatepark", 1280, 800);
     const auto park = skatepark::reference_park();
-    const auto session = skatepark::create_session(park);
+    const auto session = skatepark::create_session(park, aside);
     runtime.reader().read_back(true);
     SyntheticInput input;
-    session->advance(0, input.next_frame(), runtime.camera);
+    look_from_above(*session, runtime, input);
     const auto extent = skatepark::park_extent(park);
     for (const auto corner : {extent.min, extent.max}) {
         const auto at = runtime.camera.world_to_screen(corner);
@@ -62,29 +69,134 @@ TEST_CASE("Every kind of part draws in every turn") {
         auto park = skatepark::reference_park();
         for (auto &part : park)
             part.turn = turn;
-        const auto session = skatepark::create_session(park);
+        const auto session = skatepark::create_session(park, aside);
         SyntheticInput input;
-        session->advance(0, input.next_frame(), runtime.camera);
+        look_from_above(*session, runtime, input);
         CHECK_NOTHROW(session->render(runtime));
     }
 }
 
-TEST_CASE("The wheel zooms between the whole park and close by, and the keys stay over the park") {
+TEST_CASE("The camera follows the rider, the wheel zooms, and C shows the whole park and back") {
     Runtime runtime("Skatepark zoom", 1280, 800);
-    const auto session = skatepark::create_session(skatepark::reference_park());
+    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    SyntheticInput input;
+    const auto frame = [&](double elapsed) { session->advance(elapsed, input.next_frame(), runtime.camera); };
+    const auto off_center = [&] {
+        const auto at = session->rider().state().board.pose().position;
+        return kinetra::length(kinetra::Vec2{at.x, at.y} - runtime.camera.position);
+    };
+    frame(0);
+    const float usual = runtime.camera.pixels_per_unit;
+    input.press(Key::w);
+    for (int i = 0; i < 60; ++i)
+        frame(1.0 / 60);
+    CHECK(session->rider().speed() > 3);
+    CHECK(off_center() < 0.1f);
+    input.scroll(3);
+    frame(0);
+    CHECK(runtime.camera.pixels_per_unit > usual);
+    input.scroll(-50);
+    frame(0);
+    input.tap(Key::c);
+    const float furthest = runtime.camera.pixels_per_unit;
+    frame(0);
+    CHECK(runtime.camera.pixels_per_unit == doctest::Approx(furthest));
+    CHECK(off_center() > 1);
+    input.tap(Key::c);
+    frame(0);
+    CHECK(off_center() < 0.1f);
+}
+
+TEST_CASE("Keys ride, pause and restart, and the strip tells speed, height and state") {
+    Runtime runtime("Skatepark ride", 1280, 800);
+    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    SyntheticInput input;
+    const auto run = [&](double seconds) {
+        for (int i = 0; i < static_cast<int>(seconds * 60); ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    };
+    const auto shown = [&](std::string_view text) {
+        for (const auto &row : session->status())
+            for (const auto &item : row)
+                if (item.value == text)
+                    return true;
+        return false;
+    };
+    run(0.2);
+    CHECK(shown("Riding"));
+    CHECK(shown("0 km/h"));
+    const auto start = session->rider().state().board.position;
+    input.press(Key::up);
+    run(0.7);
+    input.release(Key::up);
+    CHECK_FALSE(shown("0 km/h"));
+    input.tap(Key::space);
+    run(0.5);
+    CHECK(shown("In the air"));
+    input.tap(Key::p);
+    run(0.1);
+    CHECK(session->paused());
+    CHECK(shown("Paused"));
+    const auto ticks = session->rider().state().ticks;
+    run(0.5);
+    CHECK(session->rider().state().ticks == ticks);
+    input.tap(Key::r);
+    run(0.1);
+    input.tap(Key::p);
+    run(0.1);
+    CHECK(session->rider().state().ticks > ticks);
+    CHECK(kinetra::length(session->rider().state().board.position - start) < 0.05f);
+}
+
+TEST_CASE("A tap between two ticks is not lost") {
+    Runtime runtime("Skatepark tap", 640, 480);
+    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    SyntheticInput input;
+    for (int i = 0; i < 10; ++i)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    input.tap(Key::space);
+    for (int i = 0; i < 400; ++i)
+        session->advance(1.0 / 960, input.next_frame(), runtime.camera);
+    CHECK(session->rider().state().pops == 1);
+}
+
+TEST_CASE("Fingers ride: the stick left, POP right") {
+    Runtime runtime("Skatepark touch", 1280, 800);
+    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    SyntheticInput input;
+    const auto run = [&](int frames) {
+        for (int i = 0; i < frames; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    };
+    input.touch_tap(9, {640, 260});
+    run(3);
+    input.touch_down(1, {150, 650});
+    run(2);
+    input.touch_move(1, {150, 540});
+    run(60);
+    CHECK(session->rider().speed() > 3);
+    CHECK_NOTHROW(session->render(runtime));
+    input.touch_up(1);
+    run(2);
+    bool popped = false;
+    for (float x = 1240; x > 700 && !popped; x -= 40)
+        for (float y = 780; y > 500 && !popped; y -= 40) {
+            input.touch_tap(2, {x, y});
+            run(30);
+            popped = session->rider().state().pops > 0;
+        }
+    CHECK(popped);
+}
+
+TEST_CASE("The rider is drawn where the rider is, riding and fallen") {
+    Runtime runtime("Skatepark rider", 1280, 800);
+    runtime.reader().read_back(true);
+    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
     SyntheticInput input;
     session->advance(0, input.next_frame(), runtime.camera);
-    const float whole = runtime.camera.pixels_per_unit;
-    session->advance(0, input.scroll(5).next_frame(), runtime.camera);
-    CHECK(runtime.camera.pixels_per_unit > whole);
-    session->advance(0, input.scroll(-50).next_frame(), runtime.camera);
-    CHECK(runtime.camera.pixels_per_unit == doctest::Approx(whole));
-    const float start = runtime.camera.position.x;
-    input.press(Key::d);
-    for (int frame = 0; frame < 100; ++frame)
-        session->advance(0.1, input.next_frame(), runtime.camera);
-    CHECK(runtime.camera.position.x > start);
-    CHECK(runtime.camera.position.x <= skatepark::park_extent(skatepark::reference_park()).max.x);
+    session->render(runtime);
+    const auto marker = seen_at(runtime, runtime.camera.position);
+    CHECK(marker[0] > marker[2] + 100);
 }
 
 TEST_CASE("The basin of a turned bowl is drawn where the part places it") {
@@ -103,9 +215,9 @@ TEST_CASE("The basin of a turned bowl is drawn where the part places it") {
         CAPTURE(turn);
         bowl.turn = turn;
         REQUIRE(skatepark::park_problems({bowl}).empty());
-        const auto session = skatepark::create_session({bowl});
+        const auto session = skatepark::create_session({bowl}, aside);
         SyntheticInput input;
-        session->advance(0, input.next_frame(), runtime.camera);
+        look_from_above(*session, runtime, input);
         session->render(runtime);
         const auto light_at = [&](kinetra::Vec2 local) {
             return brightness(seen_at(runtime, skatepark::in_park(bowl, local)));
@@ -131,9 +243,9 @@ TEST_CASE("What stands on a platform is seen on it, whatever the order of the pa
                                         {skatepark::Size::width, 2},
                                         {skatepark::Size::height, 0.25f}}};
     for (const auto &park : {skatepark::Park{platform, pad}, skatepark::Park{pad, platform}}) {
-        const auto session = skatepark::create_session(park);
+        const auto session = skatepark::create_session(park, aside);
         SyntheticInput input;
-        session->advance(0, input.next_frame(), runtime.camera);
+        look_from_above(*session, runtime, input);
         session->render(runtime);
         const auto wood = seen_at(runtime, {0, 0}), concrete = seen_at(runtime, {2, 0});
         CHECK(wood[0] > wood[2] + 50);
@@ -159,9 +271,9 @@ TEST_CASE("A funbox is drawn only where one of its pieces takes a place") {
     auto without_bench = funbox;
     without_bench.sizes[skatepark::Size::bench_height] = 0;
     for (const auto &part : {funbox, without_bench}) {
-        const auto session = skatepark::create_session({part});
+        const auto session = skatepark::create_session({part}, aside);
         SyntheticInput input;
-        session->advance(0, input.next_frame(), runtime.camera);
+        look_from_above(*session, runtime, input);
         session->render(runtime);
         const auto free = seen_at(runtime, {-1.75f, 2});
         CHECK(seen_at(runtime, {-1, 1}) != free);

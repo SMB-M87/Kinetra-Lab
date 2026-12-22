@@ -105,25 +105,26 @@ class ControlledRun {
     }
 
     std::vector<kinetra::ControlCommand> commands() {
-        return {{.name = "go",
-                 .run =
-                     [this](Words words) {
-                         if (words.size() != 2)
-                             throw std::invalid_argument("usage: go <x> <y>");
-                         controls_.direction = {share(words[0]), share(words[1])};
-                     }},
-                {.name = "hold", .run = [this](Words words) { button(words, "hold pop|trick") = true; }},
-                {.name = "release", .run = [this](Words words) { button(words, "release pop|trick") = false; }},
-                {.name = "restart",
-                 .run =
-                     [this](Words words) {
-                         none(words, "restart");
-                         controls_.restart = true;
-                     }},
-                {.name = "observe", .query = [this](Words words) {
-                     none(words, "observe");
-                     return observation(rider_);
-                 }}};
+        return {
+            {.name = "go",
+             .run =
+                 [this](Words words) {
+                     if (words.size() != 2)
+                         throw std::invalid_argument("usage: go <x> <y>");
+                     controls_.direction = {share(words[0]), share(words[1])};
+                 }},
+            {.name = "hold", .run = [this](Words words) { button(words, "hold pop|trick") = true; }},
+            {.name = "release", .run = [this](Words words) { button(words, "release pop|trick") = false; }},
+            {.name = "restart",
+             .run =
+                 [this](Words words) {
+                     none(words, "restart");
+                     controls_.restart = true;
+                 }},
+            {.name = "observe", .query = [this](Words words) {
+                 none(words, "observe");
+                 return observation(rider_);
+             }}};
     }
 
     ParkScene park_;

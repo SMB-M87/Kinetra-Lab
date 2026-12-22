@@ -34,11 +34,14 @@ class Builder {
                                 {kinetra::to_world(pose_, local.position), pose_.rotation * local.rotation}},
                           surface});
     }
-    void add(kinetra::SolidShape shape, const Pose &local = {}) { add(std::move(shape), local, part_.surface); }
+    void add(kinetra::SolidShape shape, const Pose &local = {}) {
+        add(std::move(shape), local, part_.surface);
+    }
 
     void box(kinetra::Aabb box, float bottom, float top, bool slides = false) {
         prism({{box.min.x, bottom}, {box.min.x, top}, {box.max.x, top}, {box.max.x, bottom}}, box.min.y,
-              box.max.y, slides ? std::initializer_list<std::size_t>{1, 2} : std::initializer_list<std::size_t>{},
+              box.max.y,
+              slides ? std::initializer_list<std::size_t>{1, 2} : std::initializer_list<std::size_t>{},
               slides);
     }
     void prism(std::initializer_list<Vec2> profile, float right, float left,
@@ -126,10 +129,9 @@ void build_bowl(Builder &builder, kinetra::Aabb box) {
         const auto straight = kinetra::tube_between(kinetra::at_height(start, level),
                                                     kinetra::at_height(end, level), coping_radius);
         builder.add(straight.shape(), straight.pose(), Surface::metal);
-        builder.add(kinetra::Tube{{.radius = coping_radius,
-                                   .length = kinetra::asin(1) * around,
-                                   .bend = around}},
-                    {kinetra::at_height(end, level), facing(on)}, Surface::metal);
+        builder.add(
+            kinetra::Tube{{.radius = coping_radius, .length = kinetra::asin(1) * around, .bend = around}},
+            {kinetra::at_height(end, level), facing(on)}, Surface::metal);
     }
 }
 
@@ -159,10 +161,10 @@ void build_funbox(Builder &builder, const Part &part) {
     const auto box = whole.front().box;
     const float deck = box.min.x + builder.size(Size::deck);
     const float half_deck = builder.size(Size::deck_width) / 2, height = builder.size(Size::height);
-    const std::array corners{Vec3{box.min.x, box.min.y, 0},  Vec3{box.max.x, box.min.y, 0},
-                             Vec3{box.max.x, box.max.y, 0},  Vec3{box.min.x, box.max.y, 0},
+    const std::array corners{Vec3{box.min.x, box.min.y, 0},       Vec3{box.max.x, box.min.y, 0},
+                             Vec3{box.max.x, box.max.y, 0},       Vec3{box.min.x, box.max.y, 0},
                              Vec3{box.min.x, -half_deck, height}, Vec3{deck, -half_deck, height},
-                             Vec3{deck, half_deck, height},  Vec3{box.min.x, half_deck, height}};
+                             Vec3{deck, half_deck, height},       Vec3{box.min.x, half_deck, height}};
     const std::array lips{Block::CornerPair{4, 5}, Block::CornerPair{5, 6}, Block::CornerPair{6, 7}};
     builder.add(Block{corners, lips});
     for (const auto &piece : whole | std::views::drop(1))
@@ -191,7 +193,8 @@ void build_rail(Builder &builder, kinetra::Aabb box, bool round) {
     const int gaps = 1 + static_cast<int>((last - first) / post_spacing);
     for (int post = 0; post <= gaps; ++post) {
         const float at =
-            kinetra::lerp(Vec2{first, 0}, Vec2{last, 0}, static_cast<float>(post) / static_cast<float>(gaps)).x;
+            kinetra::lerp(Vec2{first, 0}, Vec2{last, 0}, static_cast<float>(post) / static_cast<float>(gaps))
+                .x;
         if (round)
             builder.tube({at, 0, 0}, {at, 0, middle + half}, half, Surface::metal);
         else
@@ -216,7 +219,10 @@ void build_down_ledge(Builder &builder, const Part &part) {
     for (const auto &piece : pieces(part)) {
         const auto &box = piece.box;
         if (piece.bottom < 0)
-            builder.prism({{box.min.x, -drop}, {box.min.x, piece.top}, {box.max.x, piece.top - drop}, {box.max.x, -drop}},
+            builder.prism({{box.min.x, -drop},
+                           {box.min.x, piece.top},
+                           {box.max.x, piece.top - drop},
+                           {box.max.x, -drop}},
                           box.min.y, box.max.y, {1, 2}, true);
         else
             builder.box(box, piece.bottom, piece.top, true);
@@ -225,8 +231,8 @@ void build_down_ledge(Builder &builder, const Part &part) {
 
 void build_speed_bump(Builder &builder, kinetra::Aabb box) {
     const float half = box.max.x, height = builder.size(Size::height);
-    const float crest = std::min({builder.size(Size::crest_radius), half,
-                                  (half * half + height * height) / (2 * height)});
+    const float crest =
+        std::min({builder.size(Size::crest_radius), half, (half * half + height * height) / (2 * height)});
     const Vec2 crown{0, height - crest};
     const float touching_sides =
         (kinetra::dot(crown, crown) + (half - crest) * (half + crest)) / (2 * height);
@@ -300,8 +306,8 @@ std::vector<PartSolid> solids(const Part &part) {
         build_bank(builder, box);
         break;
     case PartKind::kicker:
-        builder.prism({{box.min.x, 0}, {box.max.x, 0}, {box.min.x + part.sizes[Size::crest], height}}, box.min.y,
-                      box.max.y, {2});
+        builder.prism({{box.min.x, 0}, {box.max.x, 0}, {box.min.x + part.sizes[Size::crest], height}},
+                      box.min.y, box.max.y, {2});
         break;
     case PartKind::funbox:
         build_funbox(builder, part);

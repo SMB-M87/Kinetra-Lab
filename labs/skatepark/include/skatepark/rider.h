@@ -21,7 +21,7 @@ struct RiderState {
     float travel{1};
     float stance_seconds{};
     float push_left{};
-    float stopped_seconds{}, backing{}, brace{};
+    float stopped_seconds{}, backing{};
     float still_seconds{}, air_seconds{}, safe_age{};
     kinetra::Pose safe{}, next_safe{};
     bool proven{};
@@ -57,8 +57,7 @@ class Rider {
     void on_the_ground(const RideControls &controls, kinetra::RollingControls &out);
     void push(const RideControls &controls, kinetra::RollingControls &out);
     void slow_down(const RideControls &controls, kinetra::RollingControls &out);
-    bool slope_ahead(const kinetra::SolidScene &scene) const;
-    void move_weight(const kinetra::SolidScene &scene, const RideControls &controls, kinetra::RollingControls &out);
+    void move_weight(const RideControls &controls, kinetra::RollingControls &out);
 
     kinetra::RollingBody body_;
     kinetra::Pose start_;

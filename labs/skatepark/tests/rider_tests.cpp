@@ -1,0 +1,344 @@
+#include "ride_helpers.h"
+
+#include <kinetra/simulation/snapshot.h>
+#include <kinetra/view/synthetic_input.h>
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <initializer_list>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+using namespace skatepark;
+using namespace skatepark::testing;
+using doctest::Approx;
+using kinetra::Key;
+
+static_assert(kinetra::Snapshot<RiderState>);
+
+namespace {
+
+constexpr float km_per_hour = 3.6f;
+constexpr RideControls up{.direction = {0, 1}}, down{.direction = {0, -1}}, left{.direction = {-1, 0}},
+    right{.direction = {1, 0}}, popping{.pop = true};
+
+Part ledge(float height) {
+    return {.kind = PartKind::ledge,
+            .sizes = {{Size::length, 6}, {Size::width, 1.5f}, {Size::height, height}}};
+}
+Part bank(float height, float length) {
+    return {.kind = PartKind::bank,
+            .turn = 4,
+            .sizes = {{Size::length, length}, {Size::width, 6}, {Size::height, height}, {Size::deck, 2}}};
+}
+Part wall() {
+    return {.kind = PartKind::platform,
+            .place = {6, 0},
+            .sizes = {{Size::length, 2}, {Size::width, 10}, {Size::height, 2}}};
+}
+
+Spot in_the_bowl() {
+    return {.place = {-5, 1.8f}};
+}
+
+float turned(const RideControls &controls, float speed, float help = feel::help) {
+    Ride ride({ground()}, {}, help);
+    ride.roll(speed);
+    ride.go(0.5f, controls);
+    return ride.at().y;
+}
+
+}
+
+TEST_CASE("One push gives about 15 km/h, and holding up keeps pushing to a top speed") {
+    Ride ride({ground()}, {.place = {-20, 0}});
+    ride.push_once();
+    CHECK(ride.rider.speed() * km_per_hour == Approx(15).epsilon(0.07));
+    CHECK(ride.at().x > -20);
+    ride.go(4, up);
+    CHECK(ride.fastest > feel::push_top_speed - 0.2f);
+    CHECK(ride.fastest < feel::push_top_speed + 0.2f);
+    CHECK(ride.rider.state().falls == 0);
+}
+
+TEST_CASE("A pop lifts the board about 0.7 m from a tap and from a crouch, standing and rolling") {
+    for (const float speed : {0.f, 4.f})
+        for (const float held : {feel::tick_seconds, 0.6f}) {
+            CAPTURE(speed);
+            CAPTURE(held);
+            Ride ride({ground()}, {.place = {-10, 0}});
+            ride.roll(speed);
+            ride.go(0.25f);
+            ride.go(held, popping);
+            CHECK(ride.highest < 0.02f);
+            ride.go(1.5f);
+            CHECK(ride.highest == Approx(0.72f).epsilon(0.12));
+            CHECK(ride.rider.state().pops == 1);
+            CHECK(ride.rider.state().falls == 0);
+            CHECK(ride.rider.state().stance == Stance::riding);
+            CHECK_FALSE(ride.rider.airborne());
+        }
+}
+
+TEST_CASE("Holding POP crouches and does not jump before it is released") {
+    Ride ride({ground()});
+    ride.go(2, popping);
+    CHECK(ride.rider.state().stance == Stance::crouching);
+    CHECK(ride.rider.state().board.weight.z == Approx(feel::crouch).epsilon(0.02));
+    CHECK(ride.rider.state().pops == 0);
+    CHECK(ride.highest < 0.02f);
+}
+
+TEST_CASE("Down brakes to a stop, and held on it rolls slowly back") {
+    Ride ride({ground()}, {.place = {-5, 0}});
+    ride.roll(4);
+    ride.go(1.6f, down);
+    CHECK(ride.rider.speed() < feel::back_off_speed);
+    const float stopped = ride.at().x;
+    CHECK(stopped < 0);
+    ride.go(2, down);
+    CHECK(ride.at().x < stopped - 0.5f);
+    CHECK(ride.fastest < feel::back_off_top_speed + 0.1f);
+}
+
+TEST_CASE("Left and right steer to the rider's left and right, forward and backwards") {
+    for (const float speed : {3.f, 5.f}) {
+        CAPTURE(speed);
+        CHECK(turned(left, speed) > 0.1f);
+        CHECK(turned(right, speed) < -0.1f);
+        CHECK(turned(right, -speed) > 0.1f);
+        CHECK(turned(left, -speed) < -0.1f);
+        CHECK(turned({}, speed) == Approx(0).scale(1).epsilon(0.01));
+    }
+}
+
+TEST_CASE("Riding backwards, up pushes on in the way the rider goes") {
+    Ride ride({ground()}, {.place = {10, 0}});
+    ride.roll(-2);
+    ride.go(0.6f, up);
+    CHECK(ride.rider.state().travel < 0);
+    CHECK(ride.rider.state().board.forward_speed() < -3);
+}
+
+TEST_CASE("In the air left and right turn the board") {
+    for (const auto &[controls, sign] : {std::pair{left, 1.f}, std::pair{right, -1.f}}) {
+        Ride ride({ground()});
+        ride.go(0.1f);
+        ride.go(feel::tick_seconds, popping);
+        ride.go(0.45f);
+        REQUIRE(ride.rider.airborne());
+        ride.go(0.25f, controls);
+        CHECK(ride.rider.state().board.forward().y * sign > 0.3f);
+    }
+}
+
+TEST_CASE("A rider drops in from the deck of a quarter and comes out at the other side of the hollow") {
+    const Part near{
+        .kind = PartKind::quarter,
+        .place = {-6, 0},
+        .sizes = {{Size::width, 6}, {Size::height, 1.5f}, {Size::radius, 1.8f}, {Size::deck, 1.4f}}};
+    auto far = near;
+    far.place = {6, 0};
+    far.turn = 4;
+    const Park park{ground(), near, far};
+    REQUIRE(park_problems(park).empty());
+    Ride ride(park, {.place = {-7.2f, 0}});
+    CHECK(ride.rider.height() == Approx(1.5f).epsilon(0.02));
+    ride.push_once(0.9f);
+    CHECK(ride.at().x > -4);
+    CHECK(ride.rider.height() < 0.1f);
+    CHECK(ride.rider.speed() * km_per_hour > 14);
+    ride.go(3.5f);
+    CHECK(ride.highest > 0.9f);
+    CHECK(ride.at().x < 7);
+    ride.go(3);
+    CHECK(ride.rider.state().falls == 0);
+}
+
+TEST_CASE("A pop at speed lands on a ledge and rolls along it") {
+    const Park park{ground(), ledge(0.4f)};
+    Ride ride(park, {.place = {-6, 0}});
+    ride.roll(4);
+    ride.go(0.25f);
+    ride.go(0.15f, popping);
+    ride.go(1.1f);
+    CHECK(ride.at().x > -2.5f);
+    CHECK(ride.at().x < 2.5f);
+    CHECK(ride.rider.height() == Approx(0.4f).epsilon(0.03));
+    CHECK(ride.rider.state().board.wheels_touching() == kinetra::RollingState::wheel_count);
+    CHECK(ride.rider.state().falls == 0);
+}
+
+TEST_CASE("Holding up in the bowl keeps the height, and without it the ride dies down") {
+    const auto park = reference_park();
+    Ride pumped(park, in_the_bowl()), passive(park, in_the_bowl());
+    const float floor = pumped.rider.height();
+    pumped.push_once();
+    passive.push_once();
+    pumped.go(20, up);
+    passive.go(20);
+    pumped.go(6, up);
+    passive.go(6);
+    CHECK(pumped.highest - floor > 0.8f);
+    CHECK(passive.highest - floor < 0.15f);
+    CHECK(pumped.rider.state().falls == 0);
+    CHECK(passive.rider.state().falls == 0);
+}
+
+TEST_CASE("A rider climbs a bank as steep as the steepest of the park at every speed, helped by default") {
+    const Park park{ground(), bank(1.35f, 2.34f)};
+    REQUIRE(park_problems(park).empty());
+    const auto falls = [&](float speed, float help) {
+        Ride ride(park, {.place = {-6, 0}}, help);
+        ride.roll(speed);
+        ride.go(3);
+        return ride.rider.state().falls;
+    };
+    for (const float speed : {3.f, 4.f, 5.f, 6.f}) {
+        CAPTURE(speed);
+        CHECK(falls(speed, feel::help) == 0);
+    }
+    CHECK(falls(5, 0) > 0);
+}
+
+TEST_CASE("After a fall the rider gets up at the last safe place, and restart goes to the start") {
+    Ride ride({ground(), wall()}, {.place = {-12, 0}});
+    ride.go(1);
+    ride.roll(6);
+    while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 1200)
+        ride.go(feel::tick_seconds);
+    REQUIRE(ride.rider.state().falls == 1);
+    CHECK(ride.rider.state().stance == Stance::fallen);
+    const float fallen_at = ride.at().x;
+    CHECK(fallen_at > 3);
+    ride.go(feel::lie_seconds + 0.1f);
+    CHECK(ride.rider.state().stance == Stance::riding);
+    CHECK(ride.at().x > -11);
+    CHECK(ride.at().x < fallen_at - 0.5f);
+    CHECK(ride.rider.state().board.wheels_touching() == kinetra::RollingState::wheel_count);
+    ride.go(feel::tick_seconds, {.restart = true});
+    CHECK(ride.at().x == Approx(-12));
+    CHECK(ride.rider.speed() == 0);
+    CHECK(ride.rider.state().falls == 1);
+}
+
+TEST_CASE("A rider who leaves the park gets up again in it") {
+    Ride ride({ground(10, 10)}, {.place = {0, 0}});
+    ride.go(1);
+    ride.roll(8);
+    ride.go(5);
+    CHECK(ride.rider.state().falls > 0);
+    CHECK(ride.rider.state().stance == Stance::riding);
+    CHECK(ride.at().x < 5);
+    CHECK(ride.rider.height() == Approx(0).scale(1).epsilon(0.02));
+}
+
+TEST_CASE("The reference park starts its rider standing on level ground") {
+    Ride ride(reference_park(), reference_start());
+    const auto start = ride.at();
+    ride.go(3);
+    CHECK(kinetra::length(ride.at() - start) < 0.05f);
+    CHECK(ride.rider.state().falls == 0);
+    CHECK(ride.rider.state().board.wheels_touching() == kinetra::RollingState::wheel_count);
+    ride.push_once(1);
+    CHECK(ride.rider.state().falls == 0);
+}
+
+TEST_CASE("Riders in one scene do not change each other's ride") {
+    const auto place = park_scene(reference_park());
+    Rider one(place.scene, reference_start()), alone(place.scene, reference_start()),
+        other(place.scene, in_the_bowl());
+    for (int i = 0; i < 240; ++i) {
+        one.step(place.scene, up);
+        other.step(place.scene, left);
+    }
+    for (int i = 0; i < 240; ++i)
+        alone.step(place.scene, up);
+    CHECK(one.state() == alone.state());
+}
+
+TEST_CASE("A stored ride goes on exactly as the one it was taken from") {
+    const auto park = reference_park();
+    Ride ride(park, reference_start());
+    for (const auto &controls : {up, left, popping, RideControls{}, right, down, up}) {
+        ride.go(0.7f, controls);
+        std::stringstream text;
+        ride.rider.state().store(text);
+        const auto restored = RiderState::restored(text);
+        REQUIRE(restored == ride.rider.state());
+        CHECK(restored.fingerprint() == ride.rider.state().fingerprint());
+        Ride other(park, reference_start());
+        other.rider.state(restored);
+        auto same = ride.rider;
+        for (int i = 0; i < 60; ++i) {
+            other.rider.step(other.place.scene, controls);
+            same.step(ride.place.scene, controls);
+        }
+        CHECK(other.rider.state() == same.state());
+    }
+}
+
+TEST_CASE("A stored ride that is cut off or has an unknown stance is refused") {
+    Ride ride({ground()});
+    std::stringstream text;
+    ride.rider.state().store(text);
+    const auto whole = text.str();
+    std::istringstream cut(whole.substr(0, whole.size() / 2));
+    CHECK_THROWS_AS(RiderState::restored(cut), std::runtime_error);
+    auto unknown = ride.rider.state();
+    unknown.stance = Stance::count;
+    std::stringstream wrong;
+    unknown.store(wrong);
+    CHECK_THROWS_AS(RiderState::restored(wrong), std::runtime_error);
+}
+
+TEST_CASE("Every part of a rider's state is in its fingerprint") {
+    const RiderState state = Ride({ground()}).rider.state();
+    const auto changed = [&](auto change) {
+        auto other = state;
+        change(other);
+        return other.fingerprint() != state.fingerprint();
+    };
+    CHECK(changed([](RiderState &s) { s.board.position.x += 1; }));
+    CHECK(changed([](RiderState &s) { s.stance = Stance::popping; }));
+    CHECK(changed([](RiderState &s) { s.travel = -1; }));
+    CHECK(changed([](RiderState &s) { s.stance_seconds += 1; }));
+    CHECK(changed([](RiderState &s) { s.push_left += 1; }));
+    CHECK(changed([](RiderState &s) { s.stopped_seconds += 1; }));
+    CHECK(changed([](RiderState &s) { s.backing = 1; }));
+    CHECK(changed([](RiderState &s) { s.still_seconds += 1; }));
+    CHECK(changed([](RiderState &s) { s.air_seconds += 1; }));
+    CHECK(changed([](RiderState &s) { s.safe_age += 1; }));
+    CHECK(changed([](RiderState &s) { s.safe.position.y += 1; }));
+    CHECK(changed([](RiderState &s) { s.next_safe.rotation.z += 1; }));
+    CHECK(changed([](RiderState &s) { s.proven = !s.proven; }));
+    CHECK(changed([](RiderState &s) { ++s.ticks; }));
+    CHECK(changed([](RiderState &s) { ++s.falls; }));
+    CHECK(changed([](RiderState &s) { ++s.pops; }));
+}
+
+TEST_CASE("Keys and controller give the same direction, POP and TRICK") {
+    const auto read = [](std::initializer_list<Key> keys) {
+        kinetra::SyntheticInput input;
+        for (const auto key : keys)
+            input.press(key);
+        return ride_controls(kinetra::read_actions(input.next_frame(), bindings()));
+    };
+    for (const auto key : {Key::w, Key::up, Key::pad_up})
+        CHECK(read({key}).direction == kinetra::Vec2{0, 1});
+    for (const auto key : {Key::s, Key::down, Key::pad_down})
+        CHECK(read({key}).direction == kinetra::Vec2{0, -1});
+    for (const auto key : {Key::a, Key::left, Key::pad_left})
+        CHECK(read({key}).direction == kinetra::Vec2{-1, 0});
+    for (const auto key : {Key::d, Key::right, Key::pad_right})
+        CHECK(read({key}).direction == kinetra::Vec2{1, 0});
+    for (const auto key : {Key::space, Key::pad_a})
+        CHECK(read({key}).pop);
+    for (const auto key : {Key::f, Key::pad_b})
+        CHECK(read({key}).trick);
+    CHECK(read({Key::r}).restart);
+    CHECK(read({}) == RideControls{});
+}
