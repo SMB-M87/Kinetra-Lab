@@ -209,6 +209,28 @@ class CampTests(unittest.TestCase):
         self.assertIsNone(made.straight)
         self.assertNotIn("set out for the ford", ford.report([ford.Seed(1, trips=[made], after=[made])]))
 
+    def test_a_trip_that_turned_back_and_never_set_out_again_still_tells_it_turned_back(self):
+        given_up = ford.trip_of(between(1, 500, 0.3, turns=1), TICK)
+        self.assertRegex(ford.report([ford.Seed(1, trips=[given_up], after=[given_up])]), r"turned back 1\b")
+
+    def test_the_least_trips_of_the_command_line_hold_for_the_camp_too(self):
+        write_seed(self.output, 1, [between(10, 100, 0.2), between(300, 400, 0.9)], events=[crossed(200)])
+        for least, answer in (("1", "1 of the 1 seeds with at least 1 trips"), ("2", "0 of the 0 seeds")):
+            out = io.StringIO()
+            with self.subTest(least=least), redirect_stdout(out):
+                self.assertEqual(ford.main([str(self.output), "--least", least]), 0)
+            self.assertIn(answer, out.getvalue())
+
+    def test_with_a_control_the_trips_after_are_read_from_each_runs_own_crossing(self):
+        run, control = self.output / "run", self.output / "control"
+        write_seed(run, 1, [between(10, 90, 0.1)] * 3 + [between(200, 300, 0.8)] * 3, events=[crossed(100)])
+        write_seed(control, 1, [between(200, 300, 0.1)] * 3 + [between(500, 600, 0.5)] * 3, events=[crossed(400)])
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(ford.main([str(run), "--control", str(control)]), 0)
+        self.assertIn("After the camp knew a ford, over 1 seeds", out.getvalue())
+        self.assertIn("median gain in directness +0.300, higher on 1 of 1 pairs", out.getvalue())
+
 
 class CampGainTests(unittest.TestCase):
     def pair(self, seed: int, run: float, control: float, trips: int = 3) -> tuple[ford.Family, ford.Family]:
