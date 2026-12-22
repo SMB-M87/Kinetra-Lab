@@ -1,3 +1,5 @@
+#include "ride_helpers.h"
+
 #include "skatepark/presentation/session.h"
 #include "skatepark/presentation/top_view.h"
 
@@ -221,15 +223,32 @@ TEST_CASE("Two fingers ride and pop at once, and lifting both lets go of everyth
     CHECK(state.pops == 1);
 }
 
-TEST_CASE("The rider is drawn where the rider is, riding and fallen") {
+TEST_CASE("The rider is drawn where the rider is, riding and fallen in another color") {
     Runtime runtime("Skatepark rider", 1280, 800);
     runtime.reader().read_back(true);
-    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    const skatepark::Park park{skatepark::testing::ground(),
+                               {.kind = skatepark::PartKind::platform,
+                                .place = {6, 0},
+                                .sizes = {{skatepark::Size::length, 2},
+                                          {skatepark::Size::width, 10},
+                                          {skatepark::Size::height, 2}}}};
+    const auto session = skatepark::create_session(park, {});
+    const auto &state = session->rider().state();
     SyntheticInput input;
+    const auto marker = [&] {
+        session->render(runtime);
+        return seen_at(runtime, {state.board.position.x, state.board.position.y});
+    };
     session->advance(0, input.next_frame(), runtime.camera);
-    session->render(runtime);
-    const auto marker = seen_at(runtime, runtime.camera.position);
-    CHECK(marker[0] > marker[2] + 100);
+    const auto riding = marker();
+    CHECK(riding[0] > riding[2] + 100);
+    input.press(Key::w);
+    for (int i = 0; i < 300 && state.stance != skatepark::Stance::fallen; ++i)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    REQUIRE(state.stance == skatepark::Stance::fallen);
+    const auto fallen = marker();
+    CHECK(fallen[0] > fallen[2] + 100);
+    CHECK(fallen[1] + 50 < riding[1]);
 }
 
 TEST_CASE("The basin of a turned bowl is drawn where the part places it") {

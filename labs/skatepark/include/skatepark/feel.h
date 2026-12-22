@@ -8,6 +8,8 @@ inline constexpr float tick_seconds = 1.f / static_cast<float>(ticks_per_second)
 inline constexpr float help = 1;
 inline constexpr float balance_help = 400, settle_help = 1000, landing_help = 500, landing_sight = 0.8f;
 
+inline constexpr float stick_held = 0.35f;
+
 inline constexpr float push_force = 520, push_seconds = 0.6f, push_rest = 0.45f;
 inline constexpr float push_top_speed = 5;
 inline constexpr float push_flatness = 0.94f;
@@ -24,9 +26,11 @@ inline constexpr float stand = 0.6f, crouch = 0.42f, crouch_enough = 0.5f, stret
 inline constexpr float weight_speed = 1.2f, weight_acceleration = 8;
 inline constexpr float pop_speed = 3.4f, pop_acceleration = 45, pop_seconds = 0.25f, tuck_speed = 2;
 
-inline constexpr float pump_low = 0.5f, pump_high = 0.7f;
+inline constexpr float lean_back = 0.3f, nose_down = 0.1f;
+
+inline constexpr float pump_low = 0.45f, pump_high = 0.75f;
 inline constexpr float pump_turning = 0.8f;
-inline constexpr float pump_speed = 2.5f, pump_acceleration = 14;
+inline constexpr float pump_speed = 3, pump_acceleration = 26;
 
 inline constexpr float air_turn = 5, left_the_ground = 0.15f;
 

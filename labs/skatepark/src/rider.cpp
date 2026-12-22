@@ -62,9 +62,23 @@ bool lies_on_the_weight(const kinetra::RollingState &board) {
            board.weight_contact->normal.z > feel::hung_up_flatness;
 }
 
+bool noses_down(const kinetra::RollingState &board, float travel) {
+    const auto touches = [&board](std::size_t wheel) { return board.wheels[wheel].has_value(); };
+    const bool front = touches(0) || touches(1), back = touches(2) || touches(3);
+    return front != back && board.forward().z * travel < -feel::nose_down;
+}
+
 kinetra::Pose upright(const kinetra::RollingState &board) {
     const auto pose = board.pose();
     return {pose.position, pose.rotation * kinetra::rotation_about({1, 0, 0}, board.axle_lean.front())};
+}
+
+bool holds_up(const RideControls &controls) {
+    return controls.direction.y > feel::stick_held;
+}
+
+bool holds_down(const RideControls &controls) {
+    return controls.direction.y < -feel::stick_held;
 }
 
 bool flat_under(const kinetra::RollingState &board, float flatness) {
@@ -116,8 +130,10 @@ RiderState RiderState::restored(std::istream &in) {
     state.next_safe = read_pose(reader, "next-safe");
     reader.end_line();
     if (!std::ranges::all_of(numbers(state), [](float value) { return std::isfinite(value); }) ||
-        !sound(state.safe) || !sound(state.next_safe))
-        throw std::runtime_error("A rider needs finite values and safe places with a rotation");
+        std::abs(state.travel) != 1 || std::abs(state.backing) > 1 || !sound(state.safe) ||
+        !sound(state.next_safe))
+        throw std::runtime_error(
+            "A rider needs finite values, a direction of 1 or -1 and safe places with a rotation");
     return state;
 }
 
@@ -216,7 +232,7 @@ void Rider::remember_safe_place() {
 void Rider::push(const RideControls &controls, kinetra::RollingControls &out) {
     const auto &board = state_.board;
     const float speed = std::abs(board.forward_speed());
-    if (controls.direction.y > 0 && state_.push_left <= -feel::push_rest)
+    if (holds_up(controls) && state_.push_left <= -feel::push_rest)
         state_.push_left = feel::push_seconds;
     if (state_.push_left > 0 && speed < feel::push_top_speed && flat_under(board, feel::push_flatness))
         out.push = feel::push_force * state_.travel;
@@ -228,6 +244,8 @@ void Rider::slow_down(const RideControls &controls, kinetra::RollingControls &ou
     if (state_.backing != 0) {
         if (along * state_.backing < feel::back_off_top_speed)
             out.push = feel::back_off_force * state_.backing;
+        else
+            out.brake = -controls.direction.y;
         return;
     }
     out.brake = -controls.direction.y;
@@ -241,7 +259,7 @@ void Rider::on_the_ground(const RideControls &controls, kinetra::RollingControls
     const auto &board = state_.board;
     const float speed = std::abs(board.forward_speed());
     out.lean = -controls.direction.x * lean_at(speed) * state_.travel;
-    if (controls.direction.y < 0) {
+    if (holds_down(controls)) {
         slow_down(controls, out);
         return;
     }
@@ -261,10 +279,13 @@ void Rider::move_weight(const RideControls &controls, kinetra::RollingControls &
         out.weight.z = feel::stretch;
         out.weight_speed = feel::pop_speed;
         out.weight_acceleration = feel::pop_acceleration;
+    } else if (state_.backing == 0 && noses_down(board, state_.travel) &&
+               flat_under(board, feel::push_flatness)) {
+        out.weight = {-feel::lean_back * state_.travel, 0, feel::crouch};
     } else if (airborne()) {
         out.weight_speed = feel::tuck_speed;
         out.weight_acceleration = feel::pop_acceleration;
-    } else if (controls.direction.y > 0) {
+    } else if (holds_up(controls)) {
         const float nose_up =
             -kinetra::rotated(board.angular_velocity, kinetra::conjugate(board.rotation)).y * state_.travel;
         const bool hollow = nose_up > feel::pump_turning;
