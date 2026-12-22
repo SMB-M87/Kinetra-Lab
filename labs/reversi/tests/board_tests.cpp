@@ -281,3 +281,45 @@ TEST_CASE("on every line of the board a placement flips the enclosed discs and a
     CHECK(open == 1456);
     CHECK(enclosed == 1036);
 }
+
+TEST_CASE("a disc is stable from a corner on, along a full line, and not on an open edge") {
+    const Position edges = diagram(
+        {"BBB.WW..", "BB......", "B.......", "........", "........", "........", "........", "......WW"},
+        Side::black);
+    CHECK(stable_discs(edges, Side::black) == squares({"a1", "b1", "c1", "a2", "b2", "a3"}));
+    CHECK(stable_discs(edges, Side::white) == squares({"g8", "h8"}));
+
+    const Position full_edge = diagram(
+        {"BWWBWBBW", "...W....", "........", "........", "........", "........", "........", "........"},
+        Side::black);
+    CHECK(stable_discs(full_edge, Side::black) == squares({"a1", "d1", "f1", "g1"}));
+    CHECK(stable_discs(full_edge, Side::white) == squares({"b1", "c1", "e1", "h1"}));
+    CHECK(stable_discs(Position{}, Side::black) == 0);
+}
+
+TEST_CASE("a stable disc keeps its colour to the end of the game") {
+    std::mt19937 random(1302);
+    int seen = 0;
+    for (int round = 0; round < 60; ++round) {
+        Position position;
+        std::array<Bitboard, 2> stable{};
+        while (!finished(position)) {
+            for (const Side side : {Side::black, Side::white}) {
+                Bitboard &kept = stable[static_cast<std::size_t>(side)];
+                REQUIRE((kept & ~stable_discs(position, side)) == 0);
+                kept = stable_discs(position, side);
+            }
+            const std::vector<Move> moves = moves_of(position);
+            position = play(position, moves[random() % moves.size()]);
+        }
+        for (const Side side : {Side::black, Side::white}) {
+            const Bitboard kept = stable[static_cast<std::size_t>(side)];
+            REQUIRE((kept & ~position.of(side)) == 0);
+            seen += disc_count(kept);
+        }
+        if (position.empty() == 0)
+            for (const Side side : {Side::black, Side::white})
+                REQUIRE(stable_discs(position, side) == position.of(side));
+    }
+    CHECK(seen > 0);
+}
