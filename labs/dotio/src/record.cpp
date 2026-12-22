@@ -23,6 +23,15 @@ bool beats(const RoundNumbers &round, const Record &record) {
 
 }
 
+bool valid_date(std::string_view text) {
+    if (text.size() != 10 || text[4] != '-' || text[7] != '-')
+        return false;
+    for (const std::size_t i : {0u, 1u, 2u, 3u, 5u, 6u, 8u, 9u})
+        if (text[i] < '0' || text[i] > '9')
+            return false;
+    return true;
+}
+
 const std::optional<Record> &RecordBook::best(Difficulty difficulty) const {
     return best_[slot(difficulty)];
 }
