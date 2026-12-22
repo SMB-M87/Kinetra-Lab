@@ -1006,8 +1006,8 @@ TEST_CASE("On a phone the strip with the longest trick stays on the screen, off 
                                                                   .device = kinetra::Device::touch}));
             return frame.explained().entries().front().rect;
         };
-        const auto full = strip(longest);
-        CHECK(full.size.x > strip("").size.x);
+        const auto full = strip(longest), without = strip("");
+        CHECK(full.size.x * full.size.y > without.size.x * without.size.y);
         const ui::Rect screen{{0, 0}, viewport};
         CHECK(screen.contains(full.corner));
         CHECK(screen.contains(full.corner + full.size));
@@ -1016,4 +1016,19 @@ TEST_CASE("On a phone the strip with the longest trick stays on the screen, off 
         for (const auto action : skatepark::screen_actions)
             CHECK_FALSE(kinetra_lab::testing::covers(full, skatepark::button_rect(action, viewport)));
     }
+}
+
+TEST_CASE("A second trick that landed together has a place of its own, so the strip can wrap before it") {
+    const auto theme = kinetra::ui::default_theme();
+    const auto row = [&](const std::string &trick) {
+        return skatepark::status_rows(theme, {.trick = trick, .trick_is_new = true, .started = true}).front();
+    };
+    const auto none = row(""), one = row("Kickflip"), two = row("Fakie 50-50 grind + fakie heelflip");
+    REQUIRE(one.size() == none.size() + 1);
+    CHECK(one.back().name == "Trick");
+    CHECK(one.back().value == "Kickflip");
+    REQUIRE(two.size() == none.size() + 2);
+    CHECK(two[two.size() - 2].value == "Fakie 50-50 grind");
+    CHECK(two[two.size() - 2].dot.has_value());
+    CHECK(two.back().value == "+ fakie heelflip");
 }

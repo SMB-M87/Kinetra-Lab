@@ -213,9 +213,10 @@ TEST_CASE("A grind that lets go for a moment starts with one sound, a later one 
     CHECK(again_after(0.2f) == 1);
 }
 
-TEST_CASE("A fall is heard once, in place of the landing") {
+TEST_CASE("A fall is heard once, in place of the landing and the start of a grind") {
     Listener listener({ground()});
-    listener.sound.ticked(listener.ride.rider, {.landing_speed = 4.f, .fell = true}, listener.cues);
+    listener.sound.ticked(listener.ride.rider, {.landing_speed = 4.f, .grind_started = true, .fell = true},
+                          listener.cues);
     CHECK(listener.heard(fall_cue()));
     CHECK(listener.cues.pending().size() == 1);
 }

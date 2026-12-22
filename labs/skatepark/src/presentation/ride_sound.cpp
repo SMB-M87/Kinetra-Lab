@@ -164,7 +164,7 @@ void RideSound::ticked(const Rider &rider, const RideEvents &events, kinetra_lab
         play(fall_cue());
     else if (events.landing_speed)
         play(landing_cue(*events.landing_speed));
-    if (events.grind_started && off_the_edge_seconds_ >= feel::grind_break_seconds)
+    if (!events.fell && events.grind_started && off_the_edge_seconds_ >= feel::grind_break_seconds)
         play(grind_cue(edge_));
     off_the_edge_seconds_ = grinds_ ? 0 : off_the_edge_seconds_ + feel::tick_seconds;
 }

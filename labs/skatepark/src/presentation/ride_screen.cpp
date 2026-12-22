@@ -136,8 +136,13 @@ std::vector<ui::StatusRow> status_rows(const ui::Theme &theme, const Told &told)
     std::vector<ui::StatusRow> rows{{{"Speed", whole_number(told.speed * km_per_hour, "km/h")},
                                      kinetra_lab::running_item(theme, !told.paused),
                                      {"", told.doing}}};
-    if (!told.trick.empty())
-        rows.front().push_back({"Trick", told.trick, told.trick_is_new ? theme.colors.on : theme.colors.dim});
+    if (!told.trick.empty()) {
+        const auto second = told.trick.find(" + ");
+        rows.front().push_back(
+            {"Trick", told.trick.substr(0, second), told.trick_is_new ? theme.colors.on : theme.colors.dim});
+        if (second != std::string::npos)
+            rows.front().push_back({"", told.trick.substr(second + 1)});
+    }
     if (!told.started) {
         const bool touch = told.device == kinetra::Device::touch;
         rows.emplace_back().emplace_back().value =
