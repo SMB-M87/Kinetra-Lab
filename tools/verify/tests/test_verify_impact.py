@@ -296,7 +296,7 @@ def selected_but_not_built(row: vi.Row, suites: dict[str, tuple[str, str]]) -> l
         target
         for target, (prefix, preset) in suites.items()
         if row.regex
-        and preset == row.preset
+        and (row.preset == "graphics" or preset == row.preset)
         and target not in row.targets
         and any(re.search(row.regex, name) for name in (f"{prefix}:case", f"{target}_NOT_BUILT-0"))
     )
