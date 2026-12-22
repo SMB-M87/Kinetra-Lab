@@ -2,5 +2,5 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND AND NOT WIN32)
     add_test(NAME kinetra_evo_observe_seeds
         COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-    set_tests_properties(kinetra_evo_observe_seeds PROPERTIES LABELS unit TIMEOUT 120)
+    set_tests_properties(kinetra_evo_observe_seeds PROPERTIES LABELS "unit;long" TIMEOUT 120)
 endif()

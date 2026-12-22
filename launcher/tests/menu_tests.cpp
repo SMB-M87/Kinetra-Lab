@@ -22,6 +22,8 @@
 #include "launcher/png_reader.h"
 #include "launcher/stills.h"
 #include "reversi/opponents.h"
+#include "reversi/presentation/ladder_file.h"
+#include "reversi/presentation/layout.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
 
@@ -35,6 +37,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -259,7 +262,8 @@ TEST_CASE("dotio offers its difficulties with the configured default") {
     CHECK(launcher::selection(Variant::demo, {0, 42, 2}).configuration == 0);
 }
 
-TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the last difficulty") {
+TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the last difficulty" *
+          doctest::test_suite("long")) {
     launcher::Options options{0, 42, dotio::default_difficulty};
     options.store = std::make_shared<kinetra_lab::MemoryStore>();
     options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
@@ -337,6 +341,76 @@ TEST_CASE("REVERSI plays the seed the launcher was given, with Black for you, at
                   .seed = 1234, .opponent = reversi::Opponent::random, .human = reversi::Side::black});
         CHECK(game->table().match().moves().empty());
     }
+}
+
+TEST_CASE("REVERSI starts the opponent and color it was given, and the color you chose last after that") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.reversi_opponent = reversi::Opponent::strategist;
+    options.reversi_color = reversi::Side::white;
+    CHECK(launcher::selection(Variant::reversi, options).configuration ==
+          std::size_t(reversi::Opponent::strategist));
+    const auto registrations = launcher::applications(options);
+    CHECK(registrations[reversi_row].choice.default_configuration ==
+          std::size_t(reversi::Opponent::strategist));
+    const auto human = [&] {
+        kinetra::Camera2D camera;
+        const auto session = registrations[reversi_row].create(camera, 0);
+        const auto *game = dynamic_cast<const reversi::Session *>(session.get());
+        REQUIRE(game);
+        return game->table().match().settings().human;
+    };
+    CHECK(human() == reversi::Side::white);
+    CHECK(human() == reversi::Side::white);
+    CHECK(reversi::save_color(*options.store, reversi::Side::black));
+    CHECK(human() == reversi::Side::black);
+}
+
+TEST_CASE("each opponent's card tells your games against it, and the menu reads them again") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    for (std::size_t card = 0; card < reversi::opponent_count; ++card)
+        CHECK(reversi_lab.choice.entries.at(card).text == reversi::opponent_cards.at(card).idea);
+    REQUIRE(reversi::keep_result(*options.store, reversi::Opponent::greedy, reversi::Result::won));
+    REQUIRE(reversi::keep_result(*options.store, reversi::Opponent::greedy, reversi::Result::lost));
+    REQUIRE(reversi_lab.refresh);
+    const auto again = reversi_lab.refresh();
+    REQUIRE(again.entries.size() == reversi::opponent_count);
+    CHECK(again.entries.at(1).text.starts_with("1 won, 0 drawn, 1 lost. "));
+    CHECK(again.entries.at(1).text.ends_with(reversi::opponent_cards.at(1).idea));
+    CHECK(again.entries.at(0).text == reversi::opponent_cards.at(0).idea);
+}
+
+TEST_CASE("a game of REVERSI from the menu is on its opponent's card, and on the ladder of the next game") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    const auto greedy = std::size_t(reversi::Opponent::greedy);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto layout = reversi::layout_for(camera.viewport);
+    {
+        const auto session = reversi_lab.create(camera, greedy);
+        const auto *game = dynamic_cast<const reversi::Session *>(session.get());
+        REQUIRE(game);
+        kinetra::SyntheticInput input;
+        session->advance(1.0 / 60, input.next_frame(), camera);
+        const auto first = static_cast<reversi::Square>(std::countr_zero(game->table().match().choices()));
+        for (const kinetra::Vec2 point : {layout.square(first).center(), layout.give_up.center()}) {
+            input.move_to(point).click();
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        }
+        REQUIRE(game->table().match().given_up());
+    }
+    REQUIRE(reversi_lab.refresh);
+    const auto again = reversi_lab.refresh();
+    CHECK(again.entries.at(greedy).text.starts_with("0 won, 0 drawn, 1 lost. "));
+    CHECK(again.entries.at(greedy + 1).text == reversi::opponent_cards.at(greedy + 1).idea);
+    const auto next = reversi_lab.create(camera, std::size_t(reversi::Opponent::solver));
+    const auto *game = dynamic_cast<const reversi::Session *>(next.get());
+    REQUIRE(game);
+    CHECK(game->ladder().tally(reversi::Opponent::greedy) == reversi::Tally{.lost = 1});
+    CHECK(game->ladder().tally(reversi::Opponent::solver) == reversi::Tally{});
 }
 
 TEST_CASE("--habitat names each of Evo's worlds by its label in lower case, and starts the one named") {
@@ -456,7 +530,7 @@ TEST_CASE("difficulty names parse and unknown names are rejected") {
     CHECK_THROWS_AS(dotio::difficulty_index("impossible"), std::invalid_argument);
 }
 
-TEST_CASE("Demo offers its twelve scenarios and starts the selected scene") {
+TEST_CASE("Demo offers its twelve scenarios and starts the selected scene" * doctest::test_suite("long")) {
     const launcher::Options options{0, 42, 0, 2};
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations[demo_row];
@@ -937,6 +1011,22 @@ class FailingStore final : public kinetra_lab::Store {
 };
 }
 
+TEST_CASE("a data folder that cannot be read costs REVERSI its counts, not its cards or its games") {
+    auto store = std::make_shared<FailingStore>();
+    REQUIRE(reversi::keep_result(store->kept, reversi::Opponent::random, reversi::Result::won));
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = store;
+    const auto registrations = launcher::applications(options);
+    const auto &reversi_lab = registrations[reversi_row];
+    store->fail_read = true;
+    CHECK(reversi_lab.refresh().entries.at(0).text == reversi::opponent_cards.at(0).idea);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    CHECK(reversi_lab.create(camera, 0));
+    store->fail_read = false;
+    CHECK(reversi_lab.refresh().entries.at(0).text.starts_with("1 won, 0 drawn, 0 lost. "));
+}
+
 TEST_CASE("a data folder that fails gives a notice or a row that informs, never an ended launcher") {
     auto store = std::make_shared<FailingStore>();
     (void)store->kept.write("demo/scenes/corridor.json",
@@ -1205,8 +1295,12 @@ struct FakeFiles final : kinetra_lab::PageFiles {
     std::vector<std::string> media_types;
     bool refuse_download{false};
     int chosen_count{0}, restarts{0};
-    Choice pick{Choice::waiting};
-    std::string file;
+    kinetra_lab::FileWanted wanted;
+    kinetra_lab::TakenIn pick;
+
+    void choose_text(std::string text) {
+        pick = {kinetra_lab::TakenIn::State::chosen, "chosen.json", std::move(text)};
+    }
 
     bool download(std::string_view name, std::string_view bytes, std::string_view media_type) override {
         if (refuse_download)
@@ -1215,15 +1309,12 @@ struct FakeFiles final : kinetra_lab::PageFiles {
         media_types.emplace_back(media_type);
         return true;
     }
-    void choose() override {
+    void choose(const kinetra_lab::FileWanted &asked) override {
         ++chosen_count;
-        pick = Choice::waiting;
+        wanted = asked;
+        pick = {};
     }
-    Choice chosen(std::string &text) override {
-        if (pick == Choice::chosen)
-            text = file;
-        return pick;
-    }
+    kinetra_lab::TakenIn chosen() override { return pick; }
     void restart() override { ++restarts; }
 };
 
@@ -1269,6 +1360,50 @@ TEST_CASE("MY DATA on the desktop has one row that names the data folder") {
     CHECK(notice(memory.create(camera, 0))->text().find("memory only") != std::string::npos);
 }
 
+namespace {
+class FileListener final : public kinetra::Session {
+  public:
+    explicit FileListener(std::vector<std::string> &heard) : heard_(heard) {}
+    void advance(double, const kinetra::Input &input, kinetra::Camera2D &) override {
+        if (input.file)
+            heard_.push_back(input.file->path);
+    }
+    void render(kinetra::Runtime &) override {}
+    std::string title() override { return "listener"; }
+
+  private:
+    std::vector<std::string> &heard_;
+};
+}
+
+TEST_CASE("a file chosen while MY DATA's notice is open reaches the lab once, after the notice (#475)") {
+    auto data = data_row(std::make_shared<kinetra_lab::MemoryStore>());
+    std::vector<std::string> heard;
+    launcher::WithMyData with(std::make_unique<FileListener>(heard), data.data);
+    kinetra::SyntheticInput input;
+    data.rows[0].on_press();
+    step(with, input.next_frame());
+    REQUIRE(with.notice());
+
+    step(with, input.choose_file("held.txt").next_frame());
+    step(with, input.next_frame());
+    CHECK(with.notice());
+    CHECK(heard.empty());
+    step(with, input.tap(kinetra::Key::pad_a).next_frame());
+    REQUIRE_FALSE(with.notice());
+
+    SUBCASE("in the lab's first frame") {
+        step(with, input.next_frame());
+        step(with, input.next_frame());
+        CHECK(heard == std::vector<std::string>{"held.txt"});
+    }
+    SUBCASE("a newer answer in that frame goes first") {
+        step(with, input.choose_file("newer.txt").next_frame());
+        step(with, input.next_frame());
+        CHECK(heard == std::vector<std::string>{"newer.txt"});
+    }
+}
+
 TEST_CASE("MY DATA's rows do nothing once MY DATA is gone") {
     auto data = data_row(std::make_shared<kinetra_lab::MemoryStore>());
     auto rows = std::move(data.rows);
@@ -1309,8 +1444,7 @@ TEST_CASE("MY DATA's EXPORT downloads every entry as one bundle, which IMPORT br
     CHECK(wait->heading() == "IMPORT");
     CHECK(wait->request() == kinetra::SessionRequest::none);
 
-    other_files->file = files->downloads[0].second;
-    other_files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    other_files->choose_text(files->downloads[0].second);
     step(*wait, input.next_frame());
     CHECK(wait->heading() == "IMPORTED");
     CHECK(wait->text() == "Imported 2 entries: 1 replaced, 1 new.\nThe page starts again to use it.");
@@ -1330,9 +1464,8 @@ TEST_CASE("MY DATA's IMPORT refuses a newer bundle and goes back without startin
     kinetra::Camera2D camera;
     auto session = registration.create(camera, launcher::my_data_import);
     auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
-    files->file =
-        R"({"format": "kinetra-lab.export", "version": 2, "data": {"entries": {"test/one.txt": "x"}}})";
-    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    files->choose_text(
+        R"({"format": "kinetra-lab.export", "version": 2, "data": {"entries": {"test/one.txt": "x"}}})");
     kinetra::SyntheticInput input;
     step(wait, input.next_frame());
     CHECK(wait.heading() == "NOT IMPORTED");
@@ -1436,8 +1569,7 @@ TEST_CASE("MY DATA's IMPORT of a scene file says what it did and starts the page
     kinetra::Camera2D camera;
     auto session = registration.create(camera, launcher::my_data_import);
     auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
-    files->file = demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Hard", "");
-    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    files->choose_text(demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Hard", ""));
     kinetra::SyntheticInput input;
     step(wait, input.next_frame());
     CHECK(wait.heading() == "IMPORTED");
@@ -1493,8 +1625,7 @@ TEST_CASE("MY DATA's IMPORT passes on a store that cannot be written, and the pa
     kinetra::Camera2D camera;
     auto session = registration.create(camera, launcher::my_data_import);
     auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
-    files->file = text;
-    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    files->choose_text(text);
     kinetra::SyntheticInput input;
     step(wait, input.next_frame());
     CHECK(wait.heading() == "NOT IMPORTED");
@@ -1518,8 +1649,7 @@ TEST_CASE("MY DATA's IMPORT of a refused file or into a full browser does not st
         kinetra::Camera2D camera;
         auto session = registration.create(camera, launcher::my_data_import);
         auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
-        files->file = file;
-        files->pick = kinetra_lab::PageFiles::Choice::chosen;
+        files->choose_text(file);
         kinetra::SyntheticInput input;
         step(wait, input.next_frame());
         CHECK(wait.heading() == "NOT IMPORTED");
@@ -1537,7 +1667,7 @@ TEST_CASE("MY DATA's IMPORT goes back when the picker closes without a file, or 
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
     auto cancelled = registration.create(camera, launcher::my_data_import);
-    files->pick = kinetra_lab::PageFiles::Choice::cancelled;
+    files->pick = {kinetra_lab::TakenIn::State::cancelled};
     step(*cancelled, input.next_frame());
     CHECK(cancelled->request() == kinetra::SessionRequest::configurations);
 
@@ -1547,6 +1677,50 @@ TEST_CASE("MY DATA's IMPORT goes back when the picker closes without a file, or 
     step(*escaped, input.tap(kinetra::Key::escape).next_frame());
     CHECK(escaped->request() == kinetra::SessionRequest::configurations);
     CHECK(files->restarts == 0);
+}
+
+TEST_CASE("MY DATA's IMPORT asks for JSON of at most 64 MB, and says why it took no file (#475)") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)store->write("test/one.txt", "mine");
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+    for (const auto &refused :
+         {kinetra_lab::taken_too_large("film.json", 64 * kinetra_lab::budgets::megabyte),
+          kinetra_lab::taken_unread("film.json")}) {
+        CAPTURE(refused.refusal);
+        auto session = registration.create(camera, launcher::my_data_import);
+        CHECK(files->wanted.limit == 64 * kinetra_lab::budgets::megabyte);
+        CHECK(kinetra_lab::accepted_files(files->wanted) == ".json,application/json");
+        auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
+        files->pick = refused;
+        step(wait, input.next_frame());
+        CHECK(wait.heading() == "NOT IMPORTED");
+        CHECK(wait.text() == refused.refusal + " Nothing was imported.");
+        step(wait, input.tap(kinetra::Key::enter).next_frame());
+        CHECK(files->restarts == 0);
+        CHECK(wait.request() == kinetra::SessionRequest::configurations);
+    }
+    CHECK(store->entries().size() == 1);
+    CHECK(store->read("test/one.txt") == "mine");
+}
+
+TEST_CASE("MY DATA's IMPORT takes a file that starts with a byte-order mark (#475)") {
+    const std::string mark = "\xEF\xBB\xBF";
+    kinetra_lab::MemoryStore store;
+    const auto scene = demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Marked", "");
+    CHECK(launcher::import_file(store, mark + scene).added ==
+          std::vector<std::string>{"demo/scenes/marked.json"});
+    const auto scenes =
+        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    REQUIRE(scenes.size() == 1);
+    CHECK(scenes[0].problems.empty());
+
+    kinetra_lab::MemoryStore elsewhere;
+    CHECK(launcher::import_file(elsewhere, mark + kinetra_lab::export_bundle(store).text).status ==
+          kinetra_lab::ImportResult::Status::imported);
+    CHECK(elsewhere.entries().size() == 1);
 }
 
 TEST_CASE("MY DATA's EXPORT says when there is nothing to export or the browser refuses") {
@@ -1580,7 +1754,8 @@ TEST_CASE("MY DATA's EXPORT names the file a browser refused, keeps the data and
 }
 
 TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo and Reversi keep "
-          "their stills") {
+          "their stills" *
+          doctest::test_suite("long")) {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
     options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
@@ -1654,7 +1829,8 @@ std::size_t play_every_preview(std::vector<kinetra::ApplicationRegistration> reg
 }
 }
 
-TEST_CASE("previews that play for seconds in the menu leave the run's store and settings alone") {
+TEST_CASE("previews that play for seconds in the menu leave the run's store and settings alone" *
+          doctest::test_suite("long")) {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
     options.settings = std::make_shared<kinetra_lab::RunSettings>(options.store);
@@ -1716,7 +1892,8 @@ TEST_CASE("a lab started alone previews its cards without handing out its first 
     CHECK_FALSE(host.preview_session());
 }
 
-TEST_CASE("an i4sim blueprint still starts after its card played in the overlay") {
+TEST_CASE("an i4sim blueprint still starts after its card played in the overlay" *
+          doctest::test_suite("long")) {
     auto registrations = launcher::applications({0, 42, 0});
     const auto cards = registrations[i4sim_row].choice.configurations.size();
     REQUIRE(cards > 1);
@@ -1899,8 +2076,7 @@ TEST_CASE("the gamepad closes MY DATA's notices: A or B a notice, B the wait for
     step(*waiting, input.tap(kinetra::Key::pad_b).next_frame());
     CHECK(waiting->request() == kinetra::SessionRequest::configurations);
     auto refused = web.create(camera, launcher::my_data_import);
-    files->file = "not a file of EXPORT";
-    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    files->choose_text("not a file of EXPORT");
     step(*refused, input.next_frame());
     CHECK(dynamic_cast<launcher::ImportWait &>(*refused).heading() == "NOT IMPORTED");
     step(*refused, input.tap(kinetra::Key::pad_a).next_frame());
@@ -2112,7 +2288,8 @@ std::vector<std::string> help_sections(std::string_view lab) {
 }
 }
 
-TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)") {
+TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)" *
+          doctest::test_suite("long")) {
     for (const auto &start : lab_starts) {
         LabPage page(start, {1170, 2532}, 3);
         CAPTURE(page.lab);
@@ -2198,13 +2375,15 @@ void check_panel_fits(const std::vector<std::size_t> &open) {
 }
 }
 
-TEST_CASE("every lab's settings panel stays inside the page with at most one help section open (#475)") {
+TEST_CASE("every lab's settings panel stays inside the page with at most one help section open (#475)" *
+          doctest::test_suite("long")) {
     check_panel_fits({});
     check_panel_fits({0});
     check_panel_fits({1});
 }
 
-TEST_CASE("every lab's settings panel stays inside the page with both help sections open (#475)") {
+TEST_CASE("every lab's settings panel stays inside the page with both help sections open (#475)" *
+          doctest::test_suite("long")) {
     check_panel_fits({1, 0});
 }
 

@@ -211,48 +211,61 @@ EM_JS(int, kinetra_lab_files_download, (const char *name, const char *bytes, int
     }
 });
 
-EM_JS(void, kinetra_lab_files_choose, (), {
-    const upload = {state: 0, text: ""};
+EM_JS(void, kinetra_lab_files_choose, (const char *accept, double limit), {
+    const upload = {state: 1, name: "", bytes: null};
     globalThis.kinetraLabUpload = upload;
     try {
         const input = document.createElement("input");
         input.type = "file";
-        input.accept = ".json,application/json";
+        input.accept = UTF8ToString(accept);
         input.addEventListener("change", () => {
             const file = input.files && input.files[0];
             if (!file) {
-                upload.state = 1;
+                upload.state = 2;
                 return;
             }
-            file.text().then((text) => {
-                upload.text = text;
-                upload.state = 2;
+            upload.name = file.name;
+            if (file.size > limit) {
+                upload.state = 4;
+                return;
+            }
+            file.arrayBuffer().then((buffer) => {
+                upload.bytes = new Uint8Array(buffer);
+                upload.state = 3;
             }, () => {
-                upload.state = 1;
+                upload.state = 5;
             });
         });
         input.addEventListener("cancel", () => {
-            upload.state = 1;
+            upload.state = 2;
         });
         input.click();
     } catch (e) {
-        upload.state = 1;
+        upload.state = 2;
     }
 });
 
 EM_JS(int, kinetra_lab_files_state, (), {
     const upload = globalThis.kinetraLabUpload;
-    return upload ? upload.state : 1;
+    return upload ? upload.state : 0;
 });
 
-EM_JS(int, kinetra_lab_files_size, (), {
-    const upload = globalThis.kinetraLabUpload;
-    return upload && upload.state === 2 ? lengthBytesUTF8(upload.text) : -1;
+EM_JS(int, kinetra_lab_files_name_size, (), {
+    return lengthBytesUTF8(globalThis.kinetraLabUpload.name);
 });
 
-EM_JS(void, kinetra_lab_files_copy, (char *out, int capacity), {
-    const upload = globalThis.kinetraLabUpload;
-    stringToUTF8(upload ? upload.text : "", out, capacity);
+EM_JS(void, kinetra_lab_files_name_copy, (char *out, int capacity), {
+    stringToUTF8(globalThis.kinetraLabUpload.name, out, capacity);
+});
+
+EM_JS(int, kinetra_lab_files_bytes_size, (), {
+    const bytes = globalThis.kinetraLabUpload.bytes;
+    return bytes ? bytes.length : 0;
+});
+
+EM_JS(void, kinetra_lab_files_bytes_take, (char *out), {
+    HEAPU8.set(globalThis.kinetraLabUpload.bytes, out);
+    globalThis.kinetraLabUpload.bytes = null;
 });
 
 EM_JS(void, kinetra_lab_files_restart, (), {
@@ -267,18 +280,32 @@ class BrowserFiles final : public PageFiles {
         return kinetra_lab_files_download(name.c_str(), bytes.data(), static_cast<int>(bytes.size()),
                                           type.c_str()) != 0;
     }
-    void choose() override { kinetra_lab_files_choose(); }
-    Choice chosen(std::string &text) override {
+    void choose(const FileWanted &wanted) override {
+        limit_ = wanted.limit;
+        kinetra_lab_files_choose(accepted_files(wanted).c_str(), static_cast<double>(limit_));
+    }
+    TakenIn chosen() override {
         const int state = kinetra_lab_files_state();
-        if (state == 0)
-            return Choice::waiting;
-        auto file = state == 2 ? fetched(kinetra_lab_files_size(), kinetra_lab_files_copy) : std::nullopt;
-        if (!file)
-            return Choice::cancelled;
-        text = std::move(*file);
-        return Choice::chosen;
+        if (state == picker_waiting)
+            return {};
+        if (state != picker_chosen && state != picker_too_large && state != picker_failed)
+            return {TakenIn::State::cancelled};
+        auto name = fetched(kinetra_lab_files_name_size(), kinetra_lab_files_name_copy).value_or("");
+        if (state == picker_too_large)
+            return taken_too_large(std::move(name), limit_);
+        if (state == picker_failed)
+            return taken_unread(std::move(name));
+        TakenIn taken{TakenIn::State::chosen, std::move(name)};
+        taken.bytes.resize(static_cast<std::size_t>(kinetra_lab_files_bytes_size()));
+        if (!taken.bytes.empty())
+            kinetra_lab_files_bytes_take(taken.bytes.data());
+        return taken;
     }
     void restart() override { kinetra_lab_files_restart(); }
+
+  private:
+    static constexpr int picker_waiting = 1, picker_chosen = 3, picker_too_large = 4, picker_failed = 5;
+    std::size_t limit_{};
 };
 
 }

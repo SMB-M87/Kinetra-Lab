@@ -323,7 +323,8 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           "seconds must give variant fine 1 to 100000000 ticks");
 }
 
-TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a run played alone") {
+TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a run played alone" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"corridor", "chaos", "swarm", "terrain-24"},
                                {{"reciprocal", "{}"}, {"legacy", R"({"avoidance": "legacy"})"}}, 1);
     const auto runs = kinetra::experiment_runs(matrix(bench));
@@ -398,7 +399,7 @@ std::uint64_t application_fingerprint(const BenchScenario &scenario, const Bench
     return fingerprint.value();
 }
 
-TEST_CASE("a run without start offsets is a session's run without input") {
+TEST_CASE("a run without start offsets is a session's run without input" * doctest::test_suite("long")) {
     const auto bench =
         adapter({"corridor", "chaos", "terrain-24"},
                 {{"reciprocal", "{}"}, {"legacy", R"({"avoidance": "legacy", "passing": true})"}}, 1);
@@ -476,7 +477,7 @@ TEST_CASE("the seed moves each showcase agent's start by at most the start offse
         CHECK(before[i] == terrain.bodies().body(terrain.bodies().movers()[i]).position);
 }
 
-TEST_CASE("a run counts the legs that arrive and the slots of a formation") {
+TEST_CASE("a run counts the legs that arrive and the slots of a formation" * doctest::test_suite("long")) {
     const auto bench = adapter({"circle", "fleet"}, {{"reciprocal", "{}"}}, 15);
     const auto circle = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     CHECK(circle.legs >= 16);
@@ -491,7 +492,8 @@ TEST_CASE("a run counts the legs that arrive and the slots of a formation") {
     CHECK(fleet.formation_error() < 3);
 }
 
-TEST_CASE("a run's event log lists the events it counted and does not change the run") {
+TEST_CASE("a run's event log lists the events it counted and does not change the run" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"chaos"}, {{"legacy", R"({"avoidance": "legacy"})"}}, 10);
     const auto directory = std::filesystem::temp_directory_path() / "kinetra_demo_bench_adapter_events";
     std::filesystem::remove_all(directory);
@@ -596,7 +598,8 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
     std::filesystem::remove_all(directory);
 }
 
-TEST_CASE("a variant against itself is equivalent on every tier of Demo's objective") {
+TEST_CASE("a variant against itself is equivalent on every tier of Demo's objective" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"chaos", "terrain-24"},
                                {{"baseline", "{}"}, {"again", R"({"avoidance": "reciprocal"})"}}, 5);
     const auto [runs, results] = run_all(bench, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
@@ -609,7 +612,8 @@ TEST_CASE("a variant against itself is equivalent on every tier of Demo's object
     }
 }
 
-TEST_CASE("legacy steering against reciprocal avoidance gives a decided difference") {
+TEST_CASE("legacy steering against reciprocal avoidance gives a decided difference" *
+          doctest::test_suite("long")) {
     const auto bench =
         adapter({"bottleneck"}, {{"reciprocal", "{}"}, {"legacy", R"({"avoidance": "legacy"})"}}, 10);
     const auto [runs, results] = run_all(bench, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
@@ -752,7 +756,8 @@ TEST_CASE("path smoothing off plays as before, and on smooths the routes it coun
     CHECK(smoothed.turning_per_unit < plain.turning_per_unit);
 }
 
-TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer routes (#247)") {
+TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer routes (#247)" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"rally"},
                                {{"plain", "{}"},
                                 {"off", R"({"paths": {"flowFields": false}})"},
@@ -768,7 +773,8 @@ TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer
     CHECK(fields.deep_overlaps == 0);
 }
 
-TEST_CASE("slot assignment off plays as before, and on holds Swarm's slots closer without legs (#247)") {
+TEST_CASE("slot assignment off plays as before, and on holds Swarm's slots closer without legs (#247)" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"swarm"},
                                {{"plain", "{}"},
                                 {"off", R"({"paths": {"slotAssignment": false}})"},
@@ -785,7 +791,8 @@ TEST_CASE("slot assignment off plays as before, and on holds Swarm's slots close
     CHECK(assigned.deep_overlaps == 0);
 }
 
-TEST_CASE("motion at its defaults plays as before, and another horizon changes the run (#248)") {
+TEST_CASE("motion at its defaults plays as before, and another horizon changes the run (#248)" *
+          doctest::test_suite("long")) {
     const auto bench = adapter({"bottleneck"},
                                {{"plain", "{}"},
                                 {"defaults", R"({"motion": {"responseTime": 0.25, "horizon": 1.5,
@@ -917,7 +924,7 @@ TEST_CASE("the mutation check runs the guarantee's contact gate beside two fault
     }
 }
 
-TEST_CASE("Doorway at 60 ticks per second completes the rounds of 480") {
+TEST_CASE("Doorway at 60 ticks per second completes the rounds of 480" * doctest::test_suite("long")) {
     const BenchScenario doorway{"doorway", Scenario::doorway, 0};
     const auto legs = [&](unsigned ticks_per_second) {
         BenchVariant variant;

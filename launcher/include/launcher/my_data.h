@@ -2,6 +2,7 @@
 
 #include "launcher/applications.h"
 
+#include "kinetra_lab/file_picker.h"
 #include "kinetra_lab/storage.h"
 
 #include <kinetra/runtime/launcher.h>
@@ -47,6 +48,7 @@ class WithMyData final : public kinetra::Session {
     std::unique_ptr<kinetra::Session> lab_;
     std::shared_ptr<MyData> data_;
     std::unique_ptr<kinetra::Session> notice_;
+    std::optional<kinetra::FileAnswer> held_file_;
 };
 
 std::string browser_info(const kinetra_lab::Store &store);
@@ -61,7 +63,8 @@ kinetra_lab::ImportResult import_file(kinetra_lab::Store &store, std::string_vie
 
 class ImportWait final : public kinetra::Session {
   public:
-    ImportWait(std::shared_ptr<kinetra_lab::Store> store, std::shared_ptr<kinetra_lab::PageFiles> files);
+    ImportWait(std::shared_ptr<kinetra_lab::Store> store, std::shared_ptr<kinetra_lab::PageFiles> files,
+               kinetra_lab::FilePicker picker);
 
     void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) override;
     void render(kinetra::Runtime &runtime) override;
@@ -78,6 +81,7 @@ class ImportWait final : public kinetra::Session {
 
     std::shared_ptr<kinetra_lab::Store> store_;
     std::shared_ptr<kinetra_lab::PageFiles> files_;
+    kinetra_lab::FilePicker picker_;
     std::optional<kinetra_lab::ImportResult> result_;
     bool leaving_{false};
 };

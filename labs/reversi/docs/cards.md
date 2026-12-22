@@ -21,21 +21,21 @@ try: Count the discs you would turn over before you choose a square.
 
 ```card id=reversi.board.legal_move
 title: A move you can make
-what: A ring marks every square where your disc encloses at least one disc of the other color.
+what: A ring marks every square where your disc encloses a disc of the other color.
 why: A move that turns nothing over is not allowed, so only these squares take your disc.
-try: Click or tap a ring to place your disc there.
+try: Point at a ring, which grows, then click or tap to place your disc there.
 ```
 
 ```card id=reversi.board.disc
 title: Disc
 what: A disc shows the color of the side that has it now.
-why: It stays on its square for the whole game, but every line that encloses it turns it over.
-try: Take a corner: no line can enclose a disc there, so it is yours for good.
+why: Every line that encloses it turns it over; in a corner none can, so there it stays yours.
+try: Watch a line turn over from the new disc outward; calm mode rings those discs instead.
 ```
 
 ```card id=reversi.board.newest_disc
 title: The newest disc
-what: The dot marks the disc that was placed last.
+what: The dot and the glow mark the disc that was placed last.
 why: The discs it turned over changed color with it, so start here to see what a move did.
 try: Look from the dot along each line to find the discs it turned over.
 ```
@@ -59,8 +59,36 @@ try: Leave your opponent without a move and you play twice in a row.
 ```card id=reversi.hud.new_game
 title: New game
 what: Clears the board and starts the next game; R does the same.
-why: Random and Greedy may choose differently; the others answer the same moves the same way.
-try: Start one when the result is on the screen.
+why: A game you leave this way does not count; a finished or given-up one does.
+try: After the end the button says REMATCH: the same opponent and color again.
+```
+
+```card id=reversi.hud.swap_color
+title: Play the other color
+what: Starts a new game in the other color; the next games keep it.
+why: Black places the first disc, so with White you answer from the start.
+try: Beat an opponent with both colors.
+```
+
+```card id=reversi.hud.give_up
+title: Give up
+what: Ends the game you are in; it counts as lost.
+why: You need not play a lost game to its end, but the ladder remembers it.
+try: Look for a move that takes a corner before you do.
+```
+
+```card id=reversi.hud.ladder
+title: The ladder
+what: The six opponents, the strongest on top, with your games won, drawn and lost.
+why: Each knows one idea more than the one below; a filled mark is one you have beaten.
+try: Beat the lowest one without a mark; OPPONENTS is in the settings panel.
+```
+
+```card id=reversi.hud.end_screen
+title: End screen
+what: Whether you won, lost or drew, the final count, and your games against this opponent.
+why: A game ends when neither side can move, or when you give up.
+try: Wait half a second, then press Space or Enter, click or tap for a rematch.
 ```
 
 ```card id=reversi.hud.help
@@ -88,7 +116,7 @@ try: Open it and turn the sound off.
 
 ```card id=reversi.settings.calm_mode
 title: Calm mode
-what: Shows every lab without flashes, screen shake or quick fades.
+what: Shows every lab without flashes, screen shake or quick fades; discs change at once.
 why: Flashes and fast motion can cause discomfort or seizures; the game plays the same either way.
 try: Turn it on, then open another lab: it stays on for the run.
 ```
@@ -96,20 +124,20 @@ try: Turn it on, then open another lab: it stays on for the run.
 ```card id=reversi.settings.sound
 title: Sound
 what: Plays short sound effects, at a low volume.
-why: A click sounds when a button or a square takes your press; the game is the same either way.
+why: You hear a disc placed, each step of a line that turns, a pass and how the game ends.
 try: Turn it off, then open another lab: it stays off for the run.
 ```
 
 ```card id=reversi.settings.volume
 title: Volume
 what: Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.
-why: Softer clicks, the same game.
+why: Softer sounds, the same game.
 try: Drag it to 0: everything is silent while SOUND stays on.
 ```
 
 ```card id=reversi.settings.data_folder
 title: Data folder
-what: Names the folder where the launcher keeps your settings, Dotio's records and your scene files.
+what: Names the folder where the launcher keeps your settings, results and scene files.
 why: They are plain files: copy the folder to the same place on another computer to take them along.
 try: Press it to read how to move or forget them.
 ```
