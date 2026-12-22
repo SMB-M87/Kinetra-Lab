@@ -511,23 +511,16 @@ std::vector<ui::StatusRow> statistics_rows(const Application &application, const
 StatisticsPlace statistics_place(const ui::Theme &theme, Vec2 viewport,
                                  const std::vector<ui::StatusRow> &rows,
                                  const ui::TouchControls<Action> *controls) {
-    float left = 0, right = viewport.x;
-    if (controls && controls->shown()) {
-        for (const auto &state : controls->states()) {
-            if (state.center.x < viewport.x / 2)
-                left = std::max(left, state.center.x + state.radius);
-            else
-                right = std::min(right, state.center.x - state.radius);
-        }
-    }
-    const float room = std::max(0.f, right - left - 2 * hud::margin);
+    const auto span = controls ? controls->free_span(viewport) : ui::FreeSpan{0, viewport.x};
+    const float room = std::max(0.f, span.width() - 2 * hud::margin);
     float widest = 0;
     for (const auto &row :
          ui::status_strip_layout(theme, rows, {}, std::numeric_limits<float>::max(), 1).rows)
         for (const auto &item : row)
             widest = std::max(widest, item.item.size.x);
     const float scale = std::min(hud::text_scale, room / (widest + 2 * theme.metrics.padding));
-    return {ui::status_strip_layout(theme, rows, {left + hud::margin, viewport.y - hud::margin}, room, scale),
+    return {ui::status_strip_layout(theme, rows, {span.left + hud::margin, viewport.y - hud::margin}, room,
+                                    scale),
             scale};
 }
 
@@ -579,37 +572,17 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
                                        overlays.controls)
                           .strip.panel,
                       "demo.hud.statistics");
-    if (overlays.controls && overlays.controls->shown()) {
-        constexpr std::array control_cards{"demo.hud.move_stick", "demo.hud.turn_right",
-                                           "demo.hud.turn_left"};
-        const auto states = overlays.controls->states();
-        for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
-            frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
-                           Vec2{2 * states[i].radius, 2 * states[i].radius}},
-                          control_cards[i]);
-    }
+    if (overlays.controls)
+        overlays.controls->explain(frame, std::array<std::string_view, 3>{"demo.hud.move_stick",
+                                                                          "demo.hud.turn_right",
+                                                                          "demo.hud.turn_left"});
     if (overlays.menu) {
         overlays.menu->explain(frame, viewport, overlays.entries, "demo.menu.panel");
-        const float scale = kinetra::inspector_graph_scale(*overlays.menu, viewport);
-        auto graph = kinetra::FrameTimeGraph::origin(viewport);
-        graph.x += kinetra::FrameTimeGraph::width * (1 - scale);
-        if (overlays.inspector && overlays.inspection) {
-            const auto area = kinetra::inspector_area(
-                *overlays.menu, viewport, overlays.frame_times != nullptr, kinetra_lab::statistics_space);
-            const auto box = overlays.inspector->bounds(*overlays.inspection, area);
-            if (box.min.x < box.max.x) {
-                overlays.inspector->explain(frame, *overlays.inspection, area,
-                                            {.panel = "demo.inspector.panel",
-                                             .close = "demo.inspector.close",
-                                             .lock = "demo.inspector.lock"});
-                graph.y = box.max.y + 12;
-            }
-        }
-        if (overlays.frame_times && scale > 0)
-            frame.explain(
-                {graph - Vec2{4, 4} * scale,
-                 Vec2{kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height} * scale},
-                "demo.hud.frame_times");
+        kinetra::explain_inspector(
+            frame, *overlays.menu, viewport, overlays.inspector, overlays.inspection,
+            overlays.frame_times != nullptr, kinetra_lab::statistics_space,
+            {.panel = "demo.inspector.panel", .close = "demo.inspector.close", .lock = "demo.inspector.lock"},
+            "demo.hud.frame_times");
     }
     if (overlays.settings)
         overlays.settings->explain(frame, viewport,

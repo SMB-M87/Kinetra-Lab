@@ -3839,6 +3839,45 @@ TEST_CASE("the hand holds three tools in PLAY and six in LAB, in debug mode too,
     }
 }
 
+TEST_CASE(
+    "Evo's touch cards stay on both thumb columns while a finger moves on the second one and a digit is "
+    "typed (#1275)") {
+    for (const Screen screen : {screens[2], screens[4]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::open_world, screen);
+        seen.open_lab();
+        const auto fire = rect_of(*seen.session, "evo.hand.fire_button");
+        REQUIRE(fire.has_value());
+        seen.input.touch_down(50, fire->center());
+        seen.frames(1);
+        seen.input.touch_move(50, fire->center() + Vec2{3, 0}).type("3");
+        seen.frames(1);
+        for (const auto card : {"evo.hand.food_button", "evo.hand.wood_button", "evo.hand.stone_button",
+                                "evo.hand.fire_button", "evo.hand.drought_button", "evo.hand.hunters_button"})
+            CHECK_MESSAGE(seen.sees(card), card);
+        seen.input.touch_up(50);
+        seen.frames(1);
+    }
+}
+
+TEST_CASE("Evo's frame graph has its card on the graph's whole backdrop at the right edge (#1275)") {
+    for (const Screen screen : {screens[0], screens[2]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::meadow, screen);
+        CHECK_FALSE(seen.sees("evo.hud.frame_times"));
+        seen.application().frame_times = true;
+        seen.frames();
+        const auto graph = rect_of(*seen.session, "evo.hud.frame_times");
+        REQUIRE(graph.has_value());
+        CHECK(graph->size == Vec2{248, 92});
+        CHECK(graph->right() == doctest::Approx(screen.viewport.x - 8));
+        if (screen.touch)
+            CHECK(graph->top() > 4);
+        else
+            CHECK(graph->top() == doctest::Approx(4));
+    }
+}
+
 TEST_CASE("the panel needs the room STATS takes on a phone: a tap on a creature in LAB closes the sheet and "
           "opens the panel, in PLAY it leaves the sheet open (#1202)") {
     for (const Screen screen : {screens[2], screens[3], screens[4]}) {
