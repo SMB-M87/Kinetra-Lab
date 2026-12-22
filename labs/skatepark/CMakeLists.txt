@@ -1,5 +1,6 @@
-add_library(kinetra_skatepark_logic src/builder.cpp src/park.cpp src/parts.cpp src/pieces.cpp
-    src/reference_park.cpp src/rider.cpp src/rider_pose.cpp src/surroundings.cpp src/tricks.cpp)
+add_library(kinetra_skatepark_logic src/builder.cpp src/lines.cpp src/park.cpp src/parts.cpp
+    src/pieces.cpp src/pilot.cpp src/reference_park.cpp src/rider.cpp src/rider_pose.cpp src/riders.cpp
+    src/surroundings.cpp src/tricks.cpp)
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
