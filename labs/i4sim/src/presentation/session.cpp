@@ -272,7 +272,7 @@ class FactorySession final : public kinetra_lab::Session {
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
             if (compare_.comparing()) {
                 half_camera_.viewport = compare_half(camera.viewport);
-                controller_.handle_input(elapsed, compared_actions(camera.viewport), half_camera_,
+                controller_.handle_input(elapsed, compared_actions(played, camera.viewport), half_camera_,
                                          {captured || examination.captured, debug_, world_drag, false},
                                          guide_.view());
             } else {
@@ -533,7 +533,7 @@ class FactorySession final : public kinetra_lab::Session {
         compare_.chooser().show(false);
         end_compare();
     }
-    FactoryActions compared_actions(Vec2 viewport) {
+    FactoryActions compared_actions(const Input &input, Vec2 viewport) {
         auto actions = actions_;
         const Vec2 at = actions.point.position;
         if (actions.point.started && controller_.awaiting_start() &&
@@ -544,7 +544,22 @@ class FactorySession final : public kinetra_lab::Session {
             actions.point.started && sides.a.contains(at) && !actions[FactoryAction::shift].held;
         actions.point.position = at - (sides.b.contains(at) ? sides.b.corner : sides.a.corner);
         actions.app.at(static_cast<std::size_t>(FactoryAction::hold)) = {};
+        if (actions.panning && guide_.view().mode == kinetra::ViewMode::perspective)
+            drag_in_own_half(actions, input, at, sides);
         return actions;
+    }
+    static void drag_in_own_half(FactoryActions &actions, const Input &input, Vec2 at,
+                                 const kinetra_lab::SideBySide &sides) {
+        const auto finger = std::ranges::find_if(input.fingers, &kinetra::Finger::down);
+        const Vec2 began = actions.dragging && actions.drag_from ? *actions.drag_from
+                           : finger != input.fingers.end()       ? finger->start
+                                                                 : at;
+        const auto &own = sides.b.contains(began) ? sides.b : sides.a;
+        const auto below_top = [&](Vec2 pixel) {
+            return Vec2{pixel.x, std::max(pixel.y, own.top())} - own.corner;
+        };
+        actions.pan = below_top(at) - below_top(at - actions.pan);
+        actions.point.position = below_top(at);
     }
     void open_report() {
         report_ = run_report(controller_.simulation());

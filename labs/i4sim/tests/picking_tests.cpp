@@ -152,6 +152,27 @@ TEST_CASE("a click and a tap on the drawn top of every mover and producer select
         }
 }
 
+TEST_CASE("on a phone a tap just below a mover, on the open floor, still selects it, in every view") {
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Factory factory(busy_floor(), phone, view);
+        factory.camera.pixels_per_unit /= room_around;
+        const auto &simulation = factory.simulation();
+        const auto solids = i4sim::test::drawn_solids(simulation, true);
+        const kinetra::SceneCamera eye{factory.camera, view};
+        const auto movers = simulation.fleet().movers.size();
+        REQUIRE(movers > 10);
+        for (std::size_t i = 0; i < movers; ++i) {
+            CAPTURE(i);
+            const Vec2 beside = factory.mover_top(i) + Vec2{0, 15};
+            REQUIRE(in_window(factory.camera, beside));
+            REQUIRE(i4sim::test::plainly_seen_at(solids, eye, beside, clear_of_edges) == Seen{});
+            factory.tap(beside);
+            CHECK(factory.controller.selected_mover() == i);
+        }
+    }
+}
+
 TEST_CASE("where a producer is drawn over a mover, the click is the producer's") {
     for (const auto &[name, view] : tilted_views) {
         CAPTURE(name);
