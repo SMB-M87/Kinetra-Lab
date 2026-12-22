@@ -37,6 +37,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -2316,8 +2317,8 @@ TEST_CASE("on a phone the top row holds SETTINGS, ?, STATS and the title inside 
             INFO(card);
             const auto row = rect_of(*session, card);
             REQUIRE(row.has_value());
-            CHECK(row->size.y >=
-                  kinetra::hud::line_height * evo::statistics_smallest_scale / kinetra::hud::text_scale);
+            CHECK(row->size.y >= kinetra::ui::text_height(evo::theme(), kinetra::ui::TextRole::body) *
+                                     evo::statistics_smallest_scale);
             CHECK(inside(*row, *sheet));
         }
         const auto time = rect_of(*session, "evo.hud.time");
@@ -2404,10 +2405,10 @@ TEST_CASE("Evo's touch statistics keep their start when a line grows (#1156)") {
         const auto wide = evo::statistics_sheet(phone.application(), viewport, &controls, evo::theme());
         REQUIRE(narrow.has_value());
         REQUIRE(wide.has_value());
-        REQUIRE_FALSE(narrow->rows.empty());
-        REQUIRE_FALSE(wide->rows.empty());
+        REQUIRE_FALSE(narrow->strip.rows.empty());
+        REQUIRE_FALSE(wide->strip.rows.empty());
         CHECK(wide->bounds.left() == narrow->bounds.left());
-        CHECK(wide->rows.front().corner.x == narrow->rows.front().corner.x);
+        CHECK(wide->strip.layout.panel.left() == narrow->strip.layout.panel.left());
     }
 }
 
@@ -2487,6 +2488,390 @@ TEST_CASE("with the statistics closed a phone shows no sheet and no close button
     CHECK_FALSE(rect_of(*phone.session, "evo.hud.statistics_close").has_value());
     CHECK(rect_of(*phone.session, "evo.hud.stats").has_value());
     CHECK_FALSE(evo::statistics_sheet(phone.application(), phone.camera.viewport, nullptr).has_value());
+}
+
+TEST_CASE("Evo's statistics stand on the calm strip, clear of the panels beside it, on a phone and on a "
+          "desktop (#1237)") {
+    for (const auto world : {evo::Configuration::open_world, evo::Configuration::one_line})
+        for (const Vec2 viewport : {Vec2{390, 844}, Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{640, 480}}) {
+            CAPTURE(viewport.x);
+            const bool phone = viewport.x < viewport.y;
+            PhoneScreen screen(world, viewport);
+            if (!phone)
+                screen.input.move_to({viewport.x / 2, viewport.y / 2});
+            screen.application().statistics = true;
+            run(*screen.session, screen.input, screen.camera);
+            REQUIRE((screen.session->device() == kinetra::Device::touch) == phone);
+            auto controls = evo::touch_controls();
+            kinetra::Actions<evo::PlayAction> touched;
+            touched.device = kinetra::Device::touch;
+            touched.read = true;
+            controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
+            const auto sheet = evo::statistics_sheet(screen.application(), viewport,
+                                                     phone ? &controls : nullptr, evo::theme());
+            REQUIRE(sheet.has_value());
+            const auto &strip = sheet->strip;
+            CHECK(strip.scale >= evo::statistics_smallest_scale);
+            CHECK(inside(strip.layout.panel, sheet->bounds));
+            CHECK_FALSE(overlap(strip.layout.panel, sheet->close));
+            for (const std::string_view card :
+                 {"evo.hud.census", "evo.hud.history", "evo.hud.flows", "evo.hand.toolbar"})
+                if (const auto other = rect_of(*screen.session, card)) {
+                    INFO(card);
+                    CHECK_FALSE(overlap(strip.layout.panel, *other));
+                }
+            if (!phone)
+                CHECK(strip.layout.panel.left() == doctest::Approx(kinetra::hud::margin));
+            for (const auto &row : strip.rows)
+                for (const auto &item : row) {
+                    INFO(item.name);
+                    CHECK((item.name.empty() || item.name == "UPS" ||
+                           std::ranges::count_if(item.name,
+                                                 [](unsigned char c) { return std::isupper(c) != 0; }) == 1));
+                }
+        }
+}
+
+TEST_CASE("Evo's UPS meter shows the reached rate against the set rate, and slow motion lowers the set rate "
+          "(#1237)") {
+    PhoneScreen screen(evo::Configuration::meadow, {1280, 800});
+    auto &application = screen.application();
+    application.statistics = true;
+    const auto ups = [&] {
+        const auto strip = evo::desktop_statistics(application, {1280, 800}, evo::theme());
+        const auto &item = strip.rows.front()[1];
+        REQUIRE(item.name == "UPS");
+        REQUIRE(item.meter.has_value());
+        return item;
+    };
+    const auto play = [&] {
+        for (int frame = 0; frame < 120; ++frame)
+            application.advance(1. / 60, {}, screen.camera);
+    };
+    application.time().set_paused(true);
+    play();
+    CHECK(ups().value == "0 / 60");
+    CHECK(*ups().meter == 0);
+    application.time().set_paused(false);
+    play();
+    CHECK(ups().value == "60 / 60");
+    CHECK(*ups().meter == doctest::Approx(1).epsilon(0.05));
+    application.time().slower();
+    play();
+    CHECK(ups().value.ends_with(" / 30"));
+    CHECK(*ups().meter == doctest::Approx(1).epsilon(0.1));
+    application.time().faster();
+    application.ups = 600;
+    application.tick_limit = 5;
+    play();
+    CHECK(ups().value == "300 / 600");
+    CHECK(*ups().meter == doctest::Approx(0.5).epsilon(0.05));
+}
+
+namespace {
+evo::World counted(const evo::World &world, const evo::WorldSettings &settings, std::uint64_t unit,
+                   bool by_hand = true) {
+    evo::World source = world;
+    REQUIRE((source.drought_ticks() > 0 || source.start_drought()));
+    std::ostringstream out;
+    source.store(out);
+    std::istringstream in(out.str());
+    std::string edited, line;
+    bool tallied = false, handled = false;
+    while (std::getline(in, line)) {
+        auto words = words_of(line);
+        if (!words.empty() && words[0] == "tally") {
+            REQUIRE(words.size() == 30);
+            for (std::size_t count = 1; count < words.size(); ++count)
+                words[count] = std::to_string(unit + count);
+            words[15] = std::to_string(2 * unit + 100);
+            if (!by_hand)
+                words[28] = words[29] = "0";
+            line = line_of(words);
+            tallied = true;
+        } else if (!words.empty() && words[0] == "hand") {
+            line = by_hand ? "hand stones " + std::to_string(unit + 41) + " wood " +
+                                 std::to_string(unit + 42) + " droughts " + std::to_string(unit + 43) +
+                                 " hunters " + std::to_string(unit + 44)
+                           : "hand";
+            handled = true;
+        }
+        edited += line + "\n";
+    }
+    REQUIRE(tallied);
+    REQUIRE(handled);
+    std::istringstream stored(edited);
+    return evo::World::restored(stored, settings);
+}
+
+using Shown = std::vector<std::pair<std::string, std::string>>;
+
+Shown shown_under(const evo::StatisticsStrip &strip, std::string_view card) {
+    Shown shown;
+    REQUIRE(strip.rows.size() == strip.cards.size());
+    for (std::size_t row = 0; row < strip.rows.size(); ++row) {
+        REQUIRE(strip.rows[row].size() == strip.cards[row].size());
+        for (std::size_t item = 0; item < strip.rows[row].size(); ++item)
+            if (strip.cards[row][item] == card)
+                shown.emplace_back(strip.rows[row][item].name, strip.rows[row][item].value);
+    }
+    return shown;
+}
+
+std::string decimals(double value, int places) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.*f", places, value);
+    return text;
+}
+}
+
+TEST_CASE("each of Evo's statistics shows the world's own count under its name and on its card (#1237)") {
+    constexpr Vec2 wide{3840, 2160};
+    const auto settings = settings_of(evo::Configuration::open_world);
+    const auto world = counted(crafted_world(settings).first, settings, 1000);
+    const evo::Application application{evo::World(world)};
+    const auto strip = evo::desktop_statistics(application, wide, evo::theme());
+    const auto count = evo::census(world);
+    REQUIRE(count.huts != count.fields);
+    CHECK(shown_under(strip, "evo.hud.time") == Shown{{"Time", decimals(world.seconds(), 0) + " s"},
+                                                      {"Births", "1001"},
+                                                      {"Starved", "1002"},
+                                                      {"Aged", "1003"},
+                                                      {"Eaten", "1004"},
+                                                      {"Seed", std::to_string(application.seed())},
+                                                      {"Food by hand", "1028"},
+                                                      {"Wood by hand", "1042"},
+                                                      {"Stone by hand", "1041"},
+                                                      {"Fire by hand", "1029"},
+                                                      {"Drought by hand", "1043"},
+                                                      {"Hunters by hand", "1044"}});
+    CHECK(shown_under(strip, "evo.hud.generation") ==
+          Shown{{"Mean generation", decimals(static_cast<double>(count.mean_generation), 1)},
+                {"Highest", std::to_string(count.max_generation)},
+                {"Mean energy", decimals(static_cast<double>(count.mean_energy), 2) + " / " +
+                                    decimals(static_cast<double>(settings.energy_limit), 1)},
+                {"Calling", std::to_string(count.calling)},
+                {"Caught", "1005"}});
+    CHECK(shown_under(strip, "evo.hud.camps") ==
+          Shown{{"Camps", std::to_string(count.camps)},
+                {"Fires", std::to_string(count.fires)},
+                {"Huts", std::to_string(count.huts)},
+                {"Fields", std::to_string(count.fields)},
+                {"Carts", std::to_string(count.carts)},
+                {"Kilns", std::to_string(count.kilns)},
+                {"Engines", std::to_string(count.engines)},
+                {"Metal", std::to_string(count.metal)},
+                {"Delivered", "1012"},
+                {"Mean diligence", decimals(100 * static_cast<double>(count.diligence), 0) + "%"}});
+    CHECK(shown_under(strip, "evo.hud.mines") ==
+          Shown{{"Mines", std::to_string(count.mines)}, {"Stone mined", "1027"}});
+    CHECK(shown_under(strip, "evo.hud.tools").empty());
+    CHECK(shown_under(strip, "evo.hud.rift").empty());
+
+    const auto rift = settings_of(evo::Configuration::rift_with_tools);
+    std::mt19937 random(7);
+    const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0}};
+    const evo::Application gated(counted(evo::World(rift, 7, founders), rift, 1000, false));
+    const auto closed = evo::desktop_statistics(gated, wide, evo::theme());
+    CHECK(shown_under(closed, "evo.hud.rift") == Shown{{"Rift gate damage", "12 / 12"}});
+    CHECK(shown_under(closed, "evo.hud.tools") == Shown{{"Stones", "1007"},
+                                                        {"Wedges made", "1008"},
+                                                        {"Wedges placed", "1009"},
+                                                        {"Wedges helped", "1010"}});
+    const evo::Application untouched(evo::World(rift, 7, founders));
+    CHECK(shown_under(evo::desktop_statistics(untouched, wide, evo::theme()), "evo.hud.rift") ==
+          Shown{{"Rift gate damage", "0 / 12"}});
+    CHECK_MESSAGE(shown_under(closed, "evo.hud.time").size() == 6, "an unused hand has no item");
+    CHECK(shown_under(closed, "evo.hud.camps").empty());
+}
+
+TEST_CASE(
+    "Evo's statistics with large counts and every hand tool used keep time and generations readable and "
+    "lie clear of the panels beside them, from a small window to a large one (#1237)") {
+    const auto settings = settings_of(evo::Configuration::open_world);
+    const auto world = counted(crafted_world(settings).first, settings, 1'000'000);
+    for (const bool phone : {false, true})
+        for (const Vec2 viewport : phone ? std::vector<Vec2>{{390, 844}, {844, 390}, {360, 640}, {320, 568}}
+                                         : std::vector<Vec2>{{640, 480},
+                                                             {800, 600},
+                                                             {1024, 768},
+                                                             {1280, 720},
+                                                             {1366, 768},
+                                                             {1920, 1080},
+                                                             {2560, 1440}}) {
+            CAPTURE(phone);
+            CAPTURE(viewport.x);
+            CAPTURE(viewport.y);
+            auto session =
+                evo::create_session(evo::World(world), std::make_shared<kinetra_lab::GuideMemory>(),
+                                    evo::stored_open_world_hunter());
+            auto &application = session->application();
+            application.time().set_paused(true);
+            auto camera = window(viewport);
+            SyntheticInput input;
+            if (phone)
+                input.touch_tap(1, {viewport.x / 2, viewport.y / 3});
+            else
+                input.move_to({viewport.x / 2, viewport.y / 3});
+            run(*session, input, camera);
+            application.clear_selection();
+            application.statistics = true;
+            run(*session, input, camera);
+            REQUIRE((session->device() == kinetra::Device::touch) == phone);
+            auto controls = evo::touch_controls();
+            kinetra::Actions<evo::PlayAction> touched;
+            touched.device = kinetra::Device::touch;
+            touched.read = true;
+            controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
+            const auto sheet =
+                evo::statistics_sheet(application, viewport, phone ? &controls : nullptr, evo::theme());
+            REQUIRE(sheet.has_value());
+            const auto &strip = sheet->strip;
+            CHECK_MESSAGE((strip.scale >= evo::statistics_smallest_scale || strip.rows.size() == 2),
+                          "text shrinks below its smallest size only after every other row is gone");
+            CHECK(shown_under(strip, "evo.hud.time").size() == 12);
+            CHECK(shown_under(strip, "evo.hud.generation").size() == 5);
+            CHECK(inside(strip.layout.panel, sheet->bounds));
+            CHECK_FALSE(overlap(strip.layout.panel, sheet->close));
+            std::vector<kinetra::ui::Rect> items;
+            for (const auto &row : strip.layout.rows)
+                for (const auto &place : row) {
+                    CHECK(inside(place.item, strip.layout.panel));
+                    for (const auto &other : items)
+                        CHECK_FALSE(overlap(place.item, other));
+                    items.push_back(place.item);
+                }
+            for (const std::string_view card :
+                 {"evo.hud.census", "evo.hud.history", "evo.hud.flows", "evo.hand.toolbar", "evo.hud.map"})
+                if (const auto other = rect_of(*session, card)) {
+                    INFO(card);
+                    CHECK_FALSE(overlap(strip.layout.panel, *other));
+                }
+            CHECK(unexplained(*session) == 0);
+        }
+}
+
+TEST_CASE("Evo's statistics strip leaves the chronicle above the population graph free (#1237)") {
+    const auto settings = settings_of(evo::Configuration::open_world);
+    const auto world = evo::stored_open_world(settings);
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{800, 600}, Vec2{1024, 768}, Vec2{1280, 720},
+                                Vec2{1280, 800}, Vec2{1366, 768}, Vec2{1920, 1080}})
+        for (const bool grown : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(grown);
+            auto session =
+                evo::create_session(grown ? counted(world, settings, 1'000'000) : evo::World(world),
+                                    std::make_shared<kinetra_lab::GuideMemory>());
+            session->application().time().set_paused(true);
+            session->application().statistics = true;
+            auto camera = window(viewport);
+            SyntheticInput input;
+            input.move_to({viewport.x / 2, viewport.y / 3});
+            run(*session, input, camera);
+            const auto chronicle = rect_of(*session, "evo.hud.chronicle");
+            REQUIRE(chronicle.has_value());
+            const auto strip = evo::desktop_statistics(session->application(), viewport, evo::theme());
+            CHECK_FALSE(overlap(strip.layout.panel, *chronicle));
+        }
+}
+
+TEST_CASE("Evo's statistics strip stands beside the chronicle down to its least width, and in a narrower "
+          "window it keeps every count over the whole width while the chronicle gives way (#1237)") {
+    const auto settings = settings_of(evo::Configuration::open_world);
+    const auto world = evo::stored_open_world(settings);
+    for (const auto &[viewport, beside] :
+         {std::pair{Vec2{800, 800}, true}, std::pair{Vec2{774, 800}, true}, std::pair{Vec2{773, 900}, true},
+          std::pair{Vec2{768, 800}, true}, std::pair{Vec2{720, 800}, true}, std::pair{Vec2{719, 800}, false},
+          std::pair{Vec2{700, 700}, false}, std::pair{Vec2{683, 768}, false},
+          std::pair{Vec2{640, 800}, false}, std::pair{Vec2{600, 800}, false},
+          std::pair{Vec2{560, 480}, false}, std::pair{Vec2{480, 800}, false}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        auto session = evo::create_session(evo::World(world), std::make_shared<kinetra_lab::GuideMemory>());
+        session->application().time().set_paused(true);
+        session->application().statistics = true;
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.move_to({viewport.x / 2, viewport.y / 3});
+        run(*session, input, camera);
+        const auto strip = evo::desktop_statistics(session->application(), viewport, evo::theme());
+        CHECK(strip.rows.size() == 3);
+        CHECK(strip.scale >= evo::statistics_smallest_scale);
+        const auto chronicle = rect_of(*session, "evo.hud.chronicle");
+        CHECK(chronicle.has_value() == beside);
+        if (chronicle)
+            CHECK_FALSE(overlap(strip.layout.panel, *chronicle));
+        for (const std::string_view card :
+             {"evo.hud.census", "evo.hud.history", "evo.hud.statistics_close"}) {
+            INFO(card);
+            const auto other = rect_of(*session, card);
+            REQUIRE(other.has_value());
+            CHECK_FALSE(overlap(strip.layout.panel, *other));
+        }
+    }
+}
+
+TEST_CASE("Evo's UPS meter stays full in every slow motion while the world keeps up (#1237)") {
+    auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    application.statistics = true;
+    for (std::size_t speed = 0; speed < kinetra::TimeControl::speeds.size(); ++speed) {
+        CAPTURE(application.time().speed());
+        run(*session, input, camera, 240);
+        double least = 1;
+        for (int frame = 0; frame < 240; ++frame) {
+            run(*session, input, camera, 1);
+            const auto strip = evo::desktop_statistics(application, camera.viewport, evo::theme());
+            least = std::min(least, strip.rows.front()[1].meter.value());
+        }
+        CHECK(least >= 0.9);
+        application.time().slower();
+    }
+}
+
+TEST_CASE("Evo's UPS meter sets its rate by the SPEED rule, slower and faster than usual (#1237)") {
+    auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    application.statistics = true;
+    for (const auto &[speed, set] : {std::pair{0.5f, " / 30"}, std::pair{4.f, " / 240"}}) {
+        CAPTURE(speed);
+        application.change_rule(evo::LiveRule::speed, speed);
+        run(*session, input, camera, 130);
+        const auto ups = evo::desktop_statistics(application, camera.viewport, evo::theme()).rows.front()[1];
+        CHECK(ups.value.ends_with(set));
+        CHECK(ups.meter.value() == doctest::Approx(1).epsilon(0.1));
+    }
+}
+
+TEST_CASE("Evo's statistics say Paused with an empty UPS meter while SETTINGS holds the world, and Running "
+          "after RESUME (#1237)") {
+    auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    application.statistics = true;
+    const auto first_row = [&] {
+        return evo::desktop_statistics(application, camera.viewport, evo::theme()).rows.front();
+    };
+    run(*session, input, camera, 120);
+    CHECK(first_row()[0].value == "Running");
+    CHECK(first_row()[1].meter.value() >= 0.9);
+    click_card(*session, input, camera, "evo.settings.settings_button");
+    run(*session, input, camera, 120);
+    CHECK(first_row()[0].value == "Paused");
+    CHECK(first_row()[1].value == "0 / 60");
+    CHECK(first_row()[1].meter == 0);
+    click_card(*session, input, camera, "evo.settings.resume");
+    run(*session, input, camera, 120);
+    CHECK(first_row()[0].value == "Running");
+    CHECK(first_row()[1].meter.value() >= 0.9);
 }
 
 TEST_CASE(
@@ -2625,13 +3010,14 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
     }
     SUBCASE("on a short screen the sheet stays below the top row, keeps its rows inside, and drops whole "
             "lines but never time and generations") {
-        const std::array<std::pair<std::string_view, std::string_view>, 6> labels{{
-            {"evo.hud.time", "TIME"},
-            {"evo.hud.generation", "GENERATION"},
-            {"evo.hud.rift", "RIFT"},
-            {"evo.hud.tools", "STONES"},
-            {"evo.hud.camps", "CAMPS"},
-            {"evo.hud.mines", "MINES"},
+        const std::array<std::pair<std::string_view, std::string_view>, 7> labels{{
+            {"evo.hud.rate", "Paused"},
+            {"evo.hud.time", "Time"},
+            {"evo.hud.generation", "Mean generation"},
+            {"evo.hud.rift", "Rift"},
+            {"evo.hud.tools", "Stones"},
+            {"evo.hud.camps", "Camps"},
+            {"evo.hud.mines", "Mines"},
         }};
         bool cut = false;
         for (const Vec2 viewport : {Vec2{320, 480}, Vec2{480, 320}, Vec2{320, 568}, Vec2{320, 440},
@@ -2658,22 +3044,23 @@ TEST_CASE("on a phone the statistics sheet takes no pointer path from another co
             touched.device = kinetra::Device::touch;
             touched.read = true;
             controls.read(SyntheticInput{}.next_frame(), evo::bindings(), touched, viewport);
-            const auto rows = evo::statistics_sheet(application, viewport, &controls, evo::theme());
-            REQUIRE(rows.has_value());
+            const auto open = evo::statistics_sheet(application, viewport, &controls, evo::theme());
+            REQUIRE(open.has_value());
+            const auto &strip = open->strip;
             std::vector<std::string_view> cards;
-            for (const auto &row : rows->rows)
-                if (std::ranges::find(cards, row.card) == cards.end()) {
-                    cards.push_back(row.card);
+            for (std::size_t row = 0; row < strip.rows.size(); ++row)
+                for (std::size_t item = 0; item < strip.rows[row].size(); ++item) {
+                    const auto card = strip.cards[row][item];
+                    CHECK(inside(strip.layout.rows[row][item].item, open->bounds));
+                    if (std::ranges::find(cards, card) != cards.end())
+                        continue;
+                    cards.push_back(card);
                     const auto label = std::ranges::find(
-                        labels, row.card, &std::pair<std::string_view, std::string_view>::first);
+                        labels, card, &std::pair<std::string_view, std::string_view>::first);
                     REQUIRE(label != labels.end());
-                    CHECK_MESSAGE(row.text.starts_with(label->second),
-                                  "a line shows from its start: " << row.text);
+                    const auto &shown = strip.rows[row][item];
+                    CHECK((shown.name.empty() ? shown.value : shown.name) == label->second);
                 }
-            for (const auto &row : rows->rows)
-                CHECK_MESSAGE(row.corner.x + kinetra::text_width(row.text) * rows->scale <=
-                                  rows->bounds.right() + 0.5f,
-                              "a row stays inside the sheet: " << row.text);
             CHECK(std::ranges::find(cards, std::string_view{"evo.hud.time"}) != cards.end());
             CHECK(std::ranges::find(cards, std::string_view{"evo.hud.generation"}) != cards.end());
             cut = cut || std::ranges::find(cards, std::string_view{"evo.hud.camps"}) == cards.end();

@@ -16,6 +16,8 @@
 
 namespace evo {
 
+struct StatisticsSheet;
+
 struct TopBar {
     bool two_rows{};
     float bottom{};
@@ -35,6 +37,8 @@ struct SeeRow {
 };
 std::optional<SeeRow> see_row(const Application &application, kinetra::Vec2 viewport,
                               const HandControls *controls, const kinetra::ui::Theme &theme);
+std::optional<SeeRow> see_row(const Application &application, kinetra::Vec2 viewport,
+                              const HandControls *controls, const std::optional<StatisticsSheet> &sheet);
 void scroll_see_row(Application &application, float pixels, kinetra::Vec2 viewport,
                     const HandControls *controls, const kinetra::ui::Theme &theme);
 
@@ -51,6 +55,9 @@ inline constexpr float lab_panel_width = 340, lab_panel_height = 640, lab_sheet_
 std::optional<kinetra::ui::Rect> lab_sheet_room(const Application &application, kinetra::Vec2 viewport);
 std::optional<LabPanel> lab_panel(const Application &application, kinetra::Vec2 viewport,
                                   const HandControls *controls, const kinetra::ui::Theme &theme);
+std::optional<LabPanel> lab_panel(const Application &application, kinetra::Vec2 viewport,
+                                  const HandControls *controls, const kinetra::ui::Theme &theme,
+                                  const std::optional<StatisticsSheet> &sheet);
 std::string lab_panel_title(const Application &application, const Creature &creature, float width);
 float thumb_floor(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
                   const kinetra::ui::Theme &theme);

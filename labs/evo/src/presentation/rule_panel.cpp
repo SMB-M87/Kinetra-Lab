@@ -57,13 +57,13 @@ bool apart(const Rect &one, const Rect &other) {
 }
 
 std::vector<Rect> obstacles(const Application &application, Vec2 viewport, const HandControls *controls,
-                            const ui::Theme &theme) {
+                            const ui::Theme &theme, const std::optional<StatisticsSheet> &sheet) {
     std::vector<Rect> taken;
-    if (const auto sheet = statistics_sheet(application, viewport, controls, theme))
+    if (sheet)
         taken.push_back(sheet->bounds);
-    if (const auto creature = lab_panel(application, viewport, controls, theme))
+    if (const auto creature = lab_panel(application, viewport, controls, theme, sheet))
         taken.push_back(creature->bounds);
-    if (const auto see = see_row(application, viewport, controls, theme))
+    if (const auto see = see_row(application, viewport, controls, sheet))
         taken.push_back(see->bounds);
     if (application.whole_brain())
         taken.push_back(
@@ -73,17 +73,17 @@ std::vector<Rect> obstacles(const Application &application, Vec2 viewport, const
         const auto thumbs = controls->areas(theme);
         taken.insert(taken.end(), thumbs.begin(), thumbs.end());
     } else {
-        taken.push_back(rect_of(placed_hand(application, viewport, controls, theme).bounds()));
+        taken.push_back(rect_of(placed_hand(application, viewport, controls, theme, sheet).bounds()));
     }
     return taken;
 }
 
 std::optional<Rect> panel_room(const Application &application, Vec2 viewport, const HandControls *controls,
-                               const ui::Theme &theme) {
+                               const ui::Theme &theme, const std::optional<StatisticsSheet> &sheet) {
     const Vec2 size{rule_panel_width, rule_panel_height};
     const float top = chrome_bottom(application, viewport) + below_rows;
     std::vector<Vec2> corners{{left_margin, top}};
-    auto taken = obstacles(application, viewport, controls, theme);
+    auto taken = obstacles(application, viewport, controls, theme, sheet);
     if (const auto map = map_layout(application, theme, viewport)) {
         taken.push_back(map->bounds);
         corners.push_back({map->bounds.right() + left_margin, top});
@@ -180,14 +180,23 @@ std::optional<Rect> rules_button(const Application &application, Vec2 viewport) 
 
 std::optional<RulePanel> rule_panel(const Application &application, Vec2 viewport,
                                     const HandControls *controls, const ui::Theme &theme) {
+    if (!wanted(application, as_sheet(application, viewport, controls)))
+        return std::nullopt;
+    return rule_panel(application, viewport, controls, theme,
+                      statistics_sheet(application, viewport, controls, theme));
+}
+
+std::optional<RulePanel> rule_panel(const Application &application, Vec2 viewport,
+                                    const HandControls *controls, const ui::Theme &theme,
+                                    const std::optional<StatisticsSheet> &sheet) {
     RulePanel panel;
     panel.sheet = as_sheet(application, viewport, controls);
     if (!wanted(application, panel.sheet))
         return std::nullopt;
     std::optional<Rect> room;
     if (!panel.sheet)
-        room = panel_room(application, viewport, controls, theme);
-    else if (!application.statistics && !lab_panel(application, viewport, controls, theme))
+        room = panel_room(application, viewport, controls, theme, sheet);
+    else if (!application.statistics && !lab_panel(application, viewport, controls, theme, sheet))
         room = lab_sheet_room(application, viewport);
     if (!room || room->size.x < narrowest_sheet)
         return std::nullopt;
