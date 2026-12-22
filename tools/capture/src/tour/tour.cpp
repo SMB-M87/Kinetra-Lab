@@ -1,6 +1,7 @@
 #include "capture/tour/tour.h"
 
 #include <kinetra/runtime/debug_menu.h>
+#include <kinetra/runtime/renderer.h>
 #include <kinetra/simulation/random.h>
 #include <kinetra_lab/debug.h>
 #include <kinetra_lab/session.h>
@@ -120,21 +121,33 @@ kinetra_lab::Session &Tour::session() {
 
 void Tour::step(const Input &input) {
     auto &camera = runtime_.camera;
+    bool switched = false;
     if (!host_.session()) {
         if (const auto selection = menu_.update(input, camera.viewport)) {
             host_.start(*selection, camera);
             run_every_due_tick(host_.session());
+            switched = true;
         }
+        menu_.advance(frame_seconds, runtime_.theme().motion);
         finished_ = menu_.exit_requested();
-    } else if (host_.step(frame_seconds, input, camera, menu_) == kinetra::SessionStep::exit) {
-        finished_ = true;
+    } else {
+        const auto outcome = host_.step(frame_seconds, input, camera, menu_);
+        finished_ = outcome == kinetra::SessionStep::exit;
+        switched = outcome == kinetra::SessionStep::menu;
     }
     if (finished_)
         return;
-    if (host_.session())
-        host_.session()->render(runtime_);
+    if (switched)
+        fade_.start(runtime_.theme().motion);
     else
-        menu_.draw(runtime_);
+        fade_.advance(frame_seconds, runtime_.theme().motion);
+    {
+        const kinetra::ScopedOpacity opacity(runtime_.renderer(), fade_.opacity());
+        if (host_.session())
+            host_.session()->render(runtime_);
+        else
+            menu_.draw(runtime_);
+    }
     read_frame();
 }
 
