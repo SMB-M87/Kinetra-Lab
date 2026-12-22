@@ -1307,6 +1307,34 @@ TEST_CASE("a target that a grazer knows draws it only while no stone wall lies b
     }
 }
 
+TEST_CASE("a hunter smells no prey behind a stone wall, and water hides nothing from anyone") {
+    const auto river = evo::region_river();
+    const kinetra::Vec2 near{river.near_x - 1, 0}, far{river.far_x + 1, 0};
+    constexpr kinetra::Vec2 wall_left{-58, 110}, wall_right{-53, 110}, beside{-53, 105};
+    REQUIRE(evo::region_wall_between(wall_left, wall_right));
+    REQUIRE_FALSE(evo::region_wall_between(beside, wall_right));
+    REQUIRE_FALSE(evo::region_wall_between(near, far));
+    const auto drawn = [](kinetra::Vec2 from, kinetra::Vec2 to, evo::Role role) {
+        const bool hunter = role == evo::Role::hunter;
+        std::vector<Placed> creatures{{from, role}};
+        if (hunter)
+            creatures.push_back({to, evo::Role::grazer, 1});
+        const auto world = placed_world({.food = hunter ? std::nullopt : std::optional(to)}, creatures);
+        return world.attractor_of(world.creatures()[0]);
+    };
+    for (const auto role : {evo::Role::hunter, evo::Role::grazer}) {
+        CAPTURE(static_cast<int>(role));
+        CHECK(drawn(beside, wall_right, role) == wall_right);
+        CHECK_FALSE(drawn(wall_left, wall_right, role).has_value());
+        CHECK_FALSE(drawn(wall_right, wall_left, role).has_value());
+        CHECK(drawn(near, far, role) == far);
+        CHECK(drawn(far, near, role) == near);
+    }
+    const std::array seeker{Placed{near}};
+    const auto world = placed_world({.wood = far}, seeker);
+    CHECK(world.attractor_of(world.creatures()[0]) == far);
+}
+
 TEST_CASE("before the first fire a camp that lacks its stones holds back its own tribe and no other") {
     for (const std::uint8_t tribe : {std::uint8_t{0}, std::uint8_t{1}}) {
         CAPTURE(tribe);
@@ -1332,6 +1360,25 @@ TEST_CASE("food grows round a home where a grazer lives, and not round one where
         std::ranges::count_if(world.food(), [&](kinetra::Vec2 piece) { return holds(start, piece); });
     CHECK(beside_hunter > 0);
     CHECK(static_cast<std::size_t>(beside_hunter) * 4 < world.food().size());
+}
+
+TEST_CASE("a line at the river has no hut before stone came across, and builds one after") {
+    for (const std::uint32_t seed : {3u, 59u}) {
+        CAPTURE(seed);
+        auto world = line_from(Region::river, seed);
+        std::size_t dry = 0;
+        while (world.seconds() < 240 && world.tally().huts == 0) {
+            world.tick();
+            if (world.tally().crossings > 0)
+                continue;
+            ++dry;
+            CHECK(world.tally().huts == 0);
+        }
+        CHECK(dry > 3600);
+        CHECK(world.tally().crossings > 0);
+        CHECK_FALSE(world.trips().empty());
+        CHECK(world.tally().huts > 0);
+    }
 }
 
 TEST_CASE("a founder in the maze does not starve against a wall") {
