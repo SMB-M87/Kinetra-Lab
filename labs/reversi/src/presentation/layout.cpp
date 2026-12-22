@@ -15,12 +15,17 @@ namespace ui = kinetra::ui;
 using kinetra::Vec2;
 
 struct Sizes {
-    float margin, gap, score, status, actions, panel_least, panel_most;
+    float margin, gap, score, score_least, status, actions, panel_least, panel_most;
 
     explicit Sizes(float scale)
-        : margin(8 * scale), gap(6 * scale), score(36 * scale), status(20 * scale),
-          actions(std::max(kinetra::min_touch_target, 30 * scale)), panel_least(190 * scale),
-          panel_most(280 * scale) {}
+        : margin(pixels(8 * scale)), gap(pixels(6 * scale)), score(pixels(36 * scale)),
+          score_least(pixels(144 * scale)), status(pixels(20 * scale)),
+          actions(std::max(kinetra::min_touch_target, pixels(30 * scale))), panel_least(pixels(200 * scale)),
+          panel_most(pixels(296 * scale)) {}
+    float scores_side_by_side() const { return 2 * score_least + gap; }
+
+  private:
+    static float pixels(float length) { return kinetra::overlay::snapped({length, 0}).x; }
 };
 
 float whole_squares(float side) {
@@ -31,10 +36,11 @@ ui::Rect board_at(Vec2 corner, float board) {
     return {kinetra::overlay::snapped(corner), {board, board}};
 }
 
-void place_scores(Layout &layout, ui::Rect row, float gap) {
-    const auto halves = ui::columns(row, std::array{ui::fill, ui::fill}, gap);
-    layout.human = halves[0];
-    layout.opponent = halves[1];
+void place_scores(Layout &layout, ui::Rect area, float gap, bool stacked) {
+    constexpr std::array halves{ui::fill, ui::fill};
+    const auto places = stacked ? ui::rows(area, halves, gap) : ui::columns(area, halves, gap);
+    layout.human = places[0];
+    layout.opponent = places[1];
 }
 
 Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
@@ -42,12 +48,14 @@ Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
     const float panel = std::clamp(room, 0.f, sizes.panel_most);
     const float left = area.left() + (room - panel) / 2;
     const float top = area.top() + std::max(0.f, area.size.y - board) / 2;
+    const bool stacked = panel < sizes.scores_side_by_side();
+    const float scores = stacked ? 2 * sizes.score + sizes.gap : sizes.score;
     Layout layout;
     layout.beside = true;
     layout.board = board_at({left, top}, board);
     const auto rows = ui::rows({{layout.board.right() + 2 * sizes.gap, layout.board.top()}, {panel, board}},
-                               std::array{sizes.score, sizes.status, ui::fill, sizes.actions}, sizes.gap);
-    place_scores(layout, rows[0], sizes.gap);
+                               std::array{scores, sizes.status, ui::fill, sizes.actions}, sizes.gap);
+    place_scores(layout, rows[0], sizes.gap, stacked);
     layout.status = rows[1];
     layout.insight = rows[2];
     layout.actions = rows[3];
@@ -55,13 +63,14 @@ Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
 }
 
 Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board) {
-    const ui::Rect column{{area.left() + (area.size.x - board) / 2, area.top()}, {board, area.size.y}};
+    const float width = std::min(area.size.x, std::max(board, sizes.scores_side_by_side()));
+    const ui::Rect column{{area.left() + (area.size.x - width) / 2, area.top()}, {width, area.size.y}};
     const auto rows =
         ui::rows(column, std::array{sizes.score, sizes.status, board, sizes.actions, ui::fill}, sizes.gap);
     Layout layout;
-    place_scores(layout, rows[0], sizes.gap);
+    place_scores(layout, rows[0], sizes.gap, false);
     layout.status = rows[1];
-    layout.board = board_at(rows[2].corner, board);
+    layout.board = board_at({area.left() + (area.size.x - board) / 2, rows[2].top()}, board);
     layout.actions = rows[3];
     layout.insight = rows[4];
     return layout;

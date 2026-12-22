@@ -200,3 +200,62 @@ TEST_CASE("a new game drops the thought of the game before it") {
     CHECK(table.match().moves().size() == 1);
     CHECK(table.stage() == Stage::choosing);
 }
+
+TEST_CASE("a new game out of any stage starts with a whole beat of its own") {
+    Table thinking({.human = Side::white});
+    thinking.advance(0.9 * thinking_seconds);
+    Table passing = table_at_pass_of(Turn::opponent);
+    passing.advance(0.9 * passing_seconds);
+    Table over;
+    while (over.stage() != Stage::over)
+        if (over.stage() == Stage::choosing)
+            over.place(first_choice(over));
+        else
+            over.advance(passing_seconds);
+    over.advance(passing_seconds);
+    thinking.new_game();
+    CHECK(thinking.stage() == Stage::thinking);
+    thinking.advance(0.9 * thinking_seconds);
+    CHECK(thinking.match().moves().empty());
+    thinking.advance(0.2 * thinking_seconds);
+    CHECK(thinking.match().moves().size() == 1);
+    for (Table *table : {&passing, &over}) {
+        table->new_game();
+        CHECK(table->match().position() == Position{});
+        REQUIRE(table->stage() == Stage::choosing);
+        REQUIRE(table->place(sq("d3")));
+        table->advance(0.9 * thinking_seconds);
+        CHECK(table->match().moves().size() == 1);
+    }
+}
+
+TEST_CASE("after the last seed comes the first, and the game still plays") {
+    Table table({.seed = std::numeric_limits<std::uint32_t>::max(), .human = Side::white});
+    table.new_game();
+    CHECK(table.match().settings().seed == 0);
+    table.advance(thinking_seconds);
+    CHECK(table.stage() == Stage::choosing);
+}
+
+TEST_CASE("one long frame makes one move, so a pass that follows it is still shown") {
+    for (std::uint32_t seed = 0; seed < 500; ++seed) {
+        Table table({.seed = seed});
+        while (table.stage() != Stage::over) {
+            const auto moves = table.match().moves().size();
+            if (table.stage() == Stage::choosing) {
+                table.place(first_choice(table));
+                continue;
+            }
+            const bool answered = table.stage() == Stage::thinking;
+            table.advance(3600);
+            REQUIRE(table.match().moves().size() == moves + 1);
+            if (answered && table.stage() == Stage::passing) {
+                CHECK(table.match().turn() == Turn::human);
+                table.advance(0.9 * passing_seconds);
+                CHECK(table.stage() == Stage::passing);
+                return;
+            }
+        }
+    }
+    FAIL("no seed leaves the human without a move after an answer");
+}

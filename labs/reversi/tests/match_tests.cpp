@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <stdexcept>
@@ -107,4 +108,41 @@ TEST_CASE("Random passes when it has no move, and does not answer a finished gam
         Side::white);
     REQUIRE(finished(over));
     CHECK_THROWS_AS(answer(Opponent::random, over, 7), std::invalid_argument);
+}
+
+TEST_CASE("a side that loses its last disc ends the match at once, with most squares still empty") {
+    for (const Side human : {Side::black, Side::white}) {
+        Match match({.human = human});
+        for (const char *name : {"e6", "f4", "e3", "f6", "g5", "d6", "e7", "f5", "c5"}) {
+            CAPTURE(name);
+            REQUIRE(match.turn() != Turn::over);
+            REQUIRE_FALSE(match.must_pass());
+            match.play({sq(name)});
+        }
+        CHECK(match.turn() == Turn::over);
+        CHECK_FALSE(match.must_pass());
+        CHECK(match.newest() == sq("c5"));
+        CHECK(disc_count(match.position().of(Side::black)) == 13);
+        CHECK(match.position().of(Side::white) == 0);
+    }
+}
+
+TEST_CASE("over the seeds that follow each other, Random takes each of its moves about as often") {
+    constexpr int games = 600;
+    std::array<int, square_count> taken{};
+    Bitboard open = 0;
+    for (std::uint32_t seed = 0; seed < games; ++seed) {
+        Match match({.seed = seed});
+        match.play({sq("d3")});
+        open = match.choices();
+        ++taken.at(match.opponent_answer().move.square);
+    }
+    REQUIRE(disc_count(open) == 3);
+    constexpr int fair = games / 3, slack = fair / 4;
+    for (Square square = 0; square < square_count; ++square)
+        if ((open & square_bit(square)) != 0) {
+            CAPTURE(static_cast<int>(square));
+            CHECK(taken.at(square) > fair - slack);
+            CHECK(taken.at(square) < fair + slack);
+        }
 }
