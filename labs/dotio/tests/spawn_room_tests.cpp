@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -382,4 +383,49 @@ TEST_CASE(
         run(*restored);
         REQUIRE(restored->fingerprint() == application.fingerprint());
     }
+}
+
+TEST_CASE("in a full round every enemy that spawns arrives at the tick it spawns, also in a slot that made "
+          "room for it (#1411)") {
+    constexpr std::uint64_t steps = 6;
+    const dotio::FrameInput input{
+        .commands = {}, .viewport = {1280, 720}, .steps = steps, .invulnerable = true};
+    dotio::Application application(42, dotio::Balance(dotio::Difficulty::legendary));
+    auto &world = application.simulation();
+    application.run_frame(input);
+    for (std::size_t slot = 0; slot < capacity; ++slot)
+        park(world, slot, parking(slot));
+    const auto arrivals = [&] {
+        std::vector<std::optional<double>> passed;
+        for (std::size_t slot = 0; slot < capacity; ++slot)
+            passed.push_back(application.seconds_since_arrival(slot));
+        return passed;
+    };
+    const double since_streaming =
+        (double(steps) - 1 + application.interpolation()) * dotio::Application::tick_seconds;
+    std::size_t in_a_taken_slot = 0;
+    for (int at = 0; at < 600; ++at) {
+        CAPTURE(at);
+        const auto before = table_of(world);
+        const auto then = arrivals();
+        application.run_frame(input);
+        const auto after = table_of(world);
+        const auto now = arrivals();
+        for (std::size_t slot = 0; slot < capacity; ++slot) {
+            CAPTURE(slot);
+            if (!after.filled[slot])
+                continue;
+            if (after.generations[slot] != before.generations[slot]) {
+                in_a_taken_slot += before.filled[slot];
+                REQUIRE(now[slot].has_value());
+                CHECK(*now[slot] == doctest::Approx(since_streaming));
+            } else if (before.filled[slot]) {
+                REQUIRE(now[slot].has_value() == then[slot].has_value());
+                if (then[slot])
+                    CHECK(*now[slot] ==
+                          doctest::Approx(*then[slot] + double(steps) * dotio::Application::tick_seconds));
+            }
+        }
+    }
+    CHECK(in_a_taken_slot > 0);
 }
