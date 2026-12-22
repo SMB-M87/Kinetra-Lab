@@ -351,6 +351,13 @@ std::string entries_text(std::size_t count) {
 }
 }
 
+std::size_t kept_bytes(const Store &store) {
+    std::size_t bytes = 0;
+    for (const auto &entry : store.entries())
+        bytes += entry.size;
+    return bytes;
+}
+
 ExportBundle export_bundle(const Store &store) {
     ExportBundle bundle;
     nlohmann::ordered_json entries = nlohmann::ordered_json::object();

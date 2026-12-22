@@ -98,19 +98,11 @@ class DotioSession final : public Session {
     bool hud_press_{};
     kinetra::TickBudget budget_;
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    std::vector<kinetra::ActionRow> my_data_;
+    kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
     dotio::SoundMoments moments_;
     dotio::Feedback feedback_{seed_};
-    kinetra::SettingsOverlay settings_{
-        kinetra_lab::with_cards(
-            kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
-                                       *accessibility_, sound_.settings(), sim_controls(),
-                                       {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"},
-                                       with_reset_hud(my_data_, [this] { reset_hud(); })),
-            "dotio"),
-        &application_.debug,
-        {"DIFFICULTY", kinetra::SessionRequest::configurations}};
+    kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
     kinetra::InspectorView inspector_;
@@ -502,6 +494,16 @@ class DotioSession final : public Session {
         return dotio::shown_places(grips_, places_, viewport);
     }
     bool typing() const { return end_screen_ && seed_field_.focused; }
+    kinetra::SettingsOverlay settings_panel() {
+        return kinetra::SettingsOverlay(
+            kinetra_lab::with_cards(kinetra_lab::settings_rows(
+                                        application_.statistics, application_.debug, application_.frame_times,
+                                        *accessibility_, sound_.settings(), sim_controls(),
+                                        {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"},
+                                        with_reset_hud(my_data_.rows(), [this] { reset_hud(); })),
+                                    "dotio"),
+            &application_.debug, {"DIFFICULTY", kinetra::SessionRequest::configurations});
+    }
     void reset_hud() {
         places_ = {};
         grips_ = {};
@@ -515,7 +517,7 @@ class DotioSession final : public Session {
           files_(guide ? guide->files : nullptr), saved_(saved_of(guide)),
           places_(dotio::saved_hud(*store_, saved_)), record_store_(record_store_of(guide, store_)),
           records_(dotio::load_records(*record_store_).book),
-          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
+          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
     DotioSession(const DotioSession &) = delete;
@@ -535,6 +537,8 @@ class DotioSession final : public Session {
         const kinetra::Input panels = end_screen_ ? behind_card
                                       : typing()  ? kinetra::without_keys(input)
                                                   : input;
+        if (my_data_.renewed(settings_, panels))
+            settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
         const auto entries =
             logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));

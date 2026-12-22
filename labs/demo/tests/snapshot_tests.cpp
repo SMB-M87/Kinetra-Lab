@@ -5,7 +5,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -99,6 +102,76 @@ TEST_CASE("a new demo simulation stores and restores before its first tick") {
         CHECK(again.fingerprint() == simulation.fingerprint());
         CHECK(state_of(again) == state_of(simulation));
         CHECK(again.name() == simulation.name());
+    }
+}
+
+TEST_CASE("a demo snapshot restores with every path smoothing the tuning accepts") {
+    for (int value = int(kinetra::PathSmoothing::none); value <= int(kinetra::PathSmoothing::fillet);
+         ++value) {
+        CAPTURE(value);
+        Simulation simulation(40, 7, Scenario::terrain);
+        simulation.set_passing(true);
+        simulation.tuning().paths.smoothing = kinetra::PathSmoothing(value);
+        for (int at = 0; at < 60; ++at)
+            frame(simulation, walk(at));
+        auto again = restored(snapshot_of(simulation, 59));
+        CHECK(again.tuning().paths.smoothing == kinetra::PathSmoothing(value));
+        REQUIRE(state_of(again) == state_of(simulation));
+        for (int at = 60; at < 120; ++at) {
+            frame(simulation, walk(at));
+            frame(again, walk(at));
+        }
+        CHECK(again.fingerprint() == simulation.fingerprint());
+        CHECK(state_of(again) == state_of(simulation));
+    }
+}
+
+namespace {
+
+bool bends_between_cells(std::span<const kinetra::Vec2> route) {
+    for (std::size_t i = 2; i + 1 < route.size(); ++i)
+        if (kinetra::length(route[i] - route[i - 1]) < 0.5f)
+            return true;
+    return false;
+}
+
+}
+
+TEST_CASE("demo agents on a rounded route go on along it after a restore (#1273)") {
+    for (const auto smoothing : {kinetra::PathSmoothing::chaikin, kinetra::PathSmoothing::fillet}) {
+        CAPTURE(int(smoothing));
+        Simulation simulation(40, 7, Scenario::terrain);
+        simulation.set_passing(true);
+        simulation.tuning().wander.mode = WanderMode::route;
+        simulation.tuning().paths.pursuit = true;
+        simulation.tuning().paths.smoothing = smoothing;
+        for (int at = 0; at < 120; ++at)
+            frame(simulation, walk(at));
+        const auto &agents = simulation.population().agents();
+        REQUIRE(std::any_of(agents.begin(), agents.end(),
+                            [](const auto &agent) { return bends_between_cells(agent.route()); }));
+        auto again = restored(snapshot_of(simulation, 120));
+        const auto &restored_agents = again.population().agents();
+        REQUIRE(restored_agents.size() == agents.size());
+        for (std::size_t i = 0; i < agents.size(); ++i)
+            CHECK(std::ranges::equal(restored_agents[i].route(), agents[i].route()));
+        for (int at = 120; at < 200; ++at) {
+            frame(simulation, walk(at));
+            frame(again, walk(at));
+        }
+        CHECK(again.fingerprint() == simulation.fingerprint());
+        CHECK(state_of(again) == state_of(simulation));
+    }
+}
+
+TEST_CASE("a demo snapshot refuses a path smoothing that does not exist (#1273)") {
+    Simulation simulation(0, 5, Scenario::corridor);
+    for (const int value : {-1, int(kinetra::PathSmoothing::fillet) + 1}) {
+        CAPTURE(value);
+        simulation.tuning().paths.smoothing = kinetra::PathSmoothing(value);
+        const auto text = snapshot_of(simulation);
+        const auto reason = "Unknown choice " + std::to_string(value) + " on state line 'tuning.paths'";
+        CHECK_THROWS_WITH_AS(restored(text), doctest::Contains(reason.c_str()), std::runtime_error);
     }
 }
 

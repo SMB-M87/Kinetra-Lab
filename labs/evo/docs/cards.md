@@ -1521,6 +1521,13 @@ why: It replaces what this browser keeps under the same names, then the page sta
 try: Import the file you exported elsewhere.
 ```
 
+```card id=evo.settings.this_browser
+title: This browser
+what: Says whether this browser keeps your data or may clear it, and how much there is.
+why: A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.
+try: Press it to read what this browser answered, then EXPORT a copy.
+```
+
 ```card id=evo.settings.sim_controls
 title: Controls
 what: The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.
