@@ -303,10 +303,12 @@ void FloorPlan::find_corridors() {
     }
 }
 
+float FloorPlan::same_point() const {
+    return rounding_guard(same_point_epsilons, std::max(dimension_.x, dimension_.y));
+}
+
 void FloorPlan::update_heatmap(std::span<const Mover> movers, bool enabled, RouteTies ties) {
-    const float rounding = ties == RouteTies::travel
-                               ? rounding_guard(same_point_epsilons, std::max(dimension_.x, dimension_.y))
-                               : 0;
+    const float rounding = ties == RouteTies::travel ? same_point() : 0;
     std::vector<float> weights(std::size_t(grid_.width() * grid_.height()));
     for (const auto &m : movers) {
         const Vec2 size = m.body.half_extents * 2;

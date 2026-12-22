@@ -455,6 +455,8 @@ class ParkedFloor {
         motion.numerics = ties_by_travel;
         step_ = detail::per_tick_settings(motion);
     }
+    void weigh_movers() { floor_.update_heatmap(fleet_.movers, true, kinetra::RouteTies::travel); }
+    float weight_at(Vec2 position) const { return floor_.grid().weight(floor_.grid().cell(position)); }
     Vec2 waiting_place(std::size_t mover, Vec2 from, Vec2 target, bool carrying_far_from_home = false) {
         fleet_.enclosed.assign(fleet_.movers.size(), false);
         fleet_.enclosed[mover] = carrying_far_from_home;
@@ -604,6 +606,26 @@ TEST_CASE("with ties by travel the waiting places of a factory turn with the flo
         check(square, quarters);
     for (const char *name : {"3840x2400.json", "8640x4800.json"})
         check(load_blueprint(i4sim::test::blueprint_directory() / name), 2);
+}
+
+TEST_CASE("with ties by travel a weighed waiting place is as good as a farther one on every turned floor") {
+    auto floor = load_blueprint(i4sim::test::blueprint_directory() / "1680x960-.json");
+    const Vec2 from{1320, 360}, goal{356.25f, 843.75f}, weighed_and_ahead{840, 840}, farther{360, 120};
+    floor.movers = {{"waiting", Model::apm4220, corner_of(from)}};
+    for (const Vec2 parked : {Vec2{360, 360}, Vec2{600, 360}, Vec2{840, 360}, Vec2{910, 670}})
+        floor.movers.push_back({"parked", Model::apm4220, corner_of(parked)});
+    for (const int quarters : {0, 1, 2, 3}) {
+        CAPTURE(quarters);
+        ParkedFloor parked(i4sim::test::transformed(floor, turned(quarters)));
+        parked.weigh_movers();
+        REQUIRE(parked.weight_at(on_turned_floor(weighed_and_ahead, floor, quarters)) == 1);
+        REQUIRE(parked.weight_at(on_turned_floor(farther, floor, quarters)) == 0);
+        const auto place = parked.waiting_place(0, on_turned_floor(from, floor, quarters),
+                                                on_turned_floor(goal, floor, quarters), true);
+        CAPTURE(place.x);
+        CAPTURE(place.y);
+        CHECK(kinetra::distance(place, on_turned_floor(weighed_and_ahead, floor, quarters)) < 0.01f);
+    }
 }
 
 TEST_CASE("with ties by travel a corner on a cell's edge weighs on the cell under its mover") {

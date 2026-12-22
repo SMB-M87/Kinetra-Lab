@@ -48,9 +48,9 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     float best = std::numeric_limits<float>::infinity();
     Vec2 result = m.parking;
     const bool by_travel = route_ties(motion.settings) == RouteTies::travel;
+    const float same = by_travel ? floor.same_point() : 0;
     const Vec2 ahead = by_travel ? normalized(approach(m, target)) : Vec2{};
     const auto preferred = [&](Vec2 candidate, float score) {
-        const float same = by_travel ? motion.same_point(candidate, target) : 0;
         if (!by_travel || std::abs(score - best) > same)
             return score < best;
         const Vec2 step = candidate - result;
