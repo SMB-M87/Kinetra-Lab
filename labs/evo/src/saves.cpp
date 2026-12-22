@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <sstream>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 
 namespace evo::saves {
@@ -73,25 +74,44 @@ ObservedRuns::ObservedRuns(std::filesystem::path folder, std::span<const std::st
 }
 
 std::filesystem::path ObservedRuns::next_folder() const {
-    if (ended_.empty())
+    if (running_.empty())
         return folder_;
-    auto sibling = std::filesystem::absolute(folder_).lexically_normal();
-    if (!sibling.has_filename())
-        sibling = sibling.parent_path();
-    sibling += "-" + std::to_string(ended_.size() + 1);
-    return sibling;
+    auto named = std::filesystem::absolute(folder_).lexically_normal();
+    if (!named.has_filename())
+        named = named.parent_path();
+    std::error_code unknown;
+    for (std::size_t number = 2;; ++number) {
+        auto sibling = named;
+        sibling += "-" + std::to_string(number);
+        if (!std::filesystem::exists(std::filesystem::symlink_status(sibling, unknown)))
+            return sibling;
+    }
+}
+
+std::unique_ptr<ObservedRuns::Run> ObservedRuns::opened(const std::filesystem::path &folder,
+                                                        const World &world) const {
+    if (failure_)
+        std::rethrow_exception(failure_);
+    return std::make_unique<Run>(folder, world, tribes_, log_);
 }
 
 void ObservedRuns::begin(const World &world) {
-    if (failure_)
-        std::rethrow_exception(failure_);
-    running_ = next_folder();
-    run_ = std::make_unique<Run>(running_, world, tribes_, log_);
+    auto folder = next_folder();
+    run_ = opened(folder, world);
+    running_ = std::move(folder);
 }
 
 void ObservedRuns::tick(const World &world) {
     if (run_)
         run_->observatory.observe(world);
+}
+
+void ObservedRuns::restart(const World &ended, const World &begun) {
+    auto folder = next_folder();
+    auto run = opened(folder, begun);
+    end(ended);
+    run_ = std::move(run);
+    running_ = std::move(folder);
 }
 
 void ObservedRuns::end(const World &world) noexcept {

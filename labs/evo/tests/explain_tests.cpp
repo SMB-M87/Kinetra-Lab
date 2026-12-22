@@ -4247,6 +4247,39 @@ TEST_CASE("on a phone two fingers hold two sliders at once, and a finger beside 
     CHECK(application.speed() == 0.125);
 }
 
+TEST_CASE("a slider follows the first of two fingers on it, and the other does nothing, also below (#1203)") {
+    RuleWindow seen(evo::Configuration::meadow, {{390, 844}, true});
+    auto &application = seen.application();
+    const auto first = seen.knob(evo::LiveRule::food, 0.4f), second = seen.knob(evo::LiveRule::food, 0.8f);
+    const auto start = seen.camera.position;
+    seen.input.touch_down(3, first);
+    seen.frames(2);
+    REQUIRE(application.rule(evo::LiveRule::food) == 1);
+    seen.input.touch_down(4, second);
+    seen.frames(20);
+    CHECK(application.rule(evo::LiveRule::food) == 1);
+    seen.input.touch_move(4, second + Vec2{0, -300});
+    seen.frames(10);
+    CHECK(seen.commands.empty());
+    CHECK(seen.camera.position == start);
+    CHECK(application.world().tally().scattered == 0);
+    seen.input.touch_move(3, second);
+    seen.frames(2);
+    CHECK(seen.commands == std::vector<std::string>{"rule food 2"});
+    seen.input.touch_up(3);
+    seen.frames(2);
+    seen.input.touch_move(4, first);
+    seen.frames(5);
+    CHECK_MESSAGE(application.rule(evo::LiveRule::food) == 2, "the finger that waited takes over nothing");
+    seen.input.touch_up(4);
+    seen.frames();
+    seen.input.touch_down(5, first);
+    seen.frames(2);
+    seen.input.touch_up(5);
+    seen.frames();
+    CHECK(seen.commands == std::vector<std::string>{"rule food 2", "rule food 1"});
+}
+
 TEST_CASE("the wheel over a slider moves its rule one step a notch and zooms nothing, and over the world it "
           "zooms and changes no rule (#1203)") {
     RuleWindow seen(evo::Configuration::meadow, rule_screens[0]);

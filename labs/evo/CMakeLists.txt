@@ -145,7 +145,12 @@ kinetra_lab_add_record_session(kinetra_evo_control_record_session:observed kinet
     --observe ${CMAKE_CURRENT_BINARY_DIR}/observed-session
     SESSION "rule food 2|run-to 60|do evo.menu.restart|run-to 90|rule reset|run-to 120" PART 40 WHOLE 120)
 if(TEST kinetra_evo_control_record_session:observed)
-    set_tests_properties(kinetra_evo_control_record_session:observed PROPERTIES FIXTURES_SETUP evo_observed_session)
+    add_test(NAME kinetra_evo_control_observed_folders COMMAND ${CMAKE_COMMAND} -E rm -rf
+        "${CMAKE_CURRENT_BINARY_DIR}/observed-session" "${CMAKE_CURRENT_BINARY_DIR}/observed-session-2")
+    set_tests_properties(kinetra_evo_control_observed_folders PROPERTIES LABELS unit TIMEOUT 30
+        FIXTURES_SETUP evo_observed_folders)
+    set_tests_properties(kinetra_evo_control_record_session:observed PROPERTIES
+        FIXTURES_REQUIRED evo_observed_folders FIXTURES_SETUP evo_observed_session)
     add_test(NAME kinetra_evo_control_observed COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:kinetra_evo>"
         "-DRECORD=${CMAKE_CURRENT_BINARY_DIR}/kinetra_evo_control_record_session:observed.run"
         "-DOBSERVED=${CMAKE_CURRENT_BINARY_DIR}/observed-session"

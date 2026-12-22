@@ -3,6 +3,7 @@
 #include "dotio/difficulty.h"
 #include "dotio/killcam.h"
 #include "dotio/presentation/end_screen.h"
+#include "dotio/presentation/feedback.h"
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
@@ -100,6 +101,7 @@ class DotioSession final : public Session {
     std::vector<kinetra::ActionRow> my_data_;
     kinetra_lab::SoundCues sound_;
     dotio::SoundMoments moments_;
+    dotio::Feedback feedback_{seed_};
     kinetra::SettingsOverlay settings_{
         kinetra_lab::with_cards(
             kinetra_lab::settings_rows(application_.statistics, application_.debug, application_.frame_times,
@@ -169,14 +171,9 @@ class DotioSession final : public Session {
         if (!opening.replay)
             return {opening.refusal, true};
         const auto name = dotio::replay_download_name(*opening.replay);
-        if (files_)
-            return files_->download(name, text)
-                       ? dotio::StudioNote{"Downloaded " + name + "."}
-                       : dotio::StudioNote{"This browser refused the download.", true};
-        const auto folder = kinetra_lab::downloads_folder();
-        if (const auto path = kinetra_lab::save_download(folder, name, text))
-            return {"Saved to " + kinetra_lab::utf8_text(path->u8string()) + "."};
-        return {"Could not save " + name + " in the Downloads folder.", true};
+        auto handed =
+            kinetra_lab::hand_out({name, text, "text/plain"}, kinetra_lab::downloads_place(files_.get()));
+        return {std::move(handed.note), handed.refused};
     }
     void enter_studio(dotio::OpenedReplay replay, std::string text, bool from_list,
                       kinetra::Camera2D &camera) {
@@ -393,6 +390,7 @@ class DotioSession final : public Session {
         slowdown_ = end_slowdown(accessibility_->calm);
         end_screen_.reset();
         killcam_.clear();
+        feedback_.clear();
         replay_recorder_.clear();
         last_replay_.reset();
         seed_field_.focused = false;
@@ -631,6 +629,11 @@ class DotioSession final : public Session {
         ticks_ += application_.ticks_run();
         follow_round_end(0, modal);
         moments_.observe(application_.simulation(), application_.ticks_run(), elapsed, sound_);
+        if (end_screen_)
+            feedback_.clear();
+        else
+            feedback_.advance(elapsed, application_.simulation(),
+                              ui::theme_for(*accessibility_, dotio::theme()).motion);
         const auto *after = application_.selected_enemy();
         if (before != after || (after && after->generation() != generation))
             inspector_.reset();
@@ -660,7 +663,7 @@ class DotioSession final : public Session {
             [this, &runtime](const kinetra::Camera2D &camera) {
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
-            &controls_, shown_places(runtime.camera.viewport));
+            &controls_, shown_places(runtime.camera.viewport), &feedback_);
     }
     kinetra::SessionRequest request() const override {
         return leave_ ? kinetra::SessionRequest::menu : settings_.request();

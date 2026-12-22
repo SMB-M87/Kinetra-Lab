@@ -39,6 +39,7 @@ class WorldWatcher {
 
     virtual void begin(const World &world) = 0;
     virtual void tick(const World &world) = 0;
+    virtual void restart(const World &ended, const World &begun) = 0;
     virtual void end(const World &world) noexcept = 0;
 };
 

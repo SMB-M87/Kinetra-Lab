@@ -55,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || 'main' }}
+          ref: main
           fetch-depth: 0
           filter: blob:none
           submodules: true

@@ -1798,7 +1798,7 @@ void World::turn_night() {
     const double per_second = 1.0 / static_cast<double>(settings_.tick_seconds);
     const auto day = kinetra::ticks_in(settings_.night.day_seconds, per_second);
     const auto phase = ticks_ % (day + kinetra::ticks_in(settings_.night.night_seconds, per_second));
-    if (phase == 0) {
+    if (phase == 0 || (phase <= day && night_pack_ > 0)) {
         std::erase_if(creatures_, [&](const Creature &creature) {
             if (!night_hunter(creature))
                 return false;
@@ -1806,9 +1806,8 @@ void World::turn_night() {
             return true;
         });
         night_first_ = night_pack_ = 0;
-        return;
     }
-    if (phase != day)
+    if (phase == 0 || phase != day)
         return;
     ++tally_.nights;
     std::vector<std::uint8_t> tribes;

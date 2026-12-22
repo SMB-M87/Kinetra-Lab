@@ -55,6 +55,7 @@ class RuleGrips {
         std::optional<std::uint64_t> touch;
         LiveRule rule{};
         float beside{};
+        bool moves{true};
     };
     std::vector<Grip> grips_;
     std::optional<LiveRule> chosen_;

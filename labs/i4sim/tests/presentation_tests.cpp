@@ -2304,6 +2304,44 @@ TEST_CASE("breaking a mover in a session draws its ring, and one broken while co
     CHECK(ring_pixels(*session) == 0);
 }
 
+TEST_CASE("a ring that still pulses when its blueprint closes is not drawn over the next blueprint") {
+    Runtime runtime("i4sim closed ring", 1280, 800);
+    runtime.reader().read_back(true);
+    auto &camera = runtime.camera;
+    const auto simulation = corridor_simulation();
+    const Vec2 mover = kinetra::flip_y(simulation.fleet().movers.at(0).body.position);
+    const auto blocked_pixels = [&](kinetra_lab::Session &session) {
+        session.render(runtime);
+        const auto &frame = runtime.reader().frame();
+        int count = 0;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x)
+                count += shows_color(frame.pixel(x, y), i4sim::feedback_color::blocked);
+        return count;
+    };
+    auto session = corridor_session();
+    SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    const int without = blocked_pixels(*session);
+    session->advance(0, click_at(input, camera.world_to_screen(mover)), camera);
+    session->advance(0, input.tap(Key::b).next_frame(), camera);
+    REQUIRE(blocked_pixels(*session) > without + 40);
+    click_in_settings(*session, input, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
+    session->advance(0, input.next_frame(), camera);
+    REQUIRE(session->status() == "Loadscreen");
+    session->render(runtime);
+    session->advance(0, input.tap(Key::enter).next_frame(), camera);
+    std::vector<int> shown;
+    for (int frame = 0; frame < 4; ++frame) {
+        if (!session->status().starts_with("Loadscreen"))
+            shown.push_back(blocked_pixels(*session));
+        session->advance(0, input.next_frame(), camera);
+    }
+    REQUIRE(shown.size() >= 2);
+    for (const int count : shown)
+        CHECK(count == shown.back());
+}
+
 TEST_CASE(
     "while a comparison waits for start, a tap where side A's own start button would be does not start it") {
     for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {

@@ -303,20 +303,14 @@ void Application::sample() {
 }
 
 void Application::restart() {
+    const auto seed = began_ ? seed_ : seed_ + 1;
+    auto begun = began_ ? *began_ : World(settings_, seed, founders_);
+    begun.tick_pipeline() = world_.tick_pipeline();
+    begun.set_rules(world_.rules());
     if (watcher_)
-        watcher_->end(world_);
-    const auto systems = world_.tick_pipeline();
-    const auto rules = world_.rules();
-    if (began_) {
-        world_ = *began_;
-    } else {
-        ++seed_;
-        world_ = World(settings_, seed_, founders_);
-    }
-    world_.tick_pipeline() = systems;
-    world_.set_rules(rules);
-    if (watcher_)
-        watcher_->begin(world_);
+        watcher_->restart(world_, begun);
+    seed_ = seed;
+    world_ = std::move(begun);
     clear_selection();
     territory_.clear();
     walks_.clear();

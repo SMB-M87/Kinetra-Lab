@@ -265,7 +265,7 @@ def main(arguments: list[str] | None = None) -> int:
         print(message)
     if messages:
         print(f"\ncheck_logic_io: {len(messages)} problem(s) in {files} logic files. "
-              "See https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agent-guide#lab-boundaries.")
+              "See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-logic_io.")
         return 1
     print(f"check_logic_io: {files} logic files, {len(hits)} allowlisted line(s), nothing new.")
     return 0

@@ -11,6 +11,7 @@
 #include "dotio/entities/neighbors.h"
 #include "dotio/entities/player.h"
 #include "dotio/entities/projectiles.h"
+#include "dotio/moments.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/round.h"
 
@@ -55,6 +56,7 @@ class Simulation {
     std::array<int, 4> resident_cells_{-1, -1, -1, -1};
     Crates crates_;
     Projectiles projectiles_;
+    Moments moments_;
     EnemyPassing passing_;
     PursuitPlanner pursuit_;
 
@@ -106,6 +108,9 @@ class Simulation {
     const RoundEnd *round_over() const { return waiting_ ? &*last_round_ : nullptr; }
     const std::optional<RoundEnd> &last_round() const { return last_round_; }
     bool round_counts() const;
+    std::span<const Moment> moments() const { return moments_.all(); }
+    void clear_moments() { moments_.clear(); }
+    void add_moment(const Moment &moment) { moments_.add(moment); }
     void continue_round();
     void finish_tick(bool invulnerable);
     std::uint64_t smoothing_fallbacks() const { return smoothing_fallbacks_; }

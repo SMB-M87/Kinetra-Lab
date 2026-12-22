@@ -49,6 +49,7 @@ class ObservedRuns final : public WorldWatcher {
 
     void begin(const World &world) override;
     void tick(const World &world) override;
+    void restart(const World &ended, const World &begun) override;
     void end(const World &world) noexcept override;
 
     const std::vector<Ended> &ended() const;
@@ -62,6 +63,7 @@ class ObservedRuns final : public WorldWatcher {
     };
 
     std::filesystem::path next_folder() const;
+    std::unique_ptr<Run> opened(const std::filesystem::path &folder, const World &world) const;
 
     std::filesystem::path folder_;
     std::span<const std::string_view> tribes_;

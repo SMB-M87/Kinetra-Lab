@@ -253,6 +253,51 @@ TEST_CASE("a world stopped in the night with its night system off resumes with t
     CHECK(copy.fingerprint() == world.fingerprint());
 }
 
+TEST_CASE("a pack whose dawn was switched off leaves on the first tick TURN NIGHT works again, and the next "
+          "night resumes as it ran on (#1203)") {
+    for (const int by_day : {0, 40, 1000}) {
+        CAPTURE(by_day);
+        evo::World world(nights(), 12, wanderers());
+        while (hunters(world) == 0)
+            world.tick();
+        const auto next = world.tally().nights;
+        std::vector<std::uint32_t> pack;
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::hunter)
+                pack.push_back(creature.id);
+        const auto of_pack = [&] {
+            return std::ranges::count_if(world.creatures(), [&](const evo::Creature &creature) {
+                return std::ranges::find(pack, creature.id) != pack.end();
+            });
+        };
+        kinetra::switch_system(world.tick_pipeline(), evo::tick_systems, "turn_night", false);
+        while (world.night())
+            world.tick();
+        for (int tick = 0; tick < by_day; ++tick) {
+            auto dusk = world;
+            dusk.tick();
+            if (dusk.night())
+                break;
+            world.tick();
+        }
+        REQUIRE_FALSE(world.night());
+        REQUIRE(of_pack() > 0);
+        kinetra::switch_system(world.tick_pipeline(), evo::tick_systems, "turn_night", true);
+        world.tick();
+        CHECK(of_pack() == 0);
+        while (world.tally().nights == next)
+            world.tick();
+        run(world, 5);
+        REQUIRE(world.night());
+        REQUIRE(hunters(world) > 0);
+        CHECK(rules_line(world).empty());
+        auto copy = restored(stored(world), world.settings());
+        run(world, 300);
+        run(copy, 300);
+        CHECK(copy.fingerprint() == world.fingerprint());
+    }
+}
+
 TEST_CASE("a snapshot with rules it cannot hold is refused with its reason (#1203)") {
     evo::World world(nights(), 13, wanderers());
     world.set_rules({.mutation_chance = world.settings().mutation_chance, .night_hunters = 6});
