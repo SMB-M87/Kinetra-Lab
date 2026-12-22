@@ -954,19 +954,17 @@ bool same_sun(Vec3 one, Vec3 other) {
 TEST_CASE("Each hour in the settings brings its own light and windows, and leaves park and ride alone") {
     using skatepark::look::Hour;
     Player player;
-    player.hold(Key::w, 1);
     const auto shapes = [&] {
         std::vector<const kinetra::LitMesh *> all;
         for (const auto &piece : player.session->scene().fixed)
             all.push_back(piece.mesh.get());
         return all;
     };
-    auto still = shapes();
-    for (bool settled = false; !settled;) {
-        player.touch.frames(120);
-        settled = shapes() == still;
-        still = shapes();
-    }
+    const auto before_the_open_sky = shapes();
+    player.hold(Key::w, 1);
+    for (int frame = 0; frame < 20000 && shapes() == before_the_open_sky; ++frame)
+        player.touch.frames(1);
+    const auto still = shapes();
     std::set<Hour> seen;
     for (float from_right = 8; from_right < 200; from_right += 12) {
         CAPTURE(from_right);
