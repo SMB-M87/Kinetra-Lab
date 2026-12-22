@@ -60,12 +60,14 @@ WaitForGraph wait_graph(const Fleet &fleet, const Traffic &traffic, const Predic
             if (holder && *holder != i)
                 graph.add_wait(i, *holder);
         };
-        wait_for(motion_step.binding_mover(i));
         wait_for(nearest_on_route(fleet, motion, i));
         wait_for(traffic.recovery_partner(i));
         if (const auto plan = passing.details(i); plan && plan->waiting)
             wait_for(plan->partner);
     }
+    for (const auto &wait : motion_step.bound_by())
+        if (stands_on_its_way(fleet.movers[wait.from], motion))
+            graph.add_wait(wait.from, wait.to);
     for (const auto &wait : traffic.waits()) {
         const auto &mover = fleet.movers[wait.from];
         const bool held = mover.coordination.junction_waiting || mover.coordination.corridor_waiting;

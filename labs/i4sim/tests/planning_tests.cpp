@@ -514,3 +514,32 @@ TEST_CASE("planning metrics refuse every limit that is not positive and finite")
     for (const double seconds : {0.0, -1.0, std::numeric_limits<double>::infinity()})
         CHECK_THROWS_AS(PlanningMetrics({.resolved_seconds = seconds}), std::invalid_argument);
 }
+
+TEST_CASE("a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle") {
+    auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
+    blueprint.movers = {blueprint.movers[4], blueprint.movers[6]};
+    blueprint.movers[0].position = {506.9f, 490};
+    blueprint.movers[1].position = {604, 605};
+    for (const bool policies : {false, true}) {
+        CAPTURE(policies);
+        Simulation simulation(blueprint);
+        simulation.set_workload(false);
+        simulation.configure_motion(policies ? every_policy() : reciprocal(true));
+        REQUIRE(simulation.move_to(0, {562.5f, 625}));
+        REQUIRE(simulation.move_to(1, {1835, 430}));
+        simulation.run();
+        Observed observed;
+        std::size_t both_stand = 0;
+        for (int tick = 0; tick < 2000; ++tick) {
+            observed.tick(simulation);
+            if (!stands(simulation, 0) || !stands(simulation, 1))
+                continue;
+            ++both_stand;
+            REQUIRE(simulation.wait_graph().cycles() == Cycles{{0, 1}});
+        }
+        CHECK(both_stand > 1900);
+        CHECK(observed.planning.cycles().longest_seconds > 9.5);
+        CHECK(observed.planning.waiting_seconds(WaitCause::cycle) ==
+              doctest::Approx(observed.flow.waiting_by_displacement()));
+    }
+}
