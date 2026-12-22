@@ -26,7 +26,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_demo_terrain_tests PREFIX kinetra_demo_terrain
         SOURCES tests/terrain_tests.cpp LIBRARIES kinetra_demo_logic)
     kinetra_add_doctest(kinetra_demo_tests PREFIX kinetra_demo
-        SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/scenario_tests.cpp
+        SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/picking_tests.cpp tests/scenario_tests.cpp
             tests/showcase_tests.cpp tests/world_classes_tests.cpp
         LIBRARIES kinetra_demo_testing kinetra_lab nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_demo_control_tests PREFIX kinetra_demo_control
@@ -66,7 +66,8 @@ endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     find_package(SDL2 REQUIRED)
     kinetra_add_doctest(kinetra_demo_presentation_tests PREFIX kinetra_demo_graphics
-        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_demo_presentation SDL2::SDL2
+        SOURCES tests/presentation_tests.cpp tests/scene_view_tests.cpp
+        LIBRARIES kinetra_demo_presentation kinetra_demo_testing SDL2::SDL2
         LABELS graphics)
 endif()
 add_executable(kinetra_demo src/main.cpp)
