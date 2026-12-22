@@ -376,6 +376,7 @@ void dotio_explain(Stage &stage) {
 void evo_explain_brain(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::one_line));
     stage.wait(5.0);
+    stage.toggle_setting("DEBUG MODE");
     const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     stage.wait(0.2);
@@ -386,7 +387,7 @@ void evo_explain_brain(Stage &stage) {
         if (!entry.world && entry.card == "evo.brain.neighbors")
             rows = entry.rect.center();
     if (!rows)
-        throw std::runtime_error("Scene evo-explain-brain followed no creature");
+        throw std::runtime_error("Scene evo-explain-brain shows no brain panel");
     stage.aim(*rows);
     stage.wait(kinetra::ui::explain_delay + 0.6);
     stage.shot();

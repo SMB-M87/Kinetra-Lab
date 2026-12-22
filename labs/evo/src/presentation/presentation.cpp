@@ -1755,20 +1755,17 @@ void draw_drought_mark(Runtime &runtime, const Application &application, bool pr
 Vec2 frame_times_origin(const Application &application, Vec2 viewport) {
     auto origin = kinetra::FrameTimeGraph::origin(viewport);
     const auto bar = top_bar(application, viewport);
-    if (bar.two_rows)
+    if (bar.two_rows || application.one_line())
         origin.y += clock_bottom(application, viewport);
-    else if (application.one_line())
-        origin.y += bar.bottom;
     return origin;
 }
 
 float top_right_line(const Application &application, Vec2 viewport, int line) {
     const auto bar = top_bar(application, viewport);
-    const float first = application.frame_times  ? frame_times_origin(application, viewport).y +
-                                                       kinetra::FrameTimeGraph::total_height + 4
-                        : bar.two_rows           ? clock_bottom(application, viewport) + 6
-                        : application.one_line() ? bar.bottom + 6
-                                                 : 12.f;
+    const float first = application.frame_times ? frame_times_origin(application, viewport).y +
+                                                      kinetra::FrameTimeGraph::total_height + 4
+                        : bar.two_rows || application.one_line() ? clock_bottom(application, viewport) + 6
+                                                                 : 12.f;
     return first + 12.f * static_cast<float>(line);
 }
 
@@ -3024,7 +3021,7 @@ std::string live_values(const Application &application, const LiveObject &object
                   creature->role == Role::hunter ? "Hunter" : "Grazer",
                   tribe_origin(world, creature->tribe).c_str(), creature->generation,
                   static_cast<double>(creature->age), static_cast<double>(rules.lifespan),
-                  static_cast<double>(creature->energy), static_cast<double>(rules.energy_limit));
+                  static_cast<double>(creature->energy), static_cast<double>(most_energy(*creature, rules)));
     text += line;
     const int wood = creature->carried[static_cast<std::size_t>(Material::wood)],
               stone = creature->carried[static_cast<std::size_t>(Material::stone)];

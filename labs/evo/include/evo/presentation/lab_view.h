@@ -43,7 +43,7 @@ struct LabPanel {
     kinetra::ui::Rect bounds, close;
     kinetra::Vec2 title{};
     std::array<kinetra::ui::Rect, lab_tab_count> tabs{};
-    std::optional<kinetra::ui::Rect> follow, rename, goal;
+    std::optional<kinetra::ui::Rect> follow, rename, name_field, goal;
     std::optional<std::array<kinetra::ui::Rect, 4>> bars;
     std::optional<kinetra::ui::Rect> brain;
 };

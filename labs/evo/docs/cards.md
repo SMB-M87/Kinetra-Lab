@@ -155,7 +155,7 @@ try: Drop FOOD in its way and watch the ring grow as it eats.
 title: First child
 what: The founder's first child, just born where the ring widens, named BO.
 why: The split is the line's first step; every creature of the line comes from it.
-try: Click BO to follow it instead, with its brain open.
+try: Click BO to follow it instead, then press LAB to see its brain at work.
 ```
 
 ## The objects
@@ -164,7 +164,7 @@ try: Click BO to follow it instead, with its brain open.
 title: Grazer
 what: A creature that eats food: its own color, a rim in its tribe's color, brighter when fed.
 why: Its brain is a small neural network; its founder learned it in another lab's school.
-try: Click it to follow it and see its brain at work at the right.
+try: Click it to follow it, then press LAB to see its brain at work.
 ```
 
 ```card id=evo.object.hunter
@@ -178,7 +178,7 @@ try: Click a hunter and watch it pick its prey.
 title: Call
 what: A creature that calls: the pale circle grows with the call's loudness.
 why: Others within reach hear the loudest call as a direction; nobody taught what it means.
-try: Click a caller to see who heard it, under HEARD BY.
+try: In debug mode, click a caller: HEARD BY counts who heard it.
 ```
 
 ```card id=evo.object.trail
@@ -787,8 +787,8 @@ try: Click empty ground to let it go, or another creature to switch.
 
 ```card id=evo.object.reach
 title: Reach of its senses
-what: A circle around the selected creature: how far its senses reach, in its own body radii.
-why: Nothing beyond it counts: food, kin and hunters outside are not sensed.
+what: A circle around the selected creature: how far it sees kin, rocks and hunters.
+why: It smells food or prey from three times as far, so its goal can lie outside the circle.
 try: In LAB, turn SENSES on and off: on, every creature shows its circle.
 ```
 
@@ -850,7 +850,7 @@ try: Click it, type a name and press Enter.
 
 ```card id=evo.brain.naming
 title: Typing a name
-what: The name being typed: Enter saves it, Escape cancels, and an empty name clears it.
+what: Enter saves the name, Escape or a press beside it cancels, and an empty one clears it.
 why: Up to 24 letters, digits, spaces or hyphens.
 try: Clear a name by saving it empty.
 ```
@@ -907,7 +907,7 @@ try: Select a listener of a caller and watch its HEAR rows.
 ```card id=evo.brain.hidden
 title: Hidden units
 what: Twelve units between the senses and the actions, each a weighted mix of the senses.
-why: In a mind a unit also remembers; a framed one fades slowly, over the decisions beside it.
+why: In a mind a unit also remembers; debug mode frames those that fade slowly.
 try: Watch which units light when food comes into reach.
 ```
 
@@ -936,7 +936,7 @@ try: Drop food at its left and watch LEFT.
 title: CALL action
 what: How loud it calls: above zero it calls, and creatures within reach hear it.
 why: Nobody taught a meaning: a call is worth what its listeners make of it.
-try: Find a caller and see HEARD BY count its listeners.
+try: In debug mode, click a caller: HEARD BY counts its listeners.
 ```
 
 ```card id=evo.brain.attention
@@ -980,9 +980,9 @@ try: Turn all of them off, then on, one at a time. On a narrow screen, drag the 
 
 ```card id=evo.lab.see_senses
 title: SENSES
-what: A circle per creature: how far it senses, in its own body radii.
-why: A creature knows only what lies within this circle.
-try: Find food just outside a creature's circle and watch it miss it.
+what: A circle per creature: how far it sees kin, rocks and hunters.
+why: It smells food or prey from three times as far, so its goal can lie outside the circle.
+try: Drop food just outside a creature's circle and watch it turn to it all the same.
 ```
 
 ```card id=evo.lab.see_goals
@@ -1148,8 +1148,8 @@ try: Drop food beside a wanderer and watch the words change.
 
 ```card id=evo.lab.food
 title: Food in sight
-what: The food within its senses' reach, for a hunter its prey; the bar fills as it is nearer.
-why: What lies out of reach does not exist for it.
+what: The food within its circle, for a hunter its prey; the bar fills as it is nearer.
+why: It smells food from further away too, so with 0 SEEN it can still have a goal.
 try: Drop food at the edge of its circle and watch the bar.
 ```
 
@@ -1276,9 +1276,9 @@ try: Watch the arrows turn when food drops nearby.
 
 ```card id=evo.layer.senses
 title: Senses
-what: A circle per creature: how far it senses, in its own body radii.
-why: A creature knows only what lies within this circle.
-try: Find food just outside a creature's circle and watch it miss it.
+what: A circle per creature: how far it sees kin, rocks and hunters.
+why: It smells food or prey from three times as far, so its goal can lie outside the circle.
+try: Drop food just outside a creature's circle and watch it turn to it all the same.
 ```
 
 ```card id=evo.layer.goals
