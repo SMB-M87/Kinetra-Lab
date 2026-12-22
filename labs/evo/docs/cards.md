@@ -955,7 +955,7 @@ try: Watch the panel flash when the creature eats.
 
 ## The LAB view
 
-PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature and the tools FIRE, DROUGHT and HUNTERS. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
+PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature, the world's four rules behind RULES and the tools FIRE, DROUGHT and HUNTERS. On a phone the rules, the statistics and the creature's panel share one sheet at the bottom: opening one takes the place of another. On a desktop the rules stand at the top left from the start and step aside only where the window has no room for both. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
 
 ```card id=evo.lab.play
 title: PLAY
@@ -966,7 +966,7 @@ try: Switch to LAB and back while the world runs: nobody notices.
 
 ```card id=evo.lab.lab
 title: LAB
-what: The view to look closer: what creatures sense, want and think, and all six tools.
+what: The view to look closer: what creatures sense and think, six tools and the RULES.
 why: The world is the same one, at the same moment; only what you see of it changes.
 try: Switch to LAB and tap a creature.
 ```
@@ -1011,6 +1011,69 @@ title: DENSITY
 what: How many creatures stand in each square: the fuller, the brighter.
 why: A crowd eats its ground bare, and hunters go where the crowd is.
 try: Drop food in an empty corner and watch the squares light up.
+```
+
+```card id=evo.lab.rules
+title: RULES
+what: Opens and closes the world's four rules: food, mutation, night hunters and speed.
+why: A rule you change works at once, so you see what it does to this very world.
+try: Press RULES, drag FOOD GROWS to the left and watch the hungry spread out.
+```
+
+```card id=evo.lab.rule_panel
+title: WORLD RULES
+what: Four rules of this world; the small mark on a track is the value the world began with.
+why: The rules shape who lives and breeds; the creatures' brains stay their own.
+try: Drag a knob, press its track or turn the wheel over it. TAB picks one, Q and E move it.
+```
+
+```card id=evo.lab.rule_food
+title: FOOD GROWS
+what: How fast food grows, from none to two and a half times what the world began with.
+why: Food sets how many can live: more of it feeds a crowd, less of it sorts the finders out.
+try: Halve it, wait a minute and compare the counts under STATS.
+```
+
+```card id=evo.lab.rule_mutation
+title: MUTATION
+what: The chance that a child changes one weight of the brain it gets from its parent.
+why: Without change nothing new is born; with too much, children forget what parents knew.
+try: Set it to 0% for some generations, then to 25%, and see which line does better.
+```
+
+```card id=evo.lab.rule_hunters
+title: HUNTERS AT NIGHT
+what: How many hunters a night brings; AUTO lets the world choose by the size of the crowd.
+why: Hunters make a fire worth its wood. A change counts from the next nightfall.
+try: Set it to 8 by day and see who has a fire lit when night falls.
+```
+
+```card id=evo.lab.rule_hunters_none
+title: HUNTERS AT NIGHT
+what: Dimmed: this world has no nights, so no hunters come with them.
+why: The rule sets what a nightfall brings, and here no night falls.
+try: Start ONE LINE from the launcher: its nights bring hunters.
+```
+
+```card id=evo.lab.rule_speed
+title: SPEED
+what: How fast time runs, from an eighth of the usual speed to eight times it.
+why: Speed changes when you see a moment, not what happens in it.
+try: Run a night at x8, then a hunt at x1/8.
+```
+
+```card id=evo.lab.rule_reset
+title: RESET
+what: Puts all four rules back to what the world began with; dimmed while nothing is changed.
+why: The marks on the tracks show where the knobs go back to.
+try: Change two rules, watch what happens, then press RESET.
+```
+
+```card id=evo.lab.rule_close
+title: Close the rules
+what: Closes the rules, as RULES does; what you changed stays changed.
+why: The world behind them is yours again.
+try: Close it and see your rules at work.
 ```
 
 ```card id=evo.lab.hint

@@ -5,6 +5,7 @@
 #include "evo/configuration.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
+#include "evo/presentation/rule_panel.h"
 #include "evo/presentation/theme.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/guide.h"
@@ -51,6 +52,7 @@ class EvoSession final : public Session {
     PlayActions actions_{};
     kinetra::LongPress long_press_;
     std::vector<std::uint64_t> placing_touches_;
+    RuleGrips rule_grips_;
 
     bool on_chrome(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const auto map = map_layout(application_, theme_, camera.viewport);
@@ -99,7 +101,11 @@ class EvoSession final : public Session {
             scroll_see_row(application_, actions.pan.x, camera.viewport, &controls_, theme_);
     }
 
-    void press_lab_view(const LabPress &press, Commands &commands) {
+    void press_lab_view(const LabPress &press, kinetra::Vec2 viewport, Commands &commands) {
+        if (press.rules)
+            toggle_rules(application_, viewport, &controls_, theme_);
+        if (press.reset_rules)
+            application_.reset_rules();
         if (press.view)
             application_.set_view(*press.view);
         if (press.see)
@@ -117,6 +123,22 @@ class EvoSession final : public Session {
         if (commands.select && application_.statistics && application_.panel_creature() &&
             !lab_panel(application_, viewport, &controls_, theme_))
             application_.statistics = false;
+        keep_one_sheet(application_, viewport, &controls_);
+    }
+
+    std::optional<RulePanel> rules(kinetra::Vec2 viewport) const {
+        return rule_panel(application_, viewport, &controls_, theme_);
+    }
+
+    void work_sliders(kinetra::Input &input, kinetra::Vec2 viewport) {
+        const auto panel = rules(viewport);
+        if (!panel) {
+            rule_grips_.forget_keys();
+            return;
+        }
+        rule_grips_.take(input, application_, *panel, !guide_.explaining(),
+                         [&](kinetra::Vec2 at) { return on_debug_menu(at, viewport); });
+        rule_grips_.press_keys(menu_.keys_captured() ? kinetra::without_keys(input) : input, application_);
     }
 
     bool on_debug_menu(kinetra::Vec2 at, kinetra::Vec2 viewport) {
@@ -205,7 +227,7 @@ class EvoSession final : public Session {
                     press_lab(application_, at, ui::touch_minimum(actions.device, input.density),
                               camera.viewport, &controls_, theme_);
                 press.taken) {
-                press_lab_view(press, commands);
+                press_lab_view(press, camera.viewport, commands);
                 return commands;
             }
         if (!on_toolbar && press_overlay_legend(application_, input, camera, theme_, &controls_))
@@ -326,6 +348,7 @@ class EvoSession final : public Session {
             name_draft_.reset();
         const bool naming = name_draft_.has_value();
         bool modal = false, captured = false;
+        rule_grips_.follow(input, application_, rules(camera.viewport));
         if (naming) {
             edit_name(input);
         } else {
@@ -336,6 +359,8 @@ class EvoSession final : public Session {
         }
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
                         (!kinetra_lab::pointer_pressed(world) || modal || captured));
+        if (!naming && !modal && !captured)
+            work_sliders(input, camera.viewport);
         kinetra::Input idle;
         idle.mouse = input.mouse;
         const kinetra::Input played = naming || modal         ? idle
@@ -383,7 +408,7 @@ class EvoSession final : public Session {
                     draw_hold_ring(runtime, pressing->at, pressing->share);
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
-            &controls_);
+            &controls_, rule_grips_.chosen());
     }
     bool close_on_escape() const override { return !name_draft_; }
     kinetra::SessionRequest request() const override { return settings_.request(); }

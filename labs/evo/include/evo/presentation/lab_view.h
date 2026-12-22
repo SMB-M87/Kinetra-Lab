@@ -48,6 +48,7 @@ struct LabPanel {
     std::optional<kinetra::ui::Rect> brain;
 };
 inline constexpr float lab_panel_width = 340, lab_panel_height = 640, lab_sheet_height = 244;
+std::optional<kinetra::ui::Rect> lab_sheet_room(const Application &application, kinetra::Vec2 viewport);
 std::optional<LabPanel> lab_panel(const Application &application, kinetra::Vec2 viewport,
                                   const HandControls *controls, const kinetra::ui::Theme &theme);
 std::string lab_panel_title(const Application &application, const Creature &creature, float width);
@@ -59,7 +60,7 @@ struct LabPress {
     std::optional<View> view{};
     std::optional<SeeLayer> see{};
     std::optional<LabTab> tab{};
-    bool close{}, follow{}, rename{};
+    bool close{}, follow{}, rename{}, rules{}, reset_rules{};
 };
 LabPress press_lab(const Application &application, kinetra::Vec2 at, float minimum, kinetra::Vec2 viewport,
                    const HandControls *controls, const kinetra::ui::Theme &theme);

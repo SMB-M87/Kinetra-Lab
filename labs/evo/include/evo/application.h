@@ -102,6 +102,7 @@ class Application {
     Application &operator=(const Application &) = delete;
 
     bool statistics{}, debug{}, frame_times{};
+    std::optional<bool> rules_open{};
     bool map_folded{};
     HandTool hand_tool{HandTool::food};
     void give_hunter_founder(Founder founder);
