@@ -91,11 +91,76 @@ why: A game ends when neither side can move, or when you give up.
 try: Wait half a second, then press Space or Enter, click or tap for a rematch.
 ```
 
+```card id=reversi.hud.end_chart
+title: Discs after each move
+what: Your discs and the opponent's after each move, from the first to the last.
+why: The count jumps until the last moves: having few discs early on is often good.
+try: Press YOUR GAMES and step to the move where the lines cross.
+```
+
+```card id=reversi.hud.games
+title: Your games
+what: Opens the games you finished, to look at and to replay; G does the same.
+why: The game you are in waits and goes on when you come back.
+try: Finish a game, then step through it from its last move back.
+```
+
 ```card id=reversi.hud.help
 title: Help
 what: Turns explain mode on: point at anything and its card appears.
 why: The game waits for you while you read: no disc is placed in explain mode.
 try: Press ? again to play on.
+```
+
+## Your games
+
+```card id=reversi.games.leave
+title: To the game
+what: Goes back to the board as you left it; G or Escape does the same.
+why: The game stood still while you looked.
+try: Come back before the opponent has moved.
+```
+
+```card id=reversi.games.filter
+title: Which opponent
+what: Shows the games against one opponent; each press goes to the next you have played.
+why: The line under the board, or beside it, then counts your games against that opponent.
+try: Compare your games against the lowest and the highest one you have played.
+```
+
+```card id=reversi.games.list
+title: Your games
+what: Each game with its result, your discs first, the opponent, your color and the final board.
+why: The newest 200 games are kept, each as its list of moves; the ladder counts them all.
+try: Press a game, or walk the list with the up and down keys.
+```
+
+```card id=reversi.games.board
+title: The board of this move
+what: The game you picked, after the move named beside it; the dot marks the newest disc.
+why: A saved game is its moves, so every board is played again from the start.
+try: Go back to the last corner that was taken.
+```
+
+```card id=reversi.games.about
+title: Move and totals
+what: Which move you see and who made it, and all your games won, drawn and lost.
+why: The totals come from the ladder, so they also count games that are no longer kept.
+try: Choose an opponent above the list to see the totals against it.
+```
+
+```card id=reversi.games.chart
+title: Discs after each move
+what: Your discs and the opponent's after each move; the upright line is the move on the board.
+why: Both lines jump until the end, so the lead halfway says little about who wins.
+try: Drag along the chart to run through the game.
+```
+
+```card id=reversi.games.steps
+title: Step through the game
+what: START and END jump; < and > go one move back or on, as the left and right keys do.
+why: Move by move you see which discs each one turns.
+try: Press END, then < until the result is no longer clear.
 ```
 
 ## The settings panel

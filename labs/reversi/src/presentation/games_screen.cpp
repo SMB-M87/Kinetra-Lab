@@ -1,0 +1,384 @@
+#include "reversi/presentation/games_screen.h"
+
+#include "reversi/presentation/layout.h"
+#include "reversi/presentation/screen.h"
+#include "reversi/presentation/theme.h"
+
+#include <kinetra/runtime/debug_menu.h>
+#include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/overlay_style.h>
+#include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/draw.h>
+#include <kinetra/view/actions.h>
+#include <kinetra/view/gestures.h>
+
+#include <algorithm>
+#include <string_view>
+#include <utility>
+
+namespace reversi {
+namespace {
+namespace ui = kinetra::ui;
+using kinetra::Color;
+using kinetra::Vec2;
+
+constexpr std::string_view list_card = "reversi.games.list", board_card = "reversi.games.board",
+                           about_card = "reversi.games.about", chart_card = "reversi.games.chart",
+                           filter_card = "reversi.games.filter", leave_card = "reversi.games.leave",
+                           steps_card = "reversi.games.steps";
+constexpr std::array<std::string_view, 4> step_labels{"START", "<", ">", "END"};
+
+float whole_squares(float side) {
+    return static_cast<float>(board_side * std::max(0, static_cast<int>(side) / board_side));
+}
+
+float snapped(float length) {
+    return kinetra::overlay::snapped({length, 0}).x;
+}
+
+struct Sizes {
+    float margin, gap, control, about, limit, chart, side_least, side_most, row;
+
+    explicit Sizes(float scale)
+        : margin(snapped(8 * scale)), gap(snapped(6 * scale)),
+          control(std::max(kinetra::min_touch_target, snapped(30 * scale))), about(snapped(26 * scale)),
+          limit(snapped(10 * scale)), chart(snapped(62 * scale)),
+          side_least(std::max(snapped(190 * scale), 4 * kinetra::min_touch_target + 3 * gap)),
+          side_most(snapped(300 * scale)), row(snapped(50 * scale)) {}
+};
+
+void place_steps(GamesLayout &layout, ui::Rect area, float gap) {
+    const auto places = ui::columns(area, std::array{ui::fill, ui::fill, ui::fill, ui::fill}, gap);
+    std::ranges::copy(places, layout.steps.begin());
+}
+
+void place_header(GamesLayout &layout, ui::Rect area, float gap) {
+    const auto places = ui::columns(area, std::array{0.4f * area.size.x, ui::fill}, gap);
+    layout.leave = places[0];
+    layout.filter = places[1];
+}
+
+ui::Rect square_in(ui::Rect area, float side) {
+    return {kinetra::overlay::snapped(area.center() - Vec2{side, side} / 2), {side, side}};
+}
+
+GamesLayout three_columns(ui::Rect area, const Sizes &sizes, float board) {
+    const float side = std::min(sizes.side_most, snapped((area.size.x - board) / 2 - 2 * sizes.gap));
+    const float across = 2 * side + board + 4 * sizes.gap;
+    const ui::Rect middle{{area.center().x - across / 2, area.top()}, {across, area.size.y}};
+    const auto columns = ui::columns(middle, std::array{side, board, ui::fill}, 2 * sizes.gap);
+    GamesLayout layout;
+    layout.beside = true;
+    layout.board = square_in(columns[1], board);
+    const auto left = ui::rows(columns[0], std::array{sizes.control, ui::fill, sizes.limit}, sizes.gap);
+    place_header(layout, left[0], sizes.gap);
+    layout.list = left[1];
+    layout.limit = left[2];
+    const float chart = std::min(2 * sizes.chart, area.size.y - sizes.about - sizes.control - 2 * sizes.gap);
+    const auto right =
+        ui::rows(columns[2], std::array{sizes.about, chart, sizes.control, ui::fill}, sizes.gap);
+    layout.about = right[0];
+    layout.chart = right[1];
+    place_steps(layout, right[2], sizes.gap);
+    layout.ladder = right[3];
+    return layout;
+}
+
+GamesLayout one_column(ui::Rect area, const Sizes &sizes, float board) {
+    const auto rows = ui::rows(
+        area,
+        std::array{sizes.control, ui::fill, sizes.limit, board, sizes.about, sizes.chart, sizes.control},
+        sizes.gap);
+    GamesLayout layout;
+    place_header(layout, rows[0], sizes.gap);
+    layout.list = rows[1];
+    layout.limit = rows[2];
+    layout.board = square_in(rows[3], board);
+    layout.about = rows[4];
+    layout.chart = rows[5];
+    place_steps(layout, rows[6], sizes.gap);
+    return layout;
+}
+
+std::string_view result_word(const Match &match) {
+    if (match.given_up())
+        return "GAVE UP";
+    const auto result = match.result();
+    return result == Result::won ? "WON" : result == Result::lost ? "LOST" : "DREW";
+}
+
+Color result_color(const ui::Palette &colors, const Match &match) {
+    const auto result = match.result();
+    return result == Result::won ? colors.on : result == Result::lost ? colors.danger : colors.text;
+}
+
+int discs_of(const Position &position, Side side) {
+    return disc_count(position.of(side));
+}
+
+void words(ui::Frame &frame, ui::TextRole role, std::string_view text, Vec2 corner, Color color) {
+    ui::draw_text(*frame.runtime(), frame.theme(), role, text, corner, frame.scale(), color);
+}
+
+void small_board(ui::Frame &frame, ui::Rect area, const Position &position) {
+    ui::draw_frame(*frame.runtime(), area, {.fill = board_color::square}, 1);
+    const Vec2 cell = area.size / static_cast<float>(board_side);
+    for (Square square = 0; square < square_count; ++square)
+        for (const Side side : {Side::black, Side::white})
+            if ((position.of(side) & square_bit(square)) != 0) {
+                const Vec2 corner = area.corner + Vec2{static_cast<float>(square % board_side) * cell.x,
+                                                       static_cast<float>(square / board_side) * cell.y};
+                ui::draw_frame(*frame.runtime(), ui::inset({corner, cell}, 0.5f),
+                               {.fill = side == Side::black ? board_color::black : board_color::white}, 1);
+            }
+}
+}
+
+GamesLayout games_layout(Vec2 viewport) {
+    const Sizes sizes(kinetra::DebugMenu::scale(viewport));
+    const float top = kinetra::SettingsOverlay::toolbar_height + sizes.margin;
+    const ui::Rect area{
+        {sizes.margin, top},
+        {std::max(0.f, viewport.x - 2 * sizes.margin), std::max(0.f, viewport.y - top - sizes.margin)}};
+    const float beside =
+        whole_squares(std::min(area.size.y, area.size.x - 2 * sizes.side_least - 4 * sizes.gap));
+    const float list = std::max(sizes.row, 0.15f * area.size.y);
+    const float under =
+        whole_squares(std::min(area.size.x, area.size.y - 2 * sizes.control - sizes.about - sizes.limit -
+                                                sizes.chart - list - 6 * sizes.gap));
+    return beside >= under ? three_columns(area, sizes, beside) : one_column(area, sizes, under);
+}
+
+std::string game_lines(const SavedGame &game) {
+    const Match &match = game.match;
+    const Side human = match.settings().human;
+    return std::string(result_word(match)) + " " + std::to_string(discs_of(match.position(), human)) +
+           " to " + std::to_string(discs_of(match.position(), opponent(human))) + "\nagainst " +
+           std::string(card_of(match.settings().opponent).name) + "\nas " +
+           (human == Side::black ? "Black" : "White") + ", " + game.date;
+}
+
+std::string step_line(const Replay &replay, const MatchSettings &settings) {
+    if (replay.step() == 0)
+        return "The start, before " + std::to_string(replay.last()) +
+               (replay.last() == 1 ? " move" : " moves");
+    const std::string who =
+        replay.mover() == settings.human ? "you" : std::string(card_of(settings.opponent).name);
+    const Move move = replay.move();
+    const std::string what = move.is_pass() ? "pass" : moves_text({&move, 1});
+    return "Move " + std::to_string(replay.step()) + " of " + std::to_string(replay.last()) + ": " + who +
+           ", " + what;
+}
+
+std::string totals_line(const Ladder &ladder, std::optional<Opponent> opponent) {
+    if (opponent)
+        return std::string(card_of(*opponent).name) + ": " + tally_line(ladder.tally(*opponent));
+    Tally all;
+    for (std::size_t rung = 0; rung < opponent_count; ++rung) {
+        const Tally &tally = ladder.tally(static_cast<Opponent>(rung));
+        all.won += tally.won;
+        all.drawn += tally.drawn;
+        all.lost += tally.lost;
+    }
+    return "All: " + tally_line(all);
+}
+
+ui::Rect chart_plot(const ui::Frame &frame, ui::Rect area) {
+    const float words =
+        (ui::text_height(frame.theme(), ui::TextRole::small) + frame.theme().metrics.gap) * frame.scale();
+    return {{area.left(), area.top() + words}, {area.size.x, std::max(0.f, area.size.y - words)}};
+}
+
+void draw_disc_chart(ui::Frame &frame, ui::Rect area, const DiscChart &chart) {
+    kinetra::Runtime *runtime = frame.runtime();
+    if (!runtime || chart.positions.empty())
+        return;
+    const ui::Theme &look = frame.theme();
+    const float scale = frame.scale(), pixels = runtime->camera.pixels_per_unit;
+    const ui::Rect plot = chart_plot(frame, area);
+    ui::draw_frame(*runtime, plot, ui::control_frame(look, false), scale);
+    const ui::Rect inner = ui::inset(plot, look.metrics.padding * scale / 2);
+    const std::size_t last = chart.positions.size() - 1;
+    const auto across = [&](std::size_t step) {
+        return last == 0 ? inner.left()
+                         : inner.left() + inner.size.x * static_cast<float>(step) / static_cast<float>(last);
+    };
+    const auto line = [&](Vec2 from, Vec2 to, float width, Color color) {
+        runtime->renderer().line(runtime->camera.screen_to_world(from), runtime->camera.screen_to_world(to),
+                                 width / pixels, color);
+    };
+    const auto height = [&](int discs) {
+        return inner.bottom() - inner.size.y * static_cast<float>(discs) / static_cast<float>(square_count);
+    };
+    const float half = height(square_count / 2);
+    line({inner.left(), half}, {inner.right(), half}, 1, look.colors.rule);
+    const std::size_t step = std::min(chart.step, last);
+    line({across(step), plot.top()}, {across(step), plot.bottom()}, std::max(1.f, scale), look.colors.dim);
+    float word = area.left();
+    const auto series = [&](Side side, std::string_view name, Color color) {
+        const auto at = [&](std::size_t index) {
+            return Vec2{across(index), height(discs_of(chart.positions[index], side))};
+        };
+        for (std::size_t index = 1; index <= last; ++index)
+            line(at(index - 1), at(index), 2 * scale, color);
+        runtime->renderer().circle(runtime->camera.screen_to_world(at(step)), 3 * scale / pixels, color);
+        const float middle = area.top() + ui::text_height(look, ui::TextRole::small) * scale / 2;
+        line({word, middle}, {word + 10 * scale, middle}, 2 * scale, color);
+        word += 14 * scale;
+        const std::string text =
+            std::string(name) + " " + std::to_string(discs_of(chart.positions[step], side));
+        words(frame, ui::TextRole::small, text, {word, area.top()}, look.colors.text);
+        word += ui::drawn_text_width(*runtime, look, ui::TextRole::small, text) * scale + 10 * scale;
+    };
+    series(opponent(chart.human), card_of(chart.opponent).name, board_color::newest);
+    series(chart.human, "YOU", look.colors.accent);
+}
+
+GamesScreen::GamesScreen(std::vector<SavedGame> games, bool waiting)
+    : games_(std::move(games)), waiting_(waiting) {
+    show_only(std::nullopt);
+}
+
+const SavedGame *GamesScreen::shown() const {
+    return list_.selected < listed_.size() ? &games_.at(listed_[list_.selected]) : nullptr;
+}
+
+void GamesScreen::show_only(std::optional<Opponent> opponent) {
+    filter_ = opponent;
+    listed_.clear();
+    rows_.clear();
+    for (std::size_t index = 0; index < games_.size(); ++index)
+        if (!opponent || games_[index].match.settings().opponent == *opponent) {
+            listed_.push_back(index);
+            rows_.push_back(game_lines(games_[index]));
+        }
+    if (rows_.empty())
+        rows_.emplace_back("No game kept yet:\nfinish one, and you can\nreplay it here.");
+    list_ = {.focused = true};
+    show_selected();
+}
+
+std::optional<Opponent> GamesScreen::next_filter() const {
+    for (std::size_t rung = filter_ ? static_cast<std::size_t>(*filter_) + 1 : 0; rung < opponent_count;
+         ++rung)
+        if (std::ranges::any_of(games_, [rung](const SavedGame &game) {
+                return static_cast<std::size_t>(game.match.settings().opponent) == rung;
+            }))
+            return static_cast<Opponent>(rung);
+    return std::nullopt;
+}
+
+void GamesScreen::show_selected() {
+    if (const SavedGame *game = shown())
+        replay_.emplace(game->match);
+    else
+        replay_.reset();
+}
+
+bool GamesScreen::step_buttons(ui::Frame &frame, const GamesLayout &layout, bool live) {
+    std::array<bool, 4> pressed{};
+    for (std::size_t index = 0; index < pressed.size(); ++index)
+        pressed.at(index) =
+            ui::button(frame, layout.steps.at(index), step_labels.at(index), steps_card) && live;
+    if (!replay_ || !live)
+        return false;
+    const auto &input = frame.input();
+    if (pressed[0])
+        replay_->go_to(0);
+    if (pressed[1] || input.hit(kinetra::Key::left))
+        replay_->back();
+    if (pressed[2] || input.hit(kinetra::Key::right))
+        replay_->forward();
+    if (pressed[3])
+        replay_->go_to(replay_->last());
+    return std::ranges::any_of(pressed, [](bool one) { return one; });
+}
+
+bool GamesScreen::seek_on_chart(ui::Frame &frame, ui::Rect area, bool live) {
+    frame.explain(area, chart_card);
+    const ui::WidgetId id = frame.id("", chart_card);
+    const auto point = kinetra::ui_actions(frame.input()).point;
+    const bool started = live && point.started && frame.hovered(area, id);
+    if (started)
+        frame.activate(id);
+    if (live && replay_ && frame.active() == id && area.size.x > 0) {
+        const float share = std::clamp((point.position.x - area.left()) / area.size.x, 0.f, 1.f);
+        replay_->go_to(static_cast<std::size_t>(share * static_cast<float>(replay_->last()) + 0.5f));
+    }
+    return started;
+}
+
+void GamesScreen::draw_rows(ui::Frame &frame, ui::Rect area) const {
+    if (!frame.runtime())
+        return;
+    const float scale = frame.scale(), padding = frame.theme().metrics.padding * scale;
+    for (std::size_t row = 0; row < listed_.size(); ++row) {
+        const ui::Rect place = ui::list_row(frame, area, list_, row, list_lines);
+        if (place.size.y <= 0)
+            continue;
+        const Match &match = games_[listed_[row]].match;
+        const ui::Rect inside = ui::inset(place, 2 * scale);
+        ui::draw_frame(*frame.runtime(), {inside.corner, {3 * scale, inside.size.y}},
+                       {.fill = result_color(frame.theme().colors, match)}, 1);
+        const float side = whole_squares(inside.size.y);
+        small_board(frame,
+                    {kinetra::overlay::snapped({place.right() - padding - side, place.center().y - side / 2}),
+                     {side, side}},
+                    match.position());
+    }
+}
+
+void GamesScreen::draw_words(ui::Frame &frame, const GamesLayout &layout, const Ladder &ladder) const {
+    frame.explain(layout.limit, list_card);
+    frame.explain(layout.about, about_card);
+    if (!frame.runtime())
+        return;
+    const ui::Theme &look = frame.theme();
+    const auto count = std::to_string(listed_.size()) + (listed_.size() == 1 ? " game" : " games");
+    words(frame, ui::TextRole::small,
+          waiting_ ? count + ", the newest not saved yet"
+                   : count + ", the newest " + std::to_string(kinetra_lab::budgets::reversi_games_kept) +
+                         " are kept",
+          layout.limit.corner, waiting_ ? look.colors.warning : look.colors.dim);
+    const SavedGame *game = shown();
+    words(frame, ui::TextRole::heading,
+          replay_ && game ? step_line(*replay_, game->match.settings()) : "No game to replay",
+          layout.about.corner, look.colors.bright);
+    const float below = (ui::text_height(look, ui::TextRole::heading) + look.metrics.gap) * frame.scale();
+    words(frame, ui::TextRole::small, totals_line(ladder, filter_), layout.about.corner + Vec2{0, below},
+          look.colors.text);
+}
+
+GamesScreen::Press GamesScreen::frame(ui::Frame &frame, const GamesLayout &layout, const Ladder &ladder,
+                                      bool live) {
+    Press press;
+    press.leave = ui::button(frame, layout.leave, "TO THE GAME", leave_card) && live;
+    const std::string shown_only(filter_ ? card_of(*filter_).name : "ALL OPPONENTS");
+    const bool filtered = ui::button(frame, layout.filter, shown_only, filter_card) && live;
+    if (filtered)
+        show_only(next_filter());
+    ui::ListState still = list_;
+    const bool selected = ui::list(frame, layout.list, rows_, live ? list_ : still, list_card, list_lines);
+    if (live && selected)
+        show_selected();
+    draw_rows(frame, layout.list);
+    frame.explain(layout.board, board_card);
+    still_board(frame, layout.board, replay_ ? replay_->position() : Position{},
+                replay_ ? replay_->move().square : Move::no_square);
+    const bool sought = seek_on_chart(frame, layout.chart, live);
+    const bool stepped = step_buttons(frame, layout, live);
+    const SavedGame *game = shown();
+    if (replay_ && game)
+        draw_disc_chart(frame, layout.chart,
+                        {.positions = replay_->positions(),
+                         .human = game->match.settings().human,
+                         .opponent = game->match.settings().opponent,
+                         .step = replay_->step()});
+    draw_words(frame, layout, ladder);
+    ladder_table(frame, layout.ladder, ladder, filter_);
+    press.pressed = press.leave || filtered || selected || sought || stepped;
+    if (live && (frame.input().hit(kinetra::Key::escape) || frame.input().hit(kinetra::Key::g)))
+        press.leave = true;
+    return press;
+}
+}

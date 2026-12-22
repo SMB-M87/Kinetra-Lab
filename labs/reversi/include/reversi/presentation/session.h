@@ -5,6 +5,7 @@
 #include "reversi/ladder.h"
 #include "reversi/match.h"
 #include "reversi/presentation/effects.h"
+#include "reversi/presentation/games_screen.h"
 #include "reversi/presentation/table.h"
 
 #include <kinetra/runtime/ui/end_screen.h>
@@ -18,6 +19,7 @@ class Session : public kinetra_lab::Session {
     virtual const Ladder &ladder() const = 0;
     virtual const Effects &effects() const = 0;
     virtual const kinetra::ui::EndScreen *end_screen() const = 0;
+    virtual const GamesScreen *games() const = 0;
 };
 
 std::unique_ptr<Session> create_session(MatchSettings settings,

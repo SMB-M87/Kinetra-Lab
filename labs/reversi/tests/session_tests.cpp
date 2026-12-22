@@ -1,4 +1,6 @@
 #include "reversi/presentation/end_screen.h"
+#include "reversi/presentation/game_files.h"
+#include "reversi/presentation/games_screen.h"
 #include "reversi/presentation/ladder_file.h"
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/pace.h"
@@ -23,6 +25,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -313,7 +316,7 @@ TEST_CASE("a game you give up ends on the end screen with one lost sound, and a 
     REQUIRE(player.session->end_screen() != nullptr);
     CHECK(player.session->end_screen()->title == "YOU GAVE UP");
     CHECK(player.session->end_screen()->action == "REMATCH");
-    CHECK(player.session->end_screen()->sections.size() == 2);
+    CHECK(player.session->end_screen()->sections.size() == 3);
     CHECK(player.unexplained() == 0);
     player.tap(phone / 2);
     CHECK(player.session->end_screen() == nullptr);
@@ -465,9 +468,180 @@ TEST_CASE("a data folder that fails costs the saving, not the game, and the end 
         player.reach_end_screen();
         CHECK(notes(player) == std::vector<std::string>{"Against GREEDY: 0 won, 0 drawn, 2 lost."});
         CHECK(load_ladder(*store).ladder.tally(Opponent::greedy) == Tally{.lost = 2});
-        store->kept.remove(ladder_entry);
-        store->kept.remove(settings_entry);
+        for (const auto &entry : store->kept.entries())
+            store->kept.remove(entry.name);
     }
+}
+
+namespace {
+constexpr Vec2 games_button(Vec2 viewport) {
+    return {viewport.x - 40, 12};
+}
+
+bool any_note(const Player &player, std::string_view words) {
+    return std::ranges::any_of(player.session->end_screen()->sections, [words](const auto &section) {
+        const auto *notes = std::get_if<ui::EndNotes>(&section);
+        return notes && notes->lines.front().find(words) != std::string::npos;
+    });
+}
+}
+
+TEST_CASE("your games open by mouse, tap and G, step through a game and lead back to the same board") {
+    for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        const bool touch = viewport.x != desktop.x;
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        Player player(viewport, {.seed = 4, .opponent = Opponent::greedy}, store);
+        const auto press = [&](Vec2 point) { touch ? player.tap(point) : player.click(point); };
+        play_a_game(player, press);
+        const Match finished = player.table().match();
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(1);
+        press(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
+        const auto moves = player.table().match().moves();
+        REQUIRE(moves.size() == 1);
+
+        press(games_button(viewport));
+        REQUIRE(player.session->games());
+        const GamesScreen &games = *player.session->games();
+        const GamesLayout places = games_layout(viewport);
+        REQUIRE(games.shown());
+        CHECK(games.listed().size() == 1);
+        CHECK(games.shown()->match.position() == finished.position());
+        CHECK(games.replay()->position() == finished.position());
+        player.touch.frames(1);
+        CHECK(player.unexplained() == 0);
+        press(places.steps[0].center());
+        CHECK(games.replay()->step() == 0);
+        press(places.steps[2].center());
+        press(places.steps[2].center());
+        press(places.steps[1].center());
+        CHECK(games.replay()->step() == 1);
+        press(places.steps[3].center());
+        CHECK(games.replay()->step() == finished.moves().size());
+        press(places.chart.center());
+        CHECK(games.replay()->step() == (finished.moves().size() + 1) / 2);
+        player.touch.input.tap(kinetra::Key::left);
+        player.touch.frames(1);
+        CHECK(games.replay()->step() == (finished.moves().size() + 1) / 2 - 1);
+        press(places.board.center());
+        player.wait(5);
+        CHECK(player.table().match().moves() == moves);
+
+        press(places.leave.center());
+        CHECK_FALSE(player.session->games());
+        CHECK(player.table().match().moves() == moves);
+        player.touch.input.tap(kinetra::Key::g);
+        player.touch.frames(2);
+        CHECK(player.session->games());
+        player.touch.input.tap(kinetra::Key::r);
+        player.touch.frames(2);
+        CHECK(player.table().match().moves() == moves);
+        player.touch.input.tap(kinetra::Key::g);
+        player.touch.frames(2);
+        CHECK_FALSE(player.session->games());
+        player.wait(5);
+        CHECK(player.table().match().moves().size() == 2);
+    }
+}
+
+TEST_CASE("your games can be listed per opponent, and a chosen game is the one replayed") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    for (const Opponent opponent : {Opponent::random, Opponent::greedy, Opponent::greedy, Opponent::solver}) {
+        Match match({.seed = static_cast<std::uint32_t>(store->entries().size()), .opponent = opponent});
+        match.play(Move{sq("d3")});
+        match.give_up();
+        REQUIRE(keep_game(*store, saved_game(match, std::chrono::sys_seconds{
+                                                        std::chrono::seconds{store->entries().size()}})));
+    }
+    Player player(desktop, {.seed = 4}, store);
+    player.click(games_button(desktop));
+    REQUIRE(player.session->games());
+    const GamesScreen &games = *player.session->games();
+    const GamesLayout places = games_layout(desktop);
+    CHECK(games.listed().size() == 4);
+    CHECK(games.shown()->match.settings().opponent == Opponent::solver);
+    player.click(places.list.corner + Vec2{40, 100});
+    CHECK(games.shown()->match.settings().opponent == Opponent::greedy);
+    CHECK(games.shown()->match.settings().seed == 2);
+    const auto next = [&] {
+        player.click(places.filter.center());
+        return games.filter();
+    };
+    CHECK(next() == Opponent::random);
+    CHECK(games.listed().size() == 1);
+    CHECK(next() == Opponent::greedy);
+    CHECK(games.listed().size() == 2);
+    CHECK(next() == Opponent::solver);
+    CHECK(next() == std::nullopt);
+    CHECK(games.listed().size() == 4);
+}
+
+TEST_CASE("the end screen leads to the game that just ended, and back to itself") {
+    for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        const bool touch = viewport.x != desktop.x;
+        Player player(viewport, {.seed = 4, .opponent = Opponent::greedy},
+                      std::make_shared<kinetra_lab::MemoryStore>());
+        const auto press = [&](Vec2 point) { touch ? player.tap(point) : player.click(point); };
+        play_a_game(player, press);
+        player.reach_end_screen();
+        player.wait(1);
+        const Match finished = player.table().match();
+        std::optional<Vec2> button;
+        for (const auto &entry : player.session->explained().entries())
+            if (entry.card == games_card)
+                button = entry.rect.center();
+        REQUIRE(button);
+        CHECK(player.unexplained() == 0);
+        press(*button);
+        REQUIRE(player.session->games());
+        CHECK(player.session->games()->shown()->match.moves() == finished.moves());
+        press(games_layout(viewport).leave.center());
+        CHECK_FALSE(player.session->games());
+        CHECK(player.session->end_screen());
+        CHECK(player.table().match().moves() == finished.moves());
+        press(viewport / 2);
+        CHECK_FALSE(player.session->end_screen());
+        CHECK(player.table().match().moves().empty());
+    }
+}
+
+TEST_CASE("your games without a game show an empty list, and nothing in it breaks") {
+    Player player(phone, {.seed = 4}, std::make_shared<kinetra_lab::MemoryStore>());
+    player.tap(games_button(phone));
+    REQUIRE(player.session->games());
+    const GamesLayout places = games_layout(phone);
+    for (const ui::Rect place : {places.list, places.board, places.chart, places.steps[0], places.steps[1],
+                                 places.steps[2], places.steps[3], places.filter})
+        player.tap(place.center());
+    CHECK_FALSE(player.session->games()->shown());
+    CHECK_FALSE(player.session->games()->replay());
+    player.tap(places.leave.center());
+    CHECK_FALSE(player.session->games());
+}
+
+TEST_CASE(
+    "a game whose moves do not fit in the store is replayed until you leave, and the end screen says so") {
+    const auto store = std::make_shared<StoreThatFills>();
+    REQUIRE(keep_result(*store, Opponent::greedy, Result::won));
+    Player player(desktop, {.seed = 4, .opponent = Opponent::greedy}, store);
+    store->full = true;
+    give_up_a_game(player);
+    player.reach_end_screen();
+    CHECK(any_note(player, "This result could not be saved"));
+    player.touch.input.tap(kinetra::Key::g);
+    player.touch.frames(2);
+    REQUIRE(player.session->games());
+    CHECK(player.session->games()->listed().size() == 1);
+    CHECK(load_games(*store).empty());
+    player.touch.input.tap(kinetra::Key::g);
+    player.touch.frames(2);
+    store->full = false;
+    give_up_a_game(player);
+    player.reach_end_screen();
+    CHECK(load_games(*store).size() == 2);
+    CHECK_FALSE(any_note(player, "could not be saved"));
 }
 
 TEST_CASE("a game you gave up counts once, whichever way you leave it") {
@@ -503,7 +677,7 @@ TEST_CASE("the end screen counts the game that just ended along with those befor
     give_up_a_game(player);
     player.reach_end_screen();
     const auto &sections = player.session->end_screen()->sections;
-    const auto *notes = std::get_if<ui::EndNotes>(&sections.back());
+    const auto *notes = std::get_if<ui::EndNotes>(&sections.at(1));
     REQUIRE(notes);
     CHECK(notes->lines == std::vector<std::string>{"Against GREEDY: 1 won, 0 drawn, 1 lost."});
 }
