@@ -204,6 +204,52 @@ TEST_CASE("A move to the same place is no step to undo") {
     CHECK_FALSE(builder.can_undo());
 }
 
+TEST_CASE("Every part of the reference park, on the grid or not, may be moved to its own place") {
+    Builder builder(reference_park());
+    for (std::size_t part = 0; part < builder.park().size(); ++part) {
+        CAPTURE(part);
+        const auto place = builder.park()[part].place;
+        for (const kinetra::Vec2 aside : {kinetra::Vec2{0, 0}, {0.2f, -0.2f}}) {
+            const auto moved = builder.move(part, place + aside);
+            CHECK_MESSAGE(moved.allowed(), moved.refusal);
+        }
+    }
+    CHECK(builder.park() == reference_park());
+    CHECK_FALSE(builder.can_undo());
+}
+
+TEST_CASE("A part off the grid moves in steps of the grid and can be put back where it was") {
+    Builder builder(reference_park());
+    constexpr std::size_t quarter = 6;
+    const auto start = builder.park()[quarter];
+    REQUIRE(start.kind == PartKind::quarter);
+    CHECK(builder.move(quarter, start.place + kinetra::Vec2{0.1f, -3.1f}).allowed());
+    const auto moved = builder.park()[quarter].place - start.place;
+    CHECK(moved.x == Approx(0));
+    CHECK(moved.y == Approx(-3));
+    CHECK(builder.move(quarter, start.place).allowed());
+    CHECK(kinetra::distance(builder.park()[quarter].place, start.place) < 1e-5f);
+}
+
+TEST_CASE("A part carried off the grid by a turn of 45 degrees may be moved to its own place") {
+    int asked = 0;
+    for (int column = -4; column <= 4; ++column)
+        for (int row = -4; row <= 4; ++row) {
+            CAPTURE(column);
+            CAPTURE(row);
+            Builder builder({wide_ground(), platform({0, 0})});
+            const kinetra::Vec2 place{static_cast<float>(column) * placing_grid,
+                                      static_cast<float>(row) * placing_grid};
+            if (!builder.place(ledge(place)).allowed() || !builder.turn(1).allowed())
+                continue;
+            ++asked;
+            const auto before = builder.park()[2];
+            CHECK(builder.move(2, before.place).refusal.empty());
+            CHECK(builder.park()[2] == before);
+        }
+    CHECK(asked > 60);
+}
+
 TEST_CASE("A part that is not there cannot be moved, turned or removed") {
     Builder builder({wide_ground()});
     CHECK_THROWS_AS(builder.move(1, {0, 0}), std::out_of_range);

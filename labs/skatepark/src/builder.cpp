@@ -115,7 +115,7 @@ Attempt Builder::try_move(std::size_t part, kinetra::Vec2 place) const {
     auto changed = park_.at(part);
     changed.place = place;
     if (!size_problem(ready_to_stand(changed)))
-        changed.place = on_grid(place);
+        changed.place = park_[part].place + on_grid(place - park_[part].place);
     return try_changed(part, changed);
 }
 
