@@ -41,7 +41,7 @@ void run_until(evo::Application &application, kinetra::Camera2D &camera, double 
 
 }
 
-TEST_CASE("each rung has its name and its event, and no other craft is a rung") {
+TEST_CASE("each rung has its name, all but CHILD and CART an event, and no other craft is a rung") {
     CHECK(evo::rung_name(evo::Rung::cart) == "CART");
     CHECK(evo::rung_name(evo::Rung::mine) == "MINE");
     CHECK(evo::rung_name(evo::Rung::child) == "CHILD");
