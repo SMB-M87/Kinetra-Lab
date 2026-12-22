@@ -5,7 +5,9 @@
 
 #include <kinetra/view/layer_set.h>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -162,17 +164,44 @@ void add_spawning_entries(Application &application, std::vector<kinetra::DebugEn
 }
 }
 
+void add_layer_entries(Layers &layers, std::vector<kinetra::DebugEntry> &entries) {
+    const auto first = entries.size();
+    kinetra::add_layer_rows(entries, layers, layer_rows);
+    name_cards(entries, first, layer_cards);
+}
+
+void add_layer_entries(Layers &layers, Layer &open, std::vector<kinetra::DebugEntry> &entries) {
+    std::vector<kinetra::LayerRow<Layer>> shown;
+    for (const auto &row : layer_rows)
+        if (!Layers::is_part(row.layer) || Layers::parent(row.layer) == open)
+            shown.push_back(row);
+    const auto first = entries.size();
+    kinetra::add_layer_rows(entries, layers, shown);
+    name_cards(entries, first, layer_cards);
+    for (const auto &row : layer_rows) {
+        const bool holds_parts = std::ranges::any_of(layer_rows, [&row](const auto &part) {
+            return Layers::is_part(part.layer) && Layers::parent(part.layer) == row.layer;
+        });
+        if (!holds_parts)
+            continue;
+        for (auto entry = entries.begin() + static_cast<std::ptrdiff_t>(first); entry != entries.end();
+             ++entry)
+            if (entry->label == row.label && entry->depth == 1)
+                entry->action = [&layers, &open, layer = row.layer] {
+                    if (open == layer || !layers.selected(layer))
+                        layers.toggle(layer);
+                    if (layers.selected(layer))
+                        open = layer;
+                };
+    }
+}
+
 std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
     std::vector<kinetra::DebugEntry> entries;
     application.folds.sections(
         entries, {{"SIMULATION", [&application](auto &rows) { add_simulation_entries(application, rows); },
                    "dotio.menu.simulation"},
-                  {"LAYERS",
-                   [&application](auto &rows) {
-                       const auto first = rows.size();
-                       kinetra::add_layer_rows(rows, application.layers, layer_rows);
-                       name_cards(rows, first, layer_cards);
-                   },
+                  {"LAYERS", [&application](auto &rows) { add_layer_entries(application.layers, rows); },
                    "dotio.menu.layers"},
                   {"ENEMIES", [&application](auto &rows) { add_enemy_entries(application, rows); },
                    "dotio.menu.enemies"},

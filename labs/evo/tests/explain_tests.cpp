@@ -8,6 +8,7 @@
 #include "evo/open_world.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
+#include "evo/presentation/rule_panel.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "kinetra_lab/input.h"
@@ -17,6 +18,7 @@
 
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
 
@@ -472,6 +474,12 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, "evo.overlay.energy"));
         CHECK(shows(*session, "evo.overlay.legend"));
         CHECK(shows(*session, "evo.overlay.territory", true));
+        CHECK(unexplained(*session) == 0);
+
+        click_card(*session, input, camera, "evo.menu.systems");
+        run(*session, input, camera);
+        CHECK(shows(*session, "evo.system.decide"));
+        CHECK(shows(*session, "evo.system.turn_night"));
         CHECK(unexplained(*session) == 0);
 
         click_card(*session, input, camera, "evo.settings.settings_button");
@@ -2971,6 +2979,9 @@ struct Window {
         REQUIRE(application().lab());
     }
     const evo::Creature &press_creature() {
+        if (const auto rules = rect_of(*session, "evo.lab.rule_panel");
+            rules && rules->contains(camera.viewport / 2))
+            press("evo.lab.rule_close");
         const auto &creature = application().world().creatures().front();
         camera.position = creature.position;
         press(camera.world_to_screen(creature.position));
@@ -3282,8 +3293,8 @@ bool known_to_overlap(const Screen &screen, std::string_view one, std::string_vi
     if (one == "evo.hud.frame_times" || two == "evo.hud.frame_times") {
         const auto other = one == "evo.hud.frame_times" ? two : one;
         return (screen.touch || screen.viewport.y <= 600) &&
-               (other == "evo.lab.panel" || other == "evo.hud.map" || other == "evo.hand.toolbar" ||
-                other.ends_with("_button"));
+               (other == "evo.lab.panel" || other == "evo.lab.rule_panel" || other == "evo.hud.map" ||
+                other == "evo.hand.toolbar" || other.ends_with("_button"));
     }
     if (!statistics)
         return false;
@@ -3304,6 +3315,8 @@ constexpr std::string_view chrome[]{"evo.hud.help",
                                     "evo.lab.play",
                                     "evo.lab.lab",
                                     "evo.lab.see",
+                                    "evo.lab.rules",
+                                    "evo.lab.rule_panel",
                                     "evo.lab.panel",
                                     "evo.hud.statistics",
                                     "evo.hand.toolbar",
@@ -3717,6 +3730,22 @@ TEST_CASE("every cell of the desktop's hand picks its tool while the overlays' l
     }
 }
 
+TEST_CASE("the window logs a hand's tool and a changed rule as the commands of a controlled run (#1203)") {
+    const auto session = session_of(evo::Configuration::settlers, nullptr);
+    kinetra::Log log(kinetra::LogLevel::info);
+    auto &records = log.add_sink<kinetra::RingLogSink>(256);
+    session->attach_log(&log);
+    auto &application = session->application();
+    application.touch(evo::HandTool::food, {1, -2.5f});
+    application.touch(evo::HandTool::food, {900, 0});
+    application.change_rule(evo::LiveRule::food, 0.5f);
+    std::vector<std::string> commands;
+    for (const auto &record : records.records())
+        if (record.category == "evo.command")
+            commands.push_back(record.message);
+    CHECK(commands == std::vector<std::string>{"hand food 1 -2.5", "rule food 0.5"});
+}
+
 TEST_CASE("LAB's panel, its SEE row and the rows at the top shield the world beneath them: a press selects "
           "nothing, a right click or a resting finger places nothing, a drag pans nothing (#1202)") {
     for (const auto &screen : screens)
@@ -4063,4 +4092,534 @@ TEST_CASE(
                                        evo::HandToolbar::margin);
         }
     }
+}
+
+namespace {
+constexpr Screen rule_screens[]{
+    {{1280, 800}, false}, {{1000, 500}, false}, {{800, 600}, false}, {{390, 844}, true}, {{844, 390}, true}};
+constexpr std::array<std::string_view, evo::live_rules.size()> rule_cards{
+    "evo.lab.rule_food", "evo.lab.rule_mutation", "evo.lab.rule_hunters", "evo.lab.rule_speed"};
+
+struct RuleWindow : Window {
+    std::vector<std::string> commands;
+
+    RuleWindow(evo::Configuration configuration, Screen screen) : Window(configuration, screen) {
+        application().executed = [this](std::string_view line) { commands.emplace_back(line); };
+        open_lab();
+        application().clear_selection();
+        frames();
+        if (touch)
+            press("evo.lab.rules");
+    }
+    Vec2 knob(evo::LiveRule rule, float share) const {
+        const auto card = rule_cards.at(static_cast<std::size_t>(rule));
+        INFO(card);
+        const auto grip = rect_of(*session, card);
+        REQUIRE(grip.has_value());
+        return {grip->left() + evo::rule_knob + share * (grip->size.x - 2 * evo::rule_knob),
+                grip->center().y};
+    }
+    Vec2 knob(evo::LiveRule rule) { return knob(rule, evo::rule_share(rule, application().rule(rule))); }
+    void down(Vec2 at) {
+        if (touch)
+            input.touch_down(3, at);
+        else
+            input.move_to(at).press_button(kinetra::MouseButton::left);
+        frames(1);
+    }
+    void drag_to(Vec2 from, Vec2 to, int steps = 20) {
+        for (int step = 1; step <= steps; ++step) {
+            const auto at = from + (to - from) * (static_cast<float>(step) / static_cast<float>(steps));
+            if (touch)
+                input.touch_move(3, at);
+            else
+                input.move_to(at);
+            frames(1);
+        }
+    }
+    void lift() {
+        if (touch)
+            input.touch_up(3);
+        else
+            input.release_button(kinetra::MouseButton::left);
+        frames();
+    }
+};
+}
+
+TEST_CASE("by mouse and by finger a drag on a slider changes its rule while the world runs, keeps its hold "
+          "outside the panel, and pans, places and presses nothing below it (#1203)") {
+    for (const auto &screen : rule_screens) {
+        CAPTURE(screen.viewport.x);
+        RuleWindow seen(evo::Configuration::meadow_with_camps, screen);
+        auto &application = seen.application();
+        application.time().set_paused(false);
+        application.hand_tool = evo::HandTool::food;
+        const auto start = seen.camera.position;
+        const auto ticks = application.world().ticks();
+        const auto from = seen.knob(evo::LiveRule::food);
+        const auto end = seen.knob(evo::LiveRule::food, 1);
+        seen.down(from);
+        CHECK_MESSAGE(application.rule(evo::LiveRule::food) == 1, "a press on the knob moves nothing");
+        seen.frames(30);
+        seen.drag_to(from, end);
+        CHECK(application.rule(evo::LiveRule::food) == evo::most_food_share);
+        CHECK(application.world().rules().food_share == evo::most_food_share);
+        CHECK(seen.commands.size() >= 10);
+        CHECK(seen.commands.size() <= 15);
+        CHECK(std::ranges::adjacent_find(seen.commands) == seen.commands.end());
+        CHECK(seen.commands.back() == "rule food 2.5");
+        const auto told = seen.commands.size();
+        seen.frames(20);
+        CHECK_MESSAGE(seen.commands.size() == told, "a hold at rest tells nothing");
+        const Vec2 outside{screen.viewport.x * 0.6f, screen.viewport.y * 0.45f};
+        seen.drag_to(end, outside);
+        const auto far = application.rule(evo::LiveRule::food);
+        seen.drag_to(outside, {2, screen.viewport.y * 0.45f});
+        CHECK(far != 0);
+        CHECK(application.rule(evo::LiveRule::food) == 0);
+        seen.drag_to({2, screen.viewport.y * 0.45f}, outside);
+        CHECK(application.rule(evo::LiveRule::food) == far);
+        seen.lift();
+        if (!seen.touch)
+            seen.input.move_to(screen.viewport / 2);
+        seen.frames();
+        CHECK(application.rule(evo::LiveRule::food) == far);
+        CHECK(application.world().ticks() > ticks);
+        CHECK(seen.camera.position == start);
+        CHECK(application.world().tally().scattered == 0);
+        CHECK(application.chosen() == nullptr);
+        CHECK(application.lab());
+        CHECK(seen.sees("evo.lab.rule_panel"));
+        CHECK(application.rule(evo::LiveRule::mutation) == application.own_rule(evo::LiveRule::mutation));
+        CHECK(application.speed() == 1);
+    }
+}
+
+TEST_CASE("a press on a slider's track jumps there, each of the four has a grip of a finger's height, and "
+          "the ends reach the rule's least and most (#1203)") {
+    for (const auto &screen : rule_screens) {
+        CAPTURE(screen.viewport.x);
+        RuleWindow seen(evo::Configuration::one_line, screen);
+        auto &application = seen.application();
+        for (const auto rule : evo::live_rules) {
+            const auto card = rule_cards.at(static_cast<std::size_t>(rule));
+            CAPTURE(card);
+            const auto grip = rect_of(*seen.session, card);
+            REQUIRE(grip.has_value());
+            CHECK(grip->size.y >= kinetra::min_touch_target);
+            const auto last = evo::rule_steps(rule) - 1;
+            seen.press(seen.knob(rule, 1));
+            CHECK(application.rule(rule) == evo::rule_at(rule, last));
+            seen.press(seen.knob(rule, 0));
+            CHECK(application.rule(rule) == evo::rule_at(rule, 0));
+            const auto middle = last / 2;
+            seen.press(seen.knob(rule, static_cast<float>(middle) / static_cast<float>(last)));
+            CHECK(application.rule(rule) == evo::rule_at(rule, middle));
+        }
+        CHECK(seen.commands.size() == 3 * evo::live_rules.size());
+    }
+}
+
+TEST_CASE("on a phone two fingers hold two sliders at once, and a finger beside them still pans the world "
+          "(#1203)") {
+    RuleWindow seen(evo::Configuration::meadow, {{390, 844}, true});
+    auto &application = seen.application();
+    const auto food = seen.knob(evo::LiveRule::food, 0.8f), speed = seen.knob(evo::LiveRule::speed, 0);
+    const Vec2 ground{120, 300};
+    seen.input.touch_down(3, food).touch_down(4, speed);
+    seen.frames(2);
+    CHECK(application.rule(evo::LiveRule::food) == 2);
+    CHECK(application.speed() == 0.125);
+    const auto start = seen.camera.position;
+    seen.input.touch_down(5, ground);
+    seen.frames(1);
+    for (int step = 1; step <= 8; ++step) {
+        seen.input.touch_move(5, ground + Vec2{6, 0} * static_cast<float>(step));
+        seen.frames(1);
+    }
+    CHECK(seen.camera.position != start);
+    seen.input.touch_up(3).touch_up(4).touch_up(5);
+    seen.frames();
+    CHECK(application.rule(evo::LiveRule::food) == 2);
+    CHECK(application.speed() == 0.125);
+}
+
+TEST_CASE("a slider follows the first of two fingers on it, and the other does nothing, also below (#1203)") {
+    RuleWindow seen(evo::Configuration::meadow, {{390, 844}, true});
+    auto &application = seen.application();
+    const auto first = seen.knob(evo::LiveRule::food, 0.4f), second = seen.knob(evo::LiveRule::food, 0.8f);
+    const auto start = seen.camera.position;
+    seen.input.touch_down(3, first);
+    seen.frames(2);
+    REQUIRE(application.rule(evo::LiveRule::food) == 1);
+    seen.input.touch_down(4, second);
+    seen.frames(20);
+    CHECK(application.rule(evo::LiveRule::food) == 1);
+    seen.input.touch_move(4, second + Vec2{0, -300});
+    seen.frames(10);
+    CHECK(seen.commands.empty());
+    CHECK(seen.camera.position == start);
+    CHECK(application.world().tally().scattered == 0);
+    seen.input.touch_move(3, second);
+    seen.frames(2);
+    CHECK(seen.commands == std::vector<std::string>{"rule food 2"});
+    seen.input.touch_up(3);
+    seen.frames(2);
+    seen.input.touch_move(4, first);
+    seen.frames(5);
+    CHECK_MESSAGE(application.rule(evo::LiveRule::food) == 2, "the finger that waited takes over nothing");
+    seen.input.touch_up(4);
+    seen.frames();
+    seen.input.touch_down(5, first);
+    seen.frames(2);
+    seen.input.touch_up(5);
+    seen.frames();
+    CHECK(seen.commands == std::vector<std::string>{"rule food 2", "rule food 1"});
+}
+
+TEST_CASE("the wheel over a slider moves its rule one step a notch and zooms nothing, and over the world it "
+          "zooms and changes no rule (#1203)") {
+    RuleWindow seen(evo::Configuration::meadow, rule_screens[0]);
+    auto &application = seen.application();
+    const auto zoom = seen.camera.pixels_per_unit;
+    seen.input.move_to(seen.knob(evo::LiveRule::food, 0.9f)).scroll(1);
+    seen.frames(20);
+    CHECK(application.rule(evo::LiveRule::food) == doctest::Approx(1.1));
+    for (int half = 0; half < 4; ++half) {
+        seen.input.scroll(-0.5f);
+        seen.frames(1);
+    }
+    CHECK(application.rule(evo::LiveRule::food) == doctest::Approx(0.9));
+    CHECK(seen.commands.size() == 3);
+    seen.input.move_to(rect_of(*seen.session, "evo.lab.rule_reset")->center()).scroll(3);
+    seen.frames(20);
+    CHECK(seen.camera.pixels_per_unit == zoom);
+    seen.input.move_to({640, 600}).scroll(1);
+    seen.frames(20);
+    CHECK(seen.camera.pixels_per_unit > zoom);
+    CHECK(seen.commands.size() == 3);
+}
+
+TEST_CASE("by the keyboard TAB picks a slider that counts and Q and E move it a step, none of them without "
+          "a pick, with the panel closed, or while a name is typed (#1203)") {
+    using kinetra::Key;
+    RuleWindow seen(evo::Configuration::meadow, rule_screens[0]);
+    auto &application = seen.application();
+    const auto tap = [&](Key key) {
+        seen.input.tap(key);
+        seen.frames(1);
+    };
+    tap(Key::e);
+    CHECK(seen.commands.empty());
+    tap(Key::tab);
+    tap(Key::e);
+    tap(Key::e);
+    tap(Key::q);
+    CHECK(seen.commands == std::vector<std::string>{"rule food 1.1", "rule food 1.2", "rule food 1.1"});
+    tap(Key::tab);
+    tap(Key::q);
+    CHECK(seen.commands.back().starts_with("rule mutation "));
+    tap(Key::tab);
+    tap(Key::e);
+    CHECK_MESSAGE(seen.commands.back() == "rule speed 2", "HUNTERS is dim and passed over");
+    seen.commands.clear();
+    tap(Key::tab);
+    tap(Key::e);
+    CHECK_MESSAGE(seen.commands.empty(), "after the last slider none is picked");
+    tap(Key::tab);
+    seen.press("evo.lab.rules");
+    REQUIRE_FALSE(seen.sees("evo.lab.rule_panel"));
+    tap(Key::e);
+    seen.press("evo.lab.rules");
+    tap(Key::e);
+    CHECK(seen.commands.empty());
+    tap(Key::tab);
+    seen.press_creature();
+    seen.press("evo.lab.rename");
+    tap(Key::e);
+    tap(Key::tab);
+    CHECK(seen.commands.empty());
+    CHECK(application.lab());
+}
+
+TEST_CASE("RESET puts all four rules back in one command and tells nothing while none is changed (#1203)") {
+    for (const auto &screen : rule_screens) {
+        CAPTURE(screen.viewport.x);
+        RuleWindow seen(evo::Configuration::one_line, screen);
+        auto &application = seen.application();
+        CHECK_FALSE(evo::rules_changed(application));
+        seen.press("evo.lab.rule_reset");
+        CHECK(seen.commands.empty());
+        for (const auto rule : evo::live_rules)
+            application.change_rule(rule, evo::rule_at(rule, evo::rule_steps(rule) - 1));
+        CHECK(evo::rules_changed(application));
+        seen.commands.clear();
+        seen.press("evo.lab.rule_reset");
+        CHECK(seen.commands == std::vector<std::string>{std::string(evo::reset_rules_command)});
+        CHECK_FALSE(evo::rules_changed(application));
+        for (const auto rule : evo::live_rules)
+            CHECK(application.rule(rule) == application.own_rule(rule));
+        CHECK(seen.sees("evo.lab.rule_panel"));
+    }
+}
+
+TEST_CASE("the mark on each track stays at the value the world began with while the knob moves (#1203)") {
+    RuleWindow seen(evo::Configuration::one_line, rule_screens[0]);
+    auto &application = seen.application();
+    const auto panel = evo::rule_panel(application, seen.camera.viewport, nullptr, evo::theme());
+    REQUIRE(panel.has_value());
+    const auto mark = [&](evo::LiveRule rule) { return evo::rule_mark(*panel, application, rule).center(); };
+    const std::array<float, 4> shares{
+        1 / evo::most_food_share, application.own_rule(evo::LiveRule::mutation) / evo::most_mutation_chance,
+        0, 0.5f};
+    for (const auto rule : evo::live_rules) {
+        CAPTURE(evo::rule_name(rule));
+        const auto &track = panel->slider(rule).track;
+        const float share = shares.at(static_cast<std::size_t>(rule));
+        CHECK(mark(rule).x == doctest::Approx(track.left() + share * track.size.x));
+        CHECK(mark(rule).y == doctest::Approx(track.center().y));
+        const auto before = mark(rule);
+        seen.press(seen.knob(rule, 1));
+        REQUIRE(application.rule(rule) != application.own_rule(rule));
+        CHECK(mark(rule) == before);
+    }
+}
+
+TEST_CASE("in a world without nights HUNTERS AT NIGHT is dim: its card says why, and no press, drag or wheel "
+          "moves it (#1203)") {
+    for (const auto &screen : rule_screens) {
+        CAPTURE(screen.viewport.x);
+        RuleWindow seen(evo::Configuration::meadow_with_camps, screen);
+        auto &application = seen.application();
+        CHECK_FALSE(seen.sees("evo.lab.rule_hunters"));
+        const auto dim = rect_of(*seen.session, "evo.lab.rule_hunters_none");
+        REQUIRE(dim.has_value());
+        const auto start = seen.camera.position;
+        seen.press(dim->center());
+        seen.down(dim->center());
+        seen.drag_to(dim->center(), dim->center() + Vec2{60, 0});
+        seen.lift();
+        if (!seen.touch) {
+            seen.input.move_to(dim->center()).scroll(2);
+            seen.frames();
+        }
+        CHECK(seen.commands.empty());
+        CHECK(application.rule(evo::LiveRule::hunters) == evo::automatic_hunters);
+        CHECK(seen.camera.position == start);
+        CHECK(seen.sees("evo.lab.rule_panel"));
+    }
+}
+
+TEST_CASE("on a phone the rules, the statistics and the creature's sheet take one another's place, and the "
+          "thumb buttons stay above or beside each (#1203)") {
+    for (const Screen screen : {rule_screens[3], rule_screens[4]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::meadow_with_camps, screen);
+        auto &application = seen.application();
+        seen.open_lab();
+        const auto only = [&](std::string_view shown) {
+            CAPTURE(shown);
+            for (const std::string_view sheet : {"evo.lab.rule_panel", "evo.hud.statistics", "evo.lab.panel"})
+                CHECK(seen.sees(sheet) == (sheet == shown));
+            for (const std::string_view thumb : {"evo.hand.food_button", "evo.hand.hunters_absent"})
+                if (const auto button = rect_of(*seen.session, thumb); button && !shown.empty())
+                    CHECK_FALSE(overlap(*button, *rect_of(*seen.session, shown)));
+        };
+        only("");
+        seen.press("evo.lab.rules");
+        only("evo.lab.rule_panel");
+        const auto sheet = rect_of(*seen.session, "evo.lab.rule_panel");
+        CHECK(sheet->bottom() == doctest::Approx(screen.viewport.y));
+        seen.press("evo.hud.stats");
+        only("evo.hud.statistics");
+        seen.press("evo.lab.rules");
+        only("evo.lab.rule_panel");
+        seen.press("evo.lab.rule_close");
+        only("");
+        seen.press("evo.hud.stats");
+        seen.press("evo.hud.stats");
+        only("");
+        seen.press("evo.lab.rules");
+        const auto &creature = application.world().creatures().front();
+        const Vec2 spot{screen.viewport.x * 0.4f,
+                        screen.viewport.y * (screen.viewport.y > 400 ? 0.3f : 0.32f)};
+        seen.camera.position += creature.position - seen.camera.screen_to_world(spot);
+        seen.press(seen.camera.world_to_screen(creature.position));
+        REQUIRE(application.chosen());
+        only("evo.lab.panel");
+        seen.press("evo.lab.rules");
+        only("evo.lab.rule_panel");
+        CHECK(application.chosen());
+        seen.press("evo.lab.rules");
+        only("");
+    }
+}
+
+TEST_CASE("on the desktop the rules stand open in LAB from the start, RULES and x close them, the choice "
+          "outlives PLAY, and they step aside only for a sheet or a panel in their place (#1203)") {
+    for (const Screen screen : {rule_screens[0], rule_screens[1], rule_screens[2]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::open_world, screen);
+        auto &application = seen.application();
+        CHECK_FALSE(seen.sees("evo.lab.rules"));
+        CHECK_FALSE(seen.sees("evo.lab.rule_panel"));
+        seen.open_lab();
+        CHECK(seen.sees("evo.lab.rule_panel"));
+        seen.press("evo.lab.rules");
+        CHECK_FALSE(seen.sees("evo.lab.rule_panel"));
+        seen.press("evo.lab.play");
+        seen.press("evo.lab.lab");
+        CHECK_FALSE(seen.sees("evo.lab.rule_panel"));
+        seen.press("evo.lab.rules");
+        CHECK(seen.sees("evo.lab.rule_panel"));
+        seen.press("evo.lab.rule_close");
+        CHECK_FALSE(seen.sees("evo.lab.rule_panel"));
+        seen.press("evo.lab.rules");
+        application.follow(application.world().creatures().front().id);
+        seen.frames();
+        CHECK(seen.sees("evo.lab.panel"));
+        const bool both = screen.viewport.x > 800;
+        CHECK(seen.sees("evo.lab.rule_panel") == both);
+        if (both)
+            CHECK_MESSAGE(!rect_of(*seen.session, "evo.lab.rule_panel")->contains(screen.viewport / 2),
+                          "the followed creature stays in sight");
+        else {
+            seen.press("evo.lab.rules");
+            CHECK(seen.sees("evo.lab.rule_panel"));
+            CHECK_FALSE(seen.sees("evo.lab.panel"));
+            CHECK(application.chosen());
+        }
+        application.statistics = true;
+        seen.frames();
+        if (!seen.sees("evo.lab.rule_panel")) {
+            seen.press("evo.lab.rules");
+            CHECK(seen.sees("evo.lab.rule_panel"));
+            CHECK_FALSE(application.statistics);
+        }
+        seen.press("evo.lab.play");
+        CHECK_FALSE(seen.sees("evo.lab.rules"));
+        CHECK_FALSE(seen.sees("evo.lab.rule_panel"));
+    }
+}
+
+TEST_CASE("with the rules open nothing lies over anything else, everything keeps inside the window and has a "
+          "card, on every world, with STATS open and closed and a creature chosen or not (#1203)") {
+    constexpr std::string_view pieces[]{
+        "evo.hud.help",           "evo.hud.stats",        "evo.lab.rules",
+        "evo.lab.play",           "evo.lab.lab",          "evo.lab.see",
+        "evo.lab.rule_panel",     "evo.lab.panel",        "evo.hud.statistics",
+        "evo.hand.toolbar",       "evo.hud.map",          "evo.hud.night_clock",
+        "evo.line.child",         "evo.line.field",       "evo.habitat.meadow",
+        "evo.habitat.open_world", "evo.hand.food_button", "evo.hand.wood_button",
+        "evo.hand.stone_button",  "evo.hand.fire_button", "evo.hand.drought_button",
+        "evo.hand.hunters_button"};
+    for (const auto &screen : rule_screens)
+        for (const auto configuration :
+             {evo::Configuration::one_line, evo::Configuration::open_world, evo::Configuration::meadow}) {
+            Window seen(configuration, screen);
+            auto &application = seen.application();
+            application.set_view(evo::View::lab);
+            for (const bool statistics : {false, true})
+                for (const bool chosen : {false, true}) {
+                    CAPTURE(screen.viewport.x);
+                    CAPTURE(evo::configuration_label(configuration));
+                    CAPTURE(statistics);
+                    CAPTURE(chosen);
+                    application.rules_open = true;
+                    application.statistics = statistics;
+                    application.clear_selection();
+                    if (chosen)
+                        application.follow(application.world().creatures().front().id);
+                    seen.frames();
+                    CHECK(unexplained(*seen.session) == 0);
+                    CHECK(seen.sees("evo.lab.rules"));
+                    if (!statistics && !chosen) {
+                        CHECK(seen.sees("evo.lab.rule_panel"));
+                        CHECK(seen.sees("evo.lab.rule_reset"));
+                        CHECK(seen.sees("evo.lab.rule_close"));
+                        for (const auto rule : evo::live_rules)
+                            CHECK(seen.sees(application.rule_counts(rule)
+                                                ? rule_cards.at(static_cast<std::size_t>(rule))
+                                                : "evo.lab.rule_hunters_none"));
+                    }
+                    const kinetra::ui::Rect whole{{}, screen.viewport};
+                    for (std::size_t one = 0; one < std::size(pieces); ++one) {
+                        const auto a = rect_of(*seen.session, pieces[one]);
+                        if (!a)
+                            continue;
+                        CAPTURE(pieces[one]);
+                        CHECK(inside(*a, whole));
+                        for (std::size_t two = one + 1; two < std::size(pieces); ++two) {
+                            const auto b = rect_of(*seen.session, pieces[two]);
+                            const bool under_sheet = pieces[one] == "evo.hud.statistics" &&
+                                                     pieces[two] == "evo.hud.map" && screen.viewport.y <= 600;
+                            if (!b || under_sheet)
+                                continue;
+                            CAPTURE(pieces[two]);
+                            CHECK_FALSE(overlap(*a, *b));
+                        }
+                    }
+                }
+        }
+}
+
+TEST_CASE("PLAY shows no RULES and no rules, also after LAB opened them, by mouse and by finger, and a press "
+          "where the button stood changes nothing (#1203)") {
+    for (const auto &screen : rule_screens) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::one_line, screen);
+        auto &application = seen.application();
+        application.rules_open = true;
+        seen.open_lab();
+        const auto button = rect_of(*seen.session, "evo.lab.rules");
+        REQUIRE(button.has_value());
+        seen.press("evo.lab.play");
+        CHECK_FALSE(seen.sees("evo.lab.rules"));
+        CHECK_FALSE(seen.sees("evo.lab.rule_panel"));
+        const auto open = application.rules_open;
+        seen.press(button->center());
+        CHECK(application.rules_open == open);
+        CHECK_FALSE(application.statistics);
+        CHECK_FALSE(application.lab());
+        seen.input.tap(kinetra::Key::tab);
+        seen.frames(1);
+        seen.input.tap(kinetra::Key::e);
+        seen.frames(1);
+        CHECK_FALSE(evo::rules_changed(application));
+    }
+}
+
+TEST_CASE(
+    "an open debug menu over the rules takes the press and the wheel, and in explain mode a finger on a "
+    "slider reads its card and changes nothing (#1203)") {
+    for (const Screen screen : {Screen{{1280, 800}, false}, Screen{{1180, 820}, true}}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::meadow, screen);
+        auto &application = seen.application();
+        seen.open_lab();
+        const auto grip = rect_of(*seen.session, "evo.lab.rule_food");
+        REQUIRE(grip.has_value());
+        const auto end = grip->corner + Vec2{grip->size.x * 0.6f, grip->size.y / 2};
+        application.debug = true;
+        seen.input.tap(kinetra::Key::shift).tap(kinetra::Key::control);
+        seen.frames();
+        REQUIRE(rect_of(*seen.session, "evo.menu.panel")->contains(end));
+        seen.press(end);
+        CHECK(application.rule(evo::LiveRule::food) == 1);
+        if (!seen.touch) {
+            seen.input.move_to(end).scroll(-2);
+            seen.frames();
+            CHECK(application.rule(evo::LiveRule::food) == 1);
+        }
+    }
+    RuleWindow phone(evo::Configuration::meadow, rule_screens[3]);
+    phone.press("evo.hud.help");
+    REQUIRE(phone.session->explaining());
+    phone.down(phone.knob(evo::LiveRule::food, 0.9f));
+    phone.frames(40);
+    REQUIRE(phone.session->shown_card().has_value());
+    CHECK(phone.session->shown_card()->id == "evo.lab.rule_food");
+    phone.lift();
+    CHECK(phone.application().rule(evo::LiveRule::food) == 1);
 }

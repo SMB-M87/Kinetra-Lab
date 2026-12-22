@@ -641,6 +641,13 @@ why: It replaces what this browser keeps under the same names, then the page sta
 try: Import the file you exported elsewhere.
 ```
 
+```card id=dotio.settings.this_browser
+title: This browser
+what: Says whether this browser keeps your data or may clear it, and how much there is.
+why: A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.
+try: Press it to read what this browser answered, then EXPORT a copy.
+```
+
 ```card id=dotio.settings.reset_hud
 title: Reset HUD
 what: Puts the map and the bars back in their own places, at full strength, the map unfolded.
@@ -801,9 +808,46 @@ try: Wait half a second, then press Space or tap to play this maze again; LAUNCH
 
 ```card id=dotio.replay.studio
 title: Replay
-what: A run played again from its seed and input: PLAY, STEP, speed, FOLLOW, LAYERS, DOWNLOAD.
+what: A run played again from its seed and input: PLAY, STEP, speed, FOLLOW, DEBUG, DOWNLOAD.
 why: The game runs again tick by tick, checked against its record each second.
-try: Press Space to pause, then the arrows to step; FREE pans with WASD and zooms with the wheel.
+try: Pinch or turn the wheel to zoom out, and drag to look around; FOLLOW returns to you.
+```
+
+DEBUG opens the debug menu with two sections that only look, so the replayed run stays the same: VIEW with DEBUG VIEW, ZOOM, GHOST CAMERA and FRAME SCENE, and LAYERS with the rows of [the debug menu](#the-debug-menu). In a replay AI STATES and PATHS start on, AIDS shows every enemy, and one group's parts are open at a time, so the panel fits a phone; a closed group keeps its layers on, and a press opens it before a second one switches it off.
+
+```card id=dotio.replay.debug
+title: Debug view of a replay
+what: The camera and the layers of the replay; Shift+Ctrl opens and closes it.
+why: Rows that tune the game are left out: they would change the run that is played again.
+try: Press FRAME SCENE, then open LAYERS and switch AIDS on.
+```
+
+```card id=dotio.replay.debug_view
+title: Debug view
+what: Draws the chosen layers and colors each enemy by its AI state.
+why: It stays on when the panel closes, so the whole screen shows the fight.
+try: Close the panel with DEBUG and watch the enemies change color.
+```
+
+```card id=dotio.replay.zoom
+title: Zoom
+what: The camera's zoom: a pinch or the wheel changes it too.
+why: A run is played close up; the replay may look much further.
+try: Zoom out until you see the enemies that have not found you yet.
+```
+
+```card id=dotio.replay.ghost_camera
+title: Ghost camera
+what: The camera stays where you leave it while the run plays on, as FREE does.
+why: Dragging the view or WASD switches it on; FOLLOW returns to you at the game's zoom.
+try: Drag to a corner ahead of you and wait until the fight reaches it.
+```
+
+```card id=dotio.replay.frame_scene
+title: Frame scene
+what: Zooms out to the whole area around you in which enemies move.
+why: Beyond it an enemy stands still, so nothing that happens falls outside.
+try: Press it, then pinch in on a fight.
 ```
 
 ```card id=dotio.replay.bar

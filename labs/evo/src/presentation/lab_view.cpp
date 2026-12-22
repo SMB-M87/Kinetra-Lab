@@ -5,6 +5,7 @@
 #include "evo/inspection.h"
 #include "evo/ladder.h"
 #include "evo/presentation/presentation.h"
+#include "evo/presentation/rule_panel.h"
 
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/frame_time_graph.h>
@@ -71,15 +72,6 @@ bool touched(const HandControls *controls) {
     return controls && controls->shown();
 }
 
-void draw_cell(Runtime &runtime, Rect rect, std::string_view label, float scale, bool lit) {
-    const auto &colors = runtime.theme().colors;
-    kinetra::overlay::draw_rectangle(runtime, rect.corner, rect.size, lit ? colors.accent : colors.button);
-    kinetra::overlay::draw_outline(runtime, rect.corner, rect.size, 1, lit ? colors.accent : colors.border);
-    const Vec2 size{kinetra::drawn_text_width(runtime, label) * scale, drawn_height(scale)};
-    kinetra::draw_text(runtime, label, kinetra::overlay::snapped(rect.center() - size / 2), scale,
-                       lit ? colors.surface : colors.text);
-}
-
 struct Thumbs {
     float height{}, left{}, right{};
 };
@@ -143,25 +135,6 @@ void lay_tabs(LabPanel &panel, LabTab shown) {
         panel.brain = body;
         break;
     }
-}
-
-std::optional<Rect> sheet_room(const Application &application, Vec2 viewport) {
-    if (application.statistics)
-        return std::nullopt;
-    const auto thumb = thumbs(viewport);
-    const float above = clock_bottom(application, viewport) + panel_gap;
-    if (viewport.y - lab_sheet_height - thumb.height >= above)
-        return Rect{{0, viewport.y - lab_sheet_height}, {viewport.x, lab_sheet_height}};
-    const float height = std::min(lab_sheet_height, viewport.y - above);
-    Rect room{{thumb.left, viewport.y - height}, {thumb.right - thumb.left, height}};
-    if (const auto map = map_layout(application, ui::default_theme(), viewport);
-        map && map->bounds.bottom() > room.top() && map->bounds.right() > room.left()) {
-        const float left = map->bounds.right() + panel_gap;
-        room = {{left, room.top()}, {room.right() - left, height}};
-    }
-    if (height < sheet_least || room.size.x < 2 * button_width)
-        return std::nullopt;
-    return room;
 }
 
 std::optional<Rect> side_room(const Application &application, Vec2 viewport, const HandControls *controls,
@@ -324,6 +297,39 @@ std::optional<Rect> see_hint_rect(const Application &application, Vec2 viewport,
 }
 }
 
+void draw_cell(Runtime &runtime, Rect rect, std::string_view label, float scale, bool lit, bool available) {
+    const auto &colors = runtime.theme().colors;
+    kinetra::overlay::draw_rectangle(runtime, rect.corner, rect.size, lit ? colors.accent : colors.button);
+    kinetra::overlay::draw_outline(runtime, rect.corner, rect.size, 1, lit ? colors.accent : colors.border);
+    const Vec2 size{kinetra::drawn_text_width(runtime, label) * scale, drawn_height(scale)};
+    kinetra::draw_text(runtime, label, kinetra::overlay::snapped(rect.center() - size / 2), scale,
+                       !available ? colors.dim
+                       : lit      ? colors.surface
+                                  : colors.text);
+}
+
+void draw_sheet_grip(Runtime &runtime, Rect bounds) {
+    kinetra::overlay::draw_rectangle(runtime, {bounds.center().x - 20, bounds.top() + 4},
+                                     {40, sheet_grip / 2}, runtime.theme().colors.border);
+}
+
+std::optional<Rect> lab_sheet_room(const Application &application, Vec2 viewport) {
+    const auto thumb = thumbs(viewport);
+    const float above = clock_bottom(application, viewport) + panel_gap;
+    if (viewport.y - lab_sheet_height - thumb.height >= above)
+        return Rect{{0, viewport.y - lab_sheet_height}, {viewport.x, lab_sheet_height}};
+    const float height = std::min(lab_sheet_height, viewport.y - above);
+    Rect room{{thumb.left, viewport.y - height}, {thumb.right - thumb.left, height}};
+    if (const auto map = map_layout(application, ui::default_theme(), viewport);
+        map && map->bounds.bottom() > room.top() && map->bounds.right() > room.left()) {
+        const float left = map->bounds.right() + panel_gap;
+        room = {{left, room.top()}, {room.right() - left, height}};
+    }
+    if (height < sheet_least || room.size.x < 2 * button_width)
+        return std::nullopt;
+    return room;
+}
+
 TopBar top_bar(const Application &application, Vec2 viewport) {
     const auto &world = application.world();
     const auto rungs = application.one_line() ? rungs_of(world.settings().habitat).size() : usual_rungs;
@@ -356,7 +362,8 @@ TopBar top_bar(const Application &application, Vec2 viewport) {
     const Vec2 size{kinetra::text_width(label) + 16, chip_height};
     Vec2 corner{left, row_inset};
     if (bar.two_rows) {
-        const float free = stats_button(application.debug).right() + row_inset + 8;
+        const float free = stats_button(application.debug).right() + row_inset + 8 +
+                           (application.lab() ? stats_button_width : 0);
         corner.x = std::max(viewport.x / 2 - size.x / 2, free);
         if (corner.x + size.x > first - 8) {
             corner = {viewport.x / 2 - size.x / 2, row_height + row_inset};
@@ -424,8 +431,10 @@ float thumb_floor(const Application &application, Vec2 viewport, const HandContr
         return viewport.y;
     if (const auto sheet = statistics_sheet(application, viewport, controls, theme))
         return sheet->bounds.top();
-    if (application.panel_creature() && top_bar(application, viewport).two_rows)
-        if (const auto room = sheet_room(application, viewport); room && room->left() == 0)
+    if (!top_bar(application, viewport).two_rows)
+        return viewport.y;
+    if (application.panel_creature() || rule_panel(application, viewport, controls, theme))
+        if (const auto room = lab_sheet_room(application, viewport); room && room->left() == 0)
             return room->top();
     return viewport.y;
 }
@@ -436,9 +445,9 @@ std::optional<LabPanel> lab_panel(const Application &application, Vec2 viewport,
         return std::nullopt;
     LabPanel panel;
     panel.sheet = touched(controls) && top_bar(application, viewport).two_rows;
-    const auto room =
-        panel.sheet ? sheet_room(application, viewport) : side_room(application, viewport, controls, theme);
-    if (!room)
+    const auto room = panel.sheet ? lab_sheet_room(application, viewport)
+                                  : side_room(application, viewport, controls, theme);
+    if (!room || (panel.sheet && application.statistics))
         return std::nullopt;
     panel.bounds = *room;
     panel.tabbed = panel.sheet || room->size.y < full_least;
@@ -477,6 +486,9 @@ bool on_lab_chrome(const Application &application, Vec2 at, Vec2 viewport, const
         return true;
     if (const auto row = see_row(application, viewport, controls, theme); row && row->bounds.contains(at))
         return true;
+    if (const auto rules = rule_panel(application, viewport, controls, theme);
+        rules && rules->bounds.contains(at))
+        return true;
     const auto panel = lab_panel(application, viewport, controls, theme);
     return panel && panel->bounds.contains(at);
 }
@@ -504,9 +516,20 @@ LabPress press_lab(const Application &application, Vec2 at, float minimum, Vec2 
         }
         return press;
     }
-    if (const auto hit = ui::touch_hit(top_bar(application, viewport).views, at, minimum)) {
-        press.view = *hit == 0 ? View::play : View::lab;
+    if (const auto rules = rule_panel(application, viewport, controls, theme);
+        rules && rules->bounds.contains(at)) {
+        const auto hit = ui::touch_hit(std::array{rules->close, rules->reset}, at, minimum);
+        press.rules = hit == 0u;
+        press.reset_rules = hit == 1u;
+        return press;
+    }
+    const auto views = top_bar(application, viewport).views;
+    const std::array row{views[0], views[1], rules_button(application, viewport).value_or(Rect{})};
+    if (const auto hit = ui::touch_hit(row, at, minimum)) {
         press.taken = true;
+        press.rules = *hit == 2;
+        if (!press.rules)
+            press.view = *hit == 0 ? View::play : View::lab;
     }
     return press;
 }
@@ -554,8 +577,7 @@ void draw_lab_panel(Runtime &runtime, const Application &application, const Hand
     kinetra::overlay::draw_rectangle(runtime, bounds.corner, bounds.size, colors.surface);
     kinetra::overlay::draw_outline(runtime, bounds.corner, bounds.size, 1, colors.border);
     if (panel->sheet)
-        kinetra::overlay::draw_rectangle(runtime, {bounds.center().x - 20, bounds.top() + 4},
-                                         {40, sheet_grip / 2}, colors.border);
+        draw_sheet_grip(runtime, bounds);
     const float room = panel->close.left() - panel_gap - panel->title.x;
     const auto title = lab_panel_title(application, creature, room);
     kinetra::draw_text(runtime, title, kinetra::overlay::snapped(panel->title), fitting(title, room),

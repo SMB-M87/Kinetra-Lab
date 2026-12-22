@@ -75,6 +75,13 @@ double Simulation::time_at(std::uint64_t tick) const {
     }
     return time + double(tick - from) / motion_.steps_per_second;
 }
+double Simulation::shown_time() const {
+    const std::uint64_t from = step_changes_.empty() ? 0 : step_changes_.back().ticks;
+    if (from > 0 && ticks_ == from)
+        return time();
+    const double since = step_changes_.empty() ? 0 : step_changes_.back().time;
+    return since + (double(ticks_ - from) - 1 + interpolation()) / motion_.steps_per_second;
+}
 std::uint64_t Simulation::finishing_tick() const {
     if (!std::isfinite(blueprint_.time_cap))
         return std::numeric_limits<std::uint64_t>::max();

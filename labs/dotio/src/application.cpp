@@ -138,10 +138,14 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     camera.position = to_world(ghost      ? simulation_->get_ghost().body.position
                                : followed ? followed->body.position
                                           : simulation_->get_player().body.position);
+    follow_trails();
+    explore(camera.viewport);
+}
+
+void Application::follow_trails() {
     trails_.update(debug && layers.shows(Layer::trail), *simulation_,
                    (double(ticks_total_) - 1 + interpolation()) * tick_seconds, before_tick_, after_tick_,
                    interpolation());
-    explore(camera.viewport);
 }
 
 void Application::run_frame(const FrameInput &frame, bool restart_motion) {
@@ -151,7 +155,7 @@ void Application::run_frame(const FrameInput &frame, bool restart_motion) {
     const auto steps = frame.steps;
     const kinetra::Vec2 viewport = frame.viewport;
     simulation_->stream_enemies(
-        center, {viewport.x * 0.5f, viewport.y * 0.5f}, {viewport.x * 4.5f, viewport.y * 4.5f},
+        center, {viewport.x * 0.5f, viewport.y * 0.5f}, {viewport.x * active_view, viewport.y * active_view},
         {viewport.x * 6.25f, viewport.y * 6.25f}, float(double(steps) * tick_seconds));
     auto aim = from_world(frame.commands.aim) - initial_shift;
     if (restart_motion)
