@@ -166,7 +166,7 @@ TEST_CASE("the ladder reaches ACROSS on the river map from the crossed event") {
         world.tick();
         ladder.observe(world);
     }
-    CHECK(ladder.rungs().size() == evo::rung_count);
+    CHECK(ladder.rungs().size() == evo::rung_count - 2);
     REQUIRE(ladder.reached(evo::Rung::across).has_value());
     const auto crossed = std::ranges::find_if(
         world.chronicle(), [](const evo::Event &event) { return event.kind == evo::EventKind::crossed; });

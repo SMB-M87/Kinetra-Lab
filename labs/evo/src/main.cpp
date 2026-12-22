@@ -148,11 +148,16 @@ void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
     std::cout << "Ladder:";
     for (const auto rung : ladder.rungs()) {
         std::cout << (rung == evo::Rung::child ? " " : ", ") << evo::rung_name(rung) << ' ';
-        if (const auto &reached = ladder.reached(rung))
-            std::cout << std::lround(static_cast<double>(reached->tick) * static_cast<double>(tick_seconds))
-                      << " s (gen " << reached->generation << ')';
-        else
+        const auto &reached = ladder.reached(rung);
+        if (!reached)
             std::cout << "-";
+        else if (!reached->tick)
+            std::cout << "before it was loaded";
+        else
+            std::cout << std::lround(static_cast<double>(*reached->tick) * static_cast<double>(tick_seconds))
+                      << " s";
+        if (reached && reached->generation)
+            std::cout << " (gen " << *reached->generation << ')';
     }
     std::cout << '\n';
 }
@@ -160,7 +165,7 @@ void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
 constexpr std::array<std::string_view, evo::craft_count> craft_names{
     "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
 
-void print_settling(const evo::World &world) {
+void print_settling(const evo::World &world, const evo::Ladder &ladder) {
     const auto count = evo::census(world);
     const auto &tally = world.tally();
     std::cout << "Settling: " << count.camps << " camps, " << count.fires << " fires burning, " << count.huts
@@ -210,6 +215,11 @@ void print_settling(const evo::World &world) {
         told.push_back(first);
         std::cout << "Tribe " << int{event.tribe} << ' ' << words << " at "
                   << static_cast<double>(event.tick) * world.settings().tick_seconds << " s\n";
+    }
+    if (const auto &cart = ladder.reached(evo::Rung::cart); cart && cart->tick) {
+        const auto built = evo::built_words(evo::Craft::wheel);
+        std::cout << "First " << built.thing << ' ' << built.verb << " at "
+                  << static_cast<double>(*cart->tick) * world.settings().tick_seconds << " s\n";
     }
 }
 using evo::school::HunterSchool;
@@ -844,12 +854,13 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     const bool one_line = configuration == evo::Configuration::one_line ||
                           configuration == evo::Configuration::river || world.has_regions();
     evo::Ladder ladder;
+    ladder.observe(world);
     while (world.seconds() < end) {
         log.set_time({world.ticks(), 0});
         kinetra_lab::guarded_tick(
             &run_log, [&world](std::ostream &out) { evo::store_snapshot(out, world); },
             [&world] { world.tick(); });
-        if (one_line)
+        if (one_line || world.settings().settling)
             ladder.observe(world);
         if (observed)
             observed->tick(world);
@@ -891,7 +902,7 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
                   << " useful\n";
     }
     if (world.settings().settling)
-        print_settling(world);
+        print_settling(world, ladder);
     if (one_line)
         print_ladder(ladder, world.settings().tick_seconds);
     return world;

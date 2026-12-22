@@ -231,6 +231,9 @@ void Application::take_up_line(kinetra::Camera2D &camera) {
     line_taken_ = true;
     const auto &founder = world_.creatures().front();
     line_founder_ = founder.id;
+    line_began_ = world_.ticks();
+    ladder_.observe(world_);
+    lineage_.observe(world_);
     follow(founder.id);
     following_line_ = true;
     line_name_ = evo::line_name(seed_);
@@ -304,7 +307,18 @@ void Application::sample() {
 
 void Application::restart() {
     const auto seed = began_ ? seed_ : seed_ + 1;
-    auto begun = began_ ? *began_ : World(settings_, seed, founders_);
+    begin_again(began_ ? *began_ : World(settings_, seed, founders_), seed);
+}
+
+void Application::play_again() {
+    const bool next = run_end_ && run_end_->won();
+    if (next)
+        began_.reset();
+    const auto seed = next ? seed_ + 1 : seed_;
+    begin_again(began_ ? *began_ : World(settings_, seed, founders_), seed);
+}
+
+void Application::begin_again(World begun, std::uint32_t seed) {
     begun.tick_pipeline() = world_.tick_pipeline();
     begun.set_rules(world_.rules());
     if (watcher_)
@@ -318,16 +332,15 @@ void Application::restart() {
     return_to_overview_ = false;
     names_.clear();
     ladder_.clear();
+    lineage_.clear();
+    run_end_.reset();
     line_taken_ = false;
     line_name_ = {};
     following_line_ = false;
     first_child_.reset();
     hand_overs_ = 0;
     trail_starts_.clear();
-    previous_.clear();
-    older_.clear();
-    previous_tick_.reset();
-    older_tick_.reset();
+    forget_poses();
     gait_.clear();
     fire_lit_by_hand_.reset();
     charges_ = {};
@@ -411,6 +424,13 @@ void Application::remember_older() {
     for (const auto &creature : world_.creatures())
         older_.push_back({creature.id, Pose{creature.position, creature.facing}, creature.velocity});
     older_tick_ = world_.ticks();
+}
+
+void Application::forget_poses() {
+    previous_.clear();
+    older_.clear();
+    previous_tick_.reset();
+    older_tick_.reset();
 }
 
 void Application::remember_poses() {
@@ -510,7 +530,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     if (time_.speed_index() != 0)
         fast_ = 1;
     run_.follow_rate(time_.rate(static_cast<double>(ups)) * fast_);
-    const auto ticks = run_.advance(elapsed, time_.limit(tick_limit), time_.mode());
+    const auto ticks =
+        run_.advance(elapsed, time_.limit(tick_limit), ended() ? kinetra::RunMode::paused : time_.mode());
     time_.ran(ticks);
     update_rate_.count(static_cast<int>(ticks));
     update_rate_.advance(elapsed);
@@ -535,12 +556,21 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (line_taken_) {
             ladder_.observe(world_);
             find_first_child();
+            if (!run_end_ && has_ending(world_.settings())) {
+                lineage_.observe(world_);
+                run_end_ = evo::run_end(world_, ladder_, lineage_, line_began_);
+            }
         }
         territory_.observe(world_);
         walks_.observe(world_);
         if (world_.ticks() >= next_sample_tick_)
             sample();
         turn_minute();
+        if (ended()) {
+            if (tick + 1 < ticks)
+                forget_poses();
+            break;
+        }
     }
     if (world_.ticks() >= next_cluster_tick_) {
         clusters_ = creature_clusters(world_);

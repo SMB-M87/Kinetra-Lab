@@ -18,7 +18,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world
 file(READ worlds/open.hunter EVO_STORED_OPEN_HUNTER)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.hunter)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/inspection.cpp src/lessons.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/regions.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/run_end.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/inspection.cpp src/lessons.cpp src/lineage.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/regions.cpp src/school_summaries.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
@@ -36,7 +36,7 @@ target_compile_features(kinetra_evo_film PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_film PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/film_tests.cpp tests/graduates_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/run_end_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_film kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     kinetra_add_doctest(kinetra_evo_record_tests PREFIX kinetra_evo_record
@@ -91,7 +91,7 @@ add_custom_target(kinetra_evo_advance_open_world
     USES_TERMINAL VERBATIM)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_evo_presentation src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/recording.cpp
+    add_library(kinetra_evo_presentation src/presentation/end_screen.cpp src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/recording.cpp
         src/presentation/rule_panel.cpp src/presentation/session.cpp)
     target_link_libraries(kinetra_evo_presentation
         PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE kinetra_evo_film)
@@ -124,7 +124,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_evo_explain_tests PREFIX kinetra_evo_explain
-        SOURCES tests/explain_tests.cpp tests/places_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
+        SOURCES tests/end_screen_tests.cpp tests/explain_tests.cpp tests/places_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     find_package(SDL2 REQUIRED)
@@ -240,6 +240,11 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_evo_arguments:graduates PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
         "^Graduates: 32 of the schools of the meadow \\(tribe 0\\), the maze \\(tribe 1\\), the rift \\(tribe 2\\) and the open world \\(tribe 3\\)\nMovement: bodies\n +seconds +creatures +meadow +maze +rift +open +food [^\n]+\n +0 +48 +12 +12 +12 +12 +160 ")
+    add_test(NAME kinetra_evo_arguments:first-cart
+        COMMAND kinetra_evo --settle --one-founder --graduates --seed 3 --seconds 440)
+    set_tests_properties(kinetra_evo_arguments:first-cart PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION
+        "\nTribe 0 found the wheel at ([0-9.]+) s\n(Tribe 0 [^\n]+\n)*First cart made at [0-9.]+ s\nLadder: CHILD ")
     add_test(NAME kinetra_evo_arguments:open-world COMMAND kinetra_evo --open-world --seconds 1)
     set_tests_properties(kinetra_evo_arguments:open-world PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION

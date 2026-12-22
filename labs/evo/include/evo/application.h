@@ -3,9 +3,11 @@
 #include "evo/clusters.h"
 #include "evo/hand.h"
 #include "evo/ladder.h"
+#include "evo/lineage.h"
 #include "evo/observatory.h"
 #include "evo/overlays.h"
 #include "evo/rules.h"
+#include "evo/run_end.h"
 #include "evo/world.h"
 
 #include <kinetra/simulation/clock.h>
@@ -167,6 +169,11 @@ class Application {
     kinetra::TimeControl &time() { return time_; }
     const kinetra::TimeControl &time() const { return time_; }
     void restart();
+    void play_again();
+
+    bool stop_at_end{};
+    const std::optional<RunEnd> &run_end() const { return run_end_; }
+    bool ended() const { return stop_at_end && run_end_ && !lab(); }
 
     const World &world() const { return world_; }
     std::uint32_t seed() const { return seed_; }
@@ -228,6 +235,10 @@ class Application {
     std::optional<std::uint32_t> selected_;
     std::unordered_map<std::uint32_t, std::string> names_;
     Ladder ladder_;
+    Lineage lineage_;
+    std::optional<RunEnd> run_end_;
+    std::uint64_t line_began_{};
+    void begin_again(World begun, std::uint32_t seed);
     bool line_taken_{}, following_line_{};
     std::uint32_t line_founder_{};
     std::string_view line_name_;
@@ -264,6 +275,7 @@ class Application {
     void select(kinetra::Vec2 point);
     void sample();
     void remember_poses();
+    void forget_poses();
     void remember_older();
     void follow_gait();
     std::optional<kinetra::Vec2> jump_target(const Commands &commands);
