@@ -33,6 +33,7 @@ class Insight {
     struct Moment {
         std::uint32_t seed{};
         std::size_t moves{};
+        bool given_up{};
         friend constexpr bool operator==(const Moment &, const Moment &) = default;
     };
     static Moment moment_of(const Table &table);

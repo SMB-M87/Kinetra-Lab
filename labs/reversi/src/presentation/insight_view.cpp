@@ -151,8 +151,8 @@ float counts_height(const ui::Frame &frame, const Arrangement &arrangement) {
                                           : value + text_height(frame, ui::TextRole::small) + 3 * inset;
 }
 
-std::size_t bar_rows(std::size_t parts, const Arrangement &arrangement) {
-    return (parts + arrangement.bar_columns - 1) / arrangement.bar_columns;
+std::size_t bar_rows(std::size_t parts, std::size_t bar_columns) {
+    return (parts + bar_columns - 1) / bar_columns;
 }
 
 float height_of(const ui::Frame &frame, const Seen &seen, std::string_view note, float width,
@@ -163,7 +163,7 @@ float height_of(const ui::Frame &frame, const Seen &seen, std::string_view note,
     float height = text_height(frame, ui::TextRole::heading) + gap + counts_height(frame, arrangement) + gap +
                    text_height(frame, ui::TextRole::body) + gap + lines_height(lines, small);
     if (seen.parts)
-        height += static_cast<float>(bar_rows(parts_of(seen.by).size(), arrangement)) *
+        height += static_cast<float>(bar_rows(parts_of(seen.by).size(), arrangement.bar_columns)) *
                   (gap + text_height(frame, ui::TextRole::body));
     return height;
 }
@@ -251,7 +251,7 @@ void part_bar(ui::Frame &frame, ui::Rect row, const Part &part, GameValue value,
 
 void part_bars(ui::Frame &frame, const Column &column, const Seen &seen, Side you, std::size_t bar_columns) {
     const std::vector<Part> parts = parts_of(seen.by);
-    const std::size_t row_count = (parts.size() + bar_columns - 1) / bar_columns;
+    const std::size_t row_count = bar_rows(parts.size(), bar_columns);
     const auto rows = static_cast<float>(row_count);
     const float height = std::min(2 * text_height(frame, ui::TextRole::body),
                                   (column.room() - (rows - 1) * column.gap()) / rows);

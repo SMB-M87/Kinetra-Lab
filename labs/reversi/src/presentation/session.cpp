@@ -61,6 +61,7 @@ class ReversiSession final : public Session {
     bool end_kept_{};
     std::uint64_t frames_{};
     std::uint64_t touches_before_game_{}, touches_before_turn_{};
+    double moved_lock_{};
 
     kinetra::SettingsOverlay settings_panel() {
         return kinetra::SettingsOverlay(settings_rows(*accessibility_, sound_.settings(), my_data_.rows()),
@@ -184,6 +185,7 @@ class ReversiSession final : public Session {
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         const bool unseen = frames_ == 0;
         log_time(frames_++);
+        const Layout shown = shown_layout(camera);
         const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
         if (my_data_.renewed(settings_, input))
             settings_ = settings_panel();
@@ -196,7 +198,9 @@ class ReversiSession final : public Session {
         table_.advance(played);
         insight_.advance(played, table_);
         keep_end();
-        if (unseen || !live)
+        const bool moving = moved_lock_ > 0;
+        moved_lock_ = std::max(0.0, moved_lock_ - played);
+        if (unseen || !live || moving)
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         else if (table_.stage() != before)
             touches_before_turn_ = pointer.touch_events;
@@ -206,7 +210,7 @@ class ReversiSession final : public Session {
         guide_.remember_shown(pointer);
         effects_.point_at(press.screen.pointed);
         const bool playing = live && !guide_.explaining();
-        const bool pressed = playing && !lifts_from_before(touches_before_game_, pointer);
+        const bool pressed = playing && !moving && !lifts_from_before(touches_before_game_, pointer);
         const bool again = pressed && (press.screen.new_game || press.play_again);
         const bool swapped = pressed && press.screen.swap_color;
         const bool gave_up = pressed && press.screen.give_up && table_.give_up();
@@ -216,13 +220,18 @@ class ReversiSession final : public Session {
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         } else if (gave_up) {
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
-        } else if (playing && press.screen.square && before == Stage::choosing &&
+        } else if (playing && !moving && press.screen.square && before == Stage::choosing &&
                    !lifts_from_before(touches_before_turn_, pointer) && table_.place(*press.screen.square)) {
             touches_before_turn_ = pointer.touch_events;
         }
         keep_end();
         const bool looked =
             follow_insight(playing && !end_screen_, pressed && !end_screen_, press.screen, input);
+        const Layout now = shown_layout(camera);
+        if (now != shown)
+            touches_before_game_ = touches_before_turn_ = pointer.touch_events;
+        if (now.board != shown.board)
+            moved_lock_ = ui::EndScreenState{}.lock;
         effects_.follow(table_);
         effects_.throw_sparks(table_, shown_layout(camera), camera, motion);
         play_moments(effects_.moments(), sound_);

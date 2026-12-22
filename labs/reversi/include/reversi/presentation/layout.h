@@ -26,6 +26,7 @@ struct Layout {
 
     kinetra::ui::Rect square(Square square) const;
     std::optional<Square> square_at(kinetra::Vec2 point) const;
+    friend constexpr bool operator==(const Layout &, const Layout &) = default;
 };
 
 std::size_t ladder_lines_in(kinetra::ui::Rect area, float scale);
