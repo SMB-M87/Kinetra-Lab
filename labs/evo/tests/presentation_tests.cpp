@@ -8,6 +8,7 @@
 #include "evo/presentation/rule_panel.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
+#include "evo/regions.h"
 #include "kinetra_lab/guide.h"
 #include "test_worlds.h"
 
@@ -2514,4 +2515,46 @@ TEST_CASE(
     runtime.camera.pixels_per_unit = 3;
     session->render(runtime);
     CHECK(is_color(pixel_at(runtime, at), body, 0.7f));
+}
+
+TEST_CASE("the map draws a place as an empty outline until the line reaches it, and then filled (#1204)") {
+    kinetra::Runtime runtime("Evo places", 1280, 800);
+    runtime.set_theme(evo::theme());
+    runtime.reader().read_back(true);
+    const auto shown = [&](evo::Region start, evo::Region region) {
+        auto session = evo::create_session(
+            evo::World(evo::regions_settings(start), 3, evo::graduate_founders(evo::stored_schools())));
+        auto &application = session->application();
+        application.time().set_paused(true);
+        kinetra::SyntheticInput input;
+        input.move_to(runtime.camera.viewport - Vec2{2, 2});
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        application.clear_selection();
+        runtime.camera.position = {-60, 60};
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto theme = evo::theme();
+        const auto layout = evo::map_layout(application, theme, runtime.camera.viewport);
+        REQUIRE(layout.has_value());
+        const auto content = evo::map_content(application, theme, evo::camera_view(runtime.camera));
+        const kinetra::Input none{};
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, evo::map_scale(theme, runtime.camera.viewport), state);
+        const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+        const auto box = kinetra::ui::snapped(fit.to_screen(evo::region_place(region).area));
+        const auto pixel = [&](Vec2 at) {
+            return runtime.reader().frame().pixel(static_cast<int>(at.x), static_cast<int>(at.y));
+        };
+        return std::array{pixel(box.center()), pixel({box.left(), box.center().y}),
+                          pixel({layout->map.left() + 6, layout->map.center().y})};
+    };
+    for (const auto region : {evo::Region::maze, evo::Region::rift}) {
+        CAPTURE(evo::region_name(region));
+        const auto waiting = shown(evo::Region::meadow, region), reached = shown(region, region);
+        CHECK(waiting[0] == waiting[2]);
+        CHECK(waiting[1] != waiting[2]);
+        CHECK(reached[0] != reached[2]);
+        CHECK(reached[1] != waiting[1]);
+    }
 }
