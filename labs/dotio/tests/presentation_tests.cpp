@@ -18,6 +18,7 @@
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/scene_views.h"
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/engine.h>
@@ -3424,6 +3425,48 @@ TEST_CASE("on a page, OPEN A FILE in Dotio's list asks for a replay and opens th
     page->pick = {kinetra_lab::TakenIn::State::chosen, "run.txt", run.kept};
     run.frame(run.input.next_frame());
     CHECK(run.watching());
+}
+
+TEST_CASE("a Dotio replay opened with OPEN A FILE plays the same run in every view, drawn in that view") {
+    Runtime runtime("Dotio chosen replay in every view", 1280, 800);
+    runtime.reader().read_back(true);
+    std::vector<std::vector<std::uint8_t>> own, flat;
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        runtime.camera = {};
+        runtime.camera.viewport = {1280, 800};
+        const auto page = std::make_shared<FakePage>();
+        ReplaysRun run(runtime, page);
+        run.memory->view = view;
+        run.open_list();
+        run.press(last_explained_rect(*run.session, dotio::replays_card));
+        REQUIRE(page->wanted.size() == 1);
+        page->pick = {kinetra_lab::TakenIn::State::chosen, "run.txt", run.kept};
+        run.frame(run.input.next_frame());
+        REQUIRE(run.watching());
+        for (int second = 0; second < 3; ++second) {
+            for (int tick = 0; tick < 60; ++tick)
+                run.frame(run.input.next_frame());
+            CHECK(run.watching());
+            own.push_back(runtime.reader().frame().rgba);
+            run.memory->view = {};
+            run.session->render(runtime);
+            flat.push_back(runtime.reader().frame().rgba);
+            run.memory->view = view;
+        }
+    }
+    REQUIRE(own.size() == 9);
+    for (std::size_t shot = 0; shot < 3; ++shot) {
+        CAPTURE(shot);
+        CHECK(own[shot] == flat[shot]);
+        CHECK(flat[shot + 3] == flat[shot]);
+        CHECK(flat[shot + 6] == flat[shot]);
+        CHECK(own[shot + 3] != flat[shot]);
+        CHECK(own[shot + 6] != flat[shot]);
+        CHECK(own[shot + 6] != own[shot + 3]);
+    }
+    CHECK(flat[0] != flat[1]);
+    CHECK(flat[1] != flat[2]);
 }
 
 TEST_CASE("a file chosen while a new Dotio run plays waits for the list, one chosen at its end opens at once "

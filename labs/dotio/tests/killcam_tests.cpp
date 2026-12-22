@@ -302,3 +302,26 @@ TEST_CASE("a long pause adds no frames to the killcam's log, and the death after
     CHECK(run.killcam.shown()->ticks_total() == run.application.ticks_total());
     CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
 }
+
+TEST_CASE("an enemy that appeared during the killcam's window appears there again at its own tick") {
+    int appeared = 0;
+    for (const std::uint32_t seed : {3u, 42u, 77u}) {
+        CAPTURE(seed);
+        Run run(seed, Difficulty::hard);
+        run.application.simulation().get_player().health = 40;
+        REQUIRE(run.until_death(60 * 300));
+        REQUIRE(run.killcam.start(run.application));
+        const auto &live = run.application;
+        const double window = run.killcam.window_seconds() - 0.1;
+        while (run.killcam.progress() < 1)
+            run.killcam.advance(1.0 / 60);
+        auto &shown = *run.killcam.shown();
+        for (std::size_t slot = 0; slot < shown.simulation().get_enemies().get_size(); ++slot)
+            if (const auto passed = live.seconds_since_arrival(slot); passed && *passed < window) {
+                REQUIRE(shown.seconds_since_arrival(slot));
+                CHECK(std::abs(*shown.seconds_since_arrival(slot) - *passed) < 1.5 / 60);
+                ++appeared;
+            }
+    }
+    CHECK(appeared > 0);
+}

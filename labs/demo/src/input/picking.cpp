@@ -46,7 +46,7 @@ Pointed pointed_at(const Simulation &simulation, const SceneCamera &eye, Vec2 pi
     const Vec2 floor = eye.ground(pixel);
     if (eye.view().mode == ViewMode::flat)
         return {std::nullopt, floor};
-    const Ray3 sight = eye.ray(pixel);
+    const Ray3 sight = eye.ray(eye.screen(at_height(floor, 0)).value_or(pixel));
     const auto &world = simulation.bodies().world();
     struct Hit {
         std::optional<BodyHandle> body;

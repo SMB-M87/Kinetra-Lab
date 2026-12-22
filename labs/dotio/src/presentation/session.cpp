@@ -25,6 +25,7 @@
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/timing.h>
 
 #include <algorithm>
@@ -297,7 +298,7 @@ class DotioSession final : public Session {
     }
     void replay_advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) {
         if (studio_)
-            studio_->advance(elapsed, guide_.world_input(pointer, false), camera);
+            studio_->advance(elapsed, guide_.world_input(pointer, false), camera, guide_.view());
         studio_choice_ = {};
         list_choice_ = {};
         ui_frame(pointer, camera, elapsed, nullptr);
@@ -393,6 +394,13 @@ class DotioSession final : public Session {
         round_time_ = {};
         round_resets_ = application_.simulation().reset_count();
     }
+    void select_enemy(kinetra::Vec2 pixel, const kinetra::Camera2D &camera) {
+        const auto pointed = dotio::pointed_at(application_, camera, guide_.view(), pixel);
+        if (guide_.view().mode == kinetra::ViewMode::flat)
+            application_.select_enemy(pointed.at + drawn_camera_shift(application_));
+        else if (pointed.enemy)
+            application_.select_enemy_in(*pointed.enemy);
+    }
     void watch_round_time() {
         auto &world = application_.simulation();
         if (world.reset_count() != round_resets_) {
@@ -434,7 +442,8 @@ class DotioSession final : public Session {
             if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {
                 kinetra::ScopedOpacity fade(frame.runtime()->renderer(),
                                             end_state_.opacity(frame.theme().motion));
-                dotio::draw_killcam(frame, *view, *killcam_.shown(), killcam_live_, killcam_.progress());
+                dotio::draw_killcam(frame, *view, *killcam_.shown(), killcam_live_, killcam_.progress(),
+                                    guide_.view());
             }
         frame.cover({});
         const bool leave =
@@ -475,7 +484,8 @@ class DotioSession final : public Session {
                        kinetra::Runtime *runtime) {
         EndChoice choice = EndChoice::none;
         guide_.keep_clear(controls_.areas(guide_.theme()));
-        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
+        const kinetra::SceneCamera eye{camera, guide_.view()};
+        guide_.frame(input, eye, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             const ui::Rect area{{0, 0}, camera.viewport};
             if (studio_) {
                 const auto taken = studio_->frame(frame, area, runtime != nullptr);
@@ -489,7 +499,7 @@ class DotioSession final : public Session {
                 choice = end_screen_frame(frame, area, runtime != nullptr);
             } else {
                 explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_,
-                               shown_places(camera.viewport));
+                               shown_places(camera.viewport), guide_.view());
             }
         });
         return choice;
@@ -561,8 +571,7 @@ class DotioSession final : public Session {
                 application_.camera_locked = !application_.camera_locked;
             else if (!examination.captured && input.right_clicked &&
                      (input.down(kinetra::Key::shift) || input.hit(kinetra::Key::shift))) {
-                application_.select_enemy(camera.screen_to_world(input.mouse) +
-                                          drawn_camera_shift(application_));
+                select_enemy(input.mouse, camera);
             }
         }
         dotio::MapPress map;
@@ -607,7 +616,8 @@ class DotioSession final : public Session {
         if (actions_[dotio::Action::map].started && dotio::map_style.placement != dotio::MapPlacement::corner)
             application_.large_map = !application_.large_map;
         auto commands = dotio::read_commands(
-            actions_, played, camera, dotio::to_world(application_.simulation().get_player().body.position));
+            actions_, played, dotio::pointed_at(application_, camera, guide_.view(), played.mouse).at,
+            dotio::to_world(application_.simulation().get_player().body.position));
         commands.zoom_steps =
             application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;
         auto &time = application_.time();
@@ -660,7 +670,7 @@ class DotioSession final : public Session {
         sound_.flush(runtime);
         picker_.render(runtime);
         if (studio_) {
-            studio_->render(runtime);
+            studio_->render(runtime, guide_.view());
             ui_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
             runtime.end();
             return;
@@ -671,7 +681,7 @@ class DotioSession final : public Session {
             [this, &runtime](const kinetra::Camera2D &camera) {
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
-            &controls_, shown_places(runtime.camera.viewport), &feedback_);
+            &controls_, shown_places(runtime.camera.viewport), &feedback_, guide_.view());
     }
     kinetra::SessionRequest request() const override {
         return leave_ ? kinetra::SessionRequest::menu : settings_.request();

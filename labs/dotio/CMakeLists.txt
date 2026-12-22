@@ -6,6 +6,7 @@ add_library(kinetra_dotio_logic
     src/application.cpp
     src/debug/menu.cpp
     src/debug/trails.cpp
+    src/frame/arrivals.cpp
     src/frame/snapshots.cpp
     src/frame/tick.cpp
     src/ai/wander.cpp
@@ -27,6 +28,7 @@ add_library(kinetra_dotio_logic
     src/navigation/explored.cpp
     src/navigation/grid.cpp
     src/navigation/route.cpp
+    src/picking.cpp
     src/record.cpp
     src/simulation.cpp
     src/snapshot.cpp
@@ -65,7 +67,7 @@ if(BUILD_TESTING)
     target_link_libraries(kinetra_dotio_testing INTERFACE kinetra_dotio_logic kinetra_lab_testing)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
         SOURCES tests/dotio_tests.cpp tests/explored_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
-            tests/round_tests.cpp tests/game_over_tests.cpp
+            tests/round_tests.cpp tests/game_over_tests.cpp tests/picking_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
@@ -141,7 +143,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     target_compile_definitions(kinetra_dotio_replay_file_tests PRIVATE
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_replay_studio_tests PREFIX kinetra_dotio_replay_studio
-        SOURCES tests/replay_studio_tests.cpp LIBRARIES kinetra_dotio_presentation)
+        SOURCES tests/replay_studio_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_lab_testing)
     target_compile_definitions(kinetra_dotio_replay_studio_tests PRIVATE
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
@@ -161,7 +163,8 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_dotio_presentation_tests PREFIX kinetra_dotio_graphics
-        SOURCES tests/presentation_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing
+        SOURCES tests/presentation_tests.cpp tests/scene_view_tests.cpp
+        LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing
         LABELS graphics)
 endif()
 add_executable(kinetra_dotio src/main.cpp)

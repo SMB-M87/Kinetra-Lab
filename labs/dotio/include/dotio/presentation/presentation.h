@@ -1,5 +1,6 @@
 #pragma once
 #include "dotio/application.h"
+#include "dotio/picking.h"
 #include "dotio/presentation/hud_file.h"
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/debug_menu.h>
@@ -8,6 +9,7 @@
 #include <kinetra/runtime/ui/minimap.h>
 #include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/touch_controls.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/ui/layout.h>
 
 #include <array>
@@ -36,7 +38,7 @@ enum class Action { fire, map, count };
 using Actions = kinetra::Actions<Action>;
 const kinetra::Bindings<Action> &bindings();
 kinetra::ui::TouchControls<Action> touch_controls();
-Commands read_commands(const Actions &actions, const kinetra::Input &input, const kinetra::Camera2D &camera,
+Commands read_commands(const Actions &actions, const kinetra::Input &input, kinetra::Vec2 pointed,
                        kinetra::Vec2 player);
 Commands read_commands(const kinetra::Input &input, const kinetra::Camera2D &camera);
 class PresentedPositions {
@@ -50,12 +52,14 @@ class PresentedPositions {
     std::vector<std::pair<dotio::StaticObject *, kinetra::Vec2>> simulated_;
 };
 kinetra::Vec2 drawn_camera_shift(Application &application);
-void render_world(kinetra::Runtime &runtime, Application &application);
+Pointed pointed_at(Application &application, const kinetra::Camera2D &camera, kinetra::SceneView view,
+                   kinetra::Vec2 pixel);
+void render_world(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view);
 void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
             const kinetra::DebugMenu &menu, const kinetra::InspectorView *inspector = nullptr,
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},
             const kinetra::ui::TouchControls<Action> *controls = nullptr, const HudPlaces &places = {},
-            const Feedback *feedback = nullptr);
+            const Feedback *feedback = nullptr, kinetra::SceneView view = {});
 
 enum class MapPlacement { corner, large, corner_and_large };
 enum class MapEnemies { none, on_screen, simulated };
@@ -90,7 +94,8 @@ struct MapContent {
     kinetra::ui::MinimapView view() const { return {world, areas, marks, camera}; }
 };
 MapContent map_content(Application &application, const kinetra::ui::Theme &theme,
-                       const kinetra::Camera2D &camera, bool large, const MapStyle &style = map_style);
+                       const kinetra::Camera2D &camera, bool large, const MapStyle &style = map_style,
+                       kinetra::SceneView view = {});
 inline constexpr int corner_columns = 40, corner_rows = 28;
 struct MapPress {
     bool toggle{};
@@ -101,8 +106,8 @@ struct MapPress {
 MapPress press_map(Application &application, const kinetra::ui::Theme &theme, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, bool inspecting, kinetra::ui::FrameState &state,
                    const HudPlaces &places = {}, const MapStyle &style = map_style);
-void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting,
-              const HudPlaces &places = {}, const MapStyle &style = map_style);
+void draw_map(kinetra::Runtime &runtime, Application &application, bool inspecting, const HudPlaces &places,
+              const MapStyle &style, kinetra::SceneView view);
 struct HudLayout {
     float scale{};
     std::array<kinetra::ui::Rect, 3> bars{};
@@ -125,13 +130,13 @@ struct MomentTextLayout {
 MomentTextLayout moment_text_layout(Application &application, const kinetra::ui::Theme &theme,
                                     const kinetra::Camera2D &camera, float text_width, bool inspecting,
                                     const kinetra::ui::TouchControls<Action> *controls = nullptr,
-                                    const HudPlaces &places = {});
+                                    const HudPlaces &places = {}, kinetra::SceneView view = {});
 
 std::string_view state_card(const Enemy &enemy);
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::InspectorView *inspector, const kinetra::Camera2D &camera,
-                    const kinetra::ui::TouchControls<Action> *controls = nullptr,
-                    const HudPlaces &places = {});
+                    const kinetra::ui::TouchControls<Action> *controls, const HudPlaces &places,
+                    kinetra::SceneView view);
 std::string status_text(Application &application);
 }
