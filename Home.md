@@ -57,6 +57,10 @@ Creatures with small brains learn from watching the other labs, and then evoluti
 
 The board game in which caught discs change color. Only its rules exist so far, so there is nothing to play yet. [Reversi](Reversi) explains them.
 
+### Skatepark
+
+A park of ramps, rails and stairs, which you can look at from above but not ride yet. [Skatepark](Skatepark) tells how the park is described.
+
 ## Where to go next
 
 - **You want to play.** Read about [the launcher](Launcher), then the page of one lab. In every lab the `?` button explains what you point at.
