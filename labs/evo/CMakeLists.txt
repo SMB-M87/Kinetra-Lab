@@ -207,6 +207,10 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/world"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/world.cmake")
     set_tests_properties(kinetra_evo_arguments:world PROPERTIES LABELS "unit;long" TIMEOUT 120)
+    add_test(NAME kinetra_evo_arguments:mode-options COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/mode-options"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/mode_options.cmake")
+    set_tests_properties(kinetra_evo_arguments:mode-options PROPERTIES LABELS unit TIMEOUT 120)
     add_test(NAME kinetra_evo_arguments:tournament COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tournament"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tournament.cmake")
@@ -271,6 +275,10 @@ if(BUILD_TESTING)
     add_test(NAME kinetra_evo_arguments:school-exam COMMAND kinetra_evo --school-exam 1 --school dotio)
     set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS "unit;long" TIMEOUT 300
         PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0268, mean 0\\.0268\n")
+    add_test(NAME kinetra_evo_arguments:school-exam-options COMMAND kinetra_evo --school-exam 1 --seed 3
+        --school i4sim --school-cells 2 --school-boids --school-debug-layers --brain-kind mind)
+    set_tests_properties(kinetra_evo_arguments:school-exam-options PROPERTIES LABELS "unit;long" TIMEOUT 300
+        PASS_REGULAR_EXPRESSION "\nExam: the i4sim pupil of seed 3 on seeds 101 to 101: ")
 endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:school-exam-unschooled kinetra_evo
     "^--school-exam only takes" --school-exam 2 --unschooled)
