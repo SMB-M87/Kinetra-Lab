@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <optional>
 #include <random>
 #include <utility>
@@ -209,4 +210,74 @@ TEST_CASE("Whoever is left alone rides on, and whoever gets a part over them beg
         CHECK(kinetra::length(anew.board.velocity) == 0);
     }
     CHECK(changed({}).board.pose().position.x == doctest::Approx(-8));
+}
+
+TEST_CASE("A start with a new part on it or against it goes to level floor beside that part") {
+    const auto ground = skatepark::testing::ground(40, 40);
+    int placed = 0;
+    for (const Vec2 at : {Vec2{0, 0}, Vec2{-9, 0}, Vec2{12, 7}, Vec2{4.4f, 3}})
+        for (const auto &offer : skatepark::parts_on_offer())
+            for (int turn = 0; turn < skatepark::turns; ++turn) {
+                auto part = offer;
+                part.place = at;
+                part.turn = turn;
+                skatepark::Builder builder({ground});
+                if (!builder.place(part).allowed())
+                    continue;
+                ++placed;
+                CAPTURE(at.x);
+                CAPTURE(int(part.kind));
+                CAPTURE(turn);
+                const auto &park = builder.park();
+                const auto place = skatepark::park_scene(park);
+                const auto start = skatepark::nearest_start(park, place, {.place = at}).place;
+                const auto height = [&](Vec2 aside) {
+                    const auto hit =
+                        place.scene.cast({kinetra::at_height(start + aside, 50), {0, 0, -1}}, 100);
+                    REQUIRE(hit.has_value());
+                    return hit->point().z;
+                };
+                constexpr float half_board = 0.3f, half_track = 0.1f;
+                constexpr int samples = 20;
+                float unevenness = 0;
+                for (int along = -samples; along <= samples; ++along)
+                    for (const float across : {-half_track, 0.f, half_track})
+                        unevenness = std::max(
+                            unevenness,
+                            std::abs(height({half_board * static_cast<float>(along) / samples, across}) -
+                                     height({})));
+                CHECK(unevenness < 0.02f);
+                const auto box = skatepark::extent(park.back());
+                const float reach = kinetra::distance(box.min, box.max) / 2;
+                CHECK(kinetra::distance(start, at) <= reach + 1.5f);
+            }
+    CHECK(placed > 350);
+}
+
+TEST_CASE("No part on offer can be put over a rider who then rides on inside it") {
+    const skatepark::Spot start{.place = {-8, 0}};
+    const Park park{skatepark::testing::ground(40, 40)};
+    skatepark::testing::Ride ride(park, start);
+    ride.go(1, {.direction = {0, 1}});
+    const auto before = ride.rider.state();
+    REQUIRE(before.board.position.x > -7);
+    const auto room = skatepark::room_around(ride.place.scene, before);
+    int placed = 0;
+    for (const auto &offer : skatepark::parts_on_offer())
+        for (int turn = 0; turn < skatepark::turns; ++turn) {
+            auto part = offer;
+            part.place = {before.board.position.x, before.board.position.y};
+            part.turn = turn;
+            skatepark::Builder builder(park);
+            if (!builder.place(part).allowed())
+                continue;
+            ++placed;
+            CAPTURE(int(part.kind));
+            CAPTURE(turn);
+            auto place = skatepark::park_scene(park);
+            skatepark::change_scene(place, builder.park(), skatepark::park_change(park, builder.park()));
+            const auto after = skatepark::ride_on(place, ride.rider, start, room).state();
+            CHECK(after.board.pose().position.x == doctest::Approx(-8));
+        }
+    CHECK(placed > 60);
 }

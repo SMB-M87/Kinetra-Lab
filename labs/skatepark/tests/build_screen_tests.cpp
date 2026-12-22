@@ -697,3 +697,138 @@ TEST_CASE("After a change only the sky near it is worked out again, and the rest
             CHECK(std::abs(mine[at] - theirs[at]) < 0.1f);
     }
 }
+
+TEST_CASE("Buttons that stay down while the builder opens or closes do nothing in the other screen") {
+    Workshop shop(open_field(), desktop, false);
+    auto &input = shop.touch.input;
+    input.press(Key::pad_down).press(Key::pad_a).press(Key::pad_b);
+    shop.touch.frames(40);
+    REQUIRE(shop.build().open());
+    CHECK_FALSE(shop.build().focus().has_value());
+    input.release(Key::pad_a).release(Key::pad_b).release(Key::pad_down);
+    shop.settle();
+    CHECK(shop.build().open());
+    CHECK(shop.park().size() == 1);
+
+    shop.tap(Key::pad_b);
+    shop.tap(Key::pad_down);
+    shop.tap(Key::pad_left);
+    REQUIRE(skatepark::bar_actions.at(shop.build().focus()->index) == BuildAction::ride);
+    input.press(Key::pad_a);
+    shop.touch.frames(40);
+    CHECK_FALSE(shop.build().open());
+    input.release(Key::pad_a);
+    shop.settle(30);
+    CHECK(shop.session->rider().state().pops == 0);
+    CHECK(shop.park().size() == 1);
+
+    for (const bool open : {true, false}) {
+        input.press(Key::b);
+        shop.touch.frames(40);
+        CHECK(shop.build().open() == open);
+        input.release(Key::b);
+        shop.touch.frames(5);
+        CHECK(shop.build().open() == open);
+    }
+}
+
+TEST_CASE("Opening the builder with a controller gives no pop, whichever button of the three comes first") {
+    std::array order{Key::pad_a, Key::pad_b, Key::pad_down};
+    std::ranges::sort(order);
+    do {
+        CAPTURE(int(order[0]));
+        CAPTURE(int(order[1]));
+        CAPTURE(int(order[2]));
+        Workshop shop(open_field(), desktop, false);
+        shop.settle(10);
+        auto &input = shop.touch.input;
+        for (const auto key : order) {
+            input.press(key);
+            shop.touch.frames(3);
+        }
+        REQUIRE(shop.build().open());
+        CHECK(shop.session->rider().state().pops == 0);
+        for (const auto key : order)
+            input.release(key);
+        shop.settle(10);
+        CHECK(shop.park().size() == 1);
+        shop.act(BuildAction::ride, Way::pad);
+        REQUIRE_FALSE(shop.build().open());
+        shop.settle();
+        CHECK(shop.session->rider().state().pops == 0);
+    } while (std::ranges::next_permutation(order).found);
+}
+
+TEST_CASE("A park can be emptied, ridden and filled again, and undo walks back through every visit") {
+    const auto park = open_field();
+    Workshop shop(park);
+    shop.choose(move_tool, Way::keys);
+    REQUIRE(shop.build().pointed() == 0u);
+    shop.tap(Key::g);
+    CHECK(shop.park().empty());
+    CHECK(shop.build().full() < 0.01f);
+    shop.tap(Key::b);
+    shop.settle(30);
+    CHECK_FALSE(shop.build().open());
+    shop.tap(Key::b);
+    REQUIRE(shop.build().open());
+    shop.choose(tool_of(PartKind::ground), Way::keys);
+    shop.go({0, 0}, Way::keys);
+    shop.tap(Key::space);
+    REQUIRE(shop.park().size() == 1);
+    CHECK(as_built_whole(*shop.session));
+    CHECK(shop.session->place().parts.size() == 1);
+    CHECK(skatepark::part_under(shop.session->place(), shop.build().start().place) == 0u);
+    shop.tap(Key::b);
+    shop.settle(30);
+    CHECK(shop.session->rider().height() < 0.1f);
+    shop.tap(Key::b);
+    shop.tap(Key::u);
+    CHECK(shop.park().empty());
+    shop.tap(Key::u);
+    CHECK(shop.park() == park);
+    CHECK(shop.build().start().place.x == -9);
+    CHECK(as_built_whole(*shop.session));
+    shop.tap(Key::u);
+    CHECK(shop.says() == "Nothing to undo.");
+}
+
+TEST_CASE("A part put on the flag moves the start to level floor beside it, and says so") {
+    for (const Vec2 flag : {Vec2{-9, 0}, Vec2{0, 0}}) {
+        CAPTURE(flag.x);
+        Workshop shop(open_field(), desktop, true, {.place = flag});
+        shop.choose(tool_of(PartKind::kicker), Way::keys);
+        shop.go(flag, Way::keys);
+        shop.tap(Key::space);
+        REQUIRE(shop.park().size() == 2);
+        CHECK(shop.says().find("The start moved") != std::string::npos);
+        const auto start = shop.build().start().place;
+        CHECK(skatepark::part_under(shop.session->place(), start) == 0u);
+        CHECK(kinetra::distance(start, flag) < 3);
+        shop.tap(Key::u);
+        CHECK(kinetra::distance(shop.build().start().place, flag) < 0.01f);
+    }
+}
+
+TEST_CASE("Two fingers that zoom leave the part where it is, also when one lifts before the other") {
+    Workshop shop(open_field(), phone, false);
+    shop.finger(skatepark::button_rect(skatepark::RideAction::build, phone).center());
+    shop.settle();
+    const auto before = shop.build().marker();
+    auto &input = shop.touch.input;
+    input.touch_down(1, {120, 250});
+    shop.touch.frames(1);
+    input.touch_down(2, {220, 250});
+    shop.touch.frames(1);
+    for (int i = 1; i <= 10; ++i) {
+        const float apart = 8.f * static_cast<float>(i);
+        input.touch_move(1, {120 - apart, 250 - apart}).touch_move(2, {220 + apart, 250 + apart});
+        shop.touch.frames(1);
+    }
+    input.touch_up(1);
+    shop.touch.frames(5);
+    input.touch_up(2);
+    shop.settle();
+    CHECK(kinetra::distance(shop.build().marker(), before) < 0.01f);
+    CHECK(shop.park().size() == 1);
+}
