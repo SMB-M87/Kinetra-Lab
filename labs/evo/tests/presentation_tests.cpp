@@ -1703,6 +1703,40 @@ TEST_CASE("the census panel draws a swatch in each tribe's color of the theme (#
     CHECK(lit_pixels(runtime, layout.bounds.corner, layout.bounds.corner + layout.bounds.size) > 0);
 }
 
+TEST_CASE("the window draws Evo's statistics strip: a lit dot and a filled UPS bar while the world runs, a "
+          "dim dot and an empty bar while it is paused (#1237)") {
+    kinetra::Runtime runtime("Evo statistics", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::stored_open_world());
+    auto &application = session->application();
+    application.statistics = true;
+    kinetra::SyntheticInput input;
+    const auto viewport = runtime.camera.viewport;
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    for (const bool paused : {false, true}) {
+        CAPTURE(paused);
+        application.time().set_paused(paused);
+        for (int frame = 0; frame < 40; ++frame) {
+            REQUIRE(runtime.poll(false));
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        }
+        session->render(runtime);
+        const auto strip = evo::desktop_statistics(application, viewport, theme);
+        const auto &row = strip.layout.rows.front();
+        REQUIRE(row[0].dot.has_value());
+        REQUIRE(row[1].meter.has_value());
+        const auto &track = row[1].meter->track;
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / viewport.x;
+        const auto pixel = [&](Vec2 at) {
+            return frame.pixel(static_cast<int>(at.x * scale), static_cast<int>(at.y * scale));
+        };
+        CHECK(is_color(pixel(row[0].dot->center()), paused ? theme.colors.dim : theme.colors.on));
+        CHECK(is_color(pixel(track.center()), theme.colors.accent) == !paused);
+        CHECK(lit_pixels(runtime, row[2].value.corner, row[2].value.corner + row[2].value.size) > 0);
+    }
+}
+
 TEST_CASE("an overlay draws over the ground, and a press on its legend row hides it (#629)") {
     kinetra::Runtime runtime("Evo overlays", 1280, 800);
     runtime.reader().read_back(true);
