@@ -20,7 +20,6 @@
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
 #include <kinetra/runtime/debug_menu.h>
-#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/settings_view.h>
@@ -631,26 +630,13 @@ class FactorySession final : public kinetra_lab::Session {
         if (controller_.awaiting_start())
             explain_start_button(frame, start_button(viewport));
         menu_.explain(frame, viewport, entries, "i4sim.menu.panel");
-        const float scale = kinetra::inspector_graph_scale(menu_, viewport);
-        auto graph = kinetra::FrameTimeGraph::origin(viewport);
-        graph.x += kinetra::FrameTimeGraph::width * (1 - scale);
-        if (const auto snapshot = inspection()) {
-            const auto area =
-                kinetra::inspector_area(menu_, viewport, frame_times_, kinetra_lab::statistics_space);
-            const auto box = inspector_.bounds(*snapshot, area);
-            if (box.min.x < box.max.x) {
-                inspector_.explain(frame, *snapshot, area,
+        const auto snapshot = inspection();
+        kinetra::explain_inspector(frame, menu_, viewport, &inspector_, snapshot ? &*snapshot : nullptr,
+                                   frame_times_, kinetra_lab::statistics_space,
                                    {.panel = "i4sim.inspector.panel",
                                     .close = "i4sim.inspector.close",
-                                    .lock = "i4sim.inspector.lock"});
-                graph.y = box.max.y + 12;
-            }
-        }
-        if (frame_times_ && scale > 0)
-            frame.explain(
-                {graph - Vec2{4, 4} * scale,
-                 Vec2{kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height} * scale},
-                "i4sim.hud.frame_times");
+                                    .lock = "i4sim.inspector.lock"},
+                                   "i4sim.hud.frame_times");
         settings_.explain(frame, viewport, settings_cards);
     }
     void explain_blueprint_screen(const Input &input, Vec2 viewport) {

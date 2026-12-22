@@ -613,34 +613,6 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     }
 }
 
-namespace {
-constexpr kinetra_lab::RowCard simulation_cards[]{
-    {"RUNNING", "evo.menu.running"}, {"SINGLE TICK", "evo.menu.single_tick"}, {"UPS", "evo.menu.ups"},
-    {"FPS", "evo.menu.fps"},         {"RESTART", "evo.menu.restart"},         {"ZOOM", "evo.menu.zoom"},
-    {"LAYERS", "evo.menu.layers"}};
-constexpr kinetra_lab::RowCard layer_cards[]{{"VELOCITY", "evo.layer.velocity"},
-                                             {"SENSES", "evo.layer.senses"},
-                                             {"GOALS", "evo.layer.goals"},
-                                             {"TERRAIN", "evo.layer.terrain"}};
-constexpr kinetra_lab::RowCard overlay_cards[]{
-    {"OVERLAYS", "evo.menu.overlays"},   {"TERRITORY", "evo.overlay.territory"},
-    {"FOOD", "evo.overlay.food"},        {"FIRE LIGHT", "evo.overlay.light"},
-    {"KILN SMOKE", "evo.overlay.smoke"}, {"HEARING", "evo.overlay.hearing"},
-    {"ENERGY", "evo.overlay.energy"}};
-constexpr kinetra_lab::RowCard system_cards[]{{"SYSTEMS", "evo.menu.systems"},
-                                              {"DECIDE", "evo.system.decide"},
-                                              {"MOVE AND EAT", "evo.system.move_and_eat"},
-                                              {"PART BODIES", "evo.system.part_bodies"},
-                                              {"OPEN RIFT", "evo.system.open_rift"},
-                                              {"BREED AND DIE", "evo.system.breed_and_die"},
-                                              {"GROW FOOD", "evo.system.grow_food"},
-                                              {"WORK CAMPS", "evo.system.work_camps"},
-                                              {"GROW MATERIALS", "evo.system.grow_materials"},
-                                              {"RESCUE", "evo.system.rescue"},
-                                              {"COUNT DROUGHT", "evo.system.count_drought"},
-                                              {"TURN NIGHT", "evo.system.turn_night"}};
-}
-
 std::vector<kinetra::DebugEntry> Application::debug_entries() {
     std::vector<kinetra::DebugEntry> entries;
     kinetra_lab::add_run_rows(entries, time_);
@@ -649,7 +621,7 @@ std::vector<kinetra::DebugEntry> Application::debug_entries() {
     entries.push_back({.label = "RESTART", .action = [this] { restart(); }, .depth = 1});
     entries.push_back(kinetra_lab::zoom_entry(zoom));
     entries.push_back(folds_.section("LAYERS"));
-    kinetra_lab::name_cards(entries, 0, simulation_cards);
+    kinetra_lab::name_cards(entries, 0, "evo.menu");
     const auto layers_first = entries.size();
     if (folds_.section_open("LAYERS")) {
         entries.push_back(kinetra::debug_check("VELOCITY", layers.velocity));
@@ -657,23 +629,25 @@ std::vector<kinetra::DebugEntry> Application::debug_entries() {
         entries.push_back(kinetra::debug_check("GOALS", layers.goals));
         entries.push_back(kinetra::debug_check("TERRAIN", layers.terrain));
     }
-    kinetra_lab::name_cards(entries, layers_first, layer_cards);
+    kinetra_lab::name_cards(entries, layers_first, "evo.layer");
     const auto overlays_first = entries.size();
-    entries.push_back(folds_.section("OVERLAYS"));
+    entries.push_back(folds_.section("OVERLAYS", "evo.menu.overlays"));
     if (folds_.section_open("OVERLAYS")) {
         entries.push_back(kinetra::debug_check("TERRITORY", overlays.territory));
         entries.push_back(kinetra::debug_check("FOOD", overlays.food));
         entries.push_back(kinetra::debug_check("FIRE LIGHT", overlays.light));
+        entries.back().card = "evo.overlay.light";
         entries.push_back(kinetra::debug_check("KILN SMOKE", overlays.smoke));
+        entries.back().card = "evo.overlay.smoke";
         entries.push_back(kinetra::debug_check("HEARING", overlays.hearing));
         entries.push_back(kinetra::debug_check("ENERGY", overlays.energy));
     }
-    kinetra_lab::name_cards(entries, overlays_first, overlay_cards);
+    kinetra_lab::name_cards(entries, overlays_first, "evo.overlay");
     const auto systems_first = entries.size();
-    entries.push_back(folds_.section(std::string(kinetra::systems_section)));
+    entries.push_back(folds_.section(std::string(kinetra::systems_section), "evo.menu.systems"));
     if (folds_.section_open(kinetra::systems_section))
         kinetra::add_system_rows(entries, world_.tick_pipeline(), tick_systems, "evo.systems");
-    kinetra_lab::name_cards(entries, systems_first, system_cards);
+    kinetra_lab::name_cards(entries, systems_first, "evo.system");
     kinetra_lab::name_rows(entries, "evo");
     return entries;
 }
