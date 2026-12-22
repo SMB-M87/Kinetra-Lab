@@ -208,3 +208,31 @@ TEST_CASE("In a jump from flat ground the turning board does not touch the groun
         CHECK(lowest > -0.01f);
     }
 }
+
+TEST_CASE("The drawn board turns without a jump, from one tick to the next and between them") {
+    const auto apart = [](const SeenBoard &one, const SeenBoard &other) {
+        constexpr Vec3 side{0, 0.1f, 0};
+        return kinetra::length(kinetra::rotated(side, one.pose.rotation) -
+                               kinetra::rotated(side, other.pose.rotation));
+    };
+    for (const auto trick : turning) {
+        CAPTURE(static_cast<int>(trick));
+        Shown shown(1.2f, 4);
+        auto before = shown.board();
+        float turned = 0;
+        for (int tick = 0; tick < 120; ++tick) {
+            CAPTURE(tick);
+            shown.tick(tick < 60 ? asking(trick) : RideControls{});
+            const auto from = shown.turn.shown(shown.plain(), 0), to = shown.board();
+            if (shown.ride.rider.state().tricks.now.kind != Trick::none) {
+                CHECK(apart(from, before) < 0.02f);
+                CHECK(apart(from, to) < 0.05f);
+                turned += apart(from, to);
+            }
+            before = to;
+        }
+        CHECK(turned > 0.2f);
+        CHECK(shown.ride.rider.state().tricks.landed == 1);
+        CHECK(shown.board().pose == shown.plain().pose);
+    }
+}

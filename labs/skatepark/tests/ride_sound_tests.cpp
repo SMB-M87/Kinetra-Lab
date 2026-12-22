@@ -346,3 +346,154 @@ TEST_CASE("A grind is louder than rolling at the same speed, on every surface") 
             CHECK(grinding_tone(surface, speed).controls.volume <= 1);
         }
 }
+
+TEST_CASE("Riding from one surface onto the next changes the sound, and one held tone carries them all") {
+    auto street = ground(8, 8), platform = ground(8, 8);
+    platform.surface = Surface::wood;
+    platform.place = {8, 0};
+    Listener listener({street, platform}, {.place = {-3, 0}});
+    listener.go(0.2f);
+    listener.ride.roll(6);
+    std::vector<Surface> heard;
+    for (int frame = 0; frame < 200 && listener.ride.at().x < 16; ++frame) {
+        listener.go(1.f / 60);
+        const auto &rider = listener.ride.rider;
+        const float x = listener.ride.at().x;
+        const bool between = std::abs(x - 4) < 0.6f || std::abs(x - 12) < 0.6f;
+        if (between || rider.state().board.wheels_touching() < 4)
+            continue;
+        const auto surface = x < 4 ? Surface::asphalt : x < 12 ? Surface::wood : Surface::grass;
+        CAPTURE(x);
+        CHECK(listener.sound.rolling().cutoff_hz ==
+              doctest::Approx(rolling_tone(surface, rider.speed(), 1).controls.cutoff_hz).epsilon(0.01));
+        if (heard.empty() || heard.back() != surface)
+            heard.push_back(surface);
+    }
+    CHECK(heard == std::vector{Surface::asphalt, Surface::wood, Surface::grass});
+    const auto first = rolling_tone(Surface::asphalt, 3, 1), edge = grinding_tone(Surface::asphalt, 3);
+    for (int each = 0; each < static_cast<int>(Surface::count); ++each) {
+        const auto surface = static_cast<Surface>(each);
+        CHECK(rolling_tone(surface, 3, 1).wave == first.wave);
+        CHECK(rolling_tone(surface, 3, 1).filter == first.filter);
+        CHECK(grinding_tone(surface, 3).wave == edge.wave);
+        CHECK(grinding_tone(surface, 3).filter == edge.filter);
+    }
+}
+
+TEST_CASE("The metal coping of a concrete quarter grinds as metal") {
+    const Part quarter{
+        .kind = PartKind::quarter,
+        .sizes = {{Size::width, 4}, {Size::height, 1.5f}, {Size::radius, 1.8f}, {Size::deck, 1.4f}}};
+    Listener listener({ground(), quarter});
+    const float lip = extent(quarter).min.x + quarter.sizes[Size::deck];
+    fly_at(listener.ride, {lip, -1.5f, 1.65f}, {0, 1}, 5);
+    for (int i = 0; i < 60 && !listener.ride.rider.grinding(); ++i)
+        listener.go(1.f / 60);
+    REQUIRE(listener.ride.rider.grinding());
+    CHECK(listener.times(grind_cue(Surface::metal)) == 1);
+    CHECK(listener.sound.grinding().cutoff_hz ==
+          grinding_tone(Surface::metal, listener.ride.rider.speed()).controls.cutoff_hz);
+}
+
+TEST_CASE("A drop from higher lands louder, and a hop too short to be a jump lands without a sound") {
+    const auto landed_from = [](float height) {
+        Listener listener({ground()});
+        const float standing = listener.ride.rider.state().board.pose().position.z;
+        fly_at(listener.ride, {0, 0, standing + height}, {1, 0}, 3);
+        auto state = listener.ride.rider.state();
+        state.air_seconds = 0;
+        listener.ride.rider.state(state);
+        listener.go(1);
+        REQUIRE_FALSE(listener.heard(fall_cue()));
+        float gain = 0;
+        for (const auto &cue : listener.cues.pending())
+            gain = std::max(gain, cue.gain);
+        CHECK(listener.cues.pending().size() == (height < 0.02f ? 0 : 1));
+        return gain;
+    };
+    CHECK(landed_from(0.01f) == 0);
+    const float low = landed_from(0.2f), high = landed_from(0.8f);
+    CHECK(low > 0);
+    CHECK(high > 1.5f * low);
+}
+
+TEST_CASE("Frames between two ticks keep the sound of the last tick") {
+    Listener listener({ground()});
+    listener.go(0.2f);
+    listener.ride.roll(4);
+    listener.go(0.1f);
+    const auto before = listener.sound.rolling();
+    REQUIRE(before.volume > 0);
+    for (int frame = 0; frame < 3; ++frame) {
+        listener.sound.framed(true);
+        CHECK(listener.sound.rolling().volume == before.volume);
+        CHECK(listener.sound.rolling().cutoff_hz == before.cutoff_hz);
+    }
+}
+
+TEST_CASE("A rider who falls on an edge is heard falling once and does not go on grinding") {
+    Listener listener({ground(), rail(PartKind::square_rail)});
+    fly_at(listener.ride, {-1.5f, 0, rail_top + 0.05f}, {1, 0}, 4);
+    auto state = listener.ride.rider.state();
+    state.tricks.now = {Trick::heelflip, false};
+    state.tricks.seconds = 0.4f * feel::flip_seconds;
+    listener.ride.rider.state(state);
+    for (int i = 0; i < 60 && listener.ride.rider.state().stance != Stance::fallen; ++i)
+        listener.go(1.f / 60);
+    REQUIRE(listener.ride.rider.state().stance == Stance::fallen);
+    for (int i = 0; i < 30; ++i) {
+        listener.go(1.f / 60);
+        CAPTURE(i);
+        CHECK(listener.sound.grinding().volume == 0);
+    }
+    CHECK(listener.times(fall_cue()) == 1);
+    CHECK_FALSE(listener.heard(landing_cue(1)));
+    CHECK(listener.line.text().empty());
+}
+
+TEST_CASE("A jump by key plays its pop and landing in the session, and a restart is silent") {
+    Player player;
+    const auto played = [&](const RideCue &cue) {
+        return std::ranges::count_if(player.session->sounds(), [&](const auto &each) {
+            return each.effect.count == cue.effect.count &&
+                   each.effect.tones[0].cutoff_hz == cue.effect.tones[0].cutoff_hz;
+        });
+    };
+    player.hold(Key::w, 1);
+    player.touch.input.release(Key::w);
+    player.hold(Key::space, 0.3);
+    CHECK(played(pop_cue()) == 0);
+    player.touch.input.release(Key::space);
+    for (int i = 0; i < 60 && !player.session->rider().airborne(); ++i)
+        player.touch.frames(1);
+    REQUIRE(player.session->rider().airborne());
+    CHECK(played(pop_cue()) == 1);
+    CHECK(played(landing_cue(1)) == 0);
+    player.touch.frames(60);
+    CHECK(played(pop_cue()) == 1);
+    CHECK(played(landing_cue(1)) == 1);
+    REQUIRE(player.rolling() > 0);
+    player.tap(Key::r);
+    player.touch.frames(10);
+    CHECK(player.rolling() == 0);
+}
+
+TEST_CASE("The dot of a landed trick is lit for 2 seconds of riding, again after each trick") {
+    Listener listener({ground()});
+    fly_at(listener.ride, {0, 0, kinetra::RollingSettings{}.wheel_radius + 0.02f}, {1, 0}, 3);
+    auto state = listener.ride.rider.state();
+    state.tricks.grind_seconds = 2 * feel::grind_seconds;
+    state.tricks.now = {Trick::kickflip, false};
+    state.tricks.seconds = feel::flip_seconds;
+    listener.ride.rider.state(state);
+    for (int i = 0; i < 30 && listener.line.text().empty(); ++i)
+        listener.tick();
+    CHECK(listener.line.text() == "50-50 grind + kickflip");
+    listener.go(1.9f);
+    CHECK(listener.line.is_new());
+    listener.go(0.2f);
+    CHECK_FALSE(listener.line.is_new());
+    listener.line.ticked(listener.ride.rider, {.trick_landed = true});
+    CHECK(listener.line.is_new());
+    CHECK(listener.line.text() == "Kickflip");
+}

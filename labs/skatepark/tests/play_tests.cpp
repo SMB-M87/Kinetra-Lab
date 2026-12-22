@@ -980,3 +980,40 @@ TEST_CASE("The wheel zooms the map and does nothing to it from behind the board"
     player.touch.frames();
     CHECK(player.touch.camera.pixels_per_unit == doctest::Approx(whole));
 }
+
+TEST_CASE("On a phone the strip with the longest trick stays on the screen, off the stick and the buttons") {
+    namespace ui = kinetra::ui;
+    const ui::Theme theme = ui::default_theme();
+    const auto longest = skatepark::name({skatepark::Trick::grind, true}) + " + " +
+                         skatepark::name({skatepark::Trick::heelflip, true});
+    for (const Vec2 viewport : {phone, phone_on_its_side, Vec2{320, 568}, Vec2{568, 320}}) {
+        CAPTURE(viewport.x);
+        auto controls = skatepark::ride_touch_controls();
+        kinetra::SyntheticInput fingers;
+        fingers.touch_tap(90, {viewport.x / 2, viewport.y / 3});
+        auto actions = controls.read(fingers.next_frame(), skatepark::bindings(), {}, viewport);
+        const auto input = fingers.next_frame();
+        controls.read(input, skatepark::bindings(), actions, viewport);
+        REQUIRE(controls.shown());
+        const auto strip = [&](const std::string &trick) {
+            ui::FrameState state;
+            ui::Frame frame(input, theme, 1, state);
+            skatepark::strip_frame(frame, viewport, controls,
+                                   skatepark::status_rows(theme, {.speed = 5,
+                                                                  .doing = "In the air",
+                                                                  .trick = trick,
+                                                                  .started = true,
+                                                                  .device = kinetra::Device::touch}));
+            return frame.explained().entries().front().rect;
+        };
+        const auto full = strip(longest);
+        CHECK(full.size.x > strip("").size.x);
+        const ui::Rect screen{{0, 0}, viewport};
+        CHECK(screen.contains(full.corner));
+        CHECK(screen.contains(full.corner + full.size));
+        for (const auto &area : controls.areas(theme))
+            CHECK_FALSE(kinetra_lab::testing::covers(full, area));
+        for (const auto action : skatepark::screen_actions)
+            CHECK_FALSE(kinetra_lab::testing::covers(full, skatepark::button_rect(action, viewport)));
+    }
+}
