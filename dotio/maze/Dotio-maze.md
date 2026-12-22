@@ -48,12 +48,18 @@ There are a few nested areas around you:
 
 - **What you see in 2D**, plus a small margin: no enemy ever appears here. The other [views](Shared-views) show more, so there you may see [one arrive](Dotio-combat#where-new-enemies-come-from).
 - **The active area**, much larger: enemies here look, think and move.
-- **The outer ring:** enemies here stand frozen. They go on when you come closer.
+- **The outer ring:** enemies here stand frozen. They go on when you come closer, unless they had to [make room](#when-every-place-is-taken) for new ones.
 - **Beyond that** an enemy is taken out of the game.
 
 These sizes depend on the size of your window, but not on how far you have zoomed, which view is on or where the Ghost camera flies. So you cannot freeze an enemy by zooming in. A larger window does give another round than a small one, which matters if you [let a program play](Dotio-agent-channel#fix-the-view-first).
 
 There is room for 666 enemies, 666 arrows and 20 of your shots. These are fixed slots that are used again and again, so the game never has to ask for memory in the middle of a round.
+
+### When every place is taken
+
+If you stay around one place, more and more enemies end up frozen in the outer ring. They do nothing there, but each keeps its slot. After about ten minutes on LEGENDARY, or fifteen on MEDIUM, all 666 are taken. Without a rule for this no new enemy could come in, and the game would grow emptier the longer you lasted.
+
+So the frozen enemies farthest from you leave the game to make room (`Simulation::make_room_for_spawn`). An enemy in the active area never has to go. The rule starts when a new enemy is due and finds no free slot, and it holds until the round ends: each time one is due, enough frozen enemies leave to have eight slots free. It takes eight because the game tries up to eight random spots for a new enemy, each with a slot of its own, and most spots turn out to be a wall, in your view or beside another enemy. New enemies therefore keep coming at the [pace of the difficulty](Dotio-combat#where-new-enemies-come-from). If you keep moving, you leave the frozen ones behind and the slots never run out.
 
 ## Crates
 

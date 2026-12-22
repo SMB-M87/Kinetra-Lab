@@ -47,6 +47,8 @@ Dotio remembers the difficulty you last started, and starts there when you name 
 
 When a round ends, the [end screen](Dotio-rounds) takes over. Space, Enter or a click plays again; Escape goes back to the launcher. Both wait half a second, so that the key you were still holding does not skip the screen.
 
+Behind the end screen the maze no longer listens to you. M opens no map there, and the walking keys and the mouse wheel do nothing; only TAB still changes the view. If the large map was open when the round ended, it closes, so that it does not lie under the card. In the next round M opens it again.
+
 ## Touch
 
 Two sticks appear at your first touch and hide again as soon as you use a key or the mouse.
