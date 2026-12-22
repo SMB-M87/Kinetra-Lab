@@ -5063,6 +5063,48 @@ TEST_CASE("a plan's track starts in the present cell, joins equal steps and leav
     CHECK(dotio::plan_tracks(world).empty());
 }
 
+TEST_CASE("a hunter that holds its goal has a disc beside it, and no goal's label runs past the goal round") {
+    dotio::Application application(7, dotio::Difficulty::hard);
+    application.invulnerable = true;
+    auto &world = application.simulation();
+    world.enemy_tuning().strength = 3;
+    Runtime runtime("Dotio plan held", 800, 800);
+    runtime.reader().read_back(true);
+    application.debug = true;
+    int held = 0, moving = 0;
+    for (int frame = 0; frame < 6000; ++frame) {
+        dotio::Commands commands;
+        commands.direction = {std::cos(float(frame) * 0.01f), std::sin(float(frame) * 0.01f)};
+        application.advance(1.0 / 60, commands, runtime.camera);
+        const auto expected = world.expected_pursuit();
+        for (auto tracks = dotio::plan_tracks(world); const auto &track : tracks) {
+            const auto &goal = track.stops.at(track.goal);
+            if (goal.first_round <= expected->goal_round)
+                CHECK(goal.last_round <= expected->goal_round);
+            if (track.player || track.holds_until == 0) {
+                moving += !track.player;
+                continue;
+            }
+            CHECK(track.holds_until == expected->goal_round);
+            if (held++ > 0)
+                continue;
+            runtime.camera.position = dotio::to_world(track.body);
+            runtime.camera.pixels_per_unit = dotio::initial_zoom;
+            const auto rose = [&](std::span<const dotio::PlanTrack> drawn) {
+                runtime.begin();
+                dotio::draw_plan_rounds(runtime, kinetra::SceneCamera{runtime.camera}, drawn);
+                runtime.end();
+                return pixels_of(runtime, dotio::layer_color::plan);
+            };
+            auto without = track;
+            without.holds_until = 0;
+            CHECK(rose(std::span(&track, 1)) > rose(std::span(&without, 1)) + 300);
+        }
+    }
+    CHECK(held > 0);
+    CHECK(moving > 0);
+}
+
 TEST_CASE("PLAN changes no bit of the world") {
     Runtime runtime("Dotio plan and world", 320, 240);
     const auto played = [&](bool plan) {

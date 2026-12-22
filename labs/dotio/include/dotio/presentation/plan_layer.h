@@ -23,6 +23,7 @@ struct PlanTrack {
     bool player{};
     std::vector<PlanStop> stops;
     std::size_t goal{};
+    std::size_t holds_until{};
 };
 
 std::vector<PlanTrack> plan_tracks(Simulation &world);

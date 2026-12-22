@@ -32,6 +32,7 @@ constexpr float ring_pixels = 4, ring_gap_pixels = 5;
 constexpr float goal_pixels = 16, goal_rim_pixels = 3, round_text_scale = 2;
 constexpr float full_size_cell_pixels = 60;
 constexpr kinetra::ArrowStyle head{.width = 1, .head = 15, .head_angle = 0.5f, .filled_head = true};
+constexpr Vec2 beside{0.7f, -0.7f};
 constexpr std::array<Vec2, 4> lanes{{{-9, 5}, {9, -5}, {5, 11}, {-5, -11}}};
 
 Color color_of(const PlanTrack &track) {
@@ -40,8 +41,13 @@ Color color_of(const PlanTrack &track) {
 
 PlanTrack track_from(Vec2 body, float radius, float height, bool player,
                      const std::vector<PursuitStep> &steps, std::size_t goal_round) {
-    PlanTrack track{
-        .body = body, .radius = radius, .height = height, .player = player, .stops = {}, .goal = 0};
+    PlanTrack track{.body = body,
+                    .radius = radius,
+                    .height = height,
+                    .player = player,
+                    .stops = {},
+                    .goal = 0,
+                    .holds_until = 0};
     const auto here = std::ranges::find_if(
         steps, [&](const PursuitStep &step) { return Grid::cell_of(step.at) == Grid::cell_of(body); });
     for (auto step = here == steps.end() ? steps.begin() : here; step != steps.end(); ++step) {
@@ -53,6 +59,10 @@ PlanTrack track_from(Vec2 body, float radius, float height, bool player,
     for (std::size_t i = 0; i < track.stops.size(); ++i)
         if (track.stops[i].first_round <= goal_round)
             track.goal = i;
+    if (!track.stops.empty()) {
+        auto &goal = track.stops[track.goal];
+        goal.last_round = std::min(goal.last_round, std::max(goal.first_round, goal_round));
+    }
     return track;
 }
 
@@ -96,6 +106,14 @@ void centered_text(Runtime &runtime, Vec2 pixel, const std::string &text, float 
                            (half + Vec2{2, 2} * scale) / runtime.camera.pixels_per_unit, 0, fill);
     kinetra::draw_text(runtime, text, kinetra::overlay::snapped(pixel - half), scale, ink);
 }
+
+void goal_disc(Runtime &runtime, Vec2 pixel, const std::string &text, float size, Color color) {
+    const Vec2 center = runtime.camera.screen_to_world(pixel);
+    const float world = size * runtime.camera.world_length(1);
+    runtime.renderer().circle(center, (goal_pixels + goal_rim_pixels) * world, backing);
+    runtime.renderer().circle(center, goal_pixels * world, color);
+    centered_text(runtime, pixel, text, round_text_scale * size, color, backing);
+}
 }
 
 std::vector<PlanTrack> plan_tracks(Simulation &world) {
@@ -105,9 +123,14 @@ std::vector<PlanTrack> plan_tracks(Simulation &world) {
         return tracks;
     for (const auto &pursuer : plan->pursuers) {
         const auto &enemy = world.get_enemies()[pursuer.slot];
-        if (enemy.is_active && enemy.generation() == pursuer.generation)
-            tracks.push_back(track_from(enemy.body.position, enemy.body.radius, standing_height(enemy), false,
-                                        pursuer.steps, plan->goal_round));
+        if (!enemy.is_active || enemy.generation() != pursuer.generation)
+            continue;
+        auto &track =
+            tracks.emplace_back(track_from(enemy.body.position, enemy.body.radius, standing_height(enemy),
+                                           false, pursuer.steps, plan->goal_round));
+        if (track.goal == 0 && enemy.pursuit_goal &&
+            Grid::cell_of(*enemy.pursuit_goal) == Grid::cell_of(enemy.body.position))
+            track.holds_until = plan->goal_round;
     }
     if (tracks.empty())
         return tracks;
@@ -158,7 +181,6 @@ void draw_plan_rings(Runtime &runtime, std::span<const PlanTrack> tracks) {
 }
 
 void draw_plan_rounds(Runtime &runtime, const kinetra::SceneCamera &eye, std::span<const PlanTrack> tracks) {
-    const float pixel = runtime.camera.world_length(1);
     const float size =
         world_length(Grid::cell_size) * runtime.camera.pixels_per_unit < full_size_cell_pixels ? 0.5f : 1;
     for (const bool goals : {false, true})
@@ -175,11 +197,17 @@ void draw_plan_rounds(Runtime &runtime, const kinetra::SceneCamera &eye, std::sp
                     centered_text(runtime, *at, text, round_text_scale * size, backing, color);
                     continue;
                 }
-                const Vec2 center = runtime.camera.screen_to_world(*at);
-                runtime.renderer().circle(center, (goal_pixels + goal_rim_pixels) * size * pixel, backing);
-                runtime.renderer().circle(center, goal_pixels * size * pixel, color);
-                centered_text(runtime, *at, text, round_text_scale * size, color, backing);
+                goal_disc(runtime, *at, text, size, color);
             }
         }
+    for (const auto &track : tracks) {
+        const auto top = kinetra::at_height(to_world(track.body), track.height);
+        const auto at = eye.screen(top);
+        if (track.holds_until == 0 || !at)
+            continue;
+        const float away = world_length(track.radius) * eye.pixels_per_unit(top) + ring_gap_pixels +
+                           ring_pixels + goal_pixels * size;
+        goal_disc(runtime, *at + beside * away, std::to_string(track.holds_until), size, color_of(track));
+    }
 }
 }
