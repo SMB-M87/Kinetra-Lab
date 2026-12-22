@@ -672,43 +672,47 @@ TEST_CASE("A restart close to the start puts the camera behind the board again")
 }
 
 TEST_CASE("Whoever rolls back down a ramp and falls off its platform gets up in front of the camera") {
-    int near = 0;
-    for (const float radius : {1.35f, 1.8f})
-        for (const float height : {0.5f, 1.f}) {
-            CAPTURE(radius);
-            CAPTURE(height);
-            const float flat = radius < 1.5f ? 3 : 4, length = flat + 4;
-            Player player(desktop,
-                          {skatepark::testing::ground(40, 40),
-                           {.kind = skatepark::PartKind::platform,
-                            .sizes = {{skatepark::Size::length, length},
-                                      {skatepark::Size::width, 8},
-                                      {skatepark::Size::height, height}}},
-                           {.kind = skatepark::PartKind::quarter,
-                            .place = {length / 2 - 1.5f, 0},
-                            .base = height,
-                            .turn = 4,
-                            .sizes = {{skatepark::Size::radius, radius},
-                                      {skatepark::Size::height, radius},
-                                      {skatepark::Size::width, 6},
-                                      {skatepark::Size::deck, 1}}}},
-                          {.place = {2 - length / 2, 0}});
-            player.hold(Key::w, 1.4);
-            for (int frame = 0; frame < 900 && player.state().falls == 0; ++frame)
-                player.touch.frames(1);
-            if (player.state().falls == 0)
-                continue;
-            auto lay = player.board();
-            for (int frame = 0; frame < 600 && player.state().stance == skatepark::Stance::fallen; ++frame) {
-                lay = player.board();
-                player.touch.frames(1);
-            }
-            REQUIRE(player.state().stance == skatepark::Stance::riding);
-            near += away(player.board(), lay) < skatepark::look::jump ? 1 : 0;
-            const auto behind = player.board() - player.session->eye().place;
-            CHECK(kinetra::dot(behind, player.state().board.forward()) > 1);
+    struct Ramp {
+        float radius, height;
+        double push;
+    };
+    int near = 0, far = 0;
+    for (const auto &[radius, height, push] :
+         {Ramp{1.35f, 0.5f, 0.6}, Ramp{1.8f, 0.5f, 1.4}, Ramp{1.8f, 0.7f, 1.4}}) {
+        CAPTURE(radius);
+        CAPTURE(height);
+        const float flat = radius < 1.5f ? 3 : 4, length = flat + 4;
+        Player player(desktop,
+                      {skatepark::testing::ground(40, 40),
+                       {.kind = skatepark::PartKind::platform,
+                        .sizes = {{skatepark::Size::length, length},
+                                  {skatepark::Size::width, 8},
+                                  {skatepark::Size::height, height}}},
+                       {.kind = skatepark::PartKind::quarter,
+                        .place = {length / 2 - 1.5f, 0},
+                        .base = height,
+                        .turn = 4,
+                        .sizes = {{skatepark::Size::radius, radius},
+                                  {skatepark::Size::height, radius},
+                                  {skatepark::Size::width, 6},
+                                  {skatepark::Size::deck, 1}}}},
+                      {.place = {2 - length / 2, 0}});
+        player.hold(Key::w, push);
+        for (int frame = 0; frame < 900 && player.state().falls == 0; ++frame)
+            player.touch.frames(1);
+        REQUIRE(player.state().falls > 0);
+        auto lay = player.board();
+        for (int frame = 0; frame < 600 && player.state().stance == skatepark::Stance::fallen; ++frame) {
+            lay = player.board();
+            player.touch.frames(1);
         }
+        REQUIRE(player.state().stance == skatepark::Stance::riding);
+        ++(away(player.board(), lay) < skatepark::look::jump ? near : far);
+        const auto behind = player.board() - player.session->eye().place;
+        CHECK(kinetra::dot(behind, player.state().board.forward()) > 1);
+    }
     CHECK(near > 0);
+    CHECK(far > 0);
 }
 
 TEST_CASE("A captured ride has its open sky worked out in the first frame") {
