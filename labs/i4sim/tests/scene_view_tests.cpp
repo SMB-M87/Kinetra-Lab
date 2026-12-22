@@ -8,6 +8,7 @@
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/testing/drawn_solids.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
@@ -31,9 +32,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using i4sim::DisruptionKind;
+using i4sim::test::Seen;
 using kinetra::Camera2D;
 using kinetra::Color;
 using kinetra::flip_y;
@@ -363,4 +366,143 @@ TEST_CASE("COMPARE keeps every view inside its two halves, and both halves show 
             CHECK(unequal == 0);
         }
     }
+}
+
+TEST_CASE("the picture shows each solid at its height, hiding what lies behind it and nothing more") {
+    auto blueprint = i4sim::load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    for (auto &mover : blueprint.movers)
+        mover.id.clear();
+    for (auto &producer : blueprint.producers)
+        producer.id.clear();
+    i4sim::Simulation simulation(blueprint, 42);
+    simulation.run();
+    for (int tick = 0; tick < 800; ++tick)
+        simulation.tick();
+    const auto solids = i4sim::test::drawn_solids(simulation, true);
+    for (const Vec2 window : {desktop, phone}) {
+        Runtime runtime("i4sim heights", int(window.x), int(window.y));
+        runtime.reader().read_back(true);
+        runtime.poll(false);
+        runtime.camera.viewport = window;
+        frame_floor(runtime.camera, simulation);
+        runtime.camera.pixels_per_unit *= window.x < window.y ? 4 : 1;
+        for (const auto &[name, view] : scene_views) {
+            CAPTURE(window.x);
+            CAPTURE(name);
+            runtime.begin(i4sim::world_background);
+            i4sim::draw_world(runtime, simulation, i4sim::ViewLayers::none(), std::nullopt, 1, {}, view);
+            runtime.end();
+            const auto frame = runtime.reader().frame();
+            const kinetra::SceneCamera eye{runtime.camera, view};
+            const auto under_a_label = [&](Vec2 at) {
+                return std::ranges::any_of(solids, [&](const auto &solid) {
+                    if (solid.seen.kind != Seen::Kind::mover && solid.seen.kind != Seen::Kind::producer)
+                        return false;
+                    const Vec2 anchor = pixel_at(runtime.camera, view, solid.center, solid.top);
+                    return std::abs(at.x - anchor.x) < 8 && std::abs(at.y - anchor.y) < 26;
+                });
+            };
+            int tops = 0, wrong_tops = 0, elsewhere = 0, wrong_elsewhere = 0;
+            for (int y = 0; y < frame.height; y += 2)
+                for (int x = 0; x < frame.width; x += 2) {
+                    const Vec2 at{float(x) + 0.5f, float(y) + 0.5f};
+                    const auto seen = i4sim::test::plainly_seen_at(solids, eye, at, 2);
+                    if (!seen || seen->side || under_a_label(at))
+                        continue;
+                    const bool mover_drawn = shows(frame.pixel(x, y), i4sim::mover_color::normal);
+                    if (seen->kind == Seen::Kind::mover) {
+                        ++tops;
+                        wrong_tops += !mover_drawn;
+                    } else {
+                        ++elsewhere;
+                        wrong_elsewhere += mover_drawn;
+                    }
+                }
+            CHECK(tops > 20);
+            CHECK(elsewhere > 1000);
+            CHECK(wrong_tops == 0);
+            CHECK(wrong_elsewhere == 0);
+        }
+    }
+}
+
+TEST_CASE("the chip of a mover below the window waits at the bottom, however far below the mover is") {
+    const auto simulation = factory("3840x2400");
+    const Vec2 mover = flip_y(simulation.fleet().movers[0].body.position);
+    for (const auto &[name, view] : scene_views)
+        for (const Vec2 window : {desktop, phone})
+            for (const float windows_away : {0.8f, 1.2f, 1.6f, 2.f, 3.f}) {
+                CAPTURE(name);
+                CAPTURE(window.x);
+                CAPTURE(windows_away);
+                Camera2D camera;
+                camera.viewport = window;
+                camera.pixels_per_unit = 2;
+                camera.position = mover + Vec2{0, windows_away * camera.world_length(window.y)};
+                const auto chip =
+                    i4sim::place_disruption_chip(simulation, {DisruptionKind::mover_failure, 0, true}, camera,
+                                                 kinetra::Device::mouse, 1, 100, std::nullopt, view);
+                REQUIRE(chip);
+                CHECK(chip->rect.center().y > window.y / 2);
+            }
+}
+
+TEST_CASE("in COMPARE a click on a mover's drawn top selects it, also after a drag in either half") {
+    const auto simulation = factory("3840x2400");
+    const float top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::mover);
+    for (const auto &[name, view] : scene_views)
+        for (const Vec2 window : {desktop, phone})
+            for (const auto &[right_half, mover] :
+                 {std::pair{false, 0u}, std::pair{true, 0u}, std::pair{true, 10u}, std::pair{true, 20u}}) {
+                CAPTURE(name);
+                CAPTURE(window.x);
+                CAPTURE(right_half);
+                CAPTURE(mover);
+                Played played(window, view);
+                played.input.tap(Key::c);
+                played.run(1, 0);
+                played.input.tap(Key::enter);
+                played.run(2, 0);
+                REQUIRE(played.session->status().find(" | COMPARE ") != std::string::npos);
+
+                const auto sides = kinetra_lab::side_by_side(i4sim::compare_area(window));
+                const auto &dragged = right_half ? sides.b : sides.a;
+                Camera2D half;
+                half.viewport = sides.a.size;
+                i4sim::ViewControl control;
+                control.frame_scene_now(half, simulation.blueprint().dimension);
+
+                const Vec2 grab = dragged.center() + Vec2{30, 60};
+                played.input.move_to(grab).press_button(kinetra::MouseButton::left);
+                played.run(1, 0);
+                const Vec2 first = grab + Vec2{0, 16}, last = first + Vec2{-20, -50};
+                const auto held = [&](Vec2 pixel) {
+                    return kinetra::SceneCamera{half, view}.ground(pixel - dragged.corner);
+                };
+                const auto drag_to = [&](Vec2 from, Vec2 to) {
+                    played.input.move_to(to);
+                    played.run(1, 0);
+                    const Vec2 moved = held(from) - held(to);
+                    half.position += moved;
+                };
+                drag_to(grab, first);
+                drag_to(first, last);
+                played.input.release_button(kinetra::MouseButton::left);
+                played.run(2, 0);
+
+                const Vec2 in_half =
+                    pixel_at(half, view, flip_y(simulation.fleet().movers[mover].body.position), top);
+                REQUIRE(kinetra_lab::testing::in_window(half, in_half));
+                played.input.move_to(sides.a.corner + in_half).click();
+                played.run(2, 0);
+                const auto &entries = played.session->explained().entries();
+                const auto chip = std::ranges::find(entries, i4sim::disruption_chip_card,
+                                                    [](const auto &entry) { return entry.card; });
+                REQUIRE(chip != entries.end());
+                const auto beside = i4sim::place_disruption_chip(
+                    simulation, {DisruptionKind::mover_failure, mover, true}, half, kinetra::Device::mouse, 1,
+                    chip->rect.size.x - 20, std::nullopt, view);
+                REQUIRE(beside);
+                CHECK(distance(beside->rect.center() + sides.a.corner, chip->rect.center()) < 3);
+            }
 }

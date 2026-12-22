@@ -1,5 +1,6 @@
 #include "i4sim/control/picking.h"
 #include "i4sim/controller.h"
+#include "i4sim/testing/drawn_solids.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/testing/scene_views.h"
 
@@ -14,11 +15,13 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <vector>
 
 using i4sim::DisruptionKind;
 using i4sim::FactoryAction;
 using i4sim::FactoryController;
+using i4sim::test::Seen;
 using kinetra::Camera2D;
 using kinetra::flip_y;
 using kinetra::MouseButton;
@@ -34,6 +37,7 @@ using kinetra_lab::testing::tilted_views;
 namespace {
 constexpr Vec2 desktop{1280, 800}, phone{390, 844};
 constexpr float room_around = 0.6f;
+constexpr float clear_of_edges = 2, near_an_edge = 14;
 
 struct Factory {
     FactoryController controller{42, true, 200};
@@ -94,6 +98,25 @@ bool standing_in_front(const Factory &factory, int cell) {
     const int below = cell + grid.width();
     return below >= grid.width() * grid.height() || grid.blocked(below);
 }
+
+template <typename Look> void across_window(Vec2 viewport, float step, const Look &look) {
+    for (float y = step / 2; y < viewport.y; y += step)
+        for (float x = step / 2; x < viewport.x; x += step)
+            look(Vec2{x, y});
+}
+
+struct Tally {
+    int tried{}, wrong{};
+    std::string first;
+
+    void add(bool right, Vec2 at) {
+        ++tried;
+        if (right)
+            return;
+        if (++wrong == 1)
+            first = "first at pixel " + std::to_string(int(at.x)) + ", " + std::to_string(int(at.y));
+    }
+};
 }
 
 TEST_CASE("a click and a tap on the drawn top of every mover and producer selects it, in every view") {
@@ -303,4 +326,120 @@ TEST_CASE("one seed and one input give one fingerprint in every view") {
     }
     CHECK(fingerprints[1] == fingerprints[0]);
     CHECK(fingerprints[2] == fingerprints[0]);
+}
+
+TEST_CASE("wherever a mover or a producer can be seen, a click there selects it and not its neighbor") {
+    for (const auto &[name, view] : scene_views)
+        for (const Vec2 viewport : {desktop, phone}) {
+            CAPTURE(name);
+            CAPTURE(viewport.x);
+            Factory factory(busy_floor(), viewport, view);
+            factory.camera.pixels_per_unit /= room_around;
+            for (int i = 0; i < 240; ++i)
+                factory.frame(1.0 / 60);
+            const auto solids = i4sim::test::drawn_solids(factory.simulation(), true);
+            const kinetra::SceneCamera eye{factory.camera, view};
+            Tally movers, producers;
+            across_window(viewport, 7, [&](Vec2 at) {
+                const auto seen = i4sim::test::plainly_seen_at(solids, eye, at, clear_of_edges);
+                if (!seen || i4sim::test::plainly_seen_at(solids, eye, at, near_an_edge) ||
+                    (seen->kind != Seen::Kind::mover && seen->kind != Seen::Kind::producer))
+                    return;
+                factory.click(at);
+                if (seen->kind == Seen::Kind::mover)
+                    movers.add(factory.controller.selected_mover() == seen->index &&
+                                   !factory.controller.selected_producer(),
+                               at);
+                else
+                    producers.add(factory.controller.selected_producer() == seen->index, at);
+            });
+            CHECK(movers.tried > 5);
+            CHECK(producers.tried > 20);
+            CHECK_MESSAGE(movers.wrong == 0, movers.wrong << " of " << movers.tried << ", " << movers.first);
+            CHECK_MESSAGE(producers.wrong == 0,
+                          producers.wrong << " of " << producers.tried << ", " << producers.first);
+        }
+}
+
+TEST_CASE("a shift-click means what is seen there: open floor as in 2D, a block or a producer refused") {
+    for (const auto &[name, view] : tilted_views)
+        for (const Vec2 viewport : {desktop, phone}) {
+            CAPTURE(name);
+            CAPTURE(viewport.x);
+            Factory tilted(busy_floor(), viewport, view), flat(busy_floor(), viewport, {});
+            for (auto *factory : {&tilted, &flat}) {
+                factory->click(factory->mover_top(0));
+                REQUIRE(factory->controller.selected_mover() == 0);
+            }
+            for (auto *factory : {&tilted, &flat})
+                factory->camera.pixels_per_unit /= room_around;
+            const auto solids = i4sim::test::drawn_solids(tilted.simulation(), false);
+            const kinetra::SceneCamera eye{tilted.camera, view};
+            const Vec2 dimension = tilted.simulation().blueprint().dimension;
+            Tally floor, blocks;
+            across_window(viewport, 5, [&](Vec2 at) {
+                const auto seen = i4sim::test::plainly_seen_at(solids, eye, at, clear_of_edges);
+                const Vec2 ground = flip_y(eye.ground(at));
+                if (!seen || i4sim::test::plainly_seen_at(solids, eye, at, near_an_edge) ||
+                    (seen->kind == Seen::Kind::floor &&
+                     !kinetra::Aabb{{1, 1}, dimension - Vec2{1, 1}}.overlaps({ground, ground})))
+                    return;
+                tilted.controller.clear_message();
+                tilted.shift_click(at);
+                const auto &sent = tilted.simulation().fleet().movers[0];
+                if (seen->kind != Seen::Kind::floor) {
+                    blocks.add(tilted.controller.message() ==
+                                   i4sim::goal_rejection_message(i4sim::GoalRejection::blocked),
+                               at);
+                    return;
+                }
+                flat.controller.clear_message();
+                flat.shift_click(flat.floor(ground));
+                const auto &wanted = flat.simulation().fleet().movers[0];
+                floor.add(tilted.controller.message() == flat.controller.message() &&
+                              (!flat.controller.message().empty() ||
+                               distance(sent.destination, wanted.destination) < 1),
+                          at);
+            });
+            CHECK(floor.tried > 100);
+            CHECK(blocks.tried > 10);
+            CHECK_MESSAGE(floor.wrong == 0, floor.wrong << " of " << floor.tried << ", " << floor.first);
+            CHECK_MESSAGE(blocks.wrong == 0, blocks.wrong << " of " << blocks.tried << ", " << blocks.first);
+        }
+}
+
+TEST_CASE(
+    "a click on open floor beside a body picks no body, and a producer's own block picks the producer") {
+    for (const auto &[name, view] : tilted_views) {
+        CAPTURE(name);
+        Factory factory(busy_floor(), desktop, view);
+        factory.camera.pixels_per_unit /= room_around;
+        const auto &simulation = factory.simulation();
+        const auto &grid = simulation.floor_plan().grid();
+        const auto &producers = simulation.production().producers();
+        const auto solids = i4sim::test::drawn_solids(simulation, true);
+        const kinetra::SceneCamera eye{factory.camera, view};
+        Tally floor, blocks;
+        across_window(desktop, 11, [&](Vec2 at) {
+            const auto seen = i4sim::test::plainly_seen_at(solids, eye, at, clear_of_edges);
+            if (!seen)
+                return;
+            const auto hit = i4sim::picked_target(simulation, eye, at, i4sim::mouse_pick_pixels);
+            if (seen->kind == Seen::Kind::floor)
+                floor.add(!hit, at);
+            if (seen->kind != Seen::Kind::cell)
+                return;
+            const auto standing = std::ranges::find(producers, int(seen->index), [&](const auto &producer) {
+                return grid.cell(producer.definition.position);
+            });
+            if (standing != producers.end())
+                blocks.add(hit && hit->kind == DisruptionKind::producer_stop &&
+                               hit->index == std::size_t(standing - producers.begin()),
+                           at);
+        });
+        CHECK(floor.tried > 1000);
+        CHECK(blocks.tried > 10);
+        CHECK_MESSAGE(floor.wrong == 0, floor.wrong << " of " << floor.tried << ", " << floor.first);
+        CHECK_MESSAGE(blocks.wrong == 0, blocks.wrong << " of " << blocks.tried << ", " << blocks.first);
+    }
 }
