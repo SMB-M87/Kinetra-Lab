@@ -105,6 +105,24 @@ ui::EndNotes movers(const RunReport &report) {
     return notes;
 }
 
+std::string cause(const RunReport &report, const ReportStall &stall) {
+    const bool known = stall.blocker && *stall.blocker < report.movers.size();
+    const std::string blocker = known ? report.movers[*stall.blocker].id : std::string{};
+    switch (stall.reason) {
+    case StallReason::stationary_blocker:
+        return known ? "blocked by " + blocker : "blocked";
+    case StallReason::opposing_mover:
+        return known ? "head-on with " + blocker : "head-on";
+    case StallReason::pushed_back:
+        return known ? "pushed back by " + blocker : "pushed back";
+    case StallReason::oscillating:
+        return known ? "back and forth, blocked by " + blocker : "back and forth";
+    case StallReason::unknown:
+        break;
+    }
+    return known ? "blocked by " + blocker : std::string{};
+}
+
 ui::EndNotes stalls(const RunReport &report) {
     ui::EndNotes notes{{"STALLS · " + std::to_string(report.stall_count) + ", LONGEST FIRST"}};
     if (report.stalls.empty())
@@ -117,6 +135,8 @@ ui::EndNotes stalls(const RunReport &report) {
         line += " · " + seconds_text(stall.seconds);
         if (stall.ongoing)
             line += ", still on";
+        if (const auto why = cause(report, stall); !why.empty())
+            line += " · " + why;
         notes.lines.push_back(std::move(line));
     }
     return notes;

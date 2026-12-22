@@ -1947,6 +1947,83 @@ TEST_CASE("the end report names the run and shows its numbers, its throughput be
     CHECK(i4sim::clock_text(-1) == "0:00:00");
 }
 
+TEST_CASE("a stall line of the end report says why the mover stood still and who blocked it (#1150)") {
+    using i4sim::StallReason;
+    struct Cause {
+        StallReason reason;
+        std::optional<std::size_t> blocker;
+        std::string_view text;
+    };
+    constexpr std::size_t no_mover = 2;
+    for (const auto &cause :
+         {Cause{StallReason::stationary_blocker, 0, " · blocked by M4"},
+          Cause{StallReason::stationary_blocker, std::nullopt, " · blocked"},
+          Cause{StallReason::stationary_blocker, no_mover, " · blocked"},
+          Cause{StallReason::opposing_mover, 0, " · head-on with M4"},
+          Cause{StallReason::opposing_mover, std::nullopt, " · head-on"},
+          Cause{StallReason::pushed_back, 0, " · pushed back by M4"},
+          Cause{StallReason::pushed_back, std::nullopt, " · pushed back"},
+          Cause{StallReason::oscillating, 0, " · back and forth, blocked by M4"},
+          Cause{StallReason::oscillating, std::nullopt, " · back and forth"},
+          Cause{StallReason::unknown, 0, " · blocked by M4"}, Cause{StallReason::unknown, std::nullopt, ""},
+          Cause{StallReason::unknown, no_mover, ""}}) {
+        CAPTURE(i4sim::name(cause.reason));
+        CAPTURE(cause.text);
+        i4sim::RunReport report;
+        report.movers = {{"M4", 0, 0, 0}, {"M2", 0, 0, 0}};
+        report.stalls = {{.mover = 1,
+                          .started_seconds = 10,
+                          .seconds = 2,
+                          .ongoing = true,
+                          .reason = cause.reason,
+                          .blocker = cause.blocker,
+                          .near = "Kuka_1"}};
+        const auto screen = i4sim::end_report_screen(report);
+        const auto &lines = std::get<kinetra::ui::EndNotes>(screen.sections[3]).lines;
+        REQUIRE(lines.size() == 2);
+        CHECK(lines[1] == "0:00:10  M2 near Kuka_1 · 2 s, still on" + std::string(cause.text));
+    }
+}
+
+TEST_CASE("the end report keeps every section on a phone and a desktop with four long stalls (#1150)") {
+    i4sim::RunReport report;
+    report.seconds = 1800;
+    report.throughput = {.bin_seconds = 60, .finished = {1, 4, 2}};
+    report.presence = {.width = 4, .height = 2, .cell_size = {100, 100}, .ticks = {0, 1, 2, 3, 4, 5, 6, 7}};
+    for (std::size_t i = 0; i < 4; ++i) {
+        report.movers.push_back({"APM4230_1" + std::to_string(i), 120, 0, 10});
+        report.stalls.push_back({.mover = i,
+                                 .started_seconds = 600,
+                                 .seconds = 100,
+                                 .ongoing = true,
+                                 .reason = i4sim::StallReason::pushed_back,
+                                 .blocker = 3 - i,
+                                 .near = "Staubli_12"});
+        auto &disruption = report.disruptions.emplace_back();
+        disruption.target = "APM4230_1";
+        disruption.start_seconds = 20;
+    }
+    const auto screen = i4sim::end_report_screen(report);
+    REQUIRE(screen.sections.size() == 5);
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = i4sim::theme();
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{1280, 720}}) {
+        CAPTURE(size.x);
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const auto layout = kinetra::ui::end_screen_layout(frame, {{0, 0}, size}, screen);
+        REQUIRE(layout.sections.size() == 5);
+        for (const auto &section : layout.sections) {
+            CHECK(section.size.y > 0);
+            CHECK(section.left() >= 0);
+            CHECK(section.right() <= size.x);
+            CHECK(section.bottom() <= layout.action.top());
+        }
+        CHECK(layout.action.bottom() <= size.y);
+    }
+}
+
 TEST_CASE("P opens the report so far over a paused run, and P closes it so the run goes on") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
