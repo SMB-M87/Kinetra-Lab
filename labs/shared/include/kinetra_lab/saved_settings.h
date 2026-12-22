@@ -2,9 +2,13 @@
 
 #include "kinetra_lab/storage.h"
 
+#include <kinetra/view/view_mode.h>
 #include <nlohmann/json.hpp>
 
+#include <functional>
 #include <initializer_list>
+#include <map>
+#include <string>
 #include <string_view>
 
 namespace kinetra_lab {
@@ -14,6 +18,7 @@ enum class SavedSetting {
     sound,
     dotio_difficulty,
     dotio_hud,
+    view,
 };
 
 class SavedSet {
@@ -38,7 +43,8 @@ class SavedSet {
 };
 
 inline constexpr SavedSet saved_settings{SavedSetting::calm_mode, SavedSetting::sound,
-                                         SavedSetting::dotio_difficulty, SavedSetting::dotio_hud};
+                                         SavedSetting::dotio_difficulty, SavedSetting::dotio_hud,
+                                         SavedSetting::view};
 
 constexpr bool saved(SavedSetting setting) {
     return saved_settings.has(setting);
@@ -46,10 +52,13 @@ constexpr bool saved(SavedSetting setting) {
 
 inline constexpr std::string_view settings_entry = "settings.json";
 
+using LabViews = std::map<std::string, kinetra::ViewMode, std::less<>>;
+
 struct Settings {
     bool calm{};
     bool sound_on{};
     float volume{};
+    LabViews views{};
 
     bool operator==(const Settings &) const = default;
 };

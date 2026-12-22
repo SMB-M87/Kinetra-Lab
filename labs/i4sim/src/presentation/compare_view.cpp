@@ -221,7 +221,7 @@ void CompareView::refresh(const Simulation &leader) {
 }
 
 void CompareView::draw(Runtime &runtime, const Simulation &leader, const kinetra::Camera2D &half,
-                       CompareSelection selection) const {
+                       CompareSelection selection, kinetra::SceneView view) const {
     if (!run_)
         return;
     const auto layout = kinetra_lab::side_by_side(compare_area(runtime.camera.viewport));
@@ -231,9 +231,9 @@ void CompareView::draw(Runtime &runtime, const Simulation &leader, const kinetra
         camera.viewport = rect.size;
         runtime.draw_into(rect, camera, [&] {
             runtime.begin(world_background);
-            draw_world(runtime, simulation, ViewLayers::none(), shown.mover, blend);
+            draw_world(runtime, simulation, ViewLayers::none(), shown.mover, blend, {}, view);
             if (shown.aisle)
-                draw_selected_aisle(runtime, simulation, *shown.aisle);
+                draw_selected_aisle(runtime, simulation, *shown.aisle, view);
         });
     };
     draw_half(layout.a, leader, selection);

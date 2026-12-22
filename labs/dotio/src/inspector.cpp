@@ -24,6 +24,12 @@ void Application::select_enemy(kinetra::Vec2 point) {
     }
 }
 
+void Application::select_enemy_in(std::size_t slot) {
+    const auto &enemy = simulation_->get_enemies()[slot];
+    if (enemy.is_active)
+        selected_enemy_ = EnemySelection{slot, enemy.generation()};
+}
+
 const Enemy *Application::selected_enemy() const {
     if (!selected_enemy_)
         return nullptr;

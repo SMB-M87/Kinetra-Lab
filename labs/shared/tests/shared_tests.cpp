@@ -230,6 +230,34 @@ TEST_CASE("a settings row is found by its label, in the order of settings_rows")
     }
 }
 
+TEST_CASE("a lab that passes its view gets VIEW as the first row, and every other row one place lower") {
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    std::size_t view = 0;
+    const kinetra::ChoiceRow passed{
+        "VIEW", {"2D", "2.5D", "3D"}, [&] { return view; }, [&](std::size_t option) { view = option; }};
+    const auto rows = kinetra_lab::with_cards(
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"MOVE"},
+                                   {"TELEPORT"}, {kinetra::ActionRow{"EXPORT", [] {}}}, passed),
+        "demo");
+    REQUIRE(rows.size() == 10);
+    const auto &choice = std::get<kinetra::ChoiceRow>(rows.front());
+    CHECK(choice.label == "VIEW");
+    CHECK(choice.options == std::vector<std::string>{"2D", "2.5D", "3D"});
+    CHECK(choice.card == "demo.settings.view");
+    choice.choose(2);
+    CHECK(view == 2);
+    CHECK(choice.chosen() == 2);
+    CHECK(kinetra_lab::settings_row("VIEW", 1, true) == 0);
+    for (const auto *label :
+         {"STATISTICS", "DEBUG MODE", "FRAME TIMES", "CALM MODE", "SOUND", "VOLUME", "SIM CONTROLS"}) {
+        CAPTURE(label);
+        CHECK(kinetra_lab::settings_row(label, 1, true) == kinetra_lab::settings_row(label, 1) + 1);
+    }
+    CHECK_THROWS_AS(kinetra_lab::settings_row("VIEW", 1), std::runtime_error);
+}
+
 TEST_CASE("MY DATA's action rows come after VOLUME and before the help sections, in their own order") {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;

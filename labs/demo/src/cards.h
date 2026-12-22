@@ -655,6 +655,14 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "demo.settings.view",
+            "View",
+            "Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.",
+            "Only the camera moves; the agents and their physics run the same in every view.",
+            "Walk behind a crate and press TAB.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "demo.settings.volume",
             "Volume",
             "Sets how loud every sound plays, from 0 (silent) to 1; it starts at 0.3.",
