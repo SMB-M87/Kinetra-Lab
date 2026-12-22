@@ -4,6 +4,7 @@
 
 #include <kinetra/simulation/diagnostic_record.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/trail.h>
 #include <kinetra/view/zoom_control.h>
 
@@ -57,7 +58,8 @@ class ViewControl {
     }
     void frame_scene_now(kinetra::Camera2D &camera, Vec2 floor);
     void update_camera(kinetra::Camera2D &camera, Vec2 floor);
-    void move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 drag);
+    void move_camera(kinetra::Camera2D &camera, float wheel_steps, Vec2 drag, Vec2 pointer = {},
+                     kinetra::SceneView view = {});
     void follow_selected(kinetra::Camera2D &camera, const Simulation &simulation) const;
     kinetra::ZoomControl &zoom() { return zoom_; }
 

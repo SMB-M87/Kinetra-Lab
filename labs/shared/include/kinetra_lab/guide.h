@@ -14,6 +14,7 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/gestures.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/layout.h>
 
@@ -40,6 +41,7 @@ struct GuideMemory {
     bool silent{};
     std::function<std::vector<kinetra::ActionRow>()> data_rows{};
     std::shared_ptr<PageFiles> files{};
+    kinetra::SceneView view{};
 };
 
 class RunSettings {
@@ -206,13 +208,22 @@ class Guide {
         return on_help(pointer.mouse, kinetra::Device::mouse, density) ? without_presses(input) : input;
     }
 
+    const kinetra::SceneView &view() const { return memory_->view; }
+
     void frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed,
+               kinetra::Runtime *runtime, bool panel, const std::function<void(kinetra::ui::Frame &)> &screen,
+               const LiveCard &live = {}) {
+        frame(input, kinetra::SceneCamera{camera}, elapsed, runtime, panel, screen, live);
+    }
+
+    void frame(const kinetra::Input &input, const kinetra::SceneCamera &eye, double elapsed,
                kinetra::Runtime *runtime, bool panel, const std::function<void(kinetra::ui::Frame &)> &screen,
                const LiveCard &live = {}) {
         if (runtime)
             theme_ = runtime->theme();
         actions_ = actions(input, actions_);
-        kinetra::ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(camera.viewport), state_, runtime);
+        kinetra::ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(eye.camera().viewport), state_,
+                                 runtime);
         screen(frame);
         if (!panel)
             kinetra::ui::help_button(frame, help_rect(), explain_, help_card_, help_rivals());
@@ -221,7 +232,7 @@ class Guide {
         if (explain_.on && live) {
             const auto &entries = frame.explained().entries();
             const auto pointer = kinetra::ui_actions(input).point.position;
-            if (const auto *hit = kinetra::ui::explained_at(frame.explained(), pointer, camera))
+            if (const auto *hit = kinetra::ui::explained_at(frame.explained(), pointer, eye))
                 if (auto card = live(static_cast<std::size_t>(hit - entries.data()), *hit)) {
                     std::vector<kinetra::ui::ExplainCard> cards{std::move(*card)};
                     cards.insert(cards.end(), catalog_.cards().begin(), catalog_.cards().end());
@@ -229,7 +240,7 @@ class Guide {
                     catalog = &with_live;
                 }
         }
-        const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, camera, elapsed, clear_);
+        const auto shown = kinetra::ui::explain_mode(frame, explain_, *catalog, eye, elapsed, clear_);
         shown_ = shown.card ? std::optional{*shown.card} : std::nullopt;
         explained_ = frame.explained();
         if (memory_->settings)
