@@ -483,32 +483,29 @@ TEST_CASE("a measurement counts from its start: no standstill is longer than the
 }
 
 TEST_CASE(
-    "a copied and a restored simulation give the same wait-for graph after a tick, and timers from zero") {
-    auto simulation = factory(every_policy(), 2);
-    std::size_t compared = 0;
-    while (compared < 3) {
-        REQUIRE(simulation.ticks() < 40000);
+    "a copied and a restored simulation give the same wait-for graph, and count their timers from zero") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    while (simulation.fleet().timers.replans < 3)
         simulation.tick();
-        if (simulation.ticks() % 50 != 0 || simulation.wait_graph().waits().empty() ||
-            simulation.fleet().timers.replans == 0)
-            continue;
-        ++compared;
-        CAPTURE(simulation.ticks());
-        std::stringstream stored;
-        simulation.store(stored);
-        auto restored = Simulation::restored(stored);
-        auto copied = simulation;
-        CHECK(restored.fingerprint() == simulation.fingerprint());
-        CHECK(restored.fleet().timers.replans == 0);
-        CHECK(holders_of_all(copied) == holders_of_all(simulation));
-        for (int tick = 0; tick < 20; ++tick) {
-            simulation.tick();
-            restored.tick();
-            copied.tick();
-            REQUIRE(holders_of_all(restored) == holders_of_all(simulation));
-            REQUIRE(holders_of_all(copied) == holders_of_all(simulation));
-        }
+    std::stringstream stored;
+    simulation.store(stored);
+    auto restored = Simulation::restored(stored);
+    auto copied = simulation;
+    CHECK(restored.fingerprint() == simulation.fingerprint());
+    CHECK(restored.fleet().timers.replans == 0);
+    CHECK(holders_of_all(copied) == holders_of_all(simulation));
+    std::size_t waits = 0;
+    for (int tick = 0; tick < 200; ++tick) {
+        simulation.tick();
+        restored.tick();
+        copied.tick();
+        waits += simulation.wait_graph().waits().size();
+        REQUIRE(holders_of_all(restored) == holders_of_all(simulation));
+        REQUIRE(holders_of_all(copied) == holders_of_all(simulation));
     }
+    CHECK(waits > 0);
 }
 
 TEST_CASE("planning metrics refuse every limit that is not positive and finite") {
