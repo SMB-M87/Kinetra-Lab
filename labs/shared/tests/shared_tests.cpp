@@ -594,3 +594,18 @@ TEST_CASE("text all in capitals reads in sentence case, and other text stays as 
     CHECK(kinetra_lab::sentence_case("My Scene") == "My Scene");
     CHECK(kinetra_lab::sentence_case("").empty());
 }
+
+TEST_CASE("the running item's dot is lit while the simulation runs and dim while it is paused") {
+    const auto theme = kinetra::ui::default_theme();
+    const auto same = [](kinetra::Color a, kinetra::Color b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+    };
+    REQUIRE_FALSE(same(theme.colors.on, theme.colors.dim));
+    const auto running = kinetra_lab::running_item(theme, true);
+    const auto paused = kinetra_lab::running_item(theme, false);
+    CHECK(running.name.empty());
+    CHECK(running.value == "Running");
+    CHECK(same(running.dot.value(), theme.colors.on));
+    CHECK(paused.value == "Paused");
+    CHECK(same(paused.dot.value(), theme.colors.dim));
+}
