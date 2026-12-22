@@ -26,6 +26,8 @@ std::string evo_habitat_name(EvoHabitat habitat);
 EvoHabitat evo_habitat_named(std::string_view name);
 inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{
     EvoHabitat::one_line, EvoHabitat::open_world, EvoHabitat::river};
+std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t habitat,
+                                            const std::shared_ptr<kinetra_lab::GuideMemory> &guide);
 constexpr std::size_t evo_card(EvoHabitat habitat) {
     std::size_t card = 0;
     while (evo_cards.at(card) != habitat)

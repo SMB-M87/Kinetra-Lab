@@ -12,6 +12,7 @@
 #include "kinetra_lab/settings.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
+#include "launcher/attract.h"
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
 #include <kinetra/runtime/debug_menu.h>
@@ -1154,4 +1155,49 @@ TEST_CASE("a preview renders without touching the run's audio") {
     session->advance(1.0 / 60.0, input.next_frame(), runtime.camera);
     session->render(runtime);
     CHECK(runtime.audio().settings().volume == 0.3f);
+}
+
+TEST_CASE("every attract scene draws above its caption, on a desktop and a phone, without a sound") {
+    for (const auto [width, height] : {std::pair{1280, 720}, std::pair{390, 844}}) {
+        CAPTURE(width);
+        Runtime runtime("Launcher attract", width, height);
+        runtime.reader().read_back(true);
+        runtime.poll(false);
+        runtime.audio().apply({.on = true, .volume = 0.5f});
+        const launcher::Options options{demo::default_agent_count, 42, dotio::default_difficulty};
+        auto settings = launcher::attract(options, launcher::applications(options));
+        const std::size_t scenes = settings.scenes.size();
+        settings.idle_seconds = 0.5;
+        settings.scene_seconds = 0.5;
+        AttractMode attract(std::move(settings));
+        const Vec2 viewport = runtime.camera.viewport;
+        const AttractLayout layout(viewport);
+        const Color bar = runtime.theme().colors.title_bar, text = runtime.theme().colors.bright;
+        attract.step(0, {}, viewport);
+        std::vector<std::size_t> drawn;
+        for (int frame = 0; frame < 200 && drawn.size() < scenes; ++frame) {
+            const auto step = attract.step(1.0 / 30, {}, viewport);
+            if (!attract.session())
+                continue;
+            attract.draw(runtime);
+            if (step != AttractStep::started && step != AttractStep::changed)
+                continue;
+            drawn.push_back(attract.scene().value());
+            CAPTURE(drawn.back());
+            runtime.poll(false);
+            attract.draw(runtime);
+            const Aabb strip{{0, layout.bar.top() + 1}, {viewport.x, viewport.y - 1}};
+            CHECK_MESSAGE(inked(runtime, strip, text) > 100, "the caption is in the bar");
+            const Aabb left{strip.min, {4, strip.max.y}}, right{{viewport.x - 4, strip.min.y}, strip.max};
+            CHECK_MESSAGE(inked(runtime, left, text) + inked(runtime, right, text) == 0,
+                          "and fits between its edges");
+            const Aabb picture{{0, 0}, layout.picture.size};
+            const auto channels = pixels(runtime, picture);
+            CHECK_MESSAGE(inked(runtime, picture, bar, 0) < int(channels.size() / 3), "the scene is drawn");
+        }
+        CHECK(drawn == std::vector<std::size_t>{0, 1, 2, 3});
+        CHECK(runtime.audio().settings().volume == 0.5f);
+        CHECK_FALSE(runtime.audio().available());
+        CHECK(glGetError() == GL_NO_ERROR);
+    }
 }

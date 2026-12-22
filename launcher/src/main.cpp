@@ -8,6 +8,7 @@
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/storage.h"
 #include "launcher/applications.h"
+#include "launcher/attract.h"
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -171,8 +172,10 @@ int main(int argc, char **argv) {
             initial = launcher::selection(*initial_variant, options);
         else if (scene)
             initial = launcher::scene_selection(options, registrations);
+        auto bindings = launcher::launcher_bindings(options);
+        bindings.attract = launcher::attract(options, registrations);
         const int frames = kinetra::run_launcher(runtime, std::move(registrations), initial, frame_limit,
-                                                 launcher::launcher_bindings(options));
+                                                 std::move(bindings));
         std::cout << frames << " frames\n";
     } catch (const std::exception &error) {
         std::cerr << "Kinetra: " << error.what() << '\n';
