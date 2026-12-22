@@ -614,10 +614,8 @@ TEST_CASE("The pose does not depend on where in the park a ride is or which way 
             here.hold(state, 1, moves);
             there.hold(moved(state), 1, moves);
             for (std::size_t joint = 0; joint < joint_count; ++joint)
-                if (joint != static_cast<std::size_t>(Joint::left_elbow) &&
-                    joint != static_cast<std::size_t>(Joint::right_elbow))
-                    apart = std::max(apart, gap(kinetra::to_world(elsewhere, here.pose().joints[joint]),
-                                                there.pose().joints[joint]));
+                apart = std::max(apart, gap(kinetra::to_world(elsewhere, here.pose().joints[joint]),
+                                            there.pose().joints[joint]));
         }
         CHECK(apart < 5e-3f);
     };

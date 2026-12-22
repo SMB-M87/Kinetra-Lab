@@ -122,12 +122,15 @@ class RiderFigure {
     static Aim shifted(Aim aim, kinetra::Vec3 by);
     static Aim mixed(const Aim &a, const Aim &b, float share);
     bool strokes(std::size_t foot) const;
-    void place(const Aim &aim);
+    static RiderPose joined(const Aim &aim, std::array<kinetra::Vec3, 2> &elbow_sides);
+    static float room(const kinetra::SolidScene &scene, const Aim &aim);
+    Aim lie_down(const kinetra::SolidScene &scene, kinetra::Vec3 from);
+    void place();
 
     Footing footing_;
     Posture coming_, posture_;
     float push_phase_{1}, push_share_{}, push_toward_{1};
-    float way_{1}, heading_{};
+    float way_{1}, heading_{}, turn_wait_{};
     bool was_fallen_{};
     kinetra::Vec3 weight_{};
     Aim aim_;

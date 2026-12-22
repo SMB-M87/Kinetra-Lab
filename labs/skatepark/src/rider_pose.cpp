@@ -24,13 +24,17 @@ constexpr float push_begins = 0.8f, push_drop = 0.05f, push_pitch = 0.15f, push_
 constexpr float pelvis_turn = 0.2f, chest_turn = 0.45f, head_turn = 1.25f;
 constexpr float free_feet_lift = 0.14f;
 constexpr float in_the_air = 0.05f;
-constexpr float posture_seconds = 0.07f, push_stop_seconds = 0.05f, quickest_settling = 0.08f;
+constexpr float posture_seconds = 0.07f, push_stop_seconds = 0.05f, quickest_settling = 0.06f;
 constexpr float fall_seconds = 0.45f, get_up_seconds = 0.6f;
 
 constexpr float fall_drop = 0.75f, clearance = 0.12f, wall_gap = 0.01f, settle_drop = 0.5f;
 constexpr float steepest_bed = 0.3f, slide_speed = 0.5f;
 constexpr Vec3 elbow_hint{-0.37f, 0.61f, -0.7f};
+constexpr float stretched_arm = 0.01f;
 constexpr float elbow_share = 0.2f;
+constexpr float heading_step = 0.35f, seconds_between_turns = 0.15f;
+constexpr int headings_each_way = 8;
+constexpr float free_of_the_park = 0.02f, worth_turning = 0.01f;
 constexpr float beside_board = 0.45f;
 
 struct Key {
@@ -171,14 +175,19 @@ RiderFigure::RiderFigure(const kinetra::SolidScene &scene, const RiderState &rid
     : footing_(footing), was_fallen_(ride.stance == Stance::fallen), weight_(ride.board.position) {
     for (std::size_t arm = 0; arm < posture_.arms.size(); ++arm)
         coming_.arms[arm].hold = hold_of(Grab::none, side(arm));
+    if (pushes(ride)) {
+        push_phase_ = 1 - ride.push_left / feel::push_seconds;
+        push_share_ = 1;
+        push_toward_ = leading(footing_, ride.travel);
+    }
     ease(coming_, wanted(ride, {}), 1);
     posture_ = coming_;
     aim_ = riding(ride);
     if (was_fallen_) {
         heading_ = kinetra::signed_angle({1, 0}, {ride.board.forward().x, ride.board.forward().y});
-        aim_ = lying(scene, ride.board.position, heading_);
+        aim_ = lie_down(scene, ride.board.position);
     }
-    place(aim_);
+    place();
 }
 
 RiderFigure::Posture RiderFigure::wanted(const RiderState &ride, const RiderMoves &moves) const {
@@ -236,6 +245,32 @@ void RiderFigure::follow_push(const RiderState &ride) {
         push_share_ = std::max(push_share_ - feel::tick_seconds / push_stop_seconds, 0.f);
 }
 
+float RiderFigure::room(const kinetra::SolidScene &scene, const Aim &aim) {
+    std::array sides{elbow_hint, mirrored(elbow_hint, -1)};
+    float least = free_of_the_park;
+    for (const Vec3 joint : joined(aim, sides).joints)
+        if (const auto near = scene.nearest(joint, free_of_the_park))
+            least = std::min(least, near->surface.distance);
+    return least;
+}
+
+RiderFigure::Aim RiderFigure::lie_down(const kinetra::SolidScene &scene, Vec3 from) {
+    turn_wait_ = seconds_between_turns;
+    const float first = heading_;
+    Aim best = lying(scene, from, first);
+    float most = room(scene, best);
+    for (int i = 1; i <= 2 * headings_each_way && most < free_of_the_park; ++i) {
+        const float turn = static_cast<float>((i + 1) / 2) * (i % 2 == 0 ? -heading_step : heading_step);
+        const Aim aim = lying(scene, from, first + turn);
+        if (const float space = room(scene, aim); space > most + worth_turning || space >= free_of_the_park) {
+            best = aim;
+            most = space;
+            heading_ = first + turn;
+        }
+    }
+    return best;
+}
+
 float RiderFigure::come_nearer(float seconds) {
     const float before = way_ * way_;
     way_ = std::min(way_ + feel::tick_seconds / seconds, 1.f);
@@ -249,9 +284,12 @@ RiderFigure::Aim RiderFigure::fall(const kinetra::SolidScene &scene, const kinet
             kinetra::length(board.velocity) > slide_speed ? kinetra::normalized(board.velocity) : Vec3{};
         heading_ = kinetra::signed_angle({1, 0}, {facing.x - slide.x, facing.y - slide.y});
         way_ = 0;
+        turn_wait_ = 0;
     }
     const Vec3 moved = board.position - weight_;
-    const Aim fresh = lying(scene, board.position, heading_);
+    turn_wait_ -= feel::tick_seconds;
+    const Aim fresh =
+        turn_wait_ <= 0 ? lie_down(scene, board.position) : lying(scene, board.position, heading_);
     return mixed(shifted(aim_, moved), fresh, std::min(come_nearer(fall_seconds), quickest_settling));
 }
 
@@ -262,7 +300,10 @@ RiderFigure::Aim RiderFigure::get_up(const kinetra::SolidScene &scene, const Rid
         const Vec3 facing = kinetra::rotated(front, frame.rotation);
         heading_ = kinetra::signed_angle({1, 0}, {facing.x, facing.y});
         way_ = 0;
-        return lying(scene, kinetra::to_world(frame, {-beside_board, 0, feel::stand}), heading_);
+        const Vec3 above = kinetra::to_world(frame, up * feel::stand);
+        const Vec3 beside = kinetra::to_world(frame, {-beside_board, 0, feel::stand});
+        const auto wall = scene.sweep(above, beside, body::pelvis_radius);
+        return lie_down(scene, wall ? wall->center : beside);
     }
     if (way_ >= 1)
         return standing;
@@ -347,15 +388,16 @@ RiderFigure::Aim RiderFigure::mixed(const Aim &a, const Aim &b, float share) {
     return aim;
 }
 
-void RiderFigure::place(const Aim &aim) {
-    const auto set = [this](Joint joint, Vec3 at) { pose_.joints[static_cast<std::size_t>(joint)] = at; };
+RiderPose RiderFigure::joined(const Aim &aim, std::array<Vec3, 2> &elbow_sides) {
+    RiderPose pose;
+    const auto set = [&pose](Joint joint, Vec3 at) { pose.joints[static_cast<std::size_t>(joint)] = at; };
     const auto beside = [](Joint first, std::size_t limb, int step) {
         const int stride = first == Joint::left_shoulder ? 3 : 4;
         return static_cast<Joint>(static_cast<int>(first) + static_cast<int>(limb) * stride + step);
     };
-    pose_.pelvis = aim.pelvis_turn;
-    pose_.chest = aim.chest_turn;
-    pose_.head = aim.head_turn;
+    pose.pelvis = aim.pelvis_turn;
+    pose.chest = aim.chest_turn;
+    pose.head = aim.head_turn;
     const kinetra::Pose chest = chest_of(aim);
     const Vec3 neck = kinetra::to_world(chest, up * body::neck);
     set(Joint::pelvis, aim.pelvis);
@@ -365,12 +407,15 @@ void RiderFigure::place(const Aim &aim) {
     for (std::size_t i = 0; i < 2; ++i) {
         const Vec3 shoulder = kinetra::to_world(chest, left * (side(i) * body::shoulder_width));
         const Vec3 hand = kinetra::to_world(chest, aim.hands[i]);
-        const Vec3 bend = kinetra::lerp(elbow_sides_[i], mirrored(elbow_hint, side(i)), elbow_share);
+        const Vec3 bend = kinetra::lerp(elbow_sides[i], mirrored(elbow_hint, side(i)), elbow_share);
         const auto arm = kinetra::two_joint_reach(shoulder, hand, body::upper_arm, body::lower_arm,
                                                   kinetra::rotated(bend, aim.chest_turn));
         const Vec3 along = kinetra::normalized(arm.end - shoulder), bent = arm.joint - shoulder;
-        elbow_sides_[i] = kinetra::normalized(
-            kinetra::rotated(bent - along * dot(bent, along), kinetra::conjugate(aim.chest_turn)));
+        const Vec3 aside = bent - along * dot(bent, along);
+        elbow_sides[i] =
+            kinetra::length(aside) > stretched_arm
+                ? kinetra::rotated(kinetra::normalized(aside), kinetra::conjugate(aim.chest_turn))
+                : bend;
         set(beside(Joint::left_shoulder, i, 0), shoulder);
         set(beside(Joint::left_shoulder, i, 1), arm.joint);
         set(beside(Joint::left_shoulder, i, 2), arm.end);
@@ -384,9 +429,16 @@ void RiderFigure::place(const Aim &aim) {
         set(beside(Joint::left_hip, i, 1), leg.joint);
         set(beside(Joint::left_hip, i, 2), leg.end);
         set(beside(Joint::left_hip, i, 3), leg.end + kinetra::rotated({body::foot, 0, drop}, aim.feet[i]));
-        const bool planted = !was_fallen_ && way_ >= 1 && !strokes(i) && posture_.lift < 1e-3f && leg.reached;
-        (i == 0 ? pose_.left_foot_on_board : pose_.right_foot_on_board) = planted;
+        (i == 0 ? pose.left_foot_on_board : pose.right_foot_on_board) = leg.reached;
     }
+    return pose;
+}
+
+void RiderFigure::place() {
+    pose_ = joined(aim_, elbow_sides_);
+    const bool stands = !was_fallen_ && way_ >= 1 && posture_.lift < 1e-3f;
+    pose_.left_foot_on_board = pose_.left_foot_on_board && stands && !strokes(0);
+    pose_.right_foot_on_board = pose_.right_foot_on_board && stands && !strokes(1);
 }
 
 void RiderFigure::step(const kinetra::SolidScene &scene, const RiderState &ride, const RiderMoves &moves) {
@@ -396,7 +448,7 @@ void RiderFigure::step(const kinetra::SolidScene &scene, const RiderState &ride,
     aim_ = ride.stance == Stance::fallen ? fall(scene, ride.board) : get_up(scene, ride);
     was_fallen_ = ride.stance == Stance::fallen;
     weight_ = ride.board.position;
-    place(aim_);
+    place();
 }
 
 }
