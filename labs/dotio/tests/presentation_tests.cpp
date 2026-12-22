@@ -3440,3 +3440,53 @@ TEST_CASE("an arrow that hits in a Dotio session reddens the edge of the view fo
         CHECK(edge() < before + 20);
     }
 }
+
+TEST_CASE("the end screen takes over from ROUND OVER in a Dotio session: its place shows no text any more") {
+    Runtime runtime("Dotio round over", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = dotio::initial_zoom;
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    memory->accessibility->calm = true;
+    auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), runtime.camera);
+    auto theme = dotio::theme();
+    theme.motion = ui::calm_motion;
+    const auto place =
+        dotio::moment_text_layout(session->application(), theme, runtime.camera,
+                                  kinetra::drawn_text_width(runtime, dotio::round_text), false);
+    const Vec2 size =
+        Vec2{kinetra::drawn_text_width(runtime, dotio::round_text), font::cap_height} * place.scale;
+    const Vec2 corner = place.center - size / 2;
+    const auto brightness = [&] {
+        session->render(runtime);
+        const auto &frame = runtime.reader().frame();
+        std::vector<int> drawn;
+        for (int y = int(corner.y); y < int(corner.y + size.y); ++y)
+            for (int x = int(corner.x); x < int(corner.x + size.x); ++x) {
+                const auto pixel = frame.pixel(x, y);
+                drawn.push_back(pixel[0] + pixel[1] + pixel[2]);
+            }
+        return drawn;
+    };
+    const auto before = brightness();
+    auto &world = session->application().simulation();
+    world.get_player().health = 5;
+    world.add_arrow(world.get_player().body.position - Vec2{40, 0}, {60, 0});
+    session->advance(end_frame, input.next_frame(), runtime.camera);
+    REQUIRE(world.round_over());
+    REQUIRE(session->end_screen() == nullptr);
+    const auto shown = brightness();
+    std::vector<std::size_t> letters;
+    for (std::size_t at = 0; at < shown.size(); ++at)
+        if (shown[at] > before[at] + 150)
+            letters.push_back(at);
+    REQUIRE_MESSAGE(letters.size() > shown.size() / 10, "the text does not show before the end screen");
+    frames_until_end_screen(*session, input, runtime.camera);
+    REQUIRE(session->end_screen() != nullptr);
+    const auto after = brightness();
+    const auto bright = [&](std::size_t at) { return after[at] > 150; };
+    const auto left = std::ranges::count_if(letters, bright);
+    CAPTURE(letters.size());
+    CHECK_MESSAGE(left < std::ssize(letters) / 10, "ROUND OVER stays under the end screen");
+}
