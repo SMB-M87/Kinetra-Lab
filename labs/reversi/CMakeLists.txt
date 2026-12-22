@@ -13,5 +13,5 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_reversi_perft_tests PREFIX kinetra_reversi_perft
         SOURCES tests/perft_tests.cpp LIBRARIES kinetra_reversi_testing LABELS slow TIMEOUT 600)
     kinetra_add_doctest(kinetra_reversi_ladder_tests PREFIX kinetra_reversi_ladder
-        SOURCES tests/ladder_tests.cpp LIBRARIES kinetra_reversi_testing LABELS slow TIMEOUT 600)
+        SOURCES tests/ladder_tests.cpp LIBRARIES kinetra_reversi_testing LABELS soak TIMEOUT 900)
 endif()

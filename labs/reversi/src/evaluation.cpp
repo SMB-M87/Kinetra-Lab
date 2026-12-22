@@ -50,18 +50,18 @@ constexpr Bitboard all_corners =
 struct Balance {
     const Position &position;
 
-    int discs(Bitboard squares = ~Bitboard{0}) const {
+    kinetra::GameValue discs(Bitboard squares = ~Bitboard{0}) const {
         return disc_count(position.of(Side::black) & squares) -
                disc_count(position.of(Side::white) & squares);
     }
-    int mobility() const {
+    kinetra::GameValue mobility() const {
         return disc_count(placements(position, Side::black)) - disc_count(placements(position, Side::white));
     }
-    int stability() const {
+    kinetra::GameValue stability() const {
         return disc_count(stable_discs(position, Side::black)) -
                disc_count(stable_discs(position, Side::white));
     }
-    int last_disc() const {
+    kinetra::GameValue last_disc() const {
         const bool mover_is_last = disc_count(position.empty()) % 2 == 1;
         return mover_is_last == (position.to_move == Side::black) ? 1 : -1;
     }
@@ -124,7 +124,7 @@ Evaluation count_discs(const Position &position) {
 
 Evaluation weigh_squares(const Position &position) {
     const Balance balance{position};
-    int squares = 0;
+    kinetra::GameValue squares = 0;
     for (Bitboard discs = position.of(Side::black); discs != 0; discs &= discs - 1)
         squares += square_weights[static_cast<std::size_t>(std::countr_zero(discs))];
     for (Bitboard discs = position.of(Side::white); discs != 0; discs &= discs - 1)
@@ -139,7 +139,7 @@ Evaluation weigh_squares(const Position &position) {
 Evaluation weigh_strategy(const Position &position) {
     const Balance balance{position};
     const StrategyWeights &weights = phase_of(position);
-    int corner_value = weights.corner * balance.discs(all_corners);
+    kinetra::GameValue corner_value = weights.corner * balance.discs(all_corners);
     for (const Corner &corner : corners) {
         if ((position.empty() & corner.corner) == 0)
             continue;
