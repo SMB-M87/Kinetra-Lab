@@ -217,9 +217,10 @@ TEST_CASE("Between two ticks the rider is drawn between them, and a rider put el
         CHECK(apart(motion.seen(share), before) < 1e-4f);
 }
 
-TEST_CASE("Eight riders on boards in the park keep the frame budget, the oval shadow left out") {
+TEST_CASE("Eight riders on boards in the park keep the frame budget with cast shadows, the oval left out") {
     constexpr int riders = 8;
-    constexpr std::size_t most_draws = 40, park_and_sky = 2, most_triangles = 150000;
+    constexpr std::size_t most_draws = 40, park_and_sky = 2, most_triangles = 150000,
+                          kept_for_the_surroundings = 15000;
     const skatepark::RiderModel model;
     const skatepark::SkateboardModel boards;
     const skatepark::ParkModel park(skatepark::reference_park());
@@ -238,7 +239,7 @@ TEST_CASE("Eight riders on boards in the park keep the frame budget, the oval sh
     }
     const std::size_t with_cast_shadows = 2 * (meshes.size() + 1) + park_and_sky;
     CHECK(with_cast_shadows <= most_draws);
-    CHECK(park.triangles() + triangles(pieces).size() < most_triangles);
+    CHECK(park.triangles() + 2 * triangles(pieces).size() < most_triangles - kept_for_the_surroundings);
     Pieces one;
     model.show(rider.figure.pose(), 1, one);
     std::set<const kinetra::LitMesh *> own;
