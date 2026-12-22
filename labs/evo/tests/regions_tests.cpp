@@ -668,7 +668,8 @@ TEST_CASE("the chronicle tells once when a grazer comes in sight of a place, and
     {
         auto observed = walking_world(walkers, settings);
         evo::saves::ObservationFolder folder(directory);
-        evo::Observatory observatory(folder, observed, std::array<std::string_view, 1>{"one"});
+        const std::array<std::string_view, 1> tribes{"one"};
+        evo::Observatory observatory(folder, observed, tribes);
         evo::testing::run(observed, 660);
         observatory.observe(observed);
         observatory.close(observed);
