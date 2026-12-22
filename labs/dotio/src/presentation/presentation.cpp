@@ -96,7 +96,9 @@ std::span<const Run> drawing_runs(SceneView view) {
 constexpr SolidHeight bolt_rise{solid_height::player / 2 - world_length(Bolt::radius),
                                 2 * world_length(Bolt::radius)};
 constexpr double arrival_seconds = 0.4;
+constexpr float gift_ring_width = 0.12f, gift_disc_radius = 0.68f, gift_disc_opacity = 0.3f;
 constexpr float arrow_width = 0.06f, arrow_length = 30, arrow_height = 0.1f;
+constexpr SolidHeight gift_rise{0, 0.2f};
 constexpr SolidHeight arrow_rise{(solid_height::enemy - arrow_height) / 2, arrow_height};
 
 class RuntimeRenderer {
@@ -167,6 +169,36 @@ class RuntimeRenderer {
             stroke({0, 0.9f}, {0, -0.2f});
             runtime_.solids().circle(at + Vec2{0, -0.72f} * size, std::max(width * 0.75f, size * 0.16f), rise,
                                      ink);
+            break;
+        }
+    }
+    void draw_gift(const dotio::Gift &gift) const {
+        const auto at = to_world(gift.position);
+        const float outer = world_length(Pickups::radius) + gift_ring_width / 2;
+        if (!visible(at, {outer, outer}))
+            return;
+        const auto color = traits_of(gift.kind).color;
+        auto dim = color;
+        dim.a = gift_disc_opacity;
+        const float step = kinetra::distinct_height_in_view_heights *
+                           runtime_.camera.world_length(runtime_.camera.viewport.y);
+        const auto layer = [step](int over) {
+            return SolidHeight{gift_rise.base, gift_rise.height + static_cast<float>(over) * step};
+        };
+        const auto solids = runtime_.solids();
+        solids.circle(at, outer, layer(0), color);
+        solids.circle(at, outer - gift_ring_width, layer(1), dotio::state_color::floor);
+        solids.circle(at, gift_disc_radius, layer(2), dim);
+        switch (gift.kind) {
+        case dotio::GiftKind::mana: {
+            const std::array<Vec2, 4> diamond{at + Vec2{0, -0.48f}, at + Vec2{0.35f, 0}, at + Vec2{0, 0.48f},
+                                              at + Vec2{-0.35f, 0}};
+            solids.polygon(diamond, layer(3), color);
+            break;
+        }
+        case dotio::GiftKind::health:
+            solids.line(at - Vec2{0.36f, 0}, at + Vec2{0.36f, 0}, 0.25f, layer(3), color);
+            solids.line(at - Vec2{0, 0.36f}, at + Vec2{0, 0.36f}, 0.25f, layer(3), color);
             break;
         }
     }
@@ -295,6 +327,7 @@ class WorldDrawing {
                 draw_walls(run);
                 if (run.floor)
                     draw_under_bodies();
+                draw_gifts(run);
                 draw_crates(run);
                 draw_bodies(run);
                 if (run.over)
@@ -403,6 +436,13 @@ class WorldDrawing {
                                          to_world(partner->body->body.position), aid_width,
                                          layer_color::encounter);
         }
+    }
+
+    void draw_gifts(Run run) const {
+        if (!run.solids)
+            return;
+        for (const auto &gift : world_.gifts())
+            renderer_.draw_gift(gift);
     }
 
     void draw_crates(Run run) const {
@@ -636,6 +676,23 @@ void draw_moments(Runtime &runtime, Simulation &world, const Feedback &feedback,
                           world_length(player.body.radius) + 2 * width, feedback_color::hurt);
     }
 }
+
+void draw_gift_label(Runtime &runtime, const Simulation &world, const Feedback &feedback, SceneView view) {
+    const auto &label = feedback.gift();
+    if (!label.pop.started())
+        return;
+    const SceneCamera eye{runtime.camera, view};
+    const Vec3 at = kinetra::at_height(to_world(label.at - world.world_offset()), 0);
+    const auto on_screen = eye.screen(at);
+    if (!on_screen)
+        return;
+    const auto &viewport = runtime.camera.viewport;
+    const float scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
+    const float above = world_length(2 * Pickups::radius) * eye.pixels_per_unit(at);
+    const auto &gift = traits_of(label.kind);
+    kinetra::draw_text_pop(runtime, gift.taken_text, *on_screen - Vec2{0, above}, scale, gift.color,
+                           label.pop, {.outline = dotio::state_color::floor});
+}
 }
 
 void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
@@ -658,6 +715,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         auto hurt = feedback_color::hurt;
         hurt.a = kinetra::feedback_playful.flash_opacity;
         kinetra::draw_flash(runtime, feedback->flash(), hurt, {{0, 0}, runtime.camera.viewport});
+        draw_gift_label(runtime, world, *feedback, view);
         if (feedback->pop().started()) {
             const auto place = moment_text_layout(application, theme, runtime.camera,
                                                   kinetra::drawn_text_width(runtime, feedback->text()),

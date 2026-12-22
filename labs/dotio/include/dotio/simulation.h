@@ -9,6 +9,7 @@
 #include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
 #include "dotio/entities/neighbors.h"
+#include "dotio/entities/pickups.h"
 #include "dotio/entities/player.h"
 #include "dotio/entities/projectiles.h"
 #include "dotio/moments.h"
@@ -56,6 +57,7 @@ class Simulation {
     int offset_row_{}, offset_column_{};
     std::array<int, 4> resident_cells_{-1, -1, -1, -1};
     Crates crates_;
+    Pickups pickups_;
     Projectiles projectiles_;
     Moments moments_;
     EnemyPassing passing_;
@@ -143,6 +145,10 @@ class Simulation {
                         kinetra::Vec2 retained_half, float elapsed = 0);
     void update_objects(float delta);
     const auto &get_objects() const { return crates_.all(); }
+    const std::vector<Gift> &gifts() const { return pickups_.all(); }
+    const std::vector<math::GridEntry> &taken_gifts() const { return pickups_.taken(); }
+    void add_gift(const Gift &gift) { pickups_.add(gift); }
+    void take_gifts();
 
     float get_tick_rate() const;
 

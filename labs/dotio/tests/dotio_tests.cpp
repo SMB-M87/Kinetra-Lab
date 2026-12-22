@@ -929,7 +929,7 @@ TEST_CASE("a pursuer whose target moved where no route leads keeps the route it 
 TEST_CASE("a game tick runs all its systems and the enemies decide in every third one") {
     dotio::GameTick tick;
     CHECK(tick.all_enabled());
-    static_assert(dotio::GameTick::size == 11);
+    static_assert(dotio::GameTick::size == 12);
     static_assert(std::remove_cvref_t<decltype(tick.system<4>())>::interval == 3);
     static_assert(std::is_same_v<std::remove_cvref_t<decltype(tick.system<5>())>, dotio::PassEnemies>);
     auto world = std::make_unique<dotio::Simulation>();

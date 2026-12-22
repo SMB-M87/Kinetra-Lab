@@ -75,6 +75,10 @@ void Feedback::advance(double elapsed, Simulation &simulation, const kinetra::ui
         pop_.stop();
         text_ = {};
     }
+    gift_.pop.advance(elapsed);
+    gift_.left -= std::max(elapsed, 0.0);
+    if (gift_.left <= 0)
+        gift_.pop.stop();
     const auto offset = simulation.world_offset();
     for (const auto &moment : simulation.moments()) {
         const auto at = moment.at + offset;
@@ -92,6 +96,13 @@ void Feedback::advance(double elapsed, Simulation &simulation, const kinetra::ui
         case MomentKind::touch:
             ring(at, feedback_color::touch);
             swell_.trigger();
+            break;
+        case MomentKind::gift:
+            ring(at, moment.color);
+            gift_.at = at;
+            gift_.kind = moment.gift;
+            gift_.left = gift_text_seconds;
+            gift_.pop.start();
             break;
         case MomentKind::death:
             shake_.add(1);

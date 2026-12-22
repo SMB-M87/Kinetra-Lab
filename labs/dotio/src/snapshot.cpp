@@ -6,6 +6,7 @@
 #include "dotio/difficulty.h"
 #include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
+#include "dotio/entities/pickups.h"
 #include "dotio/entities/player.h"
 #include "dotio/entities/projectiles.h"
 #include "dotio/entities/weapon.h"
@@ -42,7 +43,7 @@ using kinetra::StateWriter;
 namespace {
 
 constexpr std::string_view state_tag = "dotio-state";
-constexpr std::uint32_t state_version = 2;
+constexpr std::uint32_t state_version = 3;
 
 [[noreturn]] void invalid(const std::string &what) {
     throw std::runtime_error("Invalid dotio state: " + what);
@@ -257,6 +258,31 @@ void Crates::restore_state(StateReader &in) {
     crates_ = std::move(crates);
 }
 
+void Pickups::store_state(StateWriter &out) const {
+    out.count("gifts", gifts_.size());
+    for (const auto &gift : gifts_) {
+        out.line("gift") << gift.kind << gift.position << gift.lasts << gift.ticks_left;
+        write(out, gift.dead_end);
+    }
+    out.count("gifts.taken", taken_.size());
+    for (const auto &cell : taken_)
+        write(out.line("taken"), cell);
+}
+void Pickups::restore_state(StateReader &in) {
+    std::vector<Gift> gifts(in.count("gifts"));
+    for (auto &gift : gifts) {
+        in.line("gift");
+        gift.kind = in.choice(GiftKind::health);
+        in >> gift.position >> gift.lasts >> gift.ticks_left;
+        gift.dead_end = read_optional_cell(in);
+    }
+    std::vector<math::GridEntry> taken(in.count("gifts.taken"));
+    for (auto &cell : taken)
+        cell = read_cell(in.line("taken"));
+    gifts_ = std::move(gifts);
+    taken_ = std::move(taken);
+}
+
 void Projectiles::store_state(StateWriter &out) const {
     store_pool(out, "arrows", arrows_);
     store_pool(out, "bolts", bolts_);
@@ -400,6 +426,7 @@ void Simulation::store(std::ostream &out) const {
     store_pool(state, "enemies", enemies_);
     grid_.store_state(state);
     crates_.store_state(state);
+    pickups_.store_state(state);
     projectiles_.store_state(state);
     passing_.store_state(state);
     pursuit_.store_state(state);
@@ -449,6 +476,7 @@ void Simulation::restore(std::istream &in) {
     restore_pool(state, "enemies", enemies_);
     grid_.restore_state(state);
     crates_.restore_state(state);
+    pickups_.restore_state(state);
     projectiles_.restore_state(state);
     passing_.restore_state(state);
     pursuit_.restore_state(state, grid_, decltype(enemies_)::capacity);
@@ -481,6 +509,14 @@ std::uint64_t Simulation::fingerprint() const {
     const auto &bolts = projectiles_.bolt_pool();
     for (std::size_t i = 0; i < std::remove_cvref_t<decltype(bolts)>::capacity; ++i)
         add_object(bolts.at(i));
+    for (const auto &gift : pickups_.all()) {
+        hash.add(static_cast<int>(gift.kind));
+        hash.add(gift.position);
+    }
+    for (const auto &cell : pickups_.taken()) {
+        hash.add(cell.row);
+        hash.add(cell.column);
+    }
     hash.add(grid_.revision());
     hash.add(offset_row_);
     hash.add(offset_column_);

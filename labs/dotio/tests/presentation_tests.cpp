@@ -4768,6 +4768,7 @@ struct FeedbackScene {
     Runtime runtime;
     dotio::Application application{42};
     dotio::Feedback feedback{42};
+    SceneView view{};
 
     FeedbackScene(Vec2 size, bool calm)
         : runtime("Dotio feedback", static_cast<int>(size.x), static_cast<int>(size.y)) {
@@ -4792,7 +4793,7 @@ struct FeedbackScene {
     }
     Pixels pixels(bool with_feedback = true) {
         dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{}, nullptr, {},
-                      nullptr, {}, with_feedback ? &feedback : nullptr);
+                      nullptr, {}, with_feedback ? &feedback : nullptr, view);
         const auto &frame = runtime.reader().frame();
         Pixels drawn;
         for (int y = 0; y < frame.height; ++y)
@@ -4907,6 +4908,89 @@ TEST_CASE("a ring in Dotio is drawn at its enemy, and a touch swells the player 
             scene.advance(1);
             CHECK(scene.pixels() == before);
         }
+}
+
+TEST_CASE(
+    "Dotio's gifts and what a pickup gave show on a desktop and on a phone, mana and health in their own "
+    "shape (#478)") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}})
+        for (const bool calm : {false, true}) {
+            CAPTURE(size.x);
+            CAPTURE(calm);
+            FeedbackScene scene(size, calm);
+            const auto before = scene.pixels();
+            const Vec2 at = scene.player() - Vec2{0, 100};
+            const Vec2 center = scene.runtime.camera.world_to_screen(dotio::to_world(at));
+            const float reach =
+                dotio::world_length(dotio::Pickups::radius) * scene.runtime.camera.pixels_per_unit;
+            std::array<Pixels, 2> drawn;
+            for (const auto kind : {dotio::GiftKind::mana, dotio::GiftKind::health}) {
+                CAPTURE(static_cast<int>(kind));
+                const auto &gift = dotio::traits_of(kind);
+                scene.world().add_gift({.kind = kind, .position = at});
+                const auto lying = scene.pixels();
+                drawn[static_cast<std::size_t>(kind)] = lying;
+                const auto place = scene.changed(before, lying);
+                CHECK(length(place.center() - center) < 1.5f);
+                CHECK(place.size.x == doctest::Approx(2 * reach).epsilon(0.12));
+                CHECK(place.size.y == doctest::Approx(2 * reach).epsilon(0.12));
+                CHECK(pixels_of(scene.runtime, gift.color) > 300);
+
+                auto &player = scene.world().get_player();
+                const Vec2 home = player.body.position;
+                player.body.position = at;
+                scene.world().take_gifts();
+                player.body.position = home;
+                scene.advance(1.0 / 60);
+                CHECK(scene.pixels() != before);
+                scene.advance(kinetra::feedback_playful.pulse_seconds);
+                const auto named = scene.pixels();
+                const auto text = scene.changed(before, named);
+                CHECK(pixels_of(scene.runtime, gift.color) > 50);
+                CHECK(text.size.x > 60);
+                CHECK(text.left() >= 4);
+                CHECK(text.right() <= size.x - 4);
+                CHECK(text.center().x == doctest::Approx(center.x).epsilon(0.02));
+                CHECK(text.bottom() < center.y - reach);
+                CHECK(text.top() > kinetra::SettingsOverlay::toolbar_height);
+                scene.advance(dotio::gift_text_seconds);
+                CHECK(scene.pixels() == before);
+            }
+            const auto wide = static_cast<std::size_t>(size.x);
+            int apart = 0;
+            for (std::size_t i = 0; i < before.size(); ++i) {
+                const auto lit = [&](std::size_t kind) {
+                    const auto &pixel = drawn[kind][i];
+                    return std::max({pixel[0], pixel[1], pixel[2]}) > 200;
+                };
+                const Vec2 pixel{static_cast<float>(i % wide), static_cast<float>(i / wide)};
+                apart += length(pixel - center) < reach / 2 && lit(0) != lit(1);
+            }
+            CHECK_MESSAGE(apart > 40, "mana and health have the same shape");
+        }
+}
+
+TEST_CASE("a Dotio gift and the text of its pickup show in every view (#478)") {
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        FeedbackScene scene({1280, 720}, false);
+        scene.view = view;
+        const auto before = scene.pixels();
+        const Vec2 at = scene.player() + Vec2{100, 0};
+        scene.world().add_gift({.kind = dotio::GiftKind::mana, .position = at});
+        const auto lying = scene.changed(before, scene.pixels());
+        CHECK(lying.size.x > 25);
+        CHECK(lying.size.x < 90);
+        scene.world().get_player().body.position += Vec2{60, 0};
+        scene.world().take_gifts();
+        scene.world().get_player().body.position -= Vec2{60, 0};
+        scene.advance(1.0 / 60);
+        scene.advance(kinetra::feedback_playful.pulse_seconds);
+        const auto text = scene.changed(before, scene.pixels());
+        CHECK(text.size.x > 60);
+        CHECK(text.center().x == doctest::Approx(lying.center().x).epsilon(0.02));
+        CHECK(text.bottom() < lying.center().y);
+    }
 }
 
 TEST_CASE("Dotio's moment texts stand inside the upper third, clear of the player, the map and the bars") {

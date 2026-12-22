@@ -1,11 +1,11 @@
-kinetra-run 2 dotio-replay 1
+kinetra-run 2 dotio-replay 2
 seed 42
 config difficulty hard
 config kills 0
 config date 2026-12-20
 config hit-ticks 198 242 283 329 377 714 746 794 831 889 930
 checks sparse
-start tick 0 fingerprint b364123d8e46e54e
+start tick 0 fingerprint 26f9d2d46be79702
 command 0 steps 1
 command 0 view 44a00000 44480000
 command 0 go 3f800000 00000000
@@ -42,7 +42,7 @@ command 41 steps 2
 command 42 steps 1
 command 44 steps 2
 command 45 steps 1
-frame 45 tick 60 fingerprint fbe2956780108bb7
+frame 45 tick 60 fingerprint 4b3274374ffedb85
 command 48 steps 2
 command 49 steps 1
 command 51 steps 2
@@ -74,7 +74,7 @@ command 85 steps 1
 command 88 steps 2
 command 89 steps 1
 command 91 steps 2
-frame 91 tick 120 fingerprint 577c53bc03ddebb7
+frame 91 tick 120 fingerprint ecbed501274896fc
 command 92 steps 1
 command 93 cease
 command 94 steps 2
@@ -108,7 +108,7 @@ command 133 shoot 43a301d5 c39ef27c
 command 134 steps 2
 command 135 steps 1
 command 138 steps 2
-frame 138 tick 181 fingerprint 1d49b4ea20b30819
+frame 138 tick 181 fingerprint a4499e8dc0841be7
 command 139 steps 1
 command 141 steps 2
 command 142 steps 1
@@ -141,7 +141,7 @@ command 179 steps 1
 command 181 steps 2
 command 182 steps 1
 command 184 steps 2
-frame 184 tick 241 fingerprint e3795ea1185f7d0f
+frame 184 tick 241 fingerprint 0954f9127d7ee7fc
 command 185 steps 1
 command 186 shoot 43a3e66f c3a48f51
 command 188 steps 2
@@ -176,7 +176,7 @@ command 226 cease
 command 228 steps 2
 command 229 steps 1
 command 231 steps 2
-frame 231 tick 302 fingerprint 0660805aa558f0f0
+frame 231 tick 302 fingerprint 02067471d90d10d7
 command 232 steps 1
 command 234 steps 2
 command 235 steps 1
@@ -209,7 +209,7 @@ command 272 steps 1
 command 274 steps 2
 command 275 steps 1
 command 278 steps 2
-frame 278 tick 363 fingerprint 26d3b38a1ea6636b
+frame 278 tick 363 fingerprint 8938b5925b1e8497
 command 279 steps 1
 command 280 go 00000000 bf800000
 command 280 cease
@@ -244,7 +244,7 @@ command 320 shoot 43a17ffc c3a43d72
 command 321 steps 2
 command 322 steps 1
 command 324 steps 2
-frame 324 tick 423 fingerprint d48dd6f885e56a78
+frame 324 tick 423 fingerprint b202ec77516c97fc
 command 325 steps 1
 command 328 steps 2
 command 329 steps 1
@@ -277,7 +277,7 @@ command 365 steps 1
 command 368 steps 2
 command 369 steps 1
 command 371 steps 2
-frame 371 tick 484 fingerprint 985f28e8fecbbb63
+frame 371 tick 484 fingerprint df252a2e82d668bc
 command 372 steps 1
 command 373 shoot 43a3271b c3a20346
 command 374 steps 2
@@ -312,7 +312,7 @@ command 413 cease
 command 414 steps 2
 command 415 steps 1
 command 418 steps 2
-frame 418 tick 545 fingerprint 5d06ae89d7930303
+frame 418 tick 545 fingerprint 84eccb0701454023
 command 419 steps 1
 command 421 steps 2
 command 422 steps 1
@@ -345,7 +345,7 @@ command 459 steps 1
 command 461 steps 2
 command 462 steps 1
 command 464 steps 2
-frame 464 tick 605 fingerprint 93c78daf9adc794a
+frame 464 tick 605 fingerprint eeacb0876d9fa00c
 command 465 steps 1
 command 466 cease
 command 468 steps 2
@@ -380,7 +380,7 @@ command 506 shoot 43a1666a c3a30f52
 command 508 steps 2
 command 509 steps 1
 command 511 steps 2
-frame 511 tick 666 fingerprint a19a588e232dfa01
+frame 511 tick 666 fingerprint e9184cdd299dd18b
 command 512 steps 1
 command 514 steps 2
 command 515 steps 1
@@ -413,7 +413,7 @@ command 552 steps 1
 command 554 steps 2
 command 555 steps 1
 command 558 steps 2
-frame 558 tick 727 fingerprint 5fe09d7e5194d092
+frame 558 tick 727 fingerprint 6bdb16a0b3c6c02f
 command 559 steps 1
 command 560 go bf800000 00000000
 command 560 shoot 43a4a8ed c39cb850
@@ -449,7 +449,7 @@ command 600 cease
 command 601 steps 2
 command 602 steps 1
 command 604 steps 2
-frame 604 tick 787 fingerprint 65525402efb12706
+frame 604 tick 787 fingerprint c53d194805661833
 command 605 steps 1
 command 608 steps 2
 command 609 steps 1
@@ -483,7 +483,7 @@ command 645 steps 1
 command 648 steps 2
 command 649 steps 1
 command 651 steps 2
-frame 651 tick 848 fingerprint 6b4f1a27f748328d
+frame 651 tick 848 fingerprint 2902fc5dbdd37fe1
 command 652 steps 1
 command 653 cease
 command 654 steps 2
@@ -517,7 +517,7 @@ command 693 shoot 43a4a716 c39f8346
 command 694 steps 2
 command 695 steps 1
 command 698 steps 2
-frame 698 tick 909 fingerprint 74d798b8e76299d6
+frame 698 tick 909 fingerprint f3f60957ec51f01a
 command 699 steps 1
 command 701 steps 2
 command 702 steps 1
@@ -529,5 +529,5 @@ command 709 steps 1
 command 711 steps 2
 command 712 steps 1
 command 714 steps 2
-frame 714 tick 930 fingerprint f9f7c22480b69aea
+frame 714 tick 930 fingerprint 3775352f7ba663b9
 end 715

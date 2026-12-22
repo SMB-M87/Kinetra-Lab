@@ -91,6 +91,23 @@ inline kinetra::ControlArray observed_walls(Simulation &world, kinetra::Vec2 off
     return walls;
 }
 
+inline constexpr float observed_gift_reach = 32;
+
+inline kinetra::ControlArray observed_gifts(const Simulation &world, kinetra::Vec2 from,
+                                            kinetra::Vec2 offset) {
+    kinetra::ControlArray gifts;
+    for (const auto &gift : world.gifts()) {
+        if (kinetra::length(gift.position - from) > observed_gift_reach * world_units)
+            continue;
+        const auto position = to_world(gift.position + offset);
+        gifts.emplace_back(kinetra::ControlObject{{"kind", traits_of(gift.kind).name},
+                                                  {"x", position.x},
+                                                  {"y", position.y},
+                                                  {"radius", world_length(Pickups::radius)}});
+    }
+    return gifts;
+}
+
 inline kinetra::ControlValue observation(Application &application, bool over) {
     auto &world = application.simulation();
     const auto offset = world.world_offset();
@@ -119,6 +136,7 @@ inline kinetra::ControlValue observation(Application &application, bool over) {
                                   {"enemies", std::move(enemies)},
                                   {"arrows", std::move(arrows)},
                                   {"walls", observed_walls(world, offset)},
+                                  {"gifts", observed_gifts(world, player.body.position, offset)},
                                   {"round", kinetra::ControlObject{{"seconds", world.survival_seconds()},
                                                                    {"kills", world.round_kills()},
                                                                    {"over", over}}}};

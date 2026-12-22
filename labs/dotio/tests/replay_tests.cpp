@@ -1,5 +1,6 @@
 #include "dotio/application.h"
 #include "dotio/difficulty.h"
+#include "dotio/navigation/route.h"
 #include "dotio/replay.h"
 #include "dotio/round.h"
 
@@ -7,6 +8,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <fstream>
@@ -175,10 +177,14 @@ TEST_CASE("a replay of another kind, version or a damaged one is refused with it
     CHECK(open_replay(other_kind).refusal.starts_with("Not a Dotio replay: "));
 
     auto other_version = text;
-    other_version.replace(other_version.find("dotio-replay 1"), 14, "dotio-replay 7");
+    other_version.replace(other_version.find("dotio-replay 2"), 14, "dotio-replay 7");
     CHECK(open_replay(other_version).refusal ==
-          "Made by Dotio replay version 7; this Dotio plays version 1.");
-    CHECK(replay_refusal_of_version(7) == "Made by Dotio replay version 7; this Dotio plays version 1.");
+          "Made by Dotio replay version 7; this Dotio plays version 2.");
+    CHECK(replay_refusal_of_version(7) == "Made by Dotio replay version 7; this Dotio plays version 2.");
+
+    auto before_gifts = text;
+    before_gifts.replace(before_gifts.find("dotio-replay 2"), 14, "dotio-replay 1");
+    CHECK(open_replay(before_gifts).refusal == "Made by Dotio replay version 1; this Dotio plays version 2.");
 
     auto cut = text.substr(0, text.size() / 2);
     CHECK(open_replay(cut).refusal.starts_with("Not a Dotio replay: "));
@@ -294,8 +300,51 @@ TEST_CASE("a replay keeps under 60 KB a minute of play at 60 and 144 frames a se
         }
 }
 
+TEST_CASE("a run that fetches a gift replays to its end, also after a jump back over the pickup (#478)") {
+    Live live(6, Difficulty::easy);
+    live.camera.viewport = {1280, 720};
+    auto &world = live.application.simulation();
+    std::uint64_t taken = 0;
+    while (live.application.ticks_total() < taken + 60 * 5) {
+        const auto from = world.get_player().body.position;
+        const auto far = [from](const Gift &gift) { return kinetra::length(gift.position - from); };
+        auto route = plan_route(world.grid(), from, std::ranges::min(world.gifts(), {}, far).position);
+        REQUIRE_FALSE(route.empty());
+        Commands commands;
+        commands.direction = kinetra::flip_y(kinetra::normalized(PassWithin{30}(from, route) - from));
+        for (const auto &enemy : world.get_enemies())
+            if (enemy.is_active && !enemy.frozen &&
+                (!commands.shoot || kinetra::length(enemy.body.position - from) <
+                                        kinetra::length(from_world(commands.aim) - from))) {
+                commands.shoot = true;
+                commands.aim = to_world(enemy.body.position);
+            }
+        live.recorder.before_frame(live.application, live.seed, live.difficulty);
+        live.application.advance(1.0 / 60, commands, live.camera);
+        live.recorder.after_frame(live.application);
+        REQUIRE_FALSE(world.round_over());
+        if (taken == 0 && !world.taken_gifts().empty())
+            taken = live.application.ticks_total();
+    }
+    REQUIRE(taken > 0);
+    const auto text = live.recorder.finish(live.application, "2026-12-22");
+    REQUIRE(text);
+    ReplayPlayer player(opened(*text));
+    play_to_end(player);
+    CHECK_FALSE(player.divergence());
+    CHECK(player.finished());
+    CHECK(player.shown().simulation().taken_gifts() == world.taken_gifts());
+    player.seek(taken - 1);
+    while (player.seeking())
+        player.advance(0);
+    CHECK(player.shown().simulation().taken_gifts().empty());
+    play_to_end(player);
+    CHECK_FALSE(player.divergence());
+    CHECK(player.shown().fingerprint() == live.application.fingerprint());
+}
+
 TEST_CASE("the kept replay of a version still plays on this build (#477)") {
-    std::ifstream in(DOTIO_TEST_DATA "/replay-v1-seed-42.txt");
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v2-seed-42.txt");
     REQUIRE(in);
     std::ostringstream text;
     text << in.rdbuf();
@@ -307,7 +356,7 @@ TEST_CASE("the kept replay of a version still plays on this build (#477)") {
 
 TEST_CASE("the debug view draws trails in a replay, outlasts a jump back and changes no tick (#1171)" *
           doctest::test_suite("long")) {
-    std::ifstream in(DOTIO_TEST_DATA "/replay-v1-seed-42.txt");
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v2-seed-42.txt");
     REQUIRE(in);
     std::ostringstream text;
     text << in.rdbuf();
@@ -337,7 +386,7 @@ TEST_CASE("the debug view draws trails in a replay, outlasts a jump back and cha
 }
 
 TEST_CASE("write the kept replay of this version" * doctest::skip()) {
-    std::ofstream(DOTIO_TEST_DATA "/replay-v1-seed-42.txt") << played_run(42, Difficulty::hard);
+    std::ofstream(DOTIO_TEST_DATA "/replay-v2-seed-42.txt") << played_run(42, Difficulty::hard);
 }
 
 TEST_CASE("a recording gives its replay once, and a recorder that saw no frame gives none (#477)") {
