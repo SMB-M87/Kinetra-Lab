@@ -607,6 +607,26 @@ TEST_CASE("Dotio's UPS meter measures against the set rate times the slow motion
     CHECK(off.strip.panel.size.x == 0);
 }
 
+TEST_CASE("Dotio's UPS meter stays full in every slow motion while the game keeps up (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    for (std::size_t speed = 0; speed < kinetra::TimeControl::speeds.size(); ++speed) {
+        CAPTURE(application.time().speed());
+        for (int frame = 0; frame < 130; ++frame)
+            application.advance(1.0 / 60, {}, camera);
+        double least = 1;
+        for (int frame = 0; frame < 240; ++frame) {
+            application.advance(1.0 / 60, {}, camera);
+            least = std::min(
+                least, dotio::hud_layout(application, camera.viewport).statistics.back().at(1).meter.value());
+        }
+        CHECK(least >= 0.9);
+        application.time().slower();
+    }
+}
+
 TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sticks away from their rest "
           "(#1072)") {
     dotio::Application application(42);

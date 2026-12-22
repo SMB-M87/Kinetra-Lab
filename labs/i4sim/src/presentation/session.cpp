@@ -676,7 +676,7 @@ class FactorySession final : public kinetra_lab::Session {
     bool statistics_{true}, debug_{true}, frame_times_{};
     kinetra::TickBudget budget_;
     Feedback feedback_;
-    kinetra::RateCounter ups_{1};
+    kinetra::RateCounter ups_;
     kinetra::ui::TouchControls<FactoryAction> controls_{touch_controls()};
     FactoryActions actions_{};
     std::vector<std::uint64_t> panel_touches_;
