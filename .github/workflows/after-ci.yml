@@ -120,16 +120,17 @@ jobs:
           ref: main
           sparse-checkout: tools/ci
 
-      - name: Publish main's newest commit once, and again after a green rerun
+      - name: Publish main's newest commit, a green one newer than the site, and a green rerun
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: >-
           python3 -B tools/ci/pages_gate.py --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA"
-          --attempt "$ATTEMPT" --conclusion "$CONCLUSION"
+          --attempt "$ATTEMPT" --conclusion "$CONCLUSION" --site "$SITE"
 
   site:
     needs: [bench-data, newest]
