@@ -64,7 +64,7 @@ flowchart LR
 
 *Takeaway:* too high a UPS slows the world down, never the window.
 
-You can see it happen. In the statistics of Demo, Dotio, Evo and i4sim, UPS shows two numbers, the rate reached and the rate set, such as `48 / 60`. The bar under them is filled to the share that was reached, so a full bar means your computer keeps up. Slow motion is no shortfall: at half speed Demo, Dotio and Evo lower the set rate with it, and 60 reads `30 / 30`. Only i4sim keeps comparing with the full rate, so its bar is not full in slow motion.
+You can see it happen. In the statistics of Demo, Dotio and i4sim, and in Evo's in [debug mode](Evo-panels#what-debug-mode-adds), UPS shows two numbers, the rate reached and the rate set, such as `48 / 60`. The bar under them is filled to the share that was reached, so a full bar means your computer keeps up. Slow motion is no shortfall: at half speed Demo, Dotio and Evo lower the set rate with it, and 60 reads `30 / 30`. Only i4sim keeps comparing with the full rate, so its bar is not full in slow motion.
 
 Screenshots and videos are different. They must show the same thing on every machine, however busy it is. So the [capture tool](Tools-capture) lifts the limit and lets every tick run that is due (`run_every_due_tick()`).
 

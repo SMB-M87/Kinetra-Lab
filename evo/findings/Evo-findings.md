@@ -25,7 +25,7 @@ Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and foo
 - **Fire is what pays against hunters.** With it, a meadow holds almost half more grazers.
 - **Work pays the tribe and not the worker.** Whoever works less has more children.
 - **One creature founds a village in minutes**, and needs a sparse meadow to stay a family you can follow.
-- **Nobody has learned the ford yet**, at least not from one generation to the next.
+- **A family that knows its ford walks straighter to it**, but one generation does no better than the last.
 
 ## How to read a measurement
 
@@ -43,7 +43,7 @@ A few words return on every page:
 
 ## Schools and evolution
 
-Creatures learn by imitating agents of the other labs, and after that by evolving in a habitat. Both work. Graduates of a habitat win nearly all duels against the pupils they began as, except in the open world, where they win 38 of 48. Copying a neighbor helps only beginners. [Is school worth it?](Evo-findings-schools)
+Creatures learn by imitating agents of the other labs, and after that by evolving in a habitat. Both work. Graduates of a habitat win nearly all duels against the pupils they began as, except in the open world, where they win 38 of 48. Whether a graduate can found a family alone is another matter, and its exam does not show it. Copying a neighbor helps only beginners. [Is school worth it?](Evo-findings-schools)
 
 ## Hunters and calls
 
@@ -59,7 +59,7 @@ Evo opens on one founder. With ordinary food its family had some 170 members by 
 
 The first night takes few, the second is the test, and without the shelter of a fire three lines in ten die in it. [What the night does to one line](Evo-findings-night)
 
-On the river map, knowing the way first made trips more direct but starved whole lines. A rule that lets hungry creatures eat first saved the lines and cost the advantage. [Do creatures learn the ford?](Evo-findings-river)
+On the river map, knowing the way first made trips more direct but starved whole lines. A rule that lets hungry creatures eat first saved the lines, but asked for so much energy that nobody set out any more. With a lower bar the trips are straighter again and the lines live. [Do creatures learn the ford?](Evo-findings-river)
 
 ## Options of version 0.3.0
 

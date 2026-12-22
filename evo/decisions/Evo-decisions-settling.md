@@ -69,12 +69,21 @@ The knowledge is called ACROSS. A grazer that brings stone from the far bank to 
 
 It is not a craft, though, since nobody builds or carries it. In the code it is a bit beside the crafts (`across_know_how`). On the ladder it is the sixth rung, after FIELD, and only where a river lies.
 
-**A hungry grazer eats first.** One that knows ACROSS and has empty hands sets out only when it has the energy to breed (`breed_energy` times its mass). A trip takes 15 to 25 seconds, and before this rule grazers starved on the far bank and [whole lines died](Evo-findings-river#hunger-before-the-way-across). Two details matter:
+**A hungry grazer eats first.** A trip takes 15 to 25 seconds, and without a bar grazers starved on the far bank and [whole lines died](Evo-findings-river#hunger-before-the-way-across). One that knows ACROSS and has empty hands therefore needs a share of the energy that a child costs its body:
 
-- The bar ignores diligence. The lower bar that diligent grazers use for other work is what killed them here.
-- It holds only on the way out. A grazer that carries stone home walks toward its camp and its food.
+| Where it is | Share it needs |
+| --- | ---: |
+| In the camp whose ford it uses | 0.8 |
+| On the way from that camp over the ford, or on the far bank | 0.48 |
 
-The bar is deliberately strict, because not losing lines came first. The price is that the trip lost its advantage, so a lower bar is still an open question.
+- **Both bars lie below the price of a child.** A fed grazer has its child first and drops to half that energy. With a bar at the full price [nobody ever set out](Evo-findings-river#a-bar-that-nobody-reached).
+- **On the way the bar is lower**, or a grazer would turn round after a few steps. One that comes by without having left the camp may join too; most trips to the ford begin like that.
+- **Away from the way the ford does not pull.** Sending everyone home first gave the straightest trips, but cost grazers and lines.
+- **It keeps to one ford**: that of the camp whose way it is nearest to, and not that of the nearest camp, which changes as it walks. One that already stands in a ford crosses there.
+- **Lazy grazers turn back earlier**, as with [all work](Evo-settling).
+- **With stone in its hands no bar holds**, since it walks toward its camp and its food.
+
+The two shares are in [wayfaring.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/wayfaring.cpp).
 
 ## When a line has learned the ford
 
@@ -84,6 +93,8 @@ Its *directness* is the shortest possible walk through either ford divided by th
 
 A line has learned the ford when its latest generation is at least one and a half times as direct as its earliest and mostly takes the narrow ford. The claim needs at least 8 of 10 seeds. It is always read beside a control run in which nobody can learn the way (`--no-across`); without that control the claim would be true by construction.
 
+Trips can also be split at the moment a line's camp first knows a ford. Those after it are compared with the control's on the same seed, and not with the line's own trips before it. There are only about two of those per seed, made by the lucky ones who arrived, so they already look direct.
+
 By that rule [no line has learned it yet](Evo-findings-river), so the picture that would show "then and now" waits until the numbers support it.
 
-Two rules keep the bookkeeping small. Only the first 8 trips of each generation keep their path, one point every half second and 240 at most. A saved world stores the trips that are under way, without their path, and each camp's ford; finished trips are not stored.
+Two rules keep the bookkeeping small. Only the first 8 trips of each generation keep their path, one point every half second and 240 at most. A saved world stores the trips that are under way, without their path or the moment they set out for the ford, and each camp's ford; finished trips are not stored.

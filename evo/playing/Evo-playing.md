@@ -106,6 +106,7 @@ Debug mode is for whoever works on Evo. It works in both views and adds:
 - **The debug menu**, under Shift+Ctrl: the speed of the world, up to a million steps per second to let generations fly by, a restart, LAYERS with lines for speed, sight and goals, and SYSTEMS, where you [switch off a part of the tick](Launcher-overlays-debug#switching-systems-off).
 - **OVERLAYS**, colors over the ground for territory, food, firelight, smoke, hearing or energy. Click a row of the legend to hide its color.
 - **The whole brain** of the creature you clicked, with [every input on a row of its own](Evo-window#the-whole-brain). In LAB it takes the place of the creature's panel.
+- **Exact numbers under STATS**, with the census and the chronicle where [the window has room](Evo-panels#what-debug-mode-adds).
 
 SENSES and GOALS under LAYERS are the same two switches as in the SEE row.
 

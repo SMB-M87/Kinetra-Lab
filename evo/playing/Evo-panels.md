@@ -1,12 +1,11 @@
 # Evo's statistics and map
 
-While you play, Evo keeps its numbers out of the way. One button brings up a sheet that tells how each tribe is doing, how the population rose and fell, and what has happened so far. On land without an edge a small map is always at hand. This page tells what each panel shows.
+While you play, Evo keeps its numbers out of the way. One button brings up a sheet with a picture of your family: what its members died of, how many lived, and what they built. Debug mode adds the exact numbers. On land without an edge a small map is always at hand. This page tells what each panel shows.
 
 ## Table of contents
 
 - [The statistics sheet](#the-statistics-sheet)
-- [The census](#the-census)
-- [Population and chronicle](#population-and-chronicle)
+- [What debug mode adds](#what-debug-mode-adds)
 - [The flows panel](#the-flows-panel)
 - [The map](#the-map)
 - [The name of the world](#the-name-of-the-world)
@@ -16,43 +15,44 @@ While you play, Evo keeps its numbers out of the way. One button brings up a she
 
 ## The statistics sheet
 
-Press STATS in the top row. A sheet slides over the lower part of the window; the `×` or STATS closes it again. Evo always starts with it closed.
+Press STATS in the top row. A sheet slides over the lower part of the window; the `×` or STATS closes it again. Evo always starts with it closed, and PLAY and LAB show the same one.
 
-The counts stand on a dark strip, with names in grey and values bright:
+What does this family die of? That is the first thing you see. Every life so far is part of one bar, cut by how it ended: grey starved, blue died of old age, red was caught by a hunter, and gold is still alive. Each part carries its number. A part too small for its words has them outside the bar.
 
-- **The run:** whether it is running or paused, UPS, the time, births, deaths by their cause, and the seed. If you [helped by hand](Evo-hand#a-touched-run), each tool you used follows with its count.
-- **The generations:** the average and the highest, the average energy, how many are calling, and how many grazers were caught.
-- **What this world adds:** the damage to the rift's gate, the stones and wedges, or the camps with their fires, huts and so on, how diligent the grazers are on average, and the mines.
+Under the bar stands how the living are doing:
 
-The bar under UPS is full while your computer [keeps up](Launcher-overlays-time#when-the-computer-cannot-keep-up).
+- **The curve** shows how many lived, over the last ten simulated minutes at most. It is drawn against its own peak, which is named above it. Where hunters live in the world, they are red at its foot.
+- **Two rings** show the average energy, as a share of the most a body can hold, and in a settling world the average diligence.
+- **The generation** is the highest one alive. The births and the time the world has run stand by the heading or at the foot.
+- **The village** is a row of icons with a count: camps, fires, huts, fields, carts, kilns, metal and engines. A dim icon means there is none, so the row also shows what can still come. Mines, wedges and the rift have an icon only in a world where they play a part.
 
-On a computer the strip stands at the bottom left, and the sheet is as high as the panels on it need. On a phone the sheet holds only the strip, and covers at least a third of the screen.
+Hunters that come [by night](Evo-habitats-night#night-and-day) and leave at dawn are no part of these numbers. Hunters that stay are, also the ones you released yourself.
 
-When the strip gets too high, its letters shrink first. Then it leaves out rows from the last one up, but never the run and the generations.
+After you load a stored world the bar is complete, but the curve starts empty, because its points are not stored. Its title then says how far back it goes.
+
+The sheet covers about a third of the window. In a low window it leaves parts out instead of shrinking its letters.
 
 While it is open the sheet belongs to itself. A click or a finger that starts on it selects no creature, moves no camera and uses no tool, also not a touch button that happens to lie underneath. On a computer [your hand](Evo-hand) stays usable: it moves up and stands on the sheet's edge.
 
-## The census
+## What debug mode adds
 
-Above the strip is a row for each living tribe: its color, the school its founders came from, its number of grazers, and a bar with its share of all. In a settling world seven small icons follow, one for each [craft](Evo-settling#the-ladder-of-crafts). An icon fills in as soon as one member of the tribe knows that craft.
+Whoever studies a world needs exact numbers. In [debug mode](Evo-playing#settings-and-debug-mode) a dark strip above the picture has them: whether the world is running, UPS, the seed, the time, the food eaten, how many are calling, the exact averages, and what was delivered, mined or wedged. If you [helped by hand](Evo-hand#a-touched-run), each tool you used follows with its count. The bar under UPS is full while your computer [keeps up](Launcher-overlays-time#when-the-computer-cannot-keep-up).
 
-Below the tribes stand the hunters, the food lying around, and the births and deaths of the last minute.
+Three panels stand above the strip. They appear only on a computer, and only where the window has room for them below the map and beside the brain of a chosen creature:
 
-## Population and chronicle
-
-At the bottom right a graph shows the number of creatures over the last ten simulated minutes, with the hunters in red at its foot.
-
-Above it, in a settling world, the *chronicle* lists the last five events, newest first: a camp founded, a fire gone out, a craft found. In a narrow window the chronicle is hidden while the sheet is open, because the strip then takes the full width above the graph.
+- **The census** has a row for each living tribe: its color, the school its founders came from, its number of grazers, and a bar with its share of all. In a settling world seven small icons follow, one for each [craft](Evo-settling#the-ladder-of-crafts); an icon fills in as soon as one member of the tribe knows that craft. Below stand the hunters, those of the night included, the food lying around, and the births and deaths of the last minute.
+- **The chronicle** lists the last five events of a settling world, newest first: a camp founded, a fire gone out, a craft found.
+- **The flows panel** follows below.
 
 ## The flows panel
 
-This panel appears only in a world with [plants under a star](Evo-bodies-and-ecology-plants). It draws where the energy went during the last whole minute.
+This panel of debug mode appears only in a world with [plants under a star](Evo-bodies-and-ecology-plants). It draws where the energy went during the last whole minute.
 
 Four boxes stand in a row: LIGHT, PLANTS, GRAZERS and HUNTERS. Between them run bands, as thick as the energy that passed from one to the next. Other bands run down to two bars below: LITTER, for what died, and HEAT, for what was burned.
 
 You will notice how little arrives at the right. The lines below say it in numbers, such as GRAZERS TOOK 1/185 OF THE LIGHT. The thickness of the bands follows the square root of the energy. Otherwise the hunters' share would be too thin to see.
 
-The panel is empty until the first whole minute has passed, and it hides when the window is too low for it.
+The panel is empty until the first whole minute has passed.
 
 ## The map
 
@@ -72,8 +72,10 @@ A small panel at the top names the world, such as MAZE WITH HUNTERS. Its card, w
 
 ## In the code
 
-The panels are drawn by `render()` in [presentation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h), the map with Kinetra's `minimap`, which Dotio uses too. Two things are easy to break:
+The panels are drawn by `render()` in [presentation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/presentation.h), the map with Kinetra's `minimap`, which Dotio uses too. Four things are easy to break:
 
+- **The picture on the sheet is data before it is drawn.** `statistics_picture()` in [statistics.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/statistics.h) places every text, icon and part, and `draw_statistics_picture()` only draws them. The tests and the explain cards read the same places. A new number there needs a text or an icon, and a card.
+- **A total over all creatures must leave out the hunters of the night.** The world does not count those that left, so a sum with them would jump at dawn. `census(world, Counted::residents)` leaves them out.
 - **The bars of the census glide, so they need a memory.** The session keeps that memory (`census_state_`) and moves it on once per frame. Drawing with a fresh one each time, or moving it twice, makes the bars jump. It lives in the session because the `Application`, which runs without a window, knows nothing about drawing. With calm mode on, the bars do not glide.
 - **The sheet is drawn last and reads touches first.** Otherwise a finger on the sheet would also press the button under it.
 

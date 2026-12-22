@@ -25,13 +25,15 @@ You start this map with `--habitat river` in the lab's own program; add `--gradu
 
 At first a grazer crosses by accident. If it then finds a stone and brings it home, the tribe has learned something. The creature now knows the ford, the camp remembers which ford its fastest trip used, and other grazers of the tribe learn it at that camp's fire, exactly as they learn [the crafts](Evo-settling#how-know-how-travels).
 
-The game calls this ACROSS. A grazer that knows it, and whose camp wants stone, no longer wanders: it walks to its camp's ford and on to the stone field. ACROSS is also a sixth step on the ladder at the top of the screen, wherever a river lies. The step means that a line brought stone across, not that anyone learned it. It therefore still appears with `--no-across`, the option that switches the learning off so that it can be compared.
+The game calls this ACROSS. A grazer that knows it, and whose camp wants stone, no longer wanders: it walks to its camp's ford and on to the stone field. It sets out once it is well fed, a little before it could have a child, and turns back for food when it gets [too hungry on the way](Evo-decisions-settling#learning-the-way-across).
 
-So far no line walks more directly in later generations than in earlier ones, because ACROSS spreads through a tribe within a generation or two. The [findings](Evo-findings) compare lines with and without it.
+ACROSS is also a sixth step on the ladder at the top of the screen, wherever a river lies. The step means that a line brought stone across, not that anyone learned it. It therefore still appears with `--no-across`, the option that switches the learning off so that it can be compared.
+
+It helps: once a camp knows a ford, its line walks straighter to the stone than a line that cannot learn the way. A later generation does not walk straighter than an earlier one, because ACROSS spreads through a tribe within a generation or two. The [findings](Evo-findings-river) have the numbers.
 
 ## Measuring a trip
 
-A trip starts when a grazer is born or leaves its camp with empty hands, and ends when it picks up its first stone on the far bank. The world records how far it walked and how long the shortest possible walk through either ford was. The two together say how direct it was. With `--observe` every finished trip is written to a file ([observed runs](Evo-reference-observed#one-line-per-trip)).
+A trip starts when a grazer is born or leaves its camp with empty hands, and ends when it picks up its first stone on the far bank. The world records how far it walked and how long the shortest possible walk through either ford was. The two together say how direct it was. It also records when the ford became the grazer's goal, and how often it gave that up for food or other work. With `--observe` every finished trip is written to a file ([observed runs](Evo-reference-observed#one-line-per-trip)).
 
 ## What always holds
 

@@ -59,7 +59,7 @@ The night, the fire and the hand work like this today. The strip at the bottom, 
 
 By now there is a village, and a rival family below it. The trails are the heart of this picture. The gray ones belong to generation 1, which wandered and never found the ford. The gold ones belong to generation 12, which walks straight across. This is THEN AND NOW: what a family learned, shown instead of told.
 
-It is not built, because it would not be true yet. At the [river](Evo-habitats-river#learning-the-way-across), on its own map and in the large world, no family walks more directly in a late generation than in an early one. Knowledge of the ford spreads within a generation or two, so there is no slow learning to show. First a rule has to change, and then the measurement has to show the difference ([findings](Evo-findings-river#then-and-now-in-the-large-world)).
+It is not built, because it would not be true yet. At the [river](Evo-habitats-river#learning-the-way-across), on its own map and in the large world, a family that knows its ford does walk straighter than one that cannot learn it, but a late generation no straighter than an early one. Knowledge of the ford spreads within a generation or two, and few of one generation make the trip. First more of them have to go, and then the measurement has to show the difference ([findings](Evo-findings-river#then-and-now-in-the-large-world)).
 
 ## How a run ends
 

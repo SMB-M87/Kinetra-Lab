@@ -67,6 +67,8 @@ Then the world. For 120 seconds no creature may stand in the river outside a for
 
 Then learning. On seed 1 a line brings stone home within 300 seconds, its camp remembers a ford, and others learn the way at the fire. With `--no-across` creatures still cross, but nobody learns it; without that control the measurement would mean nothing.
 
+Knowing the way must also be *used*. A test that gives a grazer its energy by hand can give it an amount that no grazer has when it decides, and then passes on a rule that never acts. So one test lets a world run by itself and requires that grazers set out for the ford. Others try the energy just above and just below each bar, and a grazer that passes a second camp or stands in the other ford.
+
 A stored river goes on tick for tick, also when a grazer is carrying stone back. One limit is untested: only the first eight trips of a generation keep their path, and no test run makes more than five.
 
 ## The large world

@@ -157,6 +157,7 @@
 - [Why Evo's files and codes look as they do](Evo-decisions-formats)
 - [Why Evo has one large world, and an end to a run](Evo-decisions-line)
 - [Why Evo's screen and hand work this way](Evo-decisions-window)
+- [Why Evo's statistics are one bar](Evo-decisions-window-statistics)
 
 </details>
 

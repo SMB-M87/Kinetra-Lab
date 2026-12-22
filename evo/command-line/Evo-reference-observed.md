@@ -72,7 +72,11 @@ Why did the number of creatures jump? Perhaps somebody moved a slider. Each [cha
 
 ## One line per trip
 
-A line of `trips.jsonl` tells how a grazer on [the river](Evo-habitats-river) reached the stone: `walked`, the length it walked; `shortest`, the shortest possible walk; which `ford` it took; and whether it already `knew` the way. Shortest divided by walked says how direct it was. For the first eight trips of each generation there is also a `path`, a point every half second, at most 240 of them.
+A line of `trips.jsonl` tells how a grazer on [the river](Evo-habitats-river) reached the stone: `walked`, the length it walked; `shortest`, the shortest possible walk; which `ford` it took; and whether it already `knew` the way. Shortest divided by walked says how direct it was.
+
+`turns` counts how often it set out for the ford and gave up again. If it set out and arrived, `set_out_tick`, `set_out_walked` and `set_out_shortest` say when it did so for the last time, how far it had walked by then, and the shortest walk from there. Only trips that reached the stone are in the file.
+
+For the first eight trips of each generation there is also a `path`, a point every half second, at most 240 of them.
 
 ## The books of energy
 

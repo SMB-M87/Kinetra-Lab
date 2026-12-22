@@ -1,6 +1,6 @@
 # Do Evo's creatures learn the ford?
 
-On the river map all stone lies on the other side, and there are two places to cross: a narrow ford near the straight line, and a wide one. The hope was a beautiful picture, in which the twelfth generation walks straight to the ford where the first one wandered. The measurement says no. Creatures that know the way do walk better, but the knowledge spreads so fast that one generation does not differ from the next.
+On the river map all stone lies on the other side, and there are two places to cross: a narrow ford near the straight line, and a wide one. The hope was a beautiful picture, in which the twelfth generation walks straight to the ford where the first one wandered. The measurement says: half. A family whose camp knows a ford walks straighter to the stone than one that cannot learn it. But the knowledge spreads so fast that one generation does not differ from the next.
 
 ## Table of contents
 
@@ -8,6 +8,7 @@ On the river map all stone lies on the other side, and there are two places to c
 - [The river and its fords](#the-river-and-its-fords)
 - [Why generations do not differ](#why-generations-do-not-differ)
 - [Hunger before the way across](#hunger-before-the-way-across)
+- [A bar that nobody reached](#a-bar-that-nobody-reached)
 - [Then and now in the large world](#then-and-now-in-the-large-world)
 - [What is still open](#what-is-still-open)
 - [Measure it again](#measure-it-again)
@@ -66,29 +67,50 @@ The control did not change, as it should not: the rule acts only on those who kn
 
 **The lines live.** The one line that still dies is the same as in the control, and it dies before any trip. Families now end larger than without ACROSS.
 
-**The trip lost its advantage.** Knowers now walk no more directly than anyone else. A likely cause is that a grazer sets out from where it got fed and not from its camp. That was not checked.
+**The trip lost its advantage.** Knowers walked no more directly than anyone else. The next section tells why.
+
+## A bar that nobody reached
+
+*Why did knowing the way no longer help?* Because nobody used it. A grazer with the energy to breed has its child at once, and drops to half that energy before it decides where to go. On seeds 1 to 75, not one of 337 trips by a knower had set out for the ford.
+
+The [rule that holds today](Evo-decisions-settling#learning-the-way-across) asks for less: 0.8 of a child's energy to leave the camp, and 0.48 on the way. It was chosen on seeds 1 to 150 and then tried on 150 seeds that had no part in the choice, 451 to 600, on 2026-12-22. The table has the trips made after a line's camp knew a ford:
+
+| | Control | With ACROSS |
+| --- | ---: | ---: |
+| Trips | 905 | 1,264 |
+| Directness | 0.61 | 0.70 |
+| Time to the stone | 21 s | 17 s |
+| Narrow ford | 50% | 50% |
+| Lines that died out | 37 of 150 | 38 of 150 |
+| Mean living | 16.5 | 16.0 |
+
+**Knowing the way helps, and costs no lines.** On 56 of the 84 seeds that can be compared, the line walked straighter than its control (p = 0.0015), by 0.08 in the middle. From the moment a grazer last set out for the ford, its directness is 0.87.
+
+**The narrow ford is not learned.** Half the trips still take the wide one, and those are less direct (0.64 against 0.78). A camp keeps the ford of its fastest trip, but its knowers walk only to the ford it knows, so the other one is seldom tried.
+
+**Generations still do not differ**: on none of seeds 1 to 10 did a line learn the ford from one generation to the next.
 
 ## Then and now in the large world
 
-*May the picture of "then and now" be drawn there?* It would show the trails of generation 1 beside those of the latest generation. Four thresholds were written into the script before the run. It covered seeds 1 to 150, ten minutes each, and each seed once more with `--no-across`, on 2026-12-22:
+*May the picture of "then and now" be drawn there?* It would show the trails of generation 1 beside those of the latest generation. Four thresholds were written into the script before the first run. It covered seeds 1 to 150, ten minutes each, and each seed once more with `--no-across`, on 2026-12-22. This is the answer under today's rule, from the river start:
 
-| Rule | River start | Needed |
-| --- | --- | --- |
-| Enough trips for a picture | 23 seeds | 75 |
-| Now at least 1.5 times as direct as then | 23 of 23 | 80% |
-| Now looks straight: median directness | 0.655 | 0.70 |
-| It is learned: median gain over the control | 0.000 | 0.10 |
+| Rule | Result | Needed | Met |
+| --- | --- | --- | --- |
+| Enough trips for a picture | 53 seeds | 75 | no |
+| Now at least 1.5 times as direct as then | on enough of them | 80% | yes |
+| Now looks straight: median directness | 0.74 | 0.70 | yes |
+| It is learned: median gain over the control | not shown | 0.10 | no |
 
-**No.** Only the second rule was met, and it had to be: generation 1 needs no stone, so its trails never arrive and score 0. Knowing the way did not make the walk straighter. A line's first five trips scored 0.663 and its last five 0.657. The meadow start gave the same answer.
+**Not yet.** The second rule says little: generation 1 needs no stone, so its trails never arrive and score 0. What is missing is enough trips by a late generation, and a clear gain over the control in that generation.
 
-Families do cross: 141 of 150 made a trip, 838 in all. What is missing is a later generation that does it better.
+Knowing the way does help here as well. The lines made 1,391 trips against the control's 850. After the camp knew a ford they were straighter on 49 of 73 seeds (p = 0.002), again by 0.08 in the middle. 19 lines died out, against 16 in the control.
 
 ## What is still open
 
-- **Compare something else than generations**: a line's trips before its camp knows a ford against those after.
-- **Lower the bar**, for instance to the energy a grazer works from. Fed grazers would cross more often, and perhaps keep the better trip. The strict bar was chosen because not losing lines came first.
+- **More trips per generation.** On the river map only 96 of 834 generations made three trips or more, so few seeds can be compared at all. A rule that sends more grazers of one generation to the stone comes first.
+- **Trying the other ford**, which the knowers of a camp seldom do.
 
-Until one of these meets the four rules, Evo shows no "then and now" picture. The [reasons behind the map](Evo-decisions-settling#the-river) are with the decisions.
+Until the four rules are met, Evo shows no "then and now" picture. The [reasons behind the map](Evo-decisions-settling#the-river) are with the decisions.
 
 ## Measure it again
 
@@ -98,6 +120,7 @@ tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/rive
 tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/river-control -- --graduates --settle --one-founder --habitat river --no-across
 tools/evo_observe/ford.py /tmp/river
 tools/evo_observe/ford.py /tmp/river-control
+tools/evo_observe/ford.py /tmp/river --control /tmp/river-control
 tools/evo_observe/pace.py /tmp/river
 ```
 
