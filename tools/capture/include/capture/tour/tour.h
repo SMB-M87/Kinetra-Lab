@@ -130,6 +130,7 @@ class Tour {
     FrameSink sink_;
     kinetra::SessionHost host_;
     kinetra::LaunchMenu menu_;
+    kinetra::ScreenFade fade_;
     std::mt19937 random_;
     bool finished_{};
     long frames_{};
