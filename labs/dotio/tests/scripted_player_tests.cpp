@@ -8,6 +8,7 @@
 #include "kinetra_lab/guide.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -213,8 +214,9 @@ TEST_CASE("a held button without a click fires in Dotio and presses neither its 
     const auto layout = dotio::map_layout(application, dotio::theme(), camera.viewport, false);
     REQUIRE(layout.corner.has_value());
 
-    kinetra::Input input;
-    input.mouse_down = true;
+    kinetra::SyntheticInput input;
+    input.press_button(kinetra::MouseButton::left);
+    REQUIRE(input.next_frame().clicked);
     std::vector<kinetra::Vec2> points{layout.corner->center(), layout.minimize.center(),
                                       layout.opacity.center()};
     for (float y = 5; y < camera.viewport.y; y += 45)
@@ -224,13 +226,15 @@ TEST_CASE("a held button without a click fires in Dotio and presses neither its 
     for (const auto point : points) {
         CAPTURE(point.x);
         CAPTURE(point.y);
-        input.mouse = point;
+        const auto held = input.move_to(point).next_frame();
+        REQUIRE(held.mouse_down);
+        REQUIRE_FALSE(held.clicked);
         auto &player = application.simulation().get_player();
         player.cooldown = 0;
         player.mana = player.max_mana;
         for (auto &bolt : application.simulation().get_bolts())
             bolt.is_active = false;
-        session->advance(1.0 / 60, input, camera);
+        session->advance(1.0 / 60, held, camera);
         bool fired = false;
         for (auto &bolt : application.simulation().get_bolts())
             fired = fired || bolt.is_active;
