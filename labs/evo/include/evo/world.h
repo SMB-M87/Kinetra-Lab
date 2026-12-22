@@ -418,6 +418,7 @@ class World {
     kinetra::Aabb box_round(kinetra::Vec2 center) const;
     std::vector<kinetra::Vec2> homes() const;
     kinetra::Aabb region_resource_box(float home_share);
+    kinetra::Aabb first_ground() const;
     kinetra::Aabb resource_box();
     kinetra::Vec2 resource_point(float margin);
     void grow_wood_near_bank();

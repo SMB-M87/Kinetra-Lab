@@ -624,8 +624,11 @@ void World::use_camp(Camp &camp, Creature &creature) {
         camp.metal -= cost.metal;
         if (!knowing) {
             ++tally_.tries;
-            if (kinetra::uniform_unit(discovery_) >= settings_.craft_chance)
+            if (kinetra::uniform_unit(discovery_) >= settings_.craft_chance) {
+                if (has_regions())
+                    camp.stock[stone] += cost.stone;
                 return;
+            }
             creature.know_how |= bit(craft);
             ++tally_.found;
             chronicle_.push_back({ticks_, EventKind::craft_found, creature.tribe, craft});

@@ -667,11 +667,18 @@ std::vector<kinetra::Vec2> World::homes() const {
     return found;
 }
 
+kinetra::Aabb World::first_ground() const {
+    auto ground = bounds_;
+    if (has_regions() && settings_.start == Region::meadow)
+        ground.max.x = std::min(ground.max.x, region_river().near_x);
+    return ground;
+}
+
 kinetra::Aabb World::region_resource_box(float home_share) {
     if (!settings_.settling)
         return resource_box();
     if (tally_.fires_lit == 0)
-        return bounds_;
+        return first_ground();
     auto lived_in = homes();
     std::erase_if(lived_in, [this](kinetra::Vec2 home) {
         const auto box = box_round(home);
@@ -714,7 +721,7 @@ Creature World::founder_creature(bool mutate, Role role) {
 Creature World::make_founder_creature(const Founder &founder, bool mutate, std::optional<kinetra::Vec2> at,
                                       kinetra::Vec2 toward) {
     Creature creature;
-    creature.position = at ? *at : free_point(settings_.creature_radius * founder.body.size);
+    creature.position = at ? *at : free_point(settings_.creature_radius * founder.body.size, first_ground());
     if (!at && has_regions())
         toward = region_place(settings_.start).start;
     const auto inward = kinetra::normalized(-(creature.position - toward));

@@ -164,13 +164,15 @@ TEST_CASE("the places of the large world lie apart, and a line starts on clear g
     }
     CHECK_FALSE(evo::region_named("desert").has_value());
     const auto river = evo::region_river();
-    CHECK(river.near_x == doctest::Approx(46));
-    CHECK(river.far_x == doctest::Approx(49));
+    CHECK(river.near_x == doctest::Approx(22));
+    CHECK(river.far_x == doctest::Approx(25));
     CHECK(river.ford_low[0] == doctest::Approx(8));
     CHECK(river.ford_high[0] == doctest::Approx(10));
     CHECK(river.ford_low[1] == doctest::Approx(-15.5f));
     CHECK(river.ford_high[1] == doctest::Approx(-10.5f));
     CHECK(evo::region_place(Region::river).area.overlaps(river.stone_ground));
+    for (const auto &wall : evo::region_stone_walls(whole_map))
+        CHECK_FALSE((wall.min.x < river.far_x && wall.max.x > river.near_x));
 }
 
 TEST_CASE("the river start is the river map of today, moved") {
@@ -210,8 +212,8 @@ TEST_CASE("each tile lists every wall within reach of its edges, and has a rock 
         }
     CHECK(walled > 20);
     CHECK(rocky > 100);
-    CHECK(large.reveal_at({47, 5'000}).walls().size() == 1);
-    CHECK(large.reveal_at({47, -5'000}).walls().size() == 1);
+    CHECK(large.reveal_at({evo::region_place(Region::river).start.x + 15, 5'000}).walls().size() == 1);
+    CHECK(large.reveal_at({evo::region_place(Region::river).start.x + 15, -5'000}).walls().size() == 1);
 }
 
 TEST_CASE("the smallest and the largest body run at every wall at top speed, across tile edges, and none "
@@ -281,11 +283,11 @@ TEST_CASE("the smallest and the largest body run at every wall at top speed, acr
 TEST_CASE("a creature crosses the endless river only by a ford") {
     auto settings = walking();
     settings.movement = evo::Movement::glide;
+    const auto river = evo::region_river();
     std::vector<Walker> walkers;
     for (float y = -120; y <= 120; y += 0.5f)
-        walkers.push_back({{44, y}, {1, 0}, 1});
+        walkers.push_back({{river.near_x - 2, y}, {1, 0}, 1});
     auto world = walking_world(walkers, settings);
-    const auto river = evo::region_river();
     evo::testing::run(world, 180);
     std::size_t across = 0;
     for (std::size_t index = 0; index < walkers.size(); ++index) {
@@ -314,10 +316,13 @@ TEST_CASE("founders, food, materials and camps start on clear ground from every 
             for (const auto &creature : world.creatures()) {
                 CHECK_FALSE(blocked(world, creature.position, settings.creature_radius * creature.body.size));
                 CHECK(holds(box, creature.position));
+                CHECK_FALSE((start == Region::meadow && creature.position.x > world.river()->near_x));
             }
             CHECK(world.food().size() == static_cast<std::size_t>(settings.food_at_start));
-            for (const auto piece : world.food())
+            for (const auto piece : world.food()) {
                 CHECK_FALSE(blocked(world, piece, settings.food_radius));
+                CHECK_FALSE((start == Region::meadow && piece.x > world.river()->near_x));
+            }
             CHECK(world.materials().size() == static_cast<std::size_t>(settings.hearth_stones));
             for (const auto &piece : world.materials()) {
                 CHECK_FALSE(blocked(world, piece.position, settings.creature_radius));
@@ -388,11 +393,12 @@ TEST_CASE("a line keeps to its start until its first fire, and then founds camps
                     if (camp.hearth)
                         hearths.push_back(camp.center);
                 const auto camps = world.camps().size();
-                const bool unlit = world.tally().fires_lit == 0;
                 world.tick();
-                if (world.tally().fires_lit == 0)
+                const bool unlit = world.tally().fires_lit == 0;
+                if (unlit)
                     for (const auto food : world.food())
-                        CHECK(holds(box(home), food));
+                        CHECK((holds(box(home), food) &&
+                               (start != Region::meadow || food.x < world.river()->near_x)));
                 if (world.camps().size() <= camps)
                     continue;
                 const auto older = std::span(world.camps()).first(camps);
@@ -408,6 +414,32 @@ TEST_CASE("a line keeps to its start until its first fire, and then founds camps
                 }));
             }
         }
+}
+
+TEST_CASE("a failed try at a hut in the large world costs its wood and keeps its stones") {
+    auto settings = evo::regions_settings(Region::river);
+    settings.craft_chance = 0;
+    settings.discovery_chance = 1;
+    settings.fire_wood_seconds = 1e6f;
+    std::uint64_t tried = 0;
+    const auto failed = [](const evo::World &world) { return world.tally().tries - world.tally().found; };
+    for (std::uint32_t seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        evo::World world(settings, seed, evo::graduate_founders(evo::stored_schools()));
+        while (world.seconds() < 480 && failed(world) < 4)
+            world.tick();
+        const auto &tally = world.tally();
+        tried += failed(world);
+        CHECK(tally.huts == 0);
+        const auto lighting = static_cast<std::uint64_t>(settings.hearth_stones + settings.fire_wood);
+        const auto lost = static_cast<std::uint64_t>(settings.hut_wood);
+        std::uint64_t stocked = 0;
+        for (const auto &camp : world.camps())
+            for (const int pieces : camp.stock)
+                stocked += static_cast<std::uint64_t>(pieces);
+        CHECK(tally.delivered == stocked + tally.fires_lit * lighting + failed(world) * lost);
+    }
+    CHECK(tried >= 4);
 }
 
 TEST_CASE("the gate counts a bump once, stays shut at eleven, and opens at twelve on a store of food") {
@@ -496,7 +528,8 @@ TEST_CASE("a large world stored mid-life goes on tick for tick, with its rules, 
         evo::testing::run(world, 60 * 60);
         const auto text = stored(world);
         CHECK(text.starts_with("evo-world 11\n"));
-        CHECK(text.find("\nregions 1 " + std::string(evo::region_name(start)) + '\n') != std::string::npos);
+        CHECK(text.find("\nregions " + std::to_string(evo::region_layout) + " " +
+                        std::string(evo::region_name(start)) + '\n') != std::string::npos);
         CHECK(text.find("\nsquares 0\n") != std::string::npos);
         auto back = again(text, evo::regions_settings());
         CAPTURE(evo::region_name(start));
@@ -542,8 +575,8 @@ TEST_CASE("a stored large world of another layout, version or habitat is refused
         return changed.replace(at, from.size(), to);
     };
     CHECK(refusal(text).empty());
-    CHECK(refusal(swapped("regions 1 maze", "regions 2 maze")).find("layout 2") != std::string::npos);
-    CHECK(refusal(swapped("regions 1 maze", "regions 1 desert")).find("names no place") != std::string::npos);
+    CHECK(refusal(swapped("regions 2 maze", "regions 1 maze")).find("layout 1") != std::string::npos);
+    CHECK(refusal(swapped("regions 2 maze", "regions 2 desert")).find("names no place") != std::string::npos);
     CHECK(refusal(swapped("evo-world 11", "evo-world 10")).find("cannot be the large world") !=
           std::string::npos);
     CHECK(refusal(swapped("habitat regions", "habitat open")).find("must be the large world") !=
@@ -593,8 +626,9 @@ TEST_CASE("the chronicle tells once when a grazer comes in sight of a place, and
 
 TEST_CASE("a grazer feels a wall and the shut gate of the large world, and its panel counts them") {
     const auto settings = walking();
+    const float bank = evo::region_river().near_x - 2;
     const std::vector<Walker> walkers{
-        {{-94, 0}, {-1, 0}, 1}, {{-26, 74}, {1, 0}, 1}, {{44, 0}, {1, 0}, 1}, {{0, 0}, {1, 0}, 1}};
+        {{-94, 0}, {-1, 0}, 1}, {{-26, 74}, {1, 0}, 1}, {{bank, 0}, {1, 0}, 1}, {{0, 0}, {1, 0}, 1}};
     const auto world = walking_world(walkers, settings);
     const auto felt = [&](std::size_t index) {
         const auto senses = world.senses_of(world.creatures()[index]);

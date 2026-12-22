@@ -11,15 +11,15 @@ namespace evo {
 namespace {
 
 constexpr float tile = OpenTerrain::tile_size;
-constexpr float river_shift = 32;
+constexpr float river_shift = 8, river_near = 22, river_stone_end = 40;
 constexpr float rift_wall = 1, rift_gate_half = 12;
 constexpr std::array<kinetra::Aabb, 2> maze_tile_walls{{{{7, 0}, {9.5f, 21}}, {{23, 11}, {25.5f, 32}}}};
 
 constexpr std::array<RegionPlace, region_count> places{{
-    {Region::meadow, {{-32, -20}, {32, 20}}, {0, 0}},
-    {Region::maze, {{-64, 64}, {32, 160}}, {-16, 112}},
+    {Region::meadow, {{-32, -20}, {river_near, 20}}, {0, 0}},
+    {Region::maze, {{-96, 64}, {0, 160}}, {-48, 112}},
     {Region::rift, {{-160, -32}, {-96, 32}}, {-64, 0}},
-    {Region::river, {{32, -20}, {64, 20}}, {32, 0}},
+    {Region::river, {{river_near, -20}, {river_stone_end, 20}}, {river_shift, 0}},
 }};
 constexpr std::array<std::string_view, region_count> names{"meadow", "maze", "rift", "river"};
 
