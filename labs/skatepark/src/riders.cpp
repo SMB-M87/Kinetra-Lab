@@ -15,17 +15,18 @@ namespace {
 using kinetra::Vec2;
 
 constexpr std::uint64_t second = feel::ticks_per_second;
-constexpr int thinking_steps = 24, waiting_steps = 8;
+constexpr int thinking_steps = 24, steps_each = 3, waiting_steps = 24;
 constexpr std::uint64_t segment_ticks = 12, lead_ticks = 90, quick_ticks = 50, wait_ticks = 15,
                         setback_ticks = 60, most_setbacks = 3;
-constexpr std::uint64_t restless = 120, gives_up = 280, gives_up_surely = 340, too_long = 540,
+constexpr std::uint64_t restless = 120, gives_up = 240, gives_up_surely = 300, too_long = 480,
                         leaves_within = 240;
-constexpr float moved_on = 1, room_to_leave = 1.2f, clear_of_starts = 1.7f;
+constexpr float moved_on = 1, room_to_leave = 1.8f, off_the_start = 0.2f, clear_of_starts = 1.7f;
 constexpr std::uint64_t looks_ahead = 8 * second, hurry = 2 * second;
 constexpr std::size_t longest = 18 * second;
 constexpr std::size_t longest_stop = 4 * second;
-constexpr int most_tries = 5;
-constexpr float far_enough = 5, last_stretch = 0.6f, escape_reach = 8, off_too_long = 0.3f;
+constexpr int most_tries = 5, most_begun = 3, settling_ticks = 60;
+constexpr float far_enough = 5, last_stretch = 0.6f, escape_reach = 8, off_too_long = 0.3f,
+                longest_air = 1.2f;
 constexpr float at_rest = 0.05f, rest_long_enough = 0.3f, flat_enough = 0.97f, slow = 0.3f;
 constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f, straight_enough = 0.8f;
 constexpr float miss_weight = 0.1f, metres_like_a_ride = 25;
@@ -69,12 +70,19 @@ void Riders::Stay::follow(Vec2 at, std::uint64_t tick) {
 }
 
 Riders::Riders(const Park &park, std::size_t count, std::uint32_t seed)
-    : place_(park_scene(park)), lines_(park, place_.scene), random_(seed), rides_(park.size()),
+    : place_(park_scene(park)), lines_(park, place_.scene), random_(seed), chosen_(park.size()),
       tried_(lines_.lines().size()) {
-    for (const auto &start : lines_.starts(count, random_)) {
+    const auto stands = [this](const Spot &spot) {
+        Rider rider(place_.scene, spot);
+        for (int tick = 0; tick < settling_ticks; ++tick)
+            rider.step(place_.scene, hold_still(rider));
+        return rider.speed() < at_rest && on_the_level(rider);
+    };
+    for (const auto &start : lines_.starts(count, random_, stands)) {
         Planned rider{.rider = Rider(place_.scene, start)};
         rider.others = kinetra::ReservationTable({.clearance = spare_room});
         rider.rides.resize(park.size());
+        rider.chosen.resize(park.size());
         const Vec2 place = place_of(rider.rider);
         rider.start = rider.stay.place = place;
         rider.path = {{place, place, 0, std::numeric_limits<double>::infinity()}};
@@ -92,6 +100,13 @@ void Riders::step() {
         rider.rider.state(moment.after);
     }
     ++tick_;
+    for (auto &rider : riders_)
+        std::erase_if(rider.coming, [this, &rider](const Crossing &crossing) {
+            if (crossing.tick > tick_)
+                return false;
+            ++rider.rides[crossing.part];
+            return true;
+        });
 }
 
 template <typename Fits> const Line *Riders::cheapest(const Planned &rider, Vec2 place, Fits fits) {
@@ -102,8 +117,8 @@ template <typename Fits> const Line *Riders::cheapest(const Planned &rider, Vec2
             continue;
         const auto &tried = tried_[line.number];
         const float cost =
-            static_cast<float>(rider.rides[line.part]) +
-            static_cast<float>(rides_[line.part]) / static_cast<float>(riders_.size()) +
+            static_cast<float>(rider.chosen[line.part]) +
+            static_cast<float>(chosen_[line.part]) / static_cast<float>(riders_.size()) +
             static_cast<float>(tried.misses) / static_cast<float>(1 + tried.rides) * miss_weight +
             kinetra::distance(line.middle, place) / metres_like_a_ride + kinetra::uniform_unit(random_);
         if (cost < lowest) {
@@ -223,8 +238,10 @@ void Riders::choose_way(Plan &plan, const Rider &from) {
 std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
     const Vec2 place = place_of(from);
     const bool late = rider.handover < tick_ + hurry;
-    if (held_up(rider) > gives_up && kinetra::distance(rider.start, rider.stay.place) > 2 * moved_on &&
-        (held_up(rider) > gives_up_surely || kinetra::uniform_index(random_, 2) == 0))
+    const bool surely = held_up(rider) > gives_up_surely;
+    const float back = kinetra::distance(rider.start, place);
+    if (held_up(rider) > gives_up && back > (surely ? off_the_start : 2 * moved_on) &&
+        kinetra::uniform_index(random_, surely ? 4 : 2) != 0)
         return Plan{.restart = true};
     if (from.speed() < slow && rider.setbacks > 1 && kinetra::uniform_index(random_, 2) == 0)
         return plan_wriggle();
@@ -274,6 +291,8 @@ bool Riders::hand_over(const Planned &rider, Rehearsal &thought) const {
         return false;
     if (plan.leg() && kinetra::distance(place_of(thought.rider), place_of(*rider.next)) < moved_on)
         return false;
+    if (!plan.restart && thought.begin > thought.stay.since + restless)
+        return false;
     thought.handed_over = thought.script.size();
     thought.next = thought.rider;
     thought.next_stay = thought.stay;
@@ -285,10 +304,14 @@ bool Riders::goes_well(Rehearsal &thought) const {
     if (thought.rider.state().stance == Stance::fallen || length > longest ||
         (thought.handed_over && length > *thought.handed_over + longest_stop))
         return false;
+    thought.air_seconds = thought.rider.airborne() ? thought.air_seconds + feel::tick_seconds : 0;
+    if (thought.air_seconds > longest_air)
+        return false;
     const Vec2 place = place_of(thought.rider);
     const auto &plan = thought.pilot.plan();
     if (plan.line)
-        thought.used = thought.used || plan.line->over(place);
+        if (!thought.used && plan.line->over(place))
+            thought.used = thought.begin + length;
     if (plan.leg()) {
         const bool open = lines_.open(place);
         thought.been_open = thought.been_open || open;
@@ -303,8 +326,10 @@ bool Riders::goes_well(Rehearsal &thought) const {
 
 bool Riders::room_for(const Planned &rider, const Rehearsal &thought) const {
     const auto &rest = thought.path.back();
-    const float clear = thought.pilot.plan().restart ? room : room_to_leave;
-    return !rider.others.conflicts(shape(clear), rest) &&
+    const auto &plan = thought.pilot.plan();
+    const float clear = plan.restart ? room : room_to_leave;
+    return (plan.restart || plan.line || lines_.level(rest.from)) &&
+           !rider.others.conflicts(shape(clear), rest) &&
            std::ranges::none_of(riders_,
                                 [&](const Planned &other) {
                                     return &other != &rider &&
@@ -376,8 +401,9 @@ void Riders::agree(std::size_t index, Rehearsal thought) {
     rider.next = std::move(thought.next);
     rider.stay = thought.next_stay;
     if (const auto &line = thought.pilot.plan().line) {
-        ++rider.rides[line->part];
-        ++rides_[line->part];
+        rider.coming.push_back({*thought.used, line->part});
+        ++rider.chosen[line->part];
+        ++chosen_[line->part];
         ++tried_[line->number].rides;
         if (rider.wish && rider.wish->line.part == line->part)
             rider.wish.reset();
@@ -391,7 +417,8 @@ void Riders::think() {
             rider.thought.reset();
             postpone(rider);
         }
-    int left = thinking_steps + static_cast<int>(waiting()) * waiting_steps;
+    int left = std::max(thinking_steps, steps_each * static_cast<int>(riders_.size())) +
+               static_cast<int>(waiting()) * waiting_steps;
     std::vector<std::size_t> order;
     for (std::size_t i = 0; i < riders_.size(); ++i)
         if (riders_[i].handover < tick_ + looks_ahead)
@@ -400,12 +427,12 @@ void Riders::think() {
                              [this](std::size_t i) { return urgency(riders_[i]); });
     for (const std::size_t index : order) {
         auto &rider = riders_[index];
-        if (!rider.thought)
-            begin(rider);
-        if (!rider.thought)
-            continue;
         const int kept = held_up(rider) > restless ? left / 4 : 0;
-        for (; left > kept; --left) {
+        for (int begun = 0; left > kept; --left) {
+            if (!rider.thought && begun++ < most_begun)
+                begin(rider);
+            if (!rider.thought)
+                break;
             const auto verdict = rehearse(rider, *rider.thought);
             if (verdict == Verdict::going)
                 continue;
@@ -413,12 +440,11 @@ void Riders::think() {
                 auto thought = std::move(*rider.thought);
                 rider.thought.reset();
                 agree(index, std::move(thought));
-            } else {
-                miss(rider, rider.thought->pilot.plan());
-                ++rider.setbacks;
-                rider.thought.reset();
+                break;
             }
-            break;
+            miss(rider, rider.thought->pilot.plan());
+            ++rider.setbacks;
+            rider.thought.reset();
         }
         if (left <= 0)
             return;

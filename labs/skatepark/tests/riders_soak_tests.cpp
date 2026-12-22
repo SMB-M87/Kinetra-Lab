@@ -87,10 +87,9 @@ TEST_CASE("Eight riders keep moving between twelve parts nobody drew") {
     }
 }
 
-TEST_CASE("Sixteen riders, the most the command line takes, neither fall nor touch") {
+TEST_CASE("Sixteen riders, the most the command line takes, neither fall nor touch nor stand still long") {
     Watch watch(reference_park(), 16, 2);
     REQUIRE(watch.riders.count() == 16);
     watch.go(120);
-    CHECK(watch.falls() == 0);
-    CHECK(watch.nearest >= 2 * Riders::room);
+    watch.check_ride();
 }

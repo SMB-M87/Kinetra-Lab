@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <random>
 #include <span>
@@ -49,7 +50,8 @@ class Lines {
     std::vector<kinetra::Vec2> route(kinetra::Vec2 from, kinetra::Vec2 to) const;
     kinetra::Vec2 ahead(kinetra::Vec2 place, std::vector<kinetra::Vec2> &route, float sight) const;
     std::optional<kinetra::Vec2> resting_place(kinetra::Vec2 near, float reach, std::mt19937 &random) const;
-    std::vector<Spot> starts(std::size_t count, std::mt19937 &random) const;
+    std::vector<Spot> starts(std::size_t count, std::mt19937 &random,
+                             const std::function<bool(const Spot &)> &stands) const;
 
   private:
     struct LevelPlace {

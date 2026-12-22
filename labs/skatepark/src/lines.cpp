@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
+#include <map>
 #include <numeric>
 
 namespace skatepark {
@@ -17,7 +19,7 @@ constexpr float finest_cell = 0.4f, coarser = 1.25f, most_cells = 40000;
 constexpr float above_everything = 100, feeler_radius = 0.25f;
 constexpr float steepest = 0.8f, flat_enough = 0.98f, dead_flat = 0.99999f, bend_allowed = 0.07f;
 constexpr float edge_reach = 0.15f, rolls_over = 0.12f, highest_climb = 0.9f, highest_hop = 0.65f;
-constexpr float room_each = 12, start_spacing = 2;
+constexpr float room_each = 30, second_floor = 100, start_spacing = 2;
 constexpr std::array start_views{8.f, 5.f, 3.f};
 constexpr float start_room = 0.8f;
 constexpr int start_tries = 200, wide_berth = 3;
@@ -194,15 +196,21 @@ std::optional<Vec2> Lines::resting_place(Vec2 near, float reach, std::mt19937 &r
     return places[static_cast<std::size_t>(kinetra::uniform_index(random, static_cast<int>(places.size())))];
 }
 
-std::vector<Spot> Lines::starts(std::size_t count, std::mt19937 &random) const {
+std::vector<Spot> Lines::starts(std::size_t count, std::mt19937 &random,
+                                const std::function<bool(const Spot &)> &stands) const {
     std::vector<Spot> found;
-    std::vector<Vec2> places;
-    for (const auto &level : level_)
-        if (level.region == largest_ && level.up >= dead_flat)
-            places.push_back(level.place);
+    std::vector<LevelPlace> places;
+    std::ranges::copy_if(level_, std::back_inserter(places),
+                         [](const LevelPlace &level) { return level.up >= dead_flat; });
     const float cell = grid_.cell_size().x;
-    const auto room = static_cast<std::size_t>(static_cast<float>(places.size()) * cell * cell / room_each);
-    count = std::min(count, room);
+    std::map<std::uint32_t, std::size_t> room;
+    for (const auto &level : places)
+        ++room[level.region];
+    for (auto &[region, riders] : room) {
+        const float area = static_cast<float>(riders) * cell * cell;
+        riders =
+            region == largest_ || area >= second_floor ? 1 + static_cast<std::size_t>(area / room_each) : 0;
+    }
     const auto facing = [&](Vec2 place, float view) -> std::optional<int> {
         const int first = kinetra::uniform_index(random, turns);
         for (int next = 0; next < turns; ++next) {
@@ -213,15 +221,17 @@ std::vector<Spot> Lines::starts(std::size_t count, std::mt19937 &random) const {
         return std::nullopt;
     };
     for (const float view : start_views)
-        for (int i = 0; i < start_tries && found.size() < count; ++i) {
-            const Vec2 place = places[static_cast<std::size_t>(
+        for (int i = 0; i < start_tries && found.size() < count && !places.empty(); ++i) {
+            const auto &[place, region, up] = places[static_cast<std::size_t>(
                 kinetra::uniform_index(random, static_cast<int>(places.size())))];
-            if (std::ranges::any_of(found, [place](const Spot &other) {
+            if (room[region] == 0 || std::ranges::any_of(found, [&place](const Spot &other) {
                     return kinetra::distance(other.place, place) < start_spacing;
                 }))
                 continue;
-            if (const auto turn = facing(place, view))
+            if (const auto turn = facing(place, view); turn && stands({place, *turn})) {
                 found.push_back({place, *turn});
+                --room[region];
+            }
         }
     return found;
 }

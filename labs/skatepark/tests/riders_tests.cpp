@@ -188,3 +188,64 @@ TEST_CASE("A part counts as ridden once the rider has been over it, not before")
     }
     CHECK(rides > 0);
 }
+
+TEST_CASE("Riders start where they can stand still, also between parts nobody drew") {
+    const auto park = random_park(141, 12, 30);
+    REQUIRE(park_problems(park).empty());
+    const Riders riders(park, 8, 141);
+    REQUIRE(riders.count() == 8);
+    for (std::size_t i = 0; i < riders.count(); ++i) {
+        CAPTURE(i);
+        Rider rider = riders.rider(i);
+        const auto start = place_of(rider);
+        for (int tick = 0; tick < feel::ticks_per_second; ++tick)
+            rider.step(riders.scene(), hold_still(rider));
+        CHECK(kinetra::distance(place_of(rider), start) < 0.1f);
+        for (const auto &wheel : rider.state().board.wheels) {
+            REQUIRE(wheel);
+            CHECK(wheel->normal.z > 0.97f);
+        }
+    }
+}
+
+TEST_CASE("Two separate floors both get riders, and a scrap of floor beside them gets none") {
+    auto left = ground(16, 16), right = ground(16, 16), scrap = ground(4, 4);
+    left.place = {-12, 0};
+    right.place = {12, 0};
+    scrap.place = {0, 14};
+    const Park park{left, right, scrap};
+    REQUIRE(park_problems(park).empty());
+    const Riders riders(park, 16, 1);
+    int on_left = 0, on_right = 0;
+    for (std::size_t i = 0; i < riders.count(); ++i) {
+        const auto place = place_of(riders.rider(i));
+        CHECK(place.y < 9);
+        ++(place.x < 0 ? on_left : on_right);
+    }
+    CHECK(on_left > 2);
+    CHECK(on_right > 2);
+}
+
+TEST_CASE("Riders do not come to rest at the edge of a floor, where no way leads on") {
+    constexpr float half = 4;
+    for (const std::uint32_t seed : {3u, 5u, 8u}) {
+        CAPTURE(seed);
+        Riders riders({ground(2 * half, 2 * half)}, 8, seed);
+        REQUIRE(riders.count() == 2);
+        int rests = 0;
+        std::vector<int> still(riders.count());
+        for (int tick = 0; tick < 26 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            for (std::size_t i = 0; i < riders.count(); ++i) {
+                still[i] = riders.rider(i).speed() < 0.05f ? still[i] + 1 : 0;
+                if (still[i] != feel::ticks_per_second / 2)
+                    continue;
+                ++rests;
+                const auto place = place_of(riders.rider(i));
+                CAPTURE(tick);
+                CHECK(std::max(std::abs(place.x), std::abs(place.y)) < half - 0.6f);
+            }
+        }
+        CHECK(rests > 0);
+    }
+}

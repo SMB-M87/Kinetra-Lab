@@ -57,13 +57,18 @@ class Riders {
         Stay stay{}, next_stay{};
         std::optional<Rider> next{};
         float rest_seconds{};
-        float off_seconds{}, tilted_seconds{};
-        bool used{}, been_open{};
+        float off_seconds{}, tilted_seconds{}, air_seconds{};
+        std::optional<std::uint64_t> used{};
+        bool been_open{};
     };
     struct Wish {
         Line line;
         float run_up{}, aside{};
         int tries{};
+    };
+    struct Crossing {
+        std::uint64_t tick{};
+        std::size_t part{};
     };
     struct Tried {
         std::uint32_t rides{}, misses{};
@@ -77,7 +82,8 @@ class Riders {
         std::optional<Rehearsal> thought{};
         std::optional<Wish> wish{};
         kinetra::ReservationTable others{};
-        std::vector<std::uint32_t> rides{};
+        std::vector<std::uint32_t> rides{}, chosen{};
+        std::vector<Crossing> coming{};
         RideControls given{};
         kinetra::Vec2 start{};
         Stay stay{};
@@ -109,7 +115,7 @@ class Riders {
     ParkScene place_;
     Lines lines_;
     std::mt19937 random_;
-    std::vector<std::uint32_t> rides_;
+    std::vector<std::uint32_t> chosen_;
     std::vector<Tried> tried_;
     std::vector<Planned> riders_;
     std::uint64_t tick_{};
