@@ -16,6 +16,8 @@ Dotio keeps your rounds so that you can watch them again later: from start to en
 
 On the [end screen](Dotio-rounds), WATCH plays the round you have just finished, and REPLAYS lists the ones that were kept. Those two buttons are the only way in; the start menu has none, so you have to end a round first.
 
+The list tells of each round its difficulty, length, kills, seed and date. On a narrow screen, such as a phone, that takes two lines per round; tap either one to select it.
+
 A replay opens in the *studio*, with a bar along the bottom that shows the whole round. Kills are marked above it and hits below. Press on the bar to jump to a moment, or drag along it to search. While you hold it, the replay stands still at the moment under your finger or pointer; let go, and it plays on if it was playing.
 
 | Input | What it does |
