@@ -36,6 +36,8 @@ inline constexpr float studio_widest_view = 2560;
 inline constexpr std::string_view not_kept_note =
     "Not kept: it does not fit with the other replays; DOWNLOAD keeps it.";
 
+inline constexpr std::size_t longest_list_note = 240;
+
 std::string speed_text(double speed);
 std::string replay_length(std::uint64_t ticks);
 std::string replay_card_text(const OpenedReplay &replay);
@@ -101,17 +103,19 @@ struct ListChoice {
 
 class ReplayList {
   public:
-    ReplayList(std::vector<ListedReplay> replays, bool can_open)
-        : replays_(std::move(replays)), can_open_(can_open) {}
+    ReplayList(std::vector<ListedReplay> replays, bool can_open, bool dialog = false)
+        : replays_(std::move(replays)), can_open_(can_open), dialog_(dialog) {}
 
     ListChoice frame(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool drawn_only);
+    std::string hint() const;
     const std::vector<ListedReplay> &replays() const { return replays_; }
-    void set_note(StudioNote note) { note_ = std::move(note); }
+    void set_note(const StudioNote &note);
     const StudioNote &note() const { return note_; }
 
   private:
     std::vector<ListedReplay> replays_;
     bool can_open_{};
+    bool dialog_{};
     kinetra::ui::ListState state_;
     StudioNote note_;
 };

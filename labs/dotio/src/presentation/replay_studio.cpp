@@ -5,6 +5,7 @@
 #include "dotio/presentation/presentation.h"
 #include "dotio/zoom.h"
 #include "kinetra_lab/debug.h"
+#include "kinetra_lab/storage.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
@@ -15,7 +16,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace dotio {
 
@@ -130,6 +133,18 @@ StudioLayout studio_layout(const ui::Frame &frame, ui::Rect area, float text_wid
     const float top = beside_card || !fits_under ? high : under_card;
     layout.debug = {{left, top}, panel};
     return layout;
+}
+
+std::vector<std::string> wrapped_within(const ui::Theme &theme, std::string_view text, float width,
+                                        std::size_t most) {
+    auto lines = ui::wrap_text(theme, ui::TextRole::small, text, width);
+    if (lines.size() > most) {
+        lines.resize(most);
+        lines.back() = ui::elided(lines.back() + "...", width, [&theme](std::string_view line) {
+            return ui::text_width(theme, ui::TextRole::small, line);
+        });
+    }
+    return lines;
 }
 
 std::vector<ui::Rect> button_row(ui::Rect row, std::size_t count, float gap) {
@@ -453,6 +468,19 @@ void ReplayStudio::render(kinetra::Runtime &runtime) {
     render_world(runtime, player_.shown());
 }
 
+void ReplayList::set_note(const StudioNote &note) {
+    note_ = {kinetra_lab::shortened(note.text, longest_list_note), note.bad};
+}
+
+std::string ReplayList::hint() const {
+    if (!note_.text.empty())
+        return note_.text;
+    if (!can_open_)
+        return "Drop a replay file on the window to open it.";
+    return dialog_ ? "OPEN A FILE opens your computer's file dialog; dropping a file still works."
+                   : "OPEN A FILE adds a replay someone sent you.";
+}
+
 ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const auto &theme = frame.theme();
     const float scale = frame.scale();
@@ -464,7 +492,12 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     const auto content = ui::panel(frame, bounds, "REPLAYS", replays_card);
     const float gap = theme.metrics.gap * scale;
     const ui::Rect buttons{{content.left(), content.bottom() - row}, {content.size.x, row}};
-    const ui::Rect note{{content.left(), buttons.top() - gap - row}, {content.size.x, row}};
+    const float line = ui::text_height(theme, ui::TextRole::small) * scale + gap;
+    const float half = (buttons.top() - gap - content.top()) / 2;
+    const auto hint_lines = wrapped_within(theme, hint(), content.size.x / scale,
+                                           static_cast<std::size_t>(std::max(1.f, (half - gap) / line)));
+    const float note_height = std::max(row, gap + static_cast<float>(hint_lines.size()) * line);
+    const ui::Rect note{{content.left(), buttons.top() - gap - note_height}, {content.size.x, note_height}};
     const ui::Rect rows{content.corner, {content.size.x, std::max(0.f, note.top() - gap - content.top())}};
     const float across = rows.size.x - 2 * theme.metrics.padding * scale;
     const auto fits = [&](const std::string &text) {
@@ -490,11 +523,12 @@ ListChoice ReplayList::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
     }
     ui::list(frame, rows, items, state_, replays_card, lines);
     if (auto *runtime = frame.runtime()) {
-        const std::string text = !note_.text.empty() ? note_.text
-                                 : can_open_         ? "OPEN A FILE adds a replay someone sent you."
-                                                     : "Drop a replay file on the window to open it.";
-        ui::draw_text(*runtime, theme, ui::TextRole::small, text, note.corner + kinetra::Vec2{0, gap}, scale,
-                      note_.bad ? theme.colors.danger : theme.colors.dim);
+        kinetra::Vec2 at = note.corner + kinetra::Vec2{0, gap};
+        for (const auto &text : hint_lines) {
+            ui::draw_text(*runtime, theme, ui::TextRole::small, text, at, scale,
+                          note_.bad ? theme.colors.danger : theme.colors.dim);
+            at.y += line;
+        }
     }
     const auto rects = button_row(buttons, can_open_ ? 4 : 3, gap);
     ListChoice choice;

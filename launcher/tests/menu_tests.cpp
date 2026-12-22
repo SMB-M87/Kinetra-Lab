@@ -1244,8 +1244,12 @@ struct FakeFiles final : kinetra_lab::PageFiles {
     std::vector<std::string> media_types;
     bool refuse_download{false};
     int chosen_count{0}, restarts{0};
-    Choice pick{Choice::waiting};
-    std::string file;
+    kinetra_lab::FileWanted wanted;
+    kinetra_lab::TakenIn pick;
+
+    void choose_text(std::string text) {
+        pick = {kinetra_lab::TakenIn::State::chosen, "chosen.json", std::move(text)};
+    }
 
     bool download(std::string_view name, std::string_view bytes, std::string_view media_type) override {
         if (refuse_download)
@@ -1254,15 +1258,12 @@ struct FakeFiles final : kinetra_lab::PageFiles {
         media_types.emplace_back(media_type);
         return true;
     }
-    void choose() override {
+    void choose(const kinetra_lab::FileWanted &asked) override {
         ++chosen_count;
-        pick = Choice::waiting;
+        wanted = asked;
+        pick = {};
     }
-    Choice chosen(std::string &text) override {
-        if (pick == Choice::chosen)
-            text = file;
-        return pick;
-    }
+    kinetra_lab::TakenIn chosen() override { return pick; }
     void restart() override { ++restarts; }
 };
 
@@ -1308,6 +1309,50 @@ TEST_CASE("MY DATA on the desktop has one row that names the data folder") {
     CHECK(notice(memory.create(camera, 0))->text().find("memory only") != std::string::npos);
 }
 
+namespace {
+class FileListener final : public kinetra::Session {
+  public:
+    explicit FileListener(std::vector<std::string> &heard) : heard_(heard) {}
+    void advance(double, const kinetra::Input &input, kinetra::Camera2D &) override {
+        if (input.file)
+            heard_.push_back(input.file->path);
+    }
+    void render(kinetra::Runtime &) override {}
+    std::string title() override { return "listener"; }
+
+  private:
+    std::vector<std::string> &heard_;
+};
+}
+
+TEST_CASE("a file chosen while MY DATA's notice is open reaches the lab once, after the notice (#475)") {
+    auto data = data_row(std::make_shared<kinetra_lab::MemoryStore>());
+    std::vector<std::string> heard;
+    launcher::WithMyData with(std::make_unique<FileListener>(heard), data.data);
+    kinetra::SyntheticInput input;
+    data.rows[0].on_press();
+    step(with, input.next_frame());
+    REQUIRE(with.notice());
+
+    step(with, input.choose_file("held.txt").next_frame());
+    step(with, input.next_frame());
+    CHECK(with.notice());
+    CHECK(heard.empty());
+    step(with, input.tap(kinetra::Key::pad_a).next_frame());
+    REQUIRE_FALSE(with.notice());
+
+    SUBCASE("in the lab's first frame") {
+        step(with, input.next_frame());
+        step(with, input.next_frame());
+        CHECK(heard == std::vector<std::string>{"held.txt"});
+    }
+    SUBCASE("a newer answer in that frame goes first") {
+        step(with, input.choose_file("newer.txt").next_frame());
+        step(with, input.next_frame());
+        CHECK(heard == std::vector<std::string>{"newer.txt"});
+    }
+}
+
 TEST_CASE("MY DATA's rows do nothing once MY DATA is gone") {
     auto data = data_row(std::make_shared<kinetra_lab::MemoryStore>());
     auto rows = std::move(data.rows);
@@ -1348,8 +1393,7 @@ TEST_CASE("MY DATA's EXPORT downloads every entry as one bundle, which IMPORT br
     CHECK(wait->heading() == "IMPORT");
     CHECK(wait->request() == kinetra::SessionRequest::none);
 
-    other_files->file = files->downloads[0].second;
-    other_files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    other_files->choose_text(files->downloads[0].second);
     step(*wait, input.next_frame());
     CHECK(wait->heading() == "IMPORTED");
     CHECK(wait->text() == "Imported 2 entries: 1 replaced, 1 new.\nThe page starts again to use it.");
@@ -1369,9 +1413,8 @@ TEST_CASE("MY DATA's IMPORT refuses a newer bundle and goes back without startin
     kinetra::Camera2D camera;
     auto session = registration.create(camera, launcher::my_data_import);
     auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
-    files->file =
-        R"({"format": "kinetra-lab.export", "version": 2, "data": {"entries": {"test/one.txt": "x"}}})";
-    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    files->choose_text(
+        R"({"format": "kinetra-lab.export", "version": 2, "data": {"entries": {"test/one.txt": "x"}}})");
     kinetra::SyntheticInput input;
     step(wait, input.next_frame());
     CHECK(wait.heading() == "NOT IMPORTED");
@@ -1475,8 +1518,7 @@ TEST_CASE("MY DATA's IMPORT of a scene file says what it did and starts the page
     kinetra::Camera2D camera;
     auto session = registration.create(camera, launcher::my_data_import);
     auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
-    files->file = demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Hard", "");
-    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    files->choose_text(demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Hard", ""));
     kinetra::SyntheticInput input;
     step(wait, input.next_frame());
     CHECK(wait.heading() == "IMPORTED");
@@ -1532,8 +1574,7 @@ TEST_CASE("MY DATA's IMPORT passes on a store that cannot be written, and the pa
     kinetra::Camera2D camera;
     auto session = registration.create(camera, launcher::my_data_import);
     auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
-    files->file = text;
-    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    files->choose_text(text);
     kinetra::SyntheticInput input;
     step(wait, input.next_frame());
     CHECK(wait.heading() == "NOT IMPORTED");
@@ -1557,8 +1598,7 @@ TEST_CASE("MY DATA's IMPORT of a refused file or into a full browser does not st
         kinetra::Camera2D camera;
         auto session = registration.create(camera, launcher::my_data_import);
         auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
-        files->file = file;
-        files->pick = kinetra_lab::PageFiles::Choice::chosen;
+        files->choose_text(file);
         kinetra::SyntheticInput input;
         step(wait, input.next_frame());
         CHECK(wait.heading() == "NOT IMPORTED");
@@ -1576,7 +1616,7 @@ TEST_CASE("MY DATA's IMPORT goes back when the picker closes without a file, or 
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
     auto cancelled = registration.create(camera, launcher::my_data_import);
-    files->pick = kinetra_lab::PageFiles::Choice::cancelled;
+    files->pick = {kinetra_lab::TakenIn::State::cancelled};
     step(*cancelled, input.next_frame());
     CHECK(cancelled->request() == kinetra::SessionRequest::configurations);
 
@@ -1586,6 +1626,50 @@ TEST_CASE("MY DATA's IMPORT goes back when the picker closes without a file, or 
     step(*escaped, input.tap(kinetra::Key::escape).next_frame());
     CHECK(escaped->request() == kinetra::SessionRequest::configurations);
     CHECK(files->restarts == 0);
+}
+
+TEST_CASE("MY DATA's IMPORT asks for JSON of at most 64 MB, and says why it took no file (#475)") {
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    (void)store->write("test/one.txt", "mine");
+    auto files = std::make_shared<FakeFiles>();
+    auto registration = data_row(store, files);
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+    for (const auto &refused :
+         {kinetra_lab::taken_too_large("film.json", 64 * kinetra_lab::budgets::megabyte),
+          kinetra_lab::taken_unread("film.json")}) {
+        CAPTURE(refused.refusal);
+        auto session = registration.create(camera, launcher::my_data_import);
+        CHECK(files->wanted.limit == 64 * kinetra_lab::budgets::megabyte);
+        CHECK(kinetra_lab::accepted_files(files->wanted) == ".json,application/json");
+        auto &wait = dynamic_cast<launcher::ImportWait &>(*session);
+        files->pick = refused;
+        step(wait, input.next_frame());
+        CHECK(wait.heading() == "NOT IMPORTED");
+        CHECK(wait.text() == refused.refusal + " Nothing was imported.");
+        step(wait, input.tap(kinetra::Key::enter).next_frame());
+        CHECK(files->restarts == 0);
+        CHECK(wait.request() == kinetra::SessionRequest::configurations);
+    }
+    CHECK(store->entries().size() == 1);
+    CHECK(store->read("test/one.txt") == "mine");
+}
+
+TEST_CASE("MY DATA's IMPORT takes a file that starts with a byte-order mark (#475)") {
+    const std::string mark = "\xEF\xBB\xBF";
+    kinetra_lab::MemoryStore store;
+    const auto scene = demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Marked", "");
+    CHECK(launcher::import_file(store, mark + scene).added ==
+          std::vector<std::string>{"demo/scenes/marked.json"});
+    const auto scenes =
+        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    REQUIRE(scenes.size() == 1);
+    CHECK(scenes[0].problems.empty());
+
+    kinetra_lab::MemoryStore elsewhere;
+    CHECK(launcher::import_file(elsewhere, mark + kinetra_lab::export_bundle(store).text).status ==
+          kinetra_lab::ImportResult::Status::imported);
+    CHECK(elsewhere.entries().size() == 1);
 }
 
 TEST_CASE("MY DATA's EXPORT says when there is nothing to export or the browser refuses") {
@@ -1938,8 +2022,7 @@ TEST_CASE("the gamepad closes MY DATA's notices: A or B a notice, B the wait for
     step(*waiting, input.tap(kinetra::Key::pad_b).next_frame());
     CHECK(waiting->request() == kinetra::SessionRequest::configurations);
     auto refused = web.create(camera, launcher::my_data_import);
-    files->file = "not a file of EXPORT";
-    files->pick = kinetra_lab::PageFiles::Choice::chosen;
+    files->choose_text("not a file of EXPORT");
     step(*refused, input.next_frame());
     CHECK(dynamic_cast<launcher::ImportWait &>(*refused).heading() == "NOT IMPORTED");
     step(*refused, input.tap(kinetra::Key::pad_a).next_frame());
