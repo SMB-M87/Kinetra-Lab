@@ -205,7 +205,7 @@ std::string shown(std::string_view text) {
 }
 
 bool from_newer_version(std::string_view text) {
-    return text.size() <= park_file_limit && !nested_too_deep(text) &&
+    return !nested_too_deep(text) &&
            kinetra_lab::decode_scene(text, park_format).status == kinetra_lab::Document::Read::newer;
 }
 

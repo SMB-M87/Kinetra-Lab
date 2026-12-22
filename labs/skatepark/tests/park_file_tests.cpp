@@ -203,24 +203,26 @@ bool holds(std::string_view text, std::string_view words) {
     return text.find(words) != std::string_view::npos;
 }
 
+enum class Failure { reading, writing, full };
+
 class FailingStore final : public kinetra_lab::Store {
   public:
-    explicit FailingStore(bool full) : full_(full) {}
+    explicit FailingStore(Failure failure) : failure_(failure) {}
 
   private:
     std::optional<std::string> load(const std::string &) const override {
-        if (full_)
-            return std::nullopt;
-        throw std::runtime_error("disk");
+        if (failure_ == Failure::reading)
+            throw std::runtime_error("disk");
+        return std::nullopt;
     }
     bool save(const std::string &, std::string_view) override {
-        if (full_)
-            return false;
-        throw std::runtime_error("disk");
+        if (failure_ == Failure::writing)
+            throw std::runtime_error("disk");
+        return false;
     }
     void erase(const std::string &) override {}
     std::vector<kinetra_lab::StoreEntry> list() const override { return {}; }
-    bool full_;
+    Failure failure_;
 };
 
 }
@@ -520,10 +522,11 @@ TEST_CASE("A park is kept in a store and opened again") {
     store.write(entry, std::string(park_file_limit + 1, ' '));
     CHECK(holds(load_park(store, entry).message, "too large"));
 
-    FailingStore full(true), failing(false);
+    FailingStore full(Failure::full), writing(Failure::writing), reading(Failure::reading);
     CHECK(holds(save_park(full, entry, kept), "no room"));
-    CHECK(holds(save_park(failing, entry, kept), "could not be kept"));
-    CHECK(holds(load_park(failing, entry).message, "could not be read"));
+    CHECK(holds(save_park(writing, entry, kept), "could not be kept"));
+    CHECK(holds(save_park(reading, entry, kept), "could not be kept"));
+    CHECK(holds(load_park(reading, entry).message, "could not be read"));
 }
 
 TEST_CASE("A start far out on a turned terrain is read back when it could be written") {
@@ -725,9 +728,11 @@ TEST_CASE("A park of a newer version is not replaced, and a damaged one is") {
     const auto entry = park_entry("Shared");
     auto newer = json::parse(text_of(every_part()));
     newer["version"] = park_version + 1;
-    store.write(entry, newer.dump());
-    CHECK(holds(save_park(store, entry, reference()), "newer version of Skatepark"));
-    CHECK(store.read(entry) == newer.dump());
+    for (const auto &text : {newer.dump(), newer.dump() + std::string(park_file_limit, ' ')}) {
+        store.write(entry, text);
+        CHECK(holds(save_park(store, entry, reference()), "newer version of Skatepark"));
+        CHECK(store.read(entry) == text);
+    }
     for (const auto &text : {std::string("damaged"), std::string(1000, '['), text_of(every_part())}) {
         store.write(entry, text);
         CHECK(save_park(store, entry, reference()).empty());
