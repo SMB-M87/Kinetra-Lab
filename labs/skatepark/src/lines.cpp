@@ -15,11 +15,13 @@ namespace {
 
 using kinetra::Vec2;
 
+constexpr float detour = 1.3f, room_to_turn = 6;
+constexpr int most_looked = 36000;
 constexpr float finest_cell = 0.4f, coarser = 1.25f, most_cells = 40000;
 constexpr float above_everything = 100, feeler_radius = 0.25f;
 constexpr float steepest = 0.8f, flat_enough = 0.98f, dead_flat = 0.99999f, bend_allowed = 0.07f;
 constexpr float edge_reach = 0.15f, rolls_over = 0.12f, highest_climb = 0.9f, highest_hop = 0.65f;
-constexpr float room_each = 30, second_floor = 100, start_spacing = 2;
+constexpr float room_each = 40, second_floor = 100, start_spacing = 3;
 constexpr std::array start_views{8.f, 5.f, 3.f};
 constexpr float start_room = 0.8f;
 constexpr int start_tries = 200, wide_berth = 3;
@@ -53,13 +55,13 @@ float step_up(const kinetra::SolidScene &scene, const Line &line) {
 
 }
 
-Lines::Lines(const Park &park, const kinetra::SolidScene &scene)
+Lines::Lines(const Park &park, const ParkScene &place)
     : origin_(park_extent(park).min), grid_(grid_over(park_extent(park).half_extents() * 2)) {
-    find_level_ground(scene);
-    find_lines(park, scene);
+    find_level_ground(place);
+    find_lines(park, place.scene);
 }
 
-void Lines::find_level_ground(const kinetra::SolidScene &scene) {
+void Lines::find_level_ground(const ParkScene &whole) {
     const int width = grid_.width(), count = width * grid_.height();
     struct Ground {
         float height{};
@@ -70,9 +72,9 @@ void Lines::find_level_ground(const kinetra::SolidScene &scene) {
     const auto at = [&ground](int cell) -> Ground & { return ground[static_cast<std::size_t>(cell)]; };
     for (int cell = 0; cell < count; ++cell) {
         const Vec2 place = origin_ + grid_.center(cell);
-        const auto hit = scene.sweep(kinetra::at_height(place, above_everything),
-                                     kinetra::at_height(place, -above_everything), feeler_radius);
-        if (hit)
+        const auto hit = whole.scene.sweep(kinetra::at_height(place, above_everything),
+                                           kinetra::at_height(place, -above_everything), feeler_radius);
+        if (hit && std::ranges::find(whole.land, hit->solid) == whole.land.end())
             at(cell) = {hit->center.z, hit->surface.normal.z};
     }
     const auto smooth = [&](int cell, int step) {
@@ -164,7 +166,21 @@ std::optional<std::uint32_t> Lines::region(Vec2 place) const {
 std::vector<Vec2> Lines::route(Vec2 from, Vec2 to) const {
     const auto *near = level(from) ? nullptr : nearest_level(from);
     const Vec2 start = near ? near->place : from;
-    auto found = grid_.path(on_grid(start), on_grid(to), {Line::elbow_room, Line::elbow_room});
+    const Vec2 first = on_grid(start), last = on_grid(to);
+    if (!level(to))
+        return {};
+    const float longest = kinetra::distance(first, last) * detour + room_to_turn;
+    int looked = 0;
+    const auto worth_a_look = [&](int cell) {
+        const Vec2 at = grid_.center(cell);
+        return ++looked <= most_looked &&
+               kinetra::distance(first, at) + kinetra::distance(at, last) <= longest;
+    };
+    const int goal = grid_.cell(last);
+    auto found = grid_.search(first, [goal](int cell) { return cell == goal; }, worth_a_look,
+                              {Line::elbow_room, Line::elbow_room});
+    if (!found.empty())
+        found.back() = last;
     if (near && !found.empty())
         found.insert(found.begin(), on_grid(start));
     for (Vec2 &corner : found)

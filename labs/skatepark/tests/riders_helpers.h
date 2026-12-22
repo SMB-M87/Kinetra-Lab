@@ -37,6 +37,7 @@ struct Watch {
             riders.step();
             for (std::size_t i = 0; i < riders.count(); ++i) {
                 const auto here = place_of(riders.rider(i));
+                on_the_grass += touches_the_grass(riders.rider(i)) ? 1 : 0;
                 auto &stay = stays[i];
                 stay.seconds += feel::tick_seconds;
                 if (kinetra::distance(here, stay.place) > same_place) {
@@ -48,6 +49,12 @@ struct Watch {
                     nearest = std::min(nearest, kinetra::distance(here, place_of(riders.rider(other))));
             }
         }
+    }
+
+    bool touches_the_grass(const Rider &rider) const {
+        return std::ranges::any_of(rider.state().board.wheels, [this](const auto &wheel) {
+            return wheel && std::ranges::find(built.land, wheel->solid) != built.land.end();
+        });
     }
 
     std::uint64_t falls() const {
@@ -80,6 +87,7 @@ struct Watch {
         CHECK(falls() == 0);
         CHECK(nearest >= 2 * Riders::room);
         CHECK(longest <= longest_stay);
+        CHECK(on_the_grass == 0);
     }
 
     struct Stay {
@@ -88,10 +96,12 @@ struct Watch {
     };
 
     Park park;
+    ParkScene built{park_scene(park)};
     Riders riders;
     std::vector<Stay> stays{};
     std::vector<kinetra::Vec2> trail{};
     float nearest{std::numeric_limits<float>::max()}, longest{};
+    int on_the_grass{};
 };
 
 inline Park small_park() {

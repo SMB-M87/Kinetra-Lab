@@ -57,7 +57,7 @@ class Riders {
         Stay stay{}, next_stay{};
         std::optional<Rider> next{};
         float rest_seconds{};
-        float off_seconds{}, tilted_seconds{}, air_seconds{};
+        float off_seconds{}, tilted_seconds{};
         std::optional<std::uint64_t> used{};
         bool been_open{};
     };
@@ -70,12 +70,16 @@ class Riders {
         std::uint64_t tick{};
         std::size_t part{};
     };
+    struct Crowded {
+        kinetra::Aabb around;
+        int solids;
+    };
     struct Tried {
         std::uint32_t rides{}, misses{};
     };
     struct Planned {
         Rider rider;
-        std::uint64_t script_begin{}, handover{}, setbacks{};
+        std::uint64_t script_begin{}, handover{}, setbacks{}, looks_again{};
         std::vector<Moment> script{};
         std::vector<kinetra::TrajectorySegment> path{};
         std::optional<Rider> next{};
@@ -90,19 +94,24 @@ class Riders {
     };
     enum class Verdict { going, failed, succeeded };
 
+    void warm_up();
     void think();
+    int price(const Rider &rider) const;
     std::optional<Wish> wish(const Planned &rider, kinetra::Vec2 place);
     template <typename Fits> const Line *cheapest(const Planned &rider, kinetra::Vec2 place, Fits fits);
     std::optional<Plan> plan_lined_up(const Planned &rider, const Rider &from);
     std::optional<Plan> plan_line(Planned &rider, kinetra::Vec2 place);
-    std::optional<Plan> plan_escape(kinetra::Vec2 place);
-    Plan plan_wriggle();
+    bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed) const;
+    std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place);
+    Plan plan_wriggle(std::uint64_t turn);
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;
     std::uint64_t waiting() const;
     double urgency(const Planned &rider) const;
     void choose_way(Plan &plan, const Rider &from);
+    int stand_on(Planned &rider, std::uint64_t until, int steps);
     void postpone(Planned &rider);
+    void put_off(Planned &rider, std::uint64_t handover);
     void miss(Planned &rider, const Plan &plan);
     void begin(Planned &rider);
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
@@ -117,6 +126,8 @@ class Riders {
     std::mt19937 random_;
     std::vector<std::uint32_t> chosen_;
     std::vector<Tried> tried_;
+    std::vector<Crowded> crowded_;
+    int step_price_{};
     std::vector<Planned> riders_;
     std::uint64_t tick_{};
 };
