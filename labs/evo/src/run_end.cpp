@@ -25,6 +25,10 @@ Goal goal_of(const WorldSettings &settings) {
     return settings.habitat == Habitat::regions && far_from_river ? Goal::river : Goal::field;
 }
 
+bool has_ending(const WorldSettings &settings) {
+    return settings.founders == 1 && settings.rescue_below == 0;
+}
+
 std::optional<RunEnd> run_end(const World &world, const Ladder &climbed, const Lineage &lineage,
                               std::uint64_t began) {
     const auto goal = goal_tick(world, climbed);

@@ -555,7 +555,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         if (line_taken_) {
             ladder_.observe(world_);
             find_first_child();
-            if (!run_end_) {
+            if (!run_end_ && has_ending(world_.settings())) {
                 lineage_.observe(world_);
                 run_end_ = evo::run_end(world_, ladder_, lineage_, line_began_);
             }

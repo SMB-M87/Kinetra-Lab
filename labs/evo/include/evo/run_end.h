@@ -14,6 +14,7 @@ namespace evo {
 
 enum class Goal : std::uint8_t { field, river };
 Goal goal_of(const WorldSettings &settings);
+bool has_ending(const WorldSettings &settings);
 
 enum class Ending : std::uint8_t { field, river, died_out };
 

@@ -322,6 +322,46 @@ TEST_CASE("from the rift the family wins when it reaches the river, whatever it 
     CHECK(application.run_end()->ending == Ending::river);
     CHECK(application.world().reached(Region::river));
     CHECK(application.world().ticks() == application.run_end()->tick + 1);
+
+    evo::Ladder climbed;
+    climbed.observe(world_with_field());
+    REQUIRE(climbed.reached(Rung::field));
+    const evo::World begun(evo::regions_settings(Region::rift), 2, line_founders());
+    evo::Lineage family;
+    family.observe(begun);
+    CHECK_MESSAGE(!evo::run_end(begun, climbed, family, 0), "a field alone wins nothing from the rift");
+}
+
+TEST_CASE("a world of the river or of places ends only with one founder and no rescue (#1206)") {
+    std::vector<evo::WorldSettings> worlds{evo::river_settings()};
+    for (const auto start : evo::all_regions)
+        worlds.push_back(evo::regions_settings(start));
+    const auto starved = [](evo::WorldSettings settings) {
+        settings.food_per_second = 0;
+        settings.food_at_start = 0;
+        evo::Application application(1, line_founders(), settings);
+        application.stop_at_end = true;
+        application.ups = 600;
+        auto camera = window();
+        for (int frame = 0; frame < 600 && !application.run_end(); ++frame)
+            application.advance(0.1, {}, camera);
+        CHECK(application.one_line());
+        CHECK(application.ended() == application.run_end().has_value());
+        CHECK(grazers(application.world()) == 0);
+        return application.run_end().has_value();
+    };
+    for (const auto &line : worlds) {
+        CAPTURE(evo::world_card(line));
+        CHECK(evo::has_ending(line));
+        CHECK(starved(line));
+        auto families = line;
+        families.founders = 2;
+        CHECK_FALSE(evo::has_ending(families));
+        CHECK_FALSE(starved(families));
+        auto rescued = line;
+        rescued.rescue_below = 6;
+        CHECK_FALSE(evo::has_ending(rescued));
+    }
 }
 
 TEST_CASE("a world of many families has no ending (#1206)") {
