@@ -22,6 +22,7 @@ constexpr float hips_crouched = 0.5f, hips_standing = 0.76f, hips_stretched = 0.
 constexpr float hips_back = 0.03f, hips_back_per_pitch = 0.17f, hips_per_lean = 0.12f;
 constexpr float pitch_standing = 0.3f, pitch_crouched = 0.8f, pitch_grabbing = 1.2f, pitch_per_lean = 0.4f;
 constexpr float push_begins = 0.8f, push_drop = 0.05f, push_pitch = 0.15f, push_turn = 0.6f;
+constexpr float push_lands = 0.25f, push_leaves = 0.72f;
 constexpr float pelvis_turn = 0.2f, chest_turn = 0.45f, head_turn = 1.25f;
 constexpr float free_feet_lift = 0.14f;
 constexpr float in_the_air = 0.05f;
@@ -37,7 +38,7 @@ constexpr float elbow_share = 0.2f;
 constexpr float heading_step = 0.35f, seconds_between_turns = 0.15f;
 constexpr int headings_each_way = 8;
 constexpr float free_of_the_park = 0.02f, worth_turning = 0.01f;
-constexpr float quickest_way_out = 0.08f;
+constexpr float quickest_way_out = 0.08f, sole_clearance = 0.065f;
 constexpr std::array beside_board{Vec2{-0.45f, 0},     Vec2{0.45f, 0}, Vec2{-0.45f, 0.3f},
                                   Vec2{-0.45f, -0.3f}, Vec2{-0.2f, 0}, Vec2{0.2f, 0}};
 constexpr float room_beside = 0.2f, lowest_bed = 0.05f;
@@ -114,8 +115,8 @@ Vec3 push_place(float phase, Vec3 home, float toward) {
     const float ground = body::ankle_height - kinetra::RollingSettings{}.wheel_radius;
     const std::array keys{Key{0, home},
                           Key{0.12f, {0.16f, toward * -0.1f, home.z + 0.03f}},
-                          Key{0.25f, {0.2f, toward * 0.02f, ground}},
-                          Key{0.72f, {0.2f, toward * -0.45f, ground}},
+                          Key{push_lands, {0.2f, toward * 0.02f, ground}},
+                          Key{push_leaves, {0.2f, toward * -0.45f, ground}},
                           Key{0.88f, {0.14f, toward * -0.35f, home.z + 0.05f}},
                           Key{1, home}};
     const auto *next = std::ranges::find_if(keys, [phase](const Key &key) { return key.phase >= phase; });
@@ -123,6 +124,10 @@ Vec3 push_place(float phase, Vec3 home, float toward) {
         return home;
     const auto *last = std::prev(next);
     return kinetra::lerp(last->place, next->place, share_between(phase, last->phase, next->phase));
+}
+
+float flat_on_the_ground(float phase) {
+    return std::min(share_between(phase, 0, push_lands), 1 - share_between(phase, push_leaves, 1));
 }
 
 bool pushes(const RiderState &ride) {
@@ -153,6 +158,12 @@ Vec3 out_of_the_park(const kinetra::SolidScene &scene, Vec3 center, float radius
     if (!near || near->surface.distance <= 0)
         return center;
     return center + near->surface.normal * std::min(radius - near->surface.distance, quickest_way_out);
+}
+
+Vec3 out_of_the_ground(const kinetra::SolidScene &scene, Vec3 center, float radius) {
+    const auto near = scene.nearest(center, radius);
+    return near ? center + near->surface.normal * std::min(radius - near->surface.distance, quickest_way_out)
+                : center;
 }
 
 Vec3 laid_down(const kinetra::SolidScene &scene, Vec3 from, Vec3 to, Vec3 away, float radius) {
@@ -194,6 +205,7 @@ RiderFigure::RiderFigure(const kinetra::SolidScene &scene, const RiderState &rid
     : footing_(footing), was_fallen_(ride.stance == Stance::fallen), weight_(ride.board.position) {
     for (std::size_t arm = 0; arm < posture_.arms.size(); ++arm)
         coming_.arms[arm].hold = hold_of(Grab::none, side(arm));
+    feel_the_ground(ride.board, 1);
     if (pushes(ride)) {
         push_phase_ = 1 - ride.push_left / feel::push_seconds;
         push_share_ = 1;
@@ -249,6 +261,15 @@ bool RiderFigure::strokes(std::size_t foot) const {
     return push_share_ > 0 && (push_toward_ > 0) != (foot == 0);
 }
 
+void RiderFigure::feel_the_ground(const kinetra::RollingState &board, float share) {
+    Vec3 normals{};
+    for (const auto &wheel : board.wheels)
+        if (wheel)
+            normals = normals + wheel->normal;
+    if (board.wheels_touching() > 0)
+        ground_ = kinetra::normalized(kinetra::lerp(ground_, kinetra::normalized(normals), share));
+}
+
 void RiderFigure::follow_push(const RiderState &ride) {
     if (push_share_ == 0 && ride.push_left > push_begins * feel::push_seconds && pushes(ride)) {
         push_phase_ = 0;
@@ -271,6 +292,15 @@ RiderFigure::Aim RiderFigure::kept_out(const kinetra::SolidScene &scene, Vec3 we
         const Vec3 back = hit->center - aim.pelvis;
         const float far = kinetra::length(back);
         aim.pelvis = aim.pelvis + kinetra::normalized(back) * std::min(far, quickest_way_out);
+    }
+    for (std::size_t i = 0; i < 2; ++i) {
+        const Vec3 ankle = kinetra::to_world(hips_of(aim), aim.ankles[i]);
+        const Vec3 kept_ankle = out_of_the_ground(scene, ankle, sole_clearance);
+        aim.pelvis = aim.pelvis + kept_ankle - ankle;
+        const Vec3 toe =
+            kinetra::rotated({body::foot, 0, body::toe_height - body::ankle_height}, aim.feet[i]);
+        const Vec3 kept_toe = out_of_the_ground(scene, kept_ankle + toe, body::toe_height) - kept_ankle;
+        aim.feet[i] = kinetra::rotation_between(toe, kept_toe) * aim.feet[i];
     }
     const Vec3 head =
         kinetra::to_world(chest_of(aim), up * body::neck) + kinetra::rotated(up * body::head, aim.head_turn);
@@ -391,12 +421,19 @@ RiderFigure::Aim RiderFigure::riding(const RiderState &ride) const {
     aim.chest_turn = frame.rotation * turned(yaw * (chest_turn + posture.pushing * push_turn / 2), pitch);
     aim.head_turn = frame.rotation * turned(yaw * head_turn, pitch / 4);
     const kinetra::Pose chest = chest_of(aim);
+    const kinetra::Pose level{frame.position,
+                              kinetra::rotation_between(kinetra::rotated(up, frame.rotation), ground_) *
+                                  frame.rotation};
     for (std::size_t i = 0; i < 2; ++i) {
-        Vec3 ankle = foot_place(i);
-        if (strokes(i))
-            ankle = kinetra::lerp(ankle, push_place(push_phase_, ankle, push_toward_), push_share_);
-        aim.ankles[i] = kinetra::to_local(hips_of(aim), kinetra::to_world(frame, ankle + up * posture.lift));
-        aim.feet[i] = frame.rotation * turned(side(i) * foot_splay, 0);
+        Vec3 ankle = kinetra::to_world(frame, foot_place(i) + up * posture.lift);
+        Quaternion sole = frame.rotation;
+        if (strokes(i)) {
+            const Vec3 stroke = push_place(push_phase_, kinetra::to_local(level, ankle), push_toward_);
+            ankle = kinetra::lerp(ankle, kinetra::to_world(level, stroke), push_share_);
+            sole = kinetra::slerp(sole, level.rotation, flat_on_the_ground(push_phase_) * push_share_);
+        }
+        aim.ankles[i] = kinetra::to_local(hips_of(aim), ankle);
+        aim.feet[i] = sole * turned(side(i) * foot_splay, 0);
         const auto &arm = posture.arms[i];
         const Vec3 rest = mirrored(arm.rest, side(i)) + left * (side(i) * body::shoulder_width);
         aim.hands[i] =
@@ -505,6 +542,7 @@ void RiderFigure::place() {
 }
 
 void RiderFigure::step(const kinetra::SolidScene &scene, const RiderState &ride, const RiderMoves &moves) {
+    feel_the_ground(ride.board, feel::tick_seconds / posture_seconds);
     follow_push(ride);
     ease(coming_, wanted(ride, moves), feel::tick_seconds / posture_seconds);
     ease(posture_, coming_, feel::tick_seconds / posture_seconds);

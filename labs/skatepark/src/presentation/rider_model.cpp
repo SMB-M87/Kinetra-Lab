@@ -198,16 +198,20 @@ void RiderModel::show(const RiderPose &pose, float sky, std::vector<kinetra::Lit
 
 std::optional<kinetra::ui::Rect> rider_on_screen(const kinetra::EyeCamera &eye, const RiderPose &pose) {
     std::optional<kinetra::ui::Rect> box;
-    for (const Vec3 joint : pose.joints) {
-        const auto at = eye.screen(joint);
-        if (!at)
-            return std::nullopt;
-        if (!box)
-            box = {*at, {}};
-        const Vec2 low{std::min(box->left(), at->x), std::min(box->top(), at->y)};
-        const Vec2 high{std::max(box->right(), at->x), std::max(box->bottom(), at->y)};
-        box = {low, high - low};
-    }
+    for (const auto &limb : limbs)
+        for (const auto &[joint, radius] :
+             {std::pair{limb.from, limb.from_radius}, std::pair{limb.to, limb.to_radius}})
+            for (const Vec3 way : {Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0},
+                                   Vec3{0, 0, 1}, Vec3{0, 0, -1}}) {
+                const auto at = eye.screen(pose.at(joint) + way * radius);
+                if (!at)
+                    return std::nullopt;
+                if (!box)
+                    box = {*at, {}};
+                const Vec2 low{std::min(box->left(), at->x), std::min(box->top(), at->y)};
+                const Vec2 high{std::max(box->right(), at->x), std::max(box->bottom(), at->y)};
+                box = {low, high - low};
+            }
     return box;
 }
 

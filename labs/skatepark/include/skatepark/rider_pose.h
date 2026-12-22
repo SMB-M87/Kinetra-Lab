@@ -119,6 +119,7 @@ class RiderFigure {
 
     Posture wanted(const RiderState &ride, const RiderMoves &moves) const;
     static void ease(Posture &posture, const Posture &to, float share);
+    void feel_the_ground(const kinetra::RollingState &board, float share);
     void follow_push(const RiderState &ride);
     float come_nearer(float seconds);
     Aim fall(const kinetra::SolidScene &scene, const kinetra::RollingState &board);
@@ -144,7 +145,7 @@ class RiderFigure {
     bool push_broken_{};
     float way_{1}, heading_{}, turn_wait_{};
     bool was_fallen_{};
-    kinetra::Vec3 weight_{};
+    kinetra::Vec3 weight_{}, ground_{0, 0, 1};
     Aim aim_;
     std::array<kinetra::Vec3, 2> elbow_sides_{};
     RiderPose pose_;
