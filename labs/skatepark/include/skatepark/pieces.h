@@ -6,6 +6,8 @@
 #include <kinetra/simulation/solid3.h>
 #include <kinetra/simulation/solid_scene.h>
 
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace skatepark {
@@ -21,6 +23,7 @@ struct PartSolid {
 
 kinetra::Pose pose(const Part &part);
 std::vector<PartSolid> solids(const Part &part);
+std::optional<std::string> build_problem(const Part &part);
 
 struct ParkScene {
     kinetra::SolidScene scene;
