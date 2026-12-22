@@ -118,20 +118,27 @@ std::size_t actions_of(Variant variant) {
     return variant == Variant::dotio ? dotio::settings_action_rows : 0;
 }
 
+bool has_view(Variant variant) {
+    return variant == Variant::demo || variant == Variant::dotio || variant == Variant::i4sim;
+}
+
 struct PanelLayout {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
+    kinetra::ViewSettings view;
+    std::size_t actions;
+    bool with_view;
     SettingsOverlay overlay;
     Camera2D camera;
     SyntheticInput mirror_input;
-    std::size_t actions;
-    explicit PanelLayout(std::size_t sim_lines, Vec2 viewport, std::size_t action_rows = 0)
-        : overlay(
+    PanelLayout(std::size_t sim_lines, Vec2 viewport, Variant variant)
+        : actions(actions_of(variant)), with_view(has_view(variant)),
+          overlay(
               kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
                                          std::vector<std::string>(sim_lines, "LINE"), {"LINE"},
-                                         std::vector<kinetra::ActionRow>(action_rows, {"ACTION", [] {}}))),
-          actions(action_rows) {
+                                         std::vector<kinetra::ActionRow>(actions, {"ACTION", [] {}}),
+                                         with_view ? std::optional(kinetra::view_row(view)) : std::nullopt)) {
         camera.viewport = viewport;
         overlay.update(mirror_input.tap(Key::control).next_frame(), camera);
     }
@@ -142,7 +149,8 @@ struct PanelLayout {
         return click_at(input, point);
     }
     Input click_row(SyntheticInput &input, std::string_view label) {
-        return click(input, overlay.row_point(camera.viewport, kinetra_lab::settings_row(label, actions)));
+        return click(
+            input, overlay.row_point(camera.viewport, kinetra_lab::settings_row(label, actions, with_view)));
     }
     Input click_action(SyntheticInput &input, float x) {
         return click(input, overlay.screen_point(camera.viewport, {x, overlay.actions_y() + 3}));
@@ -299,7 +307,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, settings_key(input), runtime.camera);
         CHECK_MESSAGE(paused(*session), "settings did not pause");
         session->render(runtime);
-        PanelLayout layout(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, actions_of(variant));
+        PanelLayout layout(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, variant);
         const float zoom_in_panel = runtime.camera.pixels_per_unit;
         session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit == zoom_in_panel, "the wheel zoomed behind the panel");
@@ -322,7 +330,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, input.tap(Key::m).next_frame(), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::none, "M returns to the menu");
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout reopened(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, actions_of(variant));
+        PanelLayout reopened(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, variant);
         session->advance(0, reopened.click_action(input, SettingsOverlay::exit_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::exit, "settings EXIT did not ask for exit");
         session->advance(0, reopened.click_action(input, SettingsOverlay::leave_x), runtime.camera);
@@ -659,7 +667,7 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
         CHECK_MESSAGE(std::ranges::find(rows, label, &kinetra::DebugRowLabel::label) == rows.end(),
                       "the button is still a row of the debug menu");
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        PanelLayout layout(sim_lines, runtime.camera.viewport, variant);
         if (variant == Variant::demo)
             session->advance(0, layout.click_row(input, "DEBUG MODE"), runtime.camera);
         session->render(runtime);
@@ -957,8 +965,7 @@ class OpensItsMenu final : public Session {
   public:
     OpensItsMenu(std::unique_ptr<Session> lab, Variant variant, std::size_t sim_lines, Vec2 viewport,
                  bool &asked)
-        : lab_(std::move(lab)), variant_(variant), asked_(asked),
-          layout_(sim_lines, viewport, actions_of(variant)) {}
+        : lab_(std::move(lab)), variant_(variant), asked_(asked), layout_(sim_lines, viewport, variant) {}
     OpensItsMenu(const OpensItsMenu &) = delete;
     OpensItsMenu &operator=(const OpensItsMenu &) = delete;
     void advance(double, const Input &, Camera2D &camera) override {
@@ -1059,7 +1066,7 @@ TEST_CASE("on a page that cannot end the program, a lab's settings EXIT lands in
          {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
         CAPTURE(static_cast<int>(variant));
         LeftLab lab(variant, runtime.camera, false);
-        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        PanelLayout layout(sim_lines, runtime.camera.viewport, variant);
         CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
         CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
         auto step = SessionStep::running;
@@ -1158,7 +1165,7 @@ TEST_CASE(
          {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
         CAPTURE(static_cast<int>(variant));
         LeftLab lab(variant, runtime.camera, false);
-        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        PanelLayout layout(sim_lines, runtime.camera.viewport, variant);
         CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
         CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
         const auto exit = layout.overlay.screen_point(
@@ -1190,7 +1197,7 @@ TEST_CASE("on a page that cannot end the program, a lab left through EXIT starts
             if (round > 0)
                 lab.host.start({0, selection.configuration}, runtime.camera);
             REQUIRE(lab.host.session());
-            PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+            PanelLayout layout(sim_lines, runtime.camera.viewport, variant);
             CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
             CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
             auto step = SessionStep::running;
