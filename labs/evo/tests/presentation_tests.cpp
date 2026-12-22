@@ -2485,3 +2485,33 @@ TEST_CASE("the large world shows its water, fords, walls and the rift with its g
     CHECK(dark[1] < day[1]);
     CHECK(dark[1] > 0);
 }
+
+TEST_CASE(
+    "a body whose middle lies outside the view still shows its part inside, and one seen from far shows "
+    "its color") {
+    kinetra::Runtime runtime("Evo view edge", 1280, 800);
+    runtime.reader().read_back(true);
+    const std::array founders{evo::Founder{.brain = evo::Brain{}, .tribe = 1, .body = {.size = 2}}};
+    auto session = evo::create_session(evo::World(evo::testing::bare(1, 0), 1, founders));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    session->advance(0, input.next_frame(), runtime.camera);
+    const auto at = application.world().creatures().front().position;
+    const auto body = evo::creature_color(1, {});
+    runtime.camera.pixels_per_unit = 40;
+    const auto half = runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit);
+    for (const Vec2 way : {Vec2{1, 0}, Vec2{-1, 0}, Vec2{0, 1}}) {
+        CAPTURE(way.x);
+        CAPTURE(way.y);
+        runtime.camera.position = at + Vec2{way.x * (half.x + 0.5f), way.y * (half.y + 0.5f)};
+        session->render(runtime);
+        CHECK(is_color(pixel_at(runtime, at + way * 0.65f), body, 0.7f));
+    }
+    runtime.camera.position = at;
+    runtime.camera.pixels_per_unit = 3;
+    session->render(runtime);
+    CHECK(is_color(pixel_at(runtime, at), body, 0.7f));
+}
