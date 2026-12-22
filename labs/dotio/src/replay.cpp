@@ -359,6 +359,7 @@ bool ReplayPlayer::run_one() {
     if (replayer_->finished())
         return false;
     replayer_->next();
+    application_->follow_trails();
     if (!replayer_->result().divergence && !snapshots_.empty() &&
         tick() >= snapshots_.back().tick + replay_snapshot_ticks)
         take_snapshot();
@@ -376,6 +377,8 @@ void ReplayPlayer::restore_before(std::uint64_t tick_wanted, std::uint64_t frame
     auto restored = restored_snapshot(in);
     if (!restored)
         return;
+    restored->debug = application_->debug;
+    restored->layers = application_->layers;
     application_ = std::move(restored);
     application_->simulation().set_after_death(AfterDeath::wait);
     application_->time().set_paused(true);

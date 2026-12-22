@@ -110,6 +110,7 @@ class ReplayPlayer {
     Application &shown() { return *application_; }
     const Application &shown() const { return *application_; }
     const OpenedReplay &replay() const { return replay_; }
+    kinetra::Vec2 recorded_view() const { return input_.viewport; }
 
   private:
     struct Snapshot {

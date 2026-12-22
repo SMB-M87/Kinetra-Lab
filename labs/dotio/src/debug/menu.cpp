@@ -162,17 +162,18 @@ void add_spawning_entries(Application &application, std::vector<kinetra::DebugEn
 }
 }
 
+void add_layer_entries(Layers &layers, std::vector<kinetra::DebugEntry> &entries) {
+    const auto first = entries.size();
+    kinetra::add_layer_rows(entries, layers, layer_rows);
+    name_cards(entries, first, layer_cards);
+}
+
 std::vector<kinetra::DebugEntry> debug_menu(Application &application) {
     std::vector<kinetra::DebugEntry> entries;
     application.folds.sections(
         entries, {{"SIMULATION", [&application](auto &rows) { add_simulation_entries(application, rows); },
                    "dotio.menu.simulation"},
-                  {"LAYERS",
-                   [&application](auto &rows) {
-                       const auto first = rows.size();
-                       kinetra::add_layer_rows(rows, application.layers, layer_rows);
-                       name_cards(rows, first, layer_cards);
-                   },
+                  {"LAYERS", [&application](auto &rows) { add_layer_entries(application.layers, rows); },
                    "dotio.menu.layers"},
                   {"ENEMIES", [&application](auto &rows) { add_enemy_entries(application, rows); },
                    "dotio.menu.enemies"},
