@@ -17,6 +17,7 @@
 #include <kinetra/view/ui/explain.h>
 #include <kinetra/view/ui/layout.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <functional>
@@ -109,6 +110,40 @@ inline std::shared_ptr<kinetra::SoundSettings> sound_of(const std::shared_ptr<Gu
 inline std::vector<kinetra::ActionRow> data_rows_of(const std::shared_ptr<GuideMemory> &memory) {
     return memory && memory->data_rows ? memory->data_rows() : std::vector<kinetra::ActionRow>{};
 }
+
+class DataRows {
+  public:
+    explicit DataRows(const std::shared_ptr<GuideMemory> &memory)
+        : ask_(memory ? memory->data_rows : nullptr), rows_(data_rows_of(memory)) {}
+
+    [[nodiscard]] const std::vector<kinetra::ActionRow> &rows() const { return rows_; }
+
+    [[nodiscard]] bool renewed(const kinetra::SettingsOverlay &settings, const kinetra::Input &input) {
+        if (!ask_ || !opens(settings, input))
+            return false;
+        auto now = ask_();
+        const bool changed = !std::ranges::equal(now, rows_, [](const auto &one, const auto &other) {
+            return one.label == other.label && one.info == other.info;
+        });
+        if (changed)
+            rows_ = std::move(now);
+        return changed;
+    }
+
+  private:
+    [[nodiscard]] static bool opens(const kinetra::SettingsOverlay &settings, const kinetra::Input &input) {
+        if (settings.visible())
+            return false;
+        const auto actions = kinetra::ui_actions(input);
+        return actions[kinetra::UiAction::settings].started ||
+               (actions.point.started &&
+                kinetra::SettingsOverlay::toolbar_at(actions.point.position, actions.device, input.density) ==
+                    kinetra::ToolbarButton::settings);
+    }
+
+    std::function<std::vector<kinetra::ActionRow>()> ask_;
+    std::vector<kinetra::ActionRow> rows_;
+};
 
 inline bool silent_of(const std::shared_ptr<GuideMemory> &memory) {
     return memory && memory->silent;

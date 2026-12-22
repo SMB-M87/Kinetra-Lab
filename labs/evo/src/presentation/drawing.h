@@ -4,6 +4,8 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/ui/layout.h>
 
+#include <string_view>
+
 namespace evo {
 
 inline kinetra::Color scaled(kinetra::Color color, float share) {
@@ -16,6 +18,10 @@ inline void screen_line(kinetra::Runtime &runtime, kinetra::Vec2 from, kinetra::
     runtime.renderer().line(camera.screen_to_world(from), camera.screen_to_world(to),
                             width / camera.pixels_per_unit, color);
 }
+
+void draw_cell(kinetra::Runtime &runtime, kinetra::ui::Rect rect, std::string_view label, float scale,
+               bool lit, bool available = true);
+void draw_sheet_grip(kinetra::Runtime &runtime, kinetra::ui::Rect bounds);
 
 inline kinetra::ui::Rect rect_of(kinetra::Aabb box) {
     return {box.min, box.max - box.min};

@@ -49,6 +49,7 @@ class PaceTests(unittest.TestCase):
         ]
         events = [
             {"tick": 100, "kind": "camp_founded"},
+            {"tick": 200, "kind": "rule_changed", "rule": "food", "value": 2, "own": 1},
             {"tick": 400, "kind": "craft_found", "craft": "fire"},
             {"tick": 400, "kind": "fire_lit"},
             {"tick": 900, "kind": "built", "craft": "building"},

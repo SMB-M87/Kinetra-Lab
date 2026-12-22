@@ -77,7 +77,7 @@ class FactorySession final : public kinetra_lab::Session {
                    const std::optional<std::filesystem::path> &initial, bool running, unsigned ups,
                    std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : controller_(seed, running, ups), screen_(directory),
-          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
+          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{i4sim_cards()}, std::move(guide), "i4sim.hud.help") {
         refresh_catalog();
@@ -206,6 +206,8 @@ class FactorySession final : public kinetra_lab::Session {
             log_time(controller_.simulation().ticks());
             controller_.record_events(log() && log()->enabled(events_category, kinetra::LogLevel::info));
         }
+        if (my_data_.renewed(settings_, input))
+            settings_ = settings_panel();
         const bool modal = settings_.update(input, camera) || report_screen_.has_value();
         controller_.suspend(settings_.visible() || report_screen_.has_value());
         if (settings_.request() == SessionRequest::configurations) {
@@ -317,6 +319,11 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
   private:
+    SettingsOverlay settings_panel() {
+        return SettingsOverlay(settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_,
+                                                   sound_.settings(), my_data_.rows()),
+                               &debug_, {"BLUEPRINTS", SessionRequest::configurations});
+    }
     HudContent hud_content() const {
         return {statistics_,
                 controller_.selected_producer(),
@@ -682,12 +689,9 @@ class FactorySession final : public kinetra_lab::Session {
     std::vector<std::uint64_t> panel_touches_;
     bool start_lit_{};
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    std::vector<kinetra::ActionRow> my_data_;
+    kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
-    SettingsOverlay settings_{
-        settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_, sound_.settings(), my_data_),
-        &debug_,
-        {"BLUEPRINTS", SessionRequest::configurations}};
+    SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
     ui::Theme theme_{i4sim::theme()};
     ui::FrameState screen_state_;

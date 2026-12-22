@@ -58,7 +58,7 @@ if(WIN32)
 endif()
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
-        SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage)
+        SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage kinetra_lab_testing)
     kinetra_add_doctest(kinetra_lab_saved_settings_tests PREFIX kinetra_lab_saved_settings
         SOURCES shared/tests/saved_settings_tests.cpp LIBRARIES kinetra_lab_storage)
     kinetra_add_doctest(kinetra_lab_scene_file_tests PREFIX kinetra_lab_scene_file
@@ -84,6 +84,7 @@ add_subdirectory(demo)
 add_subdirectory(dotio)
 add_subdirectory(i4sim)
 add_subdirectory(reversi)
+add_subdirectory(skatepark)
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_lab_palette_tests PREFIX kinetra_lab_palette
         SOURCES shared/tests/palette_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_dotio_presentation

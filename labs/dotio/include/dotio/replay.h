@@ -72,6 +72,7 @@ struct OpenedReplay {
     std::uint32_t seed{};
     Difficulty difficulty{Difficulty::medium};
     ReplayMarks marks;
+    kinetra::Vec2 view{};
     std::uint64_t first_tick{};
     std::uint64_t last_tick{};
     int kills{};
@@ -110,6 +111,7 @@ class ReplayPlayer {
     Application &shown() { return *application_; }
     const Application &shown() const { return *application_; }
     const OpenedReplay &replay() const { return replay_; }
+    kinetra::Vec2 recorded_view() const { return replay_.view; }
 
   private:
     struct Snapshot {

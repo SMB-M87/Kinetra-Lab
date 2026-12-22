@@ -165,6 +165,36 @@ void import_frame(void *state) {
         return finish(fail(std::string("IMPORT did not write ") + scene_entry));
     finish(0);
 }
+
+struct Keep {
+    std::shared_ptr<kinetra_lab::Store> store;
+    std::shared_ptr<kinetra_lab::PageFiles> files;
+    std::string answer;
+    std::shared_ptr<launcher::MyData> data{std::make_shared<launcher::MyData>(store, files)};
+    int frame{};
+    [[nodiscard]] std::string row() const { return data->rows().at(launcher::my_data_browser).info; }
+};
+
+constexpr const char *kept_entry = "check/kept.txt";
+constexpr const char *kept_row = "KEEPS IT (14 KB)";
+constexpr const char *cleared_row = "MAY CLEAR WHAT IT KEEPS (14 KB). EXPORT KEEPS A COPY.";
+constexpr int answer_frames = 120;
+
+void keep_frame(void *state) {
+    auto &keep = *static_cast<Keep *>(state);
+    const auto row = keep.row();
+    const bool agrees = keep.answer == "kept" || keep.answer == "slow";
+    if (++keep.frame < answer_frames && !(agrees && row == kept_row))
+        return;
+    if (keep.answer != "real" && row != (agrees ? kept_row : cleared_row))
+        return finish(fail("THIS BROWSER says '" + row + "' after the answer '" + keep.answer + "'"));
+    std::printf("scenes check: persist() %s, THIS BROWSER says '%s'\n", keep.answer.c_str(), row.c_str());
+    if (!keep.store->write("check/after.txt", "after") || keep.store->read("check/after.txt") != "after")
+        return finish(fail("the store does not work after the answer '" + keep.answer + "'"));
+    keep.store->remove("check/after.txt");
+    keep.store->remove(kept_entry);
+    finish(0);
+}
 #endif
 
 }
@@ -180,6 +210,17 @@ int main(int argc, char **argv) {
         if (step == "import") {
             static Import import{store, files};
             emscripten_set_main_loop_arg(import_frame, &import, 0, false);
+            return 0;
+        }
+        if (step == "keeps") {
+            if (!store->write(kept_entry, std::string(std::size_t{14} << 10U, 'x')))
+                return fail("the store does not write");
+            static Keep keep{store, files, argc > 2 ? argv[2] : ""};
+            if (keep.row() != cleared_row)
+                return fail("before the browser answered THIS BROWSER says '" + keep.row() + "'");
+            if (!kinetra_lab::run_store(std::nullopt))
+                return fail("a second store of the page did not open");
+            emscripten_set_main_loop_arg(keep_frame, &keep, 0, false);
             return 0;
         }
         if (step == "list" || step == "record" || step == "best") {

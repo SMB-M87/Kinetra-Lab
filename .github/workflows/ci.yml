@@ -267,7 +267,7 @@ jobs:
         run: >-
           python3 external/Kinetra/tools/check_test_input.py
           launcher/tests labs/demo/tests labs/dotio/tests labs/i4sim/tests labs/reversi/tests
-          labs/shared/tests tools/capture
+          labs/skatepark/tests labs/shared/tests tools/capture
 
       - name: Folder for a failed test's evidence
         if: matrix.check == 'build'
