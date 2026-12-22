@@ -2,21 +2,13 @@
 #include "capture/stage.h"
 #include "demo/application.h"
 #include "demo/scenario.h"
-#include "dotio/ai/state.h"
 #include "evo/application.h"
 #include "launcher/applications.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
-#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/explain_mode.h>
-#include <kinetra/runtime/ui/frame.h>
-#include <kinetra/runtime/ui/widgets.h>
-#include <kinetra/view/color_vision.h>
-#include <kinetra/view/synthetic_input.h>
 
-#include <array>
-#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
@@ -25,233 +17,6 @@
 #include <vector>
 
 namespace capture {
-namespace {
-using kinetra::Color;
-using kinetra::Vec2;
-using kinetra::ui::Rect;
-using kinetra::ui::Theme;
-
-constexpr float style_scale = 3;
-constexpr Color style_world{0.035f, 0.045f, 0.07f, 1};
-
-struct Agent {
-    Vec2 position;
-    std::size_t category;
-};
-constexpr Agent style_agents[]{
-    {{-6, 6}, 0},  {{-3, 9}, 0},  {{-8, 1}, 0}, {{-1, 3}, 0},  {{-4, -2}, 0},
-    {{-9, -6}, 0}, {{-2, -8}, 0}, {{5, 4}, 1},  {{9, 7}, 1},   {{7, -3}, 1},
-    {{12, 1}, 1},  {{4, -7}, 1},  {{1, -4}, 2}, {{13, -6}, 2}, {{-10, 9}, 2},
-};
-constexpr float style_agent_radius = 0.9f;
-
-void draw_mockup(Stage &stage, const Theme &theme) {
-    namespace ui = kinetra::ui;
-    auto &runtime = stage.runtime();
-    const Vec2 view = stage.viewport();
-    auto &camera = runtime.camera;
-    camera.position = {2, 0};
-    camera.pixels_per_unit = 24;
-
-    const float s = style_scale;
-    const float row = theme.metrics.row_height * s;
-    const float gap = theme.metrics.gap * s;
-    const Rect learn{{view.x / 2 - 330, 32}, {200, row + gap}};
-    const Rect play{{view.x / 2 - 100, 32}, {200, row + gap}};
-    const Rect build{{view.x / 2 + 130, 32}, {200, row + gap}};
-
-    kinetra::SyntheticInput device;
-    device.move_to(learn.center() + Vec2{30, 4});
-    const auto input = device.next_frame();
-    ui::FrameState state;
-    runtime.begin(style_world);
-
-    auto &renderer = runtime.renderer();
-    const Color wall{0.20f, 0.24f, 0.32f};
-    renderer.box({2, 9}, {0.6f, 6}, 0, wall);
-    renderer.box({2, -9}, {0.6f, 6}, 0, wall);
-    for (const auto &agent : style_agents)
-        renderer.circle(agent.position, style_agent_radius, theme.colors.categories[agent.category]);
-
-    ui::Frame frame(input, theme, s, state, &runtime);
-    ui::button(frame, learn, "LEARN", "lab.learn");
-    ui::button(frame, play, "PLAY", "lab.play");
-    ui::button(frame, build, "BUILD", "lab.build");
-
-    ui::FrameState probe_state;
-    ui::Frame probe(input, theme, s, probe_state);
-    const Rect probe_rect{{0, 0}, {560, 1000}};
-    const float chrome = probe_rect.size.y - ui::panel(probe, probe_rect, "DEMO", "demo.panel").size.y;
-    const Rect panel{{48, 140}, {560, chrome + (12 * row) + (7 * gap)}};
-    const Rect content = ui::panel(frame, panel, "DEMO", "demo.panel");
-    float y = content.top();
-    const auto next = [&](float height) {
-        const Rect rect{{content.left(), y}, {content.size.x, height}};
-        y += height + gap;
-        return rect;
-    };
-    const std::string scenarios[]{"GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE"};
-    ui::ListState list;
-    list.selected = 2;
-    ui::list(frame, next(row * 6), scenarios, list, "demo.scenarios");
-    float speed = 1.5f, agents = 120;
-    ui::slider(frame, next(row), "SPEED", speed, {0.25f, 4, 0.25f}, "demo.speed");
-    ui::slider(frame, next(row), "AGENTS", agents, {10, 400, 10}, "demo.agents");
-    ui::TextFieldState seed{.text = "42", .caret = 2};
-    ui::text_field(frame, next(row), "SEED", seed, "demo.seed");
-    ui::button(frame, next(row + gap), "RUN", "demo.run");
-    ui::named_bar(frame, next(row), "ALIVE", 112, 120, "agents", theme.colors.categories[0], "demo.alive");
-    ui::named_bar(frame, next(row), "THROUGH", 37, 120, "agents", theme.colors.categories[1], "demo.through");
-
-    const float card_width = 560;
-    const std::string_view title = "DOORWAY";
-    const std::string_view body =
-        "Two groups meet at a narrow door.\n"
-        "Why: each agent steers around the others, so they take turns without being told.\n"
-        "Try this: raise AGENTS and watch the queue form.";
-    const Rect card{{view.x - card_width - 48, 140},
-                    {card_width, ui::card_height(frame, card_width, title, body)}};
-    ui::card(frame, card, title, body, "demo.doorway");
-    ui::LegendRow rows[]{
-        {theme.colors.categories[0], "LEFT GROUP", "demo.left", true, ""},
-        {theme.colors.categories[1], "RIGHT GROUP", "demo.right", true, ""},
-        {theme.colors.categories[2], "WANDERERS", "demo.wanderers", true, ""},
-        {theme.colors.categories[3], "PATHS", "demo.paths", false, "no routes"},
-    };
-    ui::LegendState legend;
-    const float legend_top = card.bottom() + 3 * gap;
-    ui::legend(frame, {{card.left(), legend_top}, {card_width, ui::legend_height(frame, 4, legend)}},
-               "LEGEND", rows, legend, "demo.legend");
-
-    ui::tag(frame, camera, style_agents[12].position, style_agent_radius, "WANDERER",
-            theme.colors.categories[2], "demo.wanderer");
-    ui::tag(frame, camera, style_agents[3].position, style_agent_radius, "WAITING", theme.colors.warning,
-            "demo.waiting");
-    runtime.end();
-    stage.write_frame();
-}
-
-void style_calm(Stage &stage) {
-    draw_mockup(stage, calm_theme());
-}
-
-namespace enemy_cues {
-constexpr float zoom = 50;
-constexpr float radius = 0.8f;
-constexpr Color ink{0, 0, 0, 1};
-const Color outline = kinetra::ui::default_theme().colors.text;
-constexpr Color wall{0.36f, 0.42f, 0.50f};
-constexpr std::array<std::string_view, 5> labels{"WANDER", "PURSUE", "ATTACK", "RECOVER", "KAMIKAZE"};
-constexpr float pi = 3.14159265f;
-
-void stroke(kinetra::Runtime &runtime, Vec2 from, Vec2 to, float pixels, Color color) {
-    runtime.renderer().line(from, to, pixels / zoom, color);
-}
-
-void glyph(kinetra::Runtime &runtime, std::size_t state, Vec2 center) {
-    const float g = radius * 0.45f, w = 7;
-    const auto line = [&](Vec2 a, Vec2 b) { stroke(runtime, center + a * g, center + b * g, w, ink); };
-    switch (state) {
-    case 0:
-        line({-1, 0}, {-0.5f, 0.45f});
-        line({-0.5f, 0.45f}, {0, 0});
-        line({0, 0}, {0.5f, -0.45f});
-        line({0.5f, -0.45f}, {1, 0});
-        break;
-    case 1:
-        line({-0.5f, 0.8f}, {0.4f, 0});
-        line({0.4f, 0}, {-0.5f, -0.8f});
-        break;
-    case 2:
-        line({-0.7f, -0.7f}, {0.7f, 0.7f});
-        line({-0.7f, 0.7f}, {0.7f, -0.7f});
-        break;
-    case 3:
-        line({-0.85f, 0}, {0.85f, 0});
-        line({0, -0.85f}, {0, 0.85f});
-        break;
-    default:
-        line({0, 0.9f}, {0, -0.2f});
-        runtime.renderer().circle(center + Vec2{0, -0.72f} * g, 0.16f * g, ink);
-        break;
-    }
-}
-
-void ring(kinetra::Runtime &runtime, Vec2 center, float at, int pieces, float share) {
-    constexpr int steps = 64;
-    for (int i = 0; i < steps; ++i) {
-        const int per_piece = steps / pieces;
-        const float piece = static_cast<float>(i % per_piece) / static_cast<float>(per_piece);
-        if (piece >= share)
-            continue;
-        const float a = 2 * pi * static_cast<float>(i) / steps,
-                    b = 2 * pi * static_cast<float>(i + 1) / steps;
-        stroke(runtime, center + Vec2{std::cos(a), std::sin(a)} * at,
-               center + Vec2{std::cos(b), std::sin(b)} * at, 4, outline);
-    }
-}
-
-void outline_of(kinetra::Runtime &runtime, std::size_t state, Vec2 center) {
-    const float at = radius * 1.3f;
-    switch (state) {
-    case 0:
-        break;
-    case 1:
-        ring(runtime, center, at, 8, 0.6f);
-        break;
-    case 2:
-        ring(runtime, center, at, 1, 1);
-        break;
-    case 3:
-        ring(runtime, center, at, 32, 0.5f);
-        break;
-    default:
-        ring(runtime, center, at, 1, 1);
-        ring(runtime, center, at + 0.25f, 1, 1);
-        break;
-    }
-}
-}
-
-void dotio_enemy_states(Stage &stage) {
-    namespace cues = enemy_cues;
-    auto &runtime = stage.runtime();
-    const Vec2 view = stage.viewport();
-    const Theme theme = kinetra::ui::default_theme();
-    runtime.camera.position = {0, 0};
-    runtime.camera.pixels_per_unit = cues::zoom;
-    runtime.begin({0, 0, 0});
-    const float half_width = view.x / cues::zoom / 2, row_height = 6;
-    for (int wall = 0; wall < 4; ++wall)
-        runtime.renderer().box({0, (1.5f - static_cast<float>(wall)) * row_height + 0.5f}, {half_width, 0.5f},
-                               0, cues::wall);
-    constexpr std::array<std::string_view, 3> rows{"(A) PALETTE ALONE", "(B) PALETTE + GLYPH",
-                                                   "(C) PALETTE + OUTLINE"};
-    for (std::size_t row = 0; row < rows.size(); ++row) {
-        const float y = (1 - static_cast<float>(row)) * row_height - 0.5f;
-        kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::heading, rows[row],
-                               runtime.camera.world_to_screen({-half_width + 0.6f, y + 1.9f}), 3);
-        for (std::size_t state = 0; state < dotio::state_color::all.size(); ++state) {
-            const Vec2 center{(static_cast<float>(state) - 1.5f) * 5.5f, y - 0.2f};
-            if (row == 2)
-                cues::outline_of(runtime, state, center);
-            runtime.renderer().circle(center, cues::radius, dotio::state_color::all[state]);
-            if (row == 1)
-                cues::glyph(runtime, state, center);
-            const Vec2 label = runtime.camera.world_to_screen(center + Vec2{-1.6f, -1.5f});
-            kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::small, cues::labels[state], label,
-                                   3);
-        }
-    }
-    runtime.end();
-    stage.write_frame();
-}
-}
-
-Theme calm_theme() {
-    return kinetra::ui::default_theme();
-}
-
 constexpr int explain_rest_frames = 30;
 
 void demo_explain(Stage &stage) {
@@ -376,6 +141,7 @@ void dotio_explain(Stage &stage) {
 void evo_explain_brain(Stage &stage) {
     stage.start(launcher::Variant::evo, static_cast<std::size_t>(launcher::EvoHabitat::one_line));
     stage.wait(5.0);
+    stage.toggle_setting("DEBUG MODE");
     const kinetra::Vec2 help{kinetra::SettingsOverlay::settings_button_right + 12, 12};
     stage.click(help);
     stage.wait(0.2);
@@ -386,7 +152,7 @@ void evo_explain_brain(Stage &stage) {
         if (!entry.world && entry.card == "evo.brain.neighbors")
             rows = entry.rect.center();
     if (!rows)
-        throw std::runtime_error("Scene evo-explain-brain followed no creature");
+        throw std::runtime_error("Scene evo-explain-brain shows no brain panel");
     stage.aim(*rows);
     stage.wait(kinetra::ui::explain_delay + 0.6);
     stage.shot();
@@ -423,173 +189,11 @@ void evo_explain_camp(Stage &stage) {
     stage.shot();
 }
 
-namespace {
-namespace lab_looks {
-constexpr std::array<std::string_view, 4> labs{"DEMO", "DOTIO", "I4SIM", "EVO"};
-struct AccentSet {
-    std::string_view name;
-    std::array<Color, 4> accents;
-};
-constexpr AccentSet sets[]{
-    {"SET A: LEGEND HUES (OKABE-ITO)",
-     {{{0.42f, 0.66f, 0.92f}, {0.80f, 0.47f, 0.65f}, {0.90f, 0.62f, 0.00f}, {0.00f, 0.62f, 0.45f}}}},
-    {"SET B: SOFT",
-     {{{0.42f, 0.66f, 0.92f}, {0.88f, 0.52f, 0.63f}, {0.89f, 0.71f, 0.41f}, {0.41f, 0.87f, 0.72f}}}},
-    {"SET C: BOLD",
-     {{{0.42f, 0.66f, 0.92f}, {1.00f, 0.35f, 0.60f}, {0.98f, 0.85f, 0.15f}, {0.25f, 0.88f, 0.60f}}}},
-};
-
-Color tint(Color from, Color to, float share) {
-    return {from.r + ((to.r - from.r) * share), from.g + ((to.g - from.g) * share),
-            from.b + ((to.b - from.b) * share), from.a};
-}
-
-Theme with_accent(Color accent) {
-    Theme theme = kinetra::ui::default_theme();
-    theme.colors.accent = accent;
-    theme.colors.band = tint(theme.colors.surface, accent, 0.22f);
-    theme.colors.band.a = 1;
-    return theme;
-}
-
-Theme tight(Theme theme) {
-    theme.metrics.corner_radius = 0;
-    theme.metrics.shadow = {0, 0, 0, 0};
-    theme.metrics.row_height = 13;
-    theme.metrics.padding = 5;
-    theme.metrics.gap = 3;
-    return theme;
-}
-
-Theme pixel(Theme theme) {
-    theme.font = kinetra::ui::FontStyle::pixel;
-    return theme;
-}
-
-constexpr float scale = 2.5f;
-
-void lab_panel(kinetra::Runtime &runtime, const Theme &theme, std::string_view name, Vec2 corner,
-               float width) {
-    namespace ui = kinetra::ui;
-    const float row = theme.metrics.row_height * scale;
-    const float gap = theme.metrics.gap * scale;
-    ui::FrameState probe_state;
-    kinetra::SyntheticInput idle;
-    const auto idle_input = idle.next_frame();
-    ui::Frame probe(idle_input, theme, scale, probe_state);
-    const Rect probe_rect{{0, 0}, {width, 1000}};
-    const float chrome = probe_rect.size.y - ui::panel(probe, probe_rect, name, "mock.panel").size.y;
-    const Rect panel{corner, {width, chrome + (7 * row) + (4 * gap)}};
-    const float run_y = panel.top() + (chrome - theme.metrics.padding * scale) + (5 * row) + (2 * gap);
-    kinetra::SyntheticInput device;
-    device.move_to({corner.x + (width / 2), run_y + (row / 2) + gap});
-    const auto input = device.next_frame();
-    ui::FrameState state;
-    ui::Frame frame(input, theme, scale, state, &runtime);
-    const Rect content = ui::panel(frame, panel, name, "mock.panel");
-    float y = content.top();
-    const auto next = [&](float height) {
-        const Rect rect{{content.left(), y}, {content.size.x, height}};
-        y += height + gap;
-        return rect;
-    };
-    const std::string items[]{"FIRST", "SECOND", "CHOSEN", "FOURTH"};
-    ui::ListState list;
-    list.selected = 2;
-    ui::list(frame, next(row * 4), items, list, "mock.list");
-    float speed = 2.5f;
-    ui::slider(frame, next(row), "SPEED", speed, {0.25f, 4, 0.25f}, "mock.speed");
-    ui::button(frame, next(row + gap), "RUN", "mock.run");
-    ui::named_bar(frame, next(row), "SCORE", 70, 100, "", theme.colors.accent, "mock.score");
-}
-
-void launcher_tiles(kinetra::Runtime &runtime, const std::array<Theme, 4> &themes, Vec2 corner, float width) {
-    namespace ui = kinetra::ui;
-    const Theme calm = kinetra::ui::default_theme();
-    const float tile = 30 * scale;
-    const float gap = 4 * scale;
-    ui::draw_frame(runtime, {corner - Vec2{gap, gap}, {width + (2 * gap), (4 * (tile + gap)) + gap}},
-                   ui::panel_frame(calm), scale);
-    for (std::size_t i = 0; i < labs.size(); ++i) {
-        const Rect rect{{corner.x, corner.y + (static_cast<float>(i) * (tile + gap))}, {width, tile}};
-        const bool lit = i == 1;
-        ui::draw_frame(runtime, rect, ui::control_frame(themes[i], lit), scale);
-        ui::draw_frame(runtime, {rect.corner, {3 * scale, tile}}, {.fill = themes[i].colors.accent}, scale);
-        ui::draw_text(runtime, calm, ui::TextRole::heading, labs[i],
-                      {rect.left() + (12 * scale), rect.top() + (tile / 2) - (4 * scale)}, scale,
-                      themes[i].colors.accent);
-    }
-}
-
-void heading(kinetra::Runtime &runtime, std::string_view title, std::string_view note) {
-    namespace ui = kinetra::ui;
-    const Theme calm = kinetra::ui::default_theme();
-    ui::draw_text(runtime, calm, ui::TextRole::heading, title, {48, 28}, 4);
-    ui::draw_text(runtime, calm, ui::TextRole::small, note, {48, 84}, 2.5f);
-}
-
-void accents(Stage &stage, const AccentSet &set) {
-    auto &runtime = stage.runtime();
-    std::array<Theme, 4> themes;
-    for (std::size_t i = 0; i < themes.size(); ++i)
-        themes[i] = with_accent(set.accents[i]);
-    const auto clash = kinetra::find_clash(set.accents, 1);
-    std::string note = "Calm with each lab's accent. Closest pair for any color vision: ";
-    if (clash) {
-        note += std::string(labs[clash->first]) + " and " + std::string(labs[clash->second]) + ", " +
-                std::string(kinetra::vision_name(clash->vision)) + ", " +
-                std::to_string(static_cast<int>(std::round(clash->distance * 100))) + "/100";
-    }
-    note += " (safe from 7/100)";
-    runtime.begin(style_world);
-    heading(runtime, set.name, note);
-    launcher_tiles(runtime, themes, {60, 160}, 400);
-    const float width = 330;
-    for (std::size_t i = 0; i < labs.size(); ++i)
-        lab_panel(runtime, themes[i], labs[i], {520 + (static_cast<float>(i) * (width + 20)), 150}, width);
-    runtime.end();
-    stage.write_frame();
-}
-
-void accents_a(Stage &stage) {
-    accents(stage, sets[0]);
-}
-void accents_b(Stage &stage) {
-    accents(stage, sets[1]);
-}
-void accents_c(Stage &stage) {
-    accents(stage, sets[2]);
-}
-
-void extras(Stage &stage) {
-    auto &runtime = stage.runtime();
-    const Theme dotio = with_accent(sets[0].accents[1]);
-    const Theme i4sim = with_accent(sets[0].accents[2]);
-    runtime.begin(style_world);
-    heading(runtime, "EXTRAS BEYOND THE ACCENT",
-            "Left of each pair: Calm with the accent alone. Right: with the extra.");
-    const float width = 400;
-    lab_panel(runtime, dotio, "DOTIO", {60, 160}, width);
-    lab_panel(runtime, pixel(dotio), "DOTIO: PIXEL FONT", {60 + width + 20, 160}, width);
-    lab_panel(runtime, i4sim, "I4SIM", {1000, 160}, width);
-    lab_panel(runtime, tight(i4sim), "I4SIM: TIGHT", {1000 + width + 20, 160}, width);
-    runtime.end();
-    stage.write_frame();
-}
-}
-}
-
 std::vector<Scene> style_scenes() {
-    return {{"style-calm", SceneKind::screenshot, 1920, 1080, style_calm, Gallery::style},
-            {"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style},
+    return {{"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style},
             {"i4sim-explain-clip", SceneKind::clip, 960, 540, i4sim_explain, Gallery::style},
             {"dotio-explain-clip", SceneKind::clip, 960, 540, dotio_explain, Gallery::style},
             {"evo-explain-brain", SceneKind::screenshot, 1280, 800, evo_explain_brain, Gallery::style},
-            {"evo-explain-camp", SceneKind::screenshot, 1280, 800, evo_explain_camp, Gallery::style},
-            {"dotio-enemy-states", SceneKind::screenshot, 1920, 1080, dotio_enemy_states, Gallery::style},
-            {"lab-accents-a", SceneKind::screenshot, 1920, 1080, lab_looks::accents_a, Gallery::style},
-            {"lab-accents-b", SceneKind::screenshot, 1920, 1080, lab_looks::accents_b, Gallery::style},
-            {"lab-accents-c", SceneKind::screenshot, 1920, 1080, lab_looks::accents_c, Gallery::style},
-            {"lab-extras", SceneKind::screenshot, 1920, 1080, lab_looks::extras, Gallery::style}};
+            {"evo-explain-camp", SceneKind::screenshot, 1280, 800, evo_explain_camp, Gallery::style}};
 }
 }

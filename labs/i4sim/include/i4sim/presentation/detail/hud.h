@@ -51,13 +51,9 @@ HudLines hud_lines(int statistics_lines);
 
 kinetra::ui::StatusMessage hud_message(std::string_view message);
 
-struct UpsMeter {
-    kinetra::ui::Rect track;
-    float filled{};
-};
-std::optional<UpsMeter> ups_meter(kinetra::Vec2 viewport, const Simulation &simulation,
-                                  const HudContent &content,
-                                  const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
+std::optional<kinetra::ui::StatusMeter>
+ups_meter(kinetra::Vec2 viewport, const Simulation &simulation, const HudContent &content,
+          const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
 
 void draw_hud(kinetra::Runtime &runtime, const Simulation &simulation, const HudContent &content);
 
