@@ -51,6 +51,7 @@ kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::
 
 inline constexpr int window_reach = 6;
 inline constexpr std::size_t goal_rounds = 3;
+std::size_t rounds_to_goal(std::size_t depth);
 
 std::uint32_t speed_quarters(float pursuer_speed, float player_speed);
 
@@ -137,10 +138,16 @@ class NoisyPursuitGame {
     kinetra::ZobristKeys keys_;
 };
 
+struct PursuitMove {
+    std::size_t mover{}, round{}, vertex{};
+
+    friend bool operator==(const PursuitMove &, const PursuitMove &) = default;
+};
+
 struct PursuitPlan {
     std::vector<std::size_t> goals;
     std::vector<std::vector<std::size_t>> paths;
-    std::vector<std::size_t> line;
+    std::vector<PursuitMove> line;
     std::size_t depth{};
     kinetra::GameValue value{};
     std::uint64_t nodes{};
@@ -171,18 +178,43 @@ struct PursuitGroup {
     bool monte_carlo{};
 };
 
+struct PursuitStep {
+    kinetra::Vec2 at;
+    std::size_t round{};
+
+    friend bool operator==(const PursuitStep &, const PursuitStep &) = default;
+};
+
+struct PursuitTrack {
+    std::size_t slot{};
+    std::uint64_t generation{};
+    std::vector<PursuitStep> steps;
+
+    friend bool operator==(const PursuitTrack &, const PursuitTrack &) = default;
+};
+
+struct ExpectedPursuit {
+    std::vector<PursuitStep> player;
+    std::vector<PursuitTrack> pursuers;
+    std::size_t goal_round{};
+
+    friend bool operator==(const ExpectedPursuit &, const ExpectedPursuit &) = default;
+};
+
 class PursuitPlanner {
   public:
     void plan(Simulation &world);
     void forget(Simulation &world);
     void shift(Simulation &world);
     const std::optional<PursuitGroup> &group() const { return group_; }
+    std::optional<ExpectedPursuit> expected() const;
     void override_level(std::optional<StrengthLevel> level) { override_ = level; }
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, const Grid &grid, std::size_t enemy_slots);
 
   private:
+    static constexpr std::size_t identity_size = 3;
     struct Key {
         std::size_t player{};
         std::vector<std::size_t> members;
@@ -190,6 +222,9 @@ class PursuitPlanner {
         bool operator==(const Key &) const = default;
     };
     void clear_goals(Simulation &world);
+    void drop_plan();
+    std::size_t planned(std::size_t slot) const;
+    PursuitGroup group_of(std::vector<std::size_t> slots, math::GridEntry player_cell) const;
     std::optional<math::GridEntry> seen_cell(const Simulation &world, int reaction) const;
 
     std::vector<std::optional<math::GridEntry>> ring_;

@@ -214,6 +214,13 @@ why: A shelter is the first hidden cell far enough for the enemy's fear.
 try: Walk toward a recovering enemy and watch it pick a new shelter.
 ```
 
+```card id=dotio.layer.plan
+title: Plan
+what: The hunting group, ringed in rose, the way of each to its goal, and your expected way, dashed.
+why: From STRENGTH 2 up they search one small game together; equal numbers are the same round.
+try: Set STRENGTH to 3, break sight with a few pursuers and see which corridors they close.
+```
+
 ```card id=dotio.layer.collision_shapes
 title: Collision shapes
 what: The outlines collisions use: walls, bodies, crates and bolts.
@@ -249,8 +256,8 @@ The debug menu (`Application::debug_entries()`, tested without a window) has one
 | Section | Rows |
 | --- | --- |
 | SIMULATION | RUNNING, SINGLE TICK, UPS (60 is real time), FPS, INVULNERABLE, ZOOM, GHOST CAMERA |
-| LAYERS | VELOCITY, FORCES, AIDS, PATHS (each with its parts while on), COLLISION SHAPES, ACTIVE AGENTS, AI STATES, HIDING HITS; all start off |
-| ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, STRENGTH (0 to 2, the [pursuit search](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#pursuit-search)'s level), PASSING |
+| LAYERS | VELOCITY, FORCES, AIDS, PATHS (each with its parts while on), PLAN, COLLISION SHAPES, ACTIVE AGENTS, AI STATES, HIDING HITS; all start off |
+| ENEMIES | WANDER (STEERING or PATH), MOVE SPEED, FIRE INTERVAL, ARROW SPEED, PREDICTION, PURSUIT CYCLES, HITS, each state's FORCE, STRENGTH (0 to 4, the [pursuit search](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#pursuit-search)'s level), PASSING |
 | SPAWNING | ACTIVE LIMIT, SPAWN RATE, CROWD LOAD, SPACING |
 | SYSTEMS | MOVE PLAYER, STREAM WINDOW, CONSTRAIN PLAYER, SHOOT BOLT, DECIDE, MOVE ENEMIES, MOVE CRATES, MOVE BOLTS, MOVE ARROWS, CLAMP PLAYER; all start on |
 | Below the rule | RESET PARAMETERS |

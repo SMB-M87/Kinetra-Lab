@@ -1273,13 +1273,11 @@ TEST_CASE("the layers section lists every layer and part in its order and depth 
     menu_row(application, "LAYERS").action();
     const auto rows = application.debug_entries();
     const std::vector<std::pair<std::string, int>> expected{
-        {"VELOCITY", 1},      {"FORCES", 1},     {"STATE", 2},
-        {"PASSING", 2},       {"SEPARATION", 2}, {"RESULT", 2},
-        {"AIDS", 1},          {"ENCOUNTER", 2},  {"WANTED", 2},
-        {"TRAIL", 2},         {"SENSING", 2},    {"ALL BODIES", 2},
-        {"PATHS", 1},         {"WANDER", 2},     {"PURSUE", 2},
-        {"KAMIKAZE", 2},      {"RECOVERY", 2},   {"COLLISION SHAPES", 1},
-        {"ACTIVE AGENTS", 1}, {"AI STATES", 1},  {"HIDING HITS", 1}};
+        {"VELOCITY", 1},  {"FORCES", 1},     {"STATE", 2},     {"PASSING", 2},          {"SEPARATION", 2},
+        {"RESULT", 2},    {"AIDS", 1},       {"ENCOUNTER", 2}, {"WANTED", 2},           {"TRAIL", 2},
+        {"SENSING", 2},   {"ALL BODIES", 2}, {"PATHS", 1},     {"WANDER", 2},           {"PURSUE", 2},
+        {"KAMIKAZE", 2},  {"RECOVERY", 2},   {"PLAN", 1},      {"COLLISION SHAPES", 1}, {"ACTIVE AGENTS", 1},
+        {"AI STATES", 1}, {"HIDING HITS", 1}};
     REQUIRE(expected.size() == dotio::layer_count);
     REQUIRE(rows.size() >= 2 + expected.size());
     for (std::size_t index = 0; index < expected.size(); ++index) {
@@ -1308,7 +1306,7 @@ TEST_CASE("the layers section lists paths with unchecked parts in their state co
     dotio::Application application(42);
     menu_row(application, "LAYERS").action();
     CHECK(menu_labels(application) ==
-          std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "PATHS",
+          std::vector<std::string>{"SIMULATION", "LAYERS", "VELOCITY", "FORCES", "AIDS", "PATHS", "PLAN",
                                    "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS", "ENEMIES",
                                    "SPAWNING", "SYSTEMS", "RESET PARAMETERS"});
     const auto forces = menu_row(application, "FORCES");
