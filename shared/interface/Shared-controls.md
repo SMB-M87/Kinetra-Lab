@@ -28,7 +28,7 @@ The controls appear at the first touch and stay until you use a key or the mouse
 
 One detail is easy to get wrong. If you type a number in the debug menu, the menu takes that key and the world never sees it. It must still count as "a key was used", or the controls stay on the screen while you type. So a lab gives its controls two inputs: what is left for the world, and everything that came in this frame (`controls_.read`). Text from a phone's own keyboard counts as well.
 
-The controls take the bottom corners, where the statistics normally stand. While they show, the statistics move to the bottom middle. They start a fixed distance past the left control instead of being centered, so the text holds still when a number gains a digit. i4sim's controls have no button in the way, so its text keeps the full width.
+The controls take the bottom corners, where the statistics normally stand: at the left in Demo and i4sim, at the right in Dotio. While the controls show, the strip makes way. In Demo it stands between them, starting just past the left control instead of centered, so that its left edge holds still when a number gains a digit. In Dotio it moves above the sticks. In both it wraps onto more lines when the room is narrow. i4sim's controls have no button in the way, so its strip keeps the full width.
 
 Some things still need a mouse and keyboard: opening the debug menu with Shift+Ctrl, the time keys, typing a value into a row, and the inspector. In Evo the DEBUG MODE row, the DEBUG button and the rows of the debug menu do take a tap, so you can pause and step there by touch. The other labs use the same panels, but only Evo's tests check it.
 

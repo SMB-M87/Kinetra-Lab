@@ -28,7 +28,7 @@ The panels are drawn and handled by Kinetra ([launcher, sessions and overlays](h
 
 Ctrl or the SETTINGS button opens the panel. The first button leads [back to the lab's choices](Launcher-overlays-navigation), and then come the rows:
 
-- **STATISTICS** shows a few lines about the run: rates, counts, what is going on. Where they stand and what they tell is up to the lab. In Evo this opens the same sheet as its STATS button.
+- **STATISTICS** shows a dark strip with numbers about the run: rates, counts, what is going on. Where it stands and what it tells is up to the lab. In Evo this opens the same sheet as its STATS button.
 - **DEBUG MODE** shows what the bodies are thinking, adds the DEBUG button and lets you zoom further out. Shift+Ctrl switches it on as well.
 - **FRAME TIMES** draws a graph at the top right with the time between the last 240 pictures. Use it when motion looks rough: it tells a picture that came late from a screen that shows them unevenly. Off by default.
 - **CALM MODE** takes out flashes, shaking and quick transitions ([calm mode](Shared-look#calm-mode)). Off by default.
