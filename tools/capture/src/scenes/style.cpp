@@ -169,6 +169,7 @@ void evo_explain_camp(Stage &stage) {
     const auto &camps = stage.evo().world().camps();
     if (camps.empty())
         throw std::runtime_error("Scene evo-explain-camp found no camp");
+    stage.evo().clear_selection();
     stage.runtime().camera.position = camps.front().center;
     stage.wait(0.2);
     stage.point_at(stage.viewport() * 0.5f);
