@@ -34,6 +34,13 @@ inline constexpr float pump_speed = 3, pump_acceleration = 26;
 
 inline constexpr float air_turn = 5, left_the_ground = 0.15f;
 
+inline constexpr float trick_air_seconds = 0.03f, flip_seconds = 0.4f, grab_seconds = 0.2f;
+inline constexpr float trick_begun = 0.25f, catch_help = 0.25f;
+inline constexpr float grind_seconds = 0.15f, grind_lean = 0.2f, grind_catch = 1, grind_slowest = 0.4f,
+                       slide_grip = 0.1f;
+inline constexpr float grind_pop_aside = 0.25f, edge_end_stand = 0.7f;
+inline constexpr float landing_air_seconds = 0.08f;
+
 inline constexpr float bump_speed = 2.5f, bump_lean = 0.6f;
 inline constexpr float lie_seconds = 1.2f;
 inline constexpr float hung_up_speed = 0.25f, hung_up_seconds = 1, hung_up_flatness = 0.5f;
