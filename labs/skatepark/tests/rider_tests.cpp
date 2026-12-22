@@ -181,21 +181,32 @@ TEST_CASE("A pop at speed lands on a ledge and rolls along it") {
     CHECK(ride.rider.state().falls == 0);
 }
 
-TEST_CASE("Holding up in the bowl keeps the height, and without it the ride dies down" *
+TEST_CASE("Pumping carries a rider from the bowl's floor to its coping, and without it the ride dies down" *
           doctest::test_suite("long")) {
+    constexpr float coping = 1.8f;
     const auto park = reference_park();
-    Ride pumped(park, in_the_bowl()), passive(park, in_the_bowl());
-    const float floor = pumped.rider.height();
-    pumped.push_once();
-    passive.push_once();
-    pumped.go(20, up);
-    passive.go(20);
-    pumped.go(6, up);
-    passive.go(6);
-    CHECK(pumped.highest - floor > 0.8f);
-    CHECK(passive.highest - floor < 0.15f);
-    CHECK(pumped.rider.state().falls == 0);
-    CHECK(passive.rider.state().falls == 0);
+    int reached = 0;
+    for (int turn = 0; turn < turns; ++turn) {
+        CAPTURE(turn);
+        const Spot start{in_the_bowl().place, turn};
+        Ride pumped(park, start), passive(park, start);
+        const float floor = pumped.rider.height();
+        pumped.push_once();
+        passive.push_once();
+        pumped.go(26, up);
+        passive.go(6);
+        const float first_wall = passive.highest;
+        passive.go(14);
+        CHECK(passive.highest < first_wall);
+        passive.go(6);
+        reached += pumped.highest - floor > coping;
+        CHECK(pumped.highest - floor > coping - 0.2f);
+        CHECK(pumped.highest - floor < coping + 0.6f);
+        CHECK(passive.highest - floor < 0.2f);
+        CHECK(pumped.rider.state().falls == 0);
+        CHECK(passive.rider.state().falls == 0);
+    }
+    CHECK(reached >= 6);
 }
 
 TEST_CASE("Holding up, a rider who crosses the bowl through its corners stays on the board" *
