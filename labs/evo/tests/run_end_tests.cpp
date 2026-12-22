@@ -304,7 +304,7 @@ TEST_CASE("a world of many families has no ending (#1206)") {
 
 TEST_CASE("a time of the ladder is told in minutes and seconds") {
     CHECK(evo::run_time(0, 1.f / 60) == "0:00");
-    CHECK(evo::run_time(5 * 60, 1.f / 60) == "0:05");
-    CHECK(evo::run_time(570 * 60, 1.f / 60) == "9:30");
-    CHECK(evo::run_time(3661 * 60, 1.f / 60) == "61:01");
+    CHECK(evo::run_time(300, 1.f / 60) == "0:05");
+    CHECK(evo::run_time(34200, 1.f / 60) == "9:30");
+    CHECK(evo::run_time(219660, 1.f / 60) == "61:01");
 }

@@ -102,7 +102,7 @@ struct Play {
 evo::RunEnd ended_run(Ending ending, std::uint32_t generation) {
     evo::RunEnd end;
     end.ending = ending;
-    end.tick = 570 * 60;
+    end.tick = 34200;
     end.seed = 42;
     end.generation = generation;
     end.most_alive = 41;
