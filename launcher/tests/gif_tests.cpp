@@ -5,6 +5,7 @@
 #include "launcher/applications.h"
 #include "launcher/gif.h"
 
+#include <kinetra/film/gif.h>
 #include <kinetra/runtime/session.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/camera.h>
@@ -21,6 +22,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -379,5 +381,152 @@ TEST_CASE("every lab started alone has the wrapper, at its first start and at a 
         CHECK(dynamic_cast<SilentLab *>(&wrapped->lab()));
         const auto later = alone.front().create(camera, 0);
         CHECK(dynamic_cast<launcher::WithGif *>(later.get()));
+    }
+}
+
+namespace {
+struct LeavingLab final : kinetra::Session {
+    kinetra::SessionRequest wanted{kinetra::SessionRequest::none};
+    bool closes{true};
+    void advance(double, const kinetra::Input &, kinetra::Camera2D &) override {}
+    void render(kinetra::Runtime &) override {}
+    std::string title() override { return "Leaving"; }
+    kinetra::SessionRequest request() const override { return wanted; }
+    bool close_on_escape() const override { return closes; }
+};
+
+std::string moment_name(std::string_view ending) {
+    return kinetra_lab::time_stamp(moment()) + std::string(ending);
+}
+
+void write_file(const fs::path &file, std::string_view text) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << text;
+}
+
+void fill_with_gifs(const fs::path &folder, std::size_t count) {
+    for (std::size_t old = 0; old < count; ++old)
+        write_file(folder / ("20990101-0000" + std::to_string(10 + old) + "-evo.gif"), "old");
+}
+}
+
+TEST_CASE("the GIF shows the kept frames of the press, from the oldest to the newest (#498)") {
+    const auto page = std::make_shared<FakePage>();
+    GifSaver saver({std::make_shared<kinetra_lab::MemoryStore>(), page, "demo", {}}, rate);
+    const auto kept = frames(6);
+    std::ostringstream expected;
+    constexpr int hundredths_per_frame = 8;
+    kinetra::GifWriter writer(expected, width, height, hundredths_per_frame);
+    for (const auto &frame : kept)
+        writer.frame(frame->rgba());
+    writer.finish();
+    static_cast<void>(saver.start(kept, moment()));
+    REQUIRE(finish(saver).kind == GifNote::Kind::saved);
+    CHECK(page->bytes == expected.str());
+}
+
+TEST_CASE("a GIF may take every allowed byte, and one byte more is refused before it is handed out (#498)") {
+    const auto page = std::make_shared<FakePage>();
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    GifSaver free({store, page, "demo", {}}, rate);
+    static_cast<void>(free.start(frames(4), moment()));
+    REQUIRE(finish(free).kind == GifNote::Kind::saved);
+    const auto size = page->bytes.size();
+
+    GifSaver exact({store, page, "demo", {}}, rate, size);
+    static_cast<void>(exact.start(frames(4), moment()));
+    CHECK(finish(exact).kind == GifNote::Kind::saved);
+    CHECK(page->downloads == 2);
+
+    GifSaver tight({store, page, "demo", {}}, rate, size - 1);
+    static_cast<void>(tight.start(frames(4), moment()));
+    CHECK(finish(tight).kind == GifNote::Kind::refused);
+    CHECK(page->downloads == 2);
+}
+
+TEST_CASE("after a GIF that grew too large the next press saves one again (#498)") {
+    const TemporaryFolder folder;
+    const auto page = std::make_shared<FakePage>();
+    GifSaver measured({folder.store(), page, "demo", {}}, rate);
+    static_cast<void>(measured.start(frames(3), moment()));
+    REQUIRE(finish(measured).kind == GifNote::Kind::saved);
+    const auto room_for_three_frames = page->bytes.size();
+    GifSaver saver({folder.store(), nullptr, "demo", {}}, rate, room_for_three_frames);
+    static_cast<void>(saver.start(frames(40), moment()));
+    REQUIRE(finish(saver).kind == GifNote::Kind::refused);
+    CHECK(saver.start(frames(2), moment(1)).kind == GifNote::Kind::saving);
+    CHECK(finish(saver).kind == GifNote::Kind::saved);
+    REQUIRE(folder.gifs().size() == 1);
+    const auto gif = read_gif(content(folder.gifs().front()));
+    CHECK(gif.images == 2);
+    CHECK(gif.whole);
+}
+
+TEST_CASE("a GIF that is refused clears no older one (#498)") {
+    const TemporaryFolder folder;
+    const auto more_than_kept = kinetra_lab::budgets::gifs_kept + 5;
+    fill_with_gifs(folder.path / "gifs", more_than_kept);
+    constexpr std::size_t too_few_bytes = 200;
+    GifSaver saver({folder.store(), nullptr, "demo", {}}, rate, too_few_bytes);
+    static_cast<void>(saver.start(frames(20), moment()));
+    REQUIRE(finish(saver).kind == GifNote::Kind::refused);
+    CHECK(folder.gifs().size() == more_than_kept);
+}
+
+TEST_CASE("a new GIF whose name was taken is the one that stays when older ones go (#498)") {
+    const TemporaryFolder folder;
+    const auto gifs = folder.path / "gifs";
+    fill_with_gifs(gifs, kinetra_lab::budgets::gifs_kept - 1);
+    write_file(gifs / moment_name("-demo.gif"), "the first of this second");
+    GifSaver saver({folder.store(), nullptr, "demo", {}}, rate);
+    static_cast<void>(saver.start(frames(5), moment()));
+    const auto note = finish(saver);
+    REQUIRE(note.kind == GifNote::Kind::saved);
+    CHECK(folder.gifs().size() == kinetra_lab::budgets::gifs_kept);
+    const auto whole = std::ranges::count_if(folder.gifs(), [&](const fs::path &file) {
+        return content(file).starts_with("GIF89a") && read_gif(content(file)).images == 5 &&
+               note.text.find(file.filename().string()) != std::string::npos;
+    });
+    CHECK(whole == 1);
+}
+
+TEST_CASE("GIFs over the byte budget go from the oldest, and the rest of the data folder stays (#498)") {
+    const TemporaryFolder folder;
+    const auto gifs = folder.path / "gifs";
+    const auto oldest = gifs / "20200101-000000-evo.gif", later = gifs / "20210101-000000-evo.gif";
+    write_file(oldest, "");
+    fs::resize_file(oldest, kinetra_lab::budgets::gif_bytes);
+    write_file(later, "later");
+    const std::vector<fs::path> others{folder.path / "demo" / "settings.json",
+                                       folder.path / "dotio" / "replays" / "20200101-000000.json",
+                                       folder.path / "evo" / "20200101-000000.json"};
+    for (const auto &other : others)
+        write_file(other, "{}");
+    GifSaver saver({folder.store(), nullptr, "demo", {}}, rate);
+    static_cast<void>(saver.start(frames(3), moment()));
+    REQUIRE(finish(saver).kind == GifNote::Kind::saved);
+    CHECK_FALSE(fs::exists(oldest));
+    CHECK(fs::exists(later));
+    CHECK(fs::exists(gifs / moment_name("-demo.gif")));
+    for (const auto &other : others) {
+        CAPTURE(other.string());
+        CHECK(content(other) == "{}");
+    }
+}
+
+TEST_CASE("a lab with the wrapper still leaves as it asks, and keeps its say over Escape (#498)") {
+    const TemporaryFolder folder;
+    auto made = std::make_unique<LeavingLab>();
+    auto &lab = *made;
+    const launcher::WithGif session(std::move(made), {folder.store(), nullptr, "demo", {}},
+                                    std::make_shared<kinetra_lab::GifPress>());
+    for (const auto wanted : {kinetra::SessionRequest::configurations, kinetra::SessionRequest::menu,
+                              kinetra::SessionRequest::exit, kinetra::SessionRequest::none}) {
+        lab.wanted = wanted;
+        CHECK(session.request() == wanted);
+    }
+    for (const bool closes : {false, true}) {
+        lab.closes = closes;
+        CHECK(session.close_on_escape() == closes);
     }
 }
