@@ -234,7 +234,8 @@
         "kinetra",
         "kinetra_lab_web_store_check",
         "kinetra_lab_web_scenes_check",
-        "kinetra_dotio_agent_check"
+        "kinetra_dotio_agent_check",
+        "kinetra_evo_world_check"
       ]
     }
   ],
