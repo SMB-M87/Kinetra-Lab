@@ -820,3 +820,32 @@ TEST_CASE("run.json keeps the experiment and the builds, and names what it lacks
     CHECK(bench::fingerprint("a\r\nb\r\n") == bench::fingerprint("a\nb\n"));
     CHECK(bench::fingerprint("a\nb\n") != bench::fingerprint("a\nc\n"));
 }
+
+TEST_CASE("a gate per scenario fails on one scenario's loss that the pooled gate lets through") {
+    using bench::Verdict;
+    auto all = runs("base", baseline_values);
+    const auto candidate =
+        runs("candidate", changed([](std::vector<double> &v, std::size_t scenario, std::uint32_t) {
+                 v[1] *= scenario == 0 ? 0.83 : 1.3;
+             }));
+    all.insert(all.end(), candidate.begin(), candidate.end());
+    const auto pairings = bench::pair_variants(all, "base");
+    const auto pooled_gate =
+        bench::with_gate(objective(), "products_per_hour", 0.05, bench::Rule::not_worse, 0);
+    CHECK(bench::verdict_status(bench::compare(pooled_gate, pairings)) == 0);
+
+    const auto both =
+        bench::with_scenario_gate(pooled_gate, "products_per_hour", 0.05, bench::Rule::not_worse);
+    const auto results = bench::compare(both, pairings);
+    CHECK(results.at(0).failed_gates.empty());
+    CHECK(results.at(0).verdict == Verdict::worse);
+    CHECK(results.at(0).deciding_scenario_gate == 0);
+    CHECK(bench::verdict_status(results) == 1);
+    const auto failing = bench::failing_scenarios(both.scenario_gates.at(0), results.at(0));
+    REQUIRE(failing.size() == 1);
+    CHECK(failing[0]->scenario == "small");
+
+    const auto large_only = bench::with_scenario_gate(pooled_gate, "products_per_hour", 0.05,
+                                                      bench::Rule::not_worse, 0, {"large"});
+    CHECK(bench::verdict_status(bench::compare(large_only, pairings)) == 0);
+}

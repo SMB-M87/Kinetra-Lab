@@ -83,6 +83,21 @@ struct TuningRow {
     double ranking{};
 };
 
+std::string constraint_name(const Gate &gate);
+
+class TimeBudget {
+  public:
+    explicit TimeBudget(std::optional<double> seconds) : seconds_(seconds) {}
+
+    void ran(std::size_t runs, double seconds);
+    double needed(std::size_t runs) const { return double(runs) * seconds_per_run_; }
+    bool fits(std::size_t runs, double elapsed) const;
+
+  private:
+    std::optional<double> seconds_;
+    double seconds_per_run_{};
+};
+
 std::size_t best_row(std::span<const TuningRow> rows);
 
 std::string tuning_csv(std::span<const Parameter> parameters, std::span<const TuningRow> rows);
