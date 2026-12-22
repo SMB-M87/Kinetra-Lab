@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -33,6 +34,39 @@ std::vector<skatepark::Park> parks() {
             {skatepark::testing::ground(4, 4)},
             {skatepark::testing::ground(200, 200)},
             {skatepark::testing::ground(4, 200)}};
+}
+
+struct Box {
+    Vec3 least{1e9f, 1e9f, 1e9f}, most{-1e9f, -1e9f, -1e9f};
+
+    void add(Vec3 at) {
+        least = {std::min(least.x, at.x), std::min(least.y, at.y), std::min(least.z, at.z)};
+        most = {std::max(most.x, at.x), std::max(most.y, at.y), std::max(most.z, at.z)};
+    }
+};
+
+std::vector<kinetra::Mural> murals_in_part(const skatepark::Part &part) {
+    std::vector<kinetra::Mural> found;
+    const auto own = skatepark::pose(part);
+    const kinetra::Pose turned{{}, own.rotation};
+    const skatepark::ParkModel model({part});
+    for (const auto &piece : model.pieces())
+        if (auto mural = piece.surface.mural) {
+            mural->center = kinetra::to_local(own, kinetra::to_world(piece.pose, mural->center));
+            mural->across = kinetra::to_local(turned, kinetra::rotated(mural->across, piece.pose.rotation));
+            mural->up = kinetra::to_local(turned, kinetra::rotated(mural->up, piece.pose.rotation));
+            found.push_back(*mural);
+        }
+    return found;
+}
+
+kinetra::LitPiece colored(const std::vector<kinetra::LitPiece> &pieces, kinetra::Color color) {
+    const auto found = std::ranges::find_if(pieces, [&](const auto &piece) {
+        const auto &own = piece.surface.color;
+        return own.r == color.r && own.g == color.g && own.b == color.b;
+    });
+    REQUIRE(found != pieces.end());
+    return *found;
 }
 
 }
@@ -189,4 +223,147 @@ TEST_CASE("Only the first device decides how the park starts") {
     desktop.suit(kinetra::Device::touch);
     CHECK(desktop.fine_grain);
     CHECK(desktop.shadows == skatepark::ShadowDetail::full);
+}
+
+TEST_CASE("Every tree and house stands on the land itself, however the terrain lies") {
+    std::vector<skatepark::Park> all = parks();
+    all.push_back({});
+    for (int turn = 1; turn < skatepark::turns; ++turn) {
+        auto park = skatepark::reference_park();
+        park.front().turn = turn;
+        REQUIRE(park.front().kind == skatepark::PartKind::terrain);
+        all.push_back({park.front()});
+        REQUIRE(skatepark::park_problems(all.back()).empty());
+    }
+    for (std::size_t which = 0; which < all.size(); ++which) {
+        CAPTURE(which);
+        kinetra::SolidScene land;
+        for (auto &each : skatepark::land_around(all[which]))
+            land.insert(std::move(each));
+        float furthest_off = 0;
+        const auto stands = [&](Vec3 foot) {
+            const auto hit = land.cast({foot + Vec3{0, 0, 50}, {0, 0, -1}}, 100);
+            REQUIRE(hit);
+            furthest_off = std::max(furthest_off, std::abs(hit->point().z - foot.z));
+        };
+        const auto around = skatepark::surroundings(all[which]);
+        for (const auto &tree : around.trees)
+            stands(tree.foot);
+        for (const auto &house : around.houses)
+            stands(kinetra::to_world(house.pose, {0, 0, -house.half.z}));
+        CHECK(furthest_off < 0.01f);
+    }
+}
+
+TEST_CASE("The trunks and walls that are drawn are the ones a rider hits") {
+    const auto around = skatepark::surroundings({skatepark::testing::ground(20, 60)});
+    const auto pieces = skatepark::SurroundingsModel(around).pieces(skatepark::look::Hour::noon);
+    kinetra::SolidScene scene;
+    std::vector<kinetra::SolidHandle> handles;
+    for (auto &each : skatepark::solids(around))
+        handles.push_back(scene.insert(std::move(each)));
+    REQUIRE(handles.size() == around.trees.size() + around.houses.size());
+    std::set<std::size_t> drawn;
+    std::size_t astray = 0;
+    for (const auto color : {skatepark::look::bark, skatepark::look::walls})
+        for (const auto &vertex : colored(pieces, color).mesh->mesh().vertices) {
+            const auto near = scene.nearest(vertex.position, 0.02f);
+            if (near && std::abs(near->surface.distance) < 0.02f)
+                drawn.insert(
+                    static_cast<std::size_t>(std::ranges::find(handles, near->solid) - handles.begin()));
+            else
+                ++astray;
+        }
+    CHECK(astray == 0);
+    CHECK(drawn.size() == handles.size());
+}
+
+TEST_CASE("A rider who leaves the park is stopped by a trunk and by a wall, and rolls on beside a tree") {
+    const skatepark::Park park{skatepark::testing::ground(4, 4)};
+    const auto around = skatepark::surroundings(park);
+    const auto end_of = [&](kinetra::Vec2 from, int turn) {
+        skatepark::testing::Ride ride(park, {.place = from, .turn = turn});
+        ride.roll(6);
+        ride.go(1.5f);
+        return kinetra::dot(ride.at() - from, skatepark::heading(turn));
+    };
+    const auto &tree = around.trees.front();
+    const kinetra::Vec2 foot{tree.foot.x, tree.foot.y};
+    CHECK(end_of(foot - kinetra::Vec2{3, 0}, 0) < 3);
+    CHECK(end_of(foot - kinetra::Vec2{3, 1.5f}, 0) > 4);
+    const auto &house = around.houses.front();
+    const kinetra::Vec2 middle{house.pose.position.x, house.pose.position.y};
+    REQUIRE(house.half.y < house.half.x);
+    const float to_wall = house.half.y + 3;
+    CHECK(end_of(middle + kinetra::Vec2{0, to_wall}, 6) < 3);
+}
+
+TEST_CASE("A mural turns and rises with its part, faces out of it and stands the right way up") {
+    std::set<skatepark::PartKind> kinds;
+    for (auto part : skatepark::reference_park()) {
+        const bool ground = part.kind == skatepark::PartKind::ground;
+        if (part.kind == skatepark::PartKind::terrain || !kinds.insert(part.kind).second)
+            continue;
+        part.turn = 0;
+        part.base = 0;
+        const auto straight = murals_in_part(part);
+        for (int turn = 1; turn < skatepark::turns; ++turn) {
+            CAPTURE(static_cast<int>(part.kind));
+            CAPTURE(turn);
+            part.turn = turn;
+            part.base = ground ? 0 : 1.5f;
+            const auto turned = murals_in_part(part);
+            REQUIRE(turned.size() == straight.size());
+            for (std::size_t i = 0; i < turned.size(); ++i) {
+                CHECK(kinetra::length(turned[i].center - straight[i].center) < 0.001f);
+                CHECK(kinetra::length(turned[i].across - straight[i].across) < 0.001f);
+                CHECK(kinetra::length(turned[i].up - straight[i].up) < 0.001f);
+            }
+        }
+        for (const auto &mural : straight) {
+            CHECK(kinetra::cross(mural.across, mural.up).z > -0.001f);
+            CHECK(mural.up.z > -0.001f);
+        }
+    }
+    CHECK(kinds.contains(skatepark::PartKind::quarter));
+    CHECK(kinds.contains(skatepark::PartKind::ledge));
+}
+
+TEST_CASE("A choice made before a second device comes stays the rider's") {
+    skatepark::Appearance rider;
+    rider.suit(kinetra::Device::touch);
+    rider.shadows = skatepark::ShadowDetail::full;
+    rider.hour = skatepark::look::Hour::morning;
+    for (const auto device : {kinetra::Device::mouse, kinetra::Device::none, kinetra::Device::touch}) {
+        rider.suit(device);
+        CHECK(rider.shadows == skatepark::ShadowDetail::full);
+        CHECK(rider.hour == skatepark::look::Hour::morning);
+        CHECK_FALSE(rider.fine_grain);
+    }
+}
+
+TEST_CASE("The grain of every rail and coping runs along its length, down a slope too") {
+    std::set<skatepark::PartKind> kinds;
+    for (const auto &part : skatepark::reference_park()) {
+        const bool rail = part.kind == skatepark::PartKind::square_rail ||
+                          part.kind == skatepark::PartKind::round_rail ||
+                          part.kind == skatepark::PartKind::down_rail;
+        if (!rail && part.kind != skatepark::PartKind::quarter)
+            continue;
+        CAPTURE(static_cast<int>(part.kind));
+        const skatepark::ParkModel model({part});
+        Vec3 longest{};
+        for (const auto &piece : model.pieces()) {
+            if (piece.surface.material != kinetra::Material::metal)
+                continue;
+            for (const auto &one : piece.mesh->mesh().vertices)
+                for (const auto &other : piece.mesh->mesh().vertices)
+                    if (kinetra::length(one.position - other.position) > kinetra::length(longest))
+                        longest = one.position - other.position;
+        }
+        REQUIRE(kinetra::length(longest) > 1);
+        kinds.insert(part.kind);
+        CHECK(std::abs(kinetra::normalized(longest).x) > 0.99f);
+    }
+    CHECK(kinds.size() == 4);
 }

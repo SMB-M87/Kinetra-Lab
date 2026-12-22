@@ -3,6 +3,7 @@
 
 #include "skatepark/look.h"
 #include "skatepark/pieces.h"
+#include "skatepark/presentation/appearance.h"
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/presentation/ride_camera.h"
 #include "skatepark/presentation/ride_screen.h"
@@ -18,6 +19,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -928,4 +930,96 @@ TEST_CASE("The wheel zooms the map and does nothing to it from behind the board"
     player.touch.input.scroll(-50);
     player.touch.frames();
     CHECK(player.touch.camera.pixels_per_unit == doctest::Approx(whole));
+}
+
+namespace {
+
+void press_along(Player &player, std::string_view card, float from_right) {
+    player.tap(Key::control);
+    for (const auto &entry : player.session->explained().entries())
+        if (entry.card == card) {
+            const auto &[corner, size] = entry.rect;
+            player.click({corner.x + size.x - from_right, corner.y + size.y / 2});
+            break;
+        }
+    player.tap(Key::control);
+}
+
+bool same_sun(Vec3 one, Vec3 other) {
+    return away(one, other) < 0.001f;
+}
+
+}
+
+TEST_CASE("Each hour in the settings brings its own light and windows, and leaves park and ride alone") {
+    using skatepark::look::Hour;
+    Player player;
+    player.hold(Key::w, 1);
+    const auto shapes = [&] {
+        std::vector<const kinetra::LitMesh *> all;
+        for (const auto &piece : player.session->scene().fixed)
+            all.push_back(piece.mesh.get());
+        return all;
+    };
+    auto still = shapes();
+    for (bool settled = false; !settled;) {
+        player.touch.frames(120);
+        settled = shapes() == still;
+        still = shapes();
+    }
+    std::set<Hour> seen;
+    for (float from_right = 8; from_right < 200; from_right += 12) {
+        CAPTURE(from_right);
+        player.tap(Key::p);
+        const auto place = player.board();
+        press_along(player, "skatepark.settings.hour", from_right);
+        CHECK(player.board() == place);
+        player.tap(Key::p);
+        const auto &scene = player.session->scene();
+        for (const auto hour : {Hour::morning, Hour::noon, Hour::afternoon, Hour::evening})
+            if (same_sun(scene.light.toward_sun, skatepark::daylight(hour).toward_sun)) {
+                seen.insert(hour);
+                CHECK(scene.light.horizon.r == skatepark::look::sky(hour).horizon.r);
+                CHECK(scene.fixed.back().surface.color.r == skatepark::look::sky(hour).windows.r);
+            }
+        CHECK(shapes() == still);
+    }
+    CHECK(seen.size() == 4);
+}
+
+TEST_CASE("The chosen hour stays through a restart, the map and a finger on the screen") {
+    Player player;
+    press_along(player, "skatepark.settings.hour", 26);
+    const auto &scene = player.session->scene();
+    const auto evening = skatepark::daylight(skatepark::look::Hour::evening).toward_sun;
+    REQUIRE(same_sun(scene.light.toward_sun, evening));
+    player.tap(Key::r);
+    CHECK(same_sun(scene.light.toward_sun, evening));
+    player.tap(Key::c);
+    player.tap(Key::c);
+    CHECK(same_sun(scene.light.toward_sun, evening));
+    player.finger({640, 300});
+    CHECK(same_sun(scene.light.toward_sun, evening));
+    CHECK(scene.fine_grain);
+    CHECK(scene.shadows.fixed_pixels == skatepark::look::fixed_shadow_pixels);
+}
+
+TEST_CASE("Hour, shadows and fine grain do not change the ride") {
+    const auto ride = [](bool other_look) {
+        Player player;
+        if (other_look) {
+            press_along(player, "skatepark.settings.hour", 26);
+            press_along(player, "skatepark.settings.shadows", 26);
+            press_along(player, "skatepark.settings.fine_grain", 80);
+            REQUIRE(player.session->scene().shadows.fixed_pixels == 0);
+            REQUIRE_FALSE(player.session->scene().fine_grain);
+        }
+        player.tap(Key::r);
+        player.hold(Key::w, 1);
+        player.hold(Key::a, 0.5);
+        player.hold(Key::space, 0.3);
+        player.ride(1);
+        return player.board();
+    };
+    CHECK(ride(false) == ride(true));
 }

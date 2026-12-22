@@ -1,6 +1,8 @@
 #include "ride_helpers.h"
 
 #include "skatepark/look.h"
+#include "skatepark/pieces.h"
+#include "skatepark/presentation/murals.h"
 #include "skatepark/presentation/session.h"
 #include "skatepark/presentation/surroundings_model.h"
 #include "skatepark/presentation/top_view.h"
@@ -529,4 +531,67 @@ TEST_CASE("A phone starts with half shadows and without fine grain, and may choo
     looker.frame();
     looker.frame();
     CHECK(scene.fine_grain);
+}
+
+TEST_CASE("The soft spot is drawn with the shadows off, and with half shadows as little as with full ones") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    const auto drawn = [&] {
+        looker.session->render(looker.runtime);
+        return scene.moving.size();
+    };
+    REQUIRE(scene.shadows.fixed_pixels == skatepark::look::fixed_shadow_pixels);
+    const auto full = drawn();
+    for (float from_right = 26;
+         from_right < 200 && scene.shadows.fixed_pixels != skatepark::look::fixed_shadow_pixels / 2;
+         from_right += 10)
+        looker.choose("skatepark.settings.shadows", from_right);
+    REQUIRE(scene.shadows.fixed_pixels == skatepark::look::fixed_shadow_pixels / 2);
+    CHECK(drawn() == full);
+    looker.choose("skatepark.settings.shadows", 26);
+    REQUIRE(scene.shadows.fixed_pixels == 0);
+    CHECK(drawn() > full);
+}
+
+TEST_CASE("The painting on a quarter is drawn upright: the water at its foot, the sun's rays above") {
+    Runtime runtime("Skatepark mural", 960, 600);
+    runtime.reader().read_back(true);
+    const skatepark::Part quarter{.kind = skatepark::PartKind::quarter,
+                                  .sizes = {{skatepark::Size::radius, 2},
+                                            {skatepark::Size::height, 1.8f},
+                                            {skatepark::Size::width, 4},
+                                            {skatepark::Size::deck, 1}}};
+    REQUIRE_FALSE(skatepark::size_problem(quarter));
+    const skatepark::Park park{skatepark::testing::ground(30, 30), quarter};
+    const auto session = skatepark::create_session(park, {.place = {6, 0}, .turn = 4});
+    SyntheticInput input;
+    for (int i = 0; i < 30; ++i)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    const auto art = skatepark::canvas(skatepark::Art::sunburst);
+    const auto painting = std::ranges::find_if(session->scene().fixed, [&](const auto &piece) {
+        const auto &mural = piece.surface.mural;
+        return mural && mural->image_corner.y * skatepark::mural_pixels == static_cast<float>(art.top) &&
+               mural->image_corner.x * skatepark::mural_pixels == static_cast<float>(art.left);
+    });
+    REQUIRE(painting != session->scene().fixed.end());
+    const auto mural = *painting->surface.mural;
+    const auto place = skatepark::park_scene(park);
+    const auto out = kinetra::normalized(kinetra::cross(mural.across, mural.up));
+    const kinetra::EyeCamera eye{session->eye(), runtime.camera.viewport};
+    const auto warmth = [&](kinetra::Vec2 at) {
+        const auto flat = mural.center + mural.across * (at.x - 0.5f) + mural.up * (at.y - 0.5f);
+        const auto hit = place.scene.cast({flat + out, -out}, 3);
+        REQUIRE(hit);
+        const auto seen = eye.screen(hit->point());
+        REQUIRE(seen);
+        const auto pixel =
+            runtime.reader().frame().pixel(static_cast<int>(seen->x), static_cast<int>(seen->y));
+        return pixel[0] - pixel[2];
+    };
+    for (const float across : {0.15f, 0.85f}) {
+        CAPTURE(across);
+        CHECK(warmth({across, 0.05f}) < 0);
+        CHECK(warmth({across, 0.9f}) > 40);
+    }
 }
