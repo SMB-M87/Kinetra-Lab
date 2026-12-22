@@ -26,6 +26,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -730,4 +731,459 @@ TEST_CASE("the large world is one line with the river's rungs, and refuses what 
     settings.start = Region::river;
     CHECK_THROWS_WITH_AS(evo::validate(settings), doctest::Contains("--habitat regions"),
                          std::invalid_argument);
+}
+
+namespace {
+std::vector<evo::World> river_pair(std::span<const Walker> walkers) {
+    auto small = walking();
+    small.habitat = Habitat::river;
+    small.movement = evo::Movement::glide;
+    auto large = small;
+    large.habitat = Habitat::regions;
+    std::vector<Walker> moved(walkers.begin(), walkers.end());
+    for (auto &walker : moved)
+        walker.position += evo::region_place(Region::river).start;
+    std::vector<evo::World> pair;
+    pair.push_back(walking_world(walkers, small));
+    pair.push_back(walking_world(moved, large));
+    return pair;
+}
+
+std::size_t inside_rift(const evo::World &world) {
+    const auto rift = evo::region_place(Region::rift).area;
+    return static_cast<std::size_t>(
+        std::ranges::count_if(world.food(), [&](kinetra::Vec2 piece) { return holds(rift, piece); }));
+}
+
+evo::World at_gate(std::span<const Walker> walkers, const evo::WorldSettings &settings, int hits) {
+    const auto world = walking_world(walkers, settings);
+    return again(
+        edited(stored(world), "rift",
+               [&](std::size_t, std::vector<std::string> &parts) { parts[1] = std::to_string(hits); }),
+        settings);
+}
+
+std::size_t times_reached(const evo::World &world, Region region) {
+    return static_cast<std::size_t>(std::ranges::count_if(world.chronicle(), [&](const evo::Event &event) {
+        return event.kind == evo::EventKind::reached && event.region == region;
+    }));
+}
+}
+
+TEST_CASE("outside its places the large world has the open world's ground, tile for tile, also far away") {
+    for (std::uint32_t seed = 1; seed <= 5; ++seed) {
+        evo::OpenTerrain open(seed, 1, 1.2f, 3), large(seed, 1, 1.2f, 3, true);
+        std::size_t rocks = 0, places = 0;
+        for (const kinetra::Vec2 center :
+             {kinetra::Vec2{0, 0}, {-160, 160}, {-160, -160}, {4000, -7000}, {-90'000, 50'000}})
+            for (float x = -200; x < 200; x += tile)
+                for (float y = -200; y < 200; y += tile) {
+                    const auto point = center + kinetra::Vec2{x, y};
+                    const auto &plain = open.reveal_at(point), &tiled = large.reveal_at(point);
+                    CHECK(plain.walls().empty());
+                    CHECK(plain.shaded == tiled.shaded);
+                    CHECK(plain.area.min == tiled.area.min);
+                    if (!tiled.walls().empty()) {
+                        ++places;
+                        continue;
+                    }
+                    CHECK(plain.rock.position == tiled.rock.position);
+                    CHECK(plain.rock.radius == tiled.rock.radius);
+                    rocks += tiled.rock.radius > 0 ? 1u : 0u;
+                }
+        CHECK(rocks > 50);
+        CHECK(places > 10);
+    }
+}
+
+TEST_CASE("at the river a creature feels and walks in the large world as it does in the river map of today") {
+    std::vector<Walker> walkers;
+    for (float y = -13.3f; y <= 13.4f; y += 0.7f)
+        for (const float x : {9.f, 13.f, 18.f, 21.f})
+            for (const kinetra::Vec2 heading : {kinetra::Vec2{1, 0}, {-1, 0}, {0.6f, 0.8f}, {-0.6f, -0.8f}})
+                walkers.push_back({{x, y}, heading, 1});
+    auto pair = river_pair(walkers);
+    auto &small = pair[0], &large = pair[1];
+    const auto shift = evo::region_place(Region::river).start;
+    std::size_t felt = 0;
+    for (std::size_t index = 0; index < walkers.size(); ++index) {
+        const auto here = small.senses_of(small.creatures()[index]),
+                   there = large.senses_of(large.creatures()[index]);
+        CAPTURE(walkers[index].position.x);
+        CAPTURE(walkers[index].position.y);
+        for (std::size_t sense = 0; sense < here.size(); ++sense) {
+            CAPTURE(sense);
+            CHECK(there[sense] == doctest::Approx(here[sense]).epsilon(0.001));
+            felt += here[sense] != 0 ? 1u : 0u;
+        }
+    }
+    CHECK(felt > walkers.size());
+    evo::testing::run(small, 75);
+    evo::testing::run(large, 75);
+    std::size_t crossed = 0;
+    for (std::size_t index = 0; index < walkers.size(); ++index) {
+        const auto here = small.creatures()[index].position, there = large.creatures()[index].position;
+        CAPTURE(walkers[index].position.x);
+        CAPTURE(walkers[index].position.y);
+        CHECK(kinetra::distance(here + shift, there) < 0.01f);
+        crossed += small.river()->across(walkers[index].position) != small.river()->across(here) ? 1u : 0u;
+    }
+    CHECK(crossed > 0);
+}
+
+TEST_CASE("a ford lets through the body that fits between its banks, from either side, and no other") {
+    const auto river = evo::region_river();
+    auto settings = walking();
+    settings.movement = evo::Movement::glide;
+    std::vector<Walker> walkers;
+    std::vector<bool> fits;
+    const auto offer = [&](float y, float size, bool passes) {
+        const float away = settings.creature_radius * size + 0.5f;
+        walkers.push_back({{river.near_x - away, y}, {1, 0}, size});
+        walkers.push_back({{river.far_x + away, y}, {-1, 0}, size});
+        fits.insert(fits.end(), 2, passes);
+    };
+    constexpr float beside = 0.02f;
+    for (const std::size_t ford : {0u, 1u})
+        for (const float size : {0.5f, 1.f, 1.9f}) {
+            const float radius = settings.creature_radius * size;
+            const float low = river.ford_low[ford] + radius, high = river.ford_high[ford] - radius;
+            offer(low + beside, size, true);
+            offer(high - beside, size, true);
+            offer(low - beside, size, false);
+            offer(high + beside, size, false);
+        }
+    for (const float y : {-50'000.f, -700.f, 700.f, 50'000.f})
+        for (const float size : evo::size_range)
+            offer(y, size, false);
+    auto world = walking_world(walkers, settings);
+    evo::testing::run(world, 240);
+    for (std::size_t index = 0; index < walkers.size(); ++index) {
+        CAPTURE(walkers[index].position.x);
+        CAPTURE(walkers[index].position.y);
+        CAPTURE(walkers[index].size);
+        const bool moved_over =
+            river.across(walkers[index].position) != river.across(world.creatures()[index].position);
+        CHECK(moved_over == fits[index]);
+    }
+}
+
+TEST_CASE("a child born larger than its parent against a wall, the water or the gate stays on its side") {
+    auto settings = walking();
+    settings.movement = evo::Movement::glide;
+    const auto walls = all_walls(line_from(Region::meadow, 1));
+    constexpr float child = 1.5f;
+    const float parent = settings.creature_radius;
+    struct Side {
+        kinetra::Aabb wall;
+        kinetra::Vec2 heading;
+    };
+    std::vector<Walker> walkers;
+    std::vector<Side> sides;
+    for (const auto &wall : walls) {
+        const auto low = kinetra::Vec2{std::max(wall.min.x, whole_map.min.x),
+                                       std::max(wall.min.y, whole_map.min.y)},
+                   high = kinetra::Vec2{std::min(wall.max.x, whole_map.max.x),
+                                        std::min(wall.max.y, whole_map.max.y)};
+        const auto middle = (low + high) / 2;
+        const auto offer = [&](kinetra::Vec2 position, kinetra::Vec2 heading) {
+            for (const auto &other : walls)
+                if (holds(other.expanded({parent - 0.01f, parent - 0.01f}), position))
+                    return;
+            walkers.push_back({position, heading, child});
+            sides.push_back({wall, heading});
+        };
+        if (high.y - low.y > 2 * child) {
+            for (const float y : {low.y + 0.1f, middle.y, high.y - 0.1f}) {
+                offer({wall.min.x - parent, y}, {1, 0});
+                offer({wall.max.x + parent, y}, {-1, 0});
+            }
+        }
+        if (high.x - low.x > 2 * child) {
+            for (const float x : {low.x + 0.1f, middle.x, high.x - 0.1f}) {
+                offer({x, wall.min.y - parent}, {0, 1});
+                offer({x, wall.max.y + parent}, {0, -1});
+            }
+        }
+    }
+    REQUIRE(walkers.size() > 100);
+    auto world = walking_world(walkers, settings);
+    REQUIRE(kinetra::switch_system(world.tick_pipeline(), evo::tick_systems, "open_rift", false));
+    evo::testing::run(world, 120);
+    for (std::size_t index = 0; index < walkers.size(); ++index) {
+        const auto heading = sides[index].heading;
+        const auto from = walkers[index].position, to = world.creatures()[index].position;
+        CAPTURE(from.x);
+        CAPTURE(from.y);
+        CAPTURE(heading.x);
+        CAPTURE(heading.y);
+        CHECK(kinetra::dot(to - from, heading) < 0.01f);
+    }
+}
+
+TEST_CASE("only a bump against the gate itself counts, and two at once at the last hit open it once") {
+    auto settings = walking();
+    settings.movement = evo::Movement::glide;
+    settings.food_limit = 160;
+    const auto rift = evo::region_place(Region::rift).area;
+    const auto gate = evo::region_rift_gate();
+    const std::vector<Walker> beside{{{rift.max.x + 2, gate.max.y + 2}, {-1, 0}, 1},
+                                     {{rift.max.x + 2, gate.min.y - 2}, {-1, 0}, 1},
+                                     {{rift.min.x - 2, 0}, {1, 0}, 1},
+                                     {{rift.center().x, rift.max.y + 2}, {0, -1}, 1},
+                                     {{rift.center().x, rift.min.y - 2}, {0, 1}, 1},
+                                     {{rift.max.x + 2, 0}, {1, 0}, 1}};
+    auto walls = walking_world(beside, settings);
+    evo::testing::run(walls, 240);
+    CHECK(walls.rift_hits() == 0);
+
+    const std::vector<Walker> two{{{rift.max.x + 2, 5}, {-1, 0}, 1}, {{rift.max.x + 2, -5}, {-1, 0}, 1}};
+    auto both = at_gate(two, settings, 11);
+    evo::testing::run(both, 60);
+    CHECK_FALSE(both.rift_gate().has_value());
+    CHECK(both.rift_hits() == 12);
+    CHECK(inside_rift(both) == static_cast<std::size_t>(evo::rift_store));
+}
+
+TEST_CASE("the store behind the gate keeps to the world's limit of food") {
+    const std::vector<Walker> walkers{{{-94, 0}, {-1, 0}, 1}};
+    for (const auto &[limit, before, store, total] :
+         {std::array<int, 4>{160, 160, 40, 160}, {160, 130, 40, 160}, {160, 20, 40, 60}, {25, 25, 25, 25}}) {
+        auto settings = walking();
+        settings.movement = evo::Movement::glide;
+        settings.food_limit = limit;
+        settings.food_at_start = before;
+        settings.start = Region::maze;
+        CAPTURE(limit);
+        CAPTURE(before);
+        auto world = at_gate(walkers, settings, 11);
+        REQUIRE(world.food().size() == static_cast<std::size_t>(before));
+        CHECK(inside_rift(world) == 0);
+        while (world.rift_gate() && world.ticks() < 60)
+            world.tick();
+        REQUIRE_FALSE(world.rift_gate().has_value());
+        CHECK(inside_rift(world) == static_cast<std::size_t>(store));
+        CHECK(world.food().size() == static_cast<std::size_t>(total));
+    }
+}
+
+TEST_CASE("a large world stored with a body leaning on the gate, or with the rift open, goes on alike") {
+    auto settings = walking();
+    settings.movement = evo::Movement::glide;
+    settings.food_limit = 160;
+    const std::vector<Walker> walkers{{{-94, 0}, {-1, 0}, 1}, {{-94, 6}, {-1, 0}, 2}};
+    for (const auto &[hits, later, open] :
+         {std::tuple{0, 2, false}, std::tuple{9, 11, false}, std::tuple{10, 12, true}}) {
+        CAPTURE(hits);
+        auto world = at_gate(walkers, settings, hits);
+        evo::testing::run(world, 60);
+        CHECK(world.rift_hits() == later);
+        auto back = again(stored(world), settings);
+        CHECK(back.rift_gate().has_value() != open);
+        CHECK(back.beyond_rift().has_value() == open);
+        evo::testing::run(world, 300);
+        evo::testing::run(back, 300);
+        CHECK(back.rift_hits() == later);
+        CHECK(stored(back) == stored(world));
+    }
+}
+
+TEST_CASE("the hand drops food and hunters of the large world on clear ground only") {
+    const auto river = evo::region_river();
+    const std::vector<evo::Founder> grazers = evo::graduate_founders(evo::stored_schools());
+    evo::Founder hunter = grazers.front();
+    hunter.role = evo::Role::hunter;
+    hunter.body.size = 1.4f;
+    int dropped = 0, released = 0;
+    for (std::uint32_t seed = 1; seed <= 5; ++seed) {
+        auto world = line_from(Region::meadow, seed);
+        const float body = world.settings().creature_radius * hunter.body.size;
+        for (const kinetra::Vec2 center :
+             {kinetra::Vec2{(river.near_x + river.far_x) / 2, 3}, kinetra::Vec2{river.near_x, 9},
+              kinetra::Vec2{-87.75f, 74}, kinetra::Vec2{-55, 96}, kinetra::Vec2{-94.5f, 0},
+              kinetra::Vec2{-96, 14}, kinetra::Vec2{-128, 33}}) {
+            CAPTURE(center.x);
+            CAPTURE(center.y);
+            const auto food = world.food().size(), living = world.creatures().size();
+            dropped += world.scatter_food(center);
+            released += world.release_hunters(center, hunter);
+            for (std::size_t piece = food; piece < world.food().size(); ++piece)
+                CHECK_FALSE(blocked(world, world.food()[piece], world.settings().food_radius));
+            for (std::size_t index = living; index < world.creatures().size(); ++index)
+                CHECK_FALSE(blocked(world, world.creatures()[index].position, body));
+        }
+        const auto rift = evo::region_place(Region::rift).area;
+        CHECK(world.release_hunters(rift.center(), hunter) == 0);
+        CHECK(world.scatter_food(rift.center()) == 0);
+    }
+    CHECK(dropped > 50);
+    CHECK(released > 20);
+}
+
+TEST_CASE("a place comes in sight at the creature's sight, and the river along its whole length") {
+    const auto river = evo::region_river();
+    constexpr float sight = 6, beside = 0.1f;
+    for (const float y : {-90'000.f, -20.f, 0.f, 300.f, 90'000.f}) {
+        CAPTURE(y);
+        CHECK(evo::region_in_sight(Region::river, {river.near_x - sight + beside, y}, sight));
+        CHECK_FALSE(evo::region_in_sight(Region::river, {river.near_x - sight - beside, y}, sight));
+        CHECK(evo::region_in_sight(Region::river, {river.far_x + sight - beside, y}, sight));
+        CHECK_FALSE(evo::region_in_sight(Region::river, {river.far_x + sight + beside, y}, sight));
+    }
+    for (const auto region : {Region::maze, Region::rift}) {
+        const auto area = evo::region_place(region).area;
+        const auto middle = area.center();
+        CHECK(evo::region_in_sight(region, middle, sight));
+        CHECK(evo::region_in_sight(region, {area.max.x + sight - beside, middle.y}, sight));
+        CHECK_FALSE(evo::region_in_sight(region, {area.max.x + sight + beside, middle.y}, sight));
+        CHECK(evo::region_in_sight(region, {middle.x, area.min.y - sight + beside}, sight));
+        CHECK_FALSE(evo::region_in_sight(region, {middle.x, area.min.y - sight - beside}, sight));
+    }
+}
+
+TEST_CASE("a place found before the world was stored is not found again after it") {
+    auto settings = walking();
+    settings.movement = evo::Movement::glide;
+    const std::vector<Walker> walkers{{{10, 9}, {1, 0}, 1}, {{-85, 40}, {0, 1}, 1}, {{-80, 20}, {-1, 0}, 1}};
+    auto whole = walking_world(walkers, settings), broken = walking_world(walkers, settings);
+    for (int second = 0; second < 10; ++second) {
+        evo::testing::run(whole, 60);
+        evo::testing::run(broken, 60);
+        broken = again(stored(broken), settings);
+    }
+    for (const auto region : {Region::maze, Region::rift, Region::river}) {
+        CAPTURE(evo::region_name(region));
+        CHECK(times_reached(whole, region) == 1);
+        CHECK(times_reached(broken, region) == 1);
+        CHECK(broken.reached(region));
+    }
+    CHECK(times_reached(broken, Region::meadow) == 0);
+    CHECK(stored(broken) == stored(whole));
+}
+
+TEST_CASE("the river map of today is stored as before, and knows no place that is reached") {
+    const auto founders = evo::graduate_founders(evo::stored_schools());
+    evo::World world(evo::river_settings(), 3, founders);
+    evo::testing::run(world, 120 * 60);
+    REQUIRE_FALSE(world.chronicle().empty());
+    const auto text = stored(world);
+    CHECK_FALSE(text.starts_with("evo-world 11"));
+    CHECK(text.find("\nregions ") == std::string::npos);
+    edited(text, "e", [](std::size_t, std::vector<std::string> &parts) { CHECK(parts.size() == 5); });
+    for (const auto region : evo::all_regions)
+        CHECK(times_reached(world, region) == 0);
+    const auto reached = edited(text, "e", [](std::size_t, std::vector<std::string> &parts) {
+        parts[2] = std::to_string(static_cast<unsigned>(evo::EventKind::reached));
+    });
+    CHECK_THROWS_AS(again(reached, evo::river_settings()), std::runtime_error);
+    CHECK_NOTHROW(again(text, evo::river_settings()));
+}
+
+TEST_CASE("in the river map of today a failed try at a hut still uses up its stones") {
+    auto settings = evo::river_settings();
+    settings.craft_chance = 0;
+    settings.discovery_chance = 1;
+    settings.fire_wood_seconds = 1e6f;
+    const auto stocked = [](const evo::World &world) {
+        std::uint64_t pieces = 0;
+        for (const auto &camp : world.camps())
+            for (const int kind : camp.stock)
+                pieces += static_cast<std::uint64_t>(kind);
+        return pieces;
+    };
+    int tried = 0;
+    for (std::uint32_t seed = 1; seed <= 4 && tried < 4; ++seed) {
+        CAPTURE(seed);
+        evo::World world(settings, seed, evo::graduate_founders(evo::stored_schools()));
+        while (world.seconds() < 480 && tried < 4) {
+            const auto before = world.tally().tries - world.tally().found, stock = stocked(world),
+                       delivered = world.tally().delivered, fires = world.tally().fires_lit;
+            const auto camps = world.camps().size();
+            world.tick();
+            if (world.tally().tries - world.tally().found != before + 1 || world.tally().fires_lit != fires ||
+                world.camps().size() != camps)
+                continue;
+            ++tried;
+            CHECK(stocked(world) + static_cast<std::uint64_t>(settings.hut_wood + settings.hut_stone) ==
+                  stock + world.tally().delivered - delivered);
+        }
+    }
+    CHECK(tried >= 1);
+}
+
+TEST_CASE("a line that dies out comes back on clear ground at its own start") {
+    for (const auto start : evo::all_regions) {
+        CAPTURE(evo::region_name(start));
+        auto settings = walking();
+        settings.start = start;
+        settings.lifespan = 0.5f;
+        settings.rescue_below = 1;
+        settings.rescue_seconds = 0.05f;
+        const std::vector<evo::Founder> founders{{.brain = steady(0, 0), .body = {.size = 1.8f}}};
+        evo::World world(settings, 7, founders);
+        std::uint64_t rescued = 0;
+        while (rescued < 60 && world.seconds() < 300) {
+            world.tick();
+            if (world.tally().rescued == rescued)
+                continue;
+            rescued = world.tally().rescued;
+            const auto &founder = world.creatures().back();
+            CHECK_FALSE(blocked(world, founder.position, settings.creature_radius * founder.body.size));
+            CHECK(
+                holds(kinetra::Aabb{evo::region_place(start).start, evo::region_place(start).start}.expanded(
+                          settings.half_extents),
+                      founder.position));
+            if (start == Region::meadow)
+                CHECK_FALSE(world.river()->across(founder.position));
+        }
+        CHECK(rescued >= 60);
+    }
+}
+
+TEST_CASE(
+    "the night's pack finds a line that moved away, also in the maze, the open rift and over the river") {
+    for (const kinetra::Vec2 home : {kinetra::Vec2{-20, 140}, kinetra::Vec2{-128, 0}, kinetra::Vec2{40, 3000},
+                                     kinetra::Vec2{-4000, -4000}}) {
+        CAPTURE(home.x);
+        CAPTURE(home.y);
+        auto settings = evo::regions_settings();
+        settings.night.day_seconds = 4;
+        settings.night.pack = 8;
+        settings.food_at_start = 0;
+        const evo::World founded(settings, 5, evo::graduate_founders(evo::stored_schools()));
+        const std::vector<Walker> walkers(founded.creatures().size(), Walker{home, {1, 0}, 1});
+        auto text = with_walkers(stored(founded), walkers, 0);
+        const auto rift = evo::region_place(Region::rift).area;
+        const bool in_rift = holds(rift, home);
+        if (in_rift)
+            text = edited(text, "rift", [&](std::size_t, std::vector<std::string> &parts) {
+                parts = {"rift",
+                         "12",
+                         "0",
+                         "1",
+                         hex(rift.min.x + 1),
+                         hex(rift.min.y + 1),
+                         hex(rift.max.x - 1),
+                         hex(rift.max.y - 1),
+                         "0"};
+            });
+        auto world = again(text, settings);
+        while (!world.night() && world.seconds() < 10)
+            world.tick();
+        REQUIRE(world.night());
+        std::size_t pack = 0;
+        for (const auto &hunter : world.creatures()) {
+            if (hunter.role != evo::Role::hunter)
+                continue;
+            ++pack;
+            CHECK(kinetra::distance(hunter.position, home) < 60);
+            const auto near = kinetra::Aabb{hunter.position, hunter.position};
+            const float radius = settings.creature_radius * hunter.body.size - 0.001f;
+            for (const auto &wall : evo::region_walls(near.expanded({radius, radius})))
+                CHECK_FALSE(holds(wall.expanded({radius, radius}), hunter.position));
+            CHECK((in_rift || !rift.overlaps(near)));
+        }
+        CHECK(pack >= 1);
+        CHECK(pack <= 8);
+    }
 }
