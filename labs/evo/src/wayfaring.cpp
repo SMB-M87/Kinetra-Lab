@@ -49,9 +49,13 @@ void World::wayfare(Creature &creature) {
     const bool followed_from_the_start = !way.path.empty() && way.path.front() == way.from;
     if (!way.stone_across && followed_from_the_start && knows_across(creature) &&
         !river_->across(creature.position)) {
-        const bool goes =
-            can_settle(creature) && empty_handed(creature) &&
-            sets_out(creature, demand_of(creature.tribe)[static_cast<std::size_t>(Material::stone)]);
+        const bool free = can_settle(creature) && empty_handed(creature);
+        const auto to_the_ford =
+            free ? way_across(creature, 0,
+                              demand_of(creature.tribe)[static_cast<std::size_t>(Material::stone)])
+                 : std::nullopt;
+        const auto goal = to_the_ford || (free && way.set_out) ? attractor_of(creature) : std::nullopt;
+        const bool goes = goal && (goal == to_the_ford || (way.set_out && river_->across(*goal)));
         if (goes && !way.set_out) {
             way.set_out = SetOut{.tick = ticks_, .walked = way.walked, .from = creature.position};
         } else if (!goes && way.set_out) {
@@ -141,12 +145,12 @@ std::optional<Ford> World::sets_out(const Creature &creature, int stone_wanted) 
         return std::nullopt;
     const float reach = settings_.camp_radius;
     const bool at_camp = kinetra::distance(creature.position, camp->center) < reach;
-    const bool on_the_way =
-        river_->ford_at(creature.position).has_value() || off_the_way(creature.position, *camp) < reach;
+    const auto in_ford = river_->ford_at(creature.position);
+    const bool on_the_way = in_ford || off_the_way(creature.position, *camp) < reach;
     const float share = at_camp ? leaves_camp_at : on_the_way_at;
     if (!on_the_way || creature.energy < settings_.breed_energy * scale_of(creature.body).mass * share)
         return std::nullopt;
-    return camp->ford;
+    return in_ford ? in_ford : camp->ford;
 }
 
 std::optional<kinetra::Vec2> World::way_across(const Creature &creature, int carrying,

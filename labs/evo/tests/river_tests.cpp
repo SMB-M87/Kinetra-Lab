@@ -596,6 +596,16 @@ TEST_CASE("a grazer keeps to its camp's ford when a nearer camp knows the other 
     }
 }
 
+TEST_CASE("a grazer that stands in the other ford crosses by that one") {
+    const auto knower = knower_of_a_quiet_way();
+    const auto &river = *knower.world.river();
+    const auto other = *knower.camp.ford == evo::Ford::narrow ? evo::Ford::wide : evo::Ford::narrow;
+    auto inside = at_share_of_breeding(knower.creature, 1);
+    inside.position = river.ford_center(other);
+    REQUIRE(river.ford_at(inside.position) == other);
+    CHECK(knower.world.attractor_of(inside) == river.ford_beyond(other, true));
+}
+
 TEST_CASE("a grazer with its hands full of wood is not drawn to the ford") {
     auto knower = knower_of_a_quiet_way();
     const auto halfway = knower.along_the_way(0.5f);
@@ -655,6 +665,58 @@ TEST_CASE("a trip counts how often its grazer gave up the ford and keeps the las
     }
     CHECK(given_up > 0);
     CHECK(set_out > 0);
+}
+
+TEST_CASE(
+    "a set-out is recorded for a grazer whose goal is the ford, not for one that walks to nearer work") {
+    std::size_t set_out = 0, elsewhere = 0;
+    for (std::uint32_t seed = 1; seed <= 4 && set_out < 60; ++seed) {
+        auto world = river_world(seed);
+        const auto &river = *world.river();
+        while (world.seconds() < 600 && set_out < 60) {
+            world.tick();
+            for (const auto &creature : world.creatures()) {
+                const auto &way = creature.wayfare;
+                if (!way.set_out || way.stone_across || way.set_out->tick + 1 < world.ticks())
+                    continue;
+                ++set_out;
+                const auto goal = world.attractor_of(creature);
+                elsewhere += !goal || std::ranges::none_of(evo::fords, [&](evo::Ford ford) {
+                    return *goal == river.ford_beyond(ford, false) || *goal == river.ford_beyond(ford, true);
+                });
+            }
+        }
+    }
+    CAPTURE(elsewhere);
+    CHECK(set_out >= 60);
+    CHECK(elsewhere * 20 <= set_out);
+}
+
+TEST_CASE("a grazer on its way that goes for a stone on the far bank has not turned back") {
+    std::size_t turned = 0, still_going = 0;
+    for (std::uint32_t seed = 1; seed <= 4 && turned < 60; ++seed) {
+        auto world = river_world(seed);
+        std::map<std::uint32_t, std::pair<std::uint64_t, std::uint32_t>> before;
+        while (world.seconds() < 600 && turned < 60) {
+            world.tick();
+            for (const auto &creature : world.creatures()) {
+                const auto &way = creature.wayfare;
+                if (creature.role != evo::Role::grazer || !way.started)
+                    continue;
+                auto &[since, turns] = before[creature.id];
+                if (since == way.since && way.turns > turns) {
+                    ++turned;
+                    const auto goal = world.attractor_of(creature);
+                    still_going += empty_handed(creature) && goal && world.river()->across(*goal);
+                }
+                since = way.since;
+                turns = way.turns;
+            }
+        }
+    }
+    CAPTURE(still_going);
+    CHECK(turned >= 60);
+    CHECK(still_going * 20 <= turned);
 }
 
 TEST_CASE("a grazer sets out only from a camp that knows a ford or from the way to that ford") {
