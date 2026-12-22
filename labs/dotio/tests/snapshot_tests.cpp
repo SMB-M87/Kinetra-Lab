@@ -119,12 +119,12 @@ TEST_CASE("a dotio snapshot restores with every path smoothing the tuning accept
 }
 
 namespace {
-std::unique_ptr<Application> hunted_run(kinetra::Camera2D &view) {
-    auto run = busy_run(7, 3);
+std::unique_ptr<Application> hunted_run(kinetra::Camera2D &view, int strength = 3) {
+    auto run = busy_run(7, strength);
     for (int at = 0; at < 3600; ++at) {
         frame(*run, view, at);
         const auto plan = run->simulation().expected_pursuit();
-        if (plan && plan->pursuers.size() > 1 && plan->player.size() > 1)
+        if (plan && plan->pursuers.size() >= std::size_t(strength > 1 ? 2 : 1) && plan->player.size() > 1)
             return run;
     }
     return nullptr;
@@ -153,6 +153,72 @@ TEST_CASE("a dotio snapshot restores after the maze moved under a plan") {
     CHECK_FALSE(world.expected_pursuit());
     const auto again = restored(snapshot_of(*run));
     CHECK(state_of(*again) == state_of(*run));
+}
+
+TEST_CASE("a dotio run restored in a hunt expects the same pursuit as the first run, frame by frame") {
+    for (const int strength : {1, 2, 4}) {
+        CAPTURE(strength);
+        auto view = camera();
+        const auto run = hunted_run(view, strength);
+        REQUIRE(run);
+        const auto again = restored(snapshot_of(*run));
+        auto again_view = view;
+        int planned = 0;
+        for (int at = 0; at < 240; ++at) {
+            CAPTURE(at);
+            const auto expected = run->simulation().expected_pursuit();
+            REQUIRE(again->simulation().expected_pursuit() == expected);
+            planned += expected.has_value();
+            frame(*run, view, at);
+            frame(*again, again_view, at);
+        }
+        CHECK(planned > 5);
+        CHECK(state_of(*again) == state_of(*run));
+    }
+}
+
+TEST_CASE("a dotio snapshot restores after the player left the plan's window and nobody hunts any more") {
+    auto view = camera();
+    const auto run = hunted_run(view);
+    REQUIRE(run);
+    auto &world = run->simulation();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    const auto from = Grid::cell_of(world.get_player().body.position);
+    world.grid().fill(1);
+    world.grid().set_cell(from.row, from.column, 0);
+    world.plan_pursuits();
+    CHECK_FALSE(world.pursuit_group());
+    CHECK_FALSE(world.expected_pursuit());
+    const auto again = restored(snapshot_of(*run));
+    CHECK_FALSE(again->simulation().expected_pursuit());
+    CHECK(state_of(*again) == state_of(*run));
+}
+
+TEST_CASE("a dotio snapshot refuses a hunting group that its plan does not know") {
+    auto view = camera();
+    const auto run = hunted_run(view);
+    REQUIRE(run);
+    const auto text = snapshot_of(*run);
+    const auto with_line = [&text](const std::string &tag, const std::string &line) {
+        auto changed = text;
+        const auto at = changed.find("\n" + tag + " ");
+        REQUIRE(at != std::string::npos);
+        const auto start = at + 1;
+        return changed.replace(start, changed.find('\n', start) - start, line);
+    };
+    const auto slots = run->simulation().pursuit_group()->slots;
+    std::string repeated = "pursuit.group_slots " + std::to_string(slots.size());
+    for (std::size_t i = 0; i < slots.size(); ++i)
+        repeated += " " + std::to_string(slots.front());
+    std::string fewer = "pursuit.group_slots " + std::to_string(slots.size() - 1);
+    for (std::size_t i = 1; i < slots.size(); ++i)
+        fewer += " " + std::to_string(slots[i]);
+    for (const auto &damaged : {repeated, fewer}) {
+        CAPTURE(damaged);
+        CHECK_THROWS_WITH_AS(restored(with_line("pursuit.group_slots", damaged)),
+                             doctest::Contains("a pursuit plan"), std::runtime_error);
+    }
 }
 
 TEST_CASE("a dotio snapshot refuses an older version and an expected line that fits no plan") {

@@ -4,11 +4,13 @@
 
 #include <kinetra/simulation/game_search.h>
 #include <kinetra/simulation/pursuit_game.h>
+#include <kinetra/view/camera.h>
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -369,6 +371,111 @@ TEST_CASE("the expected pursuit names who moves in which round, from where each 
         world->plan_pursuits();
         CHECK_FALSE(world->expected_pursuit());
     }
+}
+
+TEST_CASE("each mover of the expected pursuit takes the cells its speed gives it, round by round") {
+    for (const int strength : {1, 2, 3, 4})
+        for (const float wanted : {0.25f, 0.5f, 0.75f, 1.f, 2.f}) {
+            CAPTURE(strength);
+            CAPTURE(wanted);
+            auto world = loop_world(strength);
+            auto &first = pursuer(*world, 0, top, left + 1);
+            pursuer(*world, 1, top, left + 5);
+            pursuer(*world, 2, top, left + 9);
+            const auto &player = world->get_player();
+            const float pace = player.settling_speed(player.speed);
+            const float multiplier = world->difficulty_settings().movement_multiplier;
+            world->enemy_tuning().pursue_force = wanted * pace / first.settling_speed(multiplier);
+            world->plan_pursuits();
+            const auto expected = world->expected_pursuit();
+            REQUIRE(expected);
+            for (std::size_t round = 0; round < expected->player.size(); ++round)
+                CHECK(expected->player[round].round == round);
+            const auto quarters = std::size_t(wanted * float(kinetra::pursuit_equal_speed));
+            for (const auto &track : expected->pursuers) {
+                CAPTURE(track.slot);
+                for (std::size_t round = 0; round < expected->player.back().round; ++round)
+                    CHECK(std::size_t(std::ranges::count_if(track.steps, [&](const PursuitStep &step) {
+                              return step.round <= round;
+                          })) == 1 + round * quarters / kinetra::pursuit_equal_speed);
+                auto goal = track.steps.front().at;
+                for (const auto &step : track.steps)
+                    if (step.round <= expected->goal_round)
+                        goal = step.at;
+                CHECK(world->get_enemies()[track.slot].pursuit_goal == goal);
+            }
+        }
+}
+
+TEST_CASE("a kept plan leaves each pursuer its own way when another becomes the nearest") {
+    auto world = loop_world(2);
+    auto &other = pursuer(*world, 0, top, left + 6);
+    auto &nearest = pursuer(*world, 1, top, left + 3);
+    world->plan_pursuits();
+    REQUIRE(world->pursuit_group());
+    REQUIRE(world->pursuit_group()->slots == std::vector<std::size_t>{1, 0});
+    const auto expected = world->expected_pursuit();
+    REQUIRE(other.pursuit_goal);
+    REQUIRE(nearest.pursuit_goal);
+    const auto goals = std::array{*other.pursuit_goal, *nearest.pursuit_goal};
+    other.body.position = goals[0];
+    world->plan_pursuits();
+    CHECK(world->pursuit_group()->slots == std::vector<std::size_t>{0, 1});
+    CHECK(world->expected_pursuit() == expected);
+    CHECK(other.pursuit_goal == goals[0]);
+    CHECK(nearest.pursuit_goal == goals[1]);
+}
+
+TEST_CASE("in play the expected pursuit stays in open cells and gives each of the group its own goal") {
+    int planned = 0;
+    for (const int strength : {1, 2, 3, 4}) {
+        CAPTURE(strength);
+        Application application(7, Difficulty::hard);
+        application.invulnerable = true;
+        auto &world = application.simulation();
+        world.enemy_tuning().strength = strength;
+        kinetra::Camera2D view;
+        view.viewport = {1280, 720};
+        view.pixels_per_unit = initial_zoom;
+        for (int frame = 0; frame < 1800; ++frame) {
+            CAPTURE(frame);
+            Commands commands;
+            const float angle = float(frame) * 0.01f;
+            commands.direction = {std::cos(angle), std::sin(angle)};
+            application.advance(Application::tick_seconds, commands, view);
+            const auto expected = world.expected_pursuit();
+            const auto &group = world.pursuit_group();
+            REQUIRE(expected.has_value() == group.has_value());
+            if (!expected)
+                continue;
+            ++planned;
+            REQUIRE(expected->player.front().at == Grid::center_of(group->player_cell));
+            const auto open = [&](const std::vector<PursuitStep> &steps) {
+                return std::ranges::all_of(steps, [&](const PursuitStep &step) {
+                    const auto cell = Grid::cell_of(step.at);
+                    return world.grid().cell(cell.row, cell.column) == 0;
+                });
+            };
+            REQUIRE(open(expected->player));
+            std::vector<std::size_t> slots;
+            for (const auto &track : expected->pursuers) {
+                slots.push_back(track.slot);
+                REQUIRE(open(track.steps));
+                const auto member = std::ranges::find(group->slots, track.slot);
+                REQUIRE(member != group->slots.end());
+                auto goal = track.steps.front().at;
+                for (const auto &step : track.steps)
+                    if (step.round <= expected->goal_round)
+                        goal = step.at;
+                if (group->goals.empty())
+                    REQUIRE(track.steps.size() == 1);
+                else
+                    REQUIRE(group->goals.at(std::size_t(member - group->slots.begin())) == goal);
+            }
+            REQUIRE(slots.size() == group->slots.size());
+        }
+    }
+    CHECK(planned > 200);
 }
 
 TEST_CASE("the search looks no farther than its goal rounds for a goal") {
