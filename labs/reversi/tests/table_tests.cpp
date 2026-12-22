@@ -1,15 +1,23 @@
+#include "reversi/presentation/pace.h"
 #include "reversi/presentation/screen.h"
 #include "reversi/presentation/table.h"
 #include "reversi/testing/positions.h"
+#include "reversi/testing/thinking.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 
 using namespace reversi;
+using reversi::testing::check_sliced;
+using reversi::testing::in_slices;
 using reversi::testing::sq;
 
 namespace {
@@ -141,6 +149,124 @@ TEST_CASE("a new game clears the board and takes the next seed") {
     CHECK(table.match().moves().empty());
     CHECK(table.match().settings() == MatchSettings{.seed = 10, .human = Side::white});
     CHECK(table.stage() == Stage::thinking);
+}
+
+TEST_CASE("the opponent is asked once a frame, may say not yet, and plays only after its beat") {
+    struct Asked {
+        int thoughts{}, questions{}, not_yet{};
+    };
+    for (const int not_yet : {0, 5, 200}) {
+        CAPTURE(not_yet);
+        Asked asked{.not_yet = not_yet};
+        Table table({.seed = 4}, [&asked](const Match &match) -> Thought {
+            ++asked.thoughts;
+            asked.questions = 0;
+            return [&asked, match]() -> std::optional<Answer> {
+                if (asked.questions++ < asked.not_yet)
+                    return std::nullopt;
+                return match.opponent_answer();
+            };
+        });
+        Table at_once({.seed = 4});
+        CHECK(asked.thoughts == 0);
+        REQUIRE(table.place(sq("d3")));
+        REQUIRE(at_once.place(sq("d3")));
+        CHECK(asked.thoughts == 1);
+        const double beat = turn_seconds(table.newest_turn()) + thinking_seconds;
+        int frames = 0;
+        while (table.stage() == Stage::thinking) {
+            table.advance(frame);
+            ++frames;
+            REQUIRE(asked.questions == std::min(frames, not_yet + 1));
+            REQUIRE(frames < 1000);
+        }
+        CHECK(frames * frame >= beat - 1e-9);
+        CHECK(frames >= not_yet + 1);
+        CHECK(frames * frame <= std::max(beat, not_yet * frame) + 2 * frame);
+        while (at_once.stage() == Stage::thinking)
+            at_once.advance(frame);
+        CHECK(table.match().moves() == at_once.match().moves());
+        CHECK(asked.thoughts == 1);
+    }
+}
+
+TEST_CASE("an answer thought over many frames is the answer at once, for every opponent, over whole games" *
+          doctest::test_suite("long")) {
+    constexpr std::array<std::size_t, 6> solver_moves{8, 9, 44, 45, 54, 55};
+    for (std::size_t index = 0; index < opponent_count; ++index) {
+        const auto opponent = static_cast<Opponent>(index);
+        CAPTURE(card_of(opponent).name);
+        for (const Side human : {Side::black, Side::white}) {
+            CAPTURE(static_cast<int>(human));
+            Match match({.seed = 1305, .opponent = opponent, .human = human});
+            int compared = 0;
+            while (match.turn() != Turn::over) {
+                const std::size_t moves = match.moves().size();
+                CAPTURE(moves);
+                const bool asked = opponent != Opponent::solver ||
+                                   std::ranges::find(solver_moves, moves) != solver_moves.end();
+                if (match.turn() == Turn::human || !asked) {
+                    match.play(
+                        answer(Opponent::greedy, match.position(), static_cast<std::uint32_t>(moves)).move);
+                    continue;
+                }
+                const Answer at_once = match.opponent_answer();
+                check_sliced(match, at_once);
+                ++compared;
+                match.play(at_once.move);
+            }
+            CHECK(compared > 0);
+        }
+    }
+}
+
+TEST_CASE("a table plays the same game with its opponent's thought spread over frames") {
+    for (const Opponent opponent : {Opponent::greedy, Opponent::alpha_beta, Opponent::strategist}) {
+        CAPTURE(card_of(opponent).name);
+        Table sliced({.seed = 4, .opponent = opponent});
+        Table at_once({.seed = 4, .opponent = opponent}, think_at_once);
+        for (Table *table : {&sliced, &at_once})
+            while (table->stage() != Stage::over) {
+                if (table->stage() == Stage::choosing)
+                    table->place(first_choice(*table));
+                table->advance(0);
+                table->advance(frame);
+            }
+        CHECK(sliced.match().moves() == at_once.match().moves());
+    }
+}
+
+TEST_CASE("a new game in the middle of a search starts a search of its own" * doctest::test_suite("long")) {
+    Table table({.seed = 4, .opponent = Opponent::solver, .human = Side::white});
+    for (int frames = 0; frames < 3; ++frames)
+        table.advance(thinking_seconds);
+    REQUIRE(table.match().moves().empty());
+    table.new_game();
+    Match fresh({.seed = 5, .opponent = Opponent::solver, .human = Side::white});
+    std::uint64_t questions = 0;
+    fresh.play(in_slices(fresh, questions).move);
+    REQUIRE(questions > 1);
+    for (std::uint64_t frames = 0; frames < questions; ++frames) {
+        CHECK(table.stage() == Stage::thinking);
+        table.advance(thinking_seconds);
+    }
+    CHECK(table.match().moves() == fresh.moves());
+}
+
+TEST_CASE("a new game drops the thought of the game before it") {
+    int thoughts = 0;
+    Table table({.seed = 4, .human = Side::white}, [&thoughts](const Match &match) -> Thought {
+        const bool first = ++thoughts == 1;
+        return [first, match]() -> std::optional<Answer> {
+            return first ? Answer{Move{0}} : match.opponent_answer();
+        };
+    });
+    table.advance(thinking_seconds / 2);
+    table.new_game();
+    CHECK(thoughts == 2);
+    CHECK_NOTHROW(table.advance(thinking_seconds));
+    CHECK(table.match().moves().size() == 1);
+    CHECK(table.stage() == Stage::choosing);
 }
 
 TEST_CASE("a new game out of any stage starts with a whole beat of its own") {

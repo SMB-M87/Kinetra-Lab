@@ -3,6 +3,8 @@
 #include "demo/scenario.h"
 #include "dotio/difficulty.h"
 #include "kinetra_lab/guide.h"
+#include "reversi/match.h"
+#include "reversi/opponents.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -46,6 +48,8 @@ struct Options {
     std::size_t dotio_difficulty{};
     std::size_t demo_scenario{};
     EvoHabitat evo_habitat{EvoHabitat::one_line};
+    reversi::Opponent reversi_opponent{reversi::Opponent::random};
+    std::optional<reversi::Side> reversi_color{};
     std::shared_ptr<kinetra_lab::GuideMemory> guide{};
     std::shared_ptr<kinetra_lab::Store> store{std::make_shared<kinetra_lab::MemoryStore>()};
     std::shared_ptr<kinetra_lab::RunSettings> settings{};
