@@ -41,17 +41,18 @@ await page.addInitScript(() => {
   globalThis.persistAsked = 0;
   const [step, answer] = new URLSearchParams(location.search).getAll('arg');
   const persist = StorageManager.prototype.persist;
-  const answers = {
+  const answers = new Map(Object.entries({
     kept: () => Promise.resolve(true),
     slow: () => new Promise((agree) => setTimeout(() => agree(true), 500)),
     refused: () => Promise.resolve(false),
     rejected: () => Promise.reject(new Error('rejected')),
     throws: () => { throw new Error('thrown'); },
     silent: () => new Promise(() => {}),
-  };
+  }));
   StorageManager.prototype.persist = function () {
     ++globalThis.persistAsked;
-    return step === 'keeps' && answers[answer] ? answers[answer]() : persist.call(this);
+    const answered = step === 'keeps' ? answers.get(answer) : undefined;
+    return typeof answered === 'function' ? answered() : persist.call(this);
   };
   if (step === 'keeps' && answer === 'missing')
     Object.defineProperty(Navigator.prototype, 'storage', { get: () => undefined });
