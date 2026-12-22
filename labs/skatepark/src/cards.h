@@ -202,7 +202,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "skatepark.ride.rider",
             "The rider",
             "The person on the board: crouches, leans, pushes, falls and gets up.",
-            "Bent knees and spread arms show what the ride does; the figure follows the board and never moves it.",
+            "Bent knees and spread arms show what the ride does; the figure never moves the board.",
             "Hold POP to see the knees bend, then let go.",
             "labs/skatepark/docs/cards.md#the-rider",
         },

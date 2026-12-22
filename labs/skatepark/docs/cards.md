@@ -130,7 +130,7 @@ try: Ride over it twice, at 5 and at 15 km/h.
 ```card id=skatepark.ride.rider
 title: The rider
 what: The person on the board: crouches, leans, pushes, falls and gets up.
-why: Bent knees and spread arms show what the ride does; the figure follows the board and never moves it.
+why: Bent knees and spread arms show what the ride does; the figure never moves the board.
 try: Hold POP to see the knees bend, then let go.
 ```
 
