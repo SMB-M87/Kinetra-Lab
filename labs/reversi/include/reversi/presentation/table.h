@@ -6,12 +6,12 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace reversi {
 enum class Stage : std::uint8_t { choosing, thinking, passing, over };
 
 inline constexpr double thinking_seconds = 0.5;
-inline constexpr double passing_seconds = 1.8;
 inline constexpr std::uint64_t nodes_per_frame = 8'000;
 
 struct Turned {
@@ -39,13 +39,15 @@ class Table {
     const Match &match() const { return match_; }
     Stage stage() const { return stage_; }
     const Turned &newest_turn() const { return turned_; }
-    const std::optional<Answered> &newest_answer() const { return answered_; }
+    const Answered *newest_answer() const { return answers_.empty() ? nullptr : &answers_.back(); }
 
     void advance(double elapsed);
     bool place(Square square);
     void new_game() { new_game(match_.settings().human); }
     void new_game(Side human);
     bool give_up();
+    bool can_take_back() const { return match_.can_take_back(); }
+    bool take_back();
 
   private:
     void play(Move move);
@@ -56,7 +58,7 @@ class Table {
     Thinking thinking_;
     Thought thought_;
     std::optional<Answer> answer_;
-    std::optional<Answered> answered_;
+    std::vector<Answered> answers_;
     Turned turned_{};
     Stage stage_{Stage::choosing};
     double waited_{};
