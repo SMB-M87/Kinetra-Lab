@@ -1,6 +1,7 @@
 #include "dotio/entities/projectiles.h"
 
 #include "dotio/entities/crates.h"
+#include "dotio/moments.h"
 #include "dotio/navigation/grid.h"
 
 #include <algorithm>
@@ -42,7 +43,7 @@ void Projectiles::clear() {
 
 std::optional<kinetra::Vec2> Projectiles::update_arrows(const float delta, const bool invulnerable,
                                                         const bool inert, Player &player, const Grid &grid,
-                                                        Crates &crates) {
+                                                        Crates &crates, Moments &moments) {
     for (auto &arrow : arrows()) {
         if (!arrow.is_active)
             continue;
@@ -69,6 +70,8 @@ std::optional<kinetra::Vec2> Projectiles::update_arrows(const float delta, const
                 player.health -= 10;
             if (player.health <= 0)
                 return arrow.body.velocity;
+            if (!invulnerable)
+                moments.add({.kind = MomentKind::player_hit, .at = player.body.position});
         } else if (blocked) {
             arrow.is_active = false;
         } else {
@@ -79,7 +82,7 @@ std::optional<kinetra::Vec2> Projectiles::update_arrows(const float delta, const
 }
 
 int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy> &enemies, Player &player,
-                              const Grid &grid, Crates &crates) {
+                              const Grid &grid, Crates &crates, Moments &moments) {
     int kills = 0;
     for (auto &bolt : bolts()) {
         if (!bolt.is_active)
@@ -114,11 +117,15 @@ int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy
             bolt.is_active = false;
         } else if (victim) {
             bolt.is_active = false;
-            if (--victim->hits_remaining > 0)
+            if (--victim->hits_remaining > 0) {
+                if (!inert)
+                    moments.add(moment_of(MomentKind::enemy_hit, *victim));
                 continue;
+            }
             victim->is_active = false;
             if (inert)
                 continue;
+            moments.add(moment_of(MomentKind::kill, *victim));
             ++kills;
             const float health = victim->is<Recover>() ? 40.f : victim->is<Kamikaze>() ? 20.f : 10.f;
             player.health = std::min(player.max_health, player.health + health);

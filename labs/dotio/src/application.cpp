@@ -145,6 +145,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
 }
 
 void Application::run_frame(const FrameInput &frame, bool restart_motion) {
+    simulation_->clear_moments();
     const auto initial_shift = simulation_->stream_around_player();
     const auto center = simulation_->get_player().body.position;
     const auto steps = frame.steps;

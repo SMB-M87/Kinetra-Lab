@@ -1,4 +1,6 @@
+#include "dotio/moments.h"
 #include "dotio/presentation/end_screen.h"
+#include "dotio/presentation/feedback.h"
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
@@ -16,6 +18,8 @@
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
 #include "kinetra_lab/storage.h"
+#include <kinetra/runtime/bitmap_text.h>
+#include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/font.h>
 #include <kinetra/runtime/hud_text.h>
@@ -3181,4 +3185,258 @@ TEST_CASE(
     for (int pass = 0; pass < 6; ++pass)
         finger_drag(*session, input, runtime.camera, {card->center().x, card->top() + 30}, 150);
     CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
+}
+
+namespace {
+constexpr std::array feedback_viewports{Vec2{1280, 800}, Vec2{390, 844}, Vec2{844, 390}};
+
+using Pixels = std::vector<std::array<std::uint8_t, 3>>;
+
+struct FeedbackScene {
+    Runtime runtime;
+    dotio::Application application{42};
+    dotio::Feedback feedback{42};
+
+    FeedbackScene(Vec2 size, bool calm)
+        : runtime("Dotio feedback", static_cast<int>(size.x), static_cast<int>(size.y)) {
+        runtime.reader().read_back(true);
+        runtime.camera.pixels_per_unit = dotio::initial_zoom;
+        auto theme = dotio::theme();
+        if (calm)
+            theme.motion = ui::calm_motion;
+        runtime.set_theme(theme);
+        application.advance(0, {}, runtime.camera);
+        application.time().set_paused(true);
+    }
+    dotio::Simulation &world() { return application.simulation(); }
+    Vec2 player() { return world().get_player().body.position; }
+    void advance(double seconds) {
+        feedback.advance(seconds, world(), runtime.theme().motion);
+        world().clear_moments();
+    }
+    void moment(dotio::MomentKind kind, Vec2 at) {
+        world().add_moment({.kind = kind, .at = at, .color = dotio::state_color::pursue});
+        advance(1.0 / 60);
+    }
+    Pixels pixels(bool with_feedback = true) {
+        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{}, nullptr, {},
+                      nullptr, {}, with_feedback ? &feedback : nullptr);
+        const auto &frame = runtime.reader().frame();
+        Pixels drawn;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x) {
+                const auto pixel = frame.pixel(x, y);
+                drawn.push_back({pixel[0], pixel[1], pixel[2]});
+            }
+        return drawn;
+    }
+    int width() { return static_cast<int>(runtime.camera.viewport.x); }
+    ui::Rect changed(const Pixels &before, const Pixels &after) {
+        REQUIRE(before.size() == after.size());
+        Vec2 low = runtime.camera.viewport, high{};
+        for (std::size_t at = 0; at < before.size(); ++at) {
+            if (before[at] == after[at])
+                continue;
+            const auto wide = static_cast<std::size_t>(width());
+            const std::size_t column = at % wide, row = at / wide;
+            const Vec2 place{static_cast<float>(column), static_cast<float>(row)};
+            low = {std::min(low.x, place.x), std::min(low.y, place.y)};
+            high = {std::max(high.x, place.x + 1), std::max(high.y, place.y + 1)};
+        }
+        return {low, high - low};
+    }
+};
+
+bool overlap(const ui::Rect &a, const ui::Rect &b) {
+    return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+}
+
+double red_share(const Pixels &pixels) {
+    double red = 0, all = 1;
+    for (const auto &pixel : pixels) {
+        red += pixel[0];
+        all += pixel[0] + pixel[1] + pixel[2];
+    }
+    return red / all;
+}
+}
+
+TEST_CASE("a hit on Dotio's player shakes and reddens the view, in calm it draws a border and an outline "
+          "over a still picture") {
+    for (const Vec2 size : feedback_viewports)
+        for (const bool calm : {false, true}) {
+            CAPTURE(size.x);
+            CAPTURE(calm);
+            FeedbackScene scene(size, calm);
+            const auto before = scene.pixels(false);
+            CHECK_MESSAGE(scene.pixels() == before, "feedback without a moment draws something");
+            scene.moment(dotio::MomentKind::player_hit, scene.player());
+            const auto shown = scene.pixels();
+            const auto wide = static_cast<std::size_t>(scene.width());
+            const std::size_t edge = before.size() / 2 / wide * wide + 1;
+            CHECK(shown[edge][0] > before[edge][0] + 40);
+            if (calm) {
+                const Vec2 center = scene.runtime.camera.world_to_screen(dotio::to_world(scene.player()));
+                const float reach = 2 * dotio::world_length(scene.world().get_player().body.radius) *
+                                    scene.runtime.camera.pixels_per_unit;
+                int inside = 0, outside = 0;
+                for (std::size_t at = 0; at < shown.size(); ++at) {
+                    if (shown[at] == before[at])
+                        continue;
+                    const std::size_t column = at % wide, row = at / wide;
+                    const Vec2 place{static_cast<float>(column), static_cast<float>(row)};
+                    const float to_edge =
+                        std::min({place.x, place.y, size.x - 1 - place.x, size.y - 1 - place.y});
+                    if (length(place - center) <= reach)
+                        ++inside;
+                    else if (to_edge >= 2 * kinetra::highlight_width(scene.runtime.theme()))
+                        ++outside;
+                }
+                CHECK(inside > 20);
+                CHECK(outside == 0);
+                scene.advance(1.0 / 60);
+                CHECK_MESSAGE(scene.pixels() == shown, "the steady form moves");
+            } else {
+                CHECK(red_share(shown) > red_share(before) + 0.1);
+                scene.advance(kinetra::feedback_playful.flash_seconds);
+                CHECK_MESSAGE(scene.pixels() != before, "the world does not shake after the flash");
+            }
+            scene.advance(1);
+            CHECK(scene.pixels() == before);
+        }
+}
+
+TEST_CASE("a ring in Dotio is drawn at its enemy, and a touch swells the player except in calm") {
+    for (const Vec2 size : feedback_viewports)
+        for (const bool calm : {false, true}) {
+            CAPTURE(size.x);
+            CAPTURE(calm);
+            FeedbackScene scene(size, calm);
+            const auto before = scene.pixels();
+            const Vec2 at = scene.player() + Vec2{0, 120};
+            scene.moment(dotio::MomentKind::kill, at);
+            const auto ring = scene.changed(before, scene.pixels());
+            const Vec2 center = scene.runtime.camera.world_to_screen(dotio::to_world(at));
+            CHECK(ring.size.x > 10);
+            CHECK(ring.center().x == doctest::Approx(center.x).epsilon(0.02));
+            CHECK(ring.center().y == doctest::Approx(center.y).epsilon(0.02));
+            scene.advance(1);
+            REQUIRE(scene.pixels() == before);
+
+            const int body = pixels_of(scene.runtime, dotio::player_color);
+            scene.moment(dotio::MomentKind::touch, at);
+            scene.advance(0.05);
+            CHECK(scene.pixels() != before);
+            const int swollen = pixels_of(scene.runtime, dotio::player_color);
+            if (calm)
+                CHECK(swollen == body);
+            else
+                CHECK(swollen > body * 5 / 4);
+            scene.advance(1);
+            CHECK(scene.pixels() == before);
+        }
+}
+
+TEST_CASE("Dotio's moment texts stand inside the upper third, clear of the player, the map and the bars") {
+    for (const Vec2 size : feedback_viewports)
+        for (const bool calm : {false, true})
+            for (const bool death : {false, true}) {
+                CAPTURE(size.x);
+                CAPTURE(calm);
+                CAPTURE(death);
+                FeedbackScene scene(size, calm);
+                const auto before = scene.pixels();
+                if (death) {
+                    scene.moment(dotio::MomentKind::death, scene.player());
+                } else {
+                    for (std::size_t slot = 0; slot < dotio::wave_enemies; ++slot)
+                        enter(dotio::testing::wake(scene.world(), slot, scene.player() + Vec2{0, 200}),
+                              AiState::attack);
+                    scene.advance(1.0 / 60);
+                    for (std::size_t slot = 0; slot < dotio::wave_enemies; ++slot)
+                        scene.world().get_enemies()[slot].is_active = false;
+                    scene.world().add_moment({.kind = dotio::MomentKind::kill,
+                                              .at = scene.player() + Vec2{0, 200},
+                                              .hunting = true});
+                    scene.advance(1.0 / 60);
+                }
+                REQUIRE(scene.feedback.pop().started());
+                CHECK(scene.feedback.text() == (death ? dotio::round_text : dotio::wave_text));
+                scene.advance(1.2);
+                const auto text = scene.changed(before, scene.pixels());
+                CHECK(text.size.x > 100);
+                CHECK(text.left() >= 4);
+                CHECK(text.right() <= size.x - 4);
+                CHECK(text.top() >= kinetra::SettingsOverlay::toolbar_height);
+                CHECK(text.bottom() <= size.y / 3 + 1);
+                const auto &body = scene.world().get_player().body;
+                const float reach = dotio::world_length(body.radius) * scene.runtime.camera.pixels_per_unit;
+                const Vec2 player = scene.runtime.camera.world_to_screen(dotio::to_world(body.position));
+                CHECK_FALSE(overlap(text, {player - Vec2{reach, reach}, Vec2{2 * reach, 2 * reach}}));
+                const auto map =
+                    dotio::map_layout(scene.application, scene.runtime.theme(), size, false).corner;
+                REQUIRE(map);
+                CHECK_FALSE(overlap(text, *map));
+                const auto hud = dotio::hud_layout(scene.application, size, dotio::hud_text_width);
+                CHECK_FALSE(overlap(text, hud.bars_group));
+                scene.advance(dotio::wave_text_seconds);
+                CHECK((scene.pixels() == before) == !death);
+                scene.feedback.clear();
+                CHECK(scene.pixels() == before);
+            }
+}
+
+TEST_CASE("a moment's text makes room for bars dragged to the top of the screen") {
+    for (const Vec2 size : feedback_viewports) {
+        CAPTURE(size.x);
+        dotio::Application application(42);
+        kinetra::Camera2D camera;
+        camera.viewport = size;
+        camera.pixels_per_unit = dotio::initial_zoom;
+        application.advance(0, {}, camera);
+        const float width = dotio::hud_text_width(dotio::wave_text);
+        const auto place = [&](const dotio::HudPlaces &places) {
+            return dotio::moment_text_layout(application, dotio::theme(), camera, width, false, nullptr,
+                                             places);
+        };
+        dotio::HudPlaces places;
+        places.map_minimized = true;
+        places.bars.placement = ui::Placement{.anchor = ui::Anchor::top, .offset = {}};
+        const auto moved = place(places);
+        const auto bars =
+            dotio::hud_layout(application, size, dotio::hud_text_width, nullptr, places).bars_group;
+        const Vec2 text = Vec2{width, font::cap_height} * moved.scale;
+        CHECK_FALSE(overlap({moved.center - text / 2, text}, bars));
+    }
+}
+
+TEST_CASE("an arrow that hits in a Dotio session reddens the edge of the view for a moment") {
+    for (const bool calm : {false, true}) {
+        CAPTURE(calm);
+        Runtime runtime("Dotio session feedback", 1280, 800);
+        runtime.reader().read_back(true);
+        runtime.camera.pixels_per_unit = dotio::initial_zoom;
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->accessibility->calm = calm;
+        auto session = dotio::create_session(42, dotio::default_difficulty, memory);
+        SyntheticInput input;
+        const auto edge = [&] {
+            session->render(runtime);
+            const auto &frame = runtime.reader().frame();
+            int red = 0;
+            for (int y = 100; y < 700; ++y)
+                red += frame.pixel(0, y)[0];
+            return red / 600;
+        };
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+        const int before = edge();
+        auto &world = session->application().simulation();
+        world.add_arrow(world.get_player().body.position - Vec2{40, 0}, {60, 0});
+        session->advance(end_frame, input.next_frame(), runtime.camera);
+        CHECK(world.get_player().health < world.get_player().max_health - 5);
+        CHECK(edge() > before + 40);
+        for (int frame = 0; frame < 60; ++frame)
+            session->advance(end_frame, input.next_frame(), runtime.camera);
+        CHECK(edge() < before + 20);
+    }
 }

@@ -1,5 +1,6 @@
 #include "demo/presentation/renderer.h"
 #include "dotio/ai/state.h"
+#include "dotio/presentation/feedback.h"
 #include "dotio/presentation/presentation.h"
 #include "evo/presentation/presentation.h"
 #include "i4sim/presentation/detail/world_view.h"
@@ -31,6 +32,10 @@ TEST_CASE("Dotio's player stands apart from every enemy state under every color 
     std::vector<kinetra::Color> bodies(dotio::state_color::all.begin(), dotio::state_color::all.end());
     bodies.push_back(dotio::player_color);
     check_palette(bodies);
+}
+
+TEST_CASE("Dotio's feedback rings are told apart under every color vision") {
+    check_palette(dotio::feedback_color::rings);
 }
 
 TEST_CASE("Dotio's HUD bars are told apart under every color vision") {
