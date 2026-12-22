@@ -1531,6 +1531,23 @@ TEST_CASE("MY DATA's IMPORT asks for JSON of at most 64 MB, and says why it took
     CHECK(store->read("test/one.txt") == "mine");
 }
 
+TEST_CASE("MY DATA's IMPORT takes a file that starts with a byte-order mark (#475)") {
+    const std::string mark = "\xEF\xBB\xBF";
+    kinetra_lab::MemoryStore store;
+    const auto scene = demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Marked", "");
+    CHECK(launcher::import_file(store, mark + scene).added ==
+          std::vector<std::string>{"demo/scenes/marked.json"});
+    const auto scenes =
+        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    REQUIRE(scenes.size() == 1);
+    CHECK(scenes[0].problems.empty());
+
+    kinetra_lab::MemoryStore elsewhere;
+    CHECK(launcher::import_file(elsewhere, mark + kinetra_lab::export_bundle(store).text).status ==
+          kinetra_lab::ImportResult::Status::imported);
+    CHECK(elsewhere.entries().size() == 1);
+}
+
 TEST_CASE("MY DATA's EXPORT says when there is nothing to export or the browser refuses") {
     auto store = std::make_shared<kinetra_lab::MemoryStore>();
     auto files = std::make_shared<FakeFiles>();
