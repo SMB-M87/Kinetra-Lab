@@ -36,7 +36,7 @@ flowchart LR
 
 You open a pull request. First come a few inspections that need no build: are the links right, is there no stray mathematics, no comment in the code? If you only changed text, that is all.
 
-If you changed code, the project is built and tested on Linux, twice on Windows, and for the browser. One light, `checks`, sums it up. Only when it is green can the change be merged.
+If you changed code, the project is built and tested on Linux, twice on Windows, and for the browser. One light, `checks`, sums it up. Only when it is green can the change be merged. Changes that belong together may first be collected on a shared branch; they are then [built once, as a whole](Work-ci-gate#a-step-of-a-merge-train).
 
 After the merge `main` is tested once more, now with the slow tests too: memory errors, damaged input files, very long games. If something breaks there, the fault is already in `main`. A script then opens an issue, and the repair goes before other work.
 
@@ -74,7 +74,7 @@ A workflow has rights on the repository and executes code from many hands. These
 
 ## ci.yml
 
-The tests themselves. [What a pull request must pass](Work-ci-gate) explains the light `checks`, the quick inspections, and how CI decides that a change needs no build. [The build jobs](Work-ci-jobs) goes through Linux, Windows, the web page and the measurements, with the traps in each.
+The tests themselves. [What a pull request must pass](Work-ci-gate) explains the light `checks`, the quick inspections, how CI decides that a change needs no build, and why a step of a merge train gets none. [The build jobs](Work-ci-jobs) goes through Linux, Windows, the web page and the measurements, with the traps in each.
 
 ## after-ci.yml
 

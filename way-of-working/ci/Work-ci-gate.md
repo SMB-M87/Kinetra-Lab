@@ -7,6 +7,7 @@ Before a change can be merged, one light has to be green. Behind it stand a few 
 - [One light](#one-light)
 - [The quick inspections](#the-quick-inspections)
 - [Can this change break anything?](#can-this-change-break-anything)
+- [A step of a merge train](#a-step-of-a-merge-train)
 - [Why the pull request does not decide itself](#why-the-pull-request-does-not-decide-itself)
 - [New pushes and old runs](#new-pushes-and-old-runs)
 - [Caches and pinned versions](#caches-and-pinned-versions)
@@ -15,14 +16,16 @@ Before a change can be merged, one light has to be green. Behind it stand a few 
 
 ## One light
 
-GitHub lets nobody merge until `checks` is green. That job tests nothing itself. It looks at the results of the others and says yes in exactly two cases:
+A change may enter `main` only when `checks` is green. That job tests nothing itself. It looks at the results of the others and says yes in two cases:
 
 - everything was built and tested, and all of it passed: Linux, both Windows builds and the web page;
 - the change cannot break the build, and the quick inspections passed.
 
-Anything else is a no, also a job that was cancelled. There is a trap here. GitHub treats a required job that was *skipped* as passed. So `checks` always runs, even when the whole run is cancelled (`if: always()`), and then it fails.
+Anything else is a no, also a job that was cancelled. Only a pull request that does not go into `main` yet, a [step of a merge train](#a-step-of-a-merge-train), passes without a build it would need, and its light has another name.
 
-Keep the names. GitHub's rule for `main` asks for a job called `checks`, and other workflows look for a workflow called `CI`. If you rename either, merging stops or the site no longer updates.
+There is a trap here. GitHub treats a required job that was *skipped* as passed. So `checks` always runs, even when the whole run is cancelled (`if: always()`), and then it fails.
+
+Keep the names. GitHub's rule for `main` asks for a job called `checks`, and other workflows look for a workflow called `CI`. If you rename either, merging stops or the site no longer updates. An administrator can pass over GitHub's rule, and agents' sessions have that right. So they merge with Kinetra's `merge_pr.py`, which asks for the same light itself.
 
 ## The quick inspections
 
@@ -43,9 +46,20 @@ A full run occupies several machines at once. For a corrected sentence that woul
 
 If the answer is no, the builds are skipped and `checks` looks only at this job.
 
-Whenever something goes wrong while deciding, everything is built. If Kinetra cannot be fetched, or the script stops halfway, the answer stays empty, and the jobs read an empty answer as "build".
+Whenever something goes wrong while deciding, the change counts as one that needs the build. If Kinetra cannot be fetched, or the script stops halfway, the answer stays empty, and the jobs read an empty answer as "build".
 
 A change that only moves Lab to a newer Kinetra is judged by what changed in Kinetra. One case is special: such a change may point at a commit that is not on Kinetra's `main` yet. That happens when a change in Lab waits for one in Kinetra that is still under review. It is then built in full, with a warning, and may be merged only after Kinetra ([how that works](Work-agent-guide#git-with-the-engine-submodule)).
+
+## A step of a merge train
+
+Sometimes several pull requests belong together, or touch the same files. They then ride one *merge train*: each is merged into a shared branch, `integration/<concept>`, and that branch goes into `main` as one pull request. If every step were built in full, and the whole again at the end, the machines would do the same work many times while other changes wait.
+
+So a pull request into a branch that starts with `integration/` is not built, whatever it changes. Only the [quick inspections](#the-quick-inspections) run, the links included. The train's own pull request into `main` gets the full run, once, on everything together. Two things follow for whoever works on a step:
+
+- **Build and test it yourself,** and write the commands and results in the description. CI gives no evidence that a step even compiles. The formatter's check is part of the Linux build, so it does not run either.
+- **Open the train's pull request after the last step is merged.** Each step that is merged while it is open cancels its run and starts a new one.
+
+The light of a step is called `checks (train step)`, and that name is a lock. A step can end up aimed at `main` after all: someone changes its target, or GitHub does so when the shared branch is deleted. Its green light would then stand for a build that never happened. Because `main` asks for `checks`, and the step never got a light of that name, it is refused. Changing the target starts no new run. Merge `main` into the step's branch and push; then the full run follows.
 
 ## Why the pull request does not decide itself
 

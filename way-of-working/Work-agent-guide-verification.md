@@ -71,11 +71,13 @@ The first looks for errors in memory and undefined behavior in the code without 
 
 ## What CI runs
 
-A pull request has to pass its *gate*: the build and the tests on Ubuntu, clang-tidy on the changed files, and the Windows build with two compilers. The gate also runs a cheap part of each lab's standard experiment against its recording.
+A pull request into `main` has to pass its *gate*: the build and the tests on Ubuntu, clang-tidy on the changed files, and the Windows build with two compilers. The gate also runs a cheap part of each lab's standard experiment against its recording.
 
 A push to `main` adds the sanitizers, the fuzzer, the coverage report, the experiments for the history, and the `soak` and `slow` tests. A failure there turns `main` red and is fixed in the next pull request; only the experiments never do.
 
 When nothing changed that a build or a test reads, only the documentation check runs. Issue forms count as documentation; the rest of `.github/` does not. Some documents *are* read by tests and therefore build in full: `README.md`, `docs/media/`, `labs/i4sim/blueprints/`, `labs/evo/docs/ui-study.md`, and Kinetra's `README.md` and `docs/media/` when the pointer moves. `verify_impact.py` uses the same patterns.
+
+A pull request into `integration/*`, a [step of a merge train](Work-ci-gate#a-step-of-a-merge-train), is never built by CI. Your local run is then the only evidence: write its commands and results under *Verification*.
 
 [Continuous integration](Work-ci) explains each step.
 
