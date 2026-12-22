@@ -1,6 +1,6 @@
 # Panels in every lab
 
-Demo and Evo could hardly be more different, and still you find the same buttons in the same corner, the same settings in the same order and the same menu for looking inside. This page describes those panels: what each setting does, and what happens to the lab while a panel is open.
+Demo and Evo could hardly be more different, and still you find the same buttons in the same corner, the same settings in the same order and the same menu for looking inside. Reversi, a board game, shows only the part of it that means something there. This page describes those panels: what each setting does, and what happens to the lab while a panel is open.
 
 ## Table of contents
 
@@ -22,7 +22,7 @@ Top left in every lab stand two buttons: SETTINGS, and `?` for [help](Shared-car
 
 ![Dotio's settings panel](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/dotio-settings.png)
 
-The panels are drawn and handled by Kinetra ([launcher, sessions and overlays](https://github.com/SMB-M87/Kinetra/wiki/Engine-launcher-overlays)). Lab decides which rows there are, and does so in one place for all labs: `kinetra_lab::settings_rows()` in [settings.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/settings.h). A lab adds only its own lines of help.
+The panels are drawn and handled by Kinetra ([launcher, sessions and overlays](https://github.com/SMB-M87/Kinetra/wiki/Engine-launcher-overlays)). Lab decides which rows there are, and does so in one place for all labs: `kinetra_lab::settings_rows()` in [settings.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/settings.h). A lab adds only its own lines of help. Reversi makes a shorter list of its own.
 
 ## Settings policy
 
@@ -35,6 +35,8 @@ Ctrl or the SETTINGS button opens the panel. The first button leads [back to the
 - **SOUND** and, below it, **VOLUME** ([sound](Shared-look#sound)). On by default, at 0.3.
 - **DATA FOLDER**, or in the browser **EXPORT**, **IMPORT** and **THIS BROWSER**, only in the launcher ([scenes and data](Launcher-files)).
 - **SIM CONTROLS** and **DEBUG CONTROLS** fold open and list the keys. The first differs per lab. The second starts with the same lines everywhere: Shift+Ctrl for the debug menu, the wheel for zooming, and the three keys for time.
+
+Reversi has no statistics, no debug mode and no frame times, so those rows and DEBUG CONTROLS are missing there, and its keys are under CONTROLS. A switch that does nothing would only mislead.
 
 Calm mode and sound count for the whole run and survive a restart. The first three rows start afresh every time ([saved settings](Shared-saved-data-settings)).
 

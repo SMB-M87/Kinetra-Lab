@@ -63,7 +63,7 @@ flowchart LR
 
 *Takeaway:* only a run that a person started keeps anything. Everything else gets a store that forgets.
 
-That second half matters more than it looks. If a screenshot read your settings, it would look different on your machine than on mine. If a test wrote a record, it would overwrite yours. So the store in memory is the *default* everywhere, and only the five programs a person starts ask for the real one (`kinetra_lab::run_store()`). Evo in the mode that records a film keeps nothing either, so that a film never depends on whose computer made it.
+That second half matters more than it looks. If a screenshot read your settings, it would look different on your machine than on mine. If a test wrote a record, it would overwrite yours. So the store in memory is the *default* everywhere, and only the programs a person starts, the launcher and the labs' own, ask for the real one (`kinetra_lab::run_store()`). Evo in the mode that records a film keeps nothing either, so that a film never depends on whose computer made it.
 
 When there is no data folder, or a browser refuses its storage, the run gets a store in memory too. The lab works; it just does not remember.
 

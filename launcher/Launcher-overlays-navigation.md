@@ -19,17 +19,18 @@ You are in a lab and want to go somewhere else: another scene, another lab, or o
 | DIFFICULTY in Dotio's settings | Dotio's four difficulties |
 | BLUEPRINTS in i4sim's settings | i4sim's own screen of floors |
 | HABITATS in Evo's settings | Evo's three worlds |
-| LAUNCHER on i4sim's screen, or Escape or M there | The four labs |
-| LAUNCHER on the card at the end of a Dotio round, or Escape there | The four labs |
-| LAUNCHER or M on a page of choices | The four labs |
+| OPPONENTS in Reversi's settings | Reversi's opponents |
+| LAUNCHER on i4sim's screen, or Escape or M there | The labs' cards |
+| LAUNCHER on the card at the end of a Dotio round, or Escape there | The labs' cards |
+| LAUNCHER or M on a page of choices | The labs' cards |
 | EXIT in any settings or on i4sim's screen, or Escape in Evo | Out of the program |
 | The window's close button | Out of the program |
 
 Back on a page of choices, the one you were playing is selected, so Enter starts it again.
 
-A lab started by its own program behaves the same. The page with "the four labs" then has only that one.
+A lab started by its own program behaves the same. The page with the labs' cards then has only that one.
 
-In the browser nothing can end the program, so everything that says "out of the program" brings you to the four labs instead.
+In the browser nothing can end the program, so everything that says "out of the program" brings you to the labs' cards instead.
 
 ## Why Escape does not leave
 
@@ -45,7 +46,7 @@ A session cannot stop itself. After each frame the launcher asks it for a *reque
 flowchart LR
     Ask["After each frame:<br/>do you want anything?"] -->|nothing| Go["Draw, go on"]
     Ask -->|configurations| Page["The lab's page of choices"]
-    Ask -->|menu| Menu["The four labs"]
+    Ask -->|menu| Menu["The labs' cards"]
     Ask -->|exit| Out["End, or the menu<br/>in the browser"]
 ```
 
