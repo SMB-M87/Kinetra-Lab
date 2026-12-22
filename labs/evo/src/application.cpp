@@ -761,7 +761,7 @@ std::string Application::rule_text(LiveRule rule) const {
 
 void Application::set_rule(LiveRule rule, float value) {
     if (rule != LiveRule::speed) {
-        world_.set_rules(with_rule(world_.rules(), rule, value));
+        world_.set_rules(with_rule(world_.rules(), rule, rule_value(rule, rule_word(rule, value))));
         return;
     }
     const auto speed = static_cast<double>(value);
