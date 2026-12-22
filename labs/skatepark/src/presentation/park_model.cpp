@@ -115,7 +115,7 @@ ParkModel::ParkModel(const Park &park) : directions_(kinetra::sky_directions(loo
                 add(kept(mesh, [](const Triangle &side) { return side.normal.z < level_enough; }), surface);
                 add_slabs(part, surface);
             } else {
-                add_painted(part, which++, mesh, surface, each.solid.pose());
+                add_painted(part, which++, each.solid, mesh, surface);
             }
         }
     }
@@ -129,12 +129,12 @@ void ParkModel::add(kinetra::SurfaceMesh mesh, const kinetra::Surface &surface, 
     shapes_.push_back({std::move(mesh), pose, {}});
 }
 
-void ParkModel::add_painted(const Part &part, std::size_t which, const kinetra::SurfaceMesh &mesh,
-                            const kinetra::Surface &surface, const kinetra::Pose &pose) {
+void ParkModel::add_painted(const Part &part, std::size_t which, const kinetra::Solid &solid,
+                            const kinetra::SurfaceMesh &mesh, const kinetra::Surface &surface) {
     if (surface.material == kinetra::Material::metal || surface.material == kinetra::Material::wood) {
         auto along = surface;
-        const auto grain = along_length(part, which, pose);
-        if (const auto mural = coping_paint(part, which))
+        const auto grain = along_length(part, which, solid.pose());
+        if (const auto mural = coping_paint(part, solid))
             along.mural = seen_from(grain, *mural);
         add(seen_from(grain, mesh), along, grain);
         return;

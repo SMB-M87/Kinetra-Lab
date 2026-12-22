@@ -60,6 +60,29 @@ std::vector<kinetra::Mural> murals_in_part(const skatepark::Part &part) {
     return found;
 }
 
+Art art_of(const kinetra::Mural &mural) {
+    for (const auto art : arts()) {
+        const auto canvas = skatepark::canvas(art);
+        if (std::abs(mural.image_corner.x * skatepark::mural_pixels - static_cast<float>(canvas.left)) <
+                0.5f &&
+            std::abs(mural.image_corner.y * skatepark::mural_pixels - static_cast<float>(canvas.top)) < 0.5f)
+            return art;
+    }
+    return Art::count;
+}
+
+std::set<Art> arts_on(const skatepark::Part &part) {
+    std::set<Art> found;
+    for (const auto &mural : murals_in_part(part))
+        found.insert(art_of(mural));
+    return found;
+}
+
+bool has_room(const skatepark::Part &ground) {
+    const auto half = skatepark::extent(ground).half_extents();
+    return 2 * std::min(half.x, half.y) >= skatepark::look::disc_room;
+}
+
 kinetra::LitPiece colored(const std::vector<kinetra::LitPiece> &pieces, kinetra::Color color) {
     const auto found = std::ranges::find_if(pieces, [&](const auto &piece) {
         const auto &own = piece.surface.color;
@@ -114,11 +137,9 @@ TEST_CASE("Every painting shows something, and never more than a color holds") {
 
 TEST_CASE("Every mural of the park lies on the piece that carries it") {
     const skatepark::ParkModel model(skatepark::reference_park());
-    std::size_t murals = 0;
     for (const auto &piece : model.pieces()) {
         if (!piece.surface.mural)
             continue;
-        ++murals;
         const auto &mural = *piece.surface.mural;
         const Vec3 out = kinetra::normalized(kinetra::cross(mural.across, mural.up));
         const auto within = [](Vec3 off, Vec3 side) {
@@ -132,7 +153,62 @@ TEST_CASE("Every mural of the park lies on the piece that carries it") {
         if (piece.surface.material != kinetra::Material::asphalt)
             CHECK(seen);
     }
-    CHECK(murals > 30);
+}
+
+TEST_CASE("Every kind of part carries its own murals, and the coping of quarters and bowls is worn") {
+    using skatepark::PartKind;
+    using Arts = std::set<Art>;
+    const Arts none{}, wide{Art::ribbon}, edges{Art::wax, Art::blocks};
+    std::set<PartKind> kinds;
+    for (const auto &part : skatepark::reference_park()) {
+        CAPTURE(static_cast<int>(part.kind));
+        kinds.insert(part.kind);
+        const bool is_wide = part.sizes[skatepark::Size::width] > 3 * part.sizes[skatepark::Size::height];
+        const auto carried = arts_on(part);
+        switch (part.kind) {
+        case PartKind::quarter:
+            CHECK(carried == Arts{is_wide ? Art::ribbon : Art::sunburst, Art::worn_paint});
+            break;
+        case PartKind::bank:
+            CHECK(carried == (is_wide ? wide : Arts{Art::chevrons}));
+            break;
+        case PartKind::bowl:
+            CHECK(carried == Arts{Art::bowl, Art::worn_paint});
+            CHECK(std::ranges::count(murals_in_part(part), Art::worn_paint, art_of) == 4);
+            break;
+        case PartKind::kicker:
+            CHECK(carried == Arts{Art::chevrons});
+            break;
+        case PartKind::ledge:
+        case PartKind::pad:
+        case PartKind::funbox:
+            CHECK(carried == edges);
+            break;
+        case PartKind::ground:
+            CHECK(carried ==
+                  (part.surface == skatepark::Surface::asphalt && has_room(part) ? Arts{Art::disc} : none));
+            break;
+        default:
+            CHECK(carried == none);
+        }
+    }
+    for (const auto kind : {PartKind::quarter, PartKind::bank, PartKind::bowl, PartKind::kicker,
+                            PartKind::ledge, PartKind::pad, PartKind::funbox, PartKind::ground})
+        CHECK(kinds.contains(kind));
+}
+
+TEST_CASE("Only the coping of a quarter is worn, whatever the quarter is made of") {
+    for (const auto surface :
+         {skatepark::Surface::concrete, skatepark::Surface::wood, skatepark::Surface::metal}) {
+        CAPTURE(static_cast<int>(surface));
+        for (auto part : skatepark::reference_park()) {
+            if (part.kind != skatepark::PartKind::quarter)
+                continue;
+            part.surface = surface;
+            const auto murals = murals_in_part(part);
+            CHECK(std::ranges::count(murals, Art::worn_paint, art_of) == 1);
+        }
+    }
 }
 
 TEST_CASE("The grain of a rail runs along it, in every turn") {

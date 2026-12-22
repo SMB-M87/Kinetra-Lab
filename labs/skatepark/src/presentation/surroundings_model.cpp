@@ -80,9 +80,9 @@ std::shared_ptr<const kinetra::LitMesh> lit(kinetra::SurfaceMesh mesh) {
 
 }
 
-SurroundingsModel::SurroundingsModel(const Surroundings &around) {
+SurroundingsModel::SurroundingsModel(Surroundings around) : around_(std::move(around)) {
     kinetra::SurfaceMesh round, slender, trunks, shade, walls, roofs, windows;
-    for (const auto &tree : around.trees) {
+    for (const auto &tree : around_.trees) {
         const Vec3 up{0, 0, 1}, top = tree.foot + up * tree.height;
         const float radius = tree.crown;
         append(trunks, kinetra::surface_mesh(kinetra::tube_between(tree.foot, tree.foot + up * tree.trunk(),
@@ -103,7 +103,7 @@ SurroundingsModel::SurroundingsModel(const Surroundings &around) {
         }
         append_shade(shade, tree.foot + up * shade_lift, radius * shade_wider);
     }
-    for (const auto &house : around.houses) {
+    for (const auto &house : around_.houses) {
         append_box(walls, house.pose, house.half);
         append_box(roofs, {kinetra::to_world(house.pose, {0, 0, house.half.z}), house.pose.rotation},
                    {house.half.x + roof_over, house.half.y + roof_over, roof_height});

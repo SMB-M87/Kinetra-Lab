@@ -29,8 +29,8 @@ class ParkModel {
     };
 
     void add(kinetra::SurfaceMesh mesh, const kinetra::Surface &surface, const kinetra::Pose &pose = {});
-    void add_painted(const Part &part, std::size_t which, const kinetra::SurfaceMesh &mesh,
-                     const kinetra::Surface &surface, const kinetra::Pose &pose);
+    void add_painted(const Part &part, std::size_t which, const kinetra::Solid &solid,
+                     const kinetra::SurfaceMesh &mesh, const kinetra::Surface &surface);
     void add_slabs(const Part &part, const kinetra::Surface &surface);
     void add_land(const Park &park);
 

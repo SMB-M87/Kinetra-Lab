@@ -250,7 +250,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "skatepark.settings.fine_grain",
             "Fine grain",
             "Draws the small grains of concrete, asphalt, wood and metal.",
-            "They cost work for each pixel; a phone starts without them.",
+            "They cost work for each pixel; the first touch on a phone turns them off.",
             "Turn it off and look at the asphalt beside the board.",
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },

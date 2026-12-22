@@ -8,6 +8,7 @@
 #include "skatepark/presentation/skateboard.h"
 #include "skatepark/presentation/surroundings_model.h"
 #include "skatepark/presentation/top_view.h"
+#include "skatepark/surroundings.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/synthetic_input.h>
@@ -506,6 +507,37 @@ TEST_CASE("On the map the rider is drawn where the rider is, riding and fallen i
     CHECK(fallen[1] + 50 < riding[1]);
 }
 
+TEST_CASE("On the map trees and houses are drawn where a rider would hit them") {
+    const skatepark::Park park{skatepark::testing::ground(60, 60)};
+    const auto around = skatepark::surroundings(park);
+    const auto shows = [&](kinetra::Vec2 from, kinetra::Vec2 at, kinetra::Color color) {
+        Runtime runtime("Skatepark map around", 1280, 800);
+        runtime.reader().read_back(true);
+        const auto session = skatepark::create_session(park, {.place = from});
+        SyntheticInput input;
+        look_from_above(*session, runtime, input);
+        session->render(runtime);
+        const auto seen = seen_at(runtime, at);
+        CHECK(std::abs(seen[0] - color.r * 255) < 6);
+        CHECK(std::abs(seen[1] - color.g * 255) < 6);
+        CHECK(std::abs(seen[2] - color.b * 255) < 6);
+    };
+    const auto &tree = around.trees.front();
+    const kinetra::Vec2 foot{tree.foot.x, tree.foot.y}, outward{0, -1};
+    REQUIRE(foot.y < -30);
+    const auto leaves = tree.slender ? skatepark::look::dark_leaves : skatepark::look::leaves;
+    shows(foot + outward * (tree.crown + 2), foot, skatepark::look::bark);
+    shows(foot + outward * (tree.crown + 2), foot - outward * (tree.crown * 0.8f), leaves);
+    const auto &house = around.houses.front();
+    const kinetra::Vec2 middle{house.pose.position.x, house.pose.position.y};
+    REQUIRE(middle.y < -100);
+    const auto beside = middle + outward * (house.half.y + 3);
+    shows(beside, middle, skatepark::look::walls);
+    const kinetra::Vec2 inward{middle.x < 0 ? house.half.x : -house.half.x, 0};
+    shows(beside, middle + inward * 0.9f, skatepark::look::walls);
+    shows(beside, middle + inward * 1.1f, skatepark::park_surroundings);
+}
+
 TEST_CASE("The basin of a turned bowl is drawn where the part places it") {
     Runtime runtime("Skatepark basin", 640, 480);
     runtime.reader().read_back(true);
@@ -714,7 +746,7 @@ TEST_CASE("Hour, shadows and fine grain are chosen in the settings, and each cho
     CHECK(scene.moving.size() > pieces);
 }
 
-TEST_CASE("A phone starts with half shadows and without fine grain, and may choose otherwise") {
+TEST_CASE("The first touch brings half shadows and no fine grain, and the rider may choose otherwise") {
     Looker looker({390, 844});
     const auto &scene = looker.session->scene();
     CHECK(scene.fine_grain);

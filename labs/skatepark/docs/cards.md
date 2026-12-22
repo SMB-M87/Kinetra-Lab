@@ -253,7 +253,7 @@ try: Turn them off and jump: the spot stays straight below the board.
 ```card id=skatepark.settings.fine_grain
 title: Fine grain
 what: Draws the small grains of concrete, asphalt, wood and metal.
-why: They cost work for each pixel; a phone starts without them.
+why: They cost work for each pixel; the first touch on a phone turns them off.
 try: Turn it off and look at the asphalt beside the board.
 ```
 

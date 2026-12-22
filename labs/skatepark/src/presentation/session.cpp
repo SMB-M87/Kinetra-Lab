@@ -131,6 +131,7 @@ class ParkSession final : public RideSession {
             runtime.begin(park_surroundings);
             const float pixel = runtime.camera.world_length(1);
             draw_from_above(runtime.renderer(), park_, pixel);
+            draw_around(runtime.renderer(), surroundings_.around(), pixel);
             const auto at = seen().pose.position;
             draw_rider(runtime.renderer(), rider_, {at.x, at.y}, above_ground(), pixel);
         }

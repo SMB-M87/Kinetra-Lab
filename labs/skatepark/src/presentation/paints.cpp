@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <variant>
 
 namespace skatepark {
 namespace {
@@ -21,15 +22,13 @@ class Painter {
   public:
     explicit Painter(const Part &part) : pose_(pose(part)) {}
 
-    kinetra::Mural placed(Art art, Vec3 center, Vec3 across, Vec3 up, float depth) const {
-        return mural(art, kinetra::to_world(pose_, center), kinetra::rotated(across, pose_.rotation),
-                     kinetra::rotated(up, pose_.rotation), depth);
-    }
     void paint(Art art, Vec3 center, Vec3 across, Vec3 up, float depth, float straight) {
         if (kinetra::length(across) < least_side || kinetra::length(up) < least_side)
             return;
-        found_.push_back({kinetra::rotated(kinetra::normalized(kinetra::cross(across, up)), pose_.rotation),
-                          straight, placed(art, center, across, up, depth)});
+        found_.push_back(
+            {kinetra::rotated(kinetra::normalized(kinetra::cross(across, up)), pose_.rotation), straight,
+             mural(art, kinetra::to_world(pose_, center), kinetra::rotated(across, pose_.rotation),
+                   kinetra::rotated(up, pose_.rotation), depth)});
     }
     void slope(Art art, kinetra::Aabb box, float deck, float height) {
         const Vec3 foot{box.max.x, 0, 0}, lip{box.min.x + deck, 0, height}, up = lip - foot;
@@ -108,13 +107,14 @@ std::vector<Paint> part_paints(const Part &part, std::size_t which) {
     return painter.taken();
 }
 
-std::optional<kinetra::Mural> coping_paint(const Part &part, std::size_t which) {
-    if (part.kind != PartKind::quarter || which == 0)
+std::optional<kinetra::Mural> coping_paint(const Part &part, const kinetra::Solid &solid) {
+    const auto *tube = std::get_if<kinetra::Tube>(&solid.shape());
+    const bool edged = part.kind == PartKind::quarter || part.kind == PartKind::bowl;
+    if (!edged || !tube || tube->size().bend > 0)
         return std::nullopt;
-    const auto box = extent(part);
-    const float lip = box.min.x + part.sizes[Size::deck];
-    return Painter(part).placed(Art::worn_paint, {lip, 0, part.sizes[Size::height]},
-                                {0, box.max.y - box.min.y, 0}, {-4 * coping_radius, 0, 0}, deep);
+    const Vec3 along = kinetra::rotated({tube->size().length, 0, 0}, solid.pose().rotation);
+    const Vec3 aside = kinetra::normalized(kinetra::cross({0, 0, 1}, along)) * (4 * coping_radius);
+    return mural(Art::worn_paint, solid.pose().position + along / 2, along, aside, deep);
 }
 
 }
