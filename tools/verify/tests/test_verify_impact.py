@@ -125,9 +125,15 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(plan.level, "Full")
         self.assertEqual(
             [(r.area, r.preset) for r in plan.lab_rows()],
-            [("demo", "graphics"), ("demo", "dev"), ("launcher", "graphics")],
+            [("demo", "graphics"), ("demo", "dev"), ("launcher", "graphics"), ("launcher", "graphics")],
         )
         self.assertEqual(plan.lab_rows()[1].targets, ("kinetra_demo_explain_tests",))
+
+    def test_every_lab_session_runs_the_gif_button_tests(self):
+        for lab in ("demo", "dotio", "evo", "i4sim", "reversi"):
+            with self.subTest(lab=lab):
+                rows = plan_for([f"labs/{lab}/src/presentation/session.cpp"]).lab_rows()
+                self.assertIn("^kinetra_graphics:.*GIF", [row.regex for row in rows])
 
     def test_launcher_registrations_are_not_the_launcher_loop(self):
         plan = plan_for(["launcher/src/applications.cpp"])
