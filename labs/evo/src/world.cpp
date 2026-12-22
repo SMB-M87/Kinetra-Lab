@@ -683,7 +683,7 @@ kinetra::Aabb World::region_resource_box(float home_share) {
     std::erase_if(lived_in, [this](kinetra::Vec2 home) {
         const auto box = box_round(home);
         return std::ranges::none_of(creatures_, [&](const Creature &creature) {
-            return box.overlaps({creature.position, creature.position});
+            return creature.role == Role::grazer && box.overlaps({creature.position, creature.position});
         });
     });
     const bool at_home = kinetra::uniform_unit(placement_) < home_share;
@@ -780,7 +780,8 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
     const float smell = settings_.sense.radii * radius_of(creature) * settings_.smell_ranges;
     if (const auto work = work_target(creature, smell))
         return work;
-    if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius))
+    if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius);
+        target && !walled_off(creature.position, *target))
         return target;
     const bool hunter = creature.role == Role::hunter;
     std::optional<kinetra::Vec2> attractor;

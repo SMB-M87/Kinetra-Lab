@@ -327,9 +327,9 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:regions-hold-school kinetra
     "^--tournament and --hold-school keep to the small habitats" --habitat regions --hold-school school.txt
     --classes 1 --seconds 1 --exam-seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:start-with-open-world kinetra_evo
-    "^--start requires --habitat regions" --open-world --start river --seconds 1)
+    "^--start founds a new world: not with --open-world" --open-world --start river --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:regions-flow kinetra_evo
-    "--habitat regions grows its food in pieces: leave --ecology flow out" --unschooled --habitat regions --ecology flow --seconds 1)
+    "^--habitat regions grows its food in pieces: leave --ecology flow out" --unschooled --habitat regions --ecology flow --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:tools-need-rift kinetra_evo
     "^--tools requires --habitat rift" --tools --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo

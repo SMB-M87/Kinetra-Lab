@@ -107,7 +107,7 @@ The capture tool renders the Demo, Dotio and i4sim clips, the tour and the share
 
 ### Reversi
 
-The board game on eight by eight squares: enclose the other side's discs to turn them over, and hold the most when nobody can move. You play Black by mouse or tap against Random, which takes any legal move; a ring marks every move you can make.
+The board game on eight by eight squares: enclose the other side's discs to turn them over, and hold the most when nobody can move. You play Black by mouse or tap; a ring marks every move you can make. The launcher offers six opponents, each one idea stronger than the one below: from Random, which takes any legal move, to Solver, which looks as deep as its budget allows and nearly always plays the last twelve squares perfectly. `kinetra_reversi` on its own starts against Random.
 
 ## Quick start
 
@@ -202,7 +202,7 @@ See the [Labs overview](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) for ap
 | [labs/i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim) | `kinetra_i4sim`, `kinetra_i4sim_logic`, `kinetra_i4sim_presentation` | Local factory simulation and original JSON blueprints |
 | [labs/dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio) | `kinetra_dotio`, `kinetra_dotio_presentation`, `kinetra_dotio_logic` | Survival game and AI experiment |
 | [labs/evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo) | `kinetra_evo`, `kinetra_evo_presentation`, `kinetra_evo_school`, `kinetra_evo_film`, `kinetra_evo_logic` | Evolution lab: creatures with a neural network learn from Demo's agents, Dotio's enemies and i4sim's movers and then evolve, in the launcher, in a window of its own or filmed as a GIF |
-| [labs/reversi](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi) | `kinetra_reversi`, `kinetra_reversi_presentation`, `kinetra_reversi_logic` | The board game by mouse and tap, against an opponent |
+| [labs/reversi](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi) | `kinetra_reversi`, `kinetra_reversi_presentation`, `kinetra_reversi_logic` | The board game by mouse and tap, against six opponents |
 
 ## Visual overview
 

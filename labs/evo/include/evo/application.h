@@ -13,6 +13,7 @@
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
 #include <kinetra/view/time_control.h>
+#include <kinetra/view/timing.h>
 #include <kinetra/view/zoom_control.h>
 
 #include <array>
@@ -119,7 +120,9 @@ class Application {
     const HandCharges &charges() const { return charges_; }
     std::string_view fire_feedback() const;
     std::string drought_countdown() const;
-    std::string touched() const;
+    std::vector<std::pair<HandTool, std::uint64_t>> touched() const;
+    double update_rate() const { return update_rate_.rate(); }
+    double set_rate() const { return static_cast<double>(ups) * speed(); }
     std::function<void(std::string_view)> executed{};
     void watch(std::shared_ptr<WorldWatcher> watcher);
 
@@ -213,6 +216,7 @@ class Application {
     bool trails_{}, family_{}, density_{};
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     kinetra::TimeControl time_;
+    kinetra::RateCounter update_rate_{1};
     double fast_{1};
     void set_rule(LiveRule rule, float value);
     bool fitted_{}, camera_locked_{};
