@@ -7,21 +7,21 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/EmbedPreviews.cmake"
         DEPENDS EmbedPreviews.cmake ${preview_files}
         VERBATIM)
-    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/my_data.cpp src/notice.cpp
+    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/attract.cpp src/my_data.cpp src/notice.cpp
         src/png_reader.cpp src/stills.cpp "${preview_header}")
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
-            SOURCES tests/menu_tests.cpp tests/png_reader_tests.cpp
+            SOURCES tests/menu_tests.cpp tests/attract_tests.cpp tests/png_reader_tests.cpp
             LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts)
         target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
         kinetra_i4sim_bundle_blueprints(kinetra_menu_tests)
     endif()
     target_link_libraries(kinetra_sessions
         PUBLIC kinetra_demo_presentation kinetra_dotio_presentation kinetra_i4sim_presentation
-            kinetra_evo_presentation kinetra_evo_school Kinetra::Launcher)
-    foreach(lab IN ITEMS kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo)
+            kinetra_evo_presentation kinetra_evo_school kinetra_reversi_presentation Kinetra::Launcher)
+    foreach(lab IN ITEMS kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo kinetra_reversi)
         target_link_libraries(${lab} PRIVATE kinetra_sessions)
     endforeach()
     add_executable(kinetra src/main.cpp)
@@ -40,6 +40,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     kinetra_lab_add_smoke(launcher-dotio kinetra --variant dotio --difficulty medium --seed 42)
     kinetra_lab_add_smoke(launcher-i4sim kinetra --variant i4sim --seed 42)
     kinetra_lab_add_smoke(launcher-evo kinetra --variant evo --seed 42)
+    kinetra_lab_add_smoke(launcher-reversi kinetra --variant reversi --seed 42)
     kinetra_lab_add_smoke(launcher-scene-demo kinetra --scene
         "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json" --seed 42)
     kinetra_lab_add_smoke(launcher-dotio-legendary kinetra --variant dotio --difficulty legendary --seed 42)
@@ -88,9 +89,9 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "Kinetra: --habitat is available for Evo" --variant dotio --habitat river)
         foreach(value bad Demo dem demos)
             kinetra_lab_add_argument_check(kinetra_launcher:variant-unknown-${value} kinetra
-                "Kinetra: Variant must be demo, dotio, i4sim or evo" --variant ${value})
+                "Kinetra: Variant must be demo, dotio, i4sim, evo or reversi" --variant ${value})
         endforeach()
-        foreach(variant demo i4sim)
+        foreach(variant demo i4sim reversi)
             kinetra_lab_add_argument_check(kinetra_launcher:variant-${variant}-is-not-evo kinetra
                 "Kinetra: --habitat is available for Evo" --variant ${variant} --habitat river)
         endforeach()

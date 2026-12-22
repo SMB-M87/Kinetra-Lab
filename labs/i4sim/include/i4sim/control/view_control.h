@@ -20,6 +20,7 @@ class ViewControl {
     ViewControl &operator=(const ViewControl &) = delete;
 
     const ViewLayers &layers() const { return layers_; }
+    ViewLayers &layers() { return layers_; }
     void toggle_layer(Layer layer) { layers_.toggle(layer); }
 
     std::optional<std::size_t> selected_mover() const { return selected_mover_; }
@@ -70,7 +71,7 @@ class ViewControl {
     void update_trails(const Simulation &simulation, bool debug_mode);
 
   private:
-    ViewLayers layers_;
+    ViewLayers layers_{starting_layers};
     std::optional<std::size_t> selected_mover_, selected_producer_;
     std::optional<int> selected_aisle_;
     bool camera_locked_{};

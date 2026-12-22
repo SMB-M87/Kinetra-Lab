@@ -17,6 +17,8 @@
 
 namespace evo {
 
+struct StatisticsSheet;
+
 float rule_share(LiveRule rule, float value);
 bool rules_changed(const Application &application);
 
@@ -34,6 +36,9 @@ struct RulePanel {
 };
 inline constexpr float rule_panel_width = 320, rule_panel_height = 236, rule_knob = 9;
 std::optional<kinetra::ui::Rect> rules_button(const Application &application, kinetra::Vec2 viewport);
+std::optional<RulePanel> rule_panel(const Application &application, kinetra::Vec2 viewport,
+                                    const HandControls *controls, const kinetra::ui::Theme &theme,
+                                    const std::optional<StatisticsSheet> &sheet);
 std::optional<RulePanel> rule_panel(const Application &application, kinetra::Vec2 viewport,
                                     const HandControls *controls, const kinetra::ui::Theme &theme);
 kinetra::ui::Rect rule_mark(const RulePanel &panel, const Application &application, LiveRule rule);

@@ -8,6 +8,7 @@
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
+#include "kinetra_lab/status.h"
 
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/debug_shapes.h>
@@ -16,6 +17,7 @@
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/grip.h>
+#include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/widgets.h>
 
 #include <algorithm>
@@ -998,68 +1000,127 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
     kinetra::draw_text(runtime, line, {corner.x + 6, panel.heat.max.y + 18}, 1, runtime.theme().colors.dim);
 }
 
-struct StatisticsLine {
-    std::string text;
-    int line{};
-    Color color{};
-    std::string_view card;
+constexpr std::size_t kept_statistics = 2;
+constexpr float least_strip_width = 300;
+constexpr float desktop_strip_height = 96, desktop_strip_share = 0.12f;
+
+std::string fixed(double value, int decimals) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.*f", decimals, value);
+    return text;
+}
+
+struct StatisticsRows {
+    std::vector<kinetra::ui::StatusRow> rows;
+    std::vector<std::vector<std::string_view>> cards;
+    void start() {
+        rows.emplace_back();
+        cards.emplace_back();
+    }
+    void add(kinetra::ui::StatusItem item, std::string_view card) {
+        rows.back().push_back(std::move(item));
+        cards.back().push_back(card);
+    }
+    void count(std::string name, std::uint64_t value, std::string_view card) {
+        add({std::move(name), std::to_string(value)}, card);
+    }
+    void drop() {
+        rows.pop_back();
+        cards.pop_back();
+    }
 };
 
-std::vector<StatisticsLine> statistics_text(const Application &application) {
-    std::vector<StatisticsLine> lines;
+StatisticsRows statistics_rows(const Application &application, const kinetra::ui::Theme &theme) {
+    constexpr std::string_view rate = "evo.hud.rate", time = "evo.hud.time", lines = "evo.hud.generation",
+                               rift = "evo.hud.rift", tools = "evo.hud.tools", camps = "evo.hud.camps",
+                               mines = "evo.hud.mines";
     const auto &world = application.world();
+    const auto &settings = world.settings();
     const auto count = census(world);
     const auto &tally = world.tally();
-    char line[224];
-    std::string hunted;
+    StatisticsRows result;
+    result.start();
+    result.add(kinetra_lab::running_item(theme, !application.time().paused()), rate);
+    result.add(kinetra_lab::ups_item(application.update_rate(), application.set_rate()), rate);
+    result.add({"Time", fixed(world.seconds(), 0) + " s"}, time);
+    result.count("Births", tally.births, time);
+    result.count("Starved", tally.starved, time);
+    result.count("Aged", tally.aged, time);
+    result.count("Eaten", tally.eaten, time);
+    result.count("Seed", application.seed(), time);
+    for (const auto &[tool, used] : application.touched())
+        result.count(kinetra_lab::sentence_case(hand_tool_label(tool)) + " by hand", used, time);
+    result.start();
+    result.add({"Mean generation", fixed(static_cast<double>(count.mean_generation), 1)}, lines);
+    result.count("Highest", count.max_generation, lines);
+    result.add({"Mean energy", fixed(static_cast<double>(count.mean_energy), 2) + " / " +
+                                   fixed(static_cast<double>(settings.energy_limit), 1)},
+               lines);
+    result.count("Calling", count.calling, lines);
     if (count.hunters > 0 || tally.caught > 0)
-        hunted = "  CAUGHT " + std::to_string(tally.caught);
-    std::snprintf(line, sizeof line, "GENERATION %.1f MEAN, %u HIGHEST  MEAN ENERGY %.2f OF %g  CALLING %u%s",
-                  static_cast<double>(count.mean_generation), count.max_generation,
-                  static_cast<double>(count.mean_energy), static_cast<double>(world.settings().energy_limit),
-                  static_cast<unsigned>(count.calling), hunted.c_str());
-    lines.push_back({line, 2, kinetra::hud::statistics_color, "evo.hud.generation"});
-    auto touched = application.touched();
-    if (!touched.empty())
-        touched.insert(0, "  ");
-    std::snprintf(line, sizeof line, "TIME %.0f S  BIRTHS %lu  STARVED %lu  AGED %lu  EATEN %lu  SEED %u%s%s",
-                  world.seconds(), static_cast<unsigned long>(tally.births),
-                  static_cast<unsigned long>(tally.starved), static_cast<unsigned long>(tally.aged),
-                  static_cast<unsigned long>(tally.eaten), application.seed(), touched.c_str(),
-                  application.time().paused() ? "  PAUSED" : "");
-    lines.insert(lines.begin(), {line, 1, kinetra::hud::statistics_color, "evo.hud.time"});
+        result.count("Caught", tally.caught, lines);
     if (world.rift_gate()) {
-        std::snprintf(line, sizeof line, "RIFT GATE %d / %d DAMAGE", world.rift_damage(), rift_hits_to_open);
-        lines.push_back({line, 3, rift_color, "evo.hud.rift"});
+        result.start();
+        result.add({"Rift gate damage",
+                    std::to_string(world.rift_damage()) + " / " + std::to_string(rift_hits_to_open)},
+                   rift);
     } else if (world.beyond_rift()) {
-        lines.push_back({"RIFT OPEN", 3, rift_color, "evo.hud.rift"});
+        result.start();
+        result.add({"Rift", "Open"}, rift);
     }
-    if (world.settings().tools) {
-        std::snprintf(line, sizeof line, "STONES %llu  WEDGES %llu MADE  %llu PLACED  %llu HELPED",
-                      static_cast<unsigned long long>(tally.stones_collected),
-                      static_cast<unsigned long long>(tally.wedges_crafted),
-                      static_cast<unsigned long long>(tally.wedges_used),
-                      static_cast<unsigned long long>(tally.useful_wedges));
-        lines.push_back({line, 4, stone_color, "evo.hud.tools"});
+    if (settings.tools) {
+        result.start();
+        result.count("Stones", tally.stones_collected, tools);
+        result.count("Wedges made", tally.wedges_crafted, tools);
+        result.count("Wedges placed", tally.wedges_used, tools);
+        result.count("Wedges helped", tally.useful_wedges, tools);
     }
-    if (world.settings().settling) {
-        std::snprintf(line, sizeof line,
-                      "CAMPS %u  FIRES %u  HUTS %u  FIELDS %u  CARTS %u  KILNS %u  ENGINES %u  METAL %u  "
-                      "DELIVERED %llu  DILIGENCE %.0f%% MEAN",
-                      static_cast<unsigned>(count.camps), static_cast<unsigned>(count.fires),
-                      static_cast<unsigned>(count.huts), static_cast<unsigned>(count.fields),
-                      static_cast<unsigned>(count.carts), static_cast<unsigned>(count.kilns),
-                      static_cast<unsigned>(count.engines), static_cast<unsigned>(count.metal),
-                      static_cast<unsigned long long>(tally.delivered),
-                      100 * static_cast<double>(count.diligence));
-        lines.push_back({line, 4, flame_color, "evo.hud.camps"});
+    if (settings.settling) {
+        result.start();
+        result.count("Camps", count.camps, camps);
+        result.count("Fires", count.fires, camps);
+        result.count("Huts", count.huts, camps);
+        result.count("Fields", count.fields, camps);
+        result.count("Carts", count.carts, camps);
+        result.count("Kilns", count.kilns, camps);
+        result.count("Engines", count.engines, camps);
+        result.count("Metal", count.metal, camps);
+        result.count("Delivered", tally.delivered, camps);
+        result.add({"Mean diligence", fixed(100 * static_cast<double>(count.diligence), 0) + "%"}, camps);
         if (tally.mines > 0) {
-            std::snprintf(line, sizeof line, "MINES %u  STONE MINED %llu", static_cast<unsigned>(count.mines),
-                          static_cast<unsigned long long>(tally.mined));
-            lines.push_back({line, 5, cobble_color, "evo.hud.mines"});
+            result.start();
+            result.count("Mines", count.mines, mines);
+            result.count("Stone mined", tally.mined, mines);
         }
     }
-    return lines;
+    return result;
+}
+
+float above_strip(const StatisticsStrip &strip) {
+    return strip.layout.panel.top() - 6;
+}
+
+StatisticsStrip fitted_strip(StatisticsRows statistics, const kinetra::ui::Theme &theme, Vec2 bottom_left,
+                             float width, float room, float scale) {
+    const auto placed = [&] {
+        return kinetra::ui::status_strip_layout(theme, statistics.rows, bottom_left, width, scale);
+    };
+    scale = std::max(statistics_smallest_scale, scale);
+    auto layout = placed();
+    const auto fits = [&] { return layout.panel.size.y <= room; };
+    while (!fits() && scale > statistics_smallest_scale) {
+        scale = std::max(statistics_smallest_scale, scale * 0.95f);
+        layout = placed();
+    }
+    while (!fits() && statistics.rows.size() > kept_statistics) {
+        statistics.drop();
+        layout = placed();
+    }
+    if (!fits()) {
+        scale *= std::max(0.f, room) / layout.panel.size.y;
+        layout = placed();
+    }
+    return {std::move(statistics.rows), std::move(statistics.cards), std::move(layout), scale};
 }
 
 bool touch_shown(const HandControls *controls) {
@@ -1101,14 +1162,8 @@ void draw_statistics(Runtime &runtime, const Application &application, const Han
     kinetra::overlay::draw_rectangle(runtime, sheet->bounds.corner, sheet->bounds.size, backdrop);
     kinetra::ui::panel(frame, sheet->bounds, "Statistics", statistics_card);
     kinetra::ui::draw_icon_button(runtime, theme, sheet->close, kinetra::ui::Icon::close, scale, false);
-    for (const auto &row : sheet->rows)
-        kinetra::draw_text(runtime, row.text, kinetra::overlay::snapped(row.corner), sheet->scale, row.color);
-    if (touch_shown(controls))
-        return;
-    const auto place = statistics_place();
-    for (const auto &line : statistics_text(application))
-        kinetra::draw_text(runtime, line.text, {place.left, place.line_top(viewport, line.line)}, place.scale,
-                           line.color);
+    const auto &strip = sheet->strip;
+    kinetra::ui::draw_status_strip(runtime, theme, strip.rows, strip.layout, strip.scale);
 }
 
 void draw_stats_button(Runtime &runtime, const Application &application) {
@@ -1128,10 +1183,6 @@ Color census_color(const kinetra::ui::Theme &theme, std::uint8_t tribe) {
     return theme.colors.categories[tribe % theme.colors.categories.size()];
 }
 
-float census_bottom(const World &world, Vec2 viewport) {
-    return kinetra::hud::line_top(viewport, statistics_lines(world)) - 6;
-}
-
 }
 
 float draw_census(Runtime &runtime, const Application &application, kinetra::ui::FrameState &state) {
@@ -1139,7 +1190,7 @@ float draw_census(Runtime &runtime, const Application &application, kinetra::ui:
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const float scale = kinetra::DebugMenu::scale(viewport);
     const auto panel = census_panel(application);
-    const auto layout = census_layout(panel, theme, scale, census_bottom(application.world(), viewport));
+    const auto layout = census_layout(panel, theme, scale, census_bottom(application, viewport, theme));
     const kinetra::Input none{};
     kinetra::ui::Frame frame(none, theme, scale, state, &runtime);
     kinetra::ui::panel(frame, layout.bounds, "Census", "evo.hud.census");
@@ -1350,14 +1401,6 @@ Vec2 brain_unit(Vec2 viewport, std::size_t unit, float lowered) {
     const float step =
         brain_row * static_cast<float>(senses::count - 1) / static_cast<float>(hidden_count - 1);
     return {corner.x + 150, first + step * static_cast<float>(unit)};
-}
-
-int statistics_lines(const World &world) {
-    if (world.settings().settling)
-        return 5;
-    if (world.settings().tools)
-        return 4;
-    return world.rift_gate() || world.beyond_rift() ? 3 : 2;
 }
 
 std::optional<FlowsPanel> flows_panel(float bottom, float clear_top) {
@@ -1724,8 +1767,9 @@ bool pointer_on_world(Runtime &runtime, const Application &application, const Ha
     const kinetra::Aabb pointer{mouse, mouse};
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const auto sheet = statistics_sheet(application, runtime.camera.viewport, controls, theme);
-    const bool on_hand = !touch_shown(controls) &&
-                         placed_hand(application, runtime.camera.viewport, controls, theme).over(mouse);
+    const bool on_hand =
+        !touch_shown(controls) &&
+        placed_hand(application, runtime.camera.viewport, controls, theme, sheet).over(mouse);
     return !on_hand && !(sheet && sheet->bounds.contains(mouse)) &&
            !on_lab_chrome(application, mouse, runtime.camera.viewport, controls, theme) &&
            !(brain_shown &&
@@ -1983,6 +2027,11 @@ kinetra::Aabb history_box(Vec2 viewport) {
     return {corner, corner + Vec2{history_width, history_height}};
 }
 
+float beside_chronicle(Vec2 viewport, float scale) {
+    const auto graph = history_box(viewport);
+    return std::min(graph.min.x, graph.max.x - feed_width * scale) - 2 * kinetra::hud::margin;
+}
+
 }
 
 void draw_hold_ring(Runtime &runtime, Vec2 at, float share) {
@@ -2081,14 +2130,14 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     const kinetra::ui::Frame frame(none, theme, scale, state);
     const kinetra::ui::LegendState legend{application.legend_open};
     float top = map_clear_top(application, theme, viewport);
-    float bottom =
-        std::min(statistics_top(application, viewport, controls, theme), viewport.y - 34 - 22 * scale);
+    const auto sheet = statistics_sheet(application, viewport, controls, theme);
+    float bottom = std::min(sheet ? sheet->bounds.top() : viewport.y, viewport.y - 34 - 22 * scale);
     if (touch_shown(controls))
         for (const auto &control : controls->states())
             if (control.center.x < viewport.x / 2)
                 bottom = std::min(bottom, control.center.y - control.radius);
     const float width = overlay_legend_width(theme, rows) * scale;
-    if (const auto rules = rule_panel(application, viewport, controls, theme);
+    if (const auto rules = rule_panel(application, viewport, controls, theme, sheet);
         rules && !rules->sheet && rules->bounds.left() < kinetra::hud::margin + width)
         top = std::max(top, rules->bounds.bottom() + 6);
     const auto stop_above = [&](float edge) {
@@ -2096,10 +2145,10 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
             bottom = std::min(bottom, edge);
     };
     if (!touch_shown(controls))
-        if (const auto hand = placed_hand(application, viewport, controls, theme).bounds();
+        if (const auto hand = placed_hand(application, viewport, controls, theme, sheet).bounds();
             hand.min.x < kinetra::hud::margin + width)
             stop_above(hand.min.y);
-    if (const auto see = see_row(application, viewport, controls, theme); see && !see->strip)
+    if (const auto see = see_row(application, viewport, controls, sheet); see && !see->strip)
         stop_above(see->bounds.top());
     bottom -= 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
@@ -2625,53 +2674,6 @@ HandControls touch_controls() {
     return {};
 }
 
-float StatisticsPlace::line_top(Vec2 viewport, int line) const {
-    if (scale == kinetra::hud::text_scale)
-        return kinetra::hud::line_top(viewport, line);
-    return viewport.y -
-           static_cast<float>(line) * kinetra::hud::line_height * scale / kinetra::hud::text_scale;
-}
-
-StatisticsPlace statistics_place() {
-    return {kinetra::hud::margin, kinetra::hud::text_scale};
-}
-
-namespace {
-std::vector<std::string> wrapped(std::string_view line, float width) {
-    std::vector<std::string> rows;
-    std::string row;
-    const auto add = [&](std::string_view word, std::string_view between) {
-        std::string longer = row.empty() ? std::string(word) : row + std::string(between) + std::string(word);
-        if (!row.empty() && kinetra::text_width(longer) > width) {
-            rows.push_back(std::move(row));
-            row = std::string(word);
-        } else {
-            row = std::move(longer);
-        }
-    };
-    constexpr std::string_view between = "  ";
-    while (!line.empty()) {
-        const auto end = line.find(between);
-        auto piece = line.substr(0, end);
-        line = end == std::string_view::npos ? std::string_view{} : line.substr(end + between.size());
-        if (kinetra::text_width(piece) <= width) {
-            add(piece, between);
-            continue;
-        }
-        std::string_view gap = between;
-        while (!piece.empty()) {
-            const auto space = piece.find(' ');
-            add(piece.substr(0, space), gap);
-            gap = " ";
-            piece = space == std::string_view::npos ? std::string_view{} : piece.substr(space + 1);
-        }
-    }
-    if (!row.empty())
-        rows.push_back(row);
-    return rows;
-}
-}
-
 kinetra::ui::Rect stats_button(bool debug) {
     using Overlay = kinetra::SettingsOverlay;
     const float left = debug ? Overlay::debug_button_right : Overlay::help_button_right;
@@ -2680,17 +2682,34 @@ kinetra::ui::Rect stats_button(bool debug) {
              Overlay::toolbar_height - 2 * Overlay::toolbar_inset}};
 }
 
+StatisticsStrip desktop_statistics(const Application &application, Vec2 viewport,
+                                   const kinetra::ui::Theme &theme) {
+    const float scale = kinetra::DebugMenu::scale(viewport);
+    const float margin = kinetra::hud::margin;
+    const float column = beside_chronicle(viewport, scale);
+    const bool beside = column >= least_strip_width;
+    const float width = beside ? column : viewport.x - 2 * margin;
+    const float bottom = (beside ? viewport.y : history_box(viewport).min.y) - margin;
+    const float top = chrome_bottom(application, viewport) + margin +
+                      (theme.metrics.row_height + 2 * theme.metrics.padding) * scale;
+    const float room =
+        std::min(bottom - top, std::max(desktop_strip_height, viewport.y * desktop_strip_share));
+    return fitted_strip(statistics_rows(application, theme), theme, {margin, bottom}, width, room, scale);
+}
+
+float census_bottom(const Application &application, Vec2 viewport, const kinetra::ui::Theme &theme) {
+    return above_strip(desktop_statistics(application, viewport, theme));
+}
+
 namespace {
 constexpr float least_thumb_room = 130;
 
-float desktop_statistics_top(const Application &application, Vec2 viewport) {
+float desktop_statistics_top(const Application &application, Vec2 viewport, const kinetra::ui::Theme &theme,
+                             float bottom) {
     const auto &world = application.world();
-    const auto &theme = kinetra::ui::default_theme();
     const float scale = kinetra::DebugMenu::scale(viewport);
-    const float census =
-        census_layout(census_panel(application), theme, scale, census_bottom(world, viewport)).bounds.top();
-    float top = std::min({census, history_box(viewport).min.y,
-                          statistics_place().line_top(viewport, statistics_lines(world))});
+    const float census = census_layout(census_panel(application), theme, scale, bottom).bounds.top();
+    float top = std::min(census, history_box(viewport).min.y);
     if (world.plants())
         if (const auto panel = flows_panel(census, map_clear_top(application, theme, viewport)))
             top = std::min(top, panel->bounds.min.y);
@@ -2717,26 +2736,17 @@ std::optional<StatisticsSheet> statistics_sheet(const Application &application, 
     const float ceiling =
         chrome_bottom(application, viewport) + kinetra::hud::margin + (lifts_thumbs ? least_thumb_room : 0);
     StatisticsSheet sheet;
-    std::vector<std::pair<std::string, StatisticsLine>> rows;
     float top = 0;
-    if (touch_shown(controls)) {
-        auto lines = statistics_text(application);
-        std::ranges::stable_sort(lines, {}, &StatisticsLine::line);
-        float widest = 0;
-        for (const auto &line : lines)
-            widest = std::max(widest, kinetra::text_width(line.text));
-        const float room = viewport.x - 2 * padding;
-        sheet.scale = widest > 0
-                          ? std::clamp(room / widest, statistics_smallest_scale, kinetra::hud::text_scale)
-                          : kinetra::hud::text_scale;
-        for (const auto &line : lines)
-            for (auto &row : wrapped(line.text, room / sheet.scale))
-                rows.emplace_back(std::move(row), line);
-        const float row_height = kinetra::hud::line_height * sheet.scale / kinetra::hud::text_scale;
-        const float needed = bar + 2 * padding + static_cast<float>(rows.size()) * row_height;
-        top = viewport.y - std::max(needed, viewport.y * statistics_sheet_share);
+    const bool phone = touch_shown(controls);
+    if (phone) {
+        const float inside = bar + 2 * padding;
+        sheet.strip = fitted_strip(statistics_rows(application, theme), theme, {}, viewport.x - 2 * padding,
+                                   viewport.y - ceiling - inside, chrome_scale);
+        top = viewport.y -
+              std::max(inside + sheet.strip.layout.panel.size.y, viewport.y * statistics_sheet_share);
     } else {
-        top = desktop_statistics_top(application, viewport) - bar - padding;
+        sheet.strip = desktop_statistics(application, viewport, theme);
+        top = desktop_statistics_top(application, viewport, theme, above_strip(sheet.strip)) - bar - padding;
     }
     top = std::max(ceiling, top);
     sheet.bounds = {{0, top}, {viewport.x, viewport.y - top}};
@@ -2744,30 +2754,27 @@ std::optional<StatisticsSheet> statistics_sheet(const Application &application, 
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, chrome_scale, state);
     sheet.close = kinetra::ui::title_button_rect(frame, sheet.bounds, 0);
-    const auto content = kinetra::ui::panel(frame, sheet.bounds, "Statistics", statistics_card);
-    const float row_height = kinetra::hud::line_height * sheet.scale / kinetra::hud::text_scale;
-    const float fitting = (sheet.bounds.bottom() - content.top()) / row_height;
-    constexpr int kept_lines = 2;
-    while (static_cast<float>(rows.size()) > fitting && !rows.empty() &&
-           rows.back().second.line > kept_lines) {
-        const int last = rows.back().second.line;
-        std::erase_if(rows, [&](const auto &row) { return row.second.line == last; });
-    }
-    float at = content.top();
-    for (auto &[text, line] : rows) {
-        sheet.rows.push_back({std::move(text), {content.left(), at}, line.color, line.card});
-        at += row_height;
+    if (phone) {
+        const auto content = kinetra::ui::panel(frame, sheet.bounds, "Statistics", statistics_card);
+        sheet.strip.layout = kinetra::ui::status_strip_layout(
+            theme, sheet.strip.rows, content.corner + Vec2{0, sheet.strip.layout.panel.size.y},
+            viewport.x - 2 * padding, sheet.strip.scale);
     }
     return sheet;
 }
 
 HandToolbar placed_hand(const Application &application, Vec2 viewport, const HandControls *controls,
                         const kinetra::ui::Theme &theme) {
+    return placed_hand(application, viewport, controls, theme,
+                       statistics_sheet(application, viewport, controls, theme));
+}
+
+HandToolbar placed_hand(const Application &application, Vec2 viewport, const HandControls *controls,
+                        const kinetra::ui::Theme &theme, const std::optional<StatisticsSheet> &sheet) {
     constexpr float margin = HandToolbar::margin;
     const float ceiling = chrome_bottom(application, viewport) + margin;
-    const auto see = see_row(application, viewport, controls, theme);
+    const auto see = see_row(application, viewport, controls, sheet);
     const float left = see && !see->strip ? see->bounds.right() : margin;
-    const auto sheet = statistics_sheet(application, viewport, controls, theme);
     const auto map = map_layout(application, theme, viewport);
     const float floor = sheet ? sheet->bounds.top() : viewport.y;
     const auto placed = [&](Vec2 far) {
@@ -2821,12 +2828,6 @@ StatisticsPress press_statistics(const Application &application, const kinetra::
         press.toggle = kinetra::ui::touch_hit(std::array{sheet->close}, at, minimum).has_value();
     press.taken = press.toggle || (sheet && sheet->bounds.contains(at));
     return press;
-}
-
-float statistics_top(const Application &application, Vec2 viewport, const HandControls *controls,
-                     const kinetra::ui::Theme &theme) {
-    const auto sheet = statistics_sheet(application, viewport, controls, theme);
-    return sheet ? sheet->bounds.top() : viewport.y;
 }
 
 float feed_alpha(float age, const kinetra::ui::Motion &motion) {
@@ -2979,6 +2980,8 @@ std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Th
     const float width = feed_width * scale;
     const auto graph = history_box(viewport);
     const float right = graph.max.x, bottom = graph.min.y - 6;
+    if (beside_chronicle(viewport, scale) < least_strip_width)
+        return std::nullopt;
     FeedLayout layout;
     layout.bounds = {{right - width, bottom - height}, {width, height}};
     if (layout.bounds.top() < flows_panel_clear_top)
@@ -3188,24 +3191,15 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (sheet) {
         frame.explain(sheet->bounds, statistics_card);
         frame.explain(sheet->close, statistics_close_card);
-        for (const auto &row : sheet->rows)
-            frame.explain({row.corner,
-                           {kinetra::text_width(row.text) * sheet->scale,
-                            kinetra::hud::line_height * sheet->scale / kinetra::hud::text_scale}},
-                          row.card);
-    }
-    if (sheet && !touch_shown(controls)) {
-        const auto place = statistics_place();
-        for (const auto &line : statistics_text(application))
-            frame.explain({{place.left, place.line_top(viewport, line.line)},
-                           {kinetra::text_width(line.text) * place.scale,
-                            kinetra::hud::line_height * place.scale / kinetra::hud::text_scale}},
-                          line.card);
+        const auto &strip = sheet->strip;
+        for (std::size_t row = 0; row < strip.cards.size(); ++row)
+            for (std::size_t item = 0; item < strip.cards[row].size(); ++item)
+                frame.explain(strip.layout.rows[row][item].item, strip.cards[row][item]);
     }
     if (sheet && !touch_shown(controls)) {
         const auto counted = census_panel(application);
         const auto census = census_layout(counted, frame.theme(), kinetra::DebugMenu::scale(viewport),
-                                          census_bottom(world, viewport));
+                                          above_strip(sheet->strip));
         frame.explain(census.bounds, "evo.hud.census");
         for (std::size_t row = 0; row < counted.tribes.size(); ++row) {
             frame.explain(census.swatches[row], "evo.hud.tribe");

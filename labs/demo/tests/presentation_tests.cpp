@@ -769,6 +769,63 @@ TEST_CASE(
     CHECK(over.filled == doctest::Approx(over.track.size.x));
 }
 
+TEST_CASE(
+    "the bar Demo draws under its UPS stays full in every slow motion while the world keeps up (#1237)") {
+    Runtime runtime("Demo UPS", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = demo::create_session(8, 42);
+    SyntheticInput input;
+    const auto &theme = runtime.theme();
+    const auto drawn_share = [&] {
+        const auto entries = session->explained().entries();
+        const auto strip = std::ranges::find_if(
+            entries, [](const auto &entry) { return entry.card == "demo.hud.statistics"; });
+        REQUIRE(strip != entries.end());
+        const auto &frame = runtime.reader().frame();
+        const float scale = float(frame.width) / runtime.camera.viewport.x;
+        const auto is = [&](int x, int y, Color color) {
+            const auto pixel = frame.pixel(x, y);
+            const std::array wanted{color.r, color.g, color.b};
+            for (std::size_t channel = 0; channel < wanted.size(); ++channel)
+                if (std::abs(float(pixel[channel]) - wanted[channel] * 255) > 3)
+                    return false;
+            return true;
+        };
+        double share = 0;
+        int longest = 0;
+        for (int y = int(strip->rect.top() * scale); y < int(strip->rect.bottom() * scale); ++y)
+            for (int x = int(strip->rect.left() * scale); x < int(strip->rect.right() * scale); ++x) {
+                int filled = 0, rest = 0;
+                while (is(x + filled, y, theme.colors.accent))
+                    ++filled;
+                while (filled > 0 && is(x + filled + rest, y, theme.colors.border))
+                    ++rest;
+                if (filled > longest) {
+                    longest = filled;
+                    share = double(filled) / (filled + rest);
+                }
+                x += filled;
+            }
+        return share;
+    };
+    for (std::size_t speed = 0; speed < TimeControl::speeds.size(); ++speed) {
+        CAPTURE(session->application().time().speed());
+        double least = 1;
+        for (int frame = 0; frame < 370; ++frame) {
+            REQUIRE(runtime.poll(false));
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+            if (frame < 130 || frame % 20 != 0)
+                continue;
+            session->render(runtime);
+            least = std::min(least, drawn_share());
+        }
+        CHECK(least >= 0.95);
+        const double before = session->application().time().speed();
+        session->advance(0, input.tap(Key::v).next_frame(), runtime.camera);
+        CHECK(session->application().time().speed() != before);
+    }
+}
+
 TEST_CASE("Demo draws its touch controls only while touch is the device") {
     Runtime runtime("Demo touch drawing", 640, 400);
     runtime.reader().read_back(true);

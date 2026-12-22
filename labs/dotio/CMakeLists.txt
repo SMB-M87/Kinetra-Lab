@@ -129,7 +129,7 @@ if(KINETRA_BUILD_RUNTIME)
         src/presentation/hud_file.cpp
         src/presentation/hud_grips.cpp src/presentation/map.cpp src/presentation/presentation.cpp
         src/presentation/record_file.cpp src/presentation/replay_file.cpp src/presentation/replay_studio.cpp
-        src/presentation/session.cpp
+        src/presentation/scripted_player.cpp src/presentation/session.cpp
         src/presentation/settings_file.cpp)
     target_link_libraries(kinetra_dotio_presentation
         PUBLIC kinetra_dotio_logic kinetra_dotio_replay kinetra_lab kinetra_lab_storage Kinetra::Runtime)
@@ -151,6 +151,8 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
         SOURCES tests/feedback_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing)
     kinetra_add_doctest(kinetra_dotio_end_screen_tests PREFIX kinetra_dotio_end_screen
         SOURCES tests/end_screen_tests.cpp LIBRARIES kinetra_dotio_presentation)
+    kinetra_add_doctest(kinetra_dotio_scripted_player_tests PREFIX kinetra_dotio_scripted_player
+        SOURCES tests/scripted_player_tests.cpp LIBRARIES kinetra_dotio_presentation)
     kinetra_add_doctest(kinetra_dotio_hud_file_tests PREFIX kinetra_dotio_hud_file
         SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation nlohmann_json::nlohmann_json)
 endif()

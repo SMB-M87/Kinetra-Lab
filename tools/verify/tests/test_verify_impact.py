@@ -134,7 +134,7 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(plan.level, "Targeted")
         self.assertEqual(
             plan.lab_rows()[0].targets,
-            ("kinetra_menu_tests", "kinetra_demo", "kinetra_dotio", "kinetra_i4sim", "kinetra_evo"),
+            ("kinetra_menu_tests", "kinetra_demo", "kinetra_dotio", "kinetra_i4sim", "kinetra_evo", "kinetra_reversi"),
         )
         self.assertEqual(
             [(row.preset, row.regex) for row in plan.lab_rows()],
@@ -142,7 +142,7 @@ class ClassifyTests(unittest.TestCase):
                 ("dev", "^kinetra_menu:"),
                 (
                     "graphics",
-                    "^kinetra_graphics:(Evo starts|Evo's one line|an Evo card|.*alone)|^kinetra_smoke:(demo|dotio|i4sim|evo)$",
+                    "^kinetra_graphics:(Evo starts|Evo's one line|an Evo card|.*alone)|^kinetra_smoke:(demo|dotio|i4sim|evo|reversi)$",
                 ),
             ],
         )

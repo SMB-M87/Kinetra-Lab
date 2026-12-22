@@ -57,8 +57,7 @@ void ViewControl::update_trails(const Simulation &simulation, bool debug_mode) {
         return;
     }
     trails_.resize(movers.size());
-    const double time = (double(simulation.ticks()) - 1 + simulation.interpolation()) /
-                        simulation.motion_settings().steps_per_second;
+    const double time = simulation.shown_time();
     for (std::size_t i = 0; i < movers.size(); ++i) {
         if (aided == kinetra::AidedBodies::selected && selected_mover_ != i) {
             trails_[i].reset();

@@ -511,6 +511,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     run_.follow_rate(time_.rate(static_cast<double>(ups)) * fast_);
     const auto ticks = run_.advance(elapsed, time_.limit(tick_limit), time_.mode());
     time_.ran(ticks);
+    update_rate_.count(static_cast<int>(ticks));
+    update_rate_.advance(elapsed);
     charges_.refill(static_cast<float>(ticks) * world_.settings().tick_seconds);
     const bool overview = camera.position == overview_position(fit) && camera.pixels_per_unit == fit;
     const bool gate_was_closed = world_.rift_gate().has_value();
@@ -849,11 +851,9 @@ HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point) const 
     return {point, settings.hand_radius, true, {}};
 }
 
-std::string Application::touched() const {
+std::vector<std::pair<HandTool, std::uint64_t>> Application::touched() const {
     const auto &tally = world_.tally();
-    if (!tally.touched())
-        return {};
-    std::string text;
+    std::vector<std::pair<HandTool, std::uint64_t>> uses;
     for (const auto tool : hand_tools) {
         const auto used = tool == HandTool::fire      ? tally.hand_fires
                           : tool == HandTool::wood    ? tally.hand_wood
@@ -861,12 +861,10 @@ std::string Application::touched() const {
                           : tool == HandTool::drought ? tally.droughts
                           : tool == HandTool::hunters ? tally.hand_hunters
                                                       : tally.scattered;
-        if (used == 0)
-            continue;
-        text += text.empty() ? "TOUCHED BY HAND: " : "  ";
-        text += std::string(hand_tool_label(tool)) + " " + std::to_string(used);
+        if (used > 0)
+            uses.emplace_back(tool, used);
     }
-    return text;
+    return uses;
 }
 
 std::string_view Application::fire_feedback() const {

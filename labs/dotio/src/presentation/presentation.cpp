@@ -12,7 +12,6 @@
 #include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/frame_time_graph.h>
-#include <kinetra/runtime/help_view.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/inspector_view.h>

@@ -15,6 +15,7 @@
 #include "dotio/presentation/theme.h"
 #include "dotio/replay.h"
 #include "kinetra_lab/debug.h"
+#include "kinetra_lab/file_picker.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/session.h"
@@ -80,6 +81,12 @@ std::shared_ptr<kinetra_lab::Store> record_store_of(const std::shared_ptr<kinetr
 
 enum class EndChoice { none, play, new_maze, launcher };
 
+kinetra_lab::FileWanted replay_wanted() {
+    return {"Open a Dotio replay",
+            {{"Dotio replays", {"txt"}, "text/plain"}, {"Every file"}},
+            dotio::replay_file_limit};
+}
+
 std::uint32_t random_seed() {
     return std::random_device{}();
 }
@@ -128,7 +135,8 @@ class DotioSession final : public Session {
     std::string studio_text_;
     std::optional<dotio::ReplayList> list_;
     bool studio_from_list_{};
-    bool choosing_file_{};
+    kinetra_lab::FilePicker picker_{replay_wanted(), files_};
+    std::optional<kinetra_lab::TakenIn> picked_;
     bool open_studio_{}, open_list_{};
     dotio::StudioChoice studio_choice_{};
     dotio::ListChoice list_choice_{};
@@ -191,9 +199,12 @@ class DotioSession final : public Session {
             studio_from_list_ = false;
             leave_studio(camera);
         }
-        list_.emplace(dotio::list_replays(*record_store_), files_ != nullptr);
+        list_.emplace(dotio::list_replays(*record_store_), picker_.can_ask(), picker_.dialog());
     }
     void open_text(std::string_view text, kinetra::Camera2D &camera) {
+        constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
+        if (text.starts_with(byte_order_mark))
+            text.remove_prefix(byte_order_mark.size());
         auto opening = dotio::open_replay(text);
         if (!opening.replay) {
             show_list(camera);
@@ -208,32 +219,29 @@ class DotioSession final : public Session {
             studio_->set_note(kept.kept ? dotio::StudioNote{"Opened and kept with your replays."}
                                         : dotio::StudioNote{std::string(dotio::not_kept_note), true});
     }
-    void open_dropped(const kinetra::Input &pointer, kinetra::Camera2D &camera) {
-        for (const auto &path : pointer.dropped) {
-            if (const auto text =
-                    kinetra_lab::read_text_file(kinetra_lab::utf8_path(path), dotio::replay_file_limit))
-                open_text(*text, camera);
-            else {
-                show_list(camera);
-                list_->set_note({"Could not read " + path + " as a replay file.", true});
-            }
-        }
+    void open_taken(const kinetra_lab::TakenIn &taken, kinetra::Camera2D &camera) {
+        if (taken.state == kinetra_lab::TakenIn::State::chosen)
+            return open_text(taken.bytes, camera);
+        show_list(camera);
+        list_->set_note({taken.refusal, true});
     }
-    void poll_chosen_file(kinetra::Camera2D &camera) {
-        if (!choosing_file_ || !files_)
-            return;
-        std::string text;
-        switch (files_->chosen(text)) {
-        case kinetra_lab::PageFiles::Choice::waiting:
-            return;
-        case kinetra_lab::PageFiles::Choice::cancelled:
-            choosing_file_ = false;
-            return;
-        case kinetra_lab::PageFiles::Choice::chosen:
-            choosing_file_ = false;
-            open_text(text, camera);
+    void take_files(const kinetra::Input &pointer, kinetra::Camera2D &camera) {
+        using State = kinetra_lab::TakenIn::State;
+        auto taken = picker_.take(pointer);
+        const bool broken_dialog = taken.state == State::failed && taken.name.empty();
+        const bool answered =
+            taken.state != State::waiting && taken.state != State::cancelled && (list_ || !broken_dialog);
+        if (answered)
+            picked_ = std::move(taken);
+        const bool free = end_screen_ || studio_ || list_;
+        if (free && !pointer.dropped.empty()) {
+            for (const auto &path : pointer.dropped)
+                open_taken(picker_.take_dropped(path), camera);
             return;
         }
+        const bool unread_note = list_ && !list_->note().text.empty();
+        if (picked_ && ((free && answered) || (list_ && !unread_note)))
+            open_taken(*std::exchange(picked_, std::nullopt), camera);
     }
     void take_end_replay(kinetra::Camera2D &camera) {
         if (open_studio_ && last_replay_) {
@@ -281,10 +289,7 @@ class DotioSession final : public Session {
                     list_->set_note(download(*text));
                 break;
             case dotio::ListAction::open:
-                if (files_) {
-                    files_->choose();
-                    choosing_file_ = true;
-                }
+                picker_.ask();
                 break;
             }
         }
@@ -294,7 +299,6 @@ class DotioSession final : public Session {
     void replay_advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) {
         if (studio_)
             studio_->advance(elapsed, guide_.world_input(pointer, false), camera, guide_.view());
-        poll_chosen_file(camera);
         studio_choice_ = {};
         list_choice_ = {};
         ui_frame(pointer, camera, elapsed, nullptr);
@@ -533,8 +537,7 @@ class DotioSession final : public Session {
     DotioSession(const DotioSession &) = delete;
     DotioSession &operator=(const DotioSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
-        if (end_screen_ || studio_ || list_)
-            open_dropped(pointer, camera);
+        take_files(pointer, camera);
         if (studio_ || list_) {
             replay_advance(elapsed, pointer, camera);
             return;
@@ -665,6 +668,7 @@ class DotioSession final : public Session {
     void render(kinetra::Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, dotio::theme());
         sound_.flush(runtime);
+        picker_.render(runtime);
         if (studio_) {
             studio_->render(runtime, guide_.view());
             ui_frame(guide_.shown_input(), runtime.camera, 0, &runtime);

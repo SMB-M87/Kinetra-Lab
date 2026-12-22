@@ -11,6 +11,7 @@
 
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "reversi/presentation/session.h"
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
@@ -23,6 +24,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace capture {
@@ -31,6 +33,15 @@ using kinetra::Input;
 using kinetra::Key;
 using kinetra::MouseButton;
 using kinetra::Vec2;
+
+Vec2 shown_row(const kinetra::ui::ExplainRegistry &shown, std::string_view label) {
+    const auto rows = kinetra_lab::with_cards({kinetra::HelpSection{std::string(label), {}}}, "reversi");
+    const std::string &card = std::get<kinetra::HelpSection>(rows.front()).card;
+    for (const auto &entry : shown.entries())
+        if (entry.card == card)
+            return entry.rect.center();
+    throw std::runtime_error("The settings panel shows no row '" + std::string(label) + "'");
+}
 }
 
 launcher::Options capture_options() {
@@ -227,6 +238,8 @@ void Stage::point_at(Vec2 point) {
 }
 
 Vec2 Stage::settings_point(std::string_view label) const {
+    if (const auto *played = dynamic_cast<const reversi::Session *>(session_.get()))
+        return shown_row(played->explained(), label);
     const std::size_t actions = settings_actions_;
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
