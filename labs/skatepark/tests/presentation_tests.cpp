@@ -132,7 +132,7 @@ TEST_CASE("Behind the board, sky, grass, asphalt and the board are drawn where t
             return runtime.reader().frame().pixel(static_cast<int>(at->x), static_cast<int>(at->y));
         };
         const auto board = session->rider().state().board.pose();
-        const auto on_deck = drawn(board.position);
+        const auto on_deck = drawn(board.position + kinetra::Vec3{0, 0, 0.0635f});
         const auto beside = drawn({board.position.x, board.position.y + 1.2f, 0});
         CHECK(brightness(on_deck) + 40 < brightness(beside));
         CHECK(std::abs(beside[0] - beside[2]) < 30);

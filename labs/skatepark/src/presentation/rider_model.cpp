@@ -18,10 +18,11 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 using Outline = std::vector<Vec3>;
 
-constexpr int corners = 12, dome_rows = 3;
+constexpr int corners = 16, dome_rows = 3;
 constexpr float crease = 1.2f;
 constexpr float sole = -body::ankle_height;
 constexpr float wrist = 0.8f, wrist_radius = 0.03f;
+constexpr float sleeve_length = 0.9f, sleeve_room = 0.009f;
 
 struct Ring {
     float height, deep, wide, forward{};
@@ -63,6 +64,14 @@ kinetra::SurfaceMesh bone(float length, float from, float to, std::initializer_l
     rings.push_back({length, to, to});
     const auto end = dome(length, to, 1);
     rings.insert(rings.end(), end.rbegin(), end.rend());
+    return upright(rings);
+}
+
+kinetra::SurfaceMesh sleeve(const Limb &arm) {
+    auto rings = dome(0, arm.from_radius, -1);
+    const float hem = arm.to_radius + sleeve_room;
+    rings.push_back({0, arm.from_radius, arm.from_radius});
+    rings.push_back({sleeve_length * body::upper_arm, hem, hem});
     return upright(rings);
 }
 
@@ -133,14 +142,14 @@ RiderPose RiderMotion::seen(float share) const {
 RiderModel::RiderModel()
     : hips_{lit({{-0.10f, 0.070f, 0.110f},
                  {-0.05f, 0.105f, 0.155f},
-                 {0.03f, 0.110f, 0.155f},
-                 {0.12f, 0.095f, 0.130f}}),
+                 {0.02f, 0.106f, 0.148f},
+                 {0.10f, 0.080f, 0.115f}}),
             look::trousers},
-      chest_{lit({{-0.42f, 0.112f, 0.150f},
-                  {-0.30f, 0.108f, 0.142f},
+      chest_{lit({{-0.44f, 0.130f, 0.176f},
+                  {-0.30f, 0.114f, 0.152f},
                   {-0.12f, 0.122f, 0.168f},
                   {-0.02f, 0.115f, 0.185f},
-                  {0.045f, 0.080f, 0.150f},
+                  {0.040f, 0.086f, 0.165f},
                   {0.085f, 0.060f, 0.075f}}),
              look::shirt},
       head_{lit({{-0.18f, 0.052f, 0.050f},
@@ -159,9 +168,9 @@ RiderModel::RiderModel()
                    {0.126f, 0, 0}}),
               look::helmet},
       shoe_{lit(shoe()), look::shoes} {
-    const auto &sleeve = limb_from(Joint::left_shoulder), &forearm = limb_from(Joint::left_elbow);
+    const auto &forearm = limb_from(Joint::left_elbow);
     const auto &thigh = limb_from(Joint::left_hip), &shin = limb_from(Joint::left_knee);
-    arm_ = {{{lit(bone(body::upper_arm, sleeve.from_radius, sleeve.to_radius)), look::shirt},
+    arm_ = {{{lit(sleeve(limb_from(Joint::left_shoulder))), look::shirt},
              {lit(bone(body::lower_arm, forearm.from_radius, forearm.to_radius,
                        {{wrist * body::lower_arm, wrist_radius, wrist_radius}})),
               look::skin}}};
