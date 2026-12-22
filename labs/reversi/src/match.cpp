@@ -63,11 +63,13 @@ void Match::give_up() {
 std::optional<Result> Match::result() const {
     if (turn() != Turn::over)
         return std::nullopt;
-    const int lead = disc_count(position_.of(settings_.human)) -
-                     disc_count(position_.of(reversi::opponent(settings_.human)));
-    if (given_up_ || lead < 0)
+    if (given_up_)
         return Result::lost;
-    return lead > 0 ? Result::won : Result::drawn;
+    const auto end = outcome(position_);
+    if (end == Outcome::draw)
+        return Result::drawn;
+    return end == (settings_.human == Side::black ? Outcome::black_wins : Outcome::white_wins) ? Result::won
+                                                                                               : Result::lost;
 }
 
 void Match::play(Move move) {

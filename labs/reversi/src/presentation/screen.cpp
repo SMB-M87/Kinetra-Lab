@@ -196,9 +196,10 @@ std::string result_line(const Match &match) {
     const Side human = match.settings().human;
     const int own = disc_count(match.position().of(human));
     const int other = disc_count(match.position().of(opponent(human)));
-    if (own == other)
+    const auto end = match.result();
+    if (end == Result::drawn)
         return "A draw, " + count_text(own) + " to " + count_text(other);
-    if (own > other)
+    if (end == Result::won)
         return "You win, " + count_text(own) + " to " + count_text(other);
     return std::string(opponent_name(match)) + " wins, " + count_text(other) + " to " + count_text(own);
 }
