@@ -806,6 +806,66 @@ TEST_CASE("a message splits at its first colon and space only, and only an all-c
     CHECK(written.detail.empty());
 }
 
+TEST_CASE("explain mode explains both standing barriers of a closed aisle, all over the side you see") {
+    using kinetra::flip_y;
+    constexpr std::string_view aisle_card = "i4sim.object.closed_aisle";
+    const i4sim::Simulation plan_of(i4sim::load_blueprint(catalog / "3840x2400.json"), 42);
+    const auto &plan = plan_of.floor_plan();
+    const auto &grid = plan.grid();
+    const float top = i4sim::solid_height(plan_of.blueprint(), i4sim::solid_share::barrier);
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        const auto guide = kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "i4sim");
+        guide->chosen_view->mode = view.mode;
+        auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, guide);
+        auto camera = window();
+        SyntheticInput input;
+        run(*session, input, camera, 40);
+        REQUIRE(guide->view == view);
+        int closed = 0, looked_at = 0;
+        for (int aisle = 0; aisle < grid.width() * grid.height(); aisle += 7) {
+            if (!plan.aisle_origin(aisle))
+                continue;
+            CAPTURE(aisle);
+            input.move_to(kinetra_lab::testing::pixel_at(camera, view, flip_y(grid.center(aisle)))).click();
+            run(*session, input, camera, 1);
+            input.tap(i4sim::bindings()[i4sim::FactoryAction::disrupt].chords.front().front());
+            run(*session, input, camera, 2);
+            const auto entries = std::ranges::count(session->explained().entries(), aisle_card,
+                                                    &kinetra::ui::ExplainEntry::card);
+            if (entries == 0)
+                continue;
+            ++closed;
+            const kinetra::SceneCamera eye{camera, view};
+            if (view.mode == kinetra::ViewMode::flat) {
+                CHECK(entries == 1);
+                input.tap(i4sim::bindings()[i4sim::FactoryAction::disrupt].chords.front().front());
+                run(*session, input, camera, 2);
+                continue;
+            }
+            for (const auto &[from, to] : i4sim::aisle_barriers(plan, aisle))
+                for (const float along : {0.02f, 0.25f, 0.5f, 0.75f, 0.98f})
+                    for (const float height : {0.4f * top, top}) {
+                        CAPTURE(from.x);
+                        CAPTURE(from.y);
+                        CAPTURE(along);
+                        CAPTURE(height);
+                        const Vec2 place = flip_y(from + (to - from) * along);
+                        const Vec2 pixel = kinetra_lab::testing::pixel_at(camera, view, place, height);
+                        const auto *under = kinetra::ui::explained_at(session->explained(), pixel, eye);
+                        if (under && !under->world)
+                            continue;
+                        ++looked_at;
+                        CHECK((under ? under->card : "nothing") == aisle_card);
+                    }
+            input.tap(i4sim::bindings()[i4sim::FactoryAction::disrupt].chords.front().front());
+            run(*session, input, camera, 2);
+        }
+        CHECK(closed > 2);
+        CHECK(looked_at >= (view.mode == kinetra::ViewMode::flat ? 0 : 18 * closed));
+    }
+}
+
 TEST_CASE("F pressed right after TAB fits the floor in the view that TAB chose, not in one on the way") {
     const auto plan = i4sim::load_blueprint(catalog / "3840x2400.json");
     for (const int tabs : {1, 2})

@@ -369,7 +369,7 @@ class FactorySession final : public kinetra_lab::Session {
                 report_frame(frame, {{0, 0}, camera.viewport}, runtime != nullptr || settings_.visible());
                 return;
             }
-            explain_screen(frame, entries, camera.viewport);
+            explain_screen(frame, entries, eye);
             if (!settings_.visible() && !compare_.comparing())
                 frame.explain(report_button_rect(), report_button_card);
             if (!settings_.visible()) {
@@ -612,7 +612,9 @@ class FactorySession final : public kinetra_lab::Session {
         if (report_closed_)
             close_report();
     }
-    void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries, Vec2 viewport) const {
+    void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries,
+                        const kinetra::SceneCamera &eye) const {
+        const Vec2 viewport = eye.camera().viewport;
         const auto &simulation = controller_.simulation();
         if (compare_.comparing())
             explain_hud(frame, viewport, simulation,
@@ -623,7 +625,7 @@ class FactorySession final : public kinetra_lab::Session {
                          .measured_ups = 0,
                          .controls = &controls_});
         else {
-            explain_world(frame, simulation);
+            explain_world(frame, simulation, eye);
             explain_hud(frame, viewport, simulation, hud_content());
         }
         if (controller_.awaiting_start())
