@@ -124,7 +124,7 @@ Tuning restore_tuning(StateReader &in) {
     in >> w.range >> w.reach >> w.jitter;
     auto &p = tuning.paths;
     in.line("tuning.paths");
-    p.smoothing = in.choice(kinetra::PathSmoothing::funnel_catmull_rom);
+    p.smoothing = in.choice(kinetra::PathSmoothing::fillet);
     in >> p.pursuit >> p.flow_fields >> p.flow_field_agents >> p.flow_field_radius >> p.slot_assignment;
     checked("tuning", [&] {
         validate(tuning);

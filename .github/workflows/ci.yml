@@ -132,6 +132,8 @@ jobs:
             --namespace dotio --function dotio_cards labs/dotio/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h \
             --namespace evo --function evo_cards labs/evo/docs/cards.md --check
+          python3 external/Kinetra/tools/make_cards.py --root . --out labs/reversi/src/cards.h \
+            --namespace reversi --function reversi_cards labs/reversi/docs/cards.md --check
 
       - name: No comments in own source
         if: ${{ !cancelled() }}
@@ -641,6 +643,10 @@ jobs:
       - name: The committed Dotio agent weights play the recorded table under node
         timeout-minutes: 10
         run: node build-web/kinetra_dotio_agent_check.js
+
+      - name: Stored Evo worlds go on as in the native build under node
+        timeout-minutes: 10
+        run: node build-web/kinetra_evo_world_check.js
 
       - name: Save the Emscripten SDK
         if: ${{ !cancelled() && steps.emsdk-cache.outputs.cache-hit != 'true' }}

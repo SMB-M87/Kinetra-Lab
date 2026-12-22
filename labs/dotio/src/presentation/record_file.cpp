@@ -26,15 +26,6 @@ float non_negative(const nlohmann::json &record, const char *field) {
     return value;
 }
 
-bool valid_date(const std::string &text) {
-    if (text.size() != 10 || text[4] != '-' || text[7] != '-')
-        return false;
-    for (const std::size_t i : {0u, 1u, 2u, 3u, 5u, 6u, 8u, 9u})
-        if (text[i] < '0' || text[i] > '9')
-            return false;
-    return true;
-}
-
 }
 
 const kinetra_lab::Document &record_format() {
