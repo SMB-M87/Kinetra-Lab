@@ -247,12 +247,12 @@ void ladder_words(ui::Frame &frame, const LadderRow &row, std::string_view name,
 void draw_ladder(ui::Frame &frame, ui::Rect area, const Ladder &ladder, Opponent playing) {
     const ui::Theme &look = frame.theme();
     const float scale = frame.scale(), padding = look.metrics.padding * scale;
-    constexpr std::size_t lines = opponent_count + 1;
-    const float line = std::clamp(area.size.y / static_cast<float>(lines), 12 * scale, 14 * scale);
-    const bool whole = area.size.y >= line * static_cast<float>(lines);
+    constexpr auto lines = static_cast<float>(ladder_lines);
+    const float line = std::clamp(area.size.y / lines, least_ladder_line * scale, 14 * scale);
+    const bool whole = area.size.y >= line * lines;
     if (!whole && area.size.y < line)
         return;
-    const ui::Rect panel{area.corner, {area.size.x, whole ? line * static_cast<float>(lines) : line}};
+    const ui::Rect panel{area.corner, {area.size.x, whole ? line * lines : line}};
     frame.explain(panel, "reversi.hud.ladder");
     kinetra::Runtime *runtime = frame.runtime();
     if (!runtime)
