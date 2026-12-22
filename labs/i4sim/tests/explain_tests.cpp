@@ -10,6 +10,7 @@
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/device_words.h"
@@ -29,6 +30,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -796,4 +798,51 @@ TEST_CASE("a message splits at its first colon and space only, and only an all-c
     const auto written = i4sim::hud_message("UPS must be in 1..1000");
     CHECK(written.title == "UPS must be in 1..1000");
     CHECK(written.detail.empty());
+}
+
+TEST_CASE("the contact duration in the HUD keeps the seconds that passed when STEP changes") {
+    for (const unsigned rate : {100u, 400u}) {
+        CAPTURE(rate);
+        i4sim::Blueprint blueprint;
+        blueprint.name = "overlapping movers";
+        blueprint.dimension = {2400, 1600};
+        blueprint.cell_size = {200, 200};
+        blueprint.mover_max_extent = 155;
+        blueprint.producer_max_queue = 2;
+        blueprint.movers = {{"APM4220_1", i4sim::Model::apm4220, {1000, 700}},
+                            {"APM4220_2", i4sim::Model::apm4220, {1010, 700}}};
+        i4sim::Simulation simulation(blueprint);
+        simulation.set_workload(false);
+        simulation.toggle_mover(0);
+        simulation.toggle_mover(1);
+        simulation.run();
+        const auto duration = [](const i4sim::Simulation &shown) {
+            const auto counters = i4sim::totals_counters(shown, 0);
+            const auto found = std::ranges::find(counters, "Duration", &i4sim::HudCounter::name);
+            REQUIRE(found != counters.end());
+            return found->value;
+        };
+        REQUIRE(simulation.motion_settings().steps_per_second == 200);
+        for (int tick = 0; tick < 400; ++tick)
+            simulation.tick();
+        REQUIRE(simulation.motion().contact_ticks() == 400);
+        CHECK(duration(simulation) == "2.00 s");
+
+        auto settings = simulation.motion_settings();
+        settings.steps_per_second = rate;
+        simulation.configure_motion(settings);
+        CHECK(duration(simulation) == "2.00 s");
+        for (unsigned tick = 0; tick < rate; ++tick)
+            simulation.tick();
+        REQUIRE(simulation.motion().contact_ticks() == 400 + rate);
+        CHECK(duration(simulation) == "3.00 s");
+
+        std::stringstream stored;
+        i4sim::store_snapshot(stored, simulation);
+        auto again = i4sim::restored_snapshot(stored);
+        CHECK(duration(again) == "3.00 s");
+        for (unsigned tick = 0; tick < rate; ++tick)
+            again.tick();
+        CHECK(duration(again) == "4.00 s");
+    }
 }

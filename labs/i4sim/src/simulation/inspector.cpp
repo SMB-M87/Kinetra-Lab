@@ -74,7 +74,7 @@ kinetra::InspectorSnapshot inspect_mover(const Simulation &simulation, std::size
                           {"CURRENT WAIT", inspector_number(simulation.waiting(index).current) + " S"},
                           {"TOTAL WAIT", inspector_number(simulation.waiting(index).total) + " S"},
                           {"DISTANCE", inspector_number(mover.distance) + " MM"},
-                          {"CONTACT", inspector_number(double(mover.collision_ticks) / rate) + " S"}}};
+                          {"CONTACT", inspector_number(mover.contact_seconds) + " S"}}};
     if (stall) {
         state.rows.push_back({"STALL REASON", std::string(name(stall->reason))});
         state.rows.push_back(
