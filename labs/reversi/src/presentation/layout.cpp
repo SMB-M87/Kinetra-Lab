@@ -16,12 +16,16 @@ using kinetra::Vec2;
 
 struct Sizes {
     float margin, gap, score, score_least, status, actions, panel_least, panel_most;
+    float looking_wide, looking_beside, looking_high, looking_low;
 
     explicit Sizes(float scale)
         : margin(pixels(8 * scale)), gap(pixels(6 * scale)), score(pixels(36 * scale)),
           score_least(pixels(144 * scale)), status(pixels(20 * scale)),
           actions(std::max(kinetra::min_touch_target, pixels(30 * scale))), panel_least(pixels(200 * scale)),
-          panel_most(pixels(296 * scale)) {}
+          panel_most(pixels(296 * scale)), looking_wide(pixels(400 * scale)),
+          looking_beside(pixels(100 * scale)), looking_high(pixels(90 * scale)),
+          looking_low(pixels(64 * scale)) {}
+    float looking(float width) const { return width >= looking_wide ? looking_low : looking_high; }
     float scores_side_by_side() const { return 2 * score_least + gap; }
 
   private:
@@ -70,7 +74,7 @@ Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
     return layout;
 }
 
-Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board) {
+Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board, bool looking) {
     const float width = std::min(area.size.x, std::max(board, sizes.scores_side_by_side()));
     const ui::Rect column{{area.left() + (area.size.x - width) / 2, area.top()}, {width, area.size.y}};
     const auto rows =
@@ -80,7 +84,8 @@ Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board) {
     layout.status = rows[1];
     layout.board = board_at({area.left() + (area.size.x - board) / 2, rows[2].top()}, board);
     place_actions(layout, rows[3], sizes.gap);
-    layout.insight = rows[4];
+    layout.insight =
+        looking ? ui::Rect{{area.left(), rows[4].top()}, {area.size.x, rows[4].size.y}} : rows[4];
     return layout;
 }
 }
@@ -98,7 +103,7 @@ std::optional<Square> Layout::square_at(Vec2 point) const {
     return std::nullopt;
 }
 
-Layout layout_for(Vec2 viewport) {
+Layout layout_for(Vec2 viewport, bool looking) {
     const Sizes sizes(kinetra::DebugMenu::scale(viewport));
     const float top = kinetra::SettingsOverlay::toolbar_height + sizes.margin;
     const ui::Rect area{
@@ -106,8 +111,12 @@ Layout layout_for(Vec2 viewport) {
         {std::max(0.f, viewport.x - 2 * sizes.margin), std::max(0.f, viewport.y - top - sizes.margin)}};
     const float beside = std::min(area.size.y, area.size.x - sizes.panel_least - 2 * sizes.gap);
     const float between =
-        std::min(area.size.x, area.size.y - sizes.score - sizes.status - sizes.actions - 3 * sizes.gap);
-    return beside >= between ? board_beside_panel(area, sizes, whole_squares(beside))
-                             : board_between_rows(area, sizes, whole_squares(between));
+        std::min(area.size.x, area.size.y - sizes.score - sizes.status - sizes.actions - 3 * sizes.gap -
+                                  (looking ? sizes.looking(area.size.x) + sizes.gap : 0));
+    const Layout panel_beside = board_beside_panel(area, sizes, whole_squares(beside));
+    const bool room_beside = !looking || panel_beside.insight.size.y >= sizes.looking_beside;
+    return beside >= between && room_beside
+               ? panel_beside
+               : board_between_rows(area, sizes, whole_squares(between), looking);
 }
 }

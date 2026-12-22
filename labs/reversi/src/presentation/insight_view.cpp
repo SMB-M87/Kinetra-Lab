@@ -93,9 +93,10 @@ class Column {
     float room() const { return area_.bottom() - top_; }
     float gap() const { return gap_; }
     float width() const { return area_.size.x; }
+    ui::Rect rest() const { return {{area_.left(), top_}, {area_.size.x, room()}}; }
     std::optional<ui::Rect> take(float height) { return take(height, gap_); }
     std::optional<ui::Rect> take(float height, float gap) {
-        if (height > room())
+        if (height > room() + rounding)
             return std::nullopt;
         const ui::Rect row{{area_.left(), top_}, {area_.size.x, height}};
         top_ += height + gap;
@@ -103,38 +104,87 @@ class Column {
     }
 
   private:
+    static constexpr float rounding = 0.01f;
+
     ui::Rect area_;
     float gap_;
     float top_;
 };
 
-std::vector<std::string> lines_of(const ui::Frame &frame, const Column &column, ui::TextRole role,
+std::vector<std::string> lines_of(const ui::Frame &frame, float width, ui::TextRole role,
                                   std::string_view text) {
-    return ui::wrap_text(frame.theme(), role, text, column.width() / frame.scale());
+    return ui::wrap_text(frame.theme(), role, text, width / frame.scale());
+}
+
+float lines_height(std::size_t lines, float height) {
+    return lines == 0 ? 0 : (1.5f * static_cast<float>(lines) - 0.5f) * height;
 }
 
 void paragraph(ui::Frame &frame, Column &column, ui::TextRole role, std::string_view text, Color color,
                std::string_view card) {
-    const auto lines = lines_of(frame, column, role, text);
+    const auto lines = lines_of(frame, column.width(), role, text);
     const float height = text_height(frame, role);
+    if (lines_height(lines.size(), height) > column.room())
+        return;
     for (const std::string &line : lines) {
-        const auto row = column.take(height, &line == &lines.back() ? column.gap() : height / 2);
-        if (!row)
-            return;
-        frame.explain(*row, card);
-        write(frame, role, line, row->corner, color);
+        const ui::Rect row = *column.take(height, &line == &lines.back() ? column.gap() : height / 2);
+        frame.explain(row, card);
+        write(frame, role, line, row.corner, color);
     }
 }
 
-void counts(ui::Frame &frame, Column &column, const Seen &seen) {
+struct Arrangement {
+    float gap{};
+    std::size_t bar_columns{1};
+    bool counts_on_one_line{};
+    float least_width{};
+};
+constexpr float tight = 3, wide_enough = 400;
+constexpr std::array arrangements{
+    Arrangement{.gap = 7}, Arrangement{.gap = tight}, Arrangement{.gap = tight, .bar_columns = 2},
+    Arrangement{.gap = tight, .bar_columns = 3, .counts_on_one_line = true, .least_width = wide_enough}};
+
+float counts_height(const ui::Frame &frame, const Arrangement &arrangement) {
+    const float inset = tight * frame.scale();
+    const float value = text_height(frame, ui::TextRole::heading);
+    return arrangement.counts_on_one_line ? value + 2 * inset
+                                          : value + text_height(frame, ui::TextRole::small) + 3 * inset;
+}
+
+std::size_t bar_rows(std::size_t parts, const Arrangement &arrangement) {
+    return (parts + arrangement.bar_columns - 1) / arrangement.bar_columns;
+}
+
+float height_of(const ui::Frame &frame, const Seen &seen, std::string_view note, float width,
+                const Arrangement &arrangement) {
+    const float gap = arrangement.gap * frame.scale();
+    const float small = text_height(frame, ui::TextRole::small);
+    const auto lines = lines_of(frame, width, ui::TextRole::small, note).size();
+    float height = text_height(frame, ui::TextRole::heading) + gap + counts_height(frame, arrangement) + gap +
+                   text_height(frame, ui::TextRole::body) + gap + lines_height(lines, small);
+    if (seen.parts)
+        height += static_cast<float>(bar_rows(parts_of(seen.by).size(), arrangement)) *
+                  (gap + text_height(frame, ui::TextRole::body));
+    return height;
+}
+
+const Arrangement *fitting(const ui::Frame &frame, const Seen &seen, std::string_view note, ui::Rect area) {
+    for (const Arrangement &arrangement : arrangements)
+        if (area.size.x >= arrangement.least_width * frame.scale() &&
+            height_of(frame, seen, note, area.size.x, arrangement) <= area.size.y)
+            return &arrangement;
+    return nullptr;
+}
+
+void counts(ui::Frame &frame, Column &column, const Seen &seen, const Arrangement &arrangement) {
+    const auto row = column.take(counts_height(frame, arrangement));
+    if (!row)
+        return;
     const std::array<InsightCount, 4> cells = insight_counts(seen);
     const ui::Theme &look = frame.theme();
     const float value = text_height(frame, ui::TextRole::heading);
     const float label = text_height(frame, ui::TextRole::small);
-    const float inset = look.metrics.gap * frame.scale();
-    const auto row = column.take(value + label + 3 * inset);
-    if (!row)
-        return;
+    const float inset = tight * frame.scale();
     const auto places = ui::columns(*row, std::array{ui::fill, ui::fill, ui::fill, ui::fill}, inset);
     for (std::size_t index = 0; index < cells.size(); ++index) {
         const InsightCount &cell = cells[index];
@@ -142,12 +192,12 @@ void counts(ui::Frame &frame, Column &column, const Seen &seen) {
         frame.explain(place, cell.card);
         if (frame.runtime())
             ui::draw_frame(*frame.runtime(), place, ui::control_frame(look, false), frame.scale());
-        const Vec2 corner = place.corner + Vec2{inset, inset};
-        const float width = place.size.x - 2 * inset;
-        write_in_middle(frame, ui::TextRole::heading, cell.value, {corner, {width, value}},
-                        look.colors.value);
-        write_in_middle(frame, ui::TextRole::small, cell.label,
-                        {corner + Vec2{0, value + inset}, {width, label}}, look.colors.dim);
+        const ui::Rect inside = ui::inset(place, inset);
+        const auto halves = arrangement.counts_on_one_line
+                                ? ui::columns(inside, std::array{ui::fill, ui::fill}, inset)
+                                : ui::rows(inside, std::array{value, label}, inset);
+        write_in_middle(frame, ui::TextRole::heading, cell.value, halves[0], look.colors.value);
+        write_in_middle(frame, ui::TextRole::small, cell.label, halves[1], look.colors.dim);
     }
 }
 
@@ -177,8 +227,10 @@ void part_bar(ui::Frame &frame, ui::Rect row, const Part &part, GameValue value,
     if (!runtime)
         return;
     const ui::Theme &look = frame.theme();
-    const auto places =
-        ui::columns(row, std::array{0.27f * row.size.x, ui::fill, 0.17f * row.size.x}, look.metrics.gap);
+    const auto places = ui::columns(row,
+                                    std::array{text_width(frame, ui::TextRole::small, "STABILITY "), ui::fill,
+                                               text_width(frame, ui::TextRole::small, "-8888")},
+                                    look.metrics.gap * frame.scale());
     const float text_top = row.center().y - text_height(frame, ui::TextRole::small) / 2;
     write(frame, ui::TextRole::small, part.label, {places[0].left(), text_top}, look.colors.text);
     const ui::Rect track = places[1];
@@ -197,24 +249,24 @@ void part_bar(ui::Frame &frame, ui::Rect row, const Part &part, GameValue value,
     write(frame, ui::TextRole::small, text, {row.right() - width, text_top}, look.colors.bright);
 }
 
-float least_for_parts(const ui::Frame &frame, const Column &column, const Seen &seen, std::string_view note) {
-    const auto lines = static_cast<float>(lines_of(frame, column, ui::TextRole::small, note).size());
-    const auto bars = static_cast<float>(parts_of(seen.by).size());
-    return lines * 1.5f * text_height(frame, ui::TextRole::small) +
-           bars * (text_height(frame, ui::TextRole::body) + column.gap());
-}
-
-void part_bars(ui::Frame &frame, Column &column, const Seen &seen, Side you) {
+void part_bars(ui::Frame &frame, const Column &column, const Seen &seen, Side you, std::size_t bar_columns) {
     const std::vector<Part> parts = parts_of(seen.by);
-    const auto count = static_cast<float>(parts.size());
-    const float least = text_height(frame, ui::TextRole::body);
-    const float height = std::min(2 * least, (column.room() - (count - 1) * column.gap()) / count);
+    const std::size_t row_count = (parts.size() + bar_columns - 1) / bar_columns;
+    const auto rows = static_cast<float>(row_count);
+    const float height = std::min(2 * text_height(frame, ui::TextRole::body),
+                                  (column.room() - (rows - 1) * column.gap()) / rows);
     GameValue longest = 0;
     for (const Part &part : parts)
         longest = std::max({longest, *seen.parts.*part.value, -(*seen.parts.*part.value)});
-    for (const Part &part : parts)
-        if (const auto row = column.take(height))
-            part_bar(frame, *row, part, value_for(you, *seen.parts.*part.value), longest);
+    const std::vector<ui::Rect> bands =
+        ui::rows(column.rest(), std::vector<float>(row_count, height), column.gap());
+    const std::vector<float> widths(bar_columns, ui::fill);
+    for (std::size_t index = 0; index < parts.size(); ++index) {
+        const std::vector<ui::Rect> places = ui::columns(bands[index / bar_columns], widths,
+                                                         2 * frame.theme().metrics.padding * frame.scale());
+        part_bar(frame, places[index % bar_columns], parts[index],
+                 value_for(you, *seen.parts.*parts[index].value), longest);
+    }
 }
 
 void ghost_disc(ui::Frame &frame, ui::Rect square, Side side, std::size_t number, bool tagged) {
@@ -326,6 +378,8 @@ std::string insight_note(const Table &table, const Insight &insight) {
         return "The value is your lead in discs right after the move.";
     if (seen->by == Opponent::minimax)
         return "The value is your lead in discs at the end of the line.";
+    if (!seen->parts)
+        return "Plus is good for you.";
     return "What the value is made of, at the end of the line. Plus is good for you.";
 }
 
@@ -359,22 +413,25 @@ void insight_panel(ui::Frame &frame, ui::Rect area, const Table &table, const In
     const Side you = table.match().settings().human;
     const Seen *seen = insight.shown();
     const std::string note = insight_note(table, insight);
-    Column column(area, look.metrics.padding * frame.scale());
     if (!seen || seen->by == Opponent::random) {
+        Column column(area, look.metrics.padding * frame.scale());
         paragraph(frame, column, ui::TextRole::body, note, look.colors.text, "reversi.insight.choice");
         return;
     }
+    const Arrangement *whole = fitting(frame, *seen, note, area);
+    const Arrangement &arrangement = whole ? *whole : arrangements[1];
+    Column column(area, arrangement.gap * frame.scale());
     if (const auto row = column.take(text_height(frame, ui::TextRole::heading))) {
         frame.explain(*row, "reversi.insight.choice");
         write(frame, ui::TextRole::heading, insight_heading(*seen, insight.view(), you), row->corner,
               look.colors.bright);
     }
-    counts(frame, column, *seen);
+    counts(frame, column, *seen, arrangement);
     line(frame, column, *seen);
-    if (seen->parts && column.room() < least_for_parts(frame, column, *seen, note))
+    if (!whole && seen->parts)
         return;
     paragraph(frame, column, ui::TextRole::small, note, look.colors.dim, "reversi.insight.evaluation");
-    if (seen->parts)
-        part_bars(frame, column, *seen, you);
+    if (whole && seen->parts)
+        part_bars(frame, column, *seen, you, arrangement.bar_columns);
 }
 }

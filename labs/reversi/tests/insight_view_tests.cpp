@@ -397,8 +397,8 @@ struct Drawn {
     ui::Frame frame;
     Layout layout;
 
-    explicit Drawn(Vec2 window)
-        : frame(input, look, kinetra::DebugMenu::scale(window), state), layout(layout_for(window)) {}
+    explicit Drawn(Vec2 window, bool looking = true)
+        : frame(input, look, kinetra::DebugMenu::scale(window), state), layout(layout_for(window, looking)) {}
     std::vector<ui::Rect> places(std::string_view card) const {
         std::vector<ui::Rect> found;
         for (const ui::ExplainEntry &entry : frame.explained().entries())
@@ -829,7 +829,7 @@ TEST_CASE(
         for (float height = 568; height <= 1240; height += 24) {
             CAPTURE(width);
             CAPTURE(height);
-            Drawn drawn({width, height});
+            Drawn drawn({width, height}, false);
             insight_panel(drawn.frame, drawn.layout.insight, game.table, game.insight);
             const std::size_t mobility = drawn.places("reversi.insight.mobility").size();
             REQUIRE(mobility <= 1);
@@ -904,5 +904,44 @@ TEST_CASE("every card of the view is reached in explain mode on small phones and
               "reversi.insight.evaluation", "reversi.insight.mobility", "reversi.insight.stability",
               "reversi.insight.parity"})
             CHECK_MESSAGE(!drawn.places(card).empty(), card);
+    }
+}
+
+TEST_CASE("the open view shows its move, counts, line and bars whole in every window") {
+    for (const Opponent opponent : {Opponent::minimax, Opponent::alpha_beta, Opponent::strategist}) {
+        Watched game{Table({.seed = 4, .opponent = opponent})};
+        play_turns(game.table, 1);
+        game.look_at(View::its_move);
+        game.insight.advance(0, game.table);
+        REQUIRE(game.insight.shown());
+        std::vector<Vec2> windows{{360, 640}, {375, 667}, {390, 844}, {320, 568}, {844, 390}};
+        for (float width = 320; width <= 1920; width += 40)
+            for (float height = 390; height <= 1240; height += 24)
+                if (width >= 844 || height >= 568)
+                    windows.push_back({width, height});
+        for (const Vec2 window : windows) {
+            CAPTURE(window.x);
+            CAPTURE(window.y);
+            Drawn drawn(window);
+            insight_panel(drawn.frame, drawn.layout.insight, game.table, game.insight);
+            for (const char *card : {"reversi.insight.choice", "reversi.insight.positions",
+                                     "reversi.insight.line", "reversi.insight.evaluation"})
+                REQUIRE_MESSAGE(!drawn.places(card).empty(), card);
+            REQUIRE(drawn.places("reversi.insight.mobility").empty() == (opponent == Opponent::minimax));
+            const ui::Rect panel = drawn.layout.insight;
+            const auto entries = drawn.frame.explained().entries();
+            for (const ui::ExplainEntry &entry : entries) {
+                REQUIRE(entry.rect.left() >= panel.left() - slack);
+                REQUIRE(entry.rect.top() >= panel.top() - slack);
+                REQUIRE(entry.rect.right() <= panel.right() + slack);
+                REQUIRE(entry.rect.bottom() <= panel.bottom() + slack);
+            }
+            const std::size_t bars = opponent == Opponent::minimax ? 1 : 5;
+            REQUIRE(entries.size() > bars);
+            for (std::size_t bar = entries.size() - bars; bar < entries.size(); ++bar)
+                for (std::size_t before = 0; before < bar; ++before)
+                    REQUIRE((entries[before].rect.bottom() <= entries[bar].rect.top() + slack ||
+                             entries[before].rect.right() <= entries[bar].rect.left() + slack));
+        }
     }
 }

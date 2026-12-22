@@ -115,3 +115,30 @@ TEST_CASE("while a window is dragged from small to large, every part stays whole
             REQUIRE(layout.actions.size.y >= kinetra::min_touch_target);
         }
 }
+
+TEST_CASE("the board makes room for the view of the opponent only where the panel is too low for it") {
+    for (const Vec2 window :
+         {Vec2{1280, 800}, Vec2{1920, 1080}, Vec2{390, 844}, Vec2{360, 640}, Vec2{844, 390}})
+        CHECK(layout_for(window, true).board == layout_for(window).board);
+    for (float width = 320; width <= 2000; width += 24)
+        for (float height = 390; height <= 1400; height += 22) {
+            if (width < 844 && height < 568)
+                continue;
+            CAPTURE(width);
+            CAPTURE(height);
+            const Layout looking = layout_for({width, height}, true);
+            REQUIRE(looking.board.size.x <= layout_for({width, height}).board.size.x);
+            REQUIRE(looking.board.size.x == looking.board.size.y);
+            const std::array parts{looking.board,  looking.human,   looking.opponent,
+                                   looking.status, looking.insight, looking.actions};
+            for (std::size_t one = 0; one < parts.size(); ++one) {
+                CAPTURE(one);
+                REQUIRE(parts[one].left() >= 0);
+                REQUIRE(parts[one].top() >= kinetra::SettingsOverlay::toolbar_height);
+                REQUIRE(parts[one].right() <= width);
+                REQUIRE(parts[one].bottom() <= height);
+                for (std::size_t other = one + 1; other < parts.size(); ++other)
+                    REQUIRE_FALSE(overlap(parts[one], parts[other]));
+            }
+        }
+}

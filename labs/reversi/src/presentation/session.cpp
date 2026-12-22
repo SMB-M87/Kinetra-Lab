@@ -60,6 +60,10 @@ class ReversiSession final : public Session {
                                         nullptr, {"OPPONENTS", kinetra::SessionRequest::configurations});
     }
 
+    Layout shown_layout(const kinetra::Camera2D &camera) const {
+        return layout_for(camera.viewport, insight_.view() != View::closed);
+    }
+
     struct Press {
         ScreenPress screen;
         bool play_again{};
@@ -72,8 +76,8 @@ class ReversiSession final : public Session {
             const ui::Rect window{{}, camera.viewport};
             if (end_screen_)
                 frame.cover(window);
-            press.screen = play_screen(frame, layout_for(camera.viewport), table_, effects_, insight_,
-                                       live && !end_screen_);
+            press.screen =
+                play_screen(frame, shown_layout(camera), table_, effects_, insight_, live && !end_screen_);
             if (end_screen_) {
                 const auto actions = kinetra::ui_actions(input);
                 const bool on_help =
@@ -165,7 +169,7 @@ class ReversiSession final : public Session {
         }
         taken = follow_insight(playing && !end_screen_, press.screen, input) || taken;
         effects_.follow(table_);
-        effects_.throw_sparks(table_, layout_for(camera.viewport), camera, motion);
+        effects_.throw_sparks(table_, shown_layout(camera), camera, motion);
         play_moments(effects_.moments(), sound_);
         log_end(before);
         sound_.click_if(taken || (kinetra_lab::pointer_pressed(pointer) &&

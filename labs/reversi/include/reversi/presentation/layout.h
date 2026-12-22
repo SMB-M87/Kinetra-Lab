@@ -21,5 +21,5 @@ struct Layout {
     std::optional<Square> square_at(kinetra::Vec2 point) const;
 };
 
-Layout layout_for(kinetra::Vec2 viewport);
+Layout layout_for(kinetra::Vec2 viewport, bool looking = false);
 }
