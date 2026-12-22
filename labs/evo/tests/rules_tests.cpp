@@ -361,3 +361,183 @@ TEST_CASE("the rules read as the world's owner would say them (#1203)") {
     CHECK_THROWS_WITH_AS(flow.change_rule(evo::LiveRule::hunters, 3), "hunters: this world has no nights",
                          std::invalid_argument);
 }
+
+TEST_CASE("each tick grows exactly the food of the rule and the drought that hold in it (#1203)") {
+    auto settings = bare(1, 0);
+    settings.tick_seconds = 1.f / 64;
+    settings.food_per_second = 64;
+    settings.food_limit = 100000;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.drought_seconds = 1;
+    settings.drought_factor = 0.25f;
+    evo::World world(settings, 21, std::vector<evo::Founder>{{steady(0, 0), 0}});
+    const auto pieces = [&] {
+        return world.food().size() + static_cast<std::size_t>(world.creatures().front().eaten);
+    };
+    const auto grown = [&](int ticks) {
+        const auto before = pieces();
+        run(world, ticks);
+        return pieces() - before;
+    };
+    const auto share = [&](float food) {
+        auto rules = world.rules();
+        rules.food_share = food;
+        world.set_rules(rules);
+    };
+    CHECK(grown(64) == 64);
+    share(2.5f);
+    CHECK(grown(1) == 2);
+    CHECK(grown(1) == 3);
+    share(0);
+    CHECK(grown(64) == 0);
+    share(2);
+    REQUIRE(world.start_drought());
+    CHECK(grown(32) == 16);
+    world = restored(stored(world), world.settings());
+    CHECK(grown(32) == 16);
+    CHECK(world.drought_ticks() == 0);
+    CHECK(grown(64) == 128);
+}
+
+TEST_CASE(
+    "the most and the least food keep the energy and the grains of a flowing world in balance (#1203)") {
+    auto settings = feeding();
+    settings.ecology = evo::Ecology::flow;
+    evo::World world(settings, 22, wanderers());
+    for (const float share : {evo::most_food_share, 0.f, evo::most_food_share}) {
+        CAPTURE(share);
+        world.set_rules({.food_share = share, .mutation_chance = settings.mutation_chance});
+        run(world, 1200);
+        CHECK(world.plants()->ledger().energy_error() == 0);
+        CHECK(world.plants()->ledger().grain_error() == 0);
+    }
+}
+
+TEST_CASE(
+    "a pack chosen in the night waits for the next nightfall, and the pack at work leaves at dawn (#1203)") {
+    evo::World world(nights(), 23, wanderers());
+    const auto choose = [&](std::optional<int> pack) {
+        world.set_rules({.mutation_chance = world.settings().mutation_chance, .night_hunters = pack});
+    };
+    const auto until = [&](bool night) {
+        while (world.night() != night)
+            world.tick();
+    };
+    choose(2);
+    until(true);
+    CHECK(hunters(world) == 2);
+    choose(5);
+    while (world.night()) {
+        CHECK(hunters(world) == 2);
+        world.tick();
+    }
+    CHECK(hunters(world) == 0);
+    until(true);
+    CHECK(hunters(world) == 5);
+}
+
+TEST_CASE("a rule moved and put back before it counts leaves the run as it was (#1203)") {
+    evo::World plain(nights(), 24, wanderers());
+    auto moved = plain;
+    moved.set_rules({.food_share = 2, .mutation_chance = 0, .night_hunters = 8});
+    moved.set_rules(evo::own_rules(moved.settings()));
+    run(plain, 400);
+    run(moved, 400);
+    REQUIRE(plain.tally().nights > 0);
+    CHECK(moved.fingerprint() == plain.fingerprint());
+}
+
+TEST_CASE("the changed rules go with the snapshot of every kind of world (#1203)") {
+    const auto resumes = [](const char *kind, const evo::WorldSettings &settings) {
+        CAPTURE(kind);
+        evo::World world(settings, 25, wanderers());
+        world.set_rules({.food_share = 2, .mutation_chance = 0.25f});
+        run(world, 90);
+        auto copy = restored(stored(world), {});
+        CHECK(copy.rules() == world.rules());
+        CHECK(copy.settings().movement == world.settings().movement);
+        CHECK(copy.settings().brain_kind == world.settings().brain_kind);
+        CHECK(stored(copy) == stored(world));
+    };
+    resumes("pieces", feeding());
+    auto flow = feeding();
+    flow.ecology = evo::Ecology::flow;
+    resumes("flow", flow);
+    auto body = feeding();
+    body.movement = evo::Movement::body;
+    resumes("body", body);
+    auto glide = feeding();
+    glide.movement = evo::Movement::glide;
+    resumes("glide", glide);
+    auto mind = feeding();
+    mind.brain_kind = evo::BrainKind::mind;
+    resumes("mind", mind);
+}
+
+TEST_CASE("a snapshot that switches off a system the world cannot do without is refused (#1203)") {
+    evo::World world(nights(), 26, wanderers());
+    world.set_rules({.mutation_chance = world.settings().mutation_chance, .night_hunters = 6});
+    const auto text = stored(world);
+    std::size_t needed = 0;
+    for (const auto &system : evo::tick_systems) {
+        if (system.row)
+            continue;
+        ++needed;
+        const auto line = "rules off " + kinetra::system_name(system);
+        INFO(line);
+        CHECK_THROWS_AS(static_cast<void>(
+                            restored(without_rules_values(text, "rules hunters 6", line), world.settings())),
+                        std::runtime_error);
+    }
+    CHECK(needed == 2);
+}
+
+TEST_CASE("the speed is no part of the world: the same ticks give the same world and snapshot (#1203)") {
+    const auto lived = [](float speed, int frames) {
+        evo::Application application(27, wanderers(), nights());
+        application.change_rule(evo::LiveRule::speed, speed);
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        for (int frame = 0; frame < frames; ++frame)
+            application.advance(1.0 / 64, {}, camera);
+        return application.world();
+    };
+    const auto fast = lived(8, 60);
+    auto slow = lived(0.5f, 60);
+    REQUIRE(slow.ticks() < fast.ticks());
+    while (slow.ticks() < fast.ticks())
+        slow.tick();
+    CHECK(slow.fingerprint() == fast.fingerprint());
+    CHECK(stored(slow) == stored(fast));
+}
+
+TEST_CASE("a number of hunters between two whole ones is refused, and no command is told (#1203)") {
+    evo::Application application(29, wanderers(), nights());
+    std::vector<std::string> commands;
+    application.executed = [&](std::string_view line) { commands.emplace_back(line); };
+    for (const float hunters : {2.5f, -0.5f, 8.5f}) {
+        CAPTURE(hunters);
+        CHECK_THROWS_AS(application.change_rule(evo::LiveRule::hunters, hunters), std::invalid_argument);
+        CHECK(application.rule(evo::LiveRule::hunters) == evo::automatic_hunters);
+    }
+    CHECK(commands.empty());
+}
+
+TEST_CASE(
+    "a world resumed with changed rules keeps them at RESTART, and RESET knows the world's own (#1203)") {
+    evo::World world(nights(), 30, wanderers());
+    run(world, 30);
+    const auto own = world.rules();
+    world.set_rules({.food_share = 0.5f, .mutation_chance = 0.2f, .night_hunters = 6});
+    evo::Application application(restored(stored(world), world.settings()));
+    CHECK(application.rule(evo::LiveRule::hunters) == 6);
+    CHECK(application.own_rule(evo::LiveRule::hunters) == evo::automatic_hunters);
+    application.change_rule(evo::LiveRule::food, 2);
+    application.restart();
+    CHECK(application.world().ticks() == 30);
+    CHECK(application.world().rules() ==
+          evo::WorldRules{.food_share = 2, .mutation_chance = 0.2f, .night_hunters = 6});
+    application.reset_rules();
+    CHECK(application.world().rules() == own);
+}

@@ -699,10 +699,14 @@ bool Application::use_hand(HandTool tool, kinetra::Vec2 point) {
 }
 
 void Application::touch(HandTool tool, kinetra::Vec2 point) {
-    const bool refused = !touch_refusal(tool, point).empty();
+    if (!touch_refusal(tool, point).empty()) {
+        if (tool == HandTool::fire && tool_available(tool) && charges_.left(tool) > 0)
+            fire_lit_by_hand_ = false;
+        return;
+    }
     if (use_hand(tool, point))
         charges_.spend(tool);
-    if (!refused && executed)
+    if (executed)
         executed(hand_command(tool, point));
 }
 
@@ -762,7 +766,7 @@ std::string Application::rule_text(LiveRule rule) const {
 
 void Application::set_rule(LiveRule rule, float value) {
     if (rule != LiveRule::speed) {
-        world_.set_rules(with_rule(world_.rules(), rule, value));
+        world_.set_rules(with_rule(world_.rules(), rule, rule_value(rule, rule_word(rule, value))));
         return;
     }
     const auto speed = static_cast<double>(value);

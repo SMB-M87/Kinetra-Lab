@@ -4472,7 +4472,7 @@ TEST_CASE("on the desktop the rules stand open in LAB from the start, RULES and 
 
 TEST_CASE("with the rules open nothing lies over anything else, everything keeps inside the window and has a "
           "card, on every world, with STATS open and closed and a creature chosen or not (#1203)") {
-    constexpr std::string_view chrome[]{
+    constexpr std::string_view pieces[]{
         "evo.hud.help",           "evo.hud.stats",        "evo.lab.rules",
         "evo.lab.play",           "evo.lab.lab",          "evo.lab.see",
         "evo.lab.rule_panel",     "evo.lab.panel",        "evo.hud.statistics",
@@ -4511,19 +4511,19 @@ TEST_CASE("with the rules open nothing lies over anything else, everything keeps
                                                 : "evo.lab.rule_hunters_none"));
                     }
                     const kinetra::ui::Rect whole{{}, screen.viewport};
-                    for (std::size_t one = 0; one < std::size(chrome); ++one) {
-                        const auto a = rect_of(*seen.session, chrome[one]);
+                    for (std::size_t one = 0; one < std::size(pieces); ++one) {
+                        const auto a = rect_of(*seen.session, pieces[one]);
                         if (!a)
                             continue;
-                        CAPTURE(chrome[one]);
+                        CAPTURE(pieces[one]);
                         CHECK(inside(*a, whole));
-                        for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
-                            const auto b = rect_of(*seen.session, chrome[two]);
-                            const bool under_sheet = chrome[one] == "evo.hud.statistics" &&
-                                                     chrome[two] == "evo.hud.map" && screen.viewport.y <= 600;
+                        for (std::size_t two = one + 1; two < std::size(pieces); ++two) {
+                            const auto b = rect_of(*seen.session, pieces[two]);
+                            const bool under_sheet = pieces[one] == "evo.hud.statistics" &&
+                                                     pieces[two] == "evo.hud.map" && screen.viewport.y <= 600;
                             if (!b || under_sheet)
                                 continue;
-                            CAPTURE(chrome[two]);
+                            CAPTURE(pieces[two]);
                             CHECK_FALSE(overlap(*a, *b));
                         }
                     }
