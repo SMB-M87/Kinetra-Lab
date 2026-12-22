@@ -431,6 +431,36 @@ TEST_CASE("observe answers every length in the frame of its positions") {
     CHECK(player.at("y").number() == doctest::Approx(position.y));
 }
 
+TEST_CASE("observe names the gifts near the player, in the frame of its positions (#478)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::easy);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    const auto gifts = [&] {
+        return kinetra::parse_json(*control.execute("observe")).at("data").at("gifts").array();
+    };
+    const auto laid = gifts().size();
+    const auto near = [&](const dotio::Gift &gift) {
+        return kinetra::length(gift.position - world.get_player().body.position) <= 800;
+    };
+    CHECK(laid == std::size_t(std::ranges::count_if(world.gifts(), near)));
+    CHECK(laid < world.gifts().size());
+    world.get_player().body.position.x += 4000;
+    REQUIRE(world.stream_around_player().x != 0);
+    const auto player = world.get_player().body.position;
+    const auto before = gifts().size();
+    world.add_gift({.kind = dotio::GiftKind::mana, .position = player + kinetra::Vec2{100, 0}});
+    world.add_gift({.kind = dotio::GiftKind::health, .position = player + kinetra::Vec2{0, 799}});
+    world.add_gift({.kind = dotio::GiftKind::health, .position = player + kinetra::Vec2{0, 801}});
+    const auto seen = gifts();
+    REQUIRE(seen.size() == before + 2);
+    const auto at = dotio::to_world(player + kinetra::Vec2{100, 0} + world.world_offset());
+    CHECK(seen[before].at("kind").text() == "mana");
+    CHECK(seen[before].at("x").number() == doctest::Approx(at.x));
+    CHECK(seen[before].at("y").number() == doctest::Approx(at.y));
+    CHECK(seen[before].at("radius").number() == doctest::Approx(0.92));
+    CHECK(seen[before + 1].at("kind").text() == "health");
+}
+
 TEST_CASE("observe and a held shoot stay in one frame when the world recenters under the player") {
     dotio::ControlledRun run(7, dotio::Difficulty::easy);
     run.application().debug = true;

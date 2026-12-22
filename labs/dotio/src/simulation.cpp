@@ -57,6 +57,8 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     resident_cells_ = {-1, -1, -1, -1};
     grid_.generate(seed);
     crates_.populate(grid_, offset_row_, offset_column_);
+    pickups_.clear();
+    pickups_.populate(grid_, seed_, window_corner());
 
     set_player(dotio::Player(this, {Grid::cell_size * 80.5f, Grid::cell_size * 80.5f}, 0.0f));
     set_ghost(dotio::Player(this, grid_.generate_position(random_.placement), 0.0f));
@@ -104,6 +106,8 @@ kinetra::Vec2 Simulation::stream_around_player() {
     moments_.shift(shift);
     crates_.shift(shift);
     crates_.populate(grid_, offset_row_, offset_column_);
+    pickups_.shift(shift);
+    pickups_.populate(grid_, seed_, window_corner());
     return shift;
 }
 
@@ -244,6 +248,11 @@ void Simulation::update_objects(float delta) {
     crates_.update(delta, player_, get_enemies(), grid_);
 }
 
+void Simulation::take_gifts() {
+    if (!waiting_)
+        pickups_.take(player_, moments_);
+}
+
 void Simulation::reset_tuning() {
     balance_.reset();
 }
@@ -322,6 +331,8 @@ void Simulation::reset() {
     spawn_credit_ = 0;
     survival_seconds_ = 0;
     projectiles_.clear();
+    pickups_.clear();
+    pickups_.populate(grid_, seed_, window_corner());
     get_player().body.velocity = {};
     get_player().cooldown = 0;
 

@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -171,21 +172,65 @@ TEST_CASE("a dotio snapshot refuses what is not one, and a state that does not f
     CHECK_THROWS_AS(restored(changed("pursuit.line", "pursuit.line 1 999999")), std::runtime_error);
 }
 
-TEST_CASE("a dotio snapshot saved before the full-table flag is refused by its version (#1411)") {
+TEST_CASE("a dotio snapshot saved before the full-table flag or the gifts is refused by its version (#1411, "
+          "#478)") {
     const Application run(9);
     const auto text = snapshot_of(run);
-    const auto as_version_1 = [&](const std::string &tag) {
+    const auto as_version = [&](const std::string &tag, const std::string &older) {
         const auto version = text.find(tag);
         REQUIRE(version != std::string::npos);
         const auto from = version + tag.size();
-        return text.substr(0, from) + "1" + text.substr(text.find(' ', from));
+        return text.substr(0, from) + older + text.substr(text.find(' ', from));
     };
     CHECK_NOTHROW(restored(text));
-    CHECK_THROWS_WITH_AS(restored(as_version_1("kinetra-snapshot 1 dotio ")),
-                         doctest::Contains("Dotio snapshot version 1 is not supported"), std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(as_version_1("dotio-state ")),
-                         doctest::Contains("Invalid dotio state: version 1 is not supported"),
-                         std::runtime_error);
+    for (const std::string older : {"1", "2"}) {
+        const auto header = "Dotio snapshot version " + older + " is not supported";
+        const auto state = "Invalid dotio state: version " + older + " is not supported";
+        CHECK_THROWS_WITH_AS(restored(as_version("kinetra-snapshot 1 dotio ", older)),
+                             doctest::Contains(header.c_str()), std::runtime_error);
+        CHECK_THROWS_WITH_AS(restored(as_version("dotio-state ", older)), doctest::Contains(state.c_str()),
+                             std::runtime_error);
+    }
+}
+
+TEST_CASE("a dotio snapshot keeps the gifts in the world, the taken ones and a gift that runs out (#478)") {
+    auto run = busy_run(42, 1);
+    auto view = camera();
+    auto &world = run->simulation();
+    const auto home = world.get_player().body.position;
+    const auto taken = world.gifts().front();
+    world.get_player().body.position = taken.position;
+    world.get_player().*traits_of(taken.kind).value -= traits_of(taken.kind).amount;
+    world.take_gifts();
+    world.get_player().body.position = home;
+    world.get_player().health = 50;
+    world.add_gift({.kind = GiftKind::health, .position = home, .lasts = 900, .ticks_left = 600});
+    const auto text = snapshot_of(*run);
+    auto again = restored(text);
+    const auto &kept = again->simulation().gifts();
+    REQUIRE(kept.size() == world.gifts().size());
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        const auto &gift = world.gifts()[i];
+        CHECK(kept[i].kind == gift.kind);
+        CHECK(kept[i].position == gift.position);
+        CHECK(kept[i].dead_end == gift.dead_end);
+        CHECK(kept[i].lasts == gift.lasts);
+        CHECK(kept[i].ticks_left == gift.ticks_left);
+    }
+    CHECK(again->simulation().taken_gifts() == std::vector{*taken.dead_end});
+    CHECK(again->fingerprint() == run->fingerprint());
+    frame(*run, view, 0);
+    CHECK(run->simulation().gifts().size() + 1 == kept.size());
+    auto view_again = camera();
+    frame(*again, view_again, 0);
+    CHECK(again->fingerprint() == run->fingerprint());
+    REQUIRE(state_of(*again) == state_of(*run));
+
+    auto unknown = text;
+    const auto line = unknown.find("\ngift ");
+    REQUIRE(line != std::string::npos);
+    unknown.replace(line, 6, "\ngift 1");
+    CHECK_THROWS_WITH_AS(restored(unknown), doctest::Contains("on state line 'gift'"), std::runtime_error);
 }
 
 namespace {
@@ -280,4 +325,34 @@ TEST_CASE("a dotio snapshot after a restart keeps the new seed and difficulty") 
     CHECK(again->simulation().seed() == 1234);
     CHECK(again->simulation().difficulty_settings().name == "HARD");
     run_on_beside(*run, *again, view, 150, 150, 1.0 / 60);
+}
+
+TEST_CASE("a gift taken before a snapshot stays away in the restored round, until the next round (#478)") {
+    auto run = busy_run(42, 1);
+    auto &world = run->simulation();
+    const auto home = world.get_player().body.position;
+    const auto taken = world.gifts().front();
+    world.get_player().body.position = taken.position;
+    world.get_player().*traits_of(taken.kind).value = 10;
+    world.take_gifts();
+    REQUIRE(world.taken_gifts().size() == 1);
+    world.get_player().body.position = home;
+    auto again = restored(snapshot_of(*run));
+    auto &kept = again->simulation();
+    const auto lies = [&] {
+        return std::ranges::count_if(kept.gifts(),
+                                     [&](const Gift &gift) { return gift.dead_end == taken.dead_end; });
+    };
+    CHECK(lies() == 0);
+    const auto left = kept.gifts().size();
+    for (const float away : {40000.f, -40000.f}) {
+        kept.get_player().body.position.x += away;
+        REQUIRE(kept.stream_around_player().x != 0);
+    }
+    REQUIRE(kept.window_corner() == world.window_corner());
+    CHECK(lies() == 0);
+    CHECK(kept.gifts().size() == left);
+    kept.reset();
+    CHECK(lies() == 1);
+    CHECK(kept.gifts().size() == left + 1);
 }

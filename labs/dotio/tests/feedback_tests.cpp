@@ -155,6 +155,36 @@ TEST_CASE("a bolt that leaves its enemy standing rings white, the one that takes
     CHECK(arena.feedback.shake().trauma() == 0);
 }
 
+TEST_CASE("a taken gift rings in its color and names what it gave where it lay, for a second (#478)") {
+    for (const auto &motion : {full, calm})
+        for (const auto kind : {GiftKind::mana, GiftKind::health}) {
+            Arena arena;
+            const Vec2 at = arena.player() + Vec2{25, 0};
+            arena.world->add_gift({.kind = kind, .position = at});
+            arena.world->get_player().*traits_of(kind).value -= traits_of(kind).amount;
+            arena.world->take_gifts();
+            REQUIRE(arena.kinds() == Kinds{MomentKind::gift});
+            arena.frame(motion);
+            CHECK(arena.rings(motion) == 1);
+            CHECK(arena.feedback.rings()[0].at == at);
+            check_color(arena.feedback.rings()[0].color, traits_of(kind).color);
+            const auto &label = arena.feedback.gift();
+            CHECK(label.at == at);
+            CHECK(label.kind == kind);
+            REQUIRE(label.pop.started());
+            CHECK(label.pop.highlighted(calm));
+            CHECK(label.pop.scale(calm) == 1);
+            CHECK(label.pop.scale(full) > 1);
+            CHECK(arena.feedback.shake().trauma() == 0);
+            CHECK_FALSE(arena.feedback.pop().started());
+            arena.frame(motion, gift_text_seconds - 2 * frame_seconds);
+            CHECK(label.pop.started());
+            arena.frame(motion, 3 * frame_seconds);
+            CHECK_FALSE(label.pop.started());
+            CHECK(arena.rings(motion) == 0);
+        }
+}
+
 TEST_CASE("the death shakes at full, flashes and says ROUND OVER until the feedback is cleared") {
     Arena arena;
     arena.world->get_player().health = 5;
@@ -648,4 +678,23 @@ TEST_CASE("a moment's text stays on the screen and off the HUD wherever the bars
                             CHECK(clear_of(*map));
                     }
     }
+}
+
+TEST_CASE(
+    "a gift left lying at a full bar shows nothing, and a new round drops the text of a taken one (#478)") {
+    Arena arena;
+    arena.world->add_gift({.kind = GiftKind::mana, .position = arena.player()});
+    arena.world->take_gifts();
+    arena.frame();
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.gift().pop.started());
+    arena.world->get_player().mana = 10;
+    arena.world->take_gifts();
+    arena.frame();
+    CHECK(arena.rings() == 1);
+    REQUIRE(arena.feedback.gift().pop.started());
+    arena.world->reset();
+    arena.frame();
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.gift().pop.started());
 }

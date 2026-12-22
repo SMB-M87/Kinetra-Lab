@@ -11,7 +11,7 @@ using namespace dotio;
 namespace {
 
 std::string kept_replay() {
-    std::ifstream in(DOTIO_TEST_DATA "/replay-v1-seed-42.txt");
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v2-seed-42.txt");
     std::ostringstream text;
     text << in.rdbuf();
     return text.str();

@@ -191,6 +191,32 @@ TEST_CASE("a cleared killcam, or one that saw no frame, has nothing to show (#47
     CHECK(run.killcam.snapshots() == 0);
 }
 
+TEST_CASE("the killcam shows a gift until the tick the player took it (#478)") {
+    Run run(42, Difficulty::medium);
+    auto &world = run.application.simulation();
+    world.add_gift(
+        {.kind = GiftKind::mana, .position = world.get_player().body.position + kinetra::Vec2{90, 0}});
+    const auto laid = world.gifts().size();
+    while (world.gifts().size() == laid && run.frame < 120)
+        run.step();
+    REQUIRE(world.gifts().size() + 1 == laid);
+    const std::uint64_t taken = run.application.ticks_total();
+    REQUIRE(taken > 10);
+    while (run.application.ticks_total() < taken + 30)
+        run.step();
+    REQUIRE(run.killcam.start(run.application));
+    REQUIRE(run.killcam.shown() != nullptr);
+    CHECK(run.killcam.shown()->simulation().gifts().size() == laid);
+    std::uint64_t gone = 0;
+    while (run.killcam.progress() < 1) {
+        run.killcam.advance(1.0 / 60);
+        if (gone == 0 && run.killcam.shown()->simulation().gifts().size() < laid)
+            gone = run.killcam.shown()->ticks_total();
+    }
+    CHECK(gone >= taken);
+    CHECK(gone <= taken + 2);
+}
+
 TEST_CASE("starting and playing the killcam leaves the live run as it was at the death (#477)" *
           doctest::test_suite("long")) {
     Run run(42, Difficulty::medium);

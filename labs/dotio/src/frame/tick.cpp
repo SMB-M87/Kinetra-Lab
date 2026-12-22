@@ -49,6 +49,10 @@ void MoveCrates::run(TickContext &tick) {
     tick.simulation.update_objects(1);
 }
 
+void TakeGifts::run(TickContext &tick) {
+    tick.simulation.take_gifts();
+}
+
 void MoveBolts::run(TickContext &tick) {
     tick.simulation.update_bolts(1);
 }

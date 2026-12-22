@@ -29,7 +29,7 @@ inline constexpr std::array rings{state_color::wander,
 
 inline constexpr float feedback_ring_radius = 0.2f * Grid::cell_size;
 inline constexpr std::size_t wave_enemies = 3;
-inline constexpr double wave_text_seconds = 1.5;
+inline constexpr double wave_text_seconds = 1.5, gift_text_seconds = 1;
 inline constexpr std::string_view wave_text = "WAVE CLEARED", round_text = "ROUND OVER";
 
 struct FeedbackRing {
@@ -37,6 +37,13 @@ struct FeedbackRing {
                          kinetra::feedback_playful.pulse_ring};
     kinetra::Vec2 at{};
     kinetra::Color color{};
+};
+
+struct GiftLabel {
+    kinetra::TextPop pop{kinetra::feedback_playful.text_seconds, kinetra::feedback_playful.text_from_scale};
+    kinetra::Vec2 at{};
+    GiftKind kind{};
+    double left{};
 };
 
 class Feedback {
@@ -54,6 +61,7 @@ class Feedback {
     const kinetra::TextPop &pop() const { return pop_; }
     std::string_view text() const { return text_; }
     const std::array<FeedbackRing, ring_count> &rings() const { return rings_; }
+    const GiftLabel &gift() const { return gift_; }
 
   private:
     using Hunter = std::pair<std::size_t, std::uint64_t>;
@@ -68,6 +76,7 @@ class Feedback {
     double text_left_{};
     std::array<FeedbackRing, ring_count> rings_{};
     std::size_t next_ring_{};
+    GiftLabel gift_;
     std::vector<Hunter> wave_;
     std::uint64_t resets_{};
 

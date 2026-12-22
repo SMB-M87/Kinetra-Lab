@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 #include <kinetra/view/color_vision.h>
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -37,6 +38,10 @@ TEST_CASE("Dotio's player stands apart from every enemy state under every color 
 
 TEST_CASE("Dotio's feedback rings are told apart under every color vision") {
     check_palette(dotio::feedback_color::rings);
+}
+
+TEST_CASE("Dotio's gifts are told apart under every color vision (#478)") {
+    check_palette(std::array{dotio::gift_color::mana, dotio::gift_color::health});
 }
 
 TEST_CASE("Dotio's HUD bars are told apart under every color vision") {
