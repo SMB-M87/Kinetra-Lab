@@ -4,6 +4,7 @@
 #include "skatepark/rider.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace skatepark::testing {
 
@@ -23,9 +24,9 @@ struct Ride {
         rider.state(state);
     }
     void go(float seconds, const RideControls &controls = {}) {
-        const int steps = static_cast<int>(seconds * static_cast<float>(feel::ticks_per_second) + 0.5f);
+        const long steps = std::lround(seconds * static_cast<float>(feel::ticks_per_second));
         highest = fastest = 0;
-        for (int i = 0; i < steps; ++i) {
+        for (long i = 0; i < steps; ++i) {
             rider.step(place.scene, controls);
             highest = std::max(highest, rider.height());
             fastest = std::max(fastest, rider.speed());

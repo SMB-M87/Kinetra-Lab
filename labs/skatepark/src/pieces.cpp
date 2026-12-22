@@ -48,8 +48,8 @@ class Builder {
                std::initializer_list<std::size_t> lips = {}, bool sides = false) {
         std::vector<Vec3> corners;
         for (const Vec2 point : profile) {
-            corners.push_back({point.x, right, point.y});
-            corners.push_back({point.x, left, point.y});
+            corners.emplace_back(point.x, right, point.y);
+            corners.emplace_back(point.x, left, point.y);
         }
         std::vector<Block::CornerPair> edges;
         for (const std::size_t lip : lips)

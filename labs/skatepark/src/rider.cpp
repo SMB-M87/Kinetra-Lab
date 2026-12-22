@@ -268,17 +268,19 @@ void Rider::step(const kinetra::SolidScene &scene, const RideControls &controls)
             state_.stance_seconds = 0;
         };
         const bool grounded = !airborne();
-        if (state_.stance == Stance::riding && grounded && controls.pop)
-            change(Stance::crouching);
-        else if (state_.stance == Stance::crouching && state_.air_seconds > feel::left_the_ground)
+        const bool dropped = state_.stance == Stance::crouching && state_.air_seconds > feel::left_the_ground;
+        const bool popped =
+            state_.stance == Stance::popping &&
+            (state_.board.weight.z >= feel::stretch_enough || state_.stance_seconds > feel::pop_seconds);
+        if (dropped || popped)
             change(Stance::riding);
+        else if (state_.stance == Stance::riding && grounded && controls.pop)
+            change(Stance::crouching);
         else if (state_.stance == Stance::crouching && !controls.pop &&
                  state_.board.weight.z <= feel::crouch_enough) {
             change(Stance::popping);
             ++state_.pops;
-        } else if (state_.stance == Stance::popping && (state_.board.weight.z >= feel::stretch_enough ||
-                                                        state_.stance_seconds > feel::pop_seconds))
-            change(Stance::riding);
+        }
         if (grounded)
             on_the_ground(controls, out);
         else
