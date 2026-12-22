@@ -19,7 +19,7 @@ Suppose there is a number somewhere in the steering and you want to change it wh
 
 1. Move it to `MotionTuning` or `WanderTuning` in [tuning.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/tuning.h), with the number it has now as its default. Check in `validate` which values are allowed.
 2. Give it a step size and a row in [menu.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/src/debug/menu.cpp).
-3. Write its card on the [cards page](Demo-docs-cards#the-debug-menu), and put the row and the card in the table of that section in `menu.cpp`.
+3. Write its card on the [cards page](Demo-docs-cards#the-debug-menu). The row finds it [by its label](Shared-cards#naming-rows-and-settings): MAX SPEED gets `demo.menu.max_speed`.
 4. Generate the cards again with `make_cards.py`, as [explain cards](Labs#explain-cards) describes.
 
 Nothing in the behavior has changed now, so no recorded line may change. If one does, the default is not the old number.
@@ -28,7 +28,7 @@ Nothing in the behavior has changed now, so no recorded line may change. If one 
 
 1. Add a value to `Layer`, a color, and a row in `layer_rows`. If it is part of another layer, name that one in `parent_layer`.
 2. Draw it. If the simulation has to remember something for it, turn that on in `DebugChoices::apply`, only while the layer is shown.
-3. Write a card for it on the [cards page](Demo-docs-cards#layers), add it to `layer_cards`, and generate the cards again.
+3. Write a card for it on the [cards page](Demo-docs-cards#layers), named `demo.layer.` and [the label of its row](Shared-cards#naming-rows-and-settings), and generate the cards again.
 
 `debug_menu_tests.cpp` checks that every row has a card.
 
