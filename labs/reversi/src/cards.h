@@ -59,14 +59,14 @@ inline kinetra::ui::CardCatalog reversi_cards() {
             "The ladder",
             "The six opponents, the strongest on top, with your games won, drawn and lost.",
             "Each knows one idea more than the one below; a filled mark is one you have beaten.",
-            "Beat the lowest one without a mark, then climb: OPPONENTS is in the settings panel.",
+            "Beat the lowest one without a mark; OPPONENTS is in the settings panel.",
             "labs/reversi/docs/cards.md#the-panel",
         },
         kinetra::ui::ExplainCard{
             "reversi.hud.new_game",
             "New game",
             "Clears the board and starts the next game; R does the same.",
-            "Only a finished or given-up game counts, so a game you leave this way is not on the ladder.",
+            "A game you leave this way does not count; a finished or given-up one does.",
             "After the end the button says REMATCH: the same opponent and color again.",
             "labs/reversi/docs/cards.md#the-panel",
         },
@@ -113,8 +113,7 @@ inline kinetra::ui::CardCatalog reversi_cards() {
         kinetra::ui::ExplainCard{
             "reversi.settings.data_folder",
             "Data folder",
-            "Names the folder where the launcher keeps your settings, records, Reversi's ladder and scene "
-            "files.",
+            "Names the folder where the launcher keeps your settings, records, Reversi's ladder and scene files.",
             "They are plain files: copy the folder to the same place on another computer to take them along.",
             "Press it to read how to move or forget them.",
             "labs/reversi/docs/cards.md#the-settings-panel",

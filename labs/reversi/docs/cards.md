@@ -59,7 +59,7 @@ try: Leave your opponent without a move and you play twice in a row.
 ```card id=reversi.hud.new_game
 title: New game
 what: Clears the board and starts the next game; R does the same.
-why: Only a finished or given-up game counts, so a game you leave this way is not on the ladder.
+why: A game you leave this way does not count; a finished or given-up one does.
 try: After the end the button says REMATCH: the same opponent and color again.
 ```
 
@@ -81,7 +81,7 @@ try: Look for a move that takes a corner before you do.
 title: The ladder
 what: The six opponents, the strongest on top, with your games won, drawn and lost.
 why: Each knows one idea more than the one below; a filled mark is one you have beaten.
-try: Beat the lowest one without a mark, then climb: OPPONENTS is in the settings panel.
+try: Beat the lowest one without a mark; OPPONENTS is in the settings panel.
 ```
 
 ```card id=reversi.hud.help
