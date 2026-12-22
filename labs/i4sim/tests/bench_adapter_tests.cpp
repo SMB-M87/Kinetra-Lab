@@ -321,7 +321,8 @@ TEST_CASE("a run writes its event log when asked and keeps none") {
     std::filesystem::remove_all(root);
 }
 
-TEST_CASE("a run with its log at trace gives the same result, and every event at its tick (#402)") {
+TEST_CASE("a run with its log at trace gives the same result, and every event at its tick (#402)" *
+          doctest::test_suite("long")) {
     const auto bench = adapter(
         {"4320x2400"}, {{"fullest", R"({"profile": "reciprocal", "pathPlanning": true, "recovery": true,
                                   "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true,

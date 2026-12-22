@@ -64,7 +64,7 @@ std::unique_ptr<Application> busy_run(std::uint32_t seed, int strength) {
 
 }
 
-TEST_CASE("a dotio snapshot taken at any frame goes on as the run does") {
+TEST_CASE("a dotio snapshot taken at any frame goes on as the run does" * doctest::test_suite("long")) {
     for (const auto &[seed, strength] : std::vector<std::pair<std::uint32_t, int>>{{42, 0}, {7, 3}}) {
         CAPTURE(seed);
         auto run = busy_run(seed, strength);
@@ -95,7 +95,8 @@ TEST_CASE("a new dotio run stores and restores before its first tick") {
     CHECK(state_of(*again) == state_of(*run));
 }
 
-TEST_CASE("a dotio snapshot restores with every path smoothing the tuning accepts") {
+TEST_CASE("a dotio snapshot restores with every path smoothing the tuning accepts" *
+          doctest::test_suite("long")) {
     for (int value = int(kinetra::PathSmoothing::none); value <= int(kinetra::PathSmoothing::fillet);
          ++value) {
         CAPTURE(value);
@@ -195,7 +196,8 @@ void run_on_beside(Application &run, Application &again, const kinetra::Camera2D
 
 }
 
-TEST_CASE("a dotio snapshot goes on as the run does at every phase of the decision interval") {
+TEST_CASE("a dotio snapshot goes on as the run does at every phase of the decision interval" *
+          doctest::test_suite("long")) {
     for (int at = 240; at < 246; ++at) {
         CAPTURE(at);
         auto run = busy_run(42, 1);
@@ -234,7 +236,7 @@ TEST_CASE("a dotio snapshot keeps the systems that are switched off") {
     run_on_beside(*run, *again, view, 120, 60, 1.0 / 60);
 }
 
-TEST_CASE("storing a dotio run changes nothing in it") {
+TEST_CASE("storing a dotio run changes nothing in it" * doctest::test_suite("long")) {
     auto stored = busy_run(42, 3);
     auto plain = busy_run(42, 3);
     auto view_stored = camera();

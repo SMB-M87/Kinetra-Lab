@@ -246,7 +246,8 @@ TEST_CASE("a held button without a click fires in Dotio and presses neither its 
     CHECK_MESSAGE(shots == points.size(), "a shot at every point, the map and the bars included");
 }
 
-TEST_CASE("the scripted player keeps a round of Dotio going: it moves, it hits, and nothing opens") {
+TEST_CASE("the scripted player keeps a round of Dotio going: it moves, it hits, and nothing opens" *
+          doctest::test_suite("long")) {
     auto memory = std::make_shared<kinetra_lab::GuideMemory>();
     const auto session = dotio::create_session(seed, dotio::default_difficulty, memory);
     auto &application = session->application();
