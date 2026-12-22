@@ -22,7 +22,7 @@ Building on Linux for Windows is called *cross-compiling*. Three files arrange i
 
 A program made this way needs only `SDL2.dll` and what Windows 10 and later have on board.
 
-A few things are arranged for Windows in the code. The five programs carry the Kinetra icon (`kinetra_executable_icon(<target>)`), so Explorer shows it. i4sim finds its blueprints in the folder beside the program, which each system asks for in another way (`default_blueprint_directory()`). And [paths in any alphabet](Shared-saved-data-moving#names-in-any-alphabet) work.
+A few things are arranged for Windows in the code. The launcher and the labs' programs carry the Kinetra icon (`kinetra_executable_icon(<target>)`), so Explorer shows it. i4sim finds its blueprints in the folder beside the program, which each system asks for in another way (`default_blueprint_directory()`). And [paths in any alphabet](Shared-saved-data-moving#names-in-any-alphabet) work.
 
 ## Two things that break easily
 

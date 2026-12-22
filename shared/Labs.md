@@ -1,6 +1,6 @@
 # What the labs have in common
 
-A lab is a small program built on the Kinetra engine to try something out: a crowd that avoids itself, a survival game with thinking enemies, a factory floor, a world of artificial creatures. There are four you can play, and each owns its own rules, its own look and its own tests. A fifth, [Reversi](Reversi), has only its rules so far. [Skatepark](Skatepark) has a park to look at. This page tells what they have in common, so that you do not have to learn it four times.
+A lab is a small program built on the Kinetra engine to try something out: a crowd that avoids itself, a survival game with thinking enemies, a factory floor, a world of artificial creatures, a board game. There are five you can play, and each owns its own rules, its own look and its own tests. [Skatepark](Skatepark) has a park to look at. This page tells what they have in common, so that you do not have to learn it five times.
 
 ## Table of contents
 
@@ -26,29 +26,32 @@ flowchart TD
     Launcher --> Dotio["Dotio: survival and AI"]
     Launcher --> Factory["i4sim: factory simulation"]
     Launcher --> Evo["Evo: artificial life"]
+    Launcher --> Reversi["Reversi: a board game"]
     Demo --> Engine["Kinetra, the engine"]
     Dotio --> Engine
     Factory --> Engine
     Evo --> Engine
+    Reversi --> Engine
     Demo -.-> Common["A small layer all labs share"]
     Dotio -.-> Common
     Factory -.-> Common
     Evo -.-> Common
+    Reversi -.-> Common
 ```
 
-*Takeaway:* the four labs share the engine and one small layer of habits, and nothing else. A lab never uses another lab's code, except that Evo's school watches the other three play to learn from them.
+*Takeaway:* the labs share the engine and one small layer of habits, and nothing else. A lab never uses another lab's code, except that Evo's school watches Demo, Dotio and i4sim play to learn from them.
 
-What goes where follows from one question: is it a mechanism or a habit? Finding a route around a wall is a mechanism any program could use, so it lives in Kinetra. That Space pauses every lab is a habit of these four, so it lives in the shared layer. That an enemy gives up after a while is a rule of one game, so it lives in that lab. The [agent guide](Work-agent-guide#lab-boundaries) holds the exact boundaries.
+What goes where follows from one question: is it a mechanism or a habit? Finding a route around a wall is a mechanism any program could use, so it lives in Kinetra. That Space pauses a running world is a habit of these labs, so it lives in the shared layer. That an enemy gives up after a while is a rule of one game, so it lives in that lab. The [agent guide](Work-agent-guide#lab-boundaries) holds the exact boundaries.
 
 ## What a player finds in every lab
 
 Learn these once and they work everywhere:
 
-- **Settings.** The SETTINGS button or Ctrl opens a panel, and the lab stands still while it is open. Its rows are the same in every lab ([panels in every lab](Launcher-overlays)).
-- **Debug mode.** Shift+Ctrl opens a menu that shows what the lab is thinking and lets you change its values while it runs ([debug menu](Launcher-overlays-debug)). In debug mode Space pauses, T takes one step and V slows time down ([time and speed](Launcher-overlays-time)).
+- **Settings.** The SETTINGS button or Ctrl opens a panel, and the lab stands still while it is open. The same rows stand in the same order everywhere; Reversi leaves out those it has no use for ([panels in every lab](Launcher-overlays)).
+- **Debug mode.** Shift+Ctrl opens a menu that shows what the lab is thinking and lets you change its values while it runs ([debug menu](Launcher-overlays-debug)). In debug mode Space pauses, T takes one step and V slows time down ([time and speed](Launcher-overlays-time)). Reversi has no debug mode: its board waits for you anyway.
 - **Help on request.** The `?` button explains whatever you point at ([below](#explain-cards)).
-- **Touch.** Every lab can be played with fingers. In Demo and Dotio you steer someone; in Evo and i4sim you only move the camera ([touch and pointer](Shared-controls)).
-- **A look of its own.** All four use one calm style, each with its own accent, and share one switch for flashes and one for sound ([look and sound](Shared-look)).
+- **Touch.** Every lab can be played with fingers. In Demo and Dotio you steer someone; in Evo and i4sim you only move the camera; in Reversi you tap a square ([touch and pointer](Shared-controls)).
+- **A look of its own.** They use one calm style, each with its own accent, and share one switch for flashes and one for sound ([look and sound](Shared-look)).
 - **A memory.** A few settings and records survive a restart ([saved data](Shared-saved-data)).
 
 For whoever wants to look inside a run from outside, with a log, a recording or a program that plays, there is [diagnostics](Shared-diagnostics).
@@ -89,6 +92,7 @@ That starts the [launcher](Launcher). Each lab also has a program of its own, wh
 ./build/kinetra_dotio --difficulty medium --frames 120
 ./build/kinetra_i4sim --frames 120
 ./build/kinetra_evo --seed 1 --frames 120
+./build/kinetra_reversi --seed 1 --frames 120
 ```
 
 ## Verification

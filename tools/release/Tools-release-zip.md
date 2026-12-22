@@ -75,7 +75,7 @@ To build the zip, you need the cross compiler from the [Windows page](Shared-win
 
 ```sh
 cmake --preset windows
-cmake --build --preset windows --target kinetra kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo
+cmake --build --preset windows --target kinetra kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo kinetra_reversi
 tools/release/package_windows.sh build-windows dist/Kinetra-Lab-windows-x64.zip
 ```
 

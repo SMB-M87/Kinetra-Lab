@@ -1,8 +1,8 @@
 # The launcher: one program that starts every lab
 
-Start one program, see four pictures, pick one and play. That is the launcher: the front door of Kinetra-Lab, on the desktop and in the browser. When you are done with a lab it brings you back, and you pick the next without starting anything anew.
+Start one program, see a picture of each lab, pick one and play. That is the launcher: the front door of Kinetra-Lab, on the desktop and in the browser. When you are done with a lab it brings you back, and you pick the next without starting anything anew.
 
-![The launcher: the four labs as picture cards](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png)
+![The launcher: the first four labs as picture cards](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png)
 
 ## Table of contents
 
@@ -19,7 +19,7 @@ Subpages: [Launcher options](Launcher-options) · [Scenes and data](Launcher-fil
 
 ## How it works
 
-Run `./build/kinetra`. The first page shows a card for each lab: Demo, Dotio, i4sim and Evo. Move the pointer over a card, or go to it with the arrow keys or a gamepad, and it grows and tells what it is. A click or Enter opens it.
+Run `./build/kinetra`. The menu shows a card for each lab: Demo, Dotio, i4sim, Evo and Reversi. Four cards fit on the screen; `<` and `>` turn to the rest, so Reversi is behind `>`. Move the pointer over a card, or go to it with the arrow keys or a gamepad, and it grows and tells what it is. A click or Enter opens it.
 
 A lab's card opens a second page, with a card for each way to play that lab. Pick one there and it starts. There is never a third page.
 
@@ -30,14 +30,14 @@ stateDiagram-v2
     Labs --> Choices: a lab's card
     Choices --> Labs: LAUNCHER or M
     Choices --> Playing: a card
-    Playing --> Choices: SCENARIOS, DIFFICULTY,<br/>BLUEPRINTS or HABITATS
+    Playing --> Choices: SCENARIOS, DIFFICULTY,<br/>BLUEPRINTS, HABITATS<br/>or OPPONENTS
     Playing --> [*]: EXIT
     Labs --> [*]: EXIT
 ```
 
 *Takeaway:* two pages, then you play. The first button of a lab's settings brings you back to the page you came from, with your last choice selected.
 
-A page holds four cards; `<` and `>` turn to the next. Every start makes a fresh world. Go back to the menu and the run you left is gone; the launcher keeps no paused game in the background.
+Every start makes a fresh world. Go back to the menu and the run you left is gone; the launcher keeps no paused game in the background.
 
 At the start the launcher draws a random *seed*, the number that all chance in a world follows from, and prints it. Start with `--seed` and that number, and you get the same worlds again ([launcher options](Launcher-options)).
 
@@ -47,10 +47,11 @@ At the start the launcher draws a random *seed*, the number that all chance in a
 - **Dotio** has its four difficulties, EASY to LEGENDARY, each with one line about what it means. A pick starts a round. Without one, it is the difficulty you played last.
 - **i4sim** has its showcases, short scenes that each show one behavior, and then its factory floors.
 - **Evo** has three worlds: ONE LINE, OPEN WORLD and RIVER. All three start at once, because the creatures that found them have been to school before the program was built.
+- **Reversi** has a card for each opponent, with one line about how it chooses its moves. There is one, RANDOM.
 
 ![The four difficulties of Dotio](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher-difficulty.png)
 
-The labs supply these names and lines themselves. The launcher only sets them out, so that a scene is called the same everywhere. How to play each is on its own page: [Demo](Demo), [Dotio](Dotio-playing), [i4sim](I4sim), [Evo](Evo).
+The labs supply these names and lines themselves. The launcher only sets them out, so that a scene is called the same everywhere. How to play each is on its own page: [Demo](Demo), [Dotio](Dotio-playing), [i4sim](I4sim), [Evo](Evo), [Reversi](Reversi).
 
 ## Cards that play
 
@@ -58,11 +59,11 @@ A card shows a still picture until you point at it. Then, for most cards, the la
 
 That is the real lab, running without your input, and it must leave no trace. It gets a memory of its own that forgets everything. So a preview is silent, writes no file, and does not become "the difficulty you played last". It is gone before the lab you pick is started.
 
-Some cards keep their still picture: Evo's worlds, a scene you wrote yourself, and i4sim's own screen for choosing a floor. The same goes for any lab whose preview cannot start, so a fault there costs you a moving picture and nothing more.
+Some cards keep their still picture: Evo's worlds, Reversi's opponents, a scene you wrote yourself, and i4sim's own screen for choosing a floor. The same goes for any lab whose preview cannot start, so a fault there costs you a moving picture and nothing more.
 
 ## Leaving a lab
 
-Open the settings with Ctrl or the SETTINGS button. The first button leads back: SCENARIOS in Demo, DIFFICULTY in Dotio, BLUEPRINTS in i4sim, HABITATS in Evo. EXIT ends the program.
+Open the settings with Ctrl or the SETTINGS button. The first button leads back: SCENARIOS in Demo, DIFFICULTY in Dotio, BLUEPRINTS in i4sim, HABITATS in Evo, OPPONENTS in Reversi. EXIT ends the program.
 
 The launcher claims no key while you play. Escape belongs to the lab, and only Evo uses it to leave. [Leaving a lab](Launcher-overlays-navigation) lists every way out.
 
@@ -70,7 +71,7 @@ In the browser a page cannot close itself. There the menu shows no EXIT, and eve
 
 ## One lab on its own
 
-`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim` and `kinetra_evo` each start their lab at once, with options of their own. They run in the same loop with the same pages, only with a single lab on the first one. A button that leads to a page thus works there too.
+`kinetra_demo`, `kinetra_dotio`, `kinetra_i4sim`, `kinetra_evo` and `kinetra_reversi` each start their lab at once, with options of their own. They run in the same loop with the same pages, only with a single lab on the first one. A button that leads to a page thus works there too.
 
 They keep the same settings and data as the launcher. Only the rows about your data are missing from the settings: DATA FOLDER, or on the web EXPORT, IMPORT and THIS BROWSER, are the launcher's own ([scenes and data](Launcher-files)).
 

@@ -1,90 +1,103 @@
-# Reversi: a board game of turning discs
+# Reversi: a board game against the computer
 
-Reversi is a board game for two: you place a disc, and every enemy disc caught in a line between it and another of yours changes color. When neither side can place a disc, whoever has the most wins. Lab has the rules of this game, ready for a computer to search. There is no window, program or opponent yet. This page explains how the rules are stored and what you may rely on.
+Reversi is a board game for two. You place a disc, and every enemy disc caught in a line between it and another of yours changes color. Here you play it against the computer, in a window, on a phone or in the browser. This page tells how a game goes, how the lab keeps one, and how to give it another opponent.
+
+![A game of Reversi: the board, and beside it the score and whose turn it is](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/sketches/1303/built-desktop.png)
 
 ## Table of contents
 
-- [One move, step by step](#one-move-step-by-step)
-- [The board as two numbers](#the-board-as-two-numbers)
-- [Passing and the end](#passing-and-the-end)
-- [A game the engine can search](#a-game-the-engine-can-search)
+- [Playing a game](#playing-a-game)
+- [Whose turn it is](#whose-turn-it-is)
+- [A game is its seed and its moves](#a-game-is-its-seed-and-its-moves)
+- [The opponent](#the-opponent)
+- [The screen](#the-screen)
 - [Invariants and contracts](#invariants-and-contracts)
 - [Common changes](#common-changes)
 - [Tests](#tests)
 
 [Labs](Labs) · [Documentation index](Home)
 
-## One move, step by step
+Subpages: [The rules](Reversi-rules)
 
-Black begins, with two discs of each color crosswise in the middle. Suppose black places a disc on d3. White's disc on d4 now lies between it and black's disc on d5, so it turns black. Black has four discs and white one. All eight directions count, and one move can turn discs in several of them at once.
+## Playing a game
 
-A move that turns nothing is not allowed. That one rule decides everything else: where you may place a disc, when you have to pass, and when the game is over.
+Choose REVERSI in [the launcher](Launcher) and pick an opponent, or start the lab on its own:
 
-## The board as two numbers
-
-A computer that looks ahead copies and scans the board millions of times, so the board has to be small. There are 64 squares, and a 64-bit number has 64 bits. One number therefore holds all black discs, and a second all white ones. Such a number is called a *bitboard*. Together with whose turn it is, they form a `Position`.
-
-Square a1 is bit 0, h1 is bit 7 and a8 is bit 56. The next column is one bit further and the next row eight. So "one step to the right" is a shift of the whole number by one bit, for all discs at the same time. A disc in the last column must not reappear in the first column of the next row, and so each direction leaves out the column that would fall off the board.
-
-The rules are functions in [board.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/board.h) that take a position and never change it:
-
-- `placements` gives every square where a side may place a disc, as a bitboard.
-- `flips` gives the discs that one placement would turn.
-- `legal` tells whether a move is allowed, and `play` returns the position after it.
-- `finished`, `outcome` and `disc_difference` tell whether the game is over, who won, and how far black is ahead.
-
-## Passing and the end
-
-Sometimes you cannot place a disc while your opponent still can. You then have to pass.
-
-```mermaid
-flowchart TD
-    Turn{"Can the side to move<br/>place a disc?"} -->|yes| Place["It must place one"]
-    Turn -->|no| Other{"Can the other side?"}
-    Other -->|yes| Pass["It must pass"]
-    Other -->|no| End["The game is over"]
-    Place -->|"the turn changes"| Turn
-    Pass -->|"the turn changes"| Turn
+```sh
+./build/kinetra_reversi
+./build/kinetra_reversi --seed 1
 ```
 
-*Takeaway:* there is never a choice between placing and passing, and the discs alone tell when the game is over.
+You are Black and begin. A ring marks every square where you may place a disc; click or tap one. The discs you enclosed turn over, a dot marks the disc placed last, and it is the opponent's turn. Whoever has the most discs when neither side can move wins. The count halfway says little, because one move can turn a whole line back. A corner is different: no line can enclose a disc there, so it stays yours.
 
-A pass is a move of its own, `pass_move`: a `Move` without a square. The engine's search needs that, because it expects at least one move in every position that is not finished.
+NEW GAME or R clears the board. Ctrl opens the settings, where OPPONENTS leads back to the choice of opponent. Leave the lab and the game is gone.
 
-The end is worked out from the discs, and not by counting two passes in a row. The same discs with the same side to move are therefore always the same position, however the game got there. The search remembers positions, and it relies on this.
+## Whose turn it is
 
-## A game the engine can search
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Choosing
+    Choosing --> Thinking: you place a disc
+    Thinking --> Choosing: it places a disc
+    Choosing --> Passing: the next side has no move
+    Thinking --> Passing: the next side has no move
+    Passing --> Choosing: your turn
+    Passing --> Thinking: its turn
+    Choosing --> Over: nobody has a move
+    Thinking --> Over: nobody has a move
+```
 
-`Game` in [game.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/game.h) describes Reversi in the form that [Kinetra's game search](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation-game-search) asks for. Black wants a high value, white a low one.
+*Takeaway:* the board takes your press in one stage only, and a pass is a stage you can see.
 
-- **A finished game** is worth the disc difference times `final_disc_value`, a million. Black winning by 10 discs is worth 10,000,000. Every real win thus beats every estimate, and dividing by a million gives the exact result back.
-- **An unfinished game** is estimated by the plain disc difference. That is a weak guess, because discs turn back easily. A strong opponent needs an estimate of its own.
-- **The hash** of a position is computed from the discs and the turn each time it is asked for. The position stores no copy that could go out of date.
+The opponent waits half a second before it moves, so that you can follow what happens. A side that cannot move has to pass. The screen says so for 1.8 seconds and then passes by itself, because a turn skipped without a word looks like a fault.
+
+The game stands still while the settings are open, and also in [explain mode](Shared-cards): you can read about a square without placing a disc on it.
+
+These stages are `Table` in [table.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/table.h). It counts time and holds the game, and draws nothing.
+
+## A game is its seed and its moves
+
+How do you store a game so that you can play it again? The lab keeps four things: a seed, the opponent, your color and the list of moves. That is a `Match` in [match.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/match.h), and the board follows from it.
+
+An opponent that plays by chance needs a random draw each turn. Its number for a turn is computed from the game's seed and how many moves were played. No random generator runs along that would have to be saved too. The same seed and the same presses therefore give the same game, passes included.
+
+NEW GAME adds one to the seed: another game each time, and still one you can repeat with `--seed`. The program prints the seed it starts with.
+
+## The opponent
+
+There is one, RANDOM. It places a disc on any square it may, without looking at what that does.
+
+Every opponent stands behind one function in [opponents.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/opponents.h): `answer` gets the opponent, the position and the number for this turn, and returns an `Answer` with the move. `opponent_cards` holds the name and the line of text of each, in the order of the `Opponent` values. The launcher makes its cards from that list.
+
+## The screen
+
+A wide window has the board with a panel beside it. A tall one, such as a phone held upright, has the score above the board and the button below it. `layout_for` in [layout.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/layout.h) decides which, by asking where the board can be larger. It also keeps an area free, `Layout::insight`, for showing what an opponent considers.
+
+The lab has no statistics and no debug mode, so [its settings](Launcher-overlays#settings-policy) leave those rows out.
 
 ## Invariants and contracts
 
-- **An illegal move throws.** `play` throws `std::invalid_argument` for a square that turns nothing, and for a pass while a disc can be placed or the game is over. A faulty opponent is noticed at once. Ask `legal` first when a move comes from outside.
-- **`outcome` is empty until the game is over.** For the lead during a game, use `disc_difference`: above zero, black is ahead.
-- **Moves come in square order,** a1 first. Of equally good moves the search takes the first, so another order can change which move it picks.
-- **An estimate stays well below `final_disc_value`,** on both sides of zero. Otherwise it could outrank a win.
-- **The rules know no window and no file.** They are the library `kinetra_reversi_logic`, which links what [every lab's logic](Shared-architecture-targets#the-layers-of-one-lab) links.
+- **An illegal move throws and changes nothing.** `Match::play` passes on the `std::invalid_argument` of [the rules](Reversi-rules#invariants-and-contracts). `Table::place` is for presses: it returns `false` when it is not your turn or the square is not allowed.
+- **Ask the opponent in its own turn only.** Otherwise `Match::opponent_answer` throws `std::logic_error`. `answer` returns a pass when there is no other move, and throws when the game is over.
+- **One frame makes at most one move,** however long the frame took. So you see every move, also after a hitch.
+- **A match knows no window and no clock.** `Match` and the opponents are in `kinetra_reversi_logic`; only `Table` and what draws are in `kinetra_reversi_presentation`.
 
 ## Common changes
 
-**Give the search a better estimate.** Write a game type with its own `evaluate`, and keep the rules in `board.h` as the only ones.
+**Add an opponent.** Add a value to `Opponent`, its card to `opponent_cards` and its case to `answer`. Then make the picture for its card in the launcher ([cards and their pictures](Launcher-code#cards-and-their-pictures)); `kinetra_menu` fails without it.
 
-**Change the rules or make them faster.** Run the tests below, the slow one included. A fault in one rare corner changes the counts.
+**Put something new on the screen.** Give it an explain card in [cards.md](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/docs/cards.md) and [make the header again](Shared-cards#writing-a-card).
 
-**Write a test.** [positions.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/tests/include/reversi/testing/positions.h) lets you name a square, `sq("d3")`, and draw a board as rows of text with `diagram`. Link `kinetra_reversi_testing` for it.
+**Change the rules or the search's estimate.** That is on the page of [the rules](Reversi-rules#common-changes).
 
 ## Tests
 
-How do you know that rules are right in positions nobody thought of? Count them. *Perft* plays every possible line of moves up to a depth and counts where they end: 4 after one move, 12 after two, 3,005,288 after nine. These counts are known, and a single wrong flip changes them.
-
-Other tests compare the bitboards with a plain walk from square to square in 200 random games, and compare the search with trying everything near the end of a game.
+`kinetra_reversi_play` plays whole games through the real session without a window: by mouse in a desktop's size and by touch in a phone's, with seeds that hold passes for both sides. It also checks the stages and the layout in many window sizes. `kinetra_reversi_graphics` draws the real screen. The tests of the match itself run with those of the rules.
 
 ```sh
 ctest --preset dev -R '^kinetra_reversi'
+ctest --preset graphics -R '^kinetra_reversi_graphics'
 ```
 
-This includes the count at depth nine, `kinetra_reversi_perft`. It is labelled `slow`, so CI runs it only on `main`.
+The first line includes the slow count of [the rules' tests](Reversi-rules#tests).

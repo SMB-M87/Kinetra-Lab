@@ -2,7 +2,7 @@
 
 Kinetra-Lab is a collection of small worlds you can play with and look inside: a crowd that finds its way, a survival game in an endless maze, a factory floor full of moving machines, and creatures that evolve. They are called labs. All four run on the same engine, [Kinetra](https://github.com/SMB-M87/Kinetra), and one launcher starts them.
 
-![The launcher with the four labs](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png)
+![The launcher with its first four labs](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png)
 
 You need no knowledge of the engine to start here. To play, take the [quick start](Project-overview#quick-start) or the ready-made build for Windows from the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases). To get an impression first, watch one of the [videos](Releases#videos).
 
@@ -55,7 +55,9 @@ Creatures with small brains learn from watching the other labs, and then evoluti
 
 ### Reversi
 
-The board game in which caught discs change color. Only its rules exist so far, so there is nothing to play yet. [Reversi](Reversi) explains them.
+The board game in which caught discs change color. You place yours by mouse or tap, against an opponent that plays by chance, and the board shows every move you can make.
+
+[Reversi](Reversi) tells how to play, and [its rules](Reversi-rules) how a board fits in two numbers.
 
 ### Skatepark
 
@@ -72,10 +74,7 @@ A park of ramps, rails and stairs, which you can look at from above but not ride
 ```mermaid
 flowchart TD
     Overview["Project overview"] --> Labs["What the labs share"]
-    Labs --> Demo
-    Labs --> Dotio
-    Labs --> I4sim["i4sim"]
-    Labs --> Evo
+    Labs --> Each["A page per lab: Demo, Dotio,<br/>i4sim, Evo and Reversi"]
     Overview --> Launcher["Launcher"]
     Labs --> Tools["Tools that look inside"]
     Tools --> History["History: measurements"]

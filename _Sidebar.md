@@ -237,7 +237,8 @@
 <details>
 <summary><b>Reversi</b></summary>
 
-- [Reversi: a board game of turning discs](Reversi)
+- [Reversi: a board game against the computer](Reversi)
+- [The rules of Reversi](Reversi-rules)
 
 </details>
 
