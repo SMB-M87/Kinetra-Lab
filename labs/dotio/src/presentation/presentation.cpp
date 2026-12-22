@@ -551,8 +551,9 @@ std::vector<ui::StatusRow> statistics_rows(Application &application) {
     return rows;
 }
 
-bool overlap(ui::Rect a, ui::Rect b) {
-    return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
+bool overlap(const ui::Rect &a, const ui::Rect &b) {
+    const auto box = [](const ui::Rect &rect) { return kinetra::Aabb{rect.corner, rect.corner + rect.size}; };
+    return box(a).overlaps(box(b));
 }
 
 }
@@ -611,6 +612,12 @@ HudLayout hud_layout(Application &application, Vec2 viewport, const ui::TouchCon
         if (hud.strip.panel.size.y > room) {
             hud.statistics_scale *= room / hud.strip.panel.size.y;
             hud.strip = strip_at(above);
+        }
+        const auto map = map_layout(application, look, viewport, false, places).corner;
+        if (map && overlap(hud.strip.panel, *map)) {
+            const float beside = map->left() - hud::margin - hud.strip.panel.size.x;
+            if (beside >= hud::margin)
+                hud.strip = strip_at({beside, above.y});
         }
     }
     return hud;

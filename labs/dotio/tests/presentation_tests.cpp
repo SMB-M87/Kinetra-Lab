@@ -548,6 +548,46 @@ TEST_CASE("Dotio's strip stays clear of the corner map and of the inspector's sp
         }
 }
 
+TEST_CASE("Dotio's strip above bars the player moved up stays clear of the corner map (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    rates(application, 144);
+    const auto theme = dotio::theme();
+    for (const bool debug : {false, true})
+        for (const Vec2 viewport : {Vec2{390, 844}, Vec2{568, 320}, Vec2{640, 360}, Vec2{667, 375},
+                                    Vec2{844, 390}, Vec2{1280, 800}})
+            for (const bool touch : {false, true}) {
+                application.debug = debug;
+                auto controls = dotio::touch_controls();
+                dotio::Actions read;
+                read.device = touch ? kinetra::Device::touch : kinetra::Device::keyboard;
+                controls.read(SyntheticInput{}.next_frame(), dotio::bindings(), read, viewport);
+                const Vec2 room =
+                    viewport - dotio::hud_layout(application, viewport, &controls).bars_group.size;
+                const auto map = dotio::map_layout(application, theme, viewport, false).corner;
+                REQUIRE(map.has_value());
+                for (int step = 0; step < 33 * 33; ++step) {
+                    const int row = step / 33;
+                    const Vec2 share{float(step % 33) / 32, float(row) / 32};
+                    CAPTURE(viewport.x);
+                    CAPTURE(debug);
+                    CAPTURE(touch);
+                    CAPTURE(share.x);
+                    CAPTURE(share.y);
+                    dotio::HudPlaces places;
+                    places.bars.placement = kinetra::ui::Placement{kinetra::ui::Anchor::top_left,
+                                                                   Vec2{room.x * share.x, room.y * share.y} /
+                                                                       DebugMenu::scale(viewport)};
+                    const auto hud = dotio::hud_layout(application, viewport, &controls, places);
+                    if (!apart(hud.bars_group, *map))
+                        continue;
+                    CHECK(apart(hud.strip.panel, *map));
+                    CHECK(apart(hud.strip.panel, hud.bars_group));
+                    CHECK(hud.strip.panel.left() >= 0);
+                }
+            }
+}
+
 TEST_CASE("Dotio's UPS meter measures against the set rate times the slow motion's speed (#1237)") {
     dotio::Application application(42);
     application.statistics = true;
@@ -708,11 +748,11 @@ void ai_label_placement(Runtime &runtime, dotio::Application &application) {
 int statistics_bands(const Runtime &runtime, const kinetra::ui::Rect &panel) {
     std::vector<bool> rows;
     statistics_pixels(runtime, panel, &rows);
-    int bands = 0;
-    bool previous = false;
+    constexpr int line_gap = 5;
+    int bands = 0, dark = line_gap;
     for (const bool row : rows) {
-        bands += row && !previous;
-        previous = row;
+        bands += row && dark >= line_gap;
+        dark = row ? 0 : dark + 1;
     }
     return bands;
 }
