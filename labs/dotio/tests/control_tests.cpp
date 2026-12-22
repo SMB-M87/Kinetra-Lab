@@ -567,3 +567,115 @@ TEST_CASE("observe answers at most one wall per feeler, east first and then coun
         last = index;
     }
 }
+
+namespace {
+
+kinetra::Vec2 center_of(int row, int column) {
+    return dotio::Grid::origin + kinetra::Vec2{(float(column) + 0.5f) * dotio::Grid::cell_size,
+                                               (float(row) + 0.5f) * dotio::Grid::cell_size};
+}
+
+struct WallBetween {
+    kinetra::Vec2 left{}, right{};
+};
+
+std::optional<WallBetween> wall_between(dotio::Simulation &world) {
+    for (int row = 1; row + 1 < dotio::Grid::rows; ++row)
+        for (int column = 1; column + 2 < dotio::Grid::columns; ++column)
+            if (world.grid().cell(row, column) == 0 && world.grid().cell(row, column + 1) != 0 &&
+                world.grid().cell(row, column + 2) == 0)
+                return WallBetween{center_of(row, column), center_of(row, column + 2)};
+    return std::nullopt;
+}
+
+dotio::Enemy *lone_enemy(dotio::ControlledRun &run) {
+    dotio::Enemy *lone = nullptr;
+    for (int frame = 0; frame < 600 && !lone; ++frame) {
+        run.frame();
+        for (auto &enemy : run.application().simulation().get_enemies())
+            if (enemy.is_active && !lone)
+                lone = &enemy;
+    }
+    for (auto &enemy : run.application().simulation().get_enemies())
+        if (&enemy != lone)
+            enemy.is_active = false;
+    return lone;
+}
+
+}
+
+TEST_CASE("observe answers the player's mana and cooldown, and a shot costs both") {
+    dotio::ControlledRun run(7, dotio::Difficulty::easy);
+    kinetra::ControlInterpreter control(run.target());
+    const auto before = observed(control).at("player");
+    CHECK(before.at("mana").number() == doctest::Approx(100));
+    CHECK(before.at("max_mana").number() == doctest::Approx(100));
+    control.execute("shoot 1000 0");
+    double least = 100;
+    double longest = 0;
+    for (int frame = 0; frame < 60; ++frame) {
+        run.frame();
+        const auto player = observed(control).at("player");
+        least = std::min(least, player.at("mana").number());
+        longest = std::max(longest, player.at("cooldown").number());
+    }
+    CHECK(least < 91);
+    CHECK(longest > 10);
+    CHECK(longest <= 20);
+}
+
+TEST_CASE("observe answers an enemy's hits left, and no sight of it through a wall") {
+    dotio::ControlledRun run(7, dotio::Difficulty::legendary);
+    kinetra::ControlInterpreter control(run.target());
+    auto *enemy = lone_enemy(run);
+    REQUIRE(enemy);
+    auto &world = run.application().simulation();
+    const auto wall = wall_between(world);
+    REQUIRE(wall);
+    world.get_player().body.position = wall->left;
+    enemy->body.position = wall->right;
+    enemy->hits_remaining = 3;
+    const auto hidden = observed(control).at("enemies").array();
+    REQUIRE(hidden.size() == 1);
+    CHECK(hidden[0].at("hits").number() == 3);
+    CHECK_FALSE(hidden[0].at("sight").boolean());
+
+    enemy->body.position = wall->left + kinetra::Vec2{10, 0};
+    CHECK(observed(control).at("enemies").array().at(0).at("sight").boolean());
+}
+
+TEST_CASE("observe answers how many enemies see each open spot around the player, frozen ones left out") {
+    dotio::ControlledRun run(7, dotio::Difficulty::legendary);
+    kinetra::ControlInterpreter control(run.target());
+    auto *enemy = lone_enemy(run);
+    REQUIRE(enemy);
+    auto &world = run.application().simulation();
+    const auto wall = wall_between(world);
+    REQUIRE(wall);
+    world.get_player().body.position = wall->left;
+    enemy->body.position = wall->right;
+    enemy->frozen = false;
+    const auto offset = world.world_offset();
+    const auto spots = observed(control).at("spots").array();
+    REQUIRE(!spots.empty());
+    CHECK(spots.size() <= 8);
+    for (const auto &spot : spots) {
+        const auto place =
+            dotio::from_world({float(spot.at("x").number()), float(spot.at("y").number())}) - offset;
+        CHECK(kinetra::distance(place, wall->left) == doctest::Approx(dotio::Grid::cell_size).epsilon(0.001));
+        kinetra::Vec2 hit{};
+        const bool clear = !world.grid().is_intersecting_any_cell({enemy->body.position, place}, hit);
+        CHECK(spot.at("watchers").number() == (clear ? 1 : 0));
+        CHECK_FALSE(world.grid().is_intersecting_any_cell({wall->left, place}, hit));
+    }
+    enemy->body.position = wall->left + kinetra::Vec2{10, 0};
+    double seen_by_one = 0;
+    const auto open_spots = observed(control).at("spots").array();
+    for (const auto &spot : open_spots)
+        seen_by_one += spot.at("watchers").number();
+    CHECK(seen_by_one > 0);
+    enemy->frozen = true;
+    const auto unwatched = observed(control).at("spots").array();
+    for (const auto &spot : unwatched)
+        CHECK(spot.at("watchers").number() == 0);
+}

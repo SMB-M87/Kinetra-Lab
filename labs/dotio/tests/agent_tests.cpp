@@ -667,3 +667,96 @@ TEST_CASE("an observation without walls turns as one that sees no walls") {
     CHECK(dotio::rule_turn(without, weights, {}) ==
           dotio::rule_turn(seen_with_walls(enemies, {}), weights, {}));
 }
+
+namespace {
+
+kinetra::ControlValue with(const kinetra::ControlValue &value, kinetra::ControlObject more) {
+    auto fields = value.object();
+    for (auto &field : more)
+        fields.push_back(std::move(field));
+    return kinetra::ControlValue(std::move(fields));
+}
+
+kinetra::ControlValue seen_as(kinetra::ControlArray enemies, kinetra::ControlObject player,
+                              kinetra::ControlArray spots = {}) {
+    const auto me = with(body(0, 0, 0, 0), std::move(player));
+    return kinetra::ControlObject{{"player", with(me, {{"bolt_speed", 0.25}})},
+                                  {"enemies", std::move(enemies)},
+                                  {"arrows", kinetra::ControlArray{}},
+                                  {"spots", std::move(spots)}};
+}
+
+kinetra::ControlValue spot_at(double x, double y, int watchers) {
+    return kinetra::ControlObject{{"x", x}, {"y", y}, {"watchers", watchers}};
+}
+
+}
+
+TEST_CASE("the rules player holds its fire at an enemy behind a wall, unless it is within blind_range") {
+    dotio::RuleWeights weights;
+    weights.blind_range = 0;
+    const auto hidden = with(enemy(4, 0, 0, 0), {{"sight", false}});
+    CHECK_FALSE(dotio::rule_turn(seen({hidden}, {}), weights, {}).shoot);
+    CHECK(dotio::rule_turn(seen({with(enemy(4, 0, 0, 0), {{"sight", true}})}, {}), weights, {}).shoot);
+    weights.blind_range = 5;
+    CHECK(dotio::rule_turn(seen({hidden}, {}), weights, {}).shoot);
+}
+
+TEST_CASE("the rules player prefers a wounded enemy over a nearer healthy one, by wounded_first") {
+    dotio::RuleWeights weights;
+    const kinetra::ControlArray enemies{with(enemy(4, 0, 0, 0), {{"hits", 4}}),
+                                        with(enemy(0, 6, 0, 0), {{"hits", 1}})};
+    weights.wounded_first = 1;
+    const auto wounded = dotio::rule_turn(seen(enemies, {}), weights, {});
+    REQUIRE(wounded.shoot);
+    CHECK(wounded.shoot->y == doctest::Approx(6));
+    weights.wounded_first = 0;
+    const auto nearest = dotio::rule_turn(seen(enemies, {}), weights, {});
+    REQUIRE(nearest.shoot);
+    CHECK(nearest.shoot->x == doctest::Approx(4));
+}
+
+TEST_CASE("under mana_reserve the rules player only takes a finishing shot") {
+    dotio::RuleWeights weights;
+    weights.mana_reserve = 30;
+    const auto turn = [&](double mana, int hits) {
+        return dotio::rule_turn(
+            seen_as({with(enemy(4, 0, 0, 0), {{"hits", hits}})}, {{"mana", mana}, {"max_mana", 100}}),
+            weights, {});
+    };
+    CHECK_FALSE(turn(29, 2).shoot);
+    CHECK(turn(29, 1).shoot);
+    CHECK(turn(30, 2).shoot);
+}
+
+TEST_CASE("the rules player steps to the spot fewer enemies watch, more so with little mana") {
+    auto weights = still_weights();
+    weights.urgency = 0.1f;
+    weights.crowd_reach = 0;
+    weights.enemy_reach = 0;
+    weights.cover_push = 1;
+    weights.cover_low = 2;
+    const auto turn = [&](double mana, int watchers) {
+        return dotio::rule_turn(
+            seen_as({enemy(20, 0, 0, 0)}, {{"mana", mana}, {"max_mana", 100}}, {spot_at(0, 4, watchers)}),
+            weights, {});
+    };
+    CHECK(turn(100, 0).go.y == doctest::Approx(0.1));
+    CHECK(turn(0, 0).go.y == doctest::Approx(0.3));
+    CHECK(turn(100, 1).go == kinetra::Vec2{});
+}
+
+TEST_CASE("a hurt rules player goes to a RECOVER enemy, a healthy one does not") {
+    auto weights = still_weights();
+    weights.urgency = 0.1f;
+    weights.crowd_reach = 0;
+    weights.enemy_reach = 0;
+    weights.recover_pull = 10;
+    const auto turn = [&](double health, const std::string &state) {
+        return dotio::rule_turn(
+            seen_as({enemy(5, 0, 0, 0, state)}, {{"health", health}, {"max_health", 100}}), weights, {});
+    };
+    CHECK(turn(50, "RECOVER").go.x == doctest::Approx(0.1));
+    CHECK(turn(100, "RECOVER").go == kinetra::Vec2{});
+    CHECK(turn(50, "PURSUE").go == kinetra::Vec2{});
+}

@@ -42,6 +42,26 @@ kinetra::Vec2 stick(kinetra::Vec2 wanted) {
     return {command_part(held.x), command_part(held.y)};
 }
 
+float number_or(const kinetra::ControlValue &body, std::string_view key, float otherwise) {
+    const auto *found = body.find(key);
+    return found ? float(found->number()) : otherwise;
+}
+
+float missing_part(const kinetra::ControlValue &player, std::string_view key, std::string_view most) {
+    const auto full = number_or(player, most, 0);
+    return full > 0 ? 1 - number_or(player, key, full) / full : 0.f;
+}
+
+bool in_sight(const kinetra::ControlValue &enemy) {
+    const auto *sight = enemy.find("sight");
+    return !sight || sight->boolean();
+}
+
+bool watches(const kinetra::ControlValue &enemy) {
+    const auto *frozen = enemy.find("frozen");
+    return in_sight(enemy) && !(frozen && frozen->boolean());
+}
+
 kinetra::Vec2 away_from(kinetra::Vec2 offset) {
     return kinetra::length(offset) > 0 ? kinetra::normalized(offset) : kinetra::Vec2{};
 }
@@ -166,6 +186,18 @@ AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weight
                 push += kinetra::normalized(offset) * (weights.wall_push / distance);
         }
 
+    if (const auto *spots = seen.find("spots")) {
+        const auto &enemies = seen.at("enemies").array();
+        const auto watched = float(std::count_if(enemies.begin(), enemies.end(), watches));
+        const auto cover = weights.cover_push + weights.cover_low * missing_part(player, "mana", "max_mana");
+        for (const auto &spot : spots->array())
+            if (watched > 0)
+                push += away_from(point_of(spot) - me) *
+                        (cover * (watched - float(spot.at("watchers").number())) / watched);
+    }
+
+    const auto mana = number_or(player, "mana", weights.mana_reserve);
+    const auto hurt = missing_part(player, "health", "max_health");
     std::optional<float> soonest;
     kinetra::Vec2 aim{};
     for (const auto &enemy : seen.at("enemies").array()) {
@@ -180,12 +212,19 @@ AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weight
             const auto strength = weights.enemy_push + (kamikaze ? weights.kamikaze_push : 0.f);
             push += kinetra::normalized(offset) * (strength / distance);
         }
-        if (distance > weights.shot_range)
+        if (distance > 0 && enemy.at("state").text() == "RECOVER")
+            push -= kinetra::normalized(offset) * (weights.recover_pull * hurt / distance);
+        const auto hits = number_or(enemy, "hits", 1);
+        if (distance > (in_sight(enemy) ? weights.shot_range : weights.blind_range) ||
+            (hits > 1 && mana < weights.mana_reserve))
             continue;
         const auto time = kinetra::intercept_time(
             position - me, velocity, float(player.at("bolt_speed").number()), equal_speed_tolerance);
-        if (time && (!soonest || *time < *soonest)) {
-            soonest = time;
+        if (!time)
+            continue;
+        const auto wait = *time * (1 + weights.wounded_first * (hits - 1));
+        if (!soonest || wait < *soonest) {
+            soonest = wait;
             aim = position + velocity * (*time * weights.aim_lead);
         }
     }

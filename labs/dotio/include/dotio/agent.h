@@ -39,6 +39,12 @@ struct RuleWeights {
     float calm = 0.05f;
     float shot_range = 16;
     float aim_lead = 1;
+    float blind_range = 1;
+    float wounded_first = 0.5f;
+    float mana_reserve = 20;
+    float cover_push = 0.5f;
+    float cover_low = 1;
+    float recover_pull = 2;
     friend bool operator==(const RuleWeights &, const RuleWeights &) = default;
 };
 
@@ -65,6 +71,12 @@ inline constexpr std::array rule_weight_fields{
     RuleWeightField{"calm", &RuleWeights::calm, 0.2f},
     RuleWeightField{"shot_range", &RuleWeights::shot_range, 64},
     RuleWeightField{"aim_lead", &RuleWeights::aim_lead, 2},
+    RuleWeightField{"blind_range", &RuleWeights::blind_range, 64},
+    RuleWeightField{"wounded_first", &RuleWeights::wounded_first, 4},
+    RuleWeightField{"mana_reserve", &RuleWeights::mana_reserve, 100},
+    RuleWeightField{"cover_push", &RuleWeights::cover_push, 4},
+    RuleWeightField{"cover_low", &RuleWeights::cover_low, 4},
+    RuleWeightField{"recover_pull", &RuleWeights::recover_pull, 16},
 };
 
 RuleWeights read_rule_weights(std::string_view json);

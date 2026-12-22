@@ -14,5 +14,11 @@
     "urgency": 2.3008199,
     "calm": 0.00929455,
     "shot_range": 10.551411,
-    "aim_lead": 1.065344
+    "aim_lead": 1.065344,
+    "blind_range": 10.551411,
+    "wounded_first": 0,
+    "mana_reserve": 0,
+    "cover_push": 0,
+    "cover_low": 0,
+    "recover_pull": 0
 }
