@@ -1,4 +1,6 @@
 #include "reversi/opponents.h"
+#include "reversi/presentation/game_files.h"
+#include "reversi/presentation/games_screen.h"
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/pace.h"
 #include "reversi/presentation/session.h"
@@ -15,6 +17,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -127,5 +130,62 @@ TEST_CASE("every opponent's name fits its score with the count, as it is drawn o
             const float disc = layout.opponent.size.y / 2;
             CHECK(disc + (3 * look.metrics.padding + name + count) * scale <= layout.opponent.size.x);
         }
+    }
+}
+
+TEST_CASE("your games draw the board of each move, and both sides in the chart") {
+    for (const auto &[width, height] : {std::array{1280, 800}, std::array{390, 844}, std::array{320, 568}}) {
+        CAPTURE(width);
+        kinetra::Runtime runtime("Reversi games", width, height);
+        runtime.poll(false);
+        runtime.reader().read_back(true);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        Match match({.seed = 1});
+        while (match.turn() != Turn::over)
+            match.play(testing::moves_of(match.position()).front());
+        REQUIRE(keep_game(*store, saved_game(match, std::chrono::sys_seconds{})));
+        const auto session = create_session({.seed = 4}, kinetra_lab::guide_memory(store, "reversi"));
+        kinetra::SyntheticInput input;
+        const auto frame = [&] {
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+            session->render(runtime);
+        };
+        frame();
+        input.tap(kinetra::Key::g);
+        frame();
+        frame();
+        REQUIRE(session->games());
+        const GamesLayout places = games_layout(runtime.camera.viewport);
+        const Layout board{.board = places.board};
+        const auto board_matches = [&](const Position &position) {
+            for (Square square = 0; square < square_count; ++square) {
+                CAPTURE(int{square});
+                const Vec2 cell = board.square(square).size;
+                const Vec2 point = board.square(square).center() + Vec2{cell.x / 4, 0};
+                const auto color = (position.of(Side::black) & square_bit(square)) != 0 ? board_color::black
+                                   : (position.of(Side::white) & square_bit(square)) != 0
+                                       ? board_color::white
+                                       : board_color::square;
+                CHECK(shows(runtime, point, color));
+            }
+        };
+        const auto in_chart = [&](kinetra::Color color) {
+            const ui::Rect area = places.chart;
+            for (float y = area.top() + 20; y < area.bottom(); ++y)
+                for (float x = area.left(); x < area.right(); ++x)
+                    if (shows(runtime, {x, y}, color))
+                        return true;
+            return false;
+        };
+        board_matches(match.position());
+        CHECK(in_chart(board_color::newest));
+        CHECK(in_chart(theme().colors.accent));
+        for (int step = 0; step < 10; ++step) {
+            input.tap(kinetra::Key::left);
+            frame();
+            frame();
+        }
+        REQUIRE(session->games()->replay()->step() == match.moves().size() - 10);
+        board_matches(session->games()->replay()->position());
     }
 }

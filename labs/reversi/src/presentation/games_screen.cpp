@@ -211,7 +211,7 @@ void draw_disc_chart(ui::Frame &frame, ui::Rect area, const DiscChart &chart) {
         return inner.bottom() - inner.size.y * static_cast<float>(discs) / static_cast<float>(square_count);
     };
     const float half = height(square_count / 2);
-    line({inner.left(), half}, {inner.right(), half}, 1, look.colors.rule);
+    line({inner.left(), half}, {inner.right(), half}, 1, look.colors.border);
     const std::size_t step = std::min(chart.step, last);
     line({across(step), plot.top()}, {across(step), plot.bottom()}, std::max(1.f, scale), look.colors.dim);
     float word = area.left();
