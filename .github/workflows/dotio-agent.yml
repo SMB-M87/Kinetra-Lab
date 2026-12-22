@@ -13,9 +13,13 @@ on:
         required: true
         default: "60"
       seeds:
-        description: "Training seeds, A-B (the evaluation always plays 1001-1032)"
+        description: "Training seeds, A-B (keep them apart from the evaluation seeds)"
         required: true
         default: "1-16"
+      evaluation_seeds:
+        description: "Evaluation seeds, A-B: 1001-1032 give the table's score, other seeds compare two versions without looking at it"
+        required: true
+        default: "1001-1032"
       cap_seconds:
         description: "Seconds a training episode runs at most (the evaluation runs to 1200)"
         required: true
@@ -46,6 +50,7 @@ jobs:
       DIFFICULTY: ${{ matrix.difficulty }}
       GENERATIONS: ${{ inputs.generations }}
       SEEDS: ${{ inputs.seeds }}
+      EVALUATION_SEEDS: ${{ inputs.evaluation_seeds }}
       CAP_SECONDS: ${{ inputs.cap_seconds }}
       START: ${{ inputs.start }}
       OUT: dist/dotio-agent-${{ matrix.difficulty }}
@@ -76,21 +81,22 @@ jobs:
             --seeds "$SEEDS" --cap-seconds "$CAP_SECONDS" --start "$START" --jobs "$(nproc)" --out "$OUT"
           echo "TRAIN_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
-      - name: Evaluate the tuned weights against idle and flee on seeds 1001-1032
+      - name: Evaluate the tuned weights against idle and flee on the evaluation seeds
         run: |
           for policy in idle flee; do
-            build-headless/kinetra_dotio_agent --policy "$policy" --difficulty "$DIFFICULTY" --jobs "$(nproc)" \
-              --out "$OUT/evaluation" | tail -n 1
+            build-headless/kinetra_dotio_agent --policy "$policy" --difficulty "$DIFFICULTY" \
+              --seeds "$EVALUATION_SEEDS" --jobs "$(nproc)" --out "$OUT/evaluation" | tail -n 1
           done
           build-headless/kinetra_dotio_agent --policy rules --weights "$OUT/weights-$DIFFICULTY.json" \
-            --difficulty "$DIFFICULTY" --jobs "$(nproc)" --out "$OUT/evaluation" | tail -n 1
+            --difficulty "$DIFFICULTY" --seeds "$EVALUATION_SEEDS" --jobs "$(nproc)" \
+            --out "$OUT/evaluation" | tail -n 1
 
       - name: Table
         run: |
-          python3 - "$OUT" "$DIFFICULTY" "$TRAIN_SECONDS" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          python3 - "$OUT" "$DIFFICULTY" "$TRAIN_SECONDS" "$EVALUATION_SEEDS" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
           import json, sys
-          out, difficulty, seconds = sys.argv[1:4]
-          print(f"### Dotio agent, {difficulty}: trained in {seconds} s\n")
+          out, difficulty, seconds, seeds = sys.argv[1:5]
+          print(f"### Dotio agent, {difficulty}: trained in {seconds} s, evaluated on seeds {seeds}\n")
           print("| Policy | Median s | 10th percentile s | Best s | Best seed | Capped |")
           print("| --- | ---: | ---: | ---: | ---: | ---: |")
           for policy in ("idle", "flee", "rules"):
