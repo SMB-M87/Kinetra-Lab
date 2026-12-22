@@ -248,3 +248,49 @@ TEST_CASE("only the commands that were obeyed reach the record (#1203)") {
     CHECK(recorded.record.commands[0].line == "rule food 2");
     CHECK(recorded.record.commands[1].line == "hand food 1.5 -2");
 }
+
+TEST_CASE(
+    "in the window a touch that is refused changes nothing, and each that counts is told once (#1203)") {
+    Session session(settlers);
+    session.done("resume");
+    step_until(session, [&] { return !session.world().camps().empty(); });
+    session.done("pause");
+    auto &application = session.application();
+    std::vector<std::string> told;
+    application.executed = [&](std::string_view line) { told.emplace_back(line); };
+    const auto half = session.world().settings().half_extents;
+    const std::vector<kinetra::Vec2> points{session.world().camps().front().center,
+                                            {0, 0},
+                                            half,
+                                            {-half.x, half.y},
+                                            {half.x + 1, 0},
+                                            {0, -half.y - 100}};
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    std::size_t taken = 0, refusals = 0;
+    for (int round = 0; round < 4; ++round)
+        for (const auto tool : evo::hand_tools)
+            for (const auto point : points) {
+                CAPTURE(evo::hand_tool_label(tool));
+                CAPTURE(point.x);
+                CAPTURE(point.y);
+                application.hand_tool = tool;
+                const bool refused = !application.touch_refusal(tool, point).empty();
+                const auto before = application.world().fingerprint();
+                told.clear();
+                evo::Commands commands;
+                commands.hand = point;
+                application.advance(0, commands, camera);
+                if (refused) {
+                    ++refusals;
+                    CHECK(told.empty());
+                    CHECK(application.world().fingerprint() == before);
+                } else {
+                    ++taken;
+                    CHECK(told == std::vector<std::string>{evo::hand_command(tool, point)});
+                    CHECK(application.world().fingerprint() != before);
+                }
+            }
+    CHECK(taken > 5);
+    CHECK(refusals > 20);
+}

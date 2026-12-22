@@ -178,3 +178,34 @@ TEST_CASE("the SYSTEMS rows switch the world's systems, the status names what is
     row_of("RESCUE").action();
     CHECK(application.world().tick_pipeline().all_enabled());
 }
+
+TEST_CASE(
+    "with any one system off a world lives on, keeps any plants in balance and resumes the same (#993)") {
+    auto hunted = bare(12, 3);
+    hunted.food_at_start = 40;
+    hunted.food_per_second = 10;
+    hunted.ecology = evo::Ecology::flow;
+    const std::vector<evo::Founder> both{{evo::testing::chaser(), 0},
+                                         {evo::testing::chaser(), 1, evo::Role::hunter}};
+    const std::vector<evo::World> starts{evo::World(hunted, 5, both), open_world()};
+    for (std::size_t start = 0; start < starts.size(); ++start)
+        for (const auto &system : evo::tick_systems) {
+            if (!system.row)
+                continue;
+            CAPTURE(start);
+            CAPTURE(system.label);
+            auto world = starts[start];
+            switch_off(world, kinetra::system_name(system));
+            run(world, 90);
+            CHECK(world.ticks() == starts[start].ticks() + 90);
+            if (const auto *plants = world.plants()) {
+                CHECK(plants->ledger().energy_error() == 0);
+                CHECK(plants->ledger().grain_error() == 0);
+            }
+            std::istringstream in(evo::testing::stored(world));
+            auto copy = evo::World::restored(in, world.settings());
+            run(world, 30);
+            run(copy, 30);
+            CHECK(evo::testing::stored(copy) == evo::testing::stored(world));
+        }
+}
