@@ -13,7 +13,8 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
-            SOURCES tests/menu_tests.cpp tests/png_reader_tests.cpp LIBRARIES kinetra_sessions Kinetra::TestArtifacts)
+            SOURCES tests/menu_tests.cpp tests/png_reader_tests.cpp
+            LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts)
         target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
         kinetra_i4sim_bundle_blueprints(kinetra_menu_tests)
     endif()
@@ -134,7 +135,8 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         find_package(SDL2 REQUIRED)
         find_package(OpenGL REQUIRED)
         kinetra_add_doctest(kinetra_runtime_tests PREFIX kinetra_graphics
-            SOURCES tests/runtime_tests.cpp LIBRARIES kinetra_sessions SDL2::SDL2 OpenGL::GL LABELS graphics)
+            SOURCES tests/runtime_tests.cpp
+            LIBRARIES kinetra_sessions kinetra_lab_testing SDL2::SDL2 OpenGL::GL LABELS graphics)
         kinetra_i4sim_bundle_blueprints(kinetra_runtime_tests)
     endif()
 endif()
