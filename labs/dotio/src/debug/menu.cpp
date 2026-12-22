@@ -188,7 +188,8 @@ void add_layer_entries(Layers &layers, Layer &open, std::vector<kinetra::DebugEn
              ++entry)
             if (entry->label == row.label && entry->depth == 1)
                 entry->action = [&layers, &open, layer = row.layer] {
-                    layers.toggle(layer);
+                    if (open == layer || !layers.selected(layer))
+                        layers.toggle(layer);
                     if (layers.selected(layer))
                         open = layer;
                 };

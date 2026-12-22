@@ -157,9 +157,12 @@ TEST_CASE("a pinch zooms a replay in and out and keeps following you (#1171)") {
         CHECK(desk.on_player());
         for (int again = 0; again < 8; ++again)
             desk.pinch(middle, 150, 30);
-        CHECK(desk.camera.pixels_per_unit == dotio::debug_zoom_limits.minimum);
+        const float widest = desk.camera.pixels_per_unit;
+        CHECK(widest <= dotio::debug_zoom_limits.minimum);
+        desk.pinch(middle, 150, 30);
+        CHECK_MESSAGE(desk.camera.pixels_per_unit == widest, "the zoom stops at its limit");
         desk.pinch(middle, 30, 150);
-        CHECK(desk.camera.pixels_per_unit > dotio::debug_zoom_limits.minimum);
+        CHECK(desk.camera.pixels_per_unit > widest);
     }
 }
 
@@ -257,6 +260,76 @@ TEST_CASE("a tap and a mouse press on the replay's bar jump to that moment (#117
         CHECK(desk.studio.player().tick() >= middle);
         CHECK(desk.studio.player().tick() <= middle + 3);
     }
+}
+
+TEST_CASE("the replay's bar shows the moment under a held or dragged press on every frame (#1171)") {
+    for (const bool playing : {true, false})
+        for (const bool touch : {true, false}) {
+            CAPTURE(playing);
+            CAPTURE(touch);
+            Desk desk({390, 844});
+            if (!playing)
+                desk.tap(desk.button(play).center());
+            const auto &replay = desk.studio.player().replay();
+            const Rect bar = desk.bar();
+            const auto place = [&](float share) {
+                return Vec2{bar.left() + bar.size.x * share, bar.center().y};
+            };
+            const auto shows = [&](float share) {
+                CAPTURE(share);
+                const auto wanted =
+                    replay.first_tick + std::uint64_t(share * float(replay.last_tick - replay.first_tick));
+                CHECK(desk.studio.player().tick() + 1 >= wanted);
+                CHECK(desk.studio.player().tick() <= wanted + 3);
+            };
+            desk.input.move_to(place(0.9f));
+            if (touch)
+                desk.input.touch_down(1, place(0.9f));
+            else
+                desk.input.press_button(MouseButton::left);
+            desk.run(2);
+            for (int frame = 0; frame < 20; ++frame) {
+                shows(0.9f);
+                desk.run();
+            }
+            float before = 0.9f;
+            for (const float share : {0.8f, 0.6f, 0.4f, 0.2f, 0.5f, 0.3f}) {
+                if (touch)
+                    desk.input.touch_move(1, place(share));
+                else
+                    desk.input.move_to(place(share));
+                desk.run();
+                shows(before);
+                for (int frame = 0; frame < 5; ++frame) {
+                    desk.run();
+                    shows(share);
+                }
+                before = share;
+            }
+            if (touch)
+                desk.input.touch_up(1);
+            else
+                desk.input.release_button(MouseButton::left);
+            const auto held = desk.studio.player().tick();
+            desk.run(30);
+            CHECK(desk.studio.player().playing() == playing);
+            CHECK((desk.studio.player().tick() > held + 5) == playing);
+        }
+}
+
+TEST_CASE("a folded group of layers that are on opens before a press switches it off (#1171)") {
+    Desk desk({390, 844});
+    const auto &shown = desk.studio.player();
+    desk.tap(desk.button(debug).center());
+    desk.tap(desk.row("dotio.menu.layers").center());
+    desk.tap(desk.row("dotio.layer.forces").center());
+    desk.tap(desk.row("dotio.layer.aids").center());
+    REQUIRE(desk.rects("dotio.layer.separation").empty());
+    desk.tap(desk.row("dotio.layer.forces").center());
+    CHECK_FALSE(desk.rects("dotio.layer.separation").empty());
+    CHECK(shown.shown().layers.shows(dotio::Layer::separation_force));
+    desk.tap(desk.row("dotio.layer.forces").center());
+    CHECK_FALSE(shown.shown().layers.shows(dotio::Layer::separation_force));
 }
 
 TEST_CASE("DEBUG opens the replay's panel, whose rows a tap reaches on every screen (#1171)") {
@@ -559,6 +632,22 @@ TEST_CASE("the free camera and the chosen layers outlast a jump back in the repl
     CHECK(desk.studio.player().shown().layers == chosen);
 }
 
+TEST_CASE("the replay's free camera keeps its place when the maze shifts under you (#1171)") {
+    Desk desk({390, 844});
+    desk.drag({250, 400}, {120, 330});
+    REQUIRE_FALSE(desk.studio.following());
+    const Vec2 place = desk.camera_in_maze();
+    auto &world = desk.studio.player().shown().simulation();
+    const Vec2 before = world.world_offset();
+    world.get_player().body.position.x += 40 * dotio::Grid::cell_size;
+    desk.run(5);
+    REQUIRE(world.world_offset() != before);
+    CHECK(kinetra::length(desk.camera_in_maze() - place) < 0.5f);
+    CHECK_FALSE(desk.studio.following());
+    desk.tap(desk.button(follow).center());
+    CHECK(desk.on_player());
+}
+
 TEST_CASE("AIDS switched on in a paused replay shows every enemy at once, and off again none (#1171)") {
     Desk desk({390, 844});
     desk.tap(desk.button(play).center());
@@ -592,7 +681,8 @@ TEST_CASE("the ZOOM row tells the zoom a pinch left (#1171)") {
 }
 
 TEST_CASE("FRAME SCENE brings a camera that was left behind back to you and fits closely (#1171)") {
-    for (const Vec2 size : {Vec2{1280, 800}, Vec2{1024, 600}, Vec2{1920, 1080}}) {
+    for (const Vec2 size :
+         {Vec2{1280, 800}, Vec2{1024, 600}, Vec2{1920, 1080}, Vec2{844, 390}, Vec2{390, 844}}) {
         CAPTURE(size.x);
         Desk desk(size);
         desk.tap(desk.button(play).center());
@@ -607,11 +697,9 @@ TEST_CASE("FRAME SCENE brings a camera that was left behind back to you and fits
         const float to_simulation = 1 / dotio::world_length(1);
         const Vec2 shown = size * (to_simulation / (2 * desk.camera.pixels_per_unit));
         REQUIRE(half.x > 0);
-        if (desk.camera.pixels_per_unit > dotio::debug_zoom_limits.minimum) {
-            CHECK(shown.x >= half.x * 0.999f);
-            CHECK(shown.y >= half.y * 0.999f);
-            CHECK_MESSAGE(std::min(shown.x / half.x, shown.y / half.y) < 1.01f, "no wider than needed");
-        }
+        CHECK(shown.x >= half.x * 0.999f);
+        CHECK(shown.y >= half.y * 0.999f);
+        CHECK_MESSAGE(std::min(shown.x / half.x, shown.y / half.y) < 1.01f, "no wider than needed");
     }
 }
 

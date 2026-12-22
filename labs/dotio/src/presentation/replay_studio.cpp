@@ -48,6 +48,16 @@ constexpr std::size_t most_debug_rows() {
     return 2 + groups + most_parts;
 }
 
+float scene_zoom(kinetra::Vec2 viewport, kinetra::Vec2 recorded) {
+    if (viewport.x <= 0 || viewport.y <= 0)
+        return debug_zoom_limits.minimum;
+    const auto view = recorded.x > 0 && recorded.y > 0 ? recorded : viewport;
+    const auto reach = [](float pixels) {
+        return world_length(2 * Application::active_view * std::min(pixels, studio_widest_view));
+    };
+    return ui::fit_scale(viewport, {reach(view.x), reach(view.y)}, debug_zoom_limits.maximum);
+}
+
 constexpr kinetra_lab::RowCard view_cards[]{{"DEBUG VIEW", "dotio.replay.debug_view"},
                                             {"ZOOM", "dotio.replay.zoom"},
                                             {"GHOST CAMERA", "dotio.replay.ghost_camera"},
@@ -215,7 +225,11 @@ void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra:
     if (kinetra::debug_chord(input))
         toggle_debug_panel();
     const bool had_divergence = player_.divergence().has_value();
-    player_.advance(elapsed);
+    const auto pointed = std::exchange(bar_tick_, std::nullopt);
+    if (pointed && pointed != sought_tick_)
+        player_.seek(*pointed);
+    sought_tick_ = pointed;
+    player_.advance(pointed ? 0 : elapsed);
     if (!had_divergence)
         if (const auto divergence = player_.divergence())
             note_ = {divergence_text(player_.replay(), *divergence), true};
@@ -293,21 +307,18 @@ void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kine
 
     auto &world = player_.shown().simulation();
     const auto offset = world.world_offset();
+    const float scene = scene_zoom(camera.viewport, player_.recorded_view());
     if (std::exchange(frame_scene_, false)) {
         ghost_ = false;
-        const auto recorded = player_.recorded_view();
-        const auto view = recorded.x > 0 && recorded.y > 0 ? recorded : camera.viewport;
-        const float across = 2 * Application::active_view;
-        pixels_per_unit_ =
-            ui::fit_scale(camera.viewport, {world_length(view.x * across), world_length(view.y * across)},
-                          debug_zoom_limits.maximum);
+        pixels_per_unit_ = scene;
     }
     if (!ghost_)
         center_ = world.get_player().body.position + offset;
     ghost_ = ghost_ || moved;
     camera.position = to_world(center_ - offset);
     camera.pixels_per_unit = pixels_per_unit_;
-    kinetra::zoom(camera, actions_.zoom + zoom_.take_steps(), debug_zoom_limits);
+    kinetra::zoom(camera, actions_.zoom + zoom_.take_steps(),
+                  {std::min(scene, debug_zoom_limits.minimum), debug_zoom_limits.maximum});
     zoom_.observe(camera);
     pixels_per_unit_ = camera.pixels_per_unit;
     if (!moved)
@@ -334,7 +345,7 @@ void ReplayStudio::seek_on_bar(ui::Frame &frame, ui::Rect bar) {
     const float x = by_mouse ? point.position.x : finger->position.x;
     const auto &replay = player_.replay();
     const double at = std::clamp(double(x - bar.left()) / double(bar.size.x), 0.0, 1.0);
-    player_.seek(replay.first_tick + std::uint64_t(at * double(replay.last_tick - replay.first_tick)));
+    bar_tick_ = replay.first_tick + std::uint64_t(at * double(replay.last_tick - replay.first_tick));
 }
 
 StudioChoice ReplayStudio::frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
