@@ -8,10 +8,15 @@
 #include <kinetra/simulation/snapshot.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -87,6 +92,23 @@ std::string snapshot_of(const Simulation &simulation) {
 Simulation restored(const std::string &text) {
     std::istringstream in(text);
     return i4sim::restored_snapshot(in);
+}
+
+std::string pinned_snapshot() {
+    std::ifstream in(std::filesystem::path(KINETRA_I4SIM_TEST_FIXTURE_DIR) / "records" / "pinned.snapshot",
+                     std::ios::binary);
+    REQUIRE(in);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+std::vector<std::string> words_of_line(const std::string &text, const std::string &tag) {
+    const auto at = text.find('\n' + tag + ' ');
+    REQUIRE(at != std::string::npos);
+    std::istringstream line(text.substr(at + 1, text.find('\n', at + 1) - at - 1));
+    std::vector<std::string> words;
+    for (std::string word; line >> word;)
+        words.push_back(word);
+    return words;
 }
 
 }
@@ -444,4 +466,75 @@ TEST_CASE("an i4sim snapshot refuses disruptions whose ticks go back") {
     std::stringstream in(text);
     CHECK_THROWS_WITH_AS(i4sim::restored_snapshot(in), doctest::Contains("disruption tick"),
                          std::runtime_error);
+}
+
+TEST_CASE("the pinned i4sim snapshot reads and is written back byte for byte") {
+    const auto text = pinned_snapshot();
+    const auto simulation = restored(text);
+    CHECK(snapshot_of(simulation) == text);
+    CHECK(simulation.ticks() == 30);
+    const auto &blueprint = simulation.blueprint();
+    CHECK(blueprint.name == "pinned\nfactory 7");
+    CHECK(blueprint.time_cap == 90.5);
+    CHECK(blueprint.dimension == kinetra::Vec2{1680, 960});
+    CHECK(blueprint.cell_size == kinetra::Vec2{240, 120});
+    CHECK(blueprint.origin == kinetra::Vec2{3, 4});
+    CHECK(blueprint.mover_max_extent == 155);
+    CHECK(blueprint.length_scale == 1.5f);
+    CHECK(blueprint.producer_max_queue == 5);
+    REQUIRE(blueprint.movers.size() == 2);
+    CHECK(blueprint.movers[0].id == "a b\nc");
+    CHECK(blueprint.movers[0].model == i4sim::Model::apm4330);
+    CHECK(blueprint.movers[0].position == kinetra::Vec2{360, 300});
+    REQUIRE(blueprint.producers.size() == 2);
+    CHECK(blueprint.producers[0].model == i4sim::Model::kuka);
+    CHECK(blueprint.producers[0].position == kinetra::Vec2{600, 60});
+    CHECK(blueprint.producers[0].processing_position == kinetra::Vec2{600, 180});
+    CHECK(blueprint.producers[0].rectangular);
+    CHECK_FALSE(blueprint.producers[1].rectangular);
+    REQUIRE(blueprint.zones.size() == 1);
+    CHECK(blueprint.zones[0].position == kinetra::Vec2{1200, 600});
+    CHECK(blueprint.zones[0].dimension == kinetra::Vec2{240, 120});
+    const auto &motion = simulation.motion_settings();
+    CHECK(motion.profile == i4sim::SteeringProfile::reciprocal);
+    CHECK(motion.speed == 300);
+    CHECK(motion.acceleration_limit == 20000);
+    CHECK(motion.horizon == 0.125);
+    CHECK(motion.steps_per_second == 250);
+    CHECK(motion.geometry.guarantee_mutation == kinetra::GuaranteeMutation::minimax_relaxation);
+}
+
+TEST_CASE("each motion switch keeps its own place in an i4sim snapshot") {
+    using Switch = bool &(*)(i4sim::MotionSettings &);
+    const std::vector<std::pair<std::size_t, Switch>> switches{
+        {2, [](i4sim::MotionSettings &motion) -> bool & { return motion.path_planning; }},
+        {3, [](i4sim::MotionSettings &motion) -> bool & { return motion.heatmap; }},
+        {4, [](i4sim::MotionSettings &motion) -> bool & { return motion.route_recovery; }},
+        {5, [](i4sim::MotionSettings &motion) -> bool & { return motion.parking_traffic; }},
+        {6, [](i4sim::MotionSettings &motion) -> bool & { return motion.junction_traffic; }},
+        {7, [](i4sim::MotionSettings &motion) -> bool & { return motion.corridor_traffic; }},
+        {8, [](i4sim::MotionSettings &motion) -> bool & { return motion.predictive_passing; }},
+        {13, [](i4sim::MotionSettings &motion) -> bool & { return motion.make_way; }},
+        {14, [](i4sim::MotionSettings &motion) -> bool & { return motion.departure_check; }},
+        {15, [](i4sim::MotionSettings &motion) -> bool & { return motion.right_of_way; }},
+        {16, [](i4sim::MotionSettings &motion) -> bool & { return motion.safety_stop; }},
+        {17, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.exact_predicates; }},
+        {18, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.guaranteed_avoidance; }}};
+    const auto simulation = showcase("h-crossing");
+    const auto before = words_of_line(snapshot_of(simulation), "motion");
+    REQUIRE(before.size() == 20);
+    for (const auto &[place, at] : switches) {
+        CAPTURE(place);
+        auto changed = simulation;
+        auto motion = changed.motion_settings();
+        const bool value = !at(motion);
+        at(motion) = value;
+        changed.configure_motion(motion);
+        const auto text = snapshot_of(changed);
+        auto expected = before;
+        expected[place] = value ? "1" : "0";
+        CHECK(words_of_line(text, "motion") == expected);
+        auto read = restored(text).motion_settings();
+        CHECK(at(read) == value);
+    }
 }
