@@ -130,6 +130,14 @@ class FordTests(unittest.TestCase):
         self.assertAlmostEqual(seed.then.directness, 0.5)
         self.assertAlmostEqual(seed.then.seconds, 30.0)
 
+    def test_without_a_control_the_options_still_set_the_trips_and_the_factor(self):
+        write_seed(self.output, 1, [trip(2, 100, 40, 10)] * 3 + [trip(6, 100, 20, 10)] * 3)
+        for options, learned in (([], 1), (["--least", "4"], 0), (["--factor", "2"], 1), (["--factor", "2.1"], 0)):
+            out = io.StringIO()
+            with self.subTest(options=options), redirect_stdout(out):
+                self.assertEqual(ford.main([str(self.output), *options]), 0)
+            self.assertIn(f"{learned} of 1 seeds", out.getvalue())
+
     def test_an_empty_output_is_an_error(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(ford.main([str(self.output)]), 2)
@@ -178,6 +186,11 @@ class GroupTests(unittest.TestCase):
         self.assertAlmostEqual(found.then, 0.6)
         self.assertIsNone(found.now)
         self.assertEqual(len(found.trips), 4)
+
+    def test_hunters_take_no_place_among_the_first_eight_lives(self):
+        lineage = [born(walker, role="hunter") for walker in range(2, 7)] + [born(walker) for walker in range(7, 15)]
+        trips = [walk(walker, 1, 0.6) for walker in range(10, 15)]
+        self.assertAlmostEqual(self.observed(trips, lineage).then, 0.6)
 
     def test_now_is_the_first_eight_trips_of_the_latest_generation_with_three(self):
         trips = [walk(20, 5, 0.2)] * 3 + [walk(30, 7, 0.8)] * 5 + [walk(31, 7, 0.6)] * 6 + [walk(40, 9, 1.0)] * 2
@@ -241,6 +254,11 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(ford.sign_test(5, 5), 1 / 32)
         self.assertEqual(ford.sign_test(4, 5), 6 / 32)
         self.assertEqual(ford.sign_test(0, 5), 1.0)
+
+    def test_a_control_that_walks_straighter_is_no_proof_of_learning(self):
+        worse = self.pairs(0, 40)
+        self.assertFalse(worse.met)
+        self.assertIn("median gain -0.200; higher on 0 of 40 pairs, 0 ties left out, p = 1.0000", worse.measured)
 
     def test_fewer_than_40_pairs_are_never_learned(self):
         self.assertTrue(self.pairs(40, 0).met)
@@ -310,6 +328,43 @@ class VerdictTests(unittest.TestCase):
             self.assertEqual(ford.main([str(run), "--control", str(control)]), 0)
         self.assertIn("| 2 of 2 seeds |", out.getvalue())
         self.assertIn("median gain +0.300; higher on 2 of 2 pairs", out.getvalue())
+
+    def decide(self, run: Path, control: Path) -> str:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(ford.main([str(run), "--control", str(control)]), 0)
+        return out.getvalue()
+
+    def test_the_least_evidence_that_allows_the_picture_is_read_from_the_runs(self):
+        births = [born(2), born(3), born(4)]
+        for higher, answer in ((28, "4 of 4 rules met: THEN AND NOW may be drawn."),
+                               (27, "3 of 4 rules met: THEN AND NOW is not drawn.")):
+            run, control = self.output / f"run-{higher}", self.output / f"control-{higher}"
+            for seed in range(1, 151):
+                write_seed(run, seed, [walk(9, 4, 0.8)] * 3 if seed <= 75 else [], births)
+                straight = 0.5 if seed <= higher else 0.9
+                write_seed(control, seed, [walk(20, 6, straight)] * 3 if seed <= 40 else [], births)
+            with self.subTest(higher=higher):
+                text = self.decide(run, control)
+                self.assertIn("| 75 of 150 seeds |", text)
+                self.assertIn(f"median gain +0.300; higher on {higher} of 40 pairs, 0 ties left out", text)
+                self.assertIn(answer, text)
+
+    def test_runs_without_a_birth_or_a_trip_are_decided_and_not_drawn(self):
+        run, control = self.output / "run", self.output / "control"
+        write_seed(run, 1, [])
+        write_seed(control, 1, [])
+        text = self.decide(run, control)
+        self.assertIn("0 of 4 rules met: THEN AND NOW is not drawn.", text)
+        self.assertIn("0 trips on 0 of 1 seeds", text)
+
+    def test_seeds_without_a_control_are_named_in_the_order_of_their_numbers(self):
+        run, control = self.output / "run", self.output / "control"
+        for seed in (10, 2, 1, 100):
+            write_seed(run, seed, [])
+        for seed in (1, 5):
+            write_seed(control, seed, [])
+        self.assertIn("left out of rule 4: 2, 10, 100\n", self.decide(run, control))
 
     def test_a_missing_control_or_a_changed_threshold_is_an_error(self):
         run = self.output / "run"
