@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -37,7 +38,6 @@ using kinetra::Camera2D;
 using kinetra::Color;
 using kinetra::flip_y;
 using kinetra::Key;
-using kinetra::MouseButton;
 using kinetra::Runtime;
 using kinetra::SceneView;
 using kinetra::SyntheticInput;
@@ -53,7 +53,7 @@ using Pixel = std::array<std::uint8_t, 4>;
 bool shows(Pixel pixel, Color color) {
     const std::array wanted{color.r, color.g, color.b};
     for (std::size_t i = 0; i < wanted.size(); ++i)
-        if (std::abs(int(pixel[i]) - int(std::min(1.f, wanted[i]) * 255 + 0.5f)) > 2)
+        if (std::abs(int(pixel[i]) - int(std::lround(std::min(1.f, wanted[i]) * 255))) > 2)
             return false;
     return true;
 }
