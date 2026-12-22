@@ -2691,6 +2691,13 @@ TEST_CASE("each of Evo's statistics shows the world's own count under its name a
     const evo::Application untouched(evo::World(rift, 7, founders));
     CHECK(shown_under(evo::desktop_statistics(untouched, wide, evo::theme()), "evo.hud.rift") ==
           Shown{{"Rift gate damage", "0 / 12"}});
+    const auto on_large_world = [&](evo::Region start) {
+        const evo::Application large(evo::World(evo::regions_settings(start), 7, founders));
+        REQUIRE(large.world().rift_gate().has_value());
+        return shown_under(evo::desktop_statistics(large, wide, evo::theme()), "evo.hud.rift");
+    };
+    CHECK_MESSAGE(on_large_world(evo::Region::meadow).empty(), "a place not yet seen has no line");
+    CHECK(on_large_world(evo::Region::rift) == Shown{{"Rift gate damage", "0 / 12"}});
     CHECK_MESSAGE(shown_under(closed, "evo.hud.time").size() == 6, "an unused hand has no item");
     CHECK(shown_under(closed, "evo.hud.camps").empty());
 }
