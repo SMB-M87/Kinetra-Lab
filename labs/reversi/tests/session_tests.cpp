@@ -83,6 +83,35 @@ TEST_CASE("a whole game is played by mouse, by tap, and gives the same game") {
     CHECK(mouse.session->status().find(" to ") != std::string::npos);
 }
 
+TEST_CASE("a whole game that holds passes is played by mouse and by tap") {
+    struct Passes {
+        std::uint32_t seed;
+        int own, others;
+        std::size_t moves;
+    };
+    for (const auto &[seed, own, others, moves] : {Passes{1, 0, 5, 39}, Passes{7, 1, 0, 61}}) {
+        CAPTURE(seed);
+        const MatchSettings settings{.seed = seed};
+        Player mouse(desktop, settings), finger(phone, settings);
+        play_a_game(mouse, [&](Vec2 point) { mouse.click(point); });
+        play_a_game(finger, [&](Vec2 point) { finger.tap(point); });
+        for (const Player *player : {&mouse, &finger}) {
+            const Match &played = player->table().match();
+            CHECK(played.moves().size() == moves);
+            CHECK(finished(played.position()));
+            Match again(settings);
+            int own_passes = 0, other_passes = 0;
+            for (const Move move : played.moves()) {
+                if (move == pass_move)
+                    ++(again.turn() == Turn::human ? own_passes : other_passes);
+                again.play(move);
+            }
+            CHECK(own_passes == own);
+            CHECK(other_passes == others);
+        }
+    }
+}
+
 TEST_CASE("the game is the same at any frame rate") {
     Player fast(desktop, {.seed = 4}), slow(desktop, {.seed = 4});
     slow.touch.step = 0.25;
