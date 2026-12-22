@@ -8,6 +8,7 @@ if(BUILD_TESTING)
         SOURCES tests/control_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
             tests/pieces_tests.cpp tests/reference_park_tests.cpp tests/rider_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
+    kinetra_lab_label_long(kinetra_skatepark_tests kinetra_skatepark --test-suite=long)
     kinetra_add_doctest(kinetra_skatepark_hole_tests PREFIX kinetra_skatepark_holes
         SOURCES tests/hole_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS slow TIMEOUT 600)
 endif()

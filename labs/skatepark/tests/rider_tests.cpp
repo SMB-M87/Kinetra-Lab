@@ -180,7 +180,8 @@ TEST_CASE("A pop at speed lands on a ledge and rolls along it") {
     CHECK(ride.rider.state().falls == 0);
 }
 
-TEST_CASE("Holding up in the bowl keeps the height, and without it the ride dies down") {
+TEST_CASE("Holding up in the bowl keeps the height, and without it the ride dies down" *
+          doctest::test_suite("long")) {
     const auto park = reference_park();
     Ride pumped(park, in_the_bowl()), passive(park, in_the_bowl());
     const float floor = pumped.rider.height();
@@ -290,7 +291,8 @@ TEST_CASE("A stored ride goes on exactly as the one it was taken from") {
 }
 
 TEST_CASE(
-    "Rides from anywhere keep wheels and weight out of the concrete, and every fall ends in getting up") {
+    "Rides from anywhere keep wheels and weight out of the concrete, and every fall ends in getting up" *
+    doctest::test_suite("long")) {
     const auto park = reference_park();
     const auto place = park_scene(park);
     std::vector<std::pair<kinetra::Solid, kinetra::Aabb3>> concrete;
