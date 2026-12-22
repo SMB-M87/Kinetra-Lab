@@ -248,9 +248,9 @@ TEST_CASE("every gift has the card of its kind until it is taken, below the play
         CHECK(unexplained(*session) == 0);
         std::vector<std::string_view> expected, shown;
         for (const auto &gift : world.gifts())
-            expected.push_back(gift.kind == dotio::GiftKind::mana ? "dotio.object.gift_mana"
-                                                                  : "dotio.object.gift_health");
-        expected.push_back("dotio.object.player");
+            expected.emplace_back(gift.kind == dotio::GiftKind::mana ? "dotio.object.gift_mana"
+                                                                     : "dotio.object.gift_health");
+        expected.emplace_back("dotio.object.player");
         for (const auto &entry : session->explained().entries())
             if (entry.world &&
                 (entry.card.starts_with("dotio.object.gift") || entry.card == "dotio.object.player"))
