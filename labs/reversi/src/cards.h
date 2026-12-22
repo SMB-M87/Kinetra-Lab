@@ -113,7 +113,7 @@ inline kinetra::ui::CardCatalog reversi_cards() {
         kinetra::ui::ExplainCard{
             "reversi.settings.data_folder",
             "Data folder",
-            "Names the folder where the launcher keeps your settings, records, Reversi's ladder and scene files.",
+            "Names the folder where the launcher keeps your settings, results and scene files.",
             "They are plain files: copy the folder to the same place on another computer to take them along.",
             "Press it to read how to move or forget them.",
             "labs/reversi/docs/cards.md#the-settings-panel",

@@ -130,7 +130,7 @@ try: Drag it to 0: everything is silent while SOUND stays on.
 
 ```card id=reversi.settings.data_folder
 title: Data folder
-what: Names the folder where the launcher keeps your settings, records, Reversi's ladder and scene files.
+what: Names the folder where the launcher keeps your settings, results and scene files.
 why: They are plain files: copy the folder to the same place on another computer to take them along.
 try: Press it to read how to move or forget them.
 ```
