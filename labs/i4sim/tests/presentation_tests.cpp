@@ -2249,6 +2249,229 @@ TEST_CASE("the end report names the run and shows its numbers, its throughput be
     CHECK(i4sim::clock_text(-1) == "0:00:00");
 }
 
+TEST_CASE("a stall line of the end report says why the mover stood still and who blocked it, and calls the "
+          "cause of a stall that is still on its first (#1150)") {
+    using i4sim::StallReason;
+    struct Cause {
+        StallReason reason;
+        std::optional<std::size_t> blocker;
+        std::string_view ended, ongoing;
+    };
+    constexpr std::size_t no_mover = 2;
+    for (const auto &cause :
+         {Cause{StallReason::stationary_blocker, 0, " · blocked by M4", " · first blocked by M4"},
+          Cause{StallReason::stationary_blocker, std::nullopt, " · blocked", " · first blocked"},
+          Cause{StallReason::stationary_blocker, no_mover, " · blocked", " · first blocked"},
+          Cause{StallReason::opposing_mover, 0, " · head-on with M4", " · first head-on with M4"},
+          Cause{StallReason::opposing_mover, std::nullopt, " · head-on", " · first head-on"},
+          Cause{StallReason::pushed_back, 0, " · pushed back by M4", " · first pushed back by M4"},
+          Cause{StallReason::pushed_back, std::nullopt, " · pushed back", " · first pushed back"},
+          Cause{StallReason::oscillating, std::nullopt, " · back and forth", " · back and forth"},
+          Cause{StallReason::unknown, std::nullopt, "", ""}})
+        for (const bool ongoing : {false, true}) {
+            CAPTURE(i4sim::name(cause.reason));
+            CAPTURE(cause.ended);
+            CAPTURE(ongoing);
+            i4sim::RunReport report;
+            report.movers = {{"M4", 0, 0, 0}, {"M2", 0, 0, 0}};
+            report.stalls = {{.mover = 1,
+                              .started_seconds = 10,
+                              .seconds = 2,
+                              .ongoing = ongoing,
+                              .reason = cause.reason,
+                              .blocker = cause.blocker,
+                              .near = "Kuka_1"}};
+            const auto screen = i4sim::end_report_screen(report);
+            const auto &lines = std::get<kinetra::ui::EndNotes>(screen.sections[3]).lines;
+            REQUIRE(lines.size() == 2);
+            CHECK(lines[1] ==
+                  "0:00:10  M2 near Kuka_1 · 2 s" +
+                      (ongoing ? ", still on" + std::string(cause.ongoing) : std::string(cause.ended)));
+        }
+}
+
+namespace {
+i4sim::RunReport stalled_report(std::size_t long_stalls) {
+    i4sim::RunReport report;
+    report.seconds = 1800;
+    report.throughput = {.bin_seconds = 60, .finished = {1, 4, 2}};
+    report.presence = {.width = 4, .height = 2, .cell_size = {100, 100}, .ticks = {0, 1, 2, 3, 4, 5, 6, 7}};
+    for (std::size_t i = 0; i < 4; ++i) {
+        report.movers.push_back({"APM4230_1" + std::to_string(i), 120, 0, 10});
+        const bool wide = i < long_stalls;
+        report.stalls.push_back(
+            {.mover = i,
+             .started_seconds = 600,
+             .seconds = wide ? 100. : 1.,
+             .ongoing = wide,
+             .reason = wide ? i4sim::StallReason::pushed_back : i4sim::StallReason::unknown,
+             .blocker = wide ? std::optional{3 - i} : std::nullopt,
+             .near = "Staubli_12"});
+    }
+    return report;
+}
+
+struct FittedReport {
+    kinetra::ui::EndScreen screen;
+    kinetra::ui::EndScreenLayout layout;
+    std::string stall;
+};
+
+FittedReport fitted_report(const i4sim::RunReport &report, Vec2 size) {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = i4sim::theme();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+    FittedReport fitted;
+    fitted.screen = i4sim::fitted_report_screen(frame, {{0, 0}, size}, report);
+    fitted.layout = kinetra::ui::end_screen_layout(frame, {{0, 0}, size}, fitted.screen);
+    fitted.stall = std::get<kinetra::ui::EndNotes>(fitted.screen.sections.at(3)).lines.at(1);
+    return fitted;
+}
+
+std::vector<std::string> stall_lines(const kinetra::ui::EndScreen &screen) {
+    return std::get<kinetra::ui::EndNotes>(screen.sections.at(3)).lines;
+}
+
+kinetra::ui::EndScreenLayout report_layout(const kinetra::ui::EndScreen &screen, Vec2 size) {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = i4sim::theme();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+    return kinetra::ui::end_screen_layout(frame, {{0, 0}, size}, screen);
+}
+
+std::ptrdiff_t sections_shown(const kinetra::ui::EndScreenLayout &layout) {
+    return std::ranges::count_if(layout.sections, [](const auto &section) { return section.size.y > 0; });
+}
+}
+
+TEST_CASE("the end report keeps every section, and the reasons of its stalls, on a phone and a desktop with "
+          "four long stalls (#1150)") {
+    auto report = stalled_report(4);
+    for (int i = 0; i < 4; ++i) {
+        auto &disruption = report.disruptions.emplace_back();
+        disruption.target = "APM4230_1";
+        disruption.start_seconds = 20;
+    }
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{1280, 720}}) {
+        CAPTURE(size.x);
+        const auto [screen, layout, stall] = fitted_report(report, size);
+        CHECK(stall.ends_with(" · first pushed back by APM4230_13"));
+        REQUIRE(layout.sections.size() == 5);
+        for (const auto &section : layout.sections) {
+            CHECK(section.size.y > 0);
+            CHECK(section.left() >= 0);
+            CHECK(section.right() <= size.x);
+            CHECK(section.bottom() <= layout.action.top());
+        }
+        CHECK(layout.action.bottom() <= size.y);
+    }
+}
+
+TEST_CASE("on a small phone the end report leaves out the reasons of long stalls, not the stalls (#1150)") {
+    for (const std::size_t long_stalls : {3u, 4u}) {
+        CAPTURE(long_stalls);
+        const auto [screen, layout, stall] = fitted_report(stalled_report(long_stalls), {360, 640});
+        CHECK(stall == "0:10:00  APM4230_10 near Staubli_12 · 0:01:40, still on");
+        REQUIRE(layout.sections.size() == 4);
+        CHECK(layout.sections[3].size.y > 0);
+        CHECK(layout.sections[3].bottom() <= layout.action.top());
+    }
+    CHECK_MESSAGE(
+        fitted_report(stalled_report(1), {360, 640}).stall.ends_with(" · first pushed back by APM4230_13"),
+        "the reasons stay where they fit");
+}
+
+TEST_CASE(
+    "each stall line names its own reason and blocker, also the last mover, for the four listed (#1150)") {
+    using i4sim::StallReason;
+    i4sim::RunReport report;
+    report.movers = {{"A", 0, 0, 0}, {"B", 0, 0, 0}, {"C", 0, 0, 0}};
+    report.stall_count = 5;
+    report.stalls = {
+        {.mover = 0, .seconds = 9, .reason = StallReason::pushed_back, .blocker = 2},
+        {.mover = 1, .seconds = 8, .reason = StallReason::oscillating},
+        {.mover = 2, .seconds = 7, .ongoing = true, .reason = StallReason::opposing_mover, .blocker = 1},
+        {.mover = 2, .seconds = 6, .reason = StallReason::stationary_blocker, .blocker = 0},
+        {.mover = 1, .seconds = 5, .reason = StallReason::stationary_blocker, .blocker = 0}};
+    CHECK(stall_lines(i4sim::end_report_screen(report)) ==
+          std::vector<std::string>{"STALLS · 5, LONGEST FIRST", "0:00:00  A · 9 s · pushed back by C",
+                                   "0:00:00  B · 8 s · back and forth",
+                                   "0:00:00  C · 7 s, still on · first head-on with B",
+                                   "0:00:00  C · 6 s · blocked by A"});
+}
+
+TEST_CASE(
+    "the report of a run names the broken mover in the way, and both movers of a head-on stall (#1150)") {
+    i4sim::Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
+    simulation.set_workload(false);
+    auto motion = simulation.motion_settings();
+    motion.profile = i4sim::SteeringProfile::reciprocal;
+    motion.corridor_traffic = false;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(0, {1900, 700}));
+    std::vector<std::string> causes;
+    SUBCASE("a broken mover on the goal") {
+        simulation.toggle_mover(1);
+        causes = {"APM4220_west first blocked by APM4220_east"};
+    }
+    SUBCASE("two movers nose to nose") {
+        REQUIRE(simulation.move_to(1, {300, 700}));
+        causes = {"APM4220_east first head-on with APM4220_west",
+                  "APM4220_west first head-on with APM4220_east"};
+    }
+    simulation.run();
+    for (int tick = 0; tick < 3000; ++tick)
+        simulation.tick();
+    std::vector<std::string> shown;
+    const auto lines = stall_lines(i4sim::end_report_screen(i4sim::run_report(simulation)));
+    for (std::size_t i = 1; i < lines.size(); ++i) {
+        CAPTURE(lines[i]);
+        const std::string separator = " · ";
+        const auto mover = lines[i].find("  ") + 2;
+        const auto cause = lines[i].rfind(separator) + separator.size();
+        CHECK(lines[i].find(", still on" + separator) != std::string::npos);
+        shown.push_back(lines[i].substr(mover, lines[i].find(separator) - mover) + " " +
+                        lines[i].substr(cause));
+    }
+    std::ranges::sort(shown);
+    CHECK(shown == causes);
+}
+
+TEST_CASE("at every window size the reasons push no section off the end report, and show where they fit "
+          "(#1150)") {
+    int with_reasons = 0, without_reasons = 0, only_disruptions_at_stake = 0;
+    for (const bool disrupted : {false, true})
+        for (std::size_t long_stalls = 1; long_stalls <= 4; ++long_stalls) {
+            auto report = stalled_report(long_stalls);
+            if (disrupted)
+                report.disruptions.emplace_back().target = "APM4230_1";
+            const auto full = i4sim::end_report_screen(report);
+            const auto brief = i4sim::end_report_screen(report, false);
+            for (const float width : {320.f, 360.f, 390.f, 480.f, 800.f, 1280.f})
+                for (float height = 480; height <= 1000; height += 10) {
+                    const Vec2 size{width, height};
+                    const auto possible = sections_shown(report_layout(brief, size));
+                    const auto reasoned = sections_shown(report_layout(full, size));
+                    const auto fitted = fitted_report(report, size);
+                    CAPTURE(size.x);
+                    CAPTURE(size.y);
+                    CAPTURE(long_stalls);
+                    CAPTURE(disrupted);
+                    CHECK(sections_shown(fitted.layout) == possible);
+                    CHECK(stall_lines(fitted.screen) == stall_lines(reasoned == possible ? full : brief));
+                    ++(reasoned == possible ? with_reasons : without_reasons);
+                    only_disruptions_at_stake += disrupted && possible == 5 && reasoned == 4;
+                }
+        }
+    CHECK(with_reasons > 0);
+    CHECK(without_reasons > 0);
+    CHECK_MESSAGE(only_disruptions_at_stake > 0, "a size where the reasons would cost the disruptions alone");
+}
+
 TEST_CASE("P opens the report so far over a paused run, and P closes it so the run goes on") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -2339,6 +2562,62 @@ bool inside(kinetra::ui::Rect rect, Vec2 viewport) {
     return rect.left() >= 0 && rect.top() >= 0 && rect.right() <= viewport.x && rect.bottom() <= viewport.y;
 }
 
+}
+
+TEST_CASE("the session's report shows the reasons of its stalls, and leaves them out once the window shrinks "
+          "(#1150)") {
+    const auto file = std::filesystem::temp_directory_path() / "kinetra-i4sim-report-stalls.json";
+    {
+        std::ifstream in(i4sim::test::showcase_blueprint("corridor-passing"));
+        std::string json{std::istreambuf_iterator<char>(in), {}};
+        const auto replace_all = [&](std::string_view from, std::string_view to) {
+            REQUIRE(json.find(from) != std::string::npos);
+            for (auto at = json.find(from); at != std::string::npos; at = json.find(from, at + to.size()))
+                json.replace(at, from.size(), to);
+        };
+        replace_all("\"corridorTraffic\": true", "\"corridorTraffic\": false");
+        replace_all("\"west\"", "\"westbound_10\"");
+        replace_all("\"east\"", "\"eastbound_10\"");
+        std::ofstream(file) << json;
+    }
+    i4sim::Simulation simulation(i4sim::load_blueprint(file), 42);
+    const auto scenario = i4sim::load_scenario(file);
+    REQUIRE(scenario);
+    i4sim::apply_scenario(*scenario, simulation);
+    simulation.run();
+    for (int tick = 0; tick < 3000; ++tick)
+        simulation.tick();
+    const auto report = i4sim::run_report(simulation);
+    REQUIRE(report.stalls.size() == 2);
+
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(), file, true, 200);
+    session->run_every_due_tick();
+    Runtime runtime("i4sim stalls in the report", 640, 480);
+    session->render(runtime);
+    SyntheticInput input;
+    for (int frame = 0; frame < 60; ++frame)
+        session->advance(0.25, input.next_frame(), camera);
+    session->advance(0, input.tap(Key::p).next_frame(), camera);
+    const auto full = i4sim::end_report_screen(report);
+    const auto brief = i4sim::end_report_screen(report, false);
+    int with_reasons = 0, without_reasons = 0;
+    for (float height = 1000; height >= 480; height -= 5) {
+        CAPTURE(height);
+        camera.viewport = {360, height};
+        session->advance(0, input.next_frame(), camera);
+        const auto card = card_rect(*session, i4sim::report_screen_card);
+        REQUIRE(card);
+        const auto reasoned = report_layout(full, camera.viewport);
+        const auto plain = report_layout(brief, camera.viewport);
+        const bool fits = sections_shown(reasoned) == sections_shown(plain);
+        CHECK(*card == (fits ? reasoned : plain).card);
+        if (reasoned.card.size != plain.card.size)
+            ++(fits ? with_reasons : without_reasons);
+    }
+    CHECK(with_reasons > 0);
+    CHECK(without_reasons > 0);
 }
 
 TEST_CASE("a selected mover gets a chip that breaks it by a click, and the click stays off the world") {
