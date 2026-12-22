@@ -225,14 +225,14 @@ TEST_CASE("a dotio snapshot refuses what is not one, and a state that does not f
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
                                      "kinetra-snapshot 1 demo 1 tick 200 fingerprint 0000000000000000")),
                     std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 2")), std::runtime_error);
+    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 1")), std::runtime_error);
     CHECK_THROWS_AS(restored(text.substr(0, text.size() / 2)), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
-                                     "kinetra-snapshot 1 dotio 1 tick 200 fingerprint 0123456789abcdef")),
+                                     "kinetra-snapshot 1 dotio 2 tick 200 fingerprint 0123456789abcdef")),
                     std::runtime_error);
     CHECK_THROWS_AS(restored(changed("decide", "decide 3 0")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("arrows", "arrows 666")), std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("pursuit.line", "pursuit.line 1 999999")), std::runtime_error);
+    CHECK_THROWS_AS(restored(changed("pursuit.move", "pursuit.move 0 1 999999")), std::runtime_error);
 }
 
 namespace {

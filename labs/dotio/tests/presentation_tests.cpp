@@ -3,6 +3,7 @@
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
+#include "dotio/presentation/plan_layer.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/record_file.h"
 #include "dotio/presentation/replay_file.h"
@@ -48,6 +49,7 @@
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -4919,4 +4921,117 @@ TEST_CASE("FRAME SCENE right after TAB in a Dotio replay fits the scene in the v
         run.frame(run.input.next_frame());
         CHECK(shown == doctest::Approx(runtime.camera.pixels_per_unit));
     }
+}
+
+namespace {
+constexpr int hunt_row = 60, hunt_column = 60;
+
+void set_up_hunt(dotio::Application &application) {
+    auto &world = application.simulation();
+    world.grid().fill(1);
+    const auto carve = [&](int row, int column) { world.grid().set_cell(row, column, 0); };
+    for (int column = 0; column <= 10; ++column) {
+        carve(hunt_row, hunt_column + column);
+        carve(hunt_row + 2, hunt_column + column);
+    }
+    carve(hunt_row + 1, hunt_column);
+    carve(hunt_row + 1, hunt_column + 10);
+    const auto center = [](int row, int column) { return dotio::Grid::center_of({row, column}); };
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    world.get_player().body.position = center(hunt_row + 2, hunt_column + 5);
+    world.enemy_tuning().strength = 3;
+    for (std::size_t slot = 0; slot < 3; ++slot) {
+        auto &enemy = dotio::testing::wake(world, slot, center(hunt_row, hunt_column + 1 + 4 * int(slot)));
+        enemy.reset();
+        enemy.body.position = center(hunt_row, hunt_column + 1 + 4 * int(slot));
+        enter(enemy, AiState::pursue);
+    }
+    world.plan_pursuits();
+}
+}
+
+TEST_CASE("PLAN draws the pursuers that hunt together and the player's expected way, only while it is on") {
+    Runtime runtime("Dotio plan", 800, 800);
+    runtime.reader().read_back(true);
+    dotio::Application application(42);
+    set_up_hunt(application);
+    application.debug = true;
+    runtime.camera.pixels_per_unit = 15;
+    runtime.camera.position = dotio::to_world(dotio::Grid::center_of({hunt_row + 1, hunt_column + 5}));
+    const auto drawn = [&] {
+        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+        return std::array{pixels_of(runtime, dotio::layer_color::plan),
+                          pixels_of(runtime, dotio::layer_color::plan_player)};
+    };
+    const auto off = drawn();
+    application.layers.select(dotio::Layer::plan);
+    const auto on = drawn();
+    CHECK(on[0] > off[0] + 500);
+    CHECK(on[1] > off[1] + 100);
+    application.debug = false;
+    CHECK(drawn() == off);
+}
+
+TEST_CASE("a plan's track starts in the present cell, joins equal steps and leaves out who left the hunt") {
+    dotio::Application application(42);
+    set_up_hunt(application);
+    auto &world = application.simulation();
+    const auto expected = world.expected_pursuit();
+    REQUIRE(expected);
+    auto tracks = dotio::plan_tracks(world);
+    REQUIRE(tracks.size() == 4);
+    CHECK(tracks.back().player);
+    for (const auto &track : tracks) {
+        REQUIRE_FALSE(track.stops.empty());
+        CHECK(track.stops.front().at == track.body);
+        CHECK(track.goal < track.stops.size());
+        for (std::size_t i = 1; i < track.stops.size(); ++i) {
+            CHECK(track.stops[i].at != track.stops[i - 1].at);
+            CHECK(track.stops[i].first_round > track.stops[i - 1].last_round);
+        }
+    }
+    const auto way = tracks.back().stops;
+    REQUIRE(way.size() > 2);
+    world.get_player().body.position = way[1].at + Vec2{3, -4};
+    tracks = dotio::plan_tracks(world);
+    CHECK(tracks.back().stops == std::vector(way.begin() + 1, way.end()));
+    world.get_enemies()[expected->pursuers[0].slot].is_active = false;
+    CHECK(dotio::plan_tracks(world).size() == 3);
+    world.get_enemies()[expected->pursuers[1].slot].reset();
+    CHECK(dotio::plan_tracks(world).size() == 2);
+    world.enemy_tuning().strength = 0;
+    world.plan_pursuits();
+    CHECK(dotio::plan_tracks(world).empty());
+}
+
+TEST_CASE("PLAN changes no bit of the world") {
+    Runtime runtime("Dotio plan and world", 320, 240);
+    const auto played = [&](bool plan) {
+        dotio::Application application(7, dotio::Difficulty::hard);
+        application.debug = application.invulnerable = true;
+        application.simulation().enemy_tuning().strength = 3;
+        if (plan)
+            application.layers.select(dotio::Layer::plan);
+        runtime.camera.position = {};
+        runtime.camera.pixels_per_unit = dotio::initial_zoom;
+        std::vector<std::string> states;
+        int planned = 0;
+        for (int frame = 0; frame < 1200; ++frame) {
+            const float angle = float(frame) * 0.01f;
+            dotio::Commands commands;
+            commands.direction = {std::cos(angle), std::sin(angle)};
+            application.advance(1.0 / 60, commands, runtime.camera);
+            dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+            planned += application.simulation().expected_pursuit().has_value();
+            if (frame % 60 == 59) {
+                std::ostringstream state;
+                application.store(state);
+                states.push_back(state.str());
+            }
+        }
+        CHECK(planned > 60);
+        return states;
+    };
+    CHECK(played(true) == played(false));
 }
