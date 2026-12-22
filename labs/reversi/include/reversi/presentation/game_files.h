@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace reversi {
-inline constexpr std::size_t longest_game_file = 16 * 1024;
+inline constexpr std::size_t longest_game_file = std::size_t{16} * 1024;
 
 const kinetra_lab::Document &game_format();
 

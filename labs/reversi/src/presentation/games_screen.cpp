@@ -127,8 +127,9 @@ void small_board(ui::Frame &frame, ui::Rect area, const Position &position) {
     for (Square square = 0; square < square_count; ++square)
         for (const Side side : {Side::black, Side::white})
             if ((position.of(side) & square_bit(square)) != 0) {
-                const Vec2 corner = area.corner + Vec2{static_cast<float>(square % board_side) * cell.x,
-                                                       static_cast<float>(square / board_side) * cell.y};
+                const int column = square % board_side, row = square / board_side;
+                const Vec2 corner =
+                    area.corner + Vec2{static_cast<float>(column) * cell.x, static_cast<float>(row) * cell.y};
                 ui::draw_frame(*frame.runtime(), ui::inset({corner, cell}, 0.5f),
                                {.fill = side == Side::black ? board_color::black : board_color::white}, 1);
             }
@@ -302,7 +303,7 @@ bool GamesScreen::seek_on_chart(ui::Frame &frame, ui::Rect area, bool live) {
         frame.activate(id);
     if (live && replay_ && frame.active() == id && area.size.x > 0) {
         const float share = std::clamp((point.position.x - area.left()) / area.size.x, 0.f, 1.f);
-        replay_->go_to(static_cast<std::size_t>(share * static_cast<float>(replay_->last()) + 0.5f));
+        replay_->go_to(static_cast<std::size_t>(snapped(share * static_cast<float>(replay_->last()))));
     }
     return started;
 }
