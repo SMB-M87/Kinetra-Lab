@@ -5,14 +5,21 @@
 namespace evo {
 
 std::string_view rung_name(Rung rung) {
-    constexpr std::array<std::string_view, rung_count> names{"CHILD", "CAMP",  "FIRE",
-                                                             "HUT",   "FIELD", "ACROSS"};
+    constexpr std::array<std::string_view, rung_count> names{"CHILD", "CAMP",   "FIRE", "HUT",
+                                                             "FIELD", "ACROSS", "CART", "MINE"};
     return names.at(static_cast<std::size_t>(rung));
 }
 
 std::span<const Rung> rungs_of(Habitat habitat) {
     const std::span<const Rung> all{all_rungs};
-    return has_river(habitat) ? all : all.first(rung_count - 1);
+    return all.first(static_cast<std::size_t>(has_river(habitat) ? Rung::cart : Rung::across));
+}
+
+std::vector<Rung> card_rungs_of(Habitat habitat) {
+    const auto climbed = rungs_of(habitat);
+    std::vector<Rung> rungs(climbed.begin(), climbed.end());
+    rungs.insert(rungs.end(), {Rung::cart, Rung::mine});
+    return rungs;
 }
 
 std::optional<Rung> rung_of(const Event &event) {
@@ -26,6 +33,10 @@ std::optional<Rung> rung_of(const Event &event) {
             return Rung::hut;
         if (event.craft == Craft::farming)
             return Rung::field;
+        if (event.craft == Craft::wheel)
+            return Rung::cart;
+        if (event.craft == Craft::mining)
+            return Rung::mine;
         return std::nullopt;
     case EventKind::crossed:
         return Rung::across;

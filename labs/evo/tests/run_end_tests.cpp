@@ -1,0 +1,310 @@
+#include "evo/application.h"
+#include "evo/configuration.h"
+#include "evo/graduates.h"
+#include "evo/run_end.h"
+#include "test_worlds.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <vector>
+
+namespace {
+
+using evo::Ending;
+using evo::Region;
+using evo::Rung;
+
+constexpr std::uint32_t field_seed = 1;
+
+std::vector<evo::Founder> line_founders() {
+    return evo::graduate_founders(evo::stored_schools());
+}
+
+evo::WorldSettings starving_line() {
+    auto settings = evo::one_line_settings();
+    settings.food_per_second = 0;
+    settings.food_at_start = 0;
+    return settings;
+}
+
+kinetra::Camera2D window() {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    return camera;
+}
+
+std::size_t grazers(const evo::World &world) {
+    return static_cast<std::size_t>(
+        std::ranges::count(world.creatures(), evo::Role::grazer, &evo::Creature::role));
+}
+
+template <typename Done>
+void run_until(evo::Application &application, kinetra::Camera2D &camera, double frame, double seconds,
+               Done done) {
+    while (!done() && application.world().seconds() < seconds)
+        application.advance(frame, {}, camera);
+}
+
+void run_to_end(evo::Application &application, kinetra::Camera2D &camera, double frame = 1) {
+    run_until(application, camera, frame, 600, [&] { return application.run_end().has_value(); });
+    REQUIRE(application.run_end());
+}
+
+std::uint64_t in_view(const evo::Application &application, kinetra::Vec2 point) {
+    return static_cast<std::uint64_t>(std::ranges::count_if(
+        application.world().creatures(), [&](const auto &creature) { return creature.position == point; }));
+}
+
+}
+
+TEST_CASE("a line wins with its first field, and from the maze and the rift by reaching the river (#1206)") {
+    CHECK(evo::goal_of(evo::one_line_settings()) == evo::Goal::field);
+    CHECK(evo::goal_of(evo::river_settings()) == evo::Goal::field);
+    CHECK(evo::goal_of(evo::regions_settings(Region::meadow)) == evo::Goal::field);
+    CHECK(evo::goal_of(evo::regions_settings(Region::river)) == evo::Goal::field);
+    CHECK(evo::goal_of(evo::regions_settings(Region::maze)) == evo::Goal::river);
+    CHECK(evo::goal_of(evo::regions_settings(Region::rift)) == evo::Goal::river);
+}
+
+TEST_CASE(
+    "a run is won in the tick of its first field, the same at one tick and at a hundred a frame (#1206)") {
+    evo::Application slow(field_seed, line_founders(), evo::one_line_settings());
+    evo::Application fast(field_seed, line_founders(), evo::one_line_settings());
+    slow.stop_at_end = fast.stop_at_end = true;
+    fast.ups = 6000;
+    auto slow_camera = window(), fast_camera = window();
+    run_to_end(slow, slow_camera, 1.0 / 60);
+    run_to_end(fast, fast_camera, 1.0 / 60);
+    const auto &end = *slow.run_end();
+    CHECK(end.ending == Ending::field);
+    CHECK(end.won());
+    REQUIRE(slow.ladder().reached(Rung::field));
+    CHECK(end.tick == slow.ladder().reached(Rung::field)->tick);
+    CHECK(end.generation == slow.ladder().reached(Rung::field)->generation);
+    CHECK(slow.world().ticks() == end.tick + 1);
+    CHECK(fast.run_end()->tick == end.tick);
+    CHECK(fast.run_end()->most_alive == end.most_alive);
+    CHECK(fast.run_end()->family == end.family);
+    CHECK(fast.world().ticks() == slow.world().ticks());
+    CHECK(fast.world().fingerprint() == slow.world().fingerprint());
+    for (const auto &creature : fast.world().creatures())
+        CHECK_MESSAGE(in_view(fast, fast.drawn(creature).position) == 1, "the last tick is drawn");
+}
+
+TEST_CASE("a run that ended stands still in PLAY, goes on in LAB, and keeps its first ending (#1206)") {
+    evo::Application application(field_seed, line_founders(), evo::one_line_settings());
+    application.stop_at_end = true;
+    auto camera = window();
+    run_to_end(application, camera);
+    CHECK(application.ended());
+    const auto ticks = application.world().ticks();
+    const auto family = application.run_end()->family.size();
+    application.advance(1, {}, camera);
+    CHECK(application.world().ticks() == ticks);
+    application.set_view(evo::View::lab);
+    CHECK_FALSE(application.ended());
+    for (int second = 0; second < 30; ++second)
+        application.advance(1, {}, camera);
+    CHECK(application.world().ticks() >= ticks + 1799);
+    CHECK(application.world().tally().births + 1 > family);
+    application.set_view(evo::View::play);
+    CHECK(application.ended());
+    CHECK(application.run_end()->family.size() == family);
+    CHECK(application.run_end()->ending == Ending::field);
+}
+
+TEST_CASE("an application that is not asked to stop runs past an ending as a world alone does (#1206)") {
+    evo::Application application(3, line_founders(), starving_line());
+    evo::World world(starving_line(), 3, line_founders());
+    auto camera = window();
+    for (int second = 0; second < 120; ++second)
+        application.advance(1, {}, camera);
+    REQUIRE(application.run_end());
+    CHECK(application.run_end()->ending == Ending::died_out);
+    CHECK_FALSE(application.ended());
+    REQUIRE(application.world().ticks() > application.run_end()->tick + 600);
+    while (world.ticks() < application.world().ticks())
+        world.tick();
+    CHECK(world.fingerprint() == application.world().fingerprint());
+}
+
+TEST_CASE("a run is lost in the tick its last grazer dies, while hunters still live (#1206)") {
+    evo::Application application(3, line_founders(), starving_line());
+    application.stop_at_end = true;
+    application.give_hunter_founder(
+        {.brain = evo::testing::steady(0, 0), .tribe = 0, .role = evo::Role::hunter});
+    auto camera = window();
+    application.advance(0, {}, camera);
+    run_until(application, camera, 1.0 / 60, 600, [&] {
+        const auto creatures = application.world().creatures();
+        return creatures.front().energy < 0.5f;
+    });
+    REQUIRE_FALSE(application.run_end());
+    application.set_view(evo::View::lab);
+    const auto founder = application.world().creatures().front().position;
+    const auto center = application.world().bounds().center();
+    application.touch(evo::HandTool::hunters, center + (center - founder));
+    application.set_view(evo::View::play);
+    REQUIRE(application.world().creatures().size() > 1);
+    run_to_end(application, camera);
+    CHECK(application.run_end()->ending == Ending::died_out);
+    CHECK_FALSE(application.run_end()->won());
+    CHECK(application.run_end()->tick == application.world().ticks());
+    CHECK(grazers(application.world()) == 0);
+    CHECK_FALSE(application.world().creatures().empty());
+}
+
+TEST_CASE("the lineage holds every birth and death of the line, each after its parent (#1206)") {
+    evo::World world(evo::one_line_settings(), 2, line_founders());
+    evo::Lineage lineage;
+    lineage.observe(world);
+    std::set<std::uint32_t> seen;
+    std::size_t most = 0;
+    std::uint32_t newest = 0;
+    const auto count = [&] {
+        std::size_t alive = 0;
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer) {
+                seen.insert(creature.id);
+                newest = std::max(newest, creature.generation);
+                ++alive;
+            }
+        most = std::max(most, alive);
+    };
+    count();
+    while (world.seconds() < 400) {
+        world.tick();
+        lineage.observe(world);
+        count();
+    }
+    CHECK_MESSAGE(world.tally().night_hunters > 0, "the night's hunters are no part of the family");
+    REQUIRE(lineage.kin().size() == seen.size());
+    CHECK(lineage.kin().size() == world.tally().births + 1);
+    CHECK(lineage.living() == grazers(world));
+    CHECK(lineage.most_alive() == most);
+    CHECK(lineage.generation() == newest);
+    std::set<std::uint32_t> living;
+    for (const auto &creature : world.creatures())
+        living.insert(creature.id);
+    for (std::size_t index = 0; index < lineage.kin().size(); ++index) {
+        const auto &kin = lineage.kin()[index];
+        CHECK(seen.contains(kin.id));
+        CHECK(kin.died.has_value() == !living.contains(kin.id));
+        CHECK(kin.parent.has_value() == (index > 0));
+        if (!kin.parent)
+            continue;
+        REQUIRE(*kin.parent < index);
+        CHECK(kin.generation == lineage.kin()[*kin.parent].generation + 1);
+    }
+}
+
+TEST_CASE("AGAIN after a win takes the next seed, with an empty ladder and family (#1206)") {
+    evo::Application application(field_seed, line_founders(), evo::one_line_settings());
+    application.stop_at_end = true;
+    auto camera = window();
+    run_to_end(application, camera);
+    application.play_again();
+    CHECK(application.seed() == field_seed + 1);
+    CHECK(application.world().seed() == field_seed + 1);
+    CHECK(application.world().ticks() == 0);
+    CHECK_FALSE(application.run_end());
+    CHECK_FALSE(application.ladder().reached(Rung::child));
+    application.advance(1, {}, camera);
+    CHECK_FALSE(application.ended());
+    CHECK(application.world().ticks() == 60);
+    CHECK(application.line_name() == evo::line_name(field_seed + 1));
+}
+
+TEST_CASE("TRY AGAIN after a loss keeps the seed, and untouched it ends the same way (#1206)") {
+    evo::Application application(7, line_founders(), starving_line());
+    application.stop_at_end = true;
+    auto camera = window();
+    run_to_end(application, camera);
+    const auto first = *application.run_end();
+    REQUIRE_FALSE(first.won());
+    application.play_again();
+    CHECK(application.seed() == 7);
+    CHECK(application.world().ticks() == 0);
+    CHECK_FALSE(application.run_end());
+    run_to_end(application, camera);
+    CHECK(application.run_end()->tick == first.tick);
+    CHECK(application.run_end()->family == first.family);
+}
+
+TEST_CASE("a loaded world takes the next seed after a win, and its own start again after a loss (#1206)") {
+    auto camera = window();
+    evo::World won(evo::one_line_settings(), field_seed, line_founders());
+    evo::testing::run(won, 60 * 300);
+    evo::Application winner(won);
+    winner.stop_at_end = true;
+    run_to_end(winner, camera);
+    REQUIRE(winner.run_end()->won());
+    CHECK_MESSAGE(winner.run_end()->family.size() < winner.world().tally().births,
+                  "a loaded world knows only those alive when it was loaded");
+    winner.play_again();
+    CHECK(winner.seed() == field_seed + 1);
+    CHECK(winner.world().ticks() == 0);
+    winner.restart();
+    CHECK(winner.seed() == field_seed + 2);
+
+    evo::World lost(starving_line(), 7, line_founders());
+    evo::testing::run(lost, 60);
+    evo::Application loser(lost);
+    loser.stop_at_end = true;
+    run_to_end(loser, camera);
+    REQUIRE_FALSE(loser.run_end()->won());
+    loser.play_again();
+    CHECK(loser.seed() == 7);
+    CHECK(loser.world().ticks() == 60);
+    CHECK(loser.world().fingerprint() == lost.fingerprint());
+}
+
+TEST_CASE("a world loaded past its first field is not won by the field it already has (#1206)") {
+    evo::World world(evo::one_line_settings(), field_seed, line_founders());
+    evo::testing::run(world, 60 * 320);
+    REQUIRE(world.tally().fields > 0);
+    evo::Application application(world);
+    application.stop_at_end = true;
+    auto camera = window();
+    for (int second = 0; second < 5; ++second)
+        application.advance(1, {}, camera);
+    CHECK(application.ladder().reached(Rung::field));
+    CHECK_FALSE(application.run_end());
+}
+
+TEST_CASE("from the rift the family wins when it reaches the river, whatever it built before (#1206)") {
+    evo::Application application(2, line_founders(), evo::regions_settings(Region::rift));
+    application.stop_at_end = true;
+    application.ups = 600;
+    auto camera = window();
+    run_until(application, camera, 1.0 / 60, 1500, [&] { return application.run_end().has_value(); });
+    REQUIRE(application.run_end());
+    CHECK(application.run_end()->ending == Ending::river);
+    CHECK(application.world().reached(Region::river));
+    CHECK(application.world().ticks() == application.run_end()->tick + 1);
+}
+
+TEST_CASE("a world of many families has no ending (#1206)") {
+    auto settings = starving_line();
+    settings.founders = 2;
+    evo::Application application(1, line_founders(), settings);
+    application.stop_at_end = true;
+    auto camera = window();
+    for (int second = 0; second < 120; ++second)
+        application.advance(1, {}, camera);
+    CHECK(application.world().creatures().empty());
+    CHECK_FALSE(application.run_end());
+}
+
+TEST_CASE("a time of the ladder is told in minutes and seconds") {
+    CHECK(evo::run_time(0, 1.f / 60) == "0:00");
+    CHECK(evo::run_time(5 * 60, 1.f / 60) == "0:05");
+    CHECK(evo::run_time(570 * 60, 1.f / 60) == "9:30");
+    CHECK(evo::run_time(3661 * 60, 1.f / 60) == "61:01");
+}
