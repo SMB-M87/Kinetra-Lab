@@ -45,7 +45,8 @@ namespace i4sim {
 std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &debug, bool &frame_times,
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
-                                                      std::vector<kinetra::ActionRow> my_data) {
+                                                      std::vector<kinetra::ActionRow> my_data,
+                                                      std::optional<kinetra::ChoiceRow> view) {
     std::vector<std::string> sim_controls{"DRAG  MOVE",
                                           "CLICK SELECT / RIGHT BLOCK",
                                           "SHIFT + RIGHT CLICK  INSPECT",
@@ -56,7 +57,8 @@ std::vector<kinetra::SettingsRow> settings_panel_rows(bool &statistics, bool &de
     return kinetra_lab::with_cards(
         kinetra_lab::settings_rows(
             statistics, debug, frame_times, accessibility, sound, sim_controls,
-            {"1 - 6  TOGGLE LAYERS", "Q / E  HALVE / DOUBLE UPS", "G WORKLOAD / F FIT"}, std::move(my_data)),
+            {"1 - 6  TOGGLE LAYERS", "Q / E  HALVE / DOUBLE UPS", "G WORKLOAD / F FIT"}, std::move(my_data),
+            std::move(view)),
         "i4sim");
 }
 
@@ -78,7 +80,8 @@ class FactorySession final : public kinetra_lab::Session {
                    const std::optional<std::filesystem::path> &initial, bool running, unsigned ups,
                    std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : controller_(seed, running, ups), screen_(directory),
-          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
+          accessibility_(kinetra_lab::accessibility_of(guide)),
+          chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{i4sim_cards()}, std::move(guide), "i4sim.hud.help") {
         refresh_catalog();
@@ -89,7 +92,7 @@ class FactorySession final : public kinetra_lab::Session {
     FactorySession &operator=(const FactorySession &) = delete;
 
     void advance(double elapsed, const Input &raw, Camera2D &camera) override {
-        const Input pointer = kinetra_lab::pointer_only(raw);
+        const Input pointer = settings_.visible() ? raw : kinetra_lab::pointer_only(raw);
         const bool on_blueprint_screen = !controller_.loaded();
         if (!controller_.begin_frame(elapsed)) {
             close_report();
@@ -140,11 +143,11 @@ class FactorySession final : public kinetra_lab::Session {
         runtime.begin(world_background);
         if (compare_.comparing()) {
             half_camera_.viewport = compare_half(runtime.camera.viewport);
-            controller_.update_camera(half_camera_);
+            controller_.update_camera(half_camera_, guide_.settled_view());
             compare_.draw(runtime, simulation, half_camera_,
                           {controller_.selected_mover(), controller_.selected_aisle()}, guide_.view());
         } else {
-            controller_.update_camera(runtime.camera);
+            controller_.update_camera(runtime.camera, guide_.settled_view());
             draw_world(
                 runtime, simulation, debug_ ? controller_.layers() : ViewLayers::none(),
                 controller_.selected_mover(), [this](std::size_t mover) { return controller_.trail(mover); },
@@ -274,11 +277,11 @@ class FactorySession final : public kinetra_lab::Session {
                 half_camera_.viewport = compare_half(camera.viewport);
                 controller_.handle_input(elapsed, compared_actions(played, camera.viewport), half_camera_,
                                          {captured || examination.captured, debug_, world_drag, false},
-                                         guide_.view());
+                                         guide_.view(), guide_.settled_view());
             } else {
                 controller_.handle_input(elapsed, actions_, camera,
                                          {captured || examination.captured, debug_, world_drag},
-                                         guide_.view());
+                                         guide_.view(), guide_.settled_view());
             }
             if (!controller_.loaded())
                 return std::uint64_t{0};
@@ -325,7 +328,8 @@ class FactorySession final : public kinetra_lab::Session {
   private:
     SettingsOverlay settings_panel() {
         return SettingsOverlay(settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_,
-                                                   sound_.settings(), my_data_.rows()),
+                                                   sound_.settings(), my_data_.rows(),
+                                                   kinetra::view_row(*chosen_view_)),
                                &debug_, {"BLUEPRINTS", SessionRequest::configurations});
     }
     HudContent hud_content() const {
@@ -365,7 +369,7 @@ class FactorySession final : public kinetra_lab::Session {
                 report_frame(frame, {{0, 0}, camera.viewport}, runtime != nullptr || settings_.visible());
                 return;
             }
-            explain_screen(frame, entries, camera.viewport);
+            explain_screen(frame, entries, eye);
             if (!settings_.visible() && !compare_.comparing())
                 frame.explain(report_button_rect(), report_button_card);
             if (!settings_.visible()) {
@@ -608,7 +612,9 @@ class FactorySession final : public kinetra_lab::Session {
         if (report_closed_)
             close_report();
     }
-    void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries, Vec2 viewport) const {
+    void explain_screen(ui::Frame &frame, std::span<const DebugEntry> entries,
+                        const kinetra::SceneCamera &eye) const {
+        const Vec2 viewport = eye.camera().viewport;
         const auto &simulation = controller_.simulation();
         if (compare_.comparing())
             explain_hud(frame, viewport, simulation,
@@ -619,7 +625,7 @@ class FactorySession final : public kinetra_lab::Session {
                          .measured_ups = 0,
                          .controls = &controls_});
         else {
-            explain_world(frame, simulation);
+            explain_world(frame, simulation, eye);
             explain_hud(frame, viewport, simulation, hud_content());
         }
         if (controller_.awaiting_start())
@@ -712,6 +718,7 @@ class FactorySession final : public kinetra_lab::Session {
     std::vector<std::uint64_t> panel_touches_;
     bool start_lit_{};
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    std::shared_ptr<kinetra::ViewSettings> chosen_view_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
     SettingsOverlay settings_{settings_panel()};

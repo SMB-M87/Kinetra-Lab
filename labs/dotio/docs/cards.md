@@ -578,6 +578,13 @@ why: The menu belongs to Debug Mode, which also draws the layers and the state c
 try: Open it and see the enemies take their state's color.
 ```
 
+```card id=dotio.settings.view
+title: View
+what: Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.
+why: Only the camera moves; the game runs the same in every view, so a run replays equal in each.
+try: Press TAB in the middle of a fight; the third press brings you back.
+```
+
 ```card id=dotio.settings.statistics
 title: Statistics
 what: Shows or hides the rates at the bottom right.

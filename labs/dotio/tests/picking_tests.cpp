@@ -212,7 +212,7 @@ TEST_CASE("Dotio points at the walls and enemies it shows after the maze moved a
             world.get_enemies()[slot].is_active = false;
         const SceneCamera eye{crowded.camera, view};
         const auto home = dotio::Grid::cell_of(world.get_player().body.position);
-        int walls = 0, enemies = 0;
+        int walls = 0, enemies = 0, outside = 0;
         for (int row = home.row - 3; row <= home.row + 3; ++row)
             for (int beside = home.column - 5; beside <= home.column + 5; ++beside) {
                 const Vec2 center = dotio::Grid::center_of({row, beside});
@@ -227,8 +227,14 @@ TEST_CASE("Dotio points at the walls and enemies it shows after the maze moved a
                 auto &enemy = dotio::testing::wake(world, 0, center);
                 enemy.is_active = !wall;
                 const float top = wall ? dotio::solid_height::wall : dotio::standing_height(enemy);
-                const auto pointed = dotio::pointed_at(
-                    world, eye, pixel_at(crowded.camera, view, dotio::to_world(center), top));
+                const Vec2 pixel = pixel_at(crowded.camera, view, dotio::to_world(center), top);
+                const auto pointed = dotio::pointed_at(world, eye, pixel);
+                if (!in_window(crowded.camera, pixel)) {
+                    CHECK(!pointed.enemy);
+                    CHECK(kinetra::distance(pointed.at, eye.ground(pixel)) == 0);
+                    ++outside;
+                    continue;
+                }
                 CHECK(pointed.enemy.has_value() == !wall);
                 CHECK(kinetra::distance(pointed.at, dotio::to_world(center)) < 0.05f);
                 walls += wall;
@@ -236,6 +242,7 @@ TEST_CASE("Dotio points at the walls and enemies it shows after the maze moved a
             }
         CHECK(walls > 5);
         CHECK(enemies > 5);
+        CHECK(outside <= 2);
     }
 }
 
@@ -284,4 +291,36 @@ TEST_CASE("one pointer costs Dotio little work, however close to the horizon or 
                 CHECK(std::chrono::duration<double, std::milli>(fastest).count() < 20);
             }
         }
+}
+
+TEST_CASE(
+    "while the view tips over Dotio points at the first body the sight meets, and at the floor beside") {
+    Crowded crowded(desktop);
+    int enemies = 0;
+    for (const auto view : kinetra_lab::testing::views_on_the_way()) {
+        CAPTURE(int(view.mode));
+        CAPTURE(view.tilt);
+        CAPTURE(view.field_of_view);
+        const SceneCamera eye{crowded.camera, view};
+        int others = 0, floors = 0, wrong = 0;
+        for (float y = 5.5f; y < desktop.y; y += 41)
+            for (float x = 5.5f; x < desktop.x; x += 41) {
+                const Vec2 pixel{x, y};
+                const auto pointed = dotio::pointed_at(crowded.world(), eye, pixel);
+                const auto seen = walked_along_the_sight(crowded.world(), eye, pixel);
+                enemies += seen.enemy.has_value();
+                others += seen.solid && !seen.enemy;
+                floors += !seen.solid;
+                const auto same = [&](const Seen &other) {
+                    return pointed.enemy == other.enemy && kinetra::distance(pointed.at, other.at) < 0.1f;
+                };
+                wrong += !same(seen) && !std::ranges::any_of(beside, [&](Vec2 step) {
+                    return same(walked_along_the_sight(crowded.world(), eye, pixel + step));
+                });
+            }
+        CHECK(others > 20);
+        CHECK(floors > 20);
+        CHECK(wrong == 0);
+    }
+    CHECK(enemies > 100);
 }

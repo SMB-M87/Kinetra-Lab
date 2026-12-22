@@ -106,6 +106,7 @@ class DotioSession final : public Session {
     bool hud_press_{};
     kinetra::TickBudget budget_;
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    std::shared_ptr<kinetra::ViewSettings> chosen_view_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
     dotio::SoundMoments moments_;
@@ -298,7 +299,10 @@ class DotioSession final : public Session {
     }
     void replay_advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) {
         if (studio_)
-            studio_->advance(elapsed, guide_.world_input(pointer, false), camera, guide_.view());
+            guide_.take_next_view_key(pointer);
+        if (studio_)
+            studio_->advance(elapsed, guide_.world_input(pointer, false), camera, guide_.view(),
+                             guide_.settled_view());
         studio_choice_ = {};
         list_choice_ = {};
         ui_frame(pointer, camera, elapsed, nullptr);
@@ -514,7 +518,8 @@ class DotioSession final : public Session {
                                         application_.statistics, application_.debug, application_.frame_times,
                                         *accessibility_, sound_.settings(), sim_controls(),
                                         {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"},
-                                        with_reset_hud(my_data_.rows(), [this] { reset_hud(); })),
+                                        with_reset_hud(my_data_.rows(), [this] { reset_hud(); }),
+                                        kinetra::view_row(*chosen_view_)),
                                     "dotio"),
             &application_.debug, {"DIFFICULTY", kinetra::SessionRequest::configurations});
     }
@@ -531,7 +536,8 @@ class DotioSession final : public Session {
           files_(guide ? guide->files : nullptr), saved_(saved_of(guide)),
           places_(dotio::saved_hud(*store_, saved_)), record_store_(record_store_of(guide, store_)),
           records_(dotio::load_records(*record_store_).book),
-          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
+          accessibility_(kinetra_lab::accessibility_of(guide)),
+          chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
     DotioSession(const DotioSession &) = delete;
@@ -553,6 +559,8 @@ class DotioSession final : public Session {
         if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
+        if (end_screen_)
+            guide_.take_next_view_key(input);
         const auto entries =
             logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
         const bool captured = settings_.update_debug(panels, camera.viewport, menu_, entries);
@@ -616,7 +624,7 @@ class DotioSession final : public Session {
         if (actions_[dotio::Action::map].started && dotio::map_style.placement != dotio::MapPlacement::corner)
             application_.large_map = !application_.large_map;
         auto commands = dotio::read_commands(
-            actions_, played, dotio::pointed_at(application_, camera, guide_.view(), played.mouse).at,
+            actions_, played, dotio::pointed_at(application_, camera, guide_.view(), played.mouse),
             dotio::to_world(application_.simulation().get_player().body.position));
         commands.zoom_steps =
             application_.debug && !modal && !captured && !examination.captured ? input.wheel : 0;

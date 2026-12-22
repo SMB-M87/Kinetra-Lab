@@ -95,6 +95,11 @@ void Application::place_camera(kinetra::Camera2D &camera) const {
         camera.position = simulation_.bodies().world().body(*camera_target_).position;
 }
 
+void Application::see(const kinetra::SceneCamera &eye) {
+    if (eye.view().mode != kinetra::ViewMode::flat)
+        simulation_.see(visible_floor(eye));
+}
+
 void Application::stream(kinetra::Camera2D &camera, const kinetra::SceneView &view) {
     const kinetra::Vec2 before = simulation_.origin();
     if (view.mode == kinetra::ViewMode::flat)

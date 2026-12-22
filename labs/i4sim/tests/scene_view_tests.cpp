@@ -471,7 +471,9 @@ TEST_CASE("in COMPARE a click on a mover's drawn top selects it, also after a dr
                 Camera2D half;
                 half.viewport = sides.a.size;
                 i4sim::ViewControl control;
-                control.frame_scene_now(half, simulation.blueprint().dimension);
+                control.frame_scene_now(
+                    half, simulation.blueprint().dimension, view,
+                    i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::producer));
 
                 const Vec2 grab = dragged.center() + Vec2{30, 60};
                 played.input.move_to(grab).press_button(kinetra::MouseButton::left);
@@ -535,7 +537,9 @@ TEST_CASE("a drag in COMPARE follows its own half, and from between the halves t
                         Camera2D half;
                         half.viewport = sides.a.size;
                         i4sim::ViewControl control;
-                        control.frame_scene_now(half, simulation.blueprint().dimension);
+                        control.frame_scene_now(
+                            half, simulation.blueprint().dimension, view,
+                            i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::producer));
 
                         const Vec2 border = sides.between.center();
                         const Vec2 inside = sides.upright
@@ -605,4 +609,43 @@ TEST_CASE("a drag in COMPARE follows its own half, and from between the halves t
                         REQUIRE(beside);
                         CHECK(distance(beside->rect.center() + sides.a.corner, chip->rect.center()) < 3);
                     }
+}
+
+TEST_CASE("a comparison that starts or is fitted right after TAB shows the floor as after a fit at rest") {
+    Runtime runtime("i4sim compare after TAB", int(desktop.x), int(desktop.y));
+    runtime.reader().read_back(true);
+    for (const bool starts : {true, false})
+        for (const int tabs : {1, 2}) {
+            CAPTURE(starts);
+            CAPTURE(tabs);
+            Played played(desktop);
+            played.session = i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                                                   i4sim::test::blueprint_directory() / "3840x2400.json",
+                                                   false, 200, played.memory);
+            const auto press = [&](Key key) {
+                played.input.tap(key);
+                played.run(1);
+            };
+            const auto choose_view = [&] {
+                for (int tab = 0; tab < tabs; ++tab)
+                    press(Key::tab);
+            };
+            if (starts)
+                choose_view();
+            press(Key::c);
+            press(Key::enter);
+            if (!starts) {
+                played.run(5);
+                choose_view();
+                press(Key::f);
+            }
+            REQUIRE(played.memory->view != tilted_views.at(std::size_t(tabs) - 1).view);
+            played.run(60);
+            REQUIRE(played.session->status().find(" | COMPARE ") != std::string::npos);
+            REQUIRE(played.memory->view == tilted_views.at(std::size_t(tabs) - 1).view);
+            const auto shown = played.picture(runtime);
+            press(Key::f);
+            played.run(2);
+            CHECK((shown == played.picture(runtime)));
+        }
 }

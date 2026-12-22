@@ -357,7 +357,7 @@ TEST_CASE("one seed and one input give one run of Dotio in every view") {
     CHECK(fingerprints[2] == fingerprints[0]);
 }
 
-TEST_CASE("a Dotio shot goes to the floor point under the pointer in every view") {
+TEST_CASE("a Dotio shot over open floor goes to the point at body height under the pointer in every view") {
     Runtime runtime("Dotio aim", int(desktop.x), int(desktop.y));
     for (const auto &[name, view] : scene_views) {
         CAPTURE(name);
@@ -367,7 +367,13 @@ TEST_CASE("a Dotio shot goes to the floor point under the pointer in every view"
         int shots = 0;
         for (const Vec2 target : open_floor(played, view)) {
             const auto start = to_world(played.world().get_player().body.position);
-            const auto velocity = fired_along(played, pixel_at(played.camera, view, target));
+            const SceneCamera eye{played.camera, view};
+            const Vec2 pixel = pixel_at(played.camera, view, target, dotio::solid_height::enemy);
+            const Vec2 floor = eye.ground(pixel);
+            if (!in_window(played.camera, pixel) ||
+                kinetra::distance(dotio::pointed_at(played.world(), eye, pixel).at, floor) > 0.01f)
+                continue;
+            const auto velocity = fired_along(played, pixel);
             REQUIRE(velocity);
             CHECK(std::abs(kinetra::signed_angle(target - start, kinetra::flip_y(*velocity))) < 0.02f);
             ++shots;
@@ -533,6 +539,7 @@ TEST_CASE("Dotio's walls fill the window to its edges at every zoom in every vie
     for (const Vec2 window : {desktop, phone}) {
         Runtime runtime("Dotio walls", int(window.x), int(window.y));
         runtime.reader().read_back(true);
+        runtime.renderer().smooth_edges(false);
         for (const auto &[name, view] : scene_views) {
             std::array<int, 4> at_edge{};
             for (const float zoom : {dotio::debug_zoom_limits.minimum, 6.f, dotio::zoom_limits.minimum,
@@ -559,13 +566,13 @@ TEST_CASE("Dotio's walls fill the window to its edges at every zoom in every vie
                             y < edge || x < edge || y > window.y - edge || x > window.x - edge;
                         if (!near_edge)
                             continue;
-                        const auto seen = dotio::pointed_at(played.world(), eye, pixel);
+                        const auto seen = dotio::pointed_at(played.world(), eye, pixel + Vec2{0.5f, 0.5f});
                         const auto cell =
                             kinetra::grid_cell(dotio::from_world(seen.at), dotio::Grid::cell_size);
                         const Vec2 center = to_world(dotio::Grid::center_of({cell.row, cell.column}));
                         const Vec2 off = seen.at - center;
-                        if (!world.terrain_cell(cell.row, cell.column) || std::abs(off.x) > 1 ||
-                            std::abs(off.y) > 1 || kinetra::distance(center, player) < 6)
+                        if (!world.terrain_cell(cell.row, cell.column) || std::abs(off.x) > 1.9f ||
+                            std::abs(off.y) > 1.9f || kinetra::distance(center, player) < 6)
                             continue;
                         if (!shows(drawn_at(runtime, pixel),
                                    dotio::wall_color(cell.row + corner.row, cell.column + corner.column))) {
@@ -977,7 +984,8 @@ TEST_CASE("shift and right-click beside every Dotio enemy keep the selection, in
     }
 }
 
-TEST_CASE("Dotio's explain mode explains the floor under the pointer in every view") {
+TEST_CASE(
+    "Dotio's explain mode explains what stands under the pointer, and no floor it covers, in every view") {
     Runtime runtime("Dotio explained floor", int(desktop.x), int(desktop.y));
     runtime.reader().read_back(true);
     for (const auto &[name, view] : tilted_views) {
@@ -998,16 +1006,21 @@ TEST_CASE("Dotio's explain mode explains the floor under the pointer in every vi
                        });
         };
         const SceneCamera eye{played.camera, view};
-        std::vector<Vec2> on_body, on_floor;
+        std::vector<Vec2> on_body, on_side, on_floor;
         for (float y = 200; y < 560; y += 10)
             for (float x = 350; x < 930; x += 10) {
                 const Vec2 seen = eye.ground({x, y}), flat = played.camera.screen_to_world({x, y});
                 if (stands_on(seen, -5) && !stands_on(flat, 5))
                     on_body.push_back({x, y});
-                if (!stands_on(seen, 5) && stands_on(flat, -5))
+                const bool covered =
+                    kinetra::distance(dotio::pointed_at(world, eye, {x, y}).at, seen) > 0.01f;
+                if (!stands_on(seen, 5) && covered)
+                    on_side.push_back({x, y});
+                if (!stands_on(seen, 5) && stands_on(flat, -5) && !covered)
                     on_floor.push_back({x, y});
             }
         REQUIRE(on_body.size() >= 4);
+        REQUIRE(on_side.size() >= 4);
         REQUIRE(on_floor.size() >= 4);
         played.application().time().set_paused(true);
         played.run(1);
@@ -1026,10 +1039,13 @@ TEST_CASE("Dotio's explain mode explains the floor under the pointer in every vi
         };
         for (std::size_t i = 0; i < 4; ++i) {
             const int with_card = changed(on_body[i * (on_body.size() - 1) / 3]);
+            const int with_side_card = changed(on_side[i * (on_side.size() - 1) / 3]);
             const int without = changed(on_floor[i * (on_floor.size() - 1) / 3]);
             CAPTURE(with_card);
+            CAPTURE(with_side_card);
             CAPTURE(without);
             CHECK(with_card > without + 4000);
+            CHECK(with_side_card > without + 4000);
         }
     }
 }
@@ -1416,7 +1432,7 @@ TEST_CASE("Dotio's explain mode knows every wall on the floor of the window, to 
     }
 }
 
-TEST_CASE("Dotio's rings of a moment lie on the floor around their place in every view") {
+TEST_CASE("Dotio's rings of a moment lie at the tops of the bodies around their place in every view") {
     Runtime runtime("Dotio rings", int(desktop.x), int(desktop.y));
     runtime.reader().read_back(true);
     for (const bool calm : {false, true})
@@ -1441,13 +1457,13 @@ TEST_CASE("Dotio's rings of a moment lie on the floor around their place in ever
                               shown, view);
                 return runtime.reader().frame().rgba;
             };
-            const auto check_ring = [&](const dotio::Feedback &feedback, Vec2 at) {
+            const auto check_ring = [&](const dotio::Feedback &feedback, Vec2 at, float top) {
                 const auto ring = changed_area(drawn(nullptr), drawn(&feedback), desktop);
                 REQUIRE(ring);
-                const float across = ring->size.x / eye.pixels_per_unit(kinetra::at_height(at, 0)) / 2;
+                const float across = ring->size.x / eye.pixels_per_unit(kinetra::at_height(at, top)) / 2;
                 CHECK(across > 0.5f);
                 const auto wanted =
-                    kinetra::screen_bounds(eye, kinetra::Aabb{at, at}.expanded({across, across}), 0, 0);
+                    kinetra::screen_bounds(eye, kinetra::Aabb{at, at}.expanded({across, across}), top, 0);
                 REQUIRE(wanted);
                 CHECK(std::abs(ring->center().x - wanted->center().x) < 4);
                 CHECK(std::abs(ring->center().y - wanted->center().y) < 4);
@@ -1462,7 +1478,7 @@ TEST_CASE("Dotio's rings of a moment lie on the floor around their place in ever
                 feedback.advance(frame_seconds, world, theme.motion);
                 world.clear_moments();
                 feedback.advance(0.05, world, theme.motion);
-                check_ring(feedback, to_world(player + beside));
+                check_ring(feedback, to_world(player + beside), dotio::solid_height::enemy);
             }
             dotio::Feedback hit(42);
             hit.advance(0, world, theme.motion);
@@ -1472,7 +1488,7 @@ TEST_CASE("Dotio's rings of a moment lie on the floor around their place in ever
             for (int frame = 0; frame < 60 && hit.flash().intensity(theme.motion) > 0; ++frame)
                 hit.advance(0.01, world, theme.motion);
             REQUIRE(hit.shake().highlighted(theme.motion));
-            check_ring(hit, to_world(player));
+            check_ring(hit, to_world(player), dotio::solid_height::player);
         }
 }
 

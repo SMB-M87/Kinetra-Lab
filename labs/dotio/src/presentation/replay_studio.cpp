@@ -252,7 +252,7 @@ ReplayStudio::ReplayStudio(OpenedReplay replay) : player_(std::move(replay)), pi
 }
 
 void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
-                           kinetra::SceneView view) {
+                           kinetra::SceneView view, std::optional<kinetra::SceneView> settled) {
     using kinetra::Key;
     if (input.hit(Key::space))
         player_.set_playing(!player_.playing());
@@ -274,7 +274,7 @@ void ReplayStudio::advance(double elapsed, const kinetra::Input &input, kinetra:
         if (const auto divergence = player_.divergence())
             note_ = {divergence_text(player_.replay(), *divergence), true};
     player_.shown().mark_aided();
-    move_camera(elapsed, input, camera, view);
+    move_camera(elapsed, input, camera, view, settled.value_or(view));
 }
 
 void ReplayStudio::toggle_debug_panel() {
@@ -333,7 +333,7 @@ kinetra::Vec2 ReplayStudio::dragged(const kinetra::Input &input) const {
 }
 
 void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
-                               kinetra::SceneView view) {
+                               kinetra::SceneView view, kinetra::SceneView settled) {
     using kinetra::Key;
     kinetra::Input on_view = input;
     std::erase_if(on_view.fingers,
@@ -348,7 +348,10 @@ void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kine
 
     auto &world = player_.shown().simulation();
     const auto offset = world.world_offset();
-    const float scene = scene_zoom(camera.viewport, player_.recorded_view(), view);
+    const auto fit = [&](kinetra::SceneView in) {
+        return scene_zoom(camera.viewport, player_.recorded_view(), in);
+    };
+    const float scene = fit(settled);
     if (std::exchange(frame_scene_, false)) {
         ghost_ = false;
         pixels_per_unit_ = scene;
@@ -359,7 +362,7 @@ void ReplayStudio::move_camera(double elapsed, const kinetra::Input &input, kine
     camera.position = to_world(center_ - offset);
     camera.pixels_per_unit = pixels_per_unit_;
     kinetra::zoom(camera, actions_.zoom + zoom_.take_steps(),
-                  {std::min(scene, debug_zoom_limits.minimum), debug_zoom_limits.maximum});
+                  {std::min({scene, fit(view), debug_zoom_limits.minimum}), debug_zoom_limits.maximum});
     zoom_.observe(camera);
     pixels_per_unit_ = camera.pixels_per_unit;
     if (!moved)

@@ -7,18 +7,28 @@ namespace {
 constexpr float fit_reserved_height = 120, fit_fill = 0.9f;
 }
 
-void ViewControl::frame_scene_now(kinetra::Camera2D &camera, Vec2 floor) {
+void ViewControl::frame_scene_now(kinetra::Camera2D &camera, Vec2 floor, kinetra::SceneView view,
+                                  float tallest) {
     fit_later();
-    update_camera(camera, floor);
+    update_camera(camera, floor, view, tallest);
     camera_locked_ = false;
 }
 
-void ViewControl::update_camera(kinetra::Camera2D &camera, Vec2 floor) {
+void ViewControl::update_camera(kinetra::Camera2D &camera, Vec2 floor, kinetra::SceneView view,
+                                float tallest) {
     if (!fit_pending_)
         return;
-    camera.position = flip_y(floor / 2);
-    camera.pixels_per_unit =
-        std::min(camera.viewport.x / floor.x, (camera.viewport.y - fit_reserved_height) / floor.y) * fit_fill;
+    if (view.mode == kinetra::ViewMode::flat) {
+        camera.position = flip_y(floor / 2);
+        camera.pixels_per_unit =
+            std::min(camera.viewport.x / floor.x, (camera.viewport.y - fit_reserved_height) / floor.y) *
+            fit_fill;
+    } else {
+        const Vec2 room = (camera.viewport - Vec2{0, fit_reserved_height}) * fit_fill;
+        const kinetra::Aabb drawn{{0, -floor.y}, {floor.x, 0}};
+        camera =
+            fitted(kinetra::SceneCamera{camera, view}, drawn, tallest, {(camera.viewport - room) / 2, room});
+    }
     camera.pixels_per_unit = std::max(camera.pixels_per_unit, zoom_limits.minimum);
     fit_pending_ = false;
 }

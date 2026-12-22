@@ -786,10 +786,11 @@ TEST_CASE("RESET HUD returns the map and the bars to today's layout and saves it
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    kinetra::SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility,
-                                                               sound, {}, {},
-                                                               {kinetra::ActionRow{"RESET HUD", [] {}}}));
-    const auto row = kinetra_lab::settings_row("SIM CONTROLS", dotio::settings_action_rows) - 1;
+    kinetra::ViewSettings view;
+    kinetra::SettingsOverlay mirror(
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {},
+                                   {kinetra::ActionRow{"RESET HUD", [] {}}}, kinetra::view_row(view)));
+    const auto row = kinetra_lab::settings_row("SIM CONTROLS", dotio::settings_action_rows, true) - 1;
     input.tap(Key::control);
     run(*session, input, camera, 1);
     SyntheticInput mirrored;
@@ -877,21 +878,22 @@ TEST_CASE("Dotio's settings panel with MY DATA and RESET HUD fits its windows (#
             bool statistics{}, debug_mode{}, frame_times{};
             kinetra::Accessibility accessibility;
             kinetra::SoundSettings sound;
+            kinetra::ViewSettings view;
             kinetra::SettingsOverlay overlay(kinetra_lab::settings_rows(statistics, debug_mode, frame_times,
                                                                         accessibility, sound, sim, debug,
-                                                                        data),
+                                                                        data, kinetra::view_row(view)),
                                              &debug_mode);
             auto camera = window(viewport);
             SyntheticInput input;
             overlay.update(input.tap(Key::control).next_frame(), camera);
             for (const auto *label : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
-                const auto row = kinetra_lab::settings_row(label, data.size());
+                const auto row = kinetra_lab::settings_row(label, data.size(), true);
                 overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(),
                                camera);
                 REQUIRE(overlay.expanded(row));
             }
             CHECK(2 * overlay.half_extent().x <= 228);
-            CHECK(2 * overlay.half_extent().y <= 420);
+            CHECK(2 * overlay.half_extent().y <= 440);
             const float scale = kinetra::SettingsOverlay::scale(viewport);
             CHECK(2 * overlay.half_extent().y * scale <= viewport.y);
         }

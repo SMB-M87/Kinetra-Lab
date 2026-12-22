@@ -76,11 +76,15 @@ void toggle_debug_mode(demo::Session &session, SyntheticInput &input, kinetra::C
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const kinetra::SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), &debug);
+    kinetra::ViewSettings view;
+    const kinetra::SettingsOverlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times,
+                                                                     accessibility, sound, {}, {}, {},
+                                                                     kinetra::view_row(view)),
+                                          &debug);
     input.tap(kinetra::Key::control);
     run(session, input, camera, 1);
-    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
+    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", 0, true)))
+        .click();
     run(session, input, camera, 1);
     input.tap(kinetra::Key::control);
     run(session, input, camera, 1);
@@ -159,11 +163,14 @@ TEST_CASE("Space, T and V hold Demo's time in debug mode only, and the toolbar h
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const Overlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), &debug);
+    kinetra::ViewSettings view;
+    const Overlay mirror(kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {},
+                                                    {}, {}, kinetra::view_row(view)),
+                         &debug);
     input.tap(Key::control);
     run(*session, input, camera, 1);
-    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE"))).click();
+    input.move_to(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", 0, true)))
+        .click();
     run(*session, input, camera, 1);
     input.tap(Key::control);
     run(*session, input, camera, 1);

@@ -2,59 +2,63 @@
 #include "dotio/application.h"
 
 #include <kinetra/simulation/geometry.h>
-#include <kinetra/simulation/math3.h>
+#include <kinetra/view/solid_picker.h>
+#include <kinetra/view/ui/layout.h>
 
 #include <algorithm>
+#include <vector>
 
 namespace dotio {
 using namespace kinetra;
 namespace {
-constexpr float sight_radius = 0.02f, longest_sight = 100;
+constexpr float sight_radius = 0.02f;
 
-class Sight {
+class StandingBodies {
   public:
-    Sight(const SceneCamera &eye, Vec2 pixel)
-        : floor_(eye.ground(pixel)), ray_(eye.ray(eye.screen(at_height(floor_, 0)).value_or(pixel))) {}
-
-    Vec2 foot() const { return from_world(floor_); }
-
-    Vec2 at(float height) const {
-        const Vec3 point = ray_.at((height - ray_.origin.z) / ray_.direction.z);
-        return from_world({point.x, point.y});
+    void stand(const Body &body, float top, std::optional<std::size_t> enemy = std::nullopt) {
+        const Vec2 center = to_world(body.position);
+        if (body.shape == Shape::circle)
+            drawn_.circle(center, world_length(body.radius), {0, top});
+        else
+            drawn_.box(center, Vec2{world_length(body.half_extents.x), world_length(body.half_extents.y)}, 0,
+                       {0, top});
+        standing_.push_back({enemy, body, top});
     }
 
-    void meet(Body solid, float top, std::optional<std::size_t> enemy = std::nullopt) {
-        const Vec2 floor = foot();
+    std::optional<Pointed> nearest(const SceneCamera &eye, Vec2 pixel) const {
+        const auto seen = drawn_.nearest(eye, pixel);
+        if (!seen)
+            return std::nullopt;
+        const auto &solid = standing_[*seen];
+        const Vec2 at =
+            place_met(solid.body, from_world(eye.ground(pixel, solid.top)), from_world(eye.ground(pixel)));
+        return Pointed{solid.enemy, to_world(at), to_world(at)};
+    }
+
+  private:
+    struct Standing {
+        std::optional<std::size_t> enemy;
+        Body body;
+        float top;
+    };
+
+    static Vec2 place_met(Body solid, Vec2 from, Vec2 to) {
         Body tip;
         tip.radius = sight_radius;
-        tip.position = at(top);
-        tip.velocity = floor - tip.position;
-        if (!bounds(tip).merged(Aabb{floor, floor}).overlaps(bounds(solid)))
-            return;
+        tip.position = from;
+        tip.velocity = to - from;
         solid.velocity = {};
         solid.angular_velocity = 0;
         const auto met = time_of_impact(tip, solid, 1);
-        if (!met)
-            return;
-        const float height = top * (1 - met->time), off_center = distance(tip.position, solid.position);
-        if (height < height_ || (height == height_ && off_center >= off_center_))
-            return;
-        nearest_ = {enemy, to_world(lerp(tip.position, floor, met->time))};
-        height_ = height;
-        off_center_ = off_center;
+        return met ? lerp(from, to, met->time) : from;
     }
 
-    Pointed pointed() const { return nearest_.value_or(Pointed{std::nullopt, floor_}); }
-
-  private:
-    Vec2 floor_;
-    Ray3 ray_;
-    std::optional<Pointed> nearest_;
-    float height_{-1}, off_center_{};
+    SolidPicker drawn_;
+    std::vector<Standing> standing_;
 };
 
-void meet_walls(Sight &sight, const Simulation &simulation) {
-    const Vec2 from = sight.at(solid_height::wall), to = sight.foot();
+void stand_walls(StandingBodies &bodies, const Simulation &simulation, const SceneCamera &eye, Vec2 pixel) {
+    const Vec2 from = from_world(eye.ground(pixel, solid_height::wall)), to = from_world(eye.ground(pixel));
     const Aabb passed = Aabb{from, from}.merged(Aabb{to, to}).expanded({sight_radius, sight_radius});
     const auto first = grid_cell(passed.min, Grid::cell_size, Grid::origin),
                last = grid_cell(passed.max, Grid::cell_size, Grid::origin);
@@ -66,7 +70,7 @@ void meet_walls(Sight &sight, const Simulation &simulation) {
             wall.shape = Shape::box;
             wall.position = Grid::center_of({row, column});
             wall.half_extents = {Grid::cell_size / 2, Grid::cell_size / 2};
-            sight.meet(wall, solid_height::wall);
+            bodies.stand(wall, solid_height::wall);
         }
 }
 }
@@ -75,14 +79,8 @@ float standing_height(const Enemy &enemy) {
     return solid_height::enemy + solid_height::between_states * float(enemy.states().index());
 }
 
-Aabb visible_floor(const SceneCamera &eye) {
-    const Vec2 window = eye.camera().viewport;
-    const auto seen_at = [&](Vec2 pixel) {
-        const Vec2 point = eye.ground(pixel);
-        return Aabb{point, point};
-    };
-    const Aabb floor =
-        seen_at({}).merged(seen_at({window.x, 0})).merged(seen_at({0, window.y})).merged(seen_at(window));
+Aabb visible_floor(const SceneCamera &eye, float tallest) {
+    const Aabb floor = floor_in_view(eye, tallest);
     const Vec2 reach{farthest_floor, farthest_floor};
     const Vec2 nearest = eye.camera().position - reach, farthest = eye.camera().position + reach;
     return {{std::max(floor.min.x, nearest.x), std::max(floor.min.y, nearest.y)},
@@ -90,20 +88,22 @@ Aabb visible_floor(const SceneCamera &eye) {
 }
 
 Pointed pointed_at(Simulation &simulation, const SceneCamera &eye, Vec2 pixel) {
+    const Vec2 floor = eye.ground(pixel);
     if (eye.view().mode == ViewMode::flat)
-        return {std::nullopt, eye.ground(pixel)};
-    Sight sight(eye, pixel);
-    if (world_length(distance(sight.at(solid_height::player), sight.foot())) > longest_sight)
-        return sight.pointed();
-    meet_walls(sight, simulation);
+        return {std::nullopt, floor, floor};
+    const Pointed open{std::nullopt, floor, eye.ground(pixel, solid_height::enemy)};
+    if (!ui::Rect{{}, eye.camera().viewport}.contains(pixel))
+        return open;
+    StandingBodies bodies;
+    stand_walls(bodies, simulation, eye, pixel);
     for (const auto &crate : simulation.get_objects())
-        sight.meet(crate.body, solid_height::crate);
+        bodies.stand(crate.body, solid_height::crate);
     auto &enemies = simulation.get_enemies();
     for (std::size_t slot = 0; slot < enemies.get_size(); ++slot)
         if (enemies[slot].is_active)
-            sight.meet(enemies[slot].body, standing_height(enemies[slot]), slot);
-    sight.meet(simulation.get_player().body, solid_height::player);
-    return sight.pointed();
+            bodies.stand(enemies[slot].body, standing_height(enemies[slot]), slot);
+    bodies.stand(simulation.get_player().body, solid_height::player);
+    return bodies.nearest(eye, pixel).value_or(open);
 }
 
 }
