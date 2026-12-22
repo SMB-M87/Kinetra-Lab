@@ -595,7 +595,8 @@ TEST_CASE("A rider who holds a thin lip between the wheels falls after a second 
     const Part steep_bank{.kind = PartKind::bank,
                           .sizes = {{Size::length, 1.2f}, {Size::height, 1}, {Size::width, 20}}};
     for (const auto &[ramp, controls, slowest, fastest, least_held] :
-         {Lip{quarter(0), up, 6, 8, 4}, Lip{quarter(0.2f), {}, 6, 8, 2}, Lip{steep_bank, {}, 5, 6, 6}}) {
+         {Lip{quarter(0), {}, 9.5f, 10.5f, 4}, Lip{quarter(0.2f), {}, 6, 8, 2},
+          Lip{steep_bank, {}, 5, 6, 6}}) {
         CAPTURE(name(ramp.kind));
         CAPTURE(ramp.sizes[Size::deck]);
         const float reach = (ramp.sizes[Size::deck] + ramp_run(ramp)) / 2 + 2;
@@ -648,18 +649,18 @@ TEST_CASE("A rider who comes down backwards on a thin lip and holds it falls aft
     const auto start = ride.rider.state();
     std::mt19937 random{1475};
     int held = 0;
-    for (int i = 0; i < 12; ++i) {
+    for (int i = 0; i < 32; ++i) {
         CAPTURE(i);
         auto state = start;
         state.board.rotation =
             kinetra::rotation_about({0, 0, 1}, kinetra::uniform_between(random, -0.35f, 0.35f));
         ride.rider.state(state);
-        ride.roll(-kinetra::uniform_between(random, 6.f, 8.f));
+        ride.roll(-kinetra::uniform_between(random, 9.5f, 10.5f));
         float seconds = 0;
         for (int tick = 0; tick < 4 * feel::ticks_per_second && ride.rider.state().falls == 0 &&
                            seconds < feel::hung_up_seconds / 2;
              ++tick) {
-            ride.go(feel::tick_seconds, up);
+            ride.go(feel::tick_seconds);
             const bool stuck =
                 around_a_wall(ride.rider.state().board) && ride.rider.speed() < feel::hung_up_speed;
             seconds = stuck ? seconds + feel::tick_seconds : 0;
@@ -667,9 +668,9 @@ TEST_CASE("A rider who comes down backwards on a thin lip and holds it falls aft
         if (seconds < feel::hung_up_seconds / 2)
             continue;
         ++held;
-        ride.go(feel::hung_up_seconds / 2 - 3 * feel::tick_seconds, up);
+        ride.go(feel::hung_up_seconds / 2 - 3 * feel::tick_seconds);
         CHECK(ride.rider.state().falls == 0);
-        ride.go(6 * feel::tick_seconds, up);
+        ride.go(6 * feel::tick_seconds);
         CHECK(ride.rider.state().falls == 1);
         CHECK(ride.rider.state().stance == Stance::fallen);
     }
