@@ -1,6 +1,7 @@
 #include "reversi/presentation/pace.h"
 #include "reversi/presentation/screen.h"
 #include "reversi/presentation/table.h"
+#include "reversi/search.h"
 #include "reversi/testing/positions.h"
 #include "reversi/testing/thinking.h"
 
@@ -17,7 +18,9 @@
 
 using namespace reversi;
 using reversi::testing::check_sliced;
+using reversi::testing::frames_for;
 using reversi::testing::in_slices;
+using reversi::testing::random_position;
 using reversi::testing::sq;
 
 namespace {
@@ -187,6 +190,19 @@ TEST_CASE("the opponent is asked once a frame, may say not yet, and plays only a
             at_once.advance(frame);
         CHECK(table.match().moves() == at_once.match().moves());
         CHECK(asked.thoughts == 1);
+    }
+}
+
+TEST_CASE("no opponent may think for three seconds of sixty frames, at any stage of a game") {
+    constexpr std::uint64_t three_seconds = 180;
+    for (std::size_t index = 0; index < opponent_count; ++index) {
+        const auto opponent = static_cast<Opponent>(index);
+        CAPTURE(card_of(opponent).name);
+        for (int empty = 60; empty > 0; --empty) {
+            CAPTURE(empty);
+            if (const auto plan = search_plan(opponent, random_position(empty, 1308)))
+                CHECK(frames_for(plan->settings.node_budget) < three_seconds);
+        }
     }
 }
 
