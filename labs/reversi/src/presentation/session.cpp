@@ -114,7 +114,7 @@ class ReversiSession final : public Session {
     }
 
     Press ui_frame(const kinetra::Input &input, const kinetra::Camera2D &camera, double elapsed, bool live,
-                   kinetra::Runtime *runtime) {
+                   bool pointed, kinetra::Runtime *runtime) {
         Press press;
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             const ui::Rect window{{}, camera.viewport};
@@ -124,7 +124,8 @@ class ReversiSession final : public Session {
             if (games_) {
                 if (on_help)
                     frame.cover(window);
-                press.games = games_->frame(frame, games_layout(camera.viewport), ladder_, live && !runtime);
+                press.games =
+                    games_->frame(frame, games_layout(camera.viewport), ladder_, live && !runtime, pointed);
             } else {
                 if (end_screen_)
                     frame.cover(window);
@@ -255,29 +256,32 @@ class ReversiSession final : public Session {
         insight_.advance(played, table_);
         keep_end();
         const bool moving = moved_lock_ > 0;
-        moved_lock_ = std::max(0.0, moved_lock_ - played);
+        moved_lock_ = std::max(0.0, moved_lock_ - (live ? elapsed : 0));
         if (unseen || !live || moving)
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         else if (table_.stage() != before)
             touches_before_turn_ = pointer.touch_events;
         effects_.follow(table_);
         follow_end(played);
-        const Press press = ui_frame(pointer, camera, elapsed, live, nullptr);
+        const bool fresh = !moving && !lifts_from_before(touches_before_game_, pointer);
+        const Press press = ui_frame(pointer, camera, elapsed, live, fresh, nullptr);
         guide_.remember_shown(pointer);
         effects_.point_at(press.screen.pointed);
         const bool awake = live && !guide_.explaining();
         const bool playing = awake && !games_;
-        const bool pressed = playing && !moving && !lifts_from_before(touches_before_game_, pointer);
+        const bool pressed = playing && fresh;
         const bool again = pressed && (press.screen.new_game || press.play_again);
         const bool swapped = pressed && press.screen.swap_color;
         const bool gave_up = pressed && press.screen.give_up && table_.give_up();
         const bool opened = pressed && press.open_games;
         if (games_ && awake && press.games.leave) {
             games_.reset();
+            moved_lock_ = ui::EndScreenState{}.lock;
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         } else if (opened || (playing && input.hit(kinetra::Key::g))) {
             keep_end();
             open_games();
+            moved_lock_ = ui::EndScreenState{}.lock;
             touches_before_game_ = touches_before_turn_ = pointer.touch_events;
         } else if (again || swapped || (playing && input.hit(kinetra::Key::r))) {
             const Side human = table_.match().settings().human;
@@ -311,7 +315,7 @@ class ReversiSession final : public Session {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, theme());
         sound_.flush(runtime);
         runtime.begin();
-        ui_frame(guide_.shown_input(), runtime.camera, 0, !settings_.visible() && !guide_.explaining(),
+        ui_frame(guide_.shown_input(), runtime.camera, 0, !settings_.visible() && !guide_.explaining(), false,
                  &runtime);
         runtime.end();
     }

@@ -55,7 +55,8 @@ class GamesScreen {
         bool leave{};
         bool pressed{};
     };
-    Press frame(kinetra::ui::Frame &frame, const GamesLayout &layout, const Ladder &ladder, bool live);
+    Press frame(kinetra::ui::Frame &frame, const GamesLayout &layout, const Ladder &ladder, bool live,
+                bool pointed = true);
 
     std::optional<Opponent> filter() const { return filter_; }
     const std::vector<std::size_t> &listed() const { return listed_; }
@@ -66,7 +67,7 @@ class GamesScreen {
     void show_only(std::optional<Opponent> opponent);
     std::optional<Opponent> next_filter() const;
     void show_selected();
-    bool step_buttons(kinetra::ui::Frame &frame, const GamesLayout &layout, bool live);
+    bool step_buttons(kinetra::ui::Frame &frame, const GamesLayout &layout, bool live, bool pointed);
     bool seek_on_chart(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool live);
     void draw_rows(kinetra::ui::Frame &frame, kinetra::ui::Rect area) const;
     void draw_words(kinetra::ui::Frame &frame, const GamesLayout &layout, const Ladder &ladder) const;

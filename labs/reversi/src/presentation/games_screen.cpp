@@ -275,11 +275,11 @@ void GamesScreen::show_selected() {
         replay_.reset();
 }
 
-bool GamesScreen::step_buttons(ui::Frame &frame, const GamesLayout &layout, bool live) {
+bool GamesScreen::step_buttons(ui::Frame &frame, const GamesLayout &layout, bool live, bool pointed) {
     std::array<bool, 4> pressed{};
     for (std::size_t index = 0; index < pressed.size(); ++index)
         pressed.at(index) =
-            ui::button(frame, layout.steps.at(index), step_labels.at(index), steps_card) && live;
+            ui::button(frame, layout.steps.at(index), step_labels.at(index), steps_card) && pointed;
     if (!replay_ || !live)
         return false;
     const auto &input = frame.input();
@@ -350,23 +350,25 @@ void GamesScreen::draw_words(ui::Frame &frame, const GamesLayout &layout, const 
 }
 
 GamesScreen::Press GamesScreen::frame(ui::Frame &frame, const GamesLayout &layout, const Ladder &ladder,
-                                      bool live) {
+                                      bool live, bool pointed) {
     Press press;
-    press.leave = ui::button(frame, layout.leave, "TO THE GAME", leave_card) && live;
+    const bool pressable = live && pointed;
+    press.leave = ui::button(frame, layout.leave, "TO THE GAME", leave_card) && pressable;
     const std::string shown_only(filter_ ? card_of(*filter_).name : "ALL OPPONENTS");
-    const bool filtered = ui::button(frame, layout.filter, shown_only, filter_card) && live;
+    const bool filtered = ui::button(frame, layout.filter, shown_only, filter_card) && pressable;
     if (filtered)
         show_only(next_filter());
     ui::ListState still = list_;
-    const bool selected = ui::list(frame, layout.list, rows_, live ? list_ : still, list_card, list_lines);
-    if (live && selected)
+    const bool selected =
+        ui::list(frame, layout.list, rows_, pressable ? list_ : still, list_card, list_lines);
+    if (pressable && selected)
         show_selected();
     draw_rows(frame, layout.list);
     frame.explain(layout.board, board_card);
     still_board(frame, layout.board, replay_ ? replay_->position() : Position{},
                 replay_ ? replay_->move().square : Move::no_square);
-    const bool sought = seek_on_chart(frame, layout.chart, live);
-    const bool stepped = step_buttons(frame, layout, live);
+    const bool sought = seek_on_chart(frame, layout.chart, pressable);
+    const bool stepped = step_buttons(frame, layout, live, pressable);
     const SavedGame *game = shown();
     if (replay_ && game)
         draw_disc_chart(frame, layout.chart,
@@ -376,7 +378,7 @@ GamesScreen::Press GamesScreen::frame(ui::Frame &frame, const GamesLayout &layou
                          .step = replay_->step()});
     draw_words(frame, layout, ladder);
     ladder_table(frame, layout.ladder, ladder, filter_);
-    press.pressed = press.leave || filtered || selected || sought || stepped;
+    press.pressed = press.leave || filtered || (pressable && selected) || sought || stepped;
     if (live && (frame.input().hit(kinetra::Key::escape) || frame.input().hit(kinetra::Key::g)))
         press.leave = true;
     return press;

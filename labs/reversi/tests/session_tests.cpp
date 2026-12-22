@@ -507,6 +507,7 @@ TEST_CASE("your games open by mouse, tap and G, step through a game and lead bac
 
         press(games_button(viewport));
         REQUIRE(player.session->games());
+        player.wait(1);
         const GamesScreen &games = *player.session->games();
         const GamesLayout places = games_layout(viewport);
         REQUIRE(games.shown());
@@ -561,6 +562,7 @@ TEST_CASE("your games can be listed per opponent, and a chosen game is the one r
     Player player(desktop, {.seed = 4}, store);
     player.click(games_button(desktop));
     REQUIRE(player.session->games());
+    player.wait(1);
     const GamesScreen &games = *player.session->games();
     const GamesLayout places = games_layout(desktop);
     CHECK(games.listed().size() == 4);
@@ -601,20 +603,81 @@ TEST_CASE("the end screen leads to the game that just ended, and back to itself"
         press(*button);
         REQUIRE(player.session->games());
         CHECK(player.session->games()->shown()->match.moves() == finished.moves());
+        player.wait(1);
         press(games_layout(viewport).leave.center());
         CHECK_FALSE(player.session->games());
         CHECK(player.session->end_screen());
         CHECK(player.table().match().moves() == finished.moves());
+        player.wait(1);
         press(viewport / 2);
         CHECK_FALSE(player.session->end_screen());
         CHECK(player.table().match().moves().empty());
     }
 }
 
+TEST_CASE("a second tap or click on the spot that opened or closed your games presses nothing there") {
+    for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        Player player(viewport, {.seed = 4, .opponent = Opponent::greedy}, store);
+        const auto press = [&](Vec2 point) {
+            viewport.x == desktop.x ? player.click(point) : player.tap(point);
+        };
+        give_up_a_game(player);
+        player.reach_end_screen();
+        player.wait(1);
+        const Match finished = player.table().match();
+        const Vec2 leave = games_layout(viewport).leave.center();
+        player.touch.input.tap(kinetra::Key::g);
+        player.touch.frames(1);
+        REQUIRE(player.session->games());
+        press(leave);
+        CHECK(player.session->games());
+        player.wait(1);
+        press(leave);
+        CHECK_FALSE(player.session->games());
+        press(leave);
+        press(viewport / 2);
+        CHECK_FALSE(player.session->games());
+        CHECK(player.session->end_screen());
+        CHECK(player.table().match().moves() == finished.moves());
+        player.wait(1);
+        press(viewport / 2);
+        CHECK_FALSE(player.session->end_screen());
+    }
+}
+
+TEST_CASE("a finger held while your games open or close presses nothing when it lifts") {
+    Player player(phone, {.seed = 4}, std::make_shared<kinetra_lab::MemoryStore>());
+    const Vec2 leave = games_layout(phone).leave.center();
+    const Vec2 square = player.center(sq("d3"));
+    player.touch.input.touch_down(1, leave);
+    player.touch.frames(1);
+    player.touch.input.tap(kinetra::Key::g);
+    player.touch.frames(1);
+    REQUIRE(player.session->games());
+    player.wait(1);
+    player.touch.input.touch_up(1);
+    player.touch.frames(2);
+    CHECK(player.session->games());
+    player.touch.input.touch_down(1, square);
+    player.touch.frames(1);
+    player.touch.input.tap(kinetra::Key::g);
+    player.touch.frames(1);
+    REQUIRE_FALSE(player.session->games());
+    player.wait(1);
+    player.touch.input.touch_up(1);
+    player.touch.frames(2);
+    CHECK(player.table().match().moves().empty());
+    player.tap(square);
+    CHECK(player.table().match().moves().size() == 1);
+}
+
 TEST_CASE("your games without a game show an empty list, and nothing in it breaks") {
     Player player(phone, {.seed = 4}, std::make_shared<kinetra_lab::MemoryStore>());
     player.tap(games_button(phone));
     REQUIRE(player.session->games());
+    player.wait(1);
     const GamesLayout places = games_layout(phone);
     for (const ui::Rect place : {places.list, places.board, places.chart, places.steps[0], places.steps[1],
                                  places.steps[2], places.steps[3], places.filter})
@@ -641,6 +704,7 @@ TEST_CASE(
     CHECK(load_games(*store).empty());
     player.touch.input.tap(kinetra::Key::g);
     player.touch.frames(2);
+    player.wait(1);
     store->full = false;
     give_up_a_game(player);
     player.reach_end_screen();
