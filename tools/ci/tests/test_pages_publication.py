@@ -219,6 +219,8 @@ class OnePublicationPerMerge(unittest.TestCase):
         self.assertIn("tools/ci/pages_gate.py", step["run"])
         self.assertIn('--sha "$HEAD_SHA"', step["run"])
         self.assertIn('--attempt "$ATTEMPT"', step["run"])
+        self.assertEqual(step["env"]["CONCLUSION"], "${{ github.event.workflow_run.conclusion }}")
+        self.assertIn('--conclusion "$CONCLUSION"', step["run"])
         self.assertEqual(job["outputs"]["publish"], "${{ steps.gate.outputs.publish }}")
 
     def site_checkout(self, context: Context):
@@ -228,8 +230,13 @@ class OnePublicationPerMerge(unittest.TestCase):
 
     def test_after_ci_publishes_the_commit_whose_ci_run_completed(self) -> None:
         context = workflow_run_context()
-        context.github["event"]["workflow_run"]["head_sha"] = "c" * 40
+        context.github["event"]["workflow_run"].update(head_sha="c" * 40, run_attempt=1)
         self.assertEqual(self.site_checkout(context), "c" * 40)
+
+    def test_a_rerun_publishes_from_mains_head_so_the_progress_page_never_goes_back(self) -> None:
+        context = workflow_run_context()
+        context.github["event"]["workflow_run"].update(head_sha="c" * 40, run_attempt=2)
+        self.assertEqual(self.site_checkout(context), "main")
 
     def test_a_hand_run_of_site_publishes_mains_head(self) -> None:
         context = Context({"event_name": "workflow_dispatch", "ref": "refs/heads/main",
@@ -285,22 +292,30 @@ class OnePublicationPerMerge(unittest.TestCase):
 
 class PagesGate(unittest.TestCase):
     def test_the_run_of_mains_newest_commit_publishes(self) -> None:
-        self.assertIsNone(pages_gate.reason_to_skip("a" * 40, "a" * 40, 1))
+        self.assertIsNone(pages_gate.reason_to_skip("a" * 40, "a" * 40, 1, "failure"))
 
     def test_a_run_that_completes_after_main_moved_on_does_not_publish(self) -> None:
-        self.assertIn("moved on", pages_gate.reason_to_skip("a" * 40, "b" * 40, 1))
+        self.assertIn("moved on", pages_gate.reason_to_skip("a" * 40, "b" * 40, 1, "success"))
 
-    def test_a_rerun_of_the_newest_commit_does_not_publish_again(self) -> None:
-        self.assertIn("rerun", pages_gate.reason_to_skip("a" * 40, "a" * 40, 2))
+    def test_a_rerun_that_ends_green_publishes(self) -> None:
+        self.assertIsNone(pages_gate.reason_to_skip("a" * 40, "a" * 40, 2, "success"))
+
+    def test_the_green_rerun_of_2026_12_21_publishes_after_main_moved_on(self) -> None:
+        self.assertIsNone(pages_gate.reason_to_skip("2f9c4a6", "493ab0a", 2, "success"))
+
+    def test_a_rerun_that_is_not_green_does_not_publish_again(self) -> None:
+        for conclusion in ("failure", "cancelled"):
+            self.assertIn("rerun", pages_gate.reason_to_skip("a" * 40, "a" * 40, 2, conclusion))
 
     def test_the_merges_of_2026_12_18_publish_once_each_after_their_own_run(self) -> None:
         completions = [("62c2f6c", "482def6"), ("ba69e11", "482def6"), ("3441cf6", "482def6"),
                        ("cbb7ecd", "482def6"), ("482def6", "97402ad"), ("97402ad", "97402ad")]
         published = [sha for sha, head in completions
-                     if pages_gate.reason_to_skip(sha, head, 1) is None]
+                     if pages_gate.reason_to_skip(sha, head, 1, "success") is None]
         self.assertEqual(published, ["97402ad"])
 
-    def run_main(self, sha: str, main_sha: str, attempt: str = "1") -> str:
+    def run_main(self, sha: str, main_sha: str, attempt: str = "1",
+                 conclusion: str = "success") -> str:
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "output"
             output.write_text("", encoding="utf-8")
@@ -308,7 +323,7 @@ class PagesGate(unittest.TestCase):
             os.environ["GITHUB_OUTPUT"] = str(output)
             try:
                 code = pages_gate.main(["--repo", REPO, "--sha", sha, "--attempt", attempt,
-                                        "--main-sha", main_sha])
+                                        "--conclusion", conclusion, "--main-sha", main_sha])
             finally:
                 if before is None:
                     del os.environ["GITHUB_OUTPUT"]
@@ -320,10 +335,11 @@ class PagesGate(unittest.TestCase):
     def test_the_step_output_says_whether_to_publish(self) -> None:
         self.assertEqual(self.run_main("a" * 40, "a" * 40), "publish=true\n")
         self.assertEqual(self.run_main("a" * 40, "b" * 40), "publish=false\n")
-        self.assertEqual(self.run_main("a" * 40, "a" * 40, "3"), "publish=false\n")
+        self.assertEqual(self.run_main("a" * 40, "a" * 40, "3"), "publish=true\n")
+        self.assertEqual(self.run_main("a" * 40, "a" * 40, "3", "failure"), "publish=false\n")
 
 
-    def run_with_gh(self, gh_script: str, sha: str) -> tuple[int, str]:
+    def run_with_gh(self, gh_script: str, sha: str, attempt: str = "1") -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as folder:
             bin_dir = Path(folder) / "bin"
             bin_dir.mkdir()
@@ -336,7 +352,8 @@ class PagesGate(unittest.TestCase):
             os.environ["GITHUB_OUTPUT"] = str(output)
             os.environ["PATH"] = f"{bin_dir}{os.pathsep}{saved['PATH'] or ''}"
             try:
-                code = pages_gate.main(["--repo", REPO, "--sha", sha, "--attempt", "1"])
+                code = pages_gate.main(["--repo", REPO, "--sha", sha, "--attempt", attempt,
+                                        "--conclusion", "success"])
             finally:
                 for key, value in saved.items():
                     if value is None:
@@ -353,6 +370,10 @@ class PagesGate(unittest.TestCase):
         code, output = self.run_with_gh("echo 'HTTP 502' >&2\nexit 1\n", "d" * 40)
         self.assertNotEqual(code, 0)
         self.assertEqual(output, "")
+
+    def test_a_green_rerun_publishes_also_when_mains_head_cannot_be_read(self) -> None:
+        self.assertEqual(self.run_with_gh("echo 'HTTP 502' >&2\nexit 1\n", "d" * 40, "2"),
+                         (0, "publish=true\n"))
 
     def test_a_gate_without_gh_fails_with_an_error_line_and_writes_no_output(self) -> None:
         with mock.patch.object(pages_gate.subprocess, "run", side_effect=FileNotFoundError("gh")):

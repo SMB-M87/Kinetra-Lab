@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Writes the progress page: what merged in Kinetra-Lab and Kinetra since the last version,
-the newest clips of docs/media/, and one line per earlier version, as one static HTML file
-with the clips beside it. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-progress.
+the version in the making, the videos of the README, the newest clips of docs/media/, and one
+line per earlier version, as one static HTML file with the pictures beside it. See https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-progress.
 
 Usage: tools/progress/build_page.py --out <dir> [--root <Lab checkout>]
 
 The checkout needs its full history and its tags, and the Kinetra submodule its history from
 the last version's pointer on. Each pull request's title and description come from GitHub
-through `gh api`, so GH_TOKEN (or a logged-in gh) must be able to read both repositories.
+through `gh api`, as do the milestones and the issues that are being worked on, so GH_TOKEN (or a logged-in gh) must be able to read both repositories.
 """
 
 from __future__ import annotations
@@ -38,6 +38,9 @@ POINTER_BRANCH = re.compile(r" from \S+/chore/kinetra-pointer\S*$")
 _REFERENCES = (r"(Closes|Fixes|Resolves|Part of)\s*([\w./-]*#\d*(\s*(,|and)\s*[\w./-]*#\d+)*)?")
 REFERENCES_ONLY = re.compile(rf"^{_REFERENCES}\s*[.:;]?\s*$", re.IGNORECASE)
 REFERENCES_PREFIX = re.compile(rf"^{_REFERENCES}\s*[.:;]\s*(?=\S)", re.IGNORECASE)
+SPRINT_LOG = re.compile(r"\bsprint log$", re.IGNORECASE)
+VIDEO = re.compile(r"\[!\[([^\]]*)\]\((docs/media/[\w.-]+\.(?:png|jpg))\)\]"
+                   r"\((https://youtu\.be/[\w-]+)\)")
 EMPHASIS = re.compile(r"(\*\*|\*|(?<!\w)__|(?<!\w)_)(?=\S)(.+?)(?<=\S)\1(?!\w)")
 
 
@@ -74,6 +77,34 @@ class Version:
     tag: str
     date: str
     merges: int
+
+
+@dataclasses.dataclass(frozen=True)
+class Video:
+    path: Path
+    title: str
+    url: str
+
+
+@dataclasses.dataclass(frozen=True)
+class Milestone:
+    version: str
+    theme: str
+    url: str
+    done: int
+    total: int
+
+
+@dataclasses.dataclass(frozen=True)
+class Task:
+    title: str
+    url: str
+
+
+@dataclasses.dataclass(frozen=True)
+class Plan:
+    milestones: list[Milestone]
+    tasks: list[Task]
 
 
 def git(repo: Path, *args: str) -> str:
@@ -186,6 +217,61 @@ def gh_pull(repo: str, number: int) -> dict:
     return json.loads(out)
 
 
+Read = Callable[[str], list]
+
+
+def gh_list(path: str) -> list:
+    out = subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True).stdout
+    return json.loads(out)
+
+
+def version_key(title: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in title[1:].split("."))
+
+
+def first_sentence(text: str | None) -> str:
+    paragraphs = plain(text or "")
+    return re.split(r"(?<=[.!?])\s", paragraphs[0], maxsplit=1)[0] if paragraphs else ""
+
+
+def plan(read: Read, last: str | None) -> Plan:
+    def listed(path: str) -> list:
+        try:
+            return read(path)
+        except (subprocess.CalledProcessError, OSError, ValueError) as error:
+            print(f"::warning title=Plan not read::{path}: {error}", file=sys.stderr)
+            return []
+
+    ahead: dict[str, Milestone] = {}
+    tasks = []
+    for repo in (LAB_REPO, KINETRA_REPO):
+        for found in listed(f"repos/{repo}/milestones?state=open&per_page=100"):
+            title = found["title"]
+            if not VERSION_TAG.match(title) or (last and version_key(title) <= version_key(last)):
+                continue
+            done, total = found["closed_issues"], found["closed_issues"] + found["open_issues"]
+            if title in ahead:
+                known = ahead[title]
+                ahead[title] = dataclasses.replace(known, done=known.done + done,
+                                                   total=known.total + total)
+            elif repo == LAB_REPO:
+                ahead[title] = Milestone(title, first_sentence(found.get("description")),
+                                         found["html_url"], done, total)
+        for issue in listed(f"repos/{repo}/issues?labels=now&state=open&per_page=100"):
+            steps = (issue.get("sub_issues_summary") or {}).get("total", 0)
+            if "pull_request" not in issue and not steps and not SPRINT_LOG.search(issue["title"]):
+                tasks.append(Task(issue["title"], issue["html_url"]))
+    return Plan(sorted(ahead.values(), key=lambda one: version_key(one.version)), tasks)
+
+
+def videos(root: Path) -> list[Video]:
+    readme = root / "README.md"
+    text = readme.read_text(encoding="utf-8") if readme.is_file() else ""
+    found = [Video(Path(path), title, url) for title, path, url in VIDEO.findall(text)
+             if (root / path).is_file()]
+    return found[::-1]
+
+
 def cards(found: list[Merge], fetch: Fetch) -> list[Card]:
     made = []
     for merge in found:
@@ -247,6 +333,8 @@ def day(stamp: str) -> str:
         when = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
     except ValueError:
         return stamp
+    if when.tzinfo:
+        when = when.astimezone(dt.timezone.utc)
     return f"{when.day} {when:%b %Y}"
 
 
@@ -265,7 +353,7 @@ h1 { margin: 0 0 4px; font-size: 1.6rem; }
 h2 { font-size: 1.2rem; margin: 32px 0 12px; }
 a { color: var(--link); }
 .dim, time { color: var(--dim); font-size: 0.9rem; }
-nav a { margin-right: 16px; }
+nav a { display: inline-block; margin-right: 16px; }
 .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px;
   overflow: hidden; }
@@ -278,12 +366,51 @@ article h3 { margin: 0 0 4px; font-size: 1.05rem; }
 article p { margin: 4px 0 0; }
 .repo { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
   color: var(--dim); }
-ul.versions { padding-left: 20px; }
+ul { margin: 0; padding-left: 20px; }
+.making { background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+  padding: 12px 16px; }
+.making h2 { margin: 0 0 4px; }
+.making h3 { font-size: 1rem; margin: 16px 0 4px; }
+.making p { margin: 4px 0; }
+.meter { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 12px 0 4px; }
+.meter span { display: block; height: 100%; background: var(--link); }
+details { border-top: 1px solid var(--line); padding: 8px 0; }
+summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+details[open] > summary { margin-bottom: 8px; }
 """
 
 
+def render_plan(planned: Plan) -> list[str]:
+    e = html.escape
+    if not planned.milestones and not planned.tasks:
+        return []
+    out = ['<section class="making">']
+    if planned.milestones:
+        making = planned.milestones[0]
+        out.append(f'<h2>In the making: <a href="{e(making.url)}">{e(making.version)}</a></h2>')
+        if making.theme:
+            out.append(f"<p>{e(making.theme)}</p>")
+        if making.total:
+            share = 100 * making.done // making.total
+            out.append(f'<div class="meter" aria-hidden="true"><span style="width: {share}%"></span></div>')
+            out.append(f'<p class="dim">{making.done} of {making.total} issues done</p>')
+    if planned.tasks:
+        out.append("<h3>Being worked on now</h3>")
+        out.append("<ul>")
+        out += [f'<li><a href="{e(task.url)}">{e(task.title)}</a></li>' for task in planned.tasks]
+        out.append("</ul>")
+    if planned.milestones[1:]:
+        out.append("<h3>After it</h3>")
+        for later in planned.milestones[1:]:
+            theme = f" · {e(later.theme)}" if later.theme else ""
+            out.append(f'<p><a href="{e(later.url)}">{e(later.version)}</a>{theme}</p>')
+    out.append("</section>")
+    return out
+
+
 def render(title_version: str | None, made: list[Card], shown: list[Clip], earlier: list[Version],
-           commit: str, now: dt.datetime, coverage: bool = False, bench: bool = False) -> str:
+           commit: str, now: dt.datetime, coverage: bool = False, bench: bool = False,
+           planned: Plan = Plan([], []), films: list[Video] | None = None) -> str:
     e = html.escape
     since = f"since {title_version}" if title_version else "so far"
     out = [
@@ -300,7 +427,8 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
         "<main>",
         "<header>",
         "<h1>Kinetra-Lab progress</h1>",
-        f'<p class="dim">What merged in Kinetra-Lab and its engine Kinetra {e(since)}. Updated '
+        f'<p class="dim"><a href="#merged">{len(made)} merged</a> in Kinetra-Lab and its engine '
+        f'Kinetra {e(since)}. Updated '
         f'<time datetime="{e(now.isoformat(timespec="minutes"))}">{e(now.strftime("%Y-%m-%d %H:%M"))} UTC</time>'
         f' at <a href="https://github.com/{LAB_REPO}/commit/{e(commit)}">{e(commit[:7])}</a>.</p>',
         '<nav><a href="../">Play in your browser</a>'
@@ -311,6 +439,14 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
         f'<a href="https://github.com/{KINETRA_REPO}">Kinetra</a></nav>',
         "</header>",
     ]
+    out += render_plan(planned)
+    if films:
+        out.append("<h2>Videos</h2>")
+        out.append('<div class="clips">')
+        for film in films:
+            out.append(f'<figure><a href="{e(film.url)}"><img src="videos/{e(film.path.name)}" alt=""'
+                       f' loading="lazy"><figcaption>{e(film.title)}</figcaption></a></figure>')
+        out.append("</div>")
     if shown:
         out.append("<h2>Newest clips</h2>")
         out.append('<div class="clips">')
@@ -320,18 +456,24 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
             out.append(f'<figure><img src="clips/{e(clip.name)}" alt="{e(name)}" loading="lazy">'
                        f"<figcaption>{e(name)} · {e(day(clip.changed_at))}{mark}</figcaption></figure>")
         out.append("</div>")
-    out.append(f"<h2>Merged {e(since)} ({len(made)})</h2>")
+    out.append(f'<h2 id="merged">Merged {e(since)} ({len(made)})</h2>')
     if not made:
         out.append('<p class="dim">Nothing merged yet.</p>')
+    days: dict[str, list[Card]] = {}
     for card in made:
-        repo = "Kinetra" if card.repo == KINETRA_REPO else "Kinetra-Lab"
-        out.append("<article>")
-        out.append(f'<div class="repo">{e(repo)} #{card.number}</div>')
-        out.append(f'<h3><a href="{e(card.url)}">{e(card.title)}</a></h3>')
-        out.append(f'<time datetime="{e(card.merged_at)}">{e(day(card.merged_at))}</time>')
-        if card.summary:
-            out.append(f"<p>{e(card.summary)}</p>")
-        out.append("</article>")
+        days.setdefault(day(card.merged_at), []).append(card)
+    for index, (date, merged) in enumerate(days.items()):
+        count = f"{len(merged)} change" + ("" if len(merged) == 1 else "s")
+        out.append(f"<details{'' if index else ' open'}><summary>{e(date)} · {count}</summary>")
+        for card in merged:
+            repo = "Kinetra" if card.repo == KINETRA_REPO else "Kinetra-Lab"
+            out.append("<article>")
+            out.append(f'<div class="repo">{e(repo)} #{card.number}</div>')
+            out.append(f'<h3><a href="{e(card.url)}">{e(card.title)}</a></h3>')
+            if card.summary:
+                out.append(f"<p>{e(card.summary)}</p>")
+            out.append("</article>")
+        out.append("</details>")
     if earlier:
         out.append("<h2>Earlier versions</h2>")
         out.append('<ul class="versions">')
@@ -345,7 +487,7 @@ def render(title_version: str | None, made: list[Card], shown: list[Clip], earli
 
 
 def build(root: Path, out: Path, fetch: Fetch = gh_pull, now: dt.datetime | None = None,
-          coverage: bool = False, bench: bool = False) -> Path:
+          coverage: bool = False, bench: bool = False, read: Read | None = None) -> Path:
     tags = versions(root)
     last = tags[0] if tags else None
     made = cards(all_merges(root, last), fetch)
@@ -357,8 +499,15 @@ def build(root: Path, out: Path, fetch: Fetch = gh_pull, now: dt.datetime | None
     (out / "clips").mkdir(parents=True)
     for clip in shown:
         shutil.copyfile(root / clip.path, out / "clips" / clip.name)
+    films = videos(root)
+    shutil.rmtree(out / "videos", ignore_errors=True)
+    (out / "videos").mkdir()
+    for film in films:
+        shutil.copyfile(root / film.path, out / "videos" / film.path.name)
+    planned = plan(read, last) if read else Plan([], [])
     page = out / "index.html"
-    page.write_text(render(last, made, shown, earlier, commit, now, coverage, bench), encoding="utf-8")
+    page.write_text(render(last, made, shown, earlier, commit, now, coverage, bench, planned, films),
+                    encoding="utf-8")
     return page
 
 
@@ -372,7 +521,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bench", action="store_true",
                         help="link the experiment history that the site has at /bench/")
     args = parser.parse_args(argv)
-    page = build(args.root.resolve(), args.out, coverage=args.coverage, bench=args.bench)
+    page = build(args.root.resolve(), args.out, coverage=args.coverage, bench=args.bench,
+                 read=gh_list)
     print(page)
     return 0
 

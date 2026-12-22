@@ -39,6 +39,7 @@ TEST_CASE("Dotio's HUD bars are told apart under every color vision") {
 
 TEST_CASE("Demo's motion colors are told apart under every color vision") {
     check_palette(demo::motion_color::all);
+    check_palette(demo::motion_color::rings);
 }
 
 TEST_CASE(
@@ -52,6 +53,10 @@ TEST_CASE(
 
 TEST_CASE("i4sim's mover states are told apart under every color vision") {
     check_palette(i4sim::mover_color::all);
+}
+
+TEST_CASE("i4sim's feedback rings are told apart under every color vision") {
+    check_palette(i4sim::feedback_color::all);
 }
 
 TEST_CASE("i4sim's producers, a blocked producer and the route that ends at one are told apart") {

@@ -407,25 +407,41 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
           std::string::npos);
 }
 
-TEST_CASE("the hand's toolbar sits on the settings row right of the DEBUG and STATS cells, its "
-          "HAND label first and a named cell per tool: FOOD, WOOD and STONE in play, all six in debug "
-          "(#628, #643, #728, #939, #1200, #1201)") {
-    const auto bounds = evo::HandToolbar::bounds(false);
-    CHECK(bounds.min == kinetra::Vec2{184, 0});
-    CHECK(bounds.max.y == 24);
-    CHECK(evo::HandToolbar::label().min == bounds.min);
-    CHECK(evo::HandToolbar::button(0).min.x == evo::HandToolbar::label().max.x);
-    CHECK(bounds.max.x == evo::HandToolbar::button(2).max.x);
-    CHECK(evo::HandToolbar::bounds(true).max.x == evo::HandToolbar::button(5).max.x);
-    CHECK(evo::HandToolbar::bounds(true).min == bounds.min);
-    for (std::size_t index = 0; index < evo::hand_tools.size(); ++index) {
-        const auto button = evo::HandToolbar::button(index);
-        CHECK(button.max - button.min ==
-              kinetra::Vec2{index < 3 ? evo::HandToolbar::play_cell_width : evo::HandToolbar::lab_cell_width,
-                            evo::HandToolbar::height});
-        if (index > 0)
-            CHECK(button.min.x == evo::HandToolbar::button(index - 1).max.x);
+TEST_CASE("the hand's toolbar sits bottom right in its room, a named cell per tool: FOOD, WOOD and STONE in "
+          "play, all six in debug, in two rows where one does not fit (#1201, #1229)") {
+    using evo::HandToolbar;
+    const kinetra::Vec2 cell{HandToolbar::cell_width, HandToolbar::cell_height};
+    for (const kinetra::Vec2 far : {kinetra::Vec2{1280, 800}, kinetra::Vec2{1280, 430},
+                                    kinetra::Vec2{640, 480}, kinetra::Vec2{378, 480}}) {
+        CAPTURE(far.x);
+        for (const bool debug : {false, true}) {
+            CAPTURE(debug);
+            const auto toolbar = evo::hand_toolbar({4, 28}, far, debug);
+            const auto bounds = toolbar.bounds();
+            CHECK(bounds.max == far - kinetra::Vec2{HandToolbar::margin, HandToolbar::margin});
+            CHECK(bounds.min.x >= 4);
+            CHECK(bounds.min.y >= 28);
+            CHECK(toolbar.tools == evo::shown_tool_count(debug));
+            CHECK(toolbar.rows() == (debug && far.x < 500 ? 2 : 1));
+            for (std::size_t index = 0; index < toolbar.tools; ++index) {
+                const auto button = toolbar.button(index);
+                CHECK((button.max - button.min).x == doctest::Approx(cell.x));
+                CHECK((button.max - button.min).y == doctest::Approx(cell.y));
+                CHECK(button.min.x >= bounds.min.x + HandToolbar::inset);
+                CHECK(button.min.y >= bounds.min.y + HandToolbar::inset);
+                CHECK(button.max.x <= bounds.max.x - HandToolbar::inset);
+                CHECK(button.max.y <= bounds.max.y - HandToolbar::inset);
+                for (std::size_t other = 0; other < index; ++other)
+                    CHECK_FALSE(button.overlaps(toolbar.button(other)));
+            }
+            const auto first = toolbar.button(0), last = toolbar.button(2);
+            CHECK(first.min.y == last.min.y);
+            CHECK(first.max.y == doctest::Approx(bounds.max.y - HandToolbar::inset));
+            CHECK(first.min.x < last.min.x);
+        }
     }
+    const auto cramped = evo::hand_toolbar({4, 28}, {200, 60}, false);
+    CHECK(cramped.corner == kinetra::Vec2{4, 28});
     CHECK(evo::hand_tools == std::array{evo::HandTool::food, evo::HandTool::wood, evo::HandTool::stone,
                                         evo::HandTool::fire, evo::HandTool::drought, evo::HandTool::hunters});
     CHECK(evo::shown_tool_count(false) == 3);
@@ -447,77 +463,117 @@ constexpr evo::HandToolFlags all{true, true, true, true, true, true},
     no_camps{true, false, false, false, true, false}, with_hunters{true, false, false, false, true, true},
     play{true, true, true, false, false, false};
 
+TEST_CASE(
+    "six tools share one row down to the last pixel that holds them, below which 4, 5 and 6 lie in a row "
+    "above 1, 2 and 3, column by column (#1229)") {
+    using evo::HandToolbar;
+    const kinetra::Vec2 near{100, 28};
+    constexpr float row_of_six = 6 * 84 + 5 * 6 + 2 * 8;
+    const auto wide = evo::hand_toolbar(near, {near.x + row_of_six + HandToolbar::margin, 800}, true);
+    CHECK(wide.rows() == 1);
+    CHECK(wide.bounds().min.x == doctest::Approx(near.x));
+    CHECK(wide.bounds().max.y - wide.bounds().min.y == doctest::Approx(54 + 2 * 8));
+    for (std::size_t index = 1; index < wide.tools; ++index) {
+        CHECK(wide.button(index).min.x == doctest::Approx(wide.button(index - 1).max.x + 6));
+        CHECK(wide.button(index).min.y == wide.button(0).min.y);
+    }
+    const kinetra::Vec2 far{near.x + row_of_six + HandToolbar::margin - 1, 800};
+    const auto narrow = evo::hand_toolbar(near, far, true), in_play = evo::hand_toolbar(near, far, false);
+    CHECK(narrow.rows() == 2);
+    CHECK(narrow.bounds().max == far - kinetra::Vec2{HandToolbar::margin, HandToolbar::margin});
+    CHECK(narrow.bounds().max.y - narrow.bounds().min.y == doctest::Approx(2 * 54 + 6 + 2 * 8));
+    for (std::size_t index = 0; index < evo::play_tool_count; ++index) {
+        CAPTURE(index);
+        const auto lower = narrow.button(index), upper = narrow.button(index + evo::play_tool_count);
+        CHECK(upper.min.x == lower.min.x);
+        CHECK(upper.max.y == doctest::Approx(lower.min.y - 6));
+        CHECK_MESSAGE(lower.min == in_play.button(index).min, "debug mode moves no play tool");
+        CHECK(evo::picked_tool({}, upper.center(), all, narrow) ==
+              evo::hand_tools[index + evo::play_tool_count]);
+        CHECK_FALSE(evo::picked_tool({}, upper.center(), all, in_play));
+        CHECK_FALSE(in_play.over(upper.center()));
+    }
+}
+
 TEST_CASE("a tool button's start or a tap on the toolbar picks a tool, as the keys and a click do") {
-    const auto center = [](std::size_t index) {
-        const auto button = evo::HandToolbar::button(index);
+    const auto toolbar = evo::hand_toolbar({4, 28}, {1280, 800}, true);
+    const auto center = [&](std::size_t index) {
+        const auto button = toolbar.button(index);
         return (button.min + button.max) / 2;
     };
     const kinetra::Vec2 away{400, 300};
-    CHECK_FALSE(evo::picked_tool({false, false}, false, away, all));
-    CHECK(evo::picked_tool({true, false}, false, away, all) == evo::HandTool::food);
-    CHECK(evo::picked_tool({false, true}, false, away, all) == evo::HandTool::wood);
-    CHECK_FALSE(evo::picked_tool({false, true}, false, away, no_camps));
-    CHECK(evo::picked_tool({false, false}, true, center(1), all) == evo::HandTool::wood);
-    CHECK_FALSE(evo::picked_tool({false, false}, true, away, all));
-    CHECK(evo::picked_tool({false, false, true}, false, away, all) == evo::HandTool::stone);
-    CHECK(evo::picked_tool({false, false}, true, center(2), all) == evo::HandTool::stone);
-    CHECK_FALSE(evo::picked_tool({false, false, true}, false, away, no_camps));
-    CHECK_FALSE(evo::picked_tool({false, false}, true, center(2), no_camps));
-    CHECK(evo::picked_tool({false, false, false, true}, false, away, all) == evo::HandTool::fire);
-    CHECK_FALSE(evo::picked_tool({false, false, false, true}, false, away, play));
-    CHECK_FALSE(evo::picked_tool({false, false}, true, center(3), play));
-    CHECK(evo::picked_tool({false, false, false, false, true}, false, away, no_camps) ==
+    CHECK_FALSE(evo::picked_tool({false, false}, std::nullopt, all, toolbar));
+    CHECK(evo::picked_tool({true, false}, std::nullopt, all, toolbar) == evo::HandTool::food);
+    CHECK(evo::picked_tool({false, true}, std::nullopt, all, toolbar) == evo::HandTool::wood);
+    CHECK_FALSE(evo::picked_tool({false, true}, std::nullopt, no_camps, toolbar));
+    CHECK(evo::picked_tool({false, false}, center(1), all, toolbar) == evo::HandTool::wood);
+    CHECK_FALSE(evo::picked_tool({false, false}, away, all, toolbar));
+    CHECK(evo::picked_tool({false, false, true}, std::nullopt, all, toolbar) == evo::HandTool::stone);
+    CHECK(evo::picked_tool({false, false}, center(2), all, toolbar) == evo::HandTool::stone);
+    CHECK_FALSE(evo::picked_tool({false, false, true}, std::nullopt, no_camps, toolbar));
+    CHECK_FALSE(evo::picked_tool({false, false}, center(2), no_camps, toolbar));
+    CHECK(evo::picked_tool({false, false, false, true}, std::nullopt, all, toolbar) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool({false, false, false, true}, std::nullopt, play, toolbar));
+    CHECK_FALSE(evo::picked_tool({false, false}, center(3), play, toolbar));
+    CHECK(evo::picked_tool({false, false, false, false, true}, std::nullopt, no_camps, toolbar) ==
           evo::HandTool::drought);
-    CHECK(evo::picked_tool({false, false}, true, center(4), no_camps) == evo::HandTool::drought);
-    CHECK_FALSE(evo::picked_tool({false, false, false, false, false, true}, false, away, no_camps));
-    CHECK_FALSE(evo::picked_tool({false, false}, true, center(5), no_camps));
-    CHECK(evo::picked_tool({false, false, false, false, false, true}, false, away, with_hunters) ==
+    CHECK(evo::picked_tool({false, false}, center(4), no_camps, toolbar) == evo::HandTool::drought);
+    CHECK_FALSE(evo::picked_tool({false, false, false, false, false, true}, std::nullopt, no_camps, toolbar));
+    CHECK_FALSE(evo::picked_tool({false, false}, center(5), no_camps, toolbar));
+    CHECK(evo::picked_tool({false, false, false, false, false, true}, std::nullopt, with_hunters, toolbar) ==
           evo::HandTool::hunters);
-    CHECK(evo::picked_tool({false, false}, true, center(5), with_hunters) == evo::HandTool::hunters);
+    CHECK(evo::picked_tool({false, false}, center(5), with_hunters, toolbar) == evo::HandTool::hunters);
     kinetra::SyntheticInput input;
     const auto clicked = input.move_to(center(0)).click().next_frame();
-    CHECK(evo::picked_tool(clicked, all) == evo::picked_tool({false, false}, true, center(0), all));
+    CHECK(evo::picked_tool(clicked, all, toolbar) ==
+          evo::picked_tool({false, false}, center(0), all, toolbar));
 }
 
 TEST_CASE("a digit key or a click on its button picks a tool, WOOD and STONE only where offered (#628, "
           "#1201)") {
+    const auto toolbar = evo::hand_toolbar({4, 28}, {1280, 800}, true),
+               play_toolbar = evo::hand_toolbar({4, 28}, {1280, 800}, false);
     kinetra::SyntheticInput input;
-    CHECK_FALSE(evo::picked_tool(input.next_frame(), all));
-    CHECK(evo::picked_tool(input.tap(kinetra::Key::one).next_frame(), all) == evo::HandTool::food);
-    CHECK(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), all) == evo::HandTool::wood);
-    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), no_camps));
-    CHECK(evo::picked_tool(input.tap(kinetra::Key::three).next_frame(), all) == evo::HandTool::stone);
-    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::three).next_frame(), no_camps));
-    CHECK(evo::picked_tool(input.tap(kinetra::Key::four).next_frame(), all) == evo::HandTool::fire);
-    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::four).next_frame(), play));
-    CHECK(evo::picked_tool(input.tap(kinetra::Key::five).next_frame(), no_camps) == evo::HandTool::drought);
-    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::six).next_frame(), no_camps));
-    CHECK(evo::picked_tool(input.tap(kinetra::Key::six).next_frame(), with_hunters) ==
+    CHECK_FALSE(evo::picked_tool(input.next_frame(), all, toolbar));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::one).next_frame(), all, toolbar) == evo::HandTool::food);
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), all, toolbar) == evo::HandTool::wood);
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::two).next_frame(), no_camps, toolbar));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::three).next_frame(), all, toolbar) ==
+          evo::HandTool::stone);
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::three).next_frame(), no_camps, toolbar));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::four).next_frame(), all, toolbar) == evo::HandTool::fire);
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::four).next_frame(), play, toolbar));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::five).next_frame(), no_camps, toolbar) ==
+          evo::HandTool::drought);
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::six).next_frame(), no_camps, toolbar));
+    CHECK(evo::picked_tool(input.tap(kinetra::Key::six).next_frame(), with_hunters, toolbar) ==
           evo::HandTool::hunters);
-    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::g).next_frame(), all));
+    CHECK_FALSE(evo::picked_tool(input.tap(kinetra::Key::g).next_frame(), all, toolbar));
 
-    const auto center = [](std::size_t index) {
-        const auto button = evo::HandToolbar::button(index);
+    const auto center = [&](std::size_t index) {
+        const auto button = toolbar.button(index);
         return (button.min + button.max) / 2;
     };
-    CHECK(evo::picked_tool(input.move_to(center(1)).click().next_frame(), all) == evo::HandTool::wood);
-    CHECK_FALSE(evo::picked_tool(input.move_to(center(1)).click().next_frame(), no_camps));
-    CHECK(evo::picked_tool(input.move_to(center(0)).click().next_frame(), no_camps) == evo::HandTool::food);
-    CHECK_FALSE(
-        evo::picked_tool(input.move_to(center(0)).click(kinetra::MouseButton::right).next_frame(), all));
-    CHECK_FALSE(evo::picked_tool(input.move_to({400, 300}).click().next_frame(), all));
-    const auto edge = evo::HandToolbar::button(1).min + kinetra::Vec2{1, 1};
-    CHECK(evo::picked_tool(input.move_to(edge).click().next_frame(), all) == evo::HandTool::wood);
-    CHECK(evo::over_toolbar(edge, false));
-    CHECK_FALSE(evo::over_toolbar({800, 300}, false));
-    CHECK_FALSE(evo::over_toolbar({100, 12}, false));
-    const auto fire = (evo::HandToolbar::button(3).min + evo::HandToolbar::button(3).max) / 2;
-    CHECK_FALSE(evo::over_toolbar(fire, false));
-    CHECK(evo::over_toolbar(fire, true));
-    const auto label = evo::HandToolbar::label();
-    CHECK(evo::over_toolbar((label.min + label.max) / 2, false));
-    CHECK_FALSE(evo::picked_tool(input.move_to((label.min + label.max) / 2).click().next_frame(), all));
-    CHECK_FALSE(evo::over_toolbar({124, 12}, false));
+    CHECK(evo::picked_tool(input.move_to(center(1)).click().next_frame(), all, toolbar) ==
+          evo::HandTool::wood);
+    CHECK_FALSE(evo::picked_tool(input.move_to(center(1)).click().next_frame(), no_camps, toolbar));
+    CHECK(evo::picked_tool(input.move_to(center(0)).click().next_frame(), no_camps, toolbar) ==
+          evo::HandTool::food);
+    CHECK_FALSE(evo::picked_tool(input.move_to(center(0)).click(kinetra::MouseButton::right).next_frame(),
+                                 all, toolbar));
+    CHECK_FALSE(evo::picked_tool(input.move_to({400, 300}).click().next_frame(), all, toolbar));
+    const auto edge = toolbar.button(1).min + kinetra::Vec2{1, 1};
+    CHECK(evo::picked_tool(input.move_to(edge).click().next_frame(), all, toolbar) == evo::HandTool::wood);
+    CHECK(toolbar.over(edge));
+    CHECK_FALSE(toolbar.over({400, 300}));
+    CHECK_FALSE(toolbar.over({200, 12}));
+    CHECK_FALSE(play_toolbar.over(center(0)));
+    CHECK(play_toolbar.over(center(3)));
+    CHECK(evo::picked_tool(input.move_to(center(3)).click().next_frame(), all, play_toolbar) ==
+          evo::HandTool::food);
+    const auto rim = toolbar.corner + kinetra::Vec2{2, 2};
+    CHECK(toolbar.over(rim));
+    CHECK_FALSE(evo::picked_tool(input.move_to(rim).click().next_frame(), all, toolbar));
 }
 
 TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE in debug only in a settling world (#628, "

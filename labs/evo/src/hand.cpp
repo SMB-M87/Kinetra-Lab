@@ -1,5 +1,7 @@
 #include "evo/hand.h"
 
+#include <algorithm>
+
 namespace evo {
 
 std::string_view hand_tool_label(HandTool tool) {
@@ -20,42 +22,53 @@ std::string_view hand_tool_label(HandTool tool) {
     return "FOOD";
 }
 
-kinetra::Aabb HandToolbar::label() {
-    return {{left, 0}, {left + label_width, height}};
+kinetra::Aabb HandToolbar::button(std::size_t index) const {
+    const std::size_t column = index % columns, row = rows() - 1 - index / columns;
+    const kinetra::Vec2 min = corner + kinetra::Vec2{inset + static_cast<float>(column) * (cell_width + gap),
+                                                     inset + static_cast<float>(row) * (cell_height + gap)};
+    return {min, min + kinetra::Vec2{cell_width, cell_height}};
 }
 
-kinetra::Aabb HandToolbar::button(std::size_t index) {
-    float x = left + label_width;
-    for (std::size_t before = 0; before < index; ++before)
-        x += cell_width(before);
-    return {{x, 0}, {x + cell_width(index), height}};
+kinetra::Aabb HandToolbar::bounds() const {
+    const auto wide = static_cast<float>(columns), high = static_cast<float>(rows());
+    return {corner, corner + kinetra::Vec2{2 * inset + wide * cell_width + (wide - 1) * gap,
+                                           2 * inset + high * cell_height + (high - 1) * gap}};
 }
 
-kinetra::Aabb HandToolbar::bounds(bool debug) {
-    return {label().min, button(shown_tool_count(debug) - 1).max};
+bool HandToolbar::over(kinetra::Vec2 screen_point) const {
+    return bounds().overlaps(kinetra::Aabb{screen_point, screen_point});
 }
 
-std::optional<HandTool> picked_tool(const HandToolFlags &started, bool clicked, kinetra::Vec2 pointer,
-                                    const HandToolFlags &available) {
-    const kinetra::Aabb point{pointer, pointer};
+HandToolbar hand_toolbar(kinetra::Vec2 room_min, kinetra::Vec2 room_max, bool debug) {
+    HandToolbar toolbar;
+    toolbar.tools = toolbar.columns = shown_tool_count(debug);
+    if (toolbar.bounds().max.x > room_max.x - room_min.x - HandToolbar::margin)
+        toolbar.columns = play_tool_count;
+    const auto size = toolbar.bounds().max;
+    toolbar.corner = {std::max(room_min.x, room_max.x - HandToolbar::margin - size.x),
+                      std::max(room_min.y, room_max.y - HandToolbar::margin - size.y)};
+    return toolbar;
+}
+
+std::optional<HandTool> picked_tool(const HandToolFlags &started, std::optional<kinetra::Vec2> clicked,
+                                    const HandToolFlags &available, const HandToolbar &toolbar) {
     for (std::size_t index = 0; index < hand_tools.size(); ++index) {
         if (!available[index])
             continue;
-        if (started[index] || (clicked && HandToolbar::button(index).overlaps(point)))
+        if (started[index] || (clicked && index < toolbar.tools &&
+                               toolbar.button(index).overlaps(kinetra::Aabb{*clicked, *clicked})))
             return hand_tools[index];
     }
     return std::nullopt;
 }
 
-std::optional<HandTool> picked_tool(const kinetra::Input &input, const HandToolFlags &available) {
+std::optional<HandTool> picked_tool(const kinetra::Input &input, const HandToolFlags &available,
+                                    const HandToolbar &toolbar) {
     HandToolFlags started{};
     for (std::size_t index = 0; index < hand_tools.size(); ++index)
         started[index] = input.hit(tool_keys[index]);
-    return picked_tool(started, input.clicked, input.mouse, available);
-}
-
-bool over_toolbar(kinetra::Vec2 screen_point, bool debug) {
-    return HandToolbar::bounds(debug).overlaps(kinetra::Aabb{screen_point, screen_point});
+    return picked_tool(started, input.clicked ? std::optional{input.mouse} : std::nullopt, available,
+                       toolbar);
 }
 
 int HandCharges::left(HandTool tool) const {

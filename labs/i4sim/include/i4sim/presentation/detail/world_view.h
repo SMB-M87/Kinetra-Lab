@@ -1,4 +1,6 @@
 #pragma once
+#include "i4sim/presentation/detail/feedback.h"
+#include "i4sim/presentation/theme.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/view.h"
 
@@ -54,6 +56,12 @@ inline constexpr kinetra::Color closed{0.42f, 0.46f, 0.55f}, barrier{0.6f, 0.6f,
 inline constexpr std::array all{closed, barrier, rush};
 }
 
+namespace feedback_color {
+inline constexpr kinetra::Color blocked = mover_color::alert, freed = mover_color::normal,
+                                order_done = theme().colors.accent;
+inline constexpr std::array all{blocked, freed, order_done};
+}
+
 kinetra::Color heatmap_color(float share);
 
 inline constexpr float arrow_reference_extents = 1;
@@ -67,6 +75,8 @@ void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const V
                 std::optional<std::size_t> selected_mover, const MoverTrails &trails = {});
 void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
                 std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails = {});
+
+void draw_feedback(kinetra::Runtime &runtime, const Simulation &simulation, const Feedback &feedback);
 
 void draw_selected_aisle(kinetra::Runtime &runtime, const Simulation &simulation, int origin);
 

@@ -7,11 +7,13 @@ import subprocess
 import sys
 
 
-def reason_to_skip(sha: str, main_sha: str, attempt: int) -> str | None:
+def reason_to_skip(sha: str, main_sha: str | None, attempt: int, conclusion: str) -> str | None:
     if attempt != 1:
-        return (f"attempt {attempt} of the CI run of {sha[:7]} is a rerun; its first attempt "
-                "already published the site")
-    if sha != main_sha:
+        if conclusion == "success":
+            return None
+        return (f"attempt {attempt} of the CI run of {sha[:7]} is a rerun that ended as "
+                f"{conclusion}, so it brings no newer web build")
+    if main_sha is not None and sha != main_sha:
         return (f"the CI run of {sha[:7]} completed after main moved on to {main_sha[:7]}; "
                 f"the CI run of {main_sha[:7]} publishes it")
     return None
@@ -29,17 +31,18 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--sha", required=True)
     parser.add_argument("--attempt", required=True, type=int)
+    parser.add_argument("--conclusion", required=True)
     parser.add_argument("--main-sha")
     args = parser.parse_args(argv)
     try:
-        head = args.main_sha or main_head(args.repo)
+        head = args.main_sha or (main_head(args.repo) if args.attempt == 1 else None)
     except subprocess.CalledProcessError as error:
         print(f"::error title=Main's head not read::{error.stderr.strip()}")
         return 1
     except FileNotFoundError:
         print("::error title=Main's head not read::the gh command is not installed")
         return 1
-    reason = reason_to_skip(args.sha, head, args.attempt)
+    reason = reason_to_skip(args.sha, head, args.attempt, args.conclusion)
     publish = "false" if reason else "true"
     if reason:
         print(f"::notice title=Site not published by this run::{reason}.")

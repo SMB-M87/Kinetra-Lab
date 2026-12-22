@@ -2,6 +2,7 @@
 #include "kinetra_lab/route.h"
 
 #include <kinetra/runtime/debug_shapes.h>
+#include <kinetra/runtime/effects.h>
 #include <kinetra/view/color_vision.h>
 #include <kinetra/view/inspector.h>
 
@@ -198,6 +199,18 @@ void draw_mover_arrows(Runtime &runtime, const Simulation &simulation, std::size
     if (const auto *aids = layers.shows(Layer::wanted) ? simulation.motion().aids(index) : nullptr)
         arrow(flip_y(kinetra::arrow_vector(aids->wanted, speed_per_step(motion), reference)), wanted_color,
               kinetra::velocity_arrow);
+}
+
+Color moment_color(FeedbackMoment moment) {
+    switch (moment) {
+    case FeedbackMoment::blocked:
+        return feedback_color::blocked;
+    case FeedbackMoment::freed:
+        return feedback_color::freed;
+    case FeedbackMoment::order_done:
+        break;
+    }
+    return feedback_color::order_done;
 }
 
 Vec2 shown_position(const Mover &mover, float blend) {
@@ -459,5 +472,17 @@ void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers
         labels.add(mover.definition.id, flip_y(shown_position(mover, blend)));
     for (const auto &producer : simulation.production().producers())
         labels.add(producer.definition.id, flip_y(producer.definition.position));
+}
+
+void draw_feedback(Runtime &runtime, const Simulation &simulation, const Feedback &feedback) {
+    const auto &movers = simulation.fleet().movers;
+    const auto blend = float(simulation.interpolation());
+    for (const auto &ring : feedback.rings()) {
+        if (ring.mover >= movers.size())
+            continue;
+        const auto &mover = movers[ring.mover];
+        draw_pulse_ring(runtime, flip_y(shown_position(mover, blend)), length(mover.body.half_extents),
+                        ring.pulse, moment_color(ring.moment));
+    }
 }
 }
