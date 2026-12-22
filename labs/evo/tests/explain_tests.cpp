@@ -2775,6 +2775,42 @@ TEST_CASE("Evo's statistics strip leaves the chronicle above the population grap
         }
 }
 
+TEST_CASE("Evo's statistics strip stands beside the chronicle down to its least width, and in a narrower "
+          "window it keeps every count over the whole width while the chronicle gives way (#1237)") {
+    const auto settings = settings_of(evo::Configuration::open_world);
+    const auto world = evo::stored_open_world(settings);
+    for (const auto &[viewport, beside] :
+         {std::pair{Vec2{800, 800}, true}, std::pair{Vec2{774, 800}, true}, std::pair{Vec2{773, 900}, true},
+          std::pair{Vec2{768, 800}, true}, std::pair{Vec2{720, 800}, true}, std::pair{Vec2{719, 800}, false},
+          std::pair{Vec2{700, 700}, false}, std::pair{Vec2{683, 768}, false},
+          std::pair{Vec2{640, 800}, false}, std::pair{Vec2{600, 800}, false},
+          std::pair{Vec2{560, 480}, false}, std::pair{Vec2{480, 800}, false}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        auto session = evo::create_session(evo::World(world), std::make_shared<kinetra_lab::GuideMemory>());
+        session->application().time().set_paused(true);
+        session->application().statistics = true;
+        auto camera = window(viewport);
+        SyntheticInput input;
+        input.move_to({viewport.x / 2, viewport.y / 3});
+        run(*session, input, camera);
+        const auto strip = evo::desktop_statistics(session->application(), viewport, evo::theme());
+        CHECK(strip.rows.size() == 3);
+        CHECK(strip.scale >= evo::statistics_smallest_scale);
+        const auto chronicle = rect_of(*session, "evo.hud.chronicle");
+        CHECK(chronicle.has_value() == beside);
+        if (chronicle)
+            CHECK_FALSE(overlap(strip.layout.panel, *chronicle));
+        for (const std::string_view card :
+             {"evo.hud.census", "evo.hud.history", "evo.hud.statistics_close"}) {
+            INFO(card);
+            const auto other = rect_of(*session, card);
+            REQUIRE(other.has_value());
+            CHECK_FALSE(overlap(strip.layout.panel, *other));
+        }
+    }
+}
+
 TEST_CASE("Evo's UPS meter stays full in every slow motion while the world keeps up (#1237)") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
     auto &application = session->application();

@@ -1001,6 +1001,7 @@ void draw_flows(Runtime &runtime, const Application &application, float census_t
 }
 
 constexpr std::size_t kept_statistics = 2;
+constexpr float least_strip_width = 300;
 constexpr float desktop_strip_height = 96, desktop_strip_share = 0.12f;
 
 std::string fixed(double value, int decimals) {
@@ -1095,24 +1096,31 @@ StatisticsRows statistics_rows(const Application &application, const kinetra::ui
     return result;
 }
 
-StatisticsStrip fitted_strip(StatisticsRows statistics, const kinetra::ui::Theme &theme, float width,
-                             float room, float scale) {
-    const auto placed = [&](float at) {
-        return kinetra::ui::status_strip_layout(theme, statistics.rows, {}, width, at);
+float above_strip(const StatisticsStrip &strip) {
+    return strip.layout.panel.top() - 6;
+}
+
+StatisticsStrip fitted_strip(StatisticsRows statistics, const kinetra::ui::Theme &theme, Vec2 bottom_left,
+                             float width, float room, float scale) {
+    const auto placed = [&] {
+        return kinetra::ui::status_strip_layout(theme, statistics.rows, bottom_left, width, scale);
     };
     scale = std::max(statistics_smallest_scale, scale);
-    const auto height = [&] { return placed(scale).panel.size.y; };
-    while (height() > room && scale > statistics_smallest_scale)
+    auto layout = placed();
+    const auto fits = [&] { return layout.panel.size.y <= room; };
+    while (!fits() && scale > statistics_smallest_scale) {
         scale = std::max(statistics_smallest_scale, scale * 0.95f);
-    while (height() > room && statistics.rows.size() > kept_statistics)
+        layout = placed();
+    }
+    while (!fits() && statistics.rows.size() > kept_statistics) {
         statistics.drop();
-    if (const float tall = height(); tall > room)
-        scale *= std::max(0.f, room) / tall;
-    StatisticsStrip strip;
-    strip.scale = scale;
-    strip.rows = std::move(statistics.rows);
-    strip.cards = std::move(statistics.cards);
-    return strip;
+        layout = placed();
+    }
+    if (!fits()) {
+        scale *= std::max(0.f, room) / layout.panel.size.y;
+        layout = placed();
+    }
+    return {std::move(statistics.rows), std::move(statistics.cards), std::move(layout), scale};
 }
 
 bool touch_shown(const HandControls *controls) {
@@ -1759,8 +1767,9 @@ bool pointer_on_world(Runtime &runtime, const Application &application, const Ha
     const kinetra::Aabb pointer{mouse, mouse};
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const auto sheet = statistics_sheet(application, runtime.camera.viewport, controls, theme);
-    const bool on_hand = !touch_shown(controls) &&
-                         placed_hand(application, runtime.camera.viewport, controls, theme).over(mouse);
+    const bool on_hand =
+        !touch_shown(controls) &&
+        placed_hand(application, runtime.camera.viewport, controls, theme, sheet).over(mouse);
     return !on_hand && !(sheet && sheet->bounds.contains(mouse)) &&
            !on_lab_chrome(application, mouse, runtime.camera.viewport, controls, theme) &&
            !(brain_shown &&
@@ -2018,6 +2027,11 @@ kinetra::Aabb history_box(Vec2 viewport) {
     return {corner, corner + Vec2{history_width, history_height}};
 }
 
+float beside_chronicle(Vec2 viewport, float scale) {
+    const auto graph = history_box(viewport);
+    return std::min(graph.min.x, graph.max.x - feed_width * scale) - 2 * kinetra::hud::margin;
+}
+
 }
 
 void draw_hold_ring(Runtime &runtime, Vec2 at, float share) {
@@ -2116,14 +2130,14 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
     const kinetra::ui::Frame frame(none, theme, scale, state);
     const kinetra::ui::LegendState legend{application.legend_open};
     float top = map_clear_top(application, theme, viewport);
-    float bottom =
-        std::min(statistics_top(application, viewport, controls, theme), viewport.y - 34 - 22 * scale);
+    const auto sheet = statistics_sheet(application, viewport, controls, theme);
+    float bottom = std::min(sheet ? sheet->bounds.top() : viewport.y, viewport.y - 34 - 22 * scale);
     if (touch_shown(controls))
         for (const auto &control : controls->states())
             if (control.center.x < viewport.x / 2)
                 bottom = std::min(bottom, control.center.y - control.radius);
     const float width = overlay_legend_width(theme, rows) * scale;
-    if (const auto rules = rule_panel(application, viewport, controls, theme);
+    if (const auto rules = rule_panel(application, viewport, controls, theme, sheet);
         rules && !rules->sheet && rules->bounds.left() < kinetra::hud::margin + width)
         top = std::max(top, rules->bounds.bottom() + 6);
     const auto stop_above = [&](float edge) {
@@ -2131,10 +2145,10 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
             bottom = std::min(bottom, edge);
     };
     if (!touch_shown(controls))
-        if (const auto hand = placed_hand(application, viewport, controls, theme).bounds();
+        if (const auto hand = placed_hand(application, viewport, controls, theme, sheet).bounds();
             hand.min.x < kinetra::hud::margin + width)
             stop_above(hand.min.y);
-    if (const auto see = see_row(application, viewport, controls, theme); see && !see->strip)
+    if (const auto see = see_row(application, viewport, controls, sheet); see && !see->strip)
         stop_above(see->bounds.top());
     bottom -= 6;
     const float height = std::min(kinetra::ui::legend_height(frame, rows.size(), legend), bottom - top);
@@ -2672,33 +2686,29 @@ StatisticsStrip desktop_statistics(const Application &application, Vec2 viewport
                                    const kinetra::ui::Theme &theme) {
     const float scale = kinetra::DebugMenu::scale(viewport);
     const float margin = kinetra::hud::margin;
-    const auto history = history_box(viewport);
-    const float right = std::min(history.min.x, history.max.x - feed_width * scale);
-    const bool beside = right - 2 * margin >= census_width * scale;
-    const float width = (beside ? right : viewport.x) - 2 * margin;
-    const float bottom = (beside ? viewport.y : history.min.y) - margin;
+    const float column = beside_chronicle(viewport, scale);
+    const bool beside = column >= least_strip_width;
+    const float width = beside ? column : viewport.x - 2 * margin;
+    const float bottom = (beside ? viewport.y : history_box(viewport).min.y) - margin;
     const float top = chrome_bottom(application, viewport) + margin +
                       (theme.metrics.row_height + 2 * theme.metrics.padding) * scale;
     const float room =
         std::min(bottom - top, std::max(desktop_strip_height, viewport.y * desktop_strip_share));
-    auto strip = fitted_strip(statistics_rows(application, theme), theme, width, room, scale);
-    strip.layout = kinetra::ui::status_strip_layout(theme, strip.rows, {margin, bottom}, width, strip.scale);
-    return strip;
+    return fitted_strip(statistics_rows(application, theme), theme, {margin, bottom}, width, room, scale);
 }
 
 float census_bottom(const Application &application, Vec2 viewport, const kinetra::ui::Theme &theme) {
-    return desktop_statistics(application, viewport, theme).layout.panel.top() - 6;
+    return above_strip(desktop_statistics(application, viewport, theme));
 }
 
 namespace {
 constexpr float least_thumb_room = 130;
 
-float desktop_statistics_top(const Application &application, Vec2 viewport, const kinetra::ui::Theme &theme) {
+float desktop_statistics_top(const Application &application, Vec2 viewport, const kinetra::ui::Theme &theme,
+                             float bottom) {
     const auto &world = application.world();
     const float scale = kinetra::DebugMenu::scale(viewport);
-    const float census =
-        census_layout(census_panel(application), theme, scale, census_bottom(application, viewport, theme))
-            .bounds.top();
+    const float census = census_layout(census_panel(application), theme, scale, bottom).bounds.top();
     float top = std::min(census, history_box(viewport).min.y);
     if (world.plants())
         if (const auto panel = flows_panel(census, map_clear_top(application, theme, viewport)))
@@ -2730,15 +2740,13 @@ std::optional<StatisticsSheet> statistics_sheet(const Application &application, 
     const bool phone = touch_shown(controls);
     if (phone) {
         const float inside = bar + 2 * padding;
-        sheet.strip = fitted_strip(statistics_rows(application, theme), theme, viewport.x - 2 * padding,
+        sheet.strip = fitted_strip(statistics_rows(application, theme), theme, {}, viewport.x - 2 * padding,
                                    viewport.y - ceiling - inside, chrome_scale);
-        sheet.strip.layout = kinetra::ui::status_strip_layout(theme, sheet.strip.rows, {},
-                                                              viewport.x - 2 * padding, sheet.strip.scale);
         top = viewport.y -
               std::max(inside + sheet.strip.layout.panel.size.y, viewport.y * statistics_sheet_share);
     } else {
         sheet.strip = desktop_statistics(application, viewport, theme);
-        top = desktop_statistics_top(application, viewport, theme) - bar - padding;
+        top = desktop_statistics_top(application, viewport, theme, above_strip(sheet.strip)) - bar - padding;
     }
     top = std::max(ceiling, top);
     sheet.bounds = {{0, top}, {viewport.x, viewport.y - top}};
@@ -2757,11 +2765,16 @@ std::optional<StatisticsSheet> statistics_sheet(const Application &application, 
 
 HandToolbar placed_hand(const Application &application, Vec2 viewport, const HandControls *controls,
                         const kinetra::ui::Theme &theme) {
+    return placed_hand(application, viewport, controls, theme,
+                       statistics_sheet(application, viewport, controls, theme));
+}
+
+HandToolbar placed_hand(const Application &application, Vec2 viewport, const HandControls *controls,
+                        const kinetra::ui::Theme &theme, const std::optional<StatisticsSheet> &sheet) {
     constexpr float margin = HandToolbar::margin;
     const float ceiling = chrome_bottom(application, viewport) + margin;
-    const auto see = see_row(application, viewport, controls, theme);
+    const auto see = see_row(application, viewport, controls, sheet);
     const float left = see && !see->strip ? see->bounds.right() : margin;
-    const auto sheet = statistics_sheet(application, viewport, controls, theme);
     const auto map = map_layout(application, theme, viewport);
     const float floor = sheet ? sheet->bounds.top() : viewport.y;
     const auto placed = [&](Vec2 far) {
@@ -2815,12 +2828,6 @@ StatisticsPress press_statistics(const Application &application, const kinetra::
         press.toggle = kinetra::ui::touch_hit(std::array{sheet->close}, at, minimum).has_value();
     press.taken = press.toggle || (sheet && sheet->bounds.contains(at));
     return press;
-}
-
-float statistics_top(const Application &application, Vec2 viewport, const HandControls *controls,
-                     const kinetra::ui::Theme &theme) {
-    const auto sheet = statistics_sheet(application, viewport, controls, theme);
-    return sheet ? sheet->bounds.top() : viewport.y;
 }
 
 float feed_alpha(float age, const kinetra::ui::Motion &motion) {
@@ -2973,6 +2980,8 @@ std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Th
     const float width = feed_width * scale;
     const auto graph = history_box(viewport);
     const float right = graph.max.x, bottom = graph.min.y - 6;
+    if (beside_chronicle(viewport, scale) < least_strip_width)
+        return std::nullopt;
     FeedLayout layout;
     layout.bounds = {{right - width, bottom - height}, {width, height}};
     if (layout.bounds.top() < flows_panel_clear_top)
@@ -3190,7 +3199,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (sheet && !touch_shown(controls)) {
         const auto counted = census_panel(application);
         const auto census = census_layout(counted, frame.theme(), kinetra::DebugMenu::scale(viewport),
-                                          census_bottom(application, viewport, frame.theme()));
+                                          above_strip(sheet->strip));
         frame.explain(census.bounds, "evo.hud.census");
         for (std::size_t row = 0; row < counted.tribes.size(); ++row) {
             frame.explain(census.swatches[row], "evo.hud.tribe");

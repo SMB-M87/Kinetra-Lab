@@ -721,7 +721,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.hud.rate",
             "Running and UPS",
-            "Whether the world runs, and the updates a second it reaches beside the rate you set.",
+            "Whether the world runs, and the updates a second it reaches beside the set rate times the speed.",
             "The bar under the numbers is full when your machine keeps up with the set rate.",
             "Raise UPS in the debug menu until the bar no longer fills.",
             "labs/evo/docs/cards.md#the-statistics",

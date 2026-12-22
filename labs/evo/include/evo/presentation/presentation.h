@@ -127,10 +127,6 @@ CensusLayout census_layout(const CensusPanel &panel, const kinetra::ui::Theme &t
 inline constexpr float census_width = 236;
 float draw_census(kinetra::Runtime &runtime, const Application &application, kinetra::ui::FrameState &state);
 
-float statistics_top(const Application &application, kinetra::Vec2 viewport,
-                     const HandControls *controls = nullptr,
-                     const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
-
 struct StatisticsStrip {
     std::vector<kinetra::ui::StatusRow> rows;
     std::vector<std::vector<std::string_view>> cards;
@@ -152,6 +148,8 @@ statistics_sheet(const Application &application, kinetra::Vec2 viewport, const H
 HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport,
                         const HandControls *controls = nullptr,
                         const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
+HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
+                        const kinetra::ui::Theme &theme, const std::optional<StatisticsSheet> &sheet);
 inline constexpr float stats_button_width = 48;
 kinetra::ui::Rect stats_button(bool debug);
 struct StatisticsPress {
