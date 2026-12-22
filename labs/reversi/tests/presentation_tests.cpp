@@ -112,6 +112,53 @@ TEST_CASE("calm mode draws the start and a turn in their steady form at once") {
     CHECK(shows(runtime, middle("d4") + edge, board_color::square));
 }
 
+TEST_CASE(
+    "a hint frames its square, and the open view marks the chosen move, only while they are asked for") {
+    for (const auto &[width, height] : {std::array{1280, 800}, std::array{390, 844}}) {
+        CAPTURE(width);
+        kinetra::Runtime runtime("Reversi insight", width, height);
+        runtime.poll(false);
+        runtime.reader().read_back(true);
+        const Layout layout = layout_for(runtime.camera.viewport);
+        const auto session = create_session({.seed = 4, .opponent = Opponent::minimax});
+        kinetra::SyntheticInput input;
+        const auto advance = [&](int frames) {
+            for (int frame = 0; frame < frames; ++frame)
+                session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        };
+        const auto drawn = [&](Square square, kinetra::Color color) {
+            const ui::Rect place = layout.square(square);
+            bool found = false;
+            session->render(runtime);
+            for (float x = place.left(); x < place.right(); ++x)
+                for (const float y : {place.top() + 0.06f * place.size.y, place.bottom() - 5})
+                    found = found || shows(runtime, {x, y}, color);
+            return found;
+        };
+        const kinetra::Color hinted = theme().colors.warning, chosen = theme().colors.accent;
+        advance(60);
+        input.tap(kinetra::Key::h);
+        int waited = 0;
+        while (!session->insight().hint()) {
+            REQUIRE(++waited < 1000);
+            advance(1);
+        }
+        const Square hint = session->insight().hint()->answer.move.square;
+        CHECK(drawn(hint, hinted));
+        CHECK_FALSE(drawn(hint, chosen));
+        input.tap(kinetra::Key::v).move_to({1, 1});
+        advance(1);
+        input.tap(kinetra::Key::v);
+        advance(2);
+        CHECK(session->insight().view() == View::your_moves);
+        CHECK(drawn(hint, chosen));
+        input.touch_tap(1, layout.square(hint).center());
+        advance(1);
+        CHECK_FALSE(drawn(hint, hinted));
+        CHECK_FALSE(drawn(hint, chosen));
+    }
+}
+
 TEST_CASE("every opponent's name fits its score with the count, as it is drawn on the smallest phone") {
     for (const auto &[width, height] : {std::array{1280, 800}, std::array{390, 844}, std::array{320, 568}}) {
         CAPTURE(width);

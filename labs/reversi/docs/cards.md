@@ -6,6 +6,7 @@ The explain cards of everything Reversi draws, as `card` blocks: Kinetra's [make
 
 - [The board](#the-board)
 - [The panel](#the-panel)
+- [Inside the opponent](#inside-the-opponent)
 - [The settings panel](#the-settings-panel)
 
 [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
@@ -38,6 +39,13 @@ title: The newest disc
 what: The dot and the glow mark the disc that was placed last.
 why: The discs it turned over changed color with it, so start here to see what a move did.
 try: Look from the dot along each line to find the discs it turned over.
+```
+
+```card id=reversi.board.corner
+title: Why a corner matters
+what: A disc in a corner can never turn over: no line runs past it to enclose it.
+why: It also makes the discs beside it safe, so a corner is worth more than many discs.
+try: Do not play next to an empty corner: that often gives it to the other side.
 ```
 
 ## The panel
@@ -75,6 +83,106 @@ title: Help
 what: Turns explain mode on: point at anything and its card appears.
 why: The game waits for you while you read: no disc is placed in explain mode.
 try: Press ? again to play on.
+```
+
+```card id=reversi.hud.hint
+title: Hint
+what: Asks SOLVER, the strongest opponent, for your best move and marks that square; H does the same.
+why: It searches your moves the way it searches its own, so late in the game it may need a while.
+try: Choose your own move first, then ask; YOUR MOVES shows what the hint is based on.
+```
+
+```card id=reversi.hud.look_inside
+title: Look inside
+what: Goes from the opponent's last move to your moves, and then closes the view; V does the same.
+why: Looking changes nothing: the opponent plays the same move with the view open or closed.
+try: Open it after each move of the opponent, and see which move it nearly played.
+```
+
+## Inside the opponent
+
+```card id=reversi.insight.choice
+title: What it chose
+what: The move the opponent chose, or would choose for you, and the value it found for it.
+why: Plus is good for you and minus for the opponent, in every number of this view.
+try: Compare the value with those on the other squares: was it a close call?
+```
+
+```card id=reversi.insight.value
+title: Minimax: the value of a move
+what: How good the game is for you after this move, if both sides then play their best.
+why: You pick the highest value and the opponent the lowest: that is the minimax search.
+try: Look for a square that turns many discs over and still has a low value.
+```
+
+```card id=reversi.insight.line
+title: The expected line
+what: The moves it expects, numbered in turn: its best move, your best answer, and so on.
+why: The value of the move is the value of the board at the end of this line.
+try: Play another move than the line expects and see how the value changes.
+```
+
+```card id=reversi.insight.depth
+title: Depth
+what: How many moves ahead it looked, its own and yours counted together.
+why: One move deeper takes several times as many positions, but shows traps one move earlier.
+try: Compare MINIMAX 2 with STRATEGIST, which looks six moves ahead.
+```
+
+```card id=reversi.insight.endgame
+title: Depth, and the endgame solver
+what: How many moves ahead it looked: SOLVER goes one deeper each time until its positions run out.
+why: With twelve empty squares left it nearly always reaches the end, and then it cannot err.
+try: Ask for a hint with ten empty squares left: the value is then the exact result.
+```
+
+```card id=reversi.insight.positions
+title: Positions, and move ordering
+what: How many boards it looked at before it chose.
+why: It tries the moves that look best first: a good first move lets it skip more of the others.
+try: Compare the count with CUT OFF: those are the branches that the order saved.
+```
+
+```card id=reversi.insight.cut_off
+title: Alpha-beta pruning
+what: How many branches it skipped, because they could not change its choice.
+why: If one answer already makes a move worse than another, its other answers no longer matter.
+try: Look at MINIMAX 2: it skips nothing, and finds the same values as it would with pruning.
+```
+
+```card id=reversi.insight.seen_before
+title: The transposition table
+what: How often it met a board it had already searched, and took the value from memory.
+why: The same moves in another order lead to the same board, so one search is enough.
+try: Watch it grow with the depth: GREEDY and MINIMAX 2 have no such memory.
+```
+
+```card id=reversi.insight.evaluation
+title: Evaluation
+what: The parts add up to the value: a judgement of the board where the search stops.
+why: A search seldom reaches the end of the game, so it must guess who stands better.
+try: Early in the game, see that STRATEGIST gives the number of discs no weight.
+```
+
+```card id=reversi.insight.mobility
+title: Mobility
+what: How many moves you have, compared with your opponent.
+why: Whoever runs out of good moves must play a bad one, such as next to an empty corner.
+try: Choose a move that leaves your opponent few rings to choose from.
+```
+
+```card id=reversi.insight.stability
+title: Stability
+what: Discs that can never turn over again, yours compared with the opponent's.
+why: They count at the end whatever happens; most grow from a corner along the edge.
+try: Take a corner, then fill the edge beside it, and watch this bar.
+```
+
+```card id=reversi.insight.parity
+title: Parity
+what: Who is expected to place the last disc.
+why: Nobody can turn the last disc back, so to move last is a small lead; it counts late only.
+try: Look at it with fewer than sixteen squares left.
 ```
 
 ## The settings panel

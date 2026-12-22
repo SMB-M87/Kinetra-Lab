@@ -145,11 +145,11 @@ TEST_CASE("NEW GAME answers a click, a tap and R") {
         REQUIRE(player.table().match().moves().size() == 1);
     };
     place();
-    player.click(player.layout.actions.center());
+    player.click(player.layout.new_game.center());
     CHECK(player.table().match().moves().empty());
     CHECK(seed() == 5);
     place();
-    player.tap(player.layout.actions.center());
+    player.tap(player.layout.new_game.center());
     CHECK(player.table().match().moves().empty());
     CHECK(seed() == 6);
     place();
@@ -187,7 +187,7 @@ TEST_CASE("the settings panel holds the game, and no press reaches the board beh
     CHECK(player.touch.shows("reversi.settings.panel"));
     CHECK(player.unexplained() == 0);
     CHECK(player.table().stage() == Stage::thinking);
-    player.click(player.layout.actions.center());
+    player.click(player.layout.new_game.center());
     CHECK(player.table().match().moves().size() == 1);
     player.touch.input.tap(kinetra::Key::control);
     player.touch.frames(200);
@@ -210,7 +210,7 @@ TEST_CASE("explain mode has a card for everything drawn and places no disc") {
         REQUIRE(player.session->explaining());
         const auto moves = player.table().match().moves().size();
         player.tap(player.center(static_cast<Square>(std::countr_zero(player.table().match().choices()))));
-        player.tap(player.layout.actions.center());
+        player.tap(player.layout.new_game.center());
         CHECK(player.table().match().moves().size() == moves);
         CHECK(player.table().match().settings().seed == 4);
         player.touch.tap_help();
@@ -300,7 +300,7 @@ TEST_CASE("the end screen comes after the last discs turned, and a press on it s
         CHECK(seed() == 4);
         player.touch.tap_help();
         CHECK(seed() == 4);
-        player.tap(player.layout.actions.center());
+        player.tap(player.layout.new_game.center());
         CHECK(seed() == 5);
         CHECK(player.session->end_screen() == nullptr);
         CHECK(player.table().stage() == Stage::choosing);
@@ -638,7 +638,7 @@ TEST_CASE("the run's log tells each game's end once with its count, and the seed
                                                 {"moves", ended.moves().size()}};
     CHECK(over.front().fields == counts);
     CHECK(told("new game").empty());
-    player.tap(player.layout.actions.center());
+    player.tap(player.layout.new_game.center());
     REQUIRE(told("new game").size() == 1);
     CHECK(told("new game").front().fields == std::vector<kinetra::LogField>{{"seed", 5u}});
     CHECK(told("over").size() == 1);

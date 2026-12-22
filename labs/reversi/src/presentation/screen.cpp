@@ -1,4 +1,5 @@
 #include "reversi/presentation/screen.h"
+#include "reversi/presentation/insight_view.h"
 #include "reversi/presentation/theme.h"
 
 #include <kinetra/runtime/effects.h>
@@ -17,6 +18,9 @@ using kinetra::Color;
 using kinetra::Vec2;
 
 constexpr float disc_share = 0.40f, choice_share = 0.19f, newest_share = 0.11f;
+constexpr Bitboard corner_squares = square_bit(square_at(0, 0)) | square_bit(square_at(board_side - 1, 0)) |
+                                    square_bit(square_at(0, board_side - 1)) |
+                                    square_bit(square_at(board_side - 1, board_side - 1));
 constexpr float marked_share = 0.46f, glow_share = 0.44f, disc_thickness = 0.14f;
 
 std::string count_text(int discs) {
@@ -127,6 +131,8 @@ void explain_board(ui::Frame &frame, const Layout &layout, const Table &table) {
                           match.newest() == square ? "reversi.board.newest_disc" : "reversi.board.disc");
         else if ((choices & square_bit(square)) != 0)
             frame.explain(layout.square(square), "reversi.board.legal_move");
+        else if ((corner_squares & square_bit(square)) != 0)
+            frame.explain(layout.square(square), "reversi.board.corner");
 }
 
 ui::TextRole name_role(ui::Frame &frame, ui::Rect score, std::string_view longest) {
@@ -165,7 +171,7 @@ void score(ui::Frame &frame, ui::Rect rect, const Table &table, Side side, std::
     text(ui::TextRole::title, discs, rect.right() - inset - width, look.colors.bright);
 }
 
-void status(ui::Frame &frame, ui::Rect rect, const Table &table) {
+void status(ui::Frame &frame, ui::Rect rect, const Table &table, const Insight &insight) {
     frame.explain(rect, "reversi.hud.turn");
     kinetra::Runtime *runtime = frame.runtime();
     if (!runtime)
@@ -173,7 +179,7 @@ void status(ui::Frame &frame, ui::Rect rect, const Table &table) {
     const ui::Theme &look = frame.theme();
     const float height = ui::text_height(look, ui::TextRole::heading) * frame.scale();
     const bool told = table.stage() == Stage::passing || table.stage() == Stage::over;
-    ui::draw_text(*runtime, look, ui::TextRole::heading, status_line(table),
+    ui::draw_text(*runtime, look, ui::TextRole::heading, status_line(table, insight),
                   {rect.left(), rect.center().y - height / 2}, frame.scale(),
                   told ? look.colors.warning : look.colors.bright);
 }
@@ -212,22 +218,38 @@ std::string status_line(const Table &table) {
     return {};
 }
 
+std::string status_line(const Table &table, const Insight &insight) {
+    const std::string giver(card_of(hint_giver).name);
+    if (insight.looking_for_hint())
+        return giver + " looks for your move";
+    if (insight.hint())
+        return giver + " would play " + move_name(insight.hint()->answer.move);
+    return status_line(table);
+}
+
 ScreenPress play_screen(ui::Frame &frame, const Layout &layout, const Table &table, const Effects &effects,
-                        bool live) {
+                        const Insight &insight, bool live) {
     const auto point = kinetra::ui_actions(frame.input()).point;
     const auto pointed = live ? layout.square_at(point.position) : std::nullopt;
     if (kinetra::Runtime *runtime = frame.runtime())
         draw_board(frame, *runtime, layout, table, effects, pointed);
     explain_board(frame, layout, table);
+    insight_marks(frame, layout, table, insight);
     const Match &match = table.match();
     const Side human = match.settings().human;
     const ui::TextRole names = name_role(frame, layout.opponent, opponent_name(match));
     score(frame, layout.human, table, human, "YOU", names);
     score(frame, layout.opponent, table, opponent(human), opponent_name(match), names);
-    status(frame, layout.status, table);
-    const bool new_game = ui::button(frame, layout.actions, "NEW GAME", "reversi.hud.new_game");
+    status(frame, layout.status, table, insight);
+    insight_panel(frame, layout.insight, table, insight);
+    const bool new_game = ui::button(frame, layout.new_game, "NEW GAME", "reversi.hud.new_game");
+    const bool hint = ui::button(frame, layout.hint, "HINT", "reversi.hud.hint");
+    const bool turn_view =
+        ui::button(frame, layout.look_inside, view_button_text(insight.view()), "reversi.hud.look_inside");
     ScreenPress press;
     press.new_game = live && new_game;
+    press.hint = live && hint;
+    press.turn_view = live && turn_view;
     press.pointed = pointed;
     if (point.started)
         press.square = pointed;

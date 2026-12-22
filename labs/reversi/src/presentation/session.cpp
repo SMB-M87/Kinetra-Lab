@@ -36,14 +36,16 @@ std::vector<kinetra::SettingsRow> settings_rows(kinetra::Accessibility &accessib
     std::vector<kinetra::SettingsRow> rows{kinetra::calm_mode_row(accessibility), kinetra::sound_row(sound),
                                            kinetra::volume_row(sound)};
     rows.insert(rows.end(), data.begin(), data.end());
-    rows.emplace_back(
-        kinetra::HelpSection{"CONTROLS", {"CLICK OR TAP  PLACE A DISC", "R  NEW GAME", "CTRL  SETTINGS"}});
+    rows.emplace_back(kinetra::HelpSection{
+        "CONTROLS",
+        {"CLICK OR TAP  PLACE A DISC", "H  HINT", "V  LOOK INSIDE", "R  NEW GAME", "CTRL  SETTINGS"}});
     return kinetra_lab::with_cards(std::move(rows), "reversi");
 }
 
 class ReversiSession final : public Session {
     Table table_;
     Effects effects_;
+    Insight insight_;
     std::optional<ui::EndScreen> end_screen_;
     ui::EndScreenState end_state_;
     std::shared_ptr<kinetra::Accessibility> accessibility_;
@@ -70,8 +72,8 @@ class ReversiSession final : public Session {
             const ui::Rect window{{}, camera.viewport};
             if (end_screen_)
                 frame.cover(window);
-            press.screen =
-                play_screen(frame, layout_for(camera.viewport), table_, effects_, live && !end_screen_);
+            press.screen = play_screen(frame, layout_for(camera.viewport), table_, effects_, insight_,
+                                       live && !end_screen_);
             if (end_screen_) {
                 const auto actions = kinetra::ui_actions(input);
                 const bool on_help =
@@ -109,6 +111,14 @@ class ReversiSession final : public Session {
             log()->info("reversi.match", "new game", {{"seed", table_.match().settings().seed}});
     }
 
+    bool follow_insight(bool playing, const ScreenPress &press, const kinetra::Input &input) {
+        if (playing && (press.turn_view || input.hit(kinetra::Key::v)))
+            insight_.turn_view();
+        const bool asked = playing && (press.hint || input.hit(kinetra::Key::h)) && insight_.ask_hint(table_);
+        insight_.advance(0, table_);
+        return (playing && press.turn_view) || (asked && press.hint);
+    }
+
     void log_end(Stage before) const {
         if (!log() || before == Stage::over || table_.stage() != Stage::over)
             return;
@@ -139,6 +149,7 @@ class ReversiSession final : public Session {
         const ui::Motion motion = ui::theme_for(*accessibility_, theme()).motion;
         effects_.advance(played, table_, motion);
         table_.advance(played);
+        insight_.advance(played, table_);
         effects_.follow(table_);
         follow_end(played);
         const Press press = ui_frame(pointer, camera, elapsed, live, nullptr);
@@ -152,6 +163,7 @@ class ReversiSession final : public Session {
         } else if (playing && press.screen.square && before == Stage::choosing) {
             table_.place(*press.screen.square);
         }
+        taken = follow_insight(playing && !end_screen_, press.screen, input) || taken;
         effects_.follow(table_);
         effects_.throw_sparks(table_, layout_for(camera.viewport), camera, motion);
         play_moments(effects_.moments(), sound_);
@@ -180,6 +192,7 @@ class ReversiSession final : public Session {
     }
     const Table &table() const override { return table_; }
     const Effects &effects() const override { return effects_; }
+    const Insight &insight() const override { return insight_; }
     const ui::EndScreen *end_screen() const override { return end_screen_ ? &*end_screen_ : nullptr; }
     bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }

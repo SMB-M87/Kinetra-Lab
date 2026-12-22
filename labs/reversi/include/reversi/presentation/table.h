@@ -2,6 +2,7 @@
 
 #include "reversi/match.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -23,6 +24,13 @@ using Thought = std::function<std::optional<Answer>()>;
 using Thinking = std::function<Thought(const Match &)>;
 Thought think_at_once(const Match &match);
 Thought think_in_slices(const Match &match);
+Thought look_in_slices(Opponent opponent, const Position &position);
+
+struct Answered {
+    Position position{};
+    std::size_t moves{};
+    Answer answer{};
+};
 
 class Table {
   public:
@@ -31,6 +39,7 @@ class Table {
     const Match &match() const { return match_; }
     Stage stage() const { return stage_; }
     const Turned &newest_turn() const { return turned_; }
+    const std::optional<Answered> &newest_answer() const { return answered_; }
 
     void advance(double elapsed);
     bool place(Square square);
@@ -45,6 +54,7 @@ class Table {
     Thinking thinking_;
     Thought thought_;
     std::optional<Answer> answer_;
+    std::optional<Answered> answered_;
     Turned turned_{};
     Stage stage_{Stage::choosing};
     double waited_{};

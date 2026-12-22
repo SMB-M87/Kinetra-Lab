@@ -43,6 +43,14 @@ void place_scores(Layout &layout, ui::Rect area, float gap, bool stacked) {
     layout.opponent = places[1];
 }
 
+void place_actions(Layout &layout, ui::Rect area, float gap) {
+    layout.actions = area;
+    const auto places = ui::columns(area, std::array{ui::fill, 0.25f * area.size.x, ui::fill}, gap);
+    layout.new_game = places[0];
+    layout.hint = places[1];
+    layout.look_inside = places[2];
+}
+
 Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
     const float room = area.size.x - board - 2 * sizes.gap;
     const float panel = std::clamp(room, 0.f, sizes.panel_most);
@@ -58,7 +66,7 @@ Layout board_beside_panel(ui::Rect area, const Sizes &sizes, float board) {
     place_scores(layout, rows[0], sizes.gap, stacked);
     layout.status = rows[1];
     layout.insight = rows[2];
-    layout.actions = rows[3];
+    place_actions(layout, rows[3], sizes.gap);
     return layout;
 }
 
@@ -71,7 +79,7 @@ Layout board_between_rows(ui::Rect area, const Sizes &sizes, float board) {
     place_scores(layout, rows[0], sizes.gap, false);
     layout.status = rows[1];
     layout.board = board_at({area.left() + (area.size.x - board) / 2, rows[2].top()}, board);
-    layout.actions = rows[3];
+    place_actions(layout, rows[3], sizes.gap);
     layout.insight = rows[4];
     return layout;
 }

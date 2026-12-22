@@ -36,10 +36,16 @@ Thought think_at_once(const Match &match) {
 }
 
 Thought think_in_slices(const Match &match) {
-    const std::optional<SearchPlan> plan = search_plan(match.settings().opponent, match.position());
+    const Opponent opponent = match.settings().opponent;
+    return search_plan(opponent, match.position()) ? look_in_slices(opponent, match.position())
+                                                   : think_at_once(match);
+}
+
+Thought look_in_slices(Opponent opponent, const Position &position) {
+    const std::optional<SearchPlan> plan = search_plan(opponent, position);
     if (!plan)
-        return think_at_once(match);
-    return [search = std::make_shared<SlicedSearch>(*plan, match.position())] { return search->advance(); };
+        return [opponent, position]() -> std::optional<Answer> { return answer(opponent, position, 0); };
+    return [search = std::make_shared<SlicedSearch>(*plan, position)] { return search->advance(); };
 }
 
 Table::Table(MatchSettings settings, Thinking thinking) : match_(settings), thinking_(std::move(thinking)) {
@@ -59,8 +65,10 @@ void Table::advance(double elapsed) {
 void Table::think() {
     if (!answer_)
         answer_ = thought_();
-    if (answer_ && waited_ >= turn_seconds(turned_) + thinking_seconds)
-        play(answer_->move);
+    if (answer_ && waited_ >= turn_seconds(turned_) + thinking_seconds) {
+        answered_ = Answered{match_.position(), match_.moves().size(), *std::move(answer_)};
+        play(answered_->answer.move);
+    }
 }
 
 bool Table::place(Square square) {
@@ -75,6 +83,7 @@ void Table::new_game() {
     ++settings.seed;
     match_ = Match(settings);
     turned_ = {};
+    answered_.reset();
     enter_stage();
 }
 

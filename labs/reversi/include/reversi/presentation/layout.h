@@ -14,6 +14,7 @@ struct Layout {
     kinetra::ui::Rect status{};
     kinetra::ui::Rect insight{};
     kinetra::ui::Rect actions{};
+    kinetra::ui::Rect new_game{}, hint{}, look_inside{};
     bool beside{};
 
     kinetra::ui::Rect square(Square square) const;
