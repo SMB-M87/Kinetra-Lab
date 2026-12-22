@@ -845,3 +845,64 @@ TEST_CASE(
     CHECK(with_bars > 0);
     CHECK(without > 0);
 }
+
+TEST_CASE("a sentence in the panel is never cut off in the middle") {
+    Watched greedy{Table({.seed = 4, .opponent = Opponent::greedy})},
+        random{Table({.seed = 4, .opponent = Opponent::random})};
+    play_turns(greedy.table, 1);
+    greedy.look_at(View::its_move);
+    greedy.insight.advance(0, greedy.table);
+    REQUIRE(greedy.insight.shown());
+    random.look_at(View::your_moves);
+    random.frame();
+    const auto cut_windows = [](const Watched &game, ui::TextRole role, std::string_view card) {
+        int cut = 0;
+        for (float width = 320; width <= 1920; width += 40)
+            for (float height = 568; height <= 1240; height += 24) {
+                Drawn drawn({width, height});
+                insight_panel(drawn.frame, drawn.layout.insight, game.table, game.insight);
+                const auto lines = ui::wrap_text(drawn.look, role, insight_note(game.table, game.insight),
+                                                 drawn.layout.insight.size.x / drawn.frame.scale());
+                const std::size_t shown = drawn.places(card).size();
+                if (shown != 0 && shown != lines.size() && ++cut == 1)
+                    MESSAGE(shown << " of " << lines.size() << " lines at " << width << " x " << height);
+            }
+        return cut;
+    };
+    CHECK(cut_windows(random, ui::TextRole::body, "reversi.insight.choice") == 0);
+    CHECK(cut_windows(greedy, ui::TextRole::small, "reversi.insight.evaluation") == 0);
+}
+
+TEST_CASE("in every window LOOK INSIDE has room to say what was chosen, or why there is nothing to show") {
+    Watched game{Table({.seed = 4, .opponent = Opponent::strategist})};
+    game.look_at(View::its_move);
+    game.frame();
+    for (const Vec2 window : {desktop, phone, Vec2{320, 568}, Vec2{844, 390}, Vec2{700, 700}, Vec2{768, 1024},
+                              Vec2{960, 950}, Vec2{1000, 900}}) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        Drawn drawn(window);
+        insight_panel(drawn.frame, drawn.layout.insight, game.table, game.insight);
+        CHECK_FALSE(drawn.places("reversi.insight.choice").empty());
+    }
+}
+
+TEST_CASE("every card of the view is reached in explain mode on small phones and a tablet") {
+    Watched game{Table({.seed = 4, .opponent = Opponent::strategist})};
+    play_turns(game.table, 1);
+    game.look_at(View::its_move);
+    game.insight.advance(0, game.table);
+    REQUIRE(game.insight.shown());
+    for (const Vec2 window : {Vec2{360, 640}, Vec2{375, 667}, Vec2{844, 390}, Vec2{768, 1024}}) {
+        CAPTURE(window.x);
+        CAPTURE(window.y);
+        Drawn drawn(window);
+        insight_panel(drawn.frame, drawn.layout.insight, game.table, game.insight);
+        for (const char *card :
+             {"reversi.insight.choice", "reversi.insight.depth", "reversi.insight.positions",
+              "reversi.insight.cut_off", "reversi.insight.seen_before", "reversi.insight.line",
+              "reversi.insight.evaluation", "reversi.insight.mobility", "reversi.insight.stability",
+              "reversi.insight.parity"})
+            CHECK_MESSAGE(!drawn.places(card).empty(), card);
+    }
+}
