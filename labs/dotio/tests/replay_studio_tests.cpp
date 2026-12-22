@@ -871,3 +871,64 @@ TEST_CASE("on a dense display the replay's panel stays on the screen, off the ba
             CHECK_FALSE(overlap(panel, desk.button(static_cast<Button>(each))));
     }
 }
+
+namespace {
+struct ListButtons {
+    Rect panel, rows;
+    std::vector<Rect> buttons;
+};
+
+ListButtons list_buttons(Vec2 size, bool can_open) {
+    dotio::ReplayList list({}, can_open);
+    const auto theme = dotio::theme();
+    const auto input = SyntheticInput{}.next_frame();
+    kinetra::ui::FrameState state;
+    kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(size), state);
+    list.frame(frame, {{0, 0}, size}, true);
+    std::vector<Rect> rects;
+    for (const auto &entry : frame.explained().entries())
+        rects.push_back(entry.rect);
+    REQUIRE(rects.size() == (can_open ? 6 : 5));
+    return {rects[0], rects[1], {rects.begin() + 2, rects.end()}};
+}
+}
+
+TEST_CASE("on a phone 360 to 430 wide every label of the REPLAYS panel fits inside its button (#1290)") {
+    constexpr std::array<std::string_view, 4> labels{"BACK", "PLAY", "DOWNLOAD", "OPEN A FILE"};
+    const auto theme = dotio::theme();
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{360, 640}, Vec2{360, 800}, Vec2{412, 915}, Vec2{430, 932}}) {
+        for (const bool can_open : {true, false}) {
+            CAPTURE(size.x);
+            CAPTURE(can_open);
+            const float scale = kinetra::DebugMenu::scale(size);
+            const auto shown = list_buttons(size, can_open);
+            for (std::size_t each = 0; each < shown.buttons.size(); ++each) {
+                CAPTURE(labels[each]);
+                const Rect button = shown.buttons[each];
+                const float label =
+                    kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, labels[each]) * scale;
+                CHECK(label + 2 * theme.metrics.border_width * scale < button.size.x);
+                CHECK(button.left() >= shown.panel.left());
+                CHECK(button.right() <= shown.panel.right());
+                CHECK(button.bottom() <= shown.panel.bottom());
+                CHECK_FALSE(overlap(button, shown.rows));
+                for (std::size_t other = 0; other < each; ++other)
+                    CHECK_FALSE(overlap(button, shown.buttons[other]));
+            }
+        }
+    }
+}
+
+TEST_CASE("on a desktop window the buttons of the REPLAYS panel keep one row (#1290)") {
+    for (const Vec2 size : {Vec2{640, 480}, Vec2{980, 730}, Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        for (const bool can_open : {true, false}) {
+            CAPTURE(size.x);
+            CAPTURE(can_open);
+            const auto shown = list_buttons(size, can_open);
+            for (const Rect button : shown.buttons) {
+                CHECK(button.top() == shown.buttons.front().top());
+                CHECK(button.size == shown.buttons.front().size);
+            }
+        }
+    }
+}
