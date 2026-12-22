@@ -219,11 +219,11 @@ TEST_CASE("What runs down may end on the ground, not under it") {
              {Size::length, 2}, {Size::run, 2}, {Size::width, 0.5f}, {Size::height, 0.5f}, {Size::drop, 1}}}};
     for (auto part : parts) {
         CAPTURE(name(part.kind));
-        for (const float base : {0.f, 0.5f, std::nextafter(1.f, 0.f)}) {
+        for (const float base : {0.f, 0.5f, 1 - 2 * touching}) {
             part.base = base;
             CHECK(size_problem(part).value_or("") == std::string(name(part.kind)) + " ends under the ground");
         }
-        for (const float base : {1.f, 1.5f}) {
+        for (const float base : {1 - touching / 2, std::nextafter(1.f, 0.f), 1.f, 1.5f}) {
             part.base = base;
             CHECK_FALSE(size_problem(part));
         }
@@ -278,5 +278,80 @@ TEST_CASE("Quarter turns are exact") {
         const auto place = in_park(part, local);
         CHECK(place.x == expected.x);
         CHECK(place.y == expected.y);
+    }
+}
+
+TEST_CASE("The top of a funbox is that of its highest piece, whichever it is") {
+    const Part funbox{.kind = PartKind::funbox,
+                      .base = 2,
+                      .sizes = {{Size::length, 3},
+                                {Size::width, 6},
+                                {Size::height, 0.3f},
+                                {Size::deck, 1},
+                                {Size::deck_width, 2},
+                                {Size::ledge_length, 5},
+                                {Size::ledge_width, 0.5f},
+                                {Size::ledge_height, 0.3f},
+                                {Size::bench_length, 2},
+                                {Size::bench_width, 1},
+                                {Size::bench_height, 0.3f}}};
+    for (const auto highest : {Size::height, Size::ledge_height, Size::bench_height}) {
+        CAPTURE(name(highest));
+        auto part = funbox;
+        part.sizes[highest] = 1;
+        REQUIRE_FALSE(size_problem(part));
+        CHECK(top(part) == Approx(3));
+    }
+    auto without_ledge = funbox;
+    without_ledge.sizes[Size::ledge_height] = 1;
+    without_ledge.sizes[Size::ledge_length] = 0;
+    REQUIRE_FALSE(size_problem(without_ledge));
+    CHECK(top(without_ledge) == Approx(2.3f));
+}
+
+TEST_CASE("A funbox takes the place of each piece it has, at that piece's own size and height") {
+    const Part funbox{.kind = PartKind::funbox,
+                      .sizes = {{Size::length, 3},
+                                {Size::width, 6},
+                                {Size::height, 1},
+                                {Size::deck, 1},
+                                {Size::deck_width, 2},
+                                {Size::ledge_length, 5},
+                                {Size::ledge_width, 0.5f},
+                                {Size::ledge_height, 1.5f},
+                                {Size::bench_length, 2},
+                                {Size::bench_width, 1},
+                                {Size::bench_height, 0.4f}}};
+    const auto found = pieces(funbox);
+    REQUIRE(found.size() == 3);
+    const std::vector<Piece> expected{{{{-0.75f, -3}, {2.25f, 3}}, 0, 1},
+                                      {{{-1.25f, -2.5f}, {-0.75f, 2.5f}}, 0, 1.5f},
+                                      {{{-2.25f, -1}, {-1.25f, 1}}, 0, 0.4f}};
+    for (std::size_t at = 0; at < expected.size(); ++at) {
+        CAPTURE(at);
+        CHECK(kinetra::distance(found[at].box.min, expected[at].box.min) < 1e-5f);
+        CHECK(kinetra::distance(found[at].box.max, expected[at].box.max) < 1e-5f);
+        CHECK(found[at].bottom == expected[at].bottom);
+        CHECK(found[at].top == expected[at].top);
+    }
+    for (const auto missing : {Size::ledge_length, Size::ledge_width, Size::ledge_height, Size::bench_length,
+                               Size::bench_width, Size::bench_height}) {
+        CAPTURE(name(missing));
+        auto part = funbox;
+        part.sizes[missing] = 0;
+        REQUIRE_FALSE(size_problem(part));
+        CHECK(places(part).size() == 2);
+    }
+}
+
+TEST_CASE("Ground and terrain lie at the height of the park and cannot be raised") {
+    auto grass = terrain();
+    Part sand{
+        .kind = PartKind::ground, .surface = Surface::sand, .sizes = {{Size::length, 4}, {Size::width, 4}}};
+    for (auto *part : {&grass, &sand}) {
+        CAPTURE(name(part->kind));
+        CHECK_FALSE(size_problem(*part));
+        part->base = 1;
+        CHECK(size_problem(*part).value_or("") == std::string(name(part->kind)) + " cannot be raised");
     }
 }

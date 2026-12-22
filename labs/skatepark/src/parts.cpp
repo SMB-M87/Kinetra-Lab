@@ -202,7 +202,9 @@ std::optional<std::string> size_problem(const Part &part) {
         if (part.kind == pair.kind && part.sizes[pair.smaller] > part.sizes[pair.larger])
             return kind + " has a " + std::string(name(pair.smaller)) + " above its " +
                    std::string(name(pair.larger));
-    if (part.sizes[Size::drop] > part.base)
+    if ((part.kind == PartKind::ground || part.kind == PartKind::terrain) && part.base != 0)
+        return kind + " cannot be raised";
+    if (part.sizes[Size::drop] > part.base + touching)
         return kind + " ends under the ground";
     if (part.kind == PartKind::stairs) {
         const float steps = part.sizes[Size::steps];
@@ -227,9 +229,8 @@ float ramp_run(const Part &part) {
 }
 
 float top(const Part &part) {
-    if (part.kind == PartKind::terrain)
-        return part.base + std::ranges::max(part.grid.heights);
-    return part.base + std::max(part.sizes[Size::height], part.sizes[Size::ledge_height]);
+    const auto whole = pieces(part);
+    return part.base + std::ranges::max(whole, {}, &Piece::top).top;
 }
 
 kinetra::Aabb extent(const Part &part) {
@@ -261,15 +262,41 @@ kinetra::ConvexShape footprint(const Part &part) {
     return outline(part, extent(part));
 }
 
-std::vector<Place> places(const Part &part) {
-    const float drop = part.sizes[Size::drop];
-    if (drop <= 0)
-        return {{footprint(part), part.base, top(part)}};
+std::vector<Piece> pieces(const Part &part) {
+    const auto &sizes = part.sizes;
     const auto box = extent(part);
-    const float bend = box.max.x - part.sizes[Size::run];
-    std::vector<Place> taken{{outline(part, {{bend, box.min.y}, box.max}), part.base - drop, top(part)}};
-    if (part.sizes[Size::length] > 0)
-        taken.push_back({outline(part, {box.min, {bend, box.max.y}}), part.base, top(part)});
+    const float height = sizes[Size::height];
+    switch (part.kind) {
+    case PartKind::terrain:
+        return {{box, 0, std::ranges::max(part.grid.heights)}};
+    case PartKind::down_ledge:
+    case PartKind::down_rail: {
+        const float bend = box.max.x - sizes[Size::run];
+        std::vector<Piece> found{{{{bend, box.min.y}, box.max}, -sizes[Size::drop], height}};
+        if (sizes[Size::length] > 0)
+            found.push_back({{box.min, {bend, box.max.y}}, 0, height});
+        return found;
+    }
+    case PartKind::funbox: {
+        const float bench = box.min.x + sizes[Size::bench_width], ledge = bench + sizes[Size::ledge_width];
+        std::vector<Piece> found{{{{ledge, box.min.y}, box.max}, 0, height}};
+        const auto add = [&found](float from, float to, float length, float top) {
+            if (from < to && length > 0 && top > 0)
+                found.push_back({{{from, -length / 2}, {to, length / 2}}, 0, top});
+        };
+        add(bench, ledge, sizes[Size::ledge_length], sizes[Size::ledge_height]);
+        add(box.min.x, bench, sizes[Size::bench_length], sizes[Size::bench_height]);
+        return found;
+    }
+    default:
+        return {{box, 0, height}};
+    }
+}
+
+std::vector<Place> places(const Part &part) {
+    std::vector<Place> taken;
+    for (const auto &piece : pieces(part))
+        taken.push_back({outline(part, piece.box), part.base + piece.bottom, part.base + piece.top});
     return taken;
 }
 

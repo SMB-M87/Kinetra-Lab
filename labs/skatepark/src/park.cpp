@@ -7,8 +7,6 @@
 namespace skatepark {
 namespace {
 
-constexpr float touching = 0.01f;
-
 bool level(float a, float b) {
     return std::abs(a - b) <= touching;
 }
@@ -33,15 +31,27 @@ bool meet(const Place &a, const Place &b) {
     return a.bottom < b.top - touching && b.bottom < a.top - touching && overlap(a.footprint, b.footprint);
 }
 
-bool may_share_a_place(const Part &a, const Part &b) {
-    if (floor_part(a) || floor_part(b))
-        return a.kind != b.kind;
-    if (runs_down(a, b) || runs_down(b, a))
-        return true;
-    const auto others = places(b);
-    return std::ranges::none_of(places(a), [&](const Place &mine) {
-        return std::ranges::any_of(others, [&](const Place &other) { return meet(mine, other); });
+using Places = std::vector<Place>;
+
+template <class Rule> bool any_pair(const Places &a, const Places &b, Rule rule) {
+    return std::ranges::any_of(a, [&](const Place &mine) {
+        return std::ranges::any_of(b, [&](const Place &other) { return rule(mine, other); });
     });
+}
+
+bool may_share_a_place(const Part &a, const Places &places_a, const Part &b, const Places &places_b) {
+    if (floor_part(a) || floor_part(b))
+        return a.kind != b.kind || !any_pair(places_a, places_b, [](const Place &mine, const Place &other) {
+                   return overlap(mine.footprint, other.footprint);
+               });
+    return runs_down(a, b) || runs_down(b, a) || !any_pair(places_a, places_b, meet);
+}
+
+bool stands_on(const Part &lower, const Places &below, const Part &upper, const Places &above) {
+    const bool along = runs_down(upper, lower);
+    return carries(lower, upper) && any_pair(below, above, [&](const Place &floor, const Place &foot) {
+               return (along || level(foot.bottom, upper.base)) && overlap(floor.footprint, foot.footprint);
+           });
 }
 
 }
@@ -59,21 +69,19 @@ std::vector<ParkProblem> park_problems(const Park &park) {
             problems.push_back({at, std::nullopt, std::move(*problem)});
     if (!problems.empty())
         return problems;
-    std::vector<kinetra::ConvexShape> footprints;
-    footprints.reserve(park.size());
+    std::vector<Places> taken;
+    taken.reserve(park.size());
     for (const auto &part : park)
-        footprints.push_back(footprint(part));
+        taken.push_back(places(part));
     std::vector<bool> carried(park.size());
     for (std::size_t a = 0; a < park.size(); ++a)
         for (std::size_t b = a + 1; b < park.size(); ++b) {
-            if (!overlap(footprints[a], footprints[b]))
-                continue;
-            if (!may_share_a_place(park[a], park[b]))
+            if (!may_share_a_place(park[a], taken[a], park[b], taken[b]))
                 problems.push_back({a, b,
                                     std::string(name(park[a].kind)) + " and " +
                                         std::string(name(park[b].kind)) + " take the same place"});
-            carried[a] = carried[a] || carries(park[b], park[a]);
-            carried[b] = carried[b] || carries(park[a], park[b]);
+            carried[a] = carried[a] || stands_on(park[b], taken[b], park[a], taken[a]);
+            carried[b] = carried[b] || stands_on(park[a], taken[a], park[b], taken[b]);
         }
     for (std::size_t at = 0; at < park.size(); ++at)
         if (park[at].base > touching && !carried[at])

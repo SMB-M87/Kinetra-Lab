@@ -32,6 +32,20 @@ Part down_rail(kinetra::Vec2 place, float drop) {
             .base = 1,
             .sizes = {{Size::run, 2}, {Size::width, 0.05f}, {Size::height, 0.5f}, {Size::drop, drop}}};
 }
+Part funbox() {
+    return {.kind = PartKind::funbox,
+            .sizes = {{Size::length, 3},
+                      {Size::width, 6},
+                      {Size::height, 0.3f},
+                      {Size::deck, 1},
+                      {Size::deck_width, 2},
+                      {Size::ledge_length, 4},
+                      {Size::ledge_width, 0.5f},
+                      {Size::ledge_height, 0.3f},
+                      {Size::bench_length, 2},
+                      {Size::bench_width, 1},
+                      {Size::bench_height, 1}}};
+}
 Part ground() {
     return {.kind = PartKind::ground,
             .surface = Surface::asphalt,
@@ -185,4 +199,69 @@ TEST_CASE("The extent of a park follows the turn of its parts") {
     CHECK(whole.max.x == doctest::Approx(10.25f));
     CHECK(whole.min.y == doctest::Approx(4));
     CHECK(whole.max.y == doctest::Approx(6));
+}
+
+TEST_CASE("A part cannot run through a bench that is the highest piece of its funbox") {
+    auto low = platform({-5.25f, 0});
+    low.sizes[Size::height] = 0.5f;
+    const Park beside{low, funbox()};
+    CHECK(park_problems(beside).empty());
+    auto through = beside;
+    through.push_back(ledge({-2.25f, 0}, 0.5f));
+    const auto problems = park_problems(through);
+    REQUIRE(problems.size() == 1);
+    CHECK(problems.front().text == "funbox and ledge take the same place");
+}
+
+TEST_CASE("The ground beside the bench and the ledge of a funbox is free, and the pieces are not") {
+    for (int turn = 0; turn < turns; ++turn) {
+        CAPTURE(turn);
+        auto box = funbox();
+        box.turn = turn;
+        const auto small_ledge_at = [&](kinetra::Vec2 local) {
+            auto part = ledge(in_park(box, local));
+            part.turn = turn;
+            part.sizes[Size::length] = 0.6f;
+            part.sizes[Size::width] = 0.4f;
+            return park_problems({ground(), box, part});
+        };
+        for (const kinetra::Vec2 free : {kinetra::Vec2{-1.75f, 2}, {-1.75f, -2}, {-1.1f, 2.5f}})
+            CHECK(small_ledge_at(free).empty());
+        for (const kinetra::Vec2 taken : {kinetra::Vec2{-1.75f, 0.9f}, {-1.1f, 1.8f}, {1, 2.5f}})
+            CHECK(small_ledge_at(taken).size() == 1);
+    }
+}
+
+TEST_CASE("A raised funbox stands on what is under one of its pieces, not under its free ground") {
+    auto raised = funbox();
+    raised.base = 1;
+    auto below = platform({0, 0});
+    CHECK(park_problems({below, raised}).empty());
+    below.sizes[Size::length] = 1;
+    below.sizes[Size::width] = 1;
+    below.place = {-1.75f, 2};
+    const auto problems = park_problems({below, raised});
+    REQUIRE(problems.size() == 1);
+    CHECK(problems.front().text == "funbox stands on nothing");
+    below.place = {-1.75f, 0};
+    CHECK(park_problems({below, raised}).empty());
+}
+
+TEST_CASE("A down ledge from a pad on a platform may end exactly on the ground, whatever the rounding") {
+    auto low = platform({0, 0});
+    low.sizes[Size::height] = 0.1f;
+    const Part pad{.kind = PartKind::pad,
+                   .place = {2, 0},
+                   .base = top(low),
+                   .sizes = {{Size::length, 2}, {Size::width, 2}, {Size::height, 0.13f}}};
+    const Part down_ledge{.kind = PartKind::down_ledge,
+                          .place = {3, 0},
+                          .base = top(pad),
+                          .sizes = {{Size::length, 2},
+                                    {Size::run, 2},
+                                    {Size::width, 0.5f},
+                                    {Size::height, 0.5f},
+                                    {Size::drop, 0.23f}}};
+    CHECK(down_ledge.base < 0.23f);
+    CHECK(park_problems({ground(), low, pad, down_ledge}).empty());
 }

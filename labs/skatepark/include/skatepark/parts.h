@@ -91,6 +91,7 @@ struct HeightGrid {
 };
 
 inline constexpr int turns = 8;
+inline constexpr float touching = 0.01f;
 
 struct Part {
     PartKind kind{};
@@ -116,6 +117,13 @@ float top(const Part &part);
 kinetra::Aabb extent(const Part &part);
 kinetra::Vec2 in_park(const Part &part, kinetra::Vec2 local);
 kinetra::ConvexShape footprint(const Part &part);
+
+struct Piece {
+    kinetra::Aabb box;
+    float bottom, top;
+};
+
+std::vector<Piece> pieces(const Part &part);
 
 struct Place {
     kinetra::ConvexShape footprint;

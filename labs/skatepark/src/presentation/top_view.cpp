@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <initializer_list>
+#include <ranges>
 #include <vector>
 
 namespace skatepark {
@@ -136,22 +137,20 @@ void draw_kicker(const Pen &pen, kinetra::Aabb box) {
     pen.line({crest, box.min.y}, {crest, box.max.y}, outline_width, outline);
 }
 
-void draw_funbox(const Pen &pen, kinetra::Aabb box) {
-    const float bench = box.min.x + pen.size(Size::bench_width);
-    const float ledge = bench + pen.size(Size::ledge_width);
-    const float deck = ledge + pen.size(Size::deck);
+void draw_funbox(const Pen &pen) {
+    const auto whole = pieces(pen.part);
+    const auto box = whole.front().box;
+    const float ledge = box.min.x, deck = ledge + pen.size(Size::deck);
     const float height = pen.size(Size::height), half_deck = pen.size(Size::deck_width) / 2;
-    const float half_bench = pen.size(Size::bench_length) / 2, half_ledge = pen.size(Size::ledge_length) / 2;
     pen.area({{ledge, box.min.y}, {box.max.x, box.min.y}, {deck, -half_deck}, {ledge, -half_deck}},
              height / 2);
     pen.area({{box.max.x, box.min.y}, box.max, {deck, half_deck}, {deck, -half_deck}}, height / 3);
     pen.area({box.max, {ledge, box.max.y}, {ledge, half_deck}, {deck, half_deck}}, height / 2);
     pen.box({{ledge, -half_deck}, {deck, half_deck}}, height);
-    pen.box({{bench, -half_ledge}, {ledge, half_ledge}}, pen.size(Size::ledge_height));
-    pen.box({{box.min.x, -half_bench}, {bench, half_bench}}, pen.size(Size::bench_height));
-    pen.edge({{ledge, box.min.y}, box.max});
-    pen.edge({{bench, -half_ledge}, {ledge, half_ledge}});
-    pen.edge({{box.min.x, -half_bench}, {bench, half_bench}});
+    for (const auto &piece : whole | std::views::drop(1))
+        pen.box(piece.box, piece.top);
+    for (const auto &piece : whole)
+        pen.edge(piece.box);
 }
 
 void draw_stairs(const Pen &pen, kinetra::Aabb box) {
@@ -205,7 +204,7 @@ void draw(Renderer &renderer, const Part &part, float pixel) {
         draw_kicker(pen, box);
         break;
     case PartKind::funbox:
-        draw_funbox(pen, box);
+        draw_funbox(pen);
         return;
     case PartKind::stairs:
         draw_stairs(pen, box);

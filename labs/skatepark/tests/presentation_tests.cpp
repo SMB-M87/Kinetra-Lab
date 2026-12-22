@@ -140,3 +140,32 @@ TEST_CASE("What stands on a platform is seen on it, whatever the order of the pa
         CHECK(concrete[0] < concrete[2] + 50);
     }
 }
+
+TEST_CASE("A funbox is drawn only where one of its pieces takes a place") {
+    Runtime runtime("Skatepark funbox", 640, 480);
+    runtime.reader().read_back(true);
+    const skatepark::Part funbox{.kind = skatepark::PartKind::funbox,
+                                 .sizes = {{skatepark::Size::length, 3},
+                                           {skatepark::Size::width, 6},
+                                           {skatepark::Size::height, 1},
+                                           {skatepark::Size::deck, 1},
+                                           {skatepark::Size::deck_width, 2},
+                                           {skatepark::Size::ledge_length, 4},
+                                           {skatepark::Size::ledge_width, 0.5f},
+                                           {skatepark::Size::ledge_height, 1},
+                                           {skatepark::Size::bench_length, 2},
+                                           {skatepark::Size::bench_width, 1},
+                                           {skatepark::Size::bench_height, 0.5f}}};
+    auto without_bench = funbox;
+    without_bench.sizes[skatepark::Size::bench_height] = 0;
+    for (const auto &part : {funbox, without_bench}) {
+        const auto session = skatepark::create_session({part});
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto free = seen_at(runtime, {-1.75f, 2});
+        CHECK(seen_at(runtime, {-1, 1}) != free);
+        CHECK(seen_at(runtime, {1.5f, 0}) != free);
+        CHECK((seen_at(runtime, {-1.75f, 0.5f}) != free) == (skatepark::pieces(part).size() == 3));
+    }
+}
