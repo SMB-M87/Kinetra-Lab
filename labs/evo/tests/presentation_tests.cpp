@@ -2546,7 +2546,8 @@ TEST_CASE(
     runtime.camera.position = at;
     runtime.camera.pixels_per_unit = 3;
     session->render(runtime);
-    CHECK(is_color(pixel_at(runtime, at), body, 0.7f));
+    const auto behind_eye = at - application.world().creatures().front().facing * 0.5f;
+    CHECK(is_color(pixel_at(runtime, behind_eye), body, 0.7f));
 }
 
 TEST_CASE(
