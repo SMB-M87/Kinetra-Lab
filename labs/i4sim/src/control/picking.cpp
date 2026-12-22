@@ -36,10 +36,6 @@ ui::Rect solid_box(const SceneCamera &eye, Aabb footprint, float height) {
     return {{across, camera.viewport.y}, {}};
 }
 
-float floor_depth(const SceneCamera &eye, Vec2 position) {
-    return eye.depth(kinetra::at_height(kinetra::flip_y(position), 0));
-}
-
 float producer_reach(const Simulation &simulation) {
     const auto cell = simulation.blueprint().cell_size;
     return std::max(cell.x, cell.y) / 2;
@@ -149,22 +145,16 @@ std::optional<PickedTarget> picked_target(const Simulation &simulation, const Sc
                                           float minimum_pixels) {
     const auto &movers = simulation.fleet().movers;
     const auto &producers = simulation.production().producers();
-    struct Candidate {
-        PickedTarget target;
-        float depth;
-    };
-    std::vector<Candidate> candidates;
-    candidates.reserve(movers.size() + producers.size());
+    std::vector<PickedTarget> targets;
+    targets.reserve(movers.size() + producers.size());
     for (std::size_t i = 0; i < movers.size(); ++i)
-        candidates.push_back({{DisruptionKind::mover_failure, i}, floor_depth(eye, movers[i].body.position)});
+        targets.push_back({DisruptionKind::mover_failure, i});
     for (std::size_t i = 0; i < producers.size(); ++i)
-        candidates.push_back(
-            {{DisruptionKind::producer_stop, i}, floor_depth(eye, producers[i].definition.position)});
-    std::ranges::stable_sort(candidates, {}, &Candidate::depth);
+        targets.push_back({DisruptionKind::producer_stop, i});
     std::vector<ui::Rect> boxes;
-    boxes.reserve(candidates.size());
-    for (const auto &candidate : candidates)
-        boxes.push_back(target_screen_box(simulation, eye, candidate.target.kind, candidate.target.index));
+    boxes.reserve(targets.size());
+    for (const auto &target : targets)
+        boxes.push_back(target_screen_box(simulation, eye, target.kind, target.index));
     if (eye.view().mode != kinetra::ViewMode::flat) {
         auto solids = standing_solids(simulation);
         for (std::size_t i = 0; i < movers.size(); ++i)
@@ -180,7 +170,7 @@ std::optional<PickedTarget> picked_target(const Simulation &simulation, const Sc
     const auto hit = ui::touch_hit(boxes, at, minimum_pixels);
     if (!hit)
         return std::nullopt;
-    return candidates[*hit].target;
+    return targets[*hit];
 }
 
 Vec2 pointed_floor(const Simulation &simulation, const SceneCamera &eye, Vec2 at) {
