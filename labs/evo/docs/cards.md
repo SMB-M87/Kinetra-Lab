@@ -1395,8 +1395,8 @@ try: Switch it off and see a crowd fold into one spot.
 
 ```card id=evo.system.open_rift
 title: Open rift
-what: Opens the rift's gate once wedges have hit it often enough.
-why: Only the rift has a gate; elsewhere this step does nothing.
+what: Opens the rift's gate after twelve impacts: a creature's push is one, a wedge three.
+why: Only a world with a rift has a gate; elsewhere this step does nothing.
 try: In the rift, watch the hits count up to the opening.
 ```
 

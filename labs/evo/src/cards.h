@@ -1713,8 +1713,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.system.open_rift",
             "Open rift",
-            "Opens the rift's gate once wedges have hit it often enough.",
-            "Only the rift has a gate; elsewhere this step does nothing.",
+            "Opens the rift's gate after twelve impacts: a creature's push is one, a wedge three.",
+            "Only a world with a rift has a gate; elsewhere this step does nothing.",
             "In the rift, watch the hits count up to the opening.",
             "labs/evo/docs/cards.md#the-debug-menu",
         },
