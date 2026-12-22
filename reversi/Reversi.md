@@ -18,7 +18,7 @@ Reversi is a board game for two. You place a disc, and every enemy disc caught i
 
 [Labs](Labs) · [Documentation index](Home)
 
-Subpages: [The rules](Reversi-rules) · [The computer opponents](Reversi-opponents) · [The ladder](Reversi-ladder) · [Looking inside the opponent](Reversi-look-inside)
+Subpages: [The rules](Reversi-rules) · [The computer opponents](Reversi-opponents) · [The ladder](Reversi-ladder) · [Your games](Reversi-games) · [Looking inside the opponent](Reversi-look-inside)
 
 ## Playing a game
 
@@ -35,7 +35,7 @@ Do you wonder why the opponent played there, or what you should play? LOOK INSID
 
 REMATCH on that screen starts the next game, with the same opponent and color. NEW GAME or R starts one at any moment, and GIVE UP ends a game you do not want to finish. Ctrl opens the settings, where OPPONENTS leads back to the choice of opponent.
 
-Leave the lab and the game is gone, but your results stay. [The ladder](Reversi-ladder) beside the board shows them for each opponent, and tells which games count.
+Leave the lab halfway and that game is gone. Finished games stay: YOUR GAMES or G lets you [step through them again](Reversi-games). [The ladder](Reversi-ladder) beside the board shows your results for each opponent.
 
 ## Whose turn it is
 
@@ -62,7 +62,7 @@ A side that cannot move has to pass. The screen says so for 1.8 seconds and then
 
 A finger counts when it lifts, and by then the board may have changed. So a tap counts only in the turn in which the finger went down, and on a button only in that game. A press in the opponent's turn is not kept for later.
 
-The game and its effects stand still while the settings are open, and also in [explain mode](Shared-cards): you can read about a square without placing a disc on it.
+The game and its effects stand still while the settings or [your games](Reversi-games) are open, and also in [explain mode](Shared-cards): you can read about a square without placing a disc on it.
 
 These stages are `Table` in [table.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/table.h). It counts time and holds the game, and draws nothing.
 
@@ -85,7 +85,7 @@ The effects only watch. `Effects` in [effects.h](https://github.com/SMB-M87/Kine
 
 ## A game is its seed and its moves
 
-How do you store a game so that you can play it again? The lab keeps four things: a seed, the opponent, your color and the list of moves. Whether you gave up comes on top of that. That is a `Match` in [match.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/match.h), and the board follows from it.
+How do you store a game so that you can [play it again](Reversi-games#what-a-file-holds)? The lab keeps four things: a seed, the opponent, your color and the list of moves. Whether you gave up comes on top of that. That is a `Match` in [match.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/match.h), and the board follows from it.
 
 An opponent that plays by chance needs a random draw each turn. Its number for a turn is computed from the game's seed and how many moves were played. No random generator runs along that would have to be saved too. The same seed and the same presses therefore give the same game, passes included.
 
@@ -120,7 +120,7 @@ The lab has no statistics and no debug mode, so [its settings](Launcher-overlays
 
 **Change a duration.** Do it in [pace.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/pace.h), or in [table.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/reversi/include/reversi/presentation/table.h) for the opponent's wait and the pass. The build fails if a pass leaves less than a second to read it on a still board.
 
-**Change what is counted or saved.** That is on the page of [the ladder](Reversi-ladder#common-changes).
+**Change what is counted or saved.** Results and your color are on the page of [the ladder](Reversi-ladder#common-changes), whole games on [their own](Reversi-games#common-changes).
 
 **Change the rules.** That is on the page of [the rules](Reversi-rules#common-changes).
 

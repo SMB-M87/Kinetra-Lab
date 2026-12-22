@@ -43,7 +43,7 @@ Only a clear yes counts as a promise, and whatever the answer, saving works the 
 
 - a few [settings](Shared-saved-data-settings): calm mode, sound, Dotio's last difficulty and where you put its displays, and your last color in Reversi;
 - Dotio's records and [replays](Dotio-replay);
-- your [results in Reversi](Reversi-ladder) against each opponent;
+- your [results in Reversi](Reversi-ladder) against each opponent, and [the games](Reversi-games) you finished;
 - Evo's saved generations and worlds;
 - [scene files](Shared-saved-data-scenes) that you wrote or imported.
 

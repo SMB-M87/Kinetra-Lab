@@ -241,6 +241,7 @@
 - [The rules of Reversi](Reversi-rules)
 - [The computer opponents of Reversi](Reversi-opponents)
 - [The ladder of Reversi: your results and your color](Reversi-ladder)
+- [Your games in Reversi: stepping back through them](Reversi-games)
 - [Looking inside Reversi's opponent](Reversi-look-inside)
 
 </details>
