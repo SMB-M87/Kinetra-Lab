@@ -3,6 +3,7 @@
 #include "dotio/presentation/theme.h"
 #include "dotio/replay.h"
 #include "dotio/zoom.h"
+#include "kinetra_lab/testing/scene_views.h"
 
 #include "../src/cards.h"
 
@@ -61,8 +62,10 @@ struct Desk {
     kinetra::ui::ExplainRegistry explained;
     dotio::StudioChoice choice{};
     float density{1};
+    kinetra::SceneView view;
 
-    explicit Desk(Vec2 viewport, float pixel_density = 1) : density(pixel_density) {
+    explicit Desk(Vec2 viewport, float pixel_density = 1, kinetra::SceneView scene = {})
+        : density(pixel_density), view(scene) {
         camera.viewport = viewport;
         camera.pixels_per_unit = dotio::initial_zoom;
         run(30);
@@ -71,7 +74,7 @@ struct Desk {
         for (int frame = 0; frame < frames; ++frame) {
             auto now = input.next_frame();
             now.density = density;
-            studio.advance(frame_seconds, now, camera);
+            studio.advance(frame_seconds, now, camera, view);
             kinetra::ui::Frame ui(now, theme, kinetra::DebugMenu::scale(camera.viewport), state);
             choice = studio.frame(ui, {{0, 0}, camera.viewport}, false);
             explained = ui.explained();
@@ -652,6 +655,32 @@ TEST_CASE("the replay's free camera keeps its place when the maze shifts under y
     CHECK(desk.on_player());
 }
 
+TEST_CASE("FRAME SCENE shows every corner of the area in which the run's enemies move, in every view") {
+    for (const Vec2 size : screens)
+        for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE(size.x);
+            CAPTURE(name);
+            Desk desk(size, 1, view);
+            desk.tap(desk.button(debug).center());
+            desk.tap(desk.row("dotio.replay.frame_scene").center());
+            desk.run();
+            const Vec2 recorded = desk.studio.player().recorded_view();
+            const Vec2 half{std::min(recorded.x, std::max(size.x, dotio::studio_widest_view)),
+                            std::min(recorded.y, std::max(size.y, dotio::studio_widest_view))};
+            float nearest_edge = size.x;
+            for (const Vec2 side : {Vec2{-1, -1}, Vec2{1, -1}, Vec2{-1, 1}, Vec2{1, 1}}) {
+                const Vec2 reach =
+                    dotio::to_world(Vec2{side.x * half.x, side.y * half.y}) * dotio::Application::active_view;
+                const Vec2 at =
+                    kinetra_lab::testing::pixel_at(desk.camera, view, desk.camera.position + reach);
+                const float inside = std::min({at.x, at.y, size.x - at.x, size.y - at.y});
+                CHECK(inside > -0.5f);
+                nearest_edge = std::min(nearest_edge, inside);
+            }
+            CHECK_MESSAGE(nearest_edge < 1, "the scene fills the window");
+        }
+}
+
 TEST_CASE("the zoom of FRAME SCENE is the same at every moment of the replay (#1171)") {
     for (const Vec2 size : screens) {
         CAPTURE(size.x);
@@ -695,7 +724,7 @@ TEST_CASE("a replay that claims a huge screen does not zoom out without end (#11
     for (const auto &entry : studio.debug_entries())
         if (entry.label == "FRAME SCENE")
             entry.action();
-    studio.advance(frame_seconds, input.next_frame(), camera);
+    studio.advance(frame_seconds, input.next_frame(), camera, {});
     const float reach = 2 * dotio::Application::active_view * dotio::world_length(dotio::studio_widest_view);
     CHECK(camera.pixels_per_unit == doctest::Approx(390 / reach));
 }

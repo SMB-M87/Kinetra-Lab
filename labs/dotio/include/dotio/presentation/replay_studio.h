@@ -59,9 +59,9 @@ class ReplayStudio {
     explicit ReplayStudio(OpenedReplay replay);
 
     void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
-                 kinetra::SceneView view = {});
+                 kinetra::SceneView view);
     StudioChoice frame(kinetra::ui::Frame &frame, kinetra::ui::Rect area, bool drawn_only);
-    void render(kinetra::Runtime &runtime, kinetra::SceneView view = {});
+    void render(kinetra::Runtime &runtime, kinetra::SceneView view);
 
     ReplayPlayer &player() { return player_; }
     const ReplayPlayer &player() const { return player_; }
