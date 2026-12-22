@@ -2,6 +2,7 @@
 
 #include "dotio/debug/layers.h"
 #include "dotio/debug/trails.h"
+#include "dotio/frame/arrivals.h"
 #include "dotio/frame/snapshots.h"
 #include "dotio/frame/tick.h"
 #include "dotio/navigation/explored.h"
@@ -83,6 +84,7 @@ class Application {
     std::optional<EnemySelection> selected_enemy_;
     std::uint64_t ticks_total_{};
     AidTrails trails_{trail_seconds};
+    Arrivals arrivals_;
     bool timing_decisions_{};
     kinetra::SystemTimes<GameTick::size> system_times_;
     double slowest_decision_{};
@@ -145,6 +147,7 @@ class Application {
     const Enemy *selected_enemy() const;
     const Enemy *camera_target() const { return camera_locked && !ghost ? selected_enemy() : nullptr; }
     const kinetra::Trail *trail(std::size_t slot) const { return trails_.find(slot); }
+    std::optional<double> seconds_since_arrival(std::size_t slot) const;
     std::optional<kinetra::InspectorSnapshot> inspect_enemy() const;
     std::optional<kinetra::InspectorSnapshot> inspect_enemy(std::size_t slot, std::uint64_t generation) const;
     static constexpr double tick_seconds = 1.0 / 60;

@@ -1536,3 +1536,67 @@ TEST_CASE("shift and right-click beside every Dotio enemy take no other enemy th
         CHECK(closer_to_the_other >= 1);
     }
 }
+
+TEST_CASE(
+    "a Dotio enemy that appears grows in within half a second in 2.5D and 3D, in 2D it stands at once") {
+    Runtime runtime("Dotio arrival", int(desktop.x), int(desktop.y));
+    runtime.reader().read_back(true);
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Played played(desktop, view);
+        auto &application = played.application();
+        auto &world = played.world();
+        application.debug = application.invulnerable = true;
+        application.layers = {};
+        const auto arrived = [&]() -> std::optional<std::size_t> {
+            for (std::size_t slot = 0; slot < world.get_enemies().get_size(); ++slot)
+                if (const auto passed = application.seconds_since_arrival(slot);
+                    passed && *passed < frame_seconds * 1.5)
+                    return slot;
+            return std::nullopt;
+        };
+        std::optional<std::size_t> slot;
+        for (int frame = 0; frame < 60 * 60 && !slot; ++frame) {
+            played.run(1);
+            slot = arrived();
+        }
+        REQUIRE(slot);
+        const auto generation = world.get_enemies()[*slot].generation();
+        const Vec2 beside = Vec2{5, 0};
+        const auto shown_width = [&] {
+            auto &enemy = world.get_enemies()[*slot];
+            REQUIRE(enemy.is_active);
+            REQUIRE(enemy.generation() == generation);
+            const Vec2 kept = enemy.body.position;
+            const Vec2 at = played.camera.position + beside;
+            enemy.body.position = dotio::from_world(at);
+            const auto drawn = [&](bool shown) {
+                enemy.is_active = shown;
+                runtime.camera = played.camera;
+                dotio::render_world(runtime, application, view);
+                runtime.end();
+                return runtime.reader().frame().rgba;
+            };
+            const auto without = drawn(false), with = drawn(true);
+            enemy.body.position = kept;
+            const auto area = changed_area(without, with, desktop);
+            return area ? area->size.x : 0.f;
+        };
+        const float first = shown_width();
+        played.run(8);
+        const float later = shown_width();
+        played.run(22);
+        const float grown = shown_width();
+        const float whole =
+            2 * dotio::world_length(world.get_enemies()[*slot].body.radius) * played.camera.pixels_per_unit;
+        CHECK(std::abs(grown - whole) < 4);
+        if (view.mode == kinetra::ViewMode::flat) {
+            CHECK(first == grown);
+            CHECK(later == grown);
+        } else {
+            CHECK(first < 0.35f * grown);
+            CHECK(later > 1.5f * first);
+            CHECK(later < grown);
+        }
+    }
+}

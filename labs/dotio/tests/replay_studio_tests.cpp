@@ -895,3 +895,39 @@ TEST_CASE("on a dense display the replay's panel stays on the screen, off the ba
             CHECK_FALSE(overlap(panel, desk.button(static_cast<Button>(each))));
     }
 }
+
+TEST_CASE("an enemy that appears in a replay counts from its arrival, also after a jump back or ahead") {
+    dotio::ReplayPlayer player(kept_replay());
+    const auto arrivals = [&] {
+        std::vector<std::optional<double>> passed;
+        for (std::size_t slot = 0; slot < player.shown().simulation().get_enemies().get_size(); ++slot)
+            passed.push_back(player.shown().seconds_since_arrival(slot));
+        return passed;
+    };
+    const auto just_arrived = [&] {
+        return std::ranges::any_of(arrivals(), [](const auto &passed) { return passed && *passed < 0.05; });
+    };
+    int compared = 0;
+    for (int frame = 0; frame < 3000 && !player.finished() && compared < 3; ++frame) {
+        player.step();
+        if (!just_arrived())
+            continue;
+        const auto at = player.tick();
+        const auto then = arrivals();
+        CAPTURE(at);
+        for (int more = 0; more < 120 && !player.finished(); ++more)
+            player.step();
+        player.seek(at);
+        for (int wait = 0; wait < 600 && player.seeking(); ++wait)
+            player.advance(frame_seconds);
+        REQUIRE(player.tick() == at);
+        const auto again = arrivals();
+        REQUIRE(again.size() == then.size());
+        for (std::size_t slot = 0; slot < then.size(); ++slot)
+            if (then[slot] && *then[slot] < 0.5)
+                CHECK(
+                    (again[slot] == then[slot] || (!again[slot] && at % dotio::replay_snapshot_ticks < 60)));
+        ++compared;
+    }
+    CHECK(compared == 3);
+}

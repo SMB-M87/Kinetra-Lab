@@ -6,6 +6,7 @@ add_library(kinetra_dotio_logic
     src/application.cpp
     src/debug/menu.cpp
     src/debug/trails.cpp
+    src/frame/arrivals.cpp
     src/frame/snapshots.cpp
     src/frame/tick.cpp
     src/ai/wander.cpp
