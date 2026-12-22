@@ -49,32 +49,36 @@ Pointed pointed_at(const Simulation &simulation, const SceneCamera &eye, Vec2 pi
     const Ray3 sight = eye.ray(pixel);
     const auto &world = simulation.bodies().world();
     struct Hit {
-        BodyHandle body;
+        std::optional<BodyHandle> body;
         Vec2 at;
         float height, off_center;
     };
     std::optional<Hit> nearest;
-    for (const auto handle : world.handles()) {
-        Body solid = world.body(handle);
-        const float top = height_of(solid, handle == simulation.bodies().player());
+    const auto meet = [&](std::optional<BodyHandle> body, Body solid, float top) {
         const Vec3 entered = sight.at((top - sight.origin.z) / sight.direction.z);
         Body tip;
         tip.radius = sight_radius;
         tip.position = {entered.x, entered.y};
         tip.velocity = floor - tip.position;
         if (!bounds(tip).merged(Aabb{floor, floor}).overlaps(bounds(solid)))
-            continue;
+            return;
         solid.velocity = {};
         solid.angular_velocity = 0;
         const auto met = time_of_impact(tip, solid, 1);
         if (!met)
-            continue;
-        const Hit hit{handle, lerp(tip.position, floor, met->time), top * (1 - met->time),
+            return;
+        const Hit hit{body, lerp(tip.position, floor, met->time), top * (1 - met->time),
                       distance(tip.position, solid.position)};
         if (!nearest || hit.height > nearest->height ||
             (hit.height == nearest->height && hit.off_center < nearest->off_center))
             nearest = hit;
+    };
+    for (const auto handle : world.handles()) {
+        const Body &solid = world.body(handle);
+        meet(handle, solid, height_of(solid, handle == simulation.bodies().player()));
     }
+    for (const Body &wall : simulation.unloaded_terrain())
+        meet(std::nullopt, wall, height_of(wall, false));
     return nearest ? Pointed{nearest->body, nearest->at} : Pointed{std::nullopt, floor};
 }
 

@@ -7,15 +7,19 @@
 #include "kinetra_lab/testing/scene_views.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/math3.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/scene_camera.h>
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <sstream>
 #include <vector>
 
 using demo::ActionResult;
@@ -345,4 +349,237 @@ TEST_CASE("what moves is at least as tall as what stands still, and no two kinds
     CHECK(fixed < loose);
     CHECK(loose < agent);
     CHECK(agent < player);
+}
+
+namespace {
+constexpr SceneView turned_view{kinetra::ViewMode::angled, kinetra::radians(35), kinetra::radians(30), 0};
+
+bool covers(const kinetra::Body &body, Vec2 point, float margin) {
+    const Vec2 local = kinetra::rotated(point - body.position, -body.angle);
+    switch (body.shape) {
+    case kinetra::Shape::circle:
+        return length(local) <= body.radius + margin;
+    case kinetra::Shape::box:
+        return std::abs(local.x) <= body.half_extents.x + margin &&
+               std::abs(local.y) <= body.half_extents.y + margin;
+    case kinetra::Shape::polygon:
+        break;
+    }
+    for (std::size_t i = 0; i < body.vertices.size(); ++i) {
+        const Vec2 from = body.vertices[i], edge = body.vertices[(i + 1) % body.vertices.size()] - from;
+        if (cross(edge, local - from) / length(edge) < -margin)
+            return false;
+    }
+    return true;
+}
+
+struct Seen {
+    std::optional<kinetra::BodyHandle> body;
+    Vec2 at;
+    float height;
+};
+
+Seen first_seen(const demo::Simulation &simulation, const SceneCamera &eye, Vec2 pixel, float margin) {
+    constexpr int steps = 400;
+    constexpr float longest_shadow = 6;
+    const auto &world = simulation.bodies().world();
+    const auto sight = eye.ray(pixel);
+    const Vec2 floor = eye.ground(pixel);
+    std::vector<kinetra::BodyHandle> near;
+    for (const auto handle : world.handles())
+        if (bounds(world.body(handle)).expanded({longest_shadow, longest_shadow}).overlaps({floor, floor}))
+            near.push_back(handle);
+    for (int step = 0; step <= steps; ++step) {
+        const float height = demo::solid_height::player * (1 - float(step) / steps);
+        const auto point = sight.at((height - sight.origin.z) / sight.direction.z);
+        for (const auto handle : near)
+            if (demo::height_of(world.body(handle), handle == simulation.bodies().player()) >= height &&
+                covers(world.body(handle), {point.x, point.y}, margin))
+                return {handle, {point.x, point.y}, height};
+    }
+    return {std::nullopt, floor, 0};
+}
+
+std::size_t missing_obstacles(const Application &application) {
+    const auto &simulation = application.simulation();
+    const auto &streamer = simulation.streamer();
+    demo::Terrain whole(application.seed());
+    whole.update({simulation.view().min + simulation.origin(), simulation.view().max + simulation.origin()},
+                 0);
+    std::size_t missing = 0;
+    for (const auto &[coordinate, bodies] : whole.chunks())
+        for (std::size_t i = 0; i < bodies.size(); ++i)
+            missing += simulation.view().overlaps(bounds(streamer.local(bodies[i]))) &&
+                       !streamer.loads(coordinate, i) && !streamer.preview().chunks().contains(coordinate);
+    return missing;
+}
+}
+
+TEST_CASE("a click points at the first body on the way down the line of sight, at the place it is met") {
+    constexpr float margin = 0.02f;
+    std::vector<SceneView> views{turned_view};
+    for (const auto &[name, view] : tilted_views)
+        views.push_back(view);
+    for (std::size_t s = 0; s < scenario_count; ++s)
+        for (const auto view : views) {
+            const auto scenario = demo::scenario_at(s);
+            CAPTURE(demo::scenario_name(scenario));
+            CAPTURE(int(view.mode));
+            CAPTURE(view.turn);
+            Application application(demo::default_agent_count, 7, scenario);
+            auto camera = window_camera(desktop);
+            for (int frame = 0; frame < 45; ++frame)
+                application.advance(1.0 / 60, {}, camera, view);
+            const auto &simulation = application.simulation();
+            const auto &world = simulation.bodies().world();
+            const SceneCamera eye{camera, view};
+            int bodies = 0, floors = 0, wrong_body = 0, wrong_place = 0;
+            for (float y = 9; y < desktop.y; y += 37)
+                for (float x = 7; x < desktop.x; x += 29) {
+                    const Seen wide = first_seen(simulation, eye, {x, y}, margin);
+                    const Seen narrow = first_seen(simulation, eye, {x, y}, -margin);
+                    if (wide.body != narrow.body || wide.height - narrow.height > 0.1f)
+                        continue;
+                    const auto pointed = demo::pointed_at(simulation, eye, {x, y});
+                    ++(wide.body ? bodies : floors);
+                    wrong_place += distance(pointed.at, narrow.at) > 0.2f;
+                    if (pointed.body == narrow.body)
+                        continue;
+                    const bool shared_edge =
+                        pointed.body && narrow.body && covers(world.body(*pointed.body), narrow.at, margin) &&
+                        world.body(*pointed.body).motion == world.body(*narrow.body).motion;
+                    wrong_body += !shared_edge;
+                }
+            CHECK(bodies > 0);
+            CHECK(floors > 0);
+            CHECK(wrong_body == 0);
+            CHECK(wrong_place == 0);
+        }
+}
+
+TEST_CASE("a click on a wall that is drawn beyond the loaded terrain means that wall, in every view") {
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Application application(0, 7);
+        auto camera = window_camera(desktop);
+        application.advance(0, ghost(), camera, view);
+        camera.position += Vec2{400, 300};
+        application.advance(0, ghost(), camera, view);
+        const auto &simulation = application.simulation();
+        const auto &streamer = simulation.streamer();
+        const float top = view.mode == kinetra::ViewMode::flat ? 0 : demo::solid_height::fixed;
+        int elsewhere = 0, passed_through = 0;
+        std::vector<Vec2> clicks;
+        for (const auto &[coordinate, bodies] : streamer.preview().chunks())
+            for (std::size_t i = 0; i < bodies.size(); ++i) {
+                const Vec2 wall = streamer.local(bodies[i]).position;
+                const auto pixel = SceneCamera{camera, view}.screen(kinetra::at_height(wall, top));
+                if (streamer.loads(coordinate, i) || !pixel || !in_window(camera, *pixel))
+                    continue;
+                clicks.push_back(*pixel);
+                const auto pointed = demo::pointed_at(simulation, SceneCamera{camera, view}, *pixel);
+                elsewhere += distance(pointed.at, wall) > tolerance;
+            }
+        for (const Vec2 pixel : clicks) {
+            application.advance(0, ghost(click(PointerAction::walk, pixel)), camera, view);
+            passed_through += application.last_action() != ActionResult::teleport_blocked;
+        }
+        CHECK(clicks.size() > 5);
+        CHECK(elsewhere == 0);
+        CHECK(passed_through == 0);
+    }
+}
+
+TEST_CASE("a tilted view keeps its terrain and its clicks when the origin moves along with the player") {
+    for (const auto &[name, view] : tilted_views) {
+        CAPTURE(name);
+        Application application(demo::default_agent_count, 7);
+        auto camera = window_camera(desktop);
+        const auto &simulation = application.simulation();
+        const Vec2 first_origin = simulation.origin();
+        FrameCommands looking;
+        looking.debug = true;
+        camera.pixels_per_unit = demo::debug_zoom_limits.minimum;
+        application.advance(0, looking, camera, view);
+        const auto check_view = [&] {
+            const Aabb floor = demo::visible_floor(SceneCamera{camera, view});
+            CHECK(distance(simulation.view().min, floor.min) < tolerance);
+            CHECK(distance(simulation.view().max, floor.max) < tolerance);
+            CHECK(missing_obstacles(application) == 0);
+        };
+        for (int step = 0; step < 60 && simulation.origin() == first_origin; ++step) {
+            CAPTURE(step);
+            bool moved = false;
+            for (const Vec2 ahead : {Vec2{3, 21}, Vec2{-2, 19}, Vec2{1, 16}, Vec2{6, 13}, Vec2{-6, 11}}) {
+                const Vec2 pixel = pixel_at(camera, view, camera.position + ahead);
+                application.advance(0, ghost(click(PointerAction::walk, pixel)), camera, view);
+                moved = application.last_action() == ActionResult::teleported;
+                if (moved)
+                    break;
+            }
+            REQUIRE(moved);
+            check_view();
+            application.advance(0, looking, camera, view);
+            check_view();
+        }
+        REQUIRE(simulation.origin() != first_origin);
+        int walked = 0;
+        for (const Vec2 offset :
+             {Vec2{3.2f, 4.8f}, Vec2{-6.1f, 2.2f}, Vec2{7.3f, -4.2f}, Vec2{-4.2f, -9.1f}}) {
+            const Vec2 aimed = camera.position + offset;
+            application.advance(0, click(PointerAction::walk_player, pixel_at(camera, view, aimed)), camera,
+                                view);
+            const auto route = simulation.walker().route();
+            walked += application.last_action() == ActionResult::walking && !route.empty() &&
+                      distance(route.back(), aimed) < tolerance;
+        }
+        CHECK(walked > 0);
+    }
+}
+
+TEST_CASE("only an active agent is selected by its body, and a refusal keeps the selection") {
+    auto scene = demo::testing::arena({{0, 0}, {6, 0}}, {demo::testing::wall({0, 8}, {4, 0.5f})});
+    const auto agents = scene.population().agents();
+    REQUIRE(agents.size() == 2);
+    REQUIRE(scene.select(agents[1].body()));
+    CHECK(scene.selected_body() == agents[1].body());
+    CHECK_FALSE(scene.select(scene.bodies().player()));
+    CHECK_FALSE(scene.select(kinetra::BodyHandle{}));
+    int refused = 0;
+    for (const auto handle : scene.bodies().world().handles())
+        if (scene.bodies().body(handle).motion == kinetra::Motion::fixed)
+            refused += !scene.select(handle);
+    CHECK(refused == 5);
+    CHECK(scene.selected_body() == agents[1].body());
+    REQUIRE(scene.select(agents[0].body()));
+    CHECK(scene.selected_body() == agents[0].body());
+}
+
+TEST_CASE("a run stored in a tilted view goes on as it does, with the same terrain to draw") {
+    for (const auto &[name, view] : tilted_views) {
+        CAPTURE(name);
+        Application application(demo::default_agent_count, 7);
+        auto camera = window_camera(desktop);
+        camera.pixels_per_unit = demo::debug_zoom_limits.minimum;
+        FrameCommands walk;
+        walk.debug = true;
+        walk.player.direction = {0.6f, 1};
+        for (int frame = 0; frame < 30; ++frame)
+            application.advance(1.0 / 60, walk, camera, view);
+        const auto &simulation = application.simulation();
+        std::stringstream text;
+        simulation.store(text);
+        auto restored = demo::Simulation::restored(text);
+        CHECK(restored.fingerprint() == simulation.fingerprint());
+        const auto &chunks = simulation.streamer().preview().chunks();
+        REQUIRE(chunks.size() > simulation.streamer().terrain().chunks().size());
+        restored.stream(camera, demo::visible_floor(SceneCamera{camera, view}));
+        CHECK(restored.streamer().preview().chunks().size() == chunks.size());
+        for (const auto &[coordinate, bodies] : chunks) {
+            REQUIRE(restored.streamer().preview().chunks().contains(coordinate));
+            for (std::size_t i = 0; i < bodies.size(); ++i)
+                CHECK(restored.streamer().loads(coordinate, i) == simulation.streamer().loads(coordinate, i));
+        }
+        CHECK(restored.fingerprint() == simulation.fingerprint());
+    }
 }
