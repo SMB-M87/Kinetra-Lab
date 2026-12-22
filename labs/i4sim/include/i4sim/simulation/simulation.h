@@ -48,6 +48,7 @@ class Simulation {
     std::uint64_t ticks() const;
     double time() const;
     double time_at(std::uint64_t tick) const;
+    double shown_time() const;
     bool stalled(std::size_t mover) const;
     const MotionSettings &motion_settings() const;
     std::uint32_t seed() const;

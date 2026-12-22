@@ -1899,6 +1899,45 @@ TEST_CASE("a ViewControl keeps the selection, the camera's fit and lock, and the
     CHECK(view.trail(0) == nullptr);
 }
 
+TEST_CASE("a trail goes on when STEP changes during a run") {
+    constexpr double frame_seconds = 1.0 / 60;
+    for (const unsigned rate : {100u, 400u})
+        for (const unsigned updates : {200u, 20u}) {
+            CAPTURE(rate);
+            CAPTURE(updates);
+            i4sim::BlueprintSession session(42, true, updates);
+            REQUIRE(session.load(open_floor));
+            i4sim::ViewControl view;
+            view.toggle_layer(Layer::aids);
+            view.select_mover(0);
+            for (int i = 0; i < 100; ++i) {
+                session.advance(frame_seconds);
+                view.update_trails(session.simulation(), true);
+            }
+            REQUIRE(view.trail(0));
+            REQUIRE(session.simulation().interpolation() > 0);
+            const auto before = view.trail(0)->points().size();
+            const double first = view.trail(0)->times().front(), last = view.trail(0)->times().back();
+            REQUIRE(before > 50);
+
+            session.change_step(session.simulation().motion_settings(), rate);
+            REQUIRE(session.simulation().motion_settings().steps_per_second == rate);
+            view.update_trails(session.simulation(), true);
+            CHECK(view.trail(0)->points().size() >= before);
+            CHECK(view.trail(0)->times().front() == first);
+            CHECK(view.trail(0)->times().back() == doctest::Approx(session.simulation().time()));
+            CHECK(view.trail(0)->times().back() - last <= 1.0 / 200);
+            const auto at_change = view.trail(0)->points().size();
+            for (int i = 0; i < 12; ++i) {
+                session.advance(frame_seconds);
+                view.update_trails(session.simulation(), true);
+            }
+            CHECK(view.trail(0)->points().size() > at_change);
+            CHECK(view.trail(0)->times().back() > view.trail(0)->times()[at_change - 1]);
+            CHECK(view.trail(0)->times().front() == first);
+        }
+}
+
 TEST_CASE("a ControllerMenu's rows change the session and the view it was built with") {
     i4sim::BlueprintSession session(42, false, 200);
     i4sim::ViewControl view;

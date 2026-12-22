@@ -589,6 +589,33 @@ TEST_CASE("right of way unlocks the corridor fixture's head-on standstill") {
     CHECK(granted->movers[1] == 1 - granted->movers[0]);
 }
 
+TEST_CASE("the time a stall was detected stays when STEP changes, also after a restore") {
+    for (const unsigned rate : {100u, 400u}) {
+        CAPTURE(rate);
+        Simulation standstill(corridor_fixture());
+        start_corridor(standstill, false, {1900, 700}, {300, 700});
+        for (int tick = 0; tick < 1500; ++tick)
+            standstill.tick();
+        const auto stall = standstill.stalls().details(0);
+        REQUIRE(stall);
+        const auto detected = "AT " + kinetra::inspector_number(double(stall->detected_at) / 200) + " S";
+        CHECK(inspection_value(inspect_mover(standstill, 0), "STALL DETECTED") == detected);
+
+        auto settings = standstill.motion_settings();
+        settings.steps_per_second = rate;
+        standstill.configure_motion(settings);
+        CHECK(inspection_value(inspect_mover(standstill, 0), "STALL DETECTED") == detected);
+        standstill.tick();
+        REQUIRE(standstill.stalls().details(0));
+        CHECK(inspection_value(inspect_mover(standstill, 0), "STALL DETECTED") == detected);
+
+        std::stringstream stored;
+        i4sim::store_snapshot(stored, standstill);
+        const auto again = i4sim::restored_snapshot(stored);
+        CHECK(inspection_value(inspect_mover(again, 0), "STALL DETECTED") == detected);
+    }
+}
+
 TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held") {
     Simulation standstill(corridor_fixture());
     start_corridor(standstill, false, {1900, 700}, {300, 700});
