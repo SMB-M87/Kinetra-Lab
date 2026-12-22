@@ -567,8 +567,15 @@ HudLayout hud_layout(Application &application, Vec2 viewport, const ui::TouchCon
     hud.strip = strip_at({start, bottom});
     const float strip_left = touch ? start : viewport.x - hud::margin - hud.strip.panel.size.x;
     hud.strip = strip_at({strip_left, bottom});
-    if (overlap(hud.strip.panel, hud.bars_group))
-        hud.strip = strip_at({strip_left, hud.bars_group.top() - hud::margin});
+    if (overlap(hud.strip.panel, hud.bars_group)) {
+        const Vec2 above{strip_left, hud.bars_group.top() - hud::margin};
+        hud.strip = strip_at(above);
+        const float room = above.y - hud_bounds(viewport).top();
+        if (hud.strip.panel.size.y > room) {
+            hud.statistics_scale *= room / hud.strip.panel.size.y;
+            hud.strip = strip_at(above);
+        }
+    }
     return hud;
 }
 
