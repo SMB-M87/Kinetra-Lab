@@ -62,9 +62,12 @@ void positive(Vec2 v, const char *name) {
     if (v.x <= 0 || v.y <= 0)
         throw std::runtime_error(std::string(name) + " must be positive");
 }
+bool within(Vec2 p, Vec2 size, Vec2 area) {
+    return kinetra::finite(p) && p.x >= 0 && p.y >= 0 && p.x + size.x <= area.x + 0.01f &&
+           p.y + size.y <= area.y + 0.01f;
+}
 void inside(Vec2 p, Vec2 size, Vec2 area) {
-    if (!kinetra::finite(p) || p.x < 0 || p.y < 0 || p.x + size.x > area.x + 0.01f ||
-        p.y + size.y > area.y + 0.01f)
+    if (!within(p, size, area))
         throw std::runtime_error("Unit or zone lies outside blueprint dimensions");
 }
 }
@@ -202,6 +205,9 @@ void read_zones(const Json &root, Blueprint &b) {
     }
 }
 }
+bool on_floor(const Blueprint &blueprint, Vec2 position, Vec2 size) {
+    return within(position, size, blueprint.dimension);
+}
 void check_blueprint(const Blueprint &b) {
     if (b.name.empty())
         throw std::runtime_error("Blueprint name is empty");
@@ -244,29 +250,44 @@ void check_blueprint(const Blueprint &b) {
     }
 }
 
+namespace {
+void check_size(std::uintmax_t bytes) {
+    if (bytes > largest_blueprint_file)
+        throw std::runtime_error("Blueprint exceeds 8 MiB");
+}
+Blueprint read_blueprint(const Json &root) {
+    Blueprint b = read_floor(root);
+    UnitReader units(b);
+    for (const auto &v : list(root, "movers"))
+        units.add_mover(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")));
+    for (const auto &v : list(root, "producers"))
+        units.add_producer(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")),
+                           vector(v.at("processingpos")), v.value("rect", false));
+    for (const auto &group : list(root, "movergroups"))
+        units.add_mover_group(group);
+    for (const auto &group : list(root, "producergroups"))
+        units.add_producer_group(group);
+    read_zones(root, b);
+    return b;
+}
+}
 Blueprint load_blueprint(const std::filesystem::path &path) {
     try {
-        if (std::filesystem::file_size(path) > largest_blueprint_file)
-            throw std::runtime_error("Blueprint exceeds 8 MiB");
+        check_size(std::filesystem::file_size(path));
         std::ifstream stream(path);
         if (!stream)
             throw std::runtime_error("Cannot open file");
-        const auto root = normalize(Json::parse(stream));
-        Blueprint b = read_floor(root);
-        UnitReader units(b);
-        for (const auto &v : list(root, "movers"))
-            units.add_mover(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")));
-        for (const auto &v : list(root, "producers"))
-            units.add_producer(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")),
-                               vector(v.at("processingpos")), v.value("rect", false));
-        for (const auto &group : list(root, "movergroups"))
-            units.add_mover_group(group);
-        for (const auto &group : list(root, "producergroups"))
-            units.add_producer_group(group);
-        read_zones(root, b);
-        return b;
+        return read_blueprint(normalize(Json::parse(stream)));
     } catch (const std::exception &e) {
         throw std::runtime_error(path.string() + ": " + e.what());
+    }
+}
+Blueprint parse_blueprint(std::string_view text, std::string_view where) {
+    try {
+        check_size(text.size());
+        return read_blueprint(normalize(Json::parse(text)));
+    } catch (const std::exception &e) {
+        throw std::runtime_error(std::string(where) + ": " + e.what());
     }
 }
 #ifndef __EMSCRIPTEN__
