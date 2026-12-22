@@ -46,7 +46,8 @@ class BenchAdapter {
         "safety_stop_ticks,ticks,safety_cuts,negligible_cuts,products_per_hour,waiting_mover_s,"
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
         "first_violation_tick,border_stop_ticks,infeasible_stop_ticks,border_contact_ticks,"
-        "infeasible_solves,unguarded_solves";
+        "infeasible_solves,unguarded_solves,turning_per_meter,peak_curvature,path_length_ratio,"
+        "measured_legs,smoothing_fallbacks";
 
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds, const std::filesystem::path &base, double warmup_seconds = 0);
@@ -119,6 +120,15 @@ class BenchMetrics {
         Metric{"infeasible_solve_mover_s", "mover-seconds with an infeasible solve of reciprocal avoidance",
                true, false, false},
         Metric{"unguarded_solve_mover_s", "mover-seconds with a pair outside the guarantee", true, false,
+               false},
+        Metric{"turning_per_meter", "heading change per meter travelled on routes, in radians", true, true,
+               false},
+        Metric{"peak_curvature",
+               "95th percentile of a tick's heading change per meter travelled on routes, in radians", true,
+               true, false},
+        Metric{"path_length_ratio", "distance travelled per arrived leg over its straight line", true, false,
+               false},
+        Metric{"smoothing_fallbacks", "smoothed spans that fell back to the route's segment", true, false,
                false},
     };
     static constexpr std::array objective{
