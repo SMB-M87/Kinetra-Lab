@@ -16,7 +16,7 @@ class Sight {
     Sight(const SceneCamera &eye, Vec2 pixel)
         : floor_(eye.ground(pixel)), ray_(eye.ray(eye.screen(at_height(floor_, 0)).value_or(pixel))) {}
 
-    Vec2 floor() const { return from_world(floor_); }
+    Vec2 foot() const { return from_world(floor_); }
 
     Vec2 at(float height) const {
         const Vec3 point = ray_.at((height - ray_.origin.z) / ray_.direction.z);
@@ -24,7 +24,7 @@ class Sight {
     }
 
     void meet(Body solid, float top, std::optional<std::size_t> enemy = std::nullopt) {
-        const Vec2 floor = this->floor();
+        const Vec2 floor = foot();
         Body tip;
         tip.radius = sight_radius;
         tip.position = at(top);
@@ -54,7 +54,7 @@ class Sight {
 };
 
 void meet_walls(Sight &sight, const Simulation &simulation) {
-    const Vec2 from = sight.at(solid_height::wall), to = sight.floor();
+    const Vec2 from = sight.at(solid_height::wall), to = sight.foot();
     const Aabb passed = Aabb{from, from}.merged(Aabb{to, to}).expanded({sight_radius, sight_radius});
     const auto first = grid_cell(passed.min, Grid::cell_size, Grid::origin),
                last = grid_cell(passed.max, Grid::cell_size, Grid::origin);
@@ -93,7 +93,7 @@ Pointed pointed_at(Simulation &simulation, const SceneCamera &eye, Vec2 pixel) {
     if (eye.view().mode == ViewMode::flat)
         return {std::nullopt, eye.ground(pixel)};
     Sight sight(eye, pixel);
-    if (world_length(distance(sight.at(solid_height::player), sight.floor())) > longest_sight)
+    if (world_length(distance(sight.at(solid_height::player), sight.foot())) > longest_sight)
         return sight.pointed();
     meet_walls(sight, simulation);
     for (const auto &crate : simulation.get_objects())
