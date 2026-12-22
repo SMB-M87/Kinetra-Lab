@@ -295,7 +295,7 @@ TEST_CASE("No part on offer can be put over a rider who then rides on inside it"
     ride.go(1, {.direction = {0, 1}});
     const auto before = ride.rider.state();
     REQUIRE(before.board.position.x > -7);
-    const auto room = skatepark::room_around(ride.place.scene, before);
+    const auto room = skatepark::room_around(park, ride.place, before);
     int placed = 0;
     for (const auto &offer : skatepark::parts_on_offer())
         for (int turn = 0; turn < skatepark::turns; ++turn) {
@@ -310,7 +310,7 @@ TEST_CASE("No part on offer can be put over a rider who then rides on inside it"
             CAPTURE(turn);
             auto place = skatepark::park_scene(park);
             skatepark::change_scene(place, builder.park(), skatepark::park_change(park, builder.park()));
-            const auto after = skatepark::ride_on(place, ride.rider, start, room).state();
+            const auto after = skatepark::ride_on(builder.park(), place, ride.rider, start, room).state();
             CHECK(after.board.pose().position.x == doctest::Approx(-8));
         }
     CHECK(placed > 60);
