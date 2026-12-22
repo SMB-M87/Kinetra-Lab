@@ -187,6 +187,7 @@ if(BUILD_TESTING)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_tests)
     kinetra_add_doctest(kinetra_i4sim_floor_tests PREFIX kinetra_i4sim_floor
         SOURCES tests/floor_edit_tests.cpp tests/floor_format_tests.cpp tests/floor_problems_tests.cpp
+                tests/floor_rules_tests.cpp
         LIBRARIES kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_golden_tests PREFIX kinetra_i4sim_golden
         SOURCES tests/golden_tests.cpp LIBRARIES kinetra_i4sim_testing)
