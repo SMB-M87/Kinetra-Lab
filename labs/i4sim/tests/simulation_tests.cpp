@@ -4491,6 +4491,74 @@ TEST_CASE("each tick keeps the time of the step rate it ran at, across step chan
         CHECK(restored.time_at(tick) == run.time_at(tick));
 }
 
+TEST_CASE("the shown time is the moment between two ticks, across step changes and a restore") {
+    Simulation run(corridor_fixture());
+    start_corridor(run, false, {1900, 700}, {300, 700});
+    auto motion = run.motion_settings();
+    REQUIRE(motion.steps_per_second == 200);
+    const auto rate = [&](unsigned steps) {
+        motion.steps_per_second = steps;
+        run.configure_motion(motion);
+    };
+    run.updates_per_second(128);
+    run.advance(0.5 + 1.0 / 256);
+    REQUIRE(run.ticks() == 64);
+    REQUIRE(run.interpolation() == 0.5);
+    CHECK(run.shown_time() == doctest::Approx(63.5 / 200).epsilon(1e-12));
+
+    rate(100);
+    CHECK(run.shown_time() == doctest::Approx(0.32).epsilon(1e-12));
+    run.advance(1.0 / 128);
+    REQUIRE(run.interpolation() == 0.5);
+    CHECK(run.shown_time() == doctest::Approx(0.325).epsilon(1e-12));
+    run.advance(1.0 / 128);
+    CHECK(run.shown_time() == doctest::Approx(0.335).epsilon(1e-12));
+
+    rate(400);
+    rate(50);
+    rate(400);
+    CHECK(run.shown_time() == doctest::Approx(0.34).epsilon(1e-12));
+    run.advance(1.0 / 128);
+    REQUIRE(run.ticks() == 67);
+    CHECK(run.shown_time() == doctest::Approx(0.34125).epsilon(1e-12));
+
+    std::stringstream stored;
+    run.store(stored);
+    CHECK(Simulation::restored(stored).shown_time() == run.shown_time());
+
+    run.pause();
+    CHECK(run.shown_time() == doctest::Approx(0.3425).epsilon(1e-12));
+    CHECK(run.shown_time() == run.time());
+}
+
+TEST_CASE("a stall detected after a step change shows its own moment, also after the next change") {
+    Simulation standstill(corridor_fixture());
+    start_corridor(standstill, false, {1900, 700}, {300, 700});
+    const auto rate = [&](unsigned steps) {
+        auto motion = standstill.motion_settings();
+        motion.steps_per_second = steps;
+        standstill.configure_motion(motion);
+    };
+    REQUIRE(standstill.motion_settings().steps_per_second == 200);
+    for (int tick = 0; tick < 100; ++tick)
+        standstill.tick();
+    rate(400);
+    while (!standstill.stalls().details(0) && standstill.ticks() < 6000)
+        standstill.tick();
+    const auto stall = standstill.stalls().details(0);
+    REQUIRE(stall);
+    REQUIRE(stall->detected_at > 100);
+    const auto detected =
+        "AT " + kinetra::inspector_number(0.5 + double(stall->detected_at - 100) / 400) + " S";
+    CHECK(inspection_value(inspect_mover(standstill, 0), "STALL DETECTED") == detected);
+    rate(100);
+    for (int tick = 0; tick < 10; ++tick)
+        standstill.tick();
+    REQUIRE(standstill.stalls().details(0));
+    REQUIRE(standstill.stalls().details(0)->detected_at == stall->detected_at);
+    CHECK(inspection_value(inspect_mover(standstill, 0), "STALL DETECTED") == detected);
+}
+
 TEST_CASE("a stall's clock time and length follow the step rate it ran at") {
     Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "4320x2400.json"), 3);
     run.run();
