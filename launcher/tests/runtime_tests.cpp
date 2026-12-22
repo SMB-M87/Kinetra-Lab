@@ -516,6 +516,35 @@ TEST_CASE("an Evo card offers a pack of hunters in LAB, from the hunter of the s
     }
 }
 
+TEST_CASE(
+    "a card aged by --after keeps its place, its seed and the hunters of LAB, at first and after RESTART") {
+    Runtime runtime("Launcher integration", 160, 120);
+    runtime.poll(false);
+    for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card) {
+        CAPTURE(card);
+        launcher::Options options{0, 7, dotio::default_difficulty};
+        options.evo_habitat = static_cast<launcher::EvoHabitat>(card);
+        options.evo_after = 1;
+        const auto registrations = launcher::applications(options);
+        auto session = registrations.at(static_cast<std::size_t>(Variant::evo)).create(runtime.camera, card);
+        auto &application = dynamic_cast<evo::Session &>(*session).application();
+        const auto start = evo::all_regions.at(card);
+        const auto check = [&] {
+            CHECK(application.seed() == 7);
+            CHECK(application.one_line());
+            CHECK(application.world().settings().habitat == evo::Habitat::regions);
+            CHECK(application.world().settings().start == start);
+            CHECK(application.world().ticks() ==
+                  static_cast<std::uint64_t>(evo::ticks_per_second(application.world().settings())));
+            application.set_view(evo::View::lab);
+            CHECK(application.tool_available(evo::HandTool::hunters));
+        };
+        check();
+        application.restart();
+        check();
+    }
+}
+
 TEST_CASE("an Evo card started again, after the others, starts the world it started the first time") {
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);

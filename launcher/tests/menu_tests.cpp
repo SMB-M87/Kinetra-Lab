@@ -6,7 +6,11 @@
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
 #include "dotio/presentation/theme.h"
+#include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/presentation/lab_view.h"
+#include "evo/presentation/presentation.h"
+#include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/presentation/theme.h"
@@ -440,6 +444,33 @@ TEST_CASE("each of Evo's starts shows its explain card on its card") {
         CHECK(cards[card].text.find(explain.what) != std::string::npos);
         CHECK(cards[card].text.find(explain.try_this) != std::string::npos);
     }
+}
+
+TEST_CASE("the place that is filled on the map from the start is the one its card names") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    const auto &evo_lab = registrations[evo_row];
+    for (const kinetra::Vec2 viewport : {kinetra::Vec2{390, 844}, kinetra::Vec2{1280, 800}})
+        for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card) {
+            kinetra::LaunchMenu menu(kinetra::SessionHost(launcher::applications({0, 42})).choices());
+            kinetra::SyntheticInput input;
+            REQUIRE_FALSE(pick(menu, input, viewport, evo_row));
+            const std::string label(menu.row_name(card));
+            CAPTURE(label);
+            const auto picked = pick(menu, input, viewport, card);
+            REQUIRE(picked);
+            REQUIRE(picked->application == evo_row);
+            kinetra::Camera2D camera;
+            camera.viewport = viewport;
+            const auto session = evo_lab.create(camera, picked->configuration);
+            session->advance(0, input.next_frame(), camera);
+            const auto &application = dynamic_cast<evo::Session &>(*session).application();
+            const auto content = evo::map_content(application, evo::theme(), evo::camera_view(camera));
+            std::vector<std::string> filled;
+            for (const auto &place : content.places)
+                if (place.reached)
+                    filled.emplace_back(place.name);
+            CHECK(filled == std::vector<std::string>{label == "ONE LINE" ? "HOME" : label});
+        }
 }
 
 TEST_CASE("every card of a lab's page starts a configuration and says what") {
