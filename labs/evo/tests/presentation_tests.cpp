@@ -2,6 +2,7 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
@@ -1023,7 +1024,10 @@ TEST_CASE("a recording films the session into a GIF of the window's picture, shr
     CHECK(application.world().ticks() == 120);
     CHECK(application.ups == 240);
     CHECK(session->runs_every_due_tick());
-    CHECK(application.selected() != nullptr);
+    CHECK(application.lab());
+    REQUIRE(application.panel_creature() != nullptr);
+    CHECK_MESSAGE(evo::lab_panel(application, runtime.camera.viewport, nullptr, evo::theme()).has_value(),
+                  "the recording's window has room for the panel");
     recording.speed = 0;
     CHECK_THROWS_AS(evo::record(runtime, *session, recording, out), std::invalid_argument);
 }

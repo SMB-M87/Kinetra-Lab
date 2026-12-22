@@ -43,7 +43,7 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording 
             break;
         if (recording.brain && !application.selected())
             if (const auto *creature = most_children(application.world()))
-                input.move_to(runtime.camera.world_to_screen(creature->position)).click();
+                application.follow(creature->id);
         session.advance(frame == 0 ? 0 : frame_seconds, input.next_frame(), runtime.camera);
         session.render(runtime);
         const auto &pixels = runtime.reader().frame();
