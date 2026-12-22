@@ -10,6 +10,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 using namespace evo::testing;
@@ -276,4 +277,64 @@ TEST_CASE("the family links join every living child to its living parent, once (
               })) == links.size());
     }
     CHECK(most > 0);
+}
+
+TEST_CASE("the density grid misses nobody, wherever in the world a creature stands, a wall's corner too "
+          "(#1202)") {
+    const std::vector<evo::Founder> runners{{steady(1, 0), 0}, {steady(1, 0.2f), 1}};
+    auto settings = bare(40, 0);
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    evo::World world(settings, 6, runners);
+    for (int second = 0; second < 40; ++second) {
+        run(world, evo::ticks_per_second(world.settings()));
+        const float cell = evo::overlay_cell_for(world.bounds());
+        CHECK(total(evo::density_grid(world, world.bounds(), cell)) ==
+              static_cast<float>(world.creatures().size()));
+    }
+}
+
+TEST_CASE("a trail belongs to its creature: it starts where the creature was born and ends within half a "
+          "second's walk of it, through births, deaths and released hunters (#1202)") {
+    auto settings = bare(4, 0);
+    settings.food_at_start = 200;
+    settings.food_per_second = 40;
+    settings.lifespan = 20;
+    evo::World world(settings, 3, wanderers(2));
+    evo::Walks walks;
+    walks.observe(world);
+    std::mt19937 random(8);
+    const evo::Founder hunter{evo::Brain::random(random, 0.6f), 3, evo::Role::hunter};
+    std::unordered_map<std::uint32_t, kinetra::Vec2> born;
+    for (const auto &creature : world.creatures())
+        born.emplace(creature.id, creature.position);
+    const int ticks = evo::ticks_per_second(world.settings());
+    const float step = world.settings().max_speed * evo::size_range[1] / evo::Walks::steps_per_second;
+    std::size_t young = 0;
+    for (int tick = 1; tick <= 40 * ticks; ++tick) {
+        if (tick == 10 * ticks)
+            CHECK(world.release_hunters({0, 0}, hunter) > 0);
+        world.tick();
+        walks.observe(world);
+        for (const auto &creature : world.creatures())
+            born.try_emplace(creature.id, creature.position);
+        if (tick % 7 != 0)
+            continue;
+        for (const auto &creature : world.creatures()) {
+            CAPTURE(tick);
+            CAPTURE(creature.id);
+            const auto path = walks.of(creature.id);
+            CHECK(path.size() <= evo::Walks::steps);
+            if (path.empty())
+                continue;
+            CHECK(kinetra::distance(path.back(), creature.position) <= step);
+            if (path.size() < evo::Walks::steps) {
+                CHECK(kinetra::distance(path.front(), born.at(creature.id)) <= step);
+                ++young;
+            }
+        }
+    }
+    CHECK(young > 0);
+    CHECK(world.tally().births > 0);
+    CHECK(world.tally().starved + world.tally().aged > 0);
 }

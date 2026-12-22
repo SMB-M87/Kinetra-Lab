@@ -4,7 +4,9 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <random>
 #include <string>
 #include <vector>
@@ -115,4 +117,83 @@ TEST_CASE("the brain at work holds one row per sense group, its strongest value 
     CHECK(work.work_out[1][1] == doctest::Approx(4 * thought.hidden[1]));
     CHECK(work.outputs[0] == thought.action.forward);
     CHECK(work.outputs[2] == thought.action.call);
+}
+
+TEST_CASE("a sense bar is empty exactly when it counts nothing, and food in reach fills it more the nearer "
+          "it is, for every creature of a crowded world with rocks and hunters (#1202)") {
+    std::mt19937 random(5);
+    auto settings = bare(24, 5);
+    settings.half_extents = {30, 25};
+    settings.rocks = 8;
+    settings.food_at_start = 200;
+    settings.food_per_second = 20;
+    const std::vector<evo::Founder> crowd{
+        {evo::Brain::random(random, 0.6f), 0}, {chaser(), 1}, {chaser(), 2, evo::Role::hunter}};
+    evo::World world(settings, 9, crowd);
+    std::array<std::size_t, evo::sense_bar_count> full{}, empty{};
+    for (int second = 0; second < 20; ++second) {
+        run(world, evo::ticks_per_second(world.settings()));
+        for (const auto &creature : world.creatures()) {
+            const auto bars = evo::sense_bars(world, creature, evo::brain_state(world, creature).felt);
+            for (const auto bar : {evo::food_bar, evo::rocks_bar, evo::hunters_bar, evo::heard_bar}) {
+                const auto &[label, share] = bars[bar];
+                CAPTURE(second);
+                CAPTURE(creature.id);
+                CAPTURE(label);
+                CAPTURE(share);
+                const auto digits = label.find_first_of("0123456789");
+                REQUIRE(digits != std::string::npos);
+                const bool some = std::stoi(label.substr(digits)) > 0;
+                CHECK((share > 0) == some);
+                CHECK(share <= 1);
+                ++(some ? full : empty)[bar];
+            }
+        }
+    }
+    for (const auto bar : {evo::food_bar, evo::rocks_bar, evo::hunters_bar}) {
+        CAPTURE(bar);
+        CHECK(full[bar] > 0);
+        CHECK(empty[bar] > 0);
+    }
+}
+
+TEST_CASE("a brain with one weight from one sense to one action works along that line alone, for every sense "
+          "and every action (#1202)") {
+    const auto group_of = [](std::size_t sense) {
+        std::size_t group = 0;
+        while (sense >= evo::sense_groups[group].first + evo::sense_groups[group].count)
+            ++group;
+        return group;
+    };
+    for (std::size_t sense = 0; sense < evo::senses::count; ++sense) {
+        const std::size_t unit = sense % evo::hidden_count, output = sense % evo::output_count;
+        CAPTURE(sense);
+        evo::Genome genome{};
+        genome[unit * (evo::senses::count + 1) + sense] = -2;
+        genome[(evo::senses::count + 1) * evo::hidden_count + output * (evo::hidden_count + 1) + unit] = 3;
+        evo::Senses felt{};
+        felt[sense] = 0.5f;
+        const evo::Brain brain(genome);
+        const auto thought = brain.think(felt);
+        REQUIRE(thought.hidden[unit] < 0);
+        const std::array<float, evo::output_count> action{thought.action.forward, thought.action.left,
+                                                          thought.action.call};
+        const auto work = evo::brain_at_work(brain.genome(), felt, thought.hidden, thought.action);
+        for (std::size_t group = 0; group < evo::sense_groups.size(); ++group) {
+            CAPTURE(group);
+            const bool own = group == group_of(sense);
+            CHECK(work.inputs[group] == (own ? 0.5f : 0.f));
+            for (std::size_t to = 0; to < evo::hidden_count; ++to) {
+                CHECK(work.weights_in[group][to] == (own && to == unit ? -2.f : 0.f));
+                CHECK(work.work_in[group][to] == (own && to == unit ? -1.f : 0.f));
+            }
+        }
+        for (std::size_t from = 0; from < evo::hidden_count; ++from)
+            for (std::size_t to = 0; to < evo::output_count; ++to) {
+                const bool own = from == unit && to == output;
+                CHECK(work.weights_out[from][to] == (own ? 3.f : 0.f));
+                CHECK(work.work_out[from][to] == (own ? 3 * thought.hidden[unit] : 0.f));
+            }
+        CHECK(work.outputs == action);
+    }
 }

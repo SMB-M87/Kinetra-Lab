@@ -1593,3 +1593,61 @@ TEST_CASE("SENSES and GOALS show in LAB and in debug mode, TRAILS, FAMILY and DE
         CHECK_FALSE(application.sees(layer));
     }
 }
+
+TEST_CASE("a strong tool in the hand does nothing once the view is PLAY: the same press scatters food, and "
+          "LAB's charges are PLAY's (#1202)") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.time().set_paused(true);
+    application.set_view(evo::View::lab);
+    evo::Commands pick;
+    pick.pick = evo::HandTool::drought;
+    application.advance(0, pick, camera);
+    REQUIRE(application.hand_tool == evo::HandTool::drought);
+    application.set_view(evo::View::play);
+    evo::Commands press = pick;
+    press.hand = kinetra::Vec2{2, 2};
+    application.advance(0, press, camera);
+    CHECK(application.world().tally().droughts == 0);
+    CHECK(application.world().tally().scattered > 0);
+    CHECK(application.hand_tool == evo::HandTool::food);
+    CHECK(application.charges().left(evo::HandTool::food) == evo::HandCharges::full - 1);
+    application.set_view(evo::View::lab);
+    CHECK(application.charges().left(evo::HandTool::food) == evo::HandCharges::full - 1);
+    press.pick = evo::HandTool::drought;
+    application.advance(0, press, camera);
+    CHECK(application.world().tally().droughts == 1);
+    CHECK(application.charges().left(evo::HandTool::food) == evo::HandCharges::full - 1);
+}
+
+TEST_CASE("a restart in LAB starts the trails anew: no creature has walked before the new world began "
+          "(#1202)") {
+    evo::Application application(3, wanderers());
+    auto camera = window();
+    application.set_view(evo::View::lab);
+    for (int second = 0; second < 5; ++second)
+        application.advance(1, {}, camera);
+    REQUIRE(application.walks().of(application.world().creatures().front().id).size() > 1);
+    application.restart();
+    for (const auto &creature : application.world().creatures()) {
+        CAPTURE(creature.id);
+        CHECK(application.walks().of(creature.id) == std::vector{creature.position});
+    }
+}
+
+TEST_CASE("in LAB a tap on empty ground closes the panel and lets the creature go (#1202)") {
+    evo::Application application(3, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.time().set_paused(true);
+    application.set_view(evo::View::lab);
+    application.follow(application.world().creatures().front().id);
+    REQUIRE(application.panel_creature());
+    evo::Commands empty;
+    empty.select = application.world().bounds().max * 5;
+    application.advance(0, empty, camera);
+    CHECK(application.panel_creature() == nullptr);
+    CHECK(application.selected() == nullptr);
+    CHECK(application.lab());
+}
