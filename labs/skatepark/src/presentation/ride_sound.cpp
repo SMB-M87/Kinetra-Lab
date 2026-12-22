@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 namespace skatepark {
@@ -151,7 +152,7 @@ void RideSound::ticked(const Rider &rider, const RideEvents &events, kinetra_lab
     const auto &board = rider.state().board;
     const auto play = [&cues](const RideCue &cue) { cues.play(cue.effect, cue.gain); };
     ++ticks_;
-    speed_ = rider.speed();
+    speed_ = std::abs(board.forward_speed());
     grinds_ = rider.grinding();
     if (grinds_)
         edge_ = under_the_trucks(board).value_or(edge_);

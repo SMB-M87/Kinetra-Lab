@@ -83,6 +83,10 @@ struct Player {
     kinetra_lab::testing::TouchSession touch;
 };
 
+float along(const Rider &rider) {
+    return std::abs(rider.state().board.forward_speed());
+}
+
 float loudest(const kinetra::SoundEffect &effect) {
     kinetra::SoundMixer mixer;
     mixer.set_volume(0.5f);
@@ -119,11 +123,28 @@ TEST_CASE("The wheels sound as the surface they roll on, and only as many as tou
         listener.go(0.2f);
         listener.ride.roll(4);
         listener.go(0.2f);
-        const auto expected = rolling_tone(surface, listener.ride.rider.speed(), 1).controls;
+        const auto expected = rolling_tone(surface, along(listener.ride.rider), 1).controls;
         CHECK(listener.sound.rolling().cutoff_hz == expected.cutoff_hz);
         CHECK(listener.sound.rolling().volume == expected.volume);
         CHECK(listener.sound.grinding().volume == 0);
     }
+}
+
+TEST_CASE("A board that stands still does not roll, not when its rider crouches and pops either") {
+    Listener listener({ground()});
+    listener.go(0.5f);
+    const auto silent = [&](float seconds, const RideControls &controls) {
+        float fastest = 0;
+        for (int frame = 0; frame < static_cast<int>(seconds * 60); ++frame) {
+            listener.go(1.f / 60, controls);
+            fastest = std::max(fastest, listener.ride.rider.speed());
+            CHECK(listener.sound.rolling().volume == 0);
+        }
+        return fastest;
+    };
+    CHECK(silent(0.7f, {.pop = true}) > 0.5f);
+    CHECK(silent(1.5f, {}) > 2);
+    CHECK(listener.times(pop_cue()) == 1);
 }
 
 TEST_CASE("A jump is a pop, silence and a landing") {
@@ -173,7 +194,7 @@ TEST_CASE("Grinding sounds as long as the grind, as the edge it is on") {
             CHECK(listener.times(grind_cue(surface)) == 1);
             listener.go(0.1f);
             REQUIRE(listener.ride.rider.grinding());
-            const auto expected = grinding_tone(surface, listener.ride.rider.speed()).controls;
+            const auto expected = grinding_tone(surface, along(listener.ride.rider)).controls;
             CHECK(listener.sound.grinding().volume == expected.volume);
             CHECK(listener.sound.grinding().cutoff_hz == expected.cutoff_hz);
             CHECK(listener.sound.rolling().volume == 0);
@@ -366,7 +387,7 @@ TEST_CASE("Riding from one surface onto the next changes the sound, and one held
         const auto surface = x < 4 ? Surface::asphalt : x < 12 ? Surface::wood : Surface::grass;
         CAPTURE(x);
         CHECK(listener.sound.rolling().cutoff_hz ==
-              doctest::Approx(rolling_tone(surface, rider.speed(), 1).controls.cutoff_hz).epsilon(0.01));
+              doctest::Approx(rolling_tone(surface, along(rider), 1).controls.cutoff_hz).epsilon(0.01));
         if (heard.empty() || heard.back() != surface)
             heard.push_back(surface);
     }
@@ -393,7 +414,7 @@ TEST_CASE("The metal coping of a concrete quarter grinds as metal") {
     REQUIRE(listener.ride.rider.grinding());
     CHECK(listener.times(grind_cue(Surface::metal)) == 1);
     CHECK(listener.sound.grinding().cutoff_hz ==
-          grinding_tone(Surface::metal, listener.ride.rider.speed()).controls.cutoff_hz);
+          grinding_tone(Surface::metal, along(listener.ride.rider)).controls.cutoff_hz);
 }
 
 TEST_CASE("A drop from higher lands louder, and a hop too short to be a jump lands without a sound") {
