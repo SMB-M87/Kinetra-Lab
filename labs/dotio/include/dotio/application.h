@@ -39,7 +39,7 @@ inline kinetra::Vec2 to_world(kinetra::Vec2 point) {
 inline kinetra::Vec2 from_world(kinetra::Vec2 point) {
     return kinetra::flip_y(point) * world_units;
 }
-inline float world_length(float length) {
+constexpr float world_length(float length) {
     return length / world_units;
 }
 
@@ -140,6 +140,7 @@ class Application {
     AgentCounts agent_counts() const;
     dotio::Simulation &simulation() { return *simulation_; }
     void select_enemy(kinetra::Vec2 point);
+    void select_enemy_in(std::size_t slot);
     void clear_selected_enemy() { selected_enemy_.reset(); }
     const Enemy *selected_enemy() const;
     const Enemy *camera_target() const { return camera_locked && !ghost ? selected_enemy() : nullptr; }
