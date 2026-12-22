@@ -19,7 +19,7 @@ void Insight::turn_view() {
 }
 
 Insight::Moment Insight::moment_of(const Table &table) {
-    return {table.match().settings().seed, table.match().moves().size()};
+    return {table.match().settings().seed, table.match().moves().size(), table.match().given_up()};
 }
 
 bool Insight::ask_hint(const Table &table) {

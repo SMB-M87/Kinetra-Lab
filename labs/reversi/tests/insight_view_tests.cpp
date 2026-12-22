@@ -246,6 +246,146 @@ TEST_CASE("looking inside and asking for hints changes no move") {
     CHECK(moves_of_a_game(true) == closed);
 }
 
+TEST_CASE("a finger that rests on the board while the view opens or closes places no disc" *
+          doctest::test_suite("long")) {
+    for (const Vec2 window : {Vec2{700, 700}, Vec2{616, 688}}) {
+        CAPTURE(window.x);
+        const Layout closed = layout_for(window), open = layout_for(window, true);
+        REQUIRE(closed.board != open.board);
+        int over_a_move = 0;
+        for (const bool opens : {true, false})
+            for (Square square = 0; square < square_count; ++square) {
+                CAPTURE(opens);
+                CAPTURE(static_cast<int>(square));
+                Player player(window, {.seed = 4, .opponent = Opponent::greedy});
+                if (!opens) {
+                    player.press(Key::v);
+                    player.press(Key::v);
+                }
+                player.touch.frames(40);
+                const Vec2 finger = (opens ? closed : open).square(square).center();
+                const auto after = (opens ? open : closed).square_at(finger);
+                const Bitboard choices = player.table().match().choices();
+                over_a_move += after && (choices & square_bit(*after)) != 0;
+                player.touch.input.touch_down(1, finger);
+                player.touch.frames(1);
+                player.press(Key::v);
+                player.touch.frames(40);
+                player.touch.input.touch_up(1);
+                player.touch.frames(2);
+                REQUIRE(player.table().match().moves().empty());
+            }
+        CHECK(over_a_move > 0);
+    }
+}
+
+TEST_CASE("a second tap where the view's button was places no disc, and a moment later the board answers") {
+    int on_a_move = 0;
+    for (const Vec2 window : {Vec2{700, 700}, Vec2{616, 688}, Vec2{640, 624}, Vec2{552, 560}}) {
+        CAPTURE(window.x);
+        const Layout closed = layout_for(window);
+        const ui::Rect button = layout_for(window, true).look_inside;
+        const auto move_under_button = [&](const Table &table) -> std::optional<Vec2> {
+            for (Square square = 0; square < square_count; ++square) {
+                const ui::Rect place = closed.square(square);
+                const Vec2 spot{std::clamp(place.center().x, button.left() + 2, button.right() - 2),
+                                std::clamp(place.center().y, button.top() + 2, button.bottom() - 2)};
+                if ((table.match().choices() & square_bit(square)) != 0 && closed.square_at(spot) == square)
+                    return spot;
+            }
+            return std::nullopt;
+        };
+        for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+            CAPTURE(seed);
+            Player player(window, {.seed = seed, .opponent = Opponent::greedy});
+            while (player.table().stage() == Stage::choosing && !move_under_button(player.table())) {
+                const auto lowest = std::bit_width(player.table().match().choices()) - 1;
+                player.tap(closed.square(static_cast<Square>(lowest)).center());
+                player.wait_for_your_turn();
+            }
+            if (player.table().stage() != Stage::choosing)
+                continue;
+            ++on_a_move;
+            const Vec2 spot = *move_under_button(player.table());
+            player.press(Key::v);
+            player.press(Key::v);
+            player.touch.frames(40);
+            const auto before = player.table().match().moves().size();
+            player.tap(spot);
+            REQUIRE(player.session->insight().view() == View::closed);
+            player.touch.frames(8);
+            player.tap(spot);
+            player.touch.frames(2);
+            REQUIRE(player.table().match().moves().size() == before);
+            player.touch.frames(40);
+            player.tap(spot);
+            player.touch.frames(1);
+            REQUIRE(player.table().match().moves().size() == before + 1);
+        }
+    }
+    CHECK(on_a_move >= 4);
+}
+
+TEST_CASE("a finger that rests on the panel while the buttons of the game come back presses none of them") {
+    for (const Vec2 window : {Vec2{360, 640}, Vec2{640, 360}}) {
+        CAPTURE(window.x);
+        const Layout closed = layout_for(window);
+        REQUIRE(closed.board == layout_for(window, true).board);
+        for (const ui::Rect button : {closed.new_game, closed.swap_color, closed.give_up}) {
+            Player player(window, {.seed = 4, .opponent = Opponent::greedy});
+            player.play_turn();
+            const auto before = player.table().match().moves();
+            player.press(Key::v);
+            player.press(Key::v);
+            player.touch.input.touch_down(1, button.center());
+            player.touch.frames(1);
+            player.press(Key::v);
+            REQUIRE(player.session->insight().view() == View::closed);
+            player.touch.input.touch_up(1);
+            player.touch.frames(2);
+            CHECK(player.table().match().moves() == before);
+            CHECK_FALSE(player.table().match().given_up());
+            player.tap(button.center());
+            player.touch.frames(1);
+            CHECK((player.table().match().given_up() || player.table().match().moves() != before));
+        }
+    }
+}
+
+TEST_CASE("giving up ends a hint and your moves, and the board says who won") {
+    for (const bool found : {false, true}) {
+        CAPTURE(found);
+        Player player(desktop, {.seed = 4, .opponent = Opponent::greedy});
+        player.play_turn();
+        player.press(Key::h);
+        REQUIRE(player.session->insight().looking_for_hint());
+        if (found)
+            for (int frame = 0; !player.session->insight().hint(); ++frame) {
+                REQUIRE(frame < 10000);
+                player.touch.frames(1);
+            }
+        player.tap(player.layout.give_up.center());
+        player.touch.frames(2);
+        REQUIRE(player.table().match().given_up());
+        const Insight &insight = player.session->insight();
+        CHECK_FALSE(insight.looking_for_hint());
+        CHECK_FALSE(insight.hint());
+        CHECK_FALSE(insight.open());
+        CHECK_FALSE(insight.shown());
+        CHECK(status_line(player.table(), insight) == status_line(player.table()));
+        CHECK(player.touch.shows("reversi.hud.ladder"));
+    }
+    Player player(desktop, {.seed = 4, .opponent = Opponent::greedy});
+    player.play_turn();
+    player.press(Key::v);
+    player.press(Key::v);
+    player.wait_until_shown();
+    player.tap(player.layout.give_up.center());
+    player.touch.frames(2);
+    REQUIRE(player.table().match().given_up());
+    CHECK_FALSE(player.session->insight().shown());
+}
+
 TEST_CASE("HINT and LOOK INSIDE answer a tap and their keys, and place no disc") {
     for (const Vec2 viewport : {desktop, phone}) {
         Player player(viewport, {.seed = 4, .opponent = Opponent::alpha_beta});
@@ -971,7 +1111,8 @@ TEST_CASE("the open view shows its move, counts, line and bars whole in every wi
         game.look_at(View::its_move);
         game.insight.advance(0, game.table);
         REQUIRE(game.insight.shown());
-        std::vector<Vec2> windows{{360, 640}, {375, 667}, {390, 844}, {320, 568}, {844, 390}};
+        std::vector<Vec2> windows{{360, 640}, {375, 667}, {390, 844}, {320, 568}, {844, 390}, {740, 360},
+                                  {640, 360}, {667, 331}, {568, 320}, {640, 480}, {740, 304}};
         for (float width = 320; width <= 1920; width += 40)
             for (float height = 390; height <= 1240; height += 24)
                 if (width >= 844 || height >= 568)
