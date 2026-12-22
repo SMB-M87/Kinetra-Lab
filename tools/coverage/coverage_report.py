@@ -23,6 +23,7 @@ MODULES = (
     ("Dotio", "labs/dotio/"),
     ("i4sim", "labs/i4sim/"),
     ("Reversi", "labs/reversi/"),
+    ("Skatepark", "labs/skatepark/"),
     ("Shared (labs/shared)", "labs/shared/"),
     ("Bench (tools/bench)", "tools/bench/"),
 )
