@@ -1,12 +1,14 @@
-"""The text of a version's draft release "Video vX.Y.Z", which holds the version's tour video and
-shorts, out of the public's sight. Two workflows write it: tour.yml the tour's section and
+"""The text of a version's draft release "Video vX.Y.Z", which holds the version's video and
+shorts, out of the public's sight. Two workflows write it: tour.yml the video's section and
 shorts.yml the shorts' section; each replaces its own section and keeps the other.
 
 A section is wrapped in markers that name the commit it was rendered from:
 
-    <!-- tour 0123abcd... -->
+    <!-- video 0123abcd... -->
     ...
-    <!-- /tour -->
+    <!-- /video -->
+
+A draft written before the video's section got its name calls it "tour"; it is read as the video.
 
 Usage:
   video_draft.py title VERSION              the draft's title: "Video v0.2.0", or "Video preview"
@@ -22,7 +24,8 @@ from __future__ import annotations
 import re
 import sys
 
-SECTIONS = ("tour", "shorts")
+SECTIONS = ("video", "shorts")
+OLD_NAMES = {"video": "tour"}
 
 
 def title(version: str) -> str:
@@ -35,7 +38,7 @@ def tag(version: str) -> str:
 
 def head(version: str) -> str:
     what = f"Kinetra-Lab {version}" if version else "a render without a version"
-    return (f"**Draft: only people with push access see it. Do not publish.** The videos of {what}: the tour and "
+    return (f"**Draft: only people with push access see it. Do not publish.** The videos of {what}: the video and "
             "the shorts, to download, on a phone too, and to post by hand. The public release holds the zip and "
             "the text.")
 
@@ -43,9 +46,11 @@ def head(version: str) -> str:
 def sections(body: str) -> dict[str, tuple[str, str]]:
     found = {}
     for name in SECTIONS:
-        m = re.search(rf"<!-- {name} ([0-9a-f]*) -->\n(.*?)\n<!-- /{name} -->", body, re.S)
-        if m:
-            found[name] = (m[1], m[2])
+        for written in (name, OLD_NAMES.get(name)):
+            m = re.search(rf"<!-- {written} ([0-9a-f]*) -->\n(.*?)\n<!-- /{written} -->", body, re.S)
+            if m:
+                found[name] = (m[1], m[2])
+                break
     return found
 
 
