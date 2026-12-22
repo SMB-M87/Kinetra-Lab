@@ -404,6 +404,43 @@ TEST_CASE("With a mouse the buttons act on what was pointed at, not on what the 
     CHECK(kinetra::distance(shop.park().back().place, carried) < 0.01f);
 }
 
+TEST_CASE("PLACE puts the part where it was shown at rest, however slowly the pointer leaves") {
+    Workshop shop;
+    shop.settle();
+    std::mt19937 random(262);
+    for (int i = 0; i < 40; ++i) {
+        const Vec2 from{kinetra::uniform_between(random, 300, 980),
+                        kinetra::uniform_between(random, 200, 500)};
+        const int frames = i % 2 == 0 ? 36 : 90;
+        CAPTURE(from.x);
+        CAPTURE(from.y);
+        CAPTURE(frames);
+        shop.touch.input.move_to(from);
+        shop.settle(20);
+        const auto shown = shop.build().attempt()->parts.front().place;
+        const Vec2 to = shop.button(BuildAction::place);
+        for (int frame = 1; frame <= frames; ++frame) {
+            const float share = static_cast<float>(frame) / static_cast<float>(frames);
+            shop.touch.input.move_to(from + (to - from) * (share * share * (3 - 2 * share)));
+            shop.touch.frames(1);
+        }
+        CHECK(kinetra::distance(shop.build().attempt()->parts.front().place, shown) < 0.01f);
+    }
+}
+
+TEST_CASE("A short stop on a part is enough for REMOVE") {
+    auto park = open_field();
+    park.push_back(offered(PartKind::kicker));
+    Workshop shop(park);
+    shop.choose(move_tool, Way::mouse);
+    shop.settle();
+    shop.slide(shop.on_screen({0, 0}));
+    shop.touch.frames(8);
+    shop.click(shop.button(BuildAction::remove));
+    REQUIRE(shop.park().size() == 1);
+    CHECK(shop.park().front() == park.front());
+}
+
 TEST_CASE("A click after a key puts the part where it is shown while the mouse rests") {
     for (const auto key : {Key::r, Key::e, Key::c, Key::v, Key::d})
         for (const Vec2 pixel : {Vec2{640, 400}, Vec2{900, 500}, Vec2{1000, 300}}) {
@@ -424,6 +461,29 @@ TEST_CASE("A click after a key puts the part where it is shown while the mouse r
             REQUIRE(shop.park().size() == 2);
             CHECK(kinetra::distance(shop.park().back().place, shown) < 0.01f);
         }
+}
+
+TEST_CASE("The part in hand stays in sight when a key turns or zooms the view") {
+    for (const auto key : {Key::c, Key::v})
+        for (float x = 100; x < desktop.x; x += 270)
+            for (float y = 120; y < 600; y += 150) {
+                CAPTURE(int(key));
+                CAPTURE(x);
+                CAPTURE(y);
+                Workshop shop;
+                shop.settle();
+                shop.touch.input.move_to({x, y});
+                shop.settle(15);
+                for (int press = 0; press < 2; ++press) {
+                    shop.tap(key);
+                    shop.settle();
+                    const auto part = shop.build().attempt()->parts.front().place;
+                    const auto seen = shop.build().eye(desktop).screen(kinetra::at_height(part, 0));
+                    REQUIRE(seen.has_value());
+                    CHECK(kinetra::ui::Rect{{0, 0}, desktop}.contains(*seen));
+                    CHECK_FALSE(shop.build().layout().area.contains(*seen));
+                }
+            }
 }
 
 TEST_CASE("G and R act on the highlighted part wherever on it the mouse points") {

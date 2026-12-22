@@ -20,7 +20,7 @@ constexpr float beside_the_park = 12, ahead_of_the_board = 3;
 constexpr double first_wait = 0.28, next_wait = 0.07;
 constexpr double reading_time = 2.5;
 constexpr float follow_the_wheel = 0.25f, hand_shakes = 4;
-constexpr double settling_time = 0.2;
+constexpr double settling_time = 0.1;
 constexpr std::size_t move_tool = 0;
 
 bool is_floor(const Part &part) {
@@ -199,7 +199,8 @@ void BuildMode::point_with_mouse(const BuildActions &before, double elapsed, Vec
         still_ = same(mouse, still_at_) ? still_ + elapsed : 0;
         if (still_ == 0)
             still_at_ = mouse;
-        if (still_ >= settling_time || actions_.point.started)
+        const bool rests = still_ >= settling_time && kinetra::distance(mouse, before.mouse) == 0;
+        if (rests || actions_.point.started)
             settle();
     }
     if (actions_.zoom > 0)
@@ -308,9 +309,11 @@ void BuildMode::act(BuildAction action, BuiltPark &built, BuildStep &done) {
         break;
     case BuildAction::view:
         camera_.turn_on();
+        camera_.look_at(marker_);
         break;
     case BuildAction::zoom:
         camera_.next_distance();
+        camera_.look_at(marker_);
         break;
     case BuildAction::ride:
         done.ride = true;
