@@ -1,6 +1,6 @@
 # After a merge
 
-Merging is not the end. When the checks of the merged state have finished, their results are put to use: the labs become playable on the web, the progress page gets a card, the measurements a new point. This page follows a merge to the website, and explains why that happens once and safely.
+Merging is not the end. When the checks of the merged state have finished, their results are put to use: the labs become playable on the web, the progress page gets a card, the measurements a new point. This page follows a merge to the website, and explains when a run may publish and why that is safe.
 
 ## Table of contents
 
@@ -21,14 +21,14 @@ flowchart LR
     Merge["a merge"] --> CI["CI on main:<br/>build, test, measure"]
     CI --> Point["add the experiment point"]
     CI --> Watch["watch: did it break?"]
-    CI --> Gate{"newest commit,<br/>or a green rerun?"}
+    CI --> Gate{"newest commit, green and<br/>newer than the site,<br/>or a green rerun?"}
     Point --> Site["build and publish the site"]
     Gate -->|yes| Site
     Gate -->|no| Stop["publish nothing"]
     Tag["a version's tag"] --> Site
 ```
 
-*Takeaway:* a merge publishes the site once, after its own checks. A rerun that turns those checks green publishes it again, and so does a new version.
+*Takeaway:* a merge publishes the site after its own checks, unless the site already shows it or something newer. A rerun that turns those checks green publishes it again, and so does a new version.
 
 That takes about twenty minutes, nearly all of it CI. The labs are not built a second time for the website. It gets the very page that CI built and tested.
 
@@ -38,16 +38,30 @@ That takes about twenty minutes, nearly all of it CI. The labs are not built a s
 
 1. **`bench-data`** adds the run's measurements to the branch `bench-data`, from which the [experiment history](Tools-bench-history) is drawn.
 2. **`windows-watch`** looks whether something failed, and opens or closes the issue "CI red on main" ([CI tools](Tools-ci)). It handles one run at a time, so that two runs never open the same issue twice.
-3. **`newest`** decides whether this run may publish. A first run may if its commit is still `main`'s newest; if another merge came after it, that one will publish. A rerun may if it ended green, [whatever came after it](#when-a-rerun-turns-green).
+3. **`newest`** decides whether this run may publish. A first run may if its commit is still `main`'s newest. If another merge came after it, it may only if it is green and [newer than what the site shows](#when-merges-follow-each-other-quickly). A rerun may if it ended green, [whatever came after it](#when-a-rerun-turns-green).
 4. **`site`** publishes, if `newest` said yes. It also does so when the measurements failed: the labs matter more than a missing point.
 
 If `newest` cannot find out what `main`'s newest commit is, a first run publishes nothing. The next merge makes that good.
+
+### When merges follow each other quickly
+
+A run of the checks takes about twenty minutes. If a new merge comes in more often than that, every run finds at its end that `main` has moved on. If each then left the publishing to the next one, nothing would be published until the merges stopped. That happened on 2026-12-22, and since [#1315](https://github.com/SMB-M87/Kinetra-Lab/pull/1315) a green run no longer has to be the newest: it has to be newer than the site.
+
+What the site shows is read from the site itself. The front page names the commit that its labs were built from, and GitHub tells whether the run's commit comes after it. Three cases follow from that:
+
+- **The run is newer than the site:** it publishes.
+- **The site shows this commit or a later one:** the run publishes nothing, since it would add nothing.
+- **The site's commit cannot be read, or is not in `main`'s history:** the run publishes and leaves a warning. The page of a version, for example, names no commit of `main`. One publication too many does no harm here, and one too few leaves the site behind.
+
+Two runs that end close together may both get a yes, and the older may come last. It still does not take the site back, because every publication collects the newest green build at that moment, not its own.
+
+The site is built from `main`'s newest commit. So the progress page can already list a merge whose checks are still running, while the labs on the front page always come from a green run.
 
 ### When a rerun turns green
 
 The front page shows the labs from the newest *green* run. So when a merge's checks fail at first, the site goes online with an older build of the labs. Start the failed checks again and they pass: only then is there a newer build, and the site is published once more to show it.
 
-This also happens when `main` has moved on. The newer merge may have changed only documentation and have no build of its own, or it may have published before the rerun was done. To keep the progress page from going back in time, a rerun builds the site from `main`'s newest commit, not from its own. A rerun that fails or is cancelled brings no new build, so it publishes nothing.
+This also happens when `main` has moved on. The newer merge may have changed only documentation and have no build of its own, or it may have published before the rerun was done. To keep the progress page from going back in time, a rerun too builds the site from `main`'s newest commit, not from its own. A rerun that fails or is cancelled brings no new build, so it publishes nothing.
 
 ## One site, one publisher
 
@@ -55,7 +69,7 @@ GitHub gives a project one website, and each publication replaces all of it. If 
 
 | Address | What | From |
 | --- | --- | --- |
-| `/` | [The labs](Tools-release-web), as of `main`'s newest merge | The page that CI built |
+| `/` | [The labs](Tools-release-web), as of the newest merge with a green build | The page that CI built |
 | `/progress/` | [How far the next version is](Tools-progress), and what was merged since the last | Built on the spot |
 | `/coverage/` | [Which lines the tests run](Tools-coverage) | The report that CI made |
 | `/bench/` | [The experiments over time](Tools-bench-history) | The branch `bench-data` |

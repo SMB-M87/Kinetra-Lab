@@ -8,7 +8,7 @@ A pull request does not run every check, because the slow ones would hold everyo
 - [What the watch does](#what-the-watch-does)
 - [Reading the issue](#reading-the-issue)
 - [Who repairs a break](#who-repairs-a-break)
-- [Publishing the site once](#publishing-the-site-once)
+- [Which run publishes the site](#which-run-publishes-the-site)
 - [Changing this tool](#changing-this-tool)
 - [Tests](#tests)
 
@@ -56,17 +56,20 @@ A break of `main` goes before other work. The issue has the label `now`, so the 
 
 On Windows, look at the compiler first. The log lists the versions, and a newer one than in the last good run is the usual cause.
 
-## Publishing the site once
+## Which run publishes the site
 
 [pages_gate.py](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/ci/pages_gate.py) answers one question after each run of `main`: may this run publish the site? The answer depends on whether the run is the first for its commit or a rerun:
 
-- **A first run** may publish if its commit is `main`'s newest at that moment. Without this check, three merges in a row would publish three times. If the tool cannot find out which commit is the newest, nothing is published: the next merge makes that good, but a publication too many cannot be taken back.
+- **A first run** may publish if its commit is `main`'s newest at that moment. When `main` has moved on, it may publish only if it ended green and its commit is newer than the one the site shows. If the tool cannot find out which commit is `main`'s newest, nothing is published, and the next merge makes that good.
 - **A rerun** may publish if it ended green, even when `main` has moved on, because only then does it bring a build of the labs that the site did not have. The tool does not ask for the newest commit here.
 
-[After a merge](Work-ci-site#when-a-rerun-turns-green) shows where this fits and why a rerun counts.
+The commit that the site shows comes from the line "main at …" on the live front page, which [main_page.py](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/progress/main_page.py) puts there. GitHub's own list of deployments is no use for this: it records `main`'s newest commit at the time of publishing, which can be newer than the labs on the page. If the line cannot be read, the run publishes and leaves a warning.
+
+[After a merge](Work-ci-site#when-merges-follow-each-other-quickly) shows where this fits, and why an older run and a rerun count.
 
 ## Changing this tool
 
+- **Keep the line "main at …" readable.** `STAMP` in `pages_gate.py` looks for the link to the commit that `main_page.py` writes. Change both together, or every green run publishes, even one older than the site, with a warning.
 - **Keep the title "CI red on main".** The watch finds its own issue by it, and Kinetra's `merge_pr.py` looks for the same title (`TITLE` here, `WATCH_TITLES` there). Change both together.
 - **A new job that should not count** goes into `IGNORED`.
 - **A new step that only prepares the machine** goes into `INFRA_STEPS`, or its failure looks like a fault in the code.
@@ -81,7 +84,8 @@ The tests in `tools/ci/tests` never touch GitHub. They read the workflow files a
 | Test | Guards |
 | --- | --- |
 | `test_windows_watch.py` | When the watch opens, closes or stays silent, and what it writes |
-| `test_pages_publication.py` | A merge publishes the site exactly once, and a pull request never |
+| `test_pages_publication.py` | Which runs publish the site, that a pull request never does, and that each publication is built from `main` |
+| `test_green_rerun_reaches_root.py` | The labs on the site only move forward, in whatever order the runs end |
 | `test_ci_workflow.py` | Both Windows builds stay required, and the workflow tests really run in CI |
 | `test_workflow_hardening.py` | The [rules for every workflow](Work-ci#rules-for-every-workflow) |
 | `test_prune_branches_workflow.py` | Branches are only deleted when that was meant |

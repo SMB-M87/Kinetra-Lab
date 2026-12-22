@@ -78,7 +78,7 @@ The tests themselves. [What a pull request must pass](Work-ci-gate) explains the
 
 ## after-ci.yml
 
-Starts when a run of `main` has ended. It keeps the measurements, opens or closes the issue "CI red on main", and lets the website be published, once per merge. [After a merge](Work-ci-site) follows it step by step.
+Starts when a run of `main` has ended. It keeps the measurements, opens or closes the issue "CI red on main", and lets the website be published when the run brings something newer. [After a merge](Work-ci-site) follows it step by step.
 
 ## site.yml
 
