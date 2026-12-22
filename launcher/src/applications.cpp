@@ -8,6 +8,7 @@
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/theme.h"
 #include "dotio/zoom.h"
+#include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
@@ -76,8 +77,8 @@ std::string evo_world_text(std::size_t habitat) {
     return card.what + "\n" + card.why + "\nTry: " + card.try_this;
 }
 
-std::unique_ptr<kinetra::Session> start_evo(std::uint32_t seed, std::size_t index, int after,
-                                            const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+std::unique_ptr<evo::Session> start_evo(std::uint32_t seed, std::size_t index, int after,
+                                        const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     if (index >= std::size(evo_starts))
         throw std::out_of_range("Evo has no habitat " + std::to_string(index));
     const auto settings = evo::regions_settings(evo_starts[index].start);
@@ -515,10 +516,14 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
     result.push_back(
         {std::move(evo),
          [seed = options.seed, asked = static_cast<std::size_t>(options.evo_habitat),
-          after = std::make_shared<int>(options.evo_after), guide = memory("evo")](
-             kinetra::Camera2D &camera, std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
+          after = std::make_shared<int>(options.evo_after), started = options.evo_started,
+          guide = memory("evo")](kinetra::Camera2D &camera,
+                                 std::size_t habitat) -> std::unique_ptr<kinetra::Session> {
              camera.position = {};
-             return start_evo(seed, habitat, habitat == asked ? std::exchange(*after, 0) : 0, guide);
+             auto session = start_evo(seed, habitat, habitat == asked ? std::exchange(*after, 0) : 0, guide);
+             if (started)
+                 started(session->application().world().settings().start);
+             return session;
          },
          evo::theme(),
          [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});

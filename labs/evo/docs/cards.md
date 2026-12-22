@@ -25,7 +25,7 @@ The launcher starts one large world at one of four places; each start's card say
 ```card id=evo.start.meadow
 title: One line
 what: One grazer in a meadow; its family finds the maze, the rift and the river as it spreads.
-why: Its line climbs the ladder at the top: its first child, a camp, a fire, a hut and a field.
+why: Its line climbs the ladder at the top: a child, a camp, a fire, a hut, a field, then ACROSS.
 try: Feed it with FOOD and watch its ring fill until it splits; when it dies, its eldest leads.
 ```
 
@@ -38,7 +38,7 @@ try: In LAB, turn on GOALS and see which goals a wall stands in front of.
 
 ```card id=evo.start.rift
 title: Rift
-what: The same large world, begun before a closed gate; behind it lies a store of food.
+what: The same large world, begun before a closed gate; food appears behind it once it opens.
 why: Twelve separate impacts break the gate: only creatures that keep pushing open it.
 try: Watch Rift gate damage in the statistics count the damage up to twelve.
 ```
@@ -46,7 +46,7 @@ try: Watch Rift gate damage in the statistics count the damage up to twelve.
 ```card id=evo.start.river
 title: River
 what: The same large world, begun on the near bank of its river, which has a narrow and a wide ford.
-why: Huts need stone, and stone lies only on the far bank; a later generation should know its ford.
+why: Huts need stone, and it grows only across the river; a later generation should know its ford.
 try: Follow the stone: does the line take the narrow ford beside it, or the wide one far below?
 ```
 
@@ -732,7 +732,7 @@ try: Watch how long the line takes to the next place.
 title: Mines
 what: Mines and stone mined; a tribe's pick icon in the census shows it knows mining.
 why: Mining is the last rung of the ladder of crafts.
-try: Watch the first mine open in the open world.
+try: Let a tribe build an engine, then watch its camp for the first mine.
 ```
 
 ```card id=evo.hud.history
@@ -840,7 +840,7 @@ try: In LAB, pick 5, right-click, and watch the food thin out while the countdow
 ```card id=evo.hand.hunters
 title: Hunters tool
 what: In LAB, a right click releases a pack of three hunters within 2.5 units of the pointer.
-why: No more hunters walk in after them: the pack lives while it catches, then dies out.
+why: No hunters walk in to refill this pack: it lives while it catches, then dies out.
 try: In ONE LINE's LAB, pick 6, release a pack, and watch the grazers flee or fall.
 ```
 
@@ -889,7 +889,7 @@ try: Start one and watch the food thin out while the countdown runs.
 ```card id=evo.hand.hunters_button
 title: Hunters button
 what: Picks HUNTERS; then hold a finger still on the ground to release a pack of three there.
-why: No more hunters walk in after them: the pack lives while it catches, then dies out.
+why: No hunters walk in to refill this pack: it lives while it catches, then dies out.
 try: Release a pack far from everyone and watch who smells it first.
 ```
 

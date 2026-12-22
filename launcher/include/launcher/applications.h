@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 #include <kinetra/runtime/launcher.h>
@@ -47,6 +48,7 @@ struct Options {
     std::size_t demo_scenario{};
     EvoHabitat evo_habitat{EvoHabitat::one_line};
     int evo_after{};
+    std::function<void(evo::Region)> evo_started{};
     std::shared_ptr<kinetra_lab::GuideMemory> guide{};
     std::shared_ptr<kinetra_lab::Store> store{std::make_shared<kinetra_lab::MemoryStore>()};
     std::shared_ptr<kinetra_lab::RunSettings> settings{};

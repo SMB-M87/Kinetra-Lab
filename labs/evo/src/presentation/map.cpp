@@ -8,6 +8,7 @@
 #include <kinetra/runtime/ui/grip.h>
 #include <kinetra/simulation/collision_grid.h>
 #include <kinetra/view/gestures.h>
+#include <kinetra/view/ui/placement.h>
 #include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
@@ -100,18 +101,17 @@ kinetra::Aabb box_of(kinetra::ui::Rect rect) {
     return {rect.corner, rect.corner + rect.size};
 }
 
-kinetra::ui::Rect moved_into(kinetra::ui::Rect rect, kinetra::ui::Rect room) {
-    const auto low = room.corner, high = room.corner + room.size - rect.size;
-    return {
-        {std::max(low.x, std::min(rect.corner.x, high.x)), std::max(low.y, std::min(rect.corner.y, high.y))},
-        rect.size};
-}
-
-std::optional<Vec2> pressed_place(const MapContent &content, const kinetra::ui::MinimapFit &fit, float scale,
-                                  float density, Vec2 at) {
+std::optional<Vec2> pressed_place(const MapContent &content, std::span<const MapName> names,
+                                  const kinetra::ui::MinimapFit &fit, float scale, float density, Vec2 at) {
     for (const auto &mark : content.marks)
         if (kinetra::distance(fit.to_screen(mark.at), at) <= mark.radius * scale)
             return std::nullopt;
+    for (const auto &name : names)
+        if (name.rect.contains(at)) {
+            const auto &area = content.places[name.place].area;
+            const bool inside = kinetra::ui::distance_to(fit.to_screen(area), at) == 0;
+            return inside ? std::nullopt : std::optional(area.center());
+        }
     const MapPlace *nearest = nullptr;
     float least = map_place_reach * kinetra::ui::clamp_density(density);
     for (const auto &place : content.places) {
@@ -127,19 +127,33 @@ std::optional<Vec2> pressed_place(const MapContent &content, const kinetra::ui::
 }
 
 void draw_places(kinetra::Runtime &runtime, const kinetra::ui::Theme &theme, float scale,
-                 const kinetra::ui::MinimapFit &fit, std::span<const MapPlace> places) {
+                 const kinetra::ui::MinimapFit &fit, std::span<const MapPlace> places,
+                 std::span<const MapName> names) {
     for (const auto &place : places) {
         const auto box = kinetra::ui::snapped(fit.to_screen(place.area));
         kinetra::overlay::draw_outline(runtime, box.corner, box.size, std::max(1.f, scale),
                                        place.reached ? place.color : faded(place.color, waiting_outline));
     }
     const auto shade = theme.colors.surface;
-    for (const auto &name : map_names(theme, scale, fit, places)) {
+    for (const auto &name : names) {
         const auto &place = places[name.place];
         kinetra::overlay::draw_rectangle(runtime, name.rect.corner, name.rect.size, shade);
         kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::body, place.name,
                                name.rect.corner + Vec2{name_gap, name_gap} * scale, scale,
                                place.reached ? theme.colors.bright : theme.colors.dim);
+    }
+}
+
+void draw_marks_over_names(kinetra::Runtime &runtime, float scale, const kinetra::ui::MinimapFit &fit,
+                           std::span<const kinetra::ui::MinimapMark> marks, std::span<const MapName> names) {
+    const auto &camera = runtime.camera;
+    for (const auto &mark : marks) {
+        const Vec2 at = fit.to_screen(mark.at);
+        const float radius = mark.radius * scale;
+        const bool named = std::ranges::any_of(
+            names, [&](const MapName &name) { return kinetra::ui::distance_to(name.rect, at) < radius; });
+        if (named && fit.shows(at))
+            runtime.renderer().circle(camera.screen_to_world(at), camera.world_length(radius), mark.color);
     }
 }
 
@@ -186,7 +200,8 @@ std::vector<MapName> map_names(const kinetra::ui::Theme &theme, float scale,
                                             middle}};
         const auto found = [&](bool strict) {
             for (const auto corner : corners) {
-                const kinetra::ui::Rect wanted{corner, size}, rect = moved_into(wanted, fit.inner);
+                const kinetra::ui::Rect wanted{corner, size},
+                    rect = kinetra::ui::kept_inside(wanted, fit.inner);
                 if ((strict && rect != wanted) || !free(place, box_of(rect), strict))
                     continue;
                 names.push_back({place, rect});
@@ -285,7 +300,8 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
         if (actions.point.started) {
             const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
             state.pressed_at = at;
-            state.place = pressed_place(content, fit, scale, input.density, at);
+            const auto names = map_names(theme, map_name_scale(theme, camera.viewport), fit, content.places);
+            state.place = pressed_place(content, names, fit, scale, input.density, at);
         }
         if (kinetra::distance(at, state.pressed_at) > kinetra::GestureThresholds{}.click_slop)
             state.place.reset();
@@ -322,8 +338,11 @@ void draw_map(kinetra::Runtime &runtime, const Application &application) {
             areas.push_back({water, place_colors.at(static_cast<std::size_t>(Region::river))});
     const kinetra::ui::MinimapView view{content.world, areas, content.marks, content.camera};
     kinetra::ui::minimap(frame, layout->map, view, map_card);
-    draw_places(runtime, theme, map_name_scale(theme, viewport),
-                kinetra::ui::minimap_fit(frame, layout->map, content.world), content.places);
+    const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+    const float name_scale = map_name_scale(theme, viewport);
+    const auto names = map_names(theme, name_scale, fit, content.places);
+    draw_places(runtime, theme, name_scale, fit, content.places, names);
+    draw_marks_over_names(runtime, scale, fit, content.marks, names);
     kinetra::ui::button(frame, layout->button, next_group_label, next_group_card);
 }
 

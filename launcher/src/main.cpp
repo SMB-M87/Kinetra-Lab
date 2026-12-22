@@ -183,6 +183,9 @@ int main(int argc, char **argv) {
         options.page_files = kinetra_lab::page_files();
 #endif
         options.my_data = true;
+        options.evo_started = [](evo::Region start) {
+            std::cout << "Start: " << evo::region_name(start) << '\n';
+        };
         auto registrations = launcher::applications(options);
         std::optional<kinetra::LaunchSelection> initial;
         if (initial_variant)
