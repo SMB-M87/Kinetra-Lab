@@ -3293,8 +3293,8 @@ bool known_to_overlap(const Screen &screen, std::string_view one, std::string_vi
     if (one == "evo.hud.frame_times" || two == "evo.hud.frame_times") {
         const auto other = one == "evo.hud.frame_times" ? two : one;
         return (screen.touch || screen.viewport.y <= 600) &&
-               (other == "evo.lab.panel" || other == "evo.hud.map" || other == "evo.hand.toolbar" ||
-                other.ends_with("_button"));
+               (other == "evo.lab.panel" || other == "evo.lab.rule_panel" || other == "evo.hud.map" ||
+                other == "evo.hand.toolbar" || other.ends_with("_button"));
     }
     if (!statistics)
         return false;
