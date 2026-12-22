@@ -864,8 +864,8 @@ TEST_CASE("lab bindings keep m and escape inside the running session") {
 namespace {
 struct RefusingFiles final : kinetra_lab::PageFiles {
     bool download(std::string_view, std::string_view, std::string_view) override { return false; }
-    void choose() override {}
-    Choice chosen(std::string &) override { return Choice::cancelled; }
+    void choose(const kinetra_lab::FileWanted &) override {}
+    kinetra_lab::TakenIn chosen() override { return {kinetra_lab::TakenIn::State::cancelled}; }
     void restart() override {}
 };
 

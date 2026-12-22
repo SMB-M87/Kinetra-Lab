@@ -107,7 +107,7 @@ class Application {
     kinetra::FrameRateSetting frame_rate_setting;
     kinetra::DebugFolds folds{"SIMULATION"};
     kinetra::ZoomControl zoom;
-    kinetra::RateCounter frame_rate, update_rate, decision_rate;
+    kinetra::RateCounter frame_rate, update_rate{1}, decision_rate;
     std::vector<kinetra::DebugEntry> debug_entries();
     GameTick &game_tick() { return tick_; }
     std::vector<std::string_view> systems_off() const { return kinetra::systems_off(tick_, game_systems); }

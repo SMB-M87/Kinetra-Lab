@@ -108,6 +108,19 @@ bool valid_utf8(std::string_view text) {
     return true;
 }
 
+std::string shortened(std::string_view text, std::size_t limit) {
+    if (text.size() <= limit)
+        return std::string(text);
+    constexpr std::string_view ellipsis = "...";
+    const auto continues = [&text](std::size_t at) {
+        return (static_cast<unsigned char>(text[at]) & 0xc0U) == 0x80U;
+    };
+    std::size_t end = limit - std::min(limit, ellipsis.size());
+    while (end > 0 && continues(end))
+        --end;
+    return std::string(text.substr(0, end)) + std::string(ellipsis);
+}
+
 bool valid_entry_name(std::string_view name) {
     if (name.empty() || name.ends_with(".tmp"))
         return false;
@@ -642,6 +655,46 @@ std::optional<std::string> read_text_file(const fs::path &path, std::size_t limi
     if (!in)
         return std::nullopt;
     return text;
+}
+
+std::string accepted_files(const FileWanted &wanted) {
+    std::string accepted;
+    const auto add = [&accepted](std::string_view part) {
+        accepted += (accepted.empty() ? "" : ",") + std::string(part);
+    };
+    for (const auto &kind : wanted.kinds) {
+        for (const auto &extension : kind.extensions)
+            add("." + extension);
+        if (!kind.media_type.empty())
+            add(kind.media_type);
+    }
+    return accepted;
+}
+
+TakenIn taken_too_large(std::string name, std::size_t limit) {
+    const auto size = limit >= budgets::megabyte ? std::to_string(limit / budgets::megabyte) + " MB"
+                                                 : std::to_string(limit) + " bytes";
+    auto refusal = shortened(name, longest_shown_name) + " is larger than " + size + ".";
+    return {TakenIn::State::too_large, std::move(name), {}, std::move(refusal)};
+}
+
+TakenIn taken_unread(std::string name) {
+    auto refusal = "Could not read " + shortened(name, longest_shown_name) + ".";
+    return {TakenIn::State::failed, std::move(name), {}, std::move(refusal)};
+}
+
+TakenIn take_in(const fs::path &path, std::size_t limit) {
+    auto name = utf8_text((path.has_filename() ? path.filename() : path).u8string());
+    std::error_code error;
+    const auto size = fs::file_size(path, error);
+    if (error)
+        return taken_unread(std::move(name));
+    if (size > limit)
+        return taken_too_large(std::move(name), limit);
+    auto bytes = read_text_file(path, limit);
+    if (!bytes)
+        return taken_unread(std::move(name));
+    return {TakenIn::State::chosen, std::move(name), std::move(*bytes)};
 }
 
 std::shared_ptr<Store> run_store(const std::optional<std::string> &data) {
