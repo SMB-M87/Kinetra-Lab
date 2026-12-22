@@ -169,6 +169,13 @@
 </details>
 
 <details>
+<summary><b>Reversi</b> (1)</summary>
+
+- [Overview](Reversi)
+
+</details>
+
+<details>
 <summary><b>Launcher</b> (8)</summary>
 
 - [Overview](Launcher)

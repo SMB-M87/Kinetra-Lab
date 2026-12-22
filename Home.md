@@ -53,6 +53,10 @@ Creatures with small brains learn from watching the other labs, and then evoluti
 
 [Evo](Evo) tells what you see and what you can do to that world yourself.
 
+### Reversi
+
+The board game in which caught discs change color. Only its rules exist so far, so there is nothing to play yet. [Reversi](Reversi) explains them.
+
 ## Where to go next
 
 - **You want to play.** Read about [the launcher](Launcher), then the page of one lab. In every lab the `?` button explains what you point at.

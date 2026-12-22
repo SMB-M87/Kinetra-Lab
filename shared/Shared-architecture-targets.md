@@ -57,6 +57,8 @@ Demo is the picture above and nothing more. The others add something, each for a
 
 Evo's program links the school and the saves, and has no control channel yet.
 
+**Reversi** has only its logic, `kinetra_reversi_logic`: no presentation, no program and no place in the launcher. [Reversi](Reversi) tells what it holds.
+
 ## The composition roots
 
 ```mermaid
