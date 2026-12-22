@@ -2,10 +2,12 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace skatepark;
@@ -158,5 +160,102 @@ TEST_CASE("A turned part keeps its size and points its low side the right way") 
         CHECK(kinetra::length(low) == Approx(2));
         CHECK(kinetra::distance(
                   low, kinetra::rotated({2, 0}, static_cast<float>(turn) * kinetra::asin(1) / 2)) < 1e-5f);
+    }
+}
+
+TEST_CASE("A limit itself is allowed, and the first value past it is not") {
+    constexpr float endless = std::numeric_limits<float>::infinity();
+    for (const auto kind : all<PartKind>()) {
+        if (kind == PartKind::terrain)
+            continue;
+        CAPTURE(name(kind));
+        Part smallest{.kind = kind};
+        for (const auto &limit : size_limits(kind))
+            smallest.sizes[limit.size] = limit.size == Size::basin_offset ? 0 : limit.minimum;
+        CHECK(size_problem(smallest).value_or("") == "");
+        for (const auto &limit : size_limits(kind)) {
+            CAPTURE(name(limit.size));
+            const auto refused_as_limit = [&](float value) {
+                auto part = smallest;
+                part.sizes[limit.size] = value;
+                return size_problem(part).value_or("").find("out of its limits") != std::string::npos;
+            };
+            CHECK_FALSE(refused_as_limit(limit.minimum));
+            CHECK_FALSE(refused_as_limit(limit.maximum));
+            CHECK(refused_as_limit(std::nextafter(limit.minimum, -endless)));
+            CHECK(refused_as_limit(std::nextafter(limit.maximum, endless)));
+        }
+    }
+}
+
+TEST_CASE("A place or height that is no number, and an unknown kind or surface, are refused") {
+    for (const float wrong :
+         {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        auto part = bank();
+        part.place.x = wrong;
+        CHECK(size_problem(part));
+        part = bank();
+        part.place.y = wrong;
+        CHECK(size_problem(part));
+        part = bank();
+        part.base = wrong;
+        CHECK(size_problem(part));
+    }
+    auto part = bank();
+    part.kind = PartKind::count;
+    CHECK(size_problem(part));
+    part = bank();
+    part.surface = Surface::count;
+    CHECK(size_problem(part));
+}
+
+TEST_CASE("Terrain refuses two lines in the same place") {
+    auto part = terrain();
+    part.grid.across = {0, 1, 1};
+    CHECK(size_problem(part));
+}
+
+TEST_CASE("A part of several pieces is as long as its pieces together") {
+    const auto size_of = [](PartKind kind, const Sizes &sizes) {
+        const Part part{.kind = kind, .sizes = sizes};
+        REQUIRE(size_problem(part).value_or("") == "");
+        return extent(part).half_extents() * 2;
+    };
+    const auto funbox = size_of(PartKind::funbox, {{Size::length, 3},
+                                                   {Size::width, 6},
+                                                   {Size::height, 1},
+                                                   {Size::deck, 1},
+                                                   {Size::deck_width, 2},
+                                                   {Size::ledge_length, 5},
+                                                   {Size::ledge_width, 0.5f},
+                                                   {Size::ledge_height, 1.5f},
+                                                   {Size::bench_length, 2},
+                                                   {Size::bench_width, 1},
+                                                   {Size::bench_height, 0.5f}});
+    CHECK(funbox.x == Approx(4.5f));
+    CHECK(funbox.y == Approx(6));
+    const auto ledge = size_of(
+        PartKind::down_ledge,
+        {{Size::length, 3}, {Size::run, 2}, {Size::width, 0.5f}, {Size::height, 0.5f}, {Size::drop, 1}});
+    CHECK(ledge.x == Approx(5));
+    CHECK(ledge.y == Approx(0.5f));
+    const auto quarter = size_of(
+        PartKind::quarter, {{Size::radius, 2}, {Size::height, 0.8f}, {Size::width, 3}, {Size::deck, 1}});
+    CHECK(quarter.x == Approx(2.6f));
+    CHECK(quarter.y == Approx(3));
+}
+
+TEST_CASE("Quarter turns are exact") {
+    auto part = bank();
+    part.place = {10, -3};
+    const kinetra::Vec2 local{1.5f, 0.25f};
+    for (const auto &[turn, expected] :
+         {std::pair{0, kinetra::Vec2{11.5f, -2.75f}}, std::pair{2, kinetra::Vec2{9.75f, -1.5f}},
+          std::pair{4, kinetra::Vec2{8.5f, -3.25f}}, std::pair{6, kinetra::Vec2{10.25f, -4.5f}}}) {
+        CAPTURE(turn);
+        part.turn = turn;
+        const auto place = in_park(part, local);
+        CHECK(place.x == expected.x);
+        CHECK(place.y == expected.y);
     }
 }

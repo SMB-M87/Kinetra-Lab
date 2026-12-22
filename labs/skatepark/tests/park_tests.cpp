@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+
 using namespace skatepark;
 
 namespace {
@@ -88,4 +90,68 @@ TEST_CASE("The extent of a park holds every part") {
     CHECK(whole.max.x == doctest::Approx(21));
     CHECK(whole.max.y == doctest::Approx(5.25f));
     CHECK(park_extent({}).half_extents().x > 0);
+}
+
+TEST_CASE("What runs down takes the place it runs through, not only the place it starts at") {
+    const Part down_ledge{
+        .kind = PartKind::down_ledge,
+        .place = {3, 0},
+        .base = 1,
+        .sizes = {
+            {Size::length, 2}, {Size::run, 2}, {Size::width, 0.5f}, {Size::height, 0.5f}, {Size::drop, 1}}};
+    CHECK(park_problems({ground(), platform({0, 0}), down_ledge}).empty());
+    const auto problems = park_problems({ground(), platform({0, 0}), down_ledge, ledge({4.5f, 0})});
+    REQUIRE(problems.size() == 1);
+    CHECK(problems.front().part == 2);
+    CHECK(problems.front().other == 3);
+}
+
+TEST_CASE("A rail that runs up where the bank runs down does not run along it") {
+    auto against = down_rail({0, 0}, 1);
+    against.turn = turns / 2;
+    CHECK_FALSE(park_problems({bank({0, 0}), against}).empty());
+    auto turned_bank = bank({0, 0});
+    turned_bank.turn = turns / 2;
+    CHECK(park_problems({turned_bank, against}).empty());
+}
+
+TEST_CASE("The order of the parts does not change what is refused") {
+    auto park = reference_park();
+    std::ranges::reverse(park);
+    CHECK(park_problems(park).empty());
+    for (const auto &wrong : {Park{platform({0, 0}), ledge({1, 1})}, Park{ledge({1, 1}), platform({0, 0})}}) {
+        const auto problems = park_problems(wrong);
+        REQUIRE(problems.size() == 1);
+        CHECK(problems.front().part == 0);
+        CHECK(problems.front().other == 1);
+    }
+}
+
+TEST_CASE("A part on a pad on a platform stands, and at the platform's height it is in the pad") {
+    const Part pad{.kind = PartKind::pad,
+                   .base = 1,
+                   .sizes = {{Size::length, 3}, {Size::width, 3}, {Size::height, 0.25f}}};
+    CHECK(park_problems({platform({0, 0}), pad, ledge({0, 0}, 1.25f)}).empty());
+    const auto problems = park_problems({platform({0, 0}), pad, ledge({0, 0}, 1)});
+    REQUIRE(problems.size() == 1);
+    CHECK(problems.front().part == 1);
+    CHECK(problems.front().other == 2);
+}
+
+TEST_CASE("A part turned by 45 degrees takes the place of its own shape, not of a box around it") {
+    auto across_the_corner = ledge({3.5f, 3.5f});
+    across_the_corner.turn = 3;
+    CHECK(park_problems({platform({0, 0}), across_the_corner}).empty());
+    across_the_corner.place = {3.1f, 3.1f};
+    CHECK(park_problems({platform({0, 0}), across_the_corner}).size() == 1);
+}
+
+TEST_CASE("The extent of a park follows the turn of its parts") {
+    auto turned = ledge({10, 5});
+    turned.turn = 2;
+    const auto whole = park_extent({turned});
+    CHECK(whole.min.x == doctest::Approx(9.75f));
+    CHECK(whole.max.x == doctest::Approx(10.25f));
+    CHECK(whole.min.y == doctest::Approx(4));
+    CHECK(whole.max.y == doctest::Approx(6));
 }

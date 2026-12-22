@@ -86,3 +86,57 @@ TEST_CASE("The wheel zooms between the whole park and close by, and the keys sta
     CHECK(runtime.camera.position.x > start);
     CHECK(runtime.camera.position.x <= skatepark::park_extent(skatepark::reference_park()).max.x);
 }
+
+TEST_CASE("The basin of a turned bowl is drawn where the part places it") {
+    Runtime runtime("Skatepark basin", 640, 480);
+    runtime.reader().read_back(true);
+    skatepark::Part bowl{.kind = skatepark::PartKind::bowl,
+                         .place = {5, -2},
+                         .sizes = {{skatepark::Size::length, 14},
+                                   {skatepark::Size::width, 10},
+                                   {skatepark::Size::height, 2},
+                                   {skatepark::Size::radius, 1},
+                                   {skatepark::Size::basin_length, 8},
+                                   {skatepark::Size::basin_width, 1},
+                                   {skatepark::Size::basin_offset, 3}}};
+    for (int turn = 0; turn < skatepark::turns; ++turn) {
+        CAPTURE(turn);
+        bowl.turn = turn;
+        REQUIRE(skatepark::park_problems({bowl}).empty());
+        const auto session = skatepark::create_session({bowl});
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto light_at = [&](kinetra::Vec2 local) {
+            return brightness(seen_at(runtime, skatepark::in_park(bowl, local)));
+        };
+        const int deck = light_at({0, -3});
+        for (const float along : {-3.5f, 0.f, 3.5f})
+            CHECK(light_at({along, 3}) < deck);
+        CHECK(light_at({6, 3}) == deck);
+        CHECK(light_at({0, 0}) == deck);
+    }
+}
+
+TEST_CASE("What stands on a platform is seen on it, whatever the order of the parts") {
+    Runtime runtime("Skatepark order", 640, 480);
+    runtime.reader().read_back(true);
+    const skatepark::Part platform{
+        .kind = skatepark::PartKind::platform,
+        .sizes = {{skatepark::Size::length, 6}, {skatepark::Size::width, 6}, {skatepark::Size::height, 1}}};
+    const skatepark::Part pad{.kind = skatepark::PartKind::pad,
+                              .surface = skatepark::Surface::wood,
+                              .base = 1,
+                              .sizes = {{skatepark::Size::length, 2},
+                                        {skatepark::Size::width, 2},
+                                        {skatepark::Size::height, 0.25f}}};
+    for (const auto &park : {skatepark::Park{platform, pad}, skatepark::Park{pad, platform}}) {
+        const auto session = skatepark::create_session(park);
+        SyntheticInput input;
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const auto wood = seen_at(runtime, {0, 0}), concrete = seen_at(runtime, {2, 0});
+        CHECK(wood[0] > wood[2] + 50);
+        CHECK(concrete[0] < concrete[2] + 50);
+    }
+}

@@ -94,3 +94,39 @@ TEST_CASE("The grass meets the bowl's deck and the asphalt without a step") {
         CHECK(grass_at(grid, x, -46.98f) == 0);
     CHECK(grass_at(grid, -18.225f, -14.58f) == 0);
 }
+
+TEST_CASE("Wherever the grass of the reference park sinks, another part covers the hole") {
+    const auto park = reference_park();
+    const auto terrain = of_kind(PartKind::terrain).front();
+    const auto &grid = terrain.grid;
+    constexpr int samples = 10;
+    int sunk = 0, open = 0;
+    for (std::size_t row = 0; row + 1 < grid.along.size(); ++row)
+        for (std::size_t column = 0; column + 1 < grid.across.size(); ++column)
+            for (int i = 0; i < samples * samples; ++i) {
+                const int line = i / samples;
+                const float u = (static_cast<float>(i % samples) + 0.5f) / samples;
+                const float v = (static_cast<float>(line) + 0.5f) / samples;
+                const auto between = [](float a, float b, float share) { return a + (b - a) * share; };
+                const float height =
+                    between(between(grid.at(column, row), grid.at(column + 1, row), u),
+                            between(grid.at(column, row + 1), grid.at(column + 1, row + 1), u), v);
+                if (height >= 0)
+                    continue;
+                ++sunk;
+                const kinetra::Vec2 place{between(grid.across[column], grid.across[column + 1], u),
+                                          between(grid.along[row], grid.along[row + 1], v)};
+                const bool covered = std::ranges::any_of(park, [&](const Part &part) {
+                    const auto shape = footprint(part);
+                    const auto corners = shape.core();
+                    const kinetra::Aabb box{
+                        {std::min(corners[0].x, corners[2].x), std::min(corners[0].y, corners[2].y)},
+                        {std::max(corners[0].x, corners[2].x), std::max(corners[0].y, corners[2].y)}};
+                    return part.kind != PartKind::terrain && place.x >= box.min.x && place.x <= box.max.x &&
+                           place.y >= box.min.y && place.y <= box.max.y;
+                });
+                open += !covered;
+            }
+    CHECK(sunk > 0);
+    CHECK(open == 0);
+}
