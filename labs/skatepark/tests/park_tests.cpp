@@ -1,0 +1,91 @@
+#include "skatepark/park.h"
+
+#include <doctest/doctest.h>
+
+using namespace skatepark;
+
+namespace {
+
+Part platform(kinetra::Vec2 place, float base = 0) {
+    return {.kind = PartKind::platform,
+            .place = place,
+            .base = base,
+            .sizes = {{Size::length, 6}, {Size::width, 6}, {Size::height, 1}}};
+}
+Part ledge(kinetra::Vec2 place, float base = 0) {
+    return {.kind = PartKind::ledge,
+            .place = place,
+            .base = base,
+            .sizes = {{Size::length, 2}, {Size::width, 0.5f}, {Size::height, 0.5f}}};
+}
+Part bank(kinetra::Vec2 place) {
+    return {.kind = PartKind::bank,
+            .place = place,
+            .sizes = {{Size::length, 2}, {Size::width, 4}, {Size::height, 1}}};
+}
+Part down_rail(kinetra::Vec2 place, float drop) {
+    return {.kind = PartKind::down_rail,
+            .surface = Surface::metal,
+            .place = place,
+            .base = 1,
+            .sizes = {{Size::run, 2}, {Size::width, 0.05f}, {Size::height, 0.5f}, {Size::drop, drop}}};
+}
+Part ground() {
+    return {.kind = PartKind::ground,
+            .surface = Surface::asphalt,
+            .sizes = {{Size::length, 40}, {Size::width, 40}}};
+}
+
+}
+
+TEST_CASE("Parts may touch, stand on the ground and stand on a platform") {
+    CHECK(park_problems({}).empty());
+    CHECK(park_problems({ground(), platform({0, 0}), platform({6, 0}), ledge({0, 0}, 1)}).empty());
+}
+
+TEST_CASE("Two parts in the same place are refused, also when turned") {
+    const auto problems = park_problems({platform({0, 0}), ledge({1, 1})});
+    REQUIRE(problems.size() == 1);
+    CHECK(problems.front().part == 0);
+    CHECK(problems.front().other == 1);
+    CHECK(problems.front().text == "platform and ledge take the same place");
+    CHECK(park_problems({ground(), ground()}).size() == 1);
+
+    auto turned = ledge({3.6f, 0});
+    CHECK(park_problems({platform({0, 0}), turned}).size() == 1);
+    turned.turn = 2;
+    CHECK(park_problems({platform({0, 0}), turned}).empty());
+}
+
+TEST_CASE("A raised part needs something at its height below it") {
+    for (const auto &wrong : {ledge({0, 0}, 1.5f), ledge({20, 0}, 1)}) {
+        const auto problems = park_problems({platform({0, 0}), wrong});
+        REQUIRE(problems.size() == 1);
+        CHECK(problems.front().part == 1);
+        CHECK(problems.front().text == "ledge stands on nothing");
+    }
+}
+
+TEST_CASE("A rail runs down a bank only when it drops as far as the bank") {
+    CHECK(park_problems({bank({0, 0}), down_rail({0, 0}, 1)}).empty());
+    CHECK_FALSE(park_problems({bank({0, 0}), down_rail({0, 0}, 0.5f)}).empty());
+    CHECK(carries(bank({0, 0}), down_rail({0, 0}, 1)));
+    CHECK_FALSE(carries(bank({0, 0}), ledge({0, 0}, 1)));
+}
+
+TEST_CASE("A part of the wrong size is named before the places are compared") {
+    auto wrong = ledge({0, 0});
+    wrong.sizes[Size::height] = 90;
+    const auto problems = park_problems({platform({0, 0}), wrong});
+    REQUIRE(problems.size() == 1);
+    CHECK(problems.front().part == 1);
+    CHECK_FALSE(problems.front().other);
+}
+
+TEST_CASE("The extent of a park holds every part") {
+    const auto whole = park_extent({platform({0, 0}), ledge({20, 5})});
+    CHECK(whole.min.x == doctest::Approx(-3));
+    CHECK(whole.max.x == doctest::Approx(21));
+    CHECK(whole.max.y == doctest::Approx(5.25f));
+    CHECK(park_extent({}).half_extents().x > 0);
+}
