@@ -1,6 +1,6 @@
 Kinetra-Lab for Windows (64-bit), built from commit @COMMIT@
 
-Start kinetra.exe: the launcher opens Demo, Dotio, i4sim and Evo.
+Start kinetra.exe: the launcher opens Demo, Dotio, i4sim, Evo and Reversi.
 Evo's creatures go to school first, so its meadow takes a few seconds to show.
 
 Requirements: Windows 10 or later and a graphics driver with OpenGL 3.3.

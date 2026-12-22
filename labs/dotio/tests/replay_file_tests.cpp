@@ -97,6 +97,26 @@ TEST_CASE("a downloaded replay's name stays a file name whatever date the replay
     }
 }
 
+TEST_CASE("a replay file's date counts only as YYYY-MM-DD, so a long one never reaches the list (#1230)") {
+    const auto text = kept_replay();
+    const std::string line = "config date 2026-12-20";
+    REQUIRE(text.find(line) != std::string::npos);
+    for (const auto &date : {std::string(1'000'000, 'W'), std::string("2026-12-200"),
+                             std::string("20-12-2026"), std::string("2026-12-2x")}) {
+        CAPTURE(date.size());
+        auto changed = text;
+        changed.replace(changed.find(line), line.size(), "config date " + date);
+        kinetra_lab::MemoryStore store;
+        CHECK(store.write(replay_entry("20261220-000001", 42), changed));
+        const auto listed = list_replays(store);
+        REQUIRE(listed.size() == 1);
+        CHECK(listed.front().date.empty());
+    }
+    const auto opening = open_replay(text);
+    REQUIRE(opening.replay);
+    CHECK(opening.replay->date == "2026-12-20");
+}
+
 TEST_CASE("a new best replaces its difficulty's best, and the best of each difficulty stays pinned (#477)") {
     const auto hard = kept_replay();
     auto legendary = hard;

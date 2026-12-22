@@ -50,6 +50,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -605,6 +606,26 @@ TEST_CASE("Dotio's UPS meter measures against the set rate times the slow motion
     const auto off = dotio::hud_layout(application, {1280, 800});
     CHECK(off.statistics.empty());
     CHECK(off.strip.panel.size.x == 0);
+}
+
+TEST_CASE("Dotio's UPS meter stays full in every slow motion while the game keeps up (#1237)") {
+    dotio::Application application(42);
+    application.statistics = true;
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    for (std::size_t speed = 0; speed < kinetra::TimeControl::speeds.size(); ++speed) {
+        CAPTURE(application.time().speed());
+        for (int frame = 0; frame < 130; ++frame)
+            application.advance(1.0 / 60, {}, camera);
+        double least = 1;
+        for (int frame = 0; frame < 240; ++frame) {
+            application.advance(1.0 / 60, {}, camera);
+            least = std::min(
+                least, dotio::hud_layout(application, camera.viewport).statistics.back().at(1).meter.value());
+        }
+        CHECK(least >= 0.9);
+        application.time().slower();
+    }
 }
 
 TEST_CASE("Dotio's HUD bars stay where they are while both thumbs hold their sticks away from their rest "
@@ -3128,6 +3149,8 @@ namespace {
 struct FakePage final : kinetra_lab::PageFiles {
     std::vector<std::string> names, texts, media_types;
     bool refuses{};
+    std::vector<kinetra_lab::FileWanted> wanted;
+    kinetra_lab::TakenIn pick;
 
     bool download(std::string_view name, std::string_view bytes, std::string_view media_type) override {
         if (refuses)
@@ -3137,8 +3160,8 @@ struct FakePage final : kinetra_lab::PageFiles {
         media_types.emplace_back(media_type);
         return true;
     }
-    void choose() override {}
-    Choice chosen(std::string &) override { return Choice::cancelled; }
+    void choose(const kinetra_lab::FileWanted &asked) override { wanted.push_back(asked); }
+    kinetra_lab::TakenIn chosen() override { return pick; }
     void restart() override {}
 };
 
@@ -3307,6 +3330,540 @@ TEST_CASE("on the desktop, DOWNLOAD in Dotio's studio saves the kept replay in t
 }
 #endif
 
+namespace {
+struct ReplaysRun {
+    explicit ReplaysRun(Runtime &window, std::shared_ptr<kinetra_lab::PageFiles> page = nullptr)
+        : runtime(window),
+          memory(kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "dotio")) {
+        runtime.camera.pixels_per_unit = dotio::initial_zoom;
+        memory->files = std::move(page);
+        session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
+        play_to_death(*session, input, runtime.camera);
+        session->render(runtime);
+        const auto replays = dotio::list_replays(*memory->store);
+        REQUIRE_FALSE(replays.empty());
+        kept = memory->store->read(replays.front().entry).value_or("");
+        REQUIRE_FALSE(kept.empty());
+    }
+    void frame(const kinetra::Input &given) {
+        session->advance(end_frame, given, runtime.camera);
+        session->render(runtime);
+    }
+    void press(const std::optional<kinetra::ui::Rect> &button) {
+        REQUIRE(button);
+        click(*session, input, runtime.camera, button->center());
+        session->render(runtime);
+    }
+    void open_list() { press(explained_rect(*session, dotio::replays_card)); }
+    [[nodiscard]] bool watching() const {
+        return explained_rect(*session, dotio::studio_bar_card).has_value();
+    }
+    [[nodiscard]] bool listing() const {
+        return !watching() && !explained_rect(*session, dotio::end_screen_card) &&
+               explained_rect(*session, dotio::replays_card);
+    }
+    [[nodiscard]] std::ptrdiff_t list_parts() const {
+        return std::ranges::count_if(session->explained().entries(),
+                                     [](const auto &entry) { return entry.card == dotio::replays_card; });
+    }
+
+    Runtime &runtime;
+    std::shared_ptr<kinetra_lab::GuideMemory> memory;
+    std::unique_ptr<dotio::Session> session;
+    SyntheticInput input;
+    std::string kept;
+};
+
+constexpr std::ptrdiff_t list_parts_with_open = 6;
+
+struct TemporaryReplay {
+    TemporaryReplay() = default;
+    ~TemporaryReplay() {
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+    }
+    TemporaryReplay(const TemporaryReplay &) = delete;
+    TemporaryReplay &operator=(const TemporaryReplay &) = delete;
+    void write(const std::string &bytes) const { std::ofstream(path, std::ios::binary) << bytes; }
+    [[nodiscard]] std::string text() const { return kinetra_lab::utf8_text(path.u8string()); }
+
+    std::filesystem::path path =
+        std::filesystem::temp_directory_path() /
+        ("dotio-replay-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+         ".txt");
+};
+}
+
+TEST_CASE("on a page, OPEN A FILE in Dotio's list asks for a replay and opens the one chosen (#475)") {
+    Runtime runtime("Dotio replay chosen", 1280, 800);
+    const auto page = std::make_shared<FakePage>();
+    ReplaysRun run(runtime, page);
+    run.open_list();
+    REQUIRE(run.list_parts() == list_parts_with_open);
+    const auto open = last_explained_rect(*run.session, dotio::replays_card);
+    run.press(open);
+    REQUIRE(page->wanted.size() == 1);
+    CHECK(kinetra_lab::accepted_files(page->wanted.front()) == ".txt,text/plain");
+    CHECK(page->wanted.front().limit == dotio::replay_file_limit);
+    run.frame(run.input.next_frame());
+    CHECK(run.listing());
+
+    page->pick = {kinetra_lab::TakenIn::State::cancelled};
+    run.frame(run.input.next_frame());
+    CHECK(run.listing());
+
+    page->pick = {};
+    run.press(open);
+    page->pick = kinetra_lab::taken_too_large("film.txt", dotio::replay_file_limit);
+    run.frame(run.input.next_frame());
+    CHECK(run.listing());
+
+    page->pick = {};
+    run.press(open);
+    CHECK(page->wanted.size() == 3);
+    page->pick = {kinetra_lab::TakenIn::State::chosen, "run.txt", run.kept};
+    run.frame(run.input.next_frame());
+    CHECK(run.watching());
+}
+
+TEST_CASE("a file chosen while a new Dotio run plays waits for the list, one chosen at its end opens at once "
+          "(#475)") {
+    Runtime runtime("Dotio replay held", 1280, 800);
+    const TemporaryReplay file;
+    ReplaysRun run(runtime);
+    file.write(run.kept);
+    run.frame(run.input.cancel_file().next_frame());
+    CHECK(run.session->end_screen());
+    CHECK_FALSE(run.listing());
+    run.frame(run.input.fail_file("broken").next_frame());
+    CHECK_FALSE(run.listing());
+    run.frame(run.input.choose_file(file.text()).next_frame());
+    CHECK(run.watching());
+    run.frame(run.input.tap(Key::escape).next_frame());
+    REQUIRE(run.listing());
+    run.frame(run.input.fail_file("broken").next_frame());
+    CHECK(run.listing());
+    run.frame(run.input.tap(Key::escape).next_frame());
+    REQUIRE(run.session->end_screen());
+
+    run.frame(run.input.tap(Key::enter).next_frame());
+    REQUIRE_FALSE(run.session->end_screen());
+    run.frame(run.input.choose_file(file.text()).next_frame());
+    run.frame(run.input.next_frame());
+    CHECK_FALSE(run.watching());
+    CHECK_FALSE(run.session->application().simulation().round_over());
+    run.session->application().simulation().end_round(dotio::DeathCause::arrow, {-1, 0});
+    REQUIRE(frames_until_end_screen(*run.session, run.input, runtime.camera, 600) < 600);
+    for (int frame = 0; frame < 40; ++frame)
+        run.frame(run.input.next_frame());
+    CHECK_MESSAGE(run.session->end_screen(), "the end screen is not taken over by an older choice");
+    CHECK_FALSE(run.watching());
+    run.open_list();
+    run.frame(run.input.next_frame());
+    CHECK(run.watching());
+}
+
+TEST_CASE("a file chosen while a Dotio run played takes over neither WATCH nor a dropped replay (#475)") {
+    Runtime runtime("Dotio replay kept waiting", 1280, 800);
+    const TemporaryReplay replay, other;
+    ReplaysRun run(runtime);
+    replay.write(run.kept);
+    other.write("a shopping list");
+    run.frame(run.input.tap(Key::enter).next_frame());
+    REQUIRE_FALSE(run.session->end_screen());
+    run.frame(run.input.choose_file(other.text()).next_frame());
+    run.session->application().simulation().end_round(dotio::DeathCause::arrow, {-1, 0});
+    REQUIRE(frames_until_end_screen(*run.session, run.input, runtime.camera, 600) < 600);
+    for (int frame = 0; frame < 40; ++frame)
+        run.frame(run.input.next_frame());
+    REQUIRE(run.session->end_screen());
+
+    SUBCASE("WATCH shows the run that just ended") {
+        run.press(explained_rect(*run.session, dotio::studio_card));
+    }
+    SUBCASE("a replay dropped on the end screen opens") {
+        run.frame(run.input.drop(replay.text()).next_frame());
+    }
+    CHECK(run.watching());
+    run.frame(run.input.next_frame());
+    CHECK(run.watching());
+    CHECK_FALSE(run.listing());
+}
+
+TEST_CASE("the refusal of a dropped file stays in REPLAYS while a chosen replay waits (#475)") {
+    Runtime runtime("Dotio refusal kept", 1280, 800);
+    const TemporaryReplay replay, other;
+    ReplaysRun run(runtime);
+    replay.write(run.kept);
+    other.write("a shopping list");
+    run.frame(run.input.tap(Key::enter).next_frame());
+    REQUIRE_FALSE(run.session->end_screen());
+    run.frame(run.input.choose_file(replay.text()).next_frame());
+    run.session->application().simulation().end_round(dotio::DeathCause::arrow, {-1, 0});
+    REQUIRE(frames_until_end_screen(*run.session, run.input, runtime.camera, 600) < 600);
+    for (int frame = 0; frame < 40; ++frame)
+        run.frame(run.input.next_frame());
+    REQUIRE(run.session->end_screen());
+
+    run.frame(run.input.drop(other.text()).next_frame());
+    for (int frame = 0; frame < 5; ++frame) {
+        CHECK(run.listing());
+        CHECK_FALSE(run.watching());
+        run.frame(run.input.next_frame());
+    }
+    run.frame(run.input.tap(Key::escape).next_frame());
+    REQUIRE_FALSE(run.listing());
+    for (int frame = 0; frame < 40; ++frame)
+        run.frame(run.input.next_frame());
+    CHECK_FALSE(run.watching());
+    run.press(explained_rect(*run.session, dotio::replays_card));
+    run.frame(run.input.next_frame());
+    CHECK(run.watching());
+}
+
+TEST_CASE("a file chosen in the frame of a drop waits for REPLAYS, one chosen in the studio opens (#475)") {
+    Runtime runtime("Dotio replay chosen and dropped", 1280, 800);
+    const TemporaryReplay replay, other;
+    ReplaysRun run(runtime);
+    replay.write(run.kept);
+    other.write("a shopping list");
+    run.input.choose_file(other.text());
+    run.frame(run.input.drop(replay.text()).next_frame());
+    CHECK(run.watching());
+    run.frame(run.input.next_frame());
+    REQUIRE(run.watching());
+
+    SUBCASE("back in REPLAYS the waiting file opens, once") {
+        other.write(run.kept);
+        run.input.choose_file(other.text());
+        run.frame(run.input.drop(replay.text()).next_frame());
+        run.frame(run.input.tap(Key::escape).next_frame());
+        REQUIRE(run.listing());
+        run.frame(run.input.next_frame());
+        CHECK(run.watching());
+        run.frame(run.input.tap(Key::escape).next_frame());
+        run.frame(run.input.next_frame());
+        CHECK(run.listing());
+    }
+    SUBCASE("an answer in the studio is taken at once") {
+        run.frame(run.input.choose_file(other.text()).next_frame());
+        CHECK(run.listing());
+    }
+}
+
+TEST_CASE("a replay that starts with a byte-order mark opens and is kept without it (#475)") {
+    Runtime runtime("Dotio replay with a mark", 1280, 800);
+    const auto page = std::make_shared<FakePage>();
+    const TemporaryReplay file;
+    std::optional<ReplaysRun> run;
+    const auto marked = [&] { return "\xEF\xBB\xBF" + run->kept; };
+    SUBCASE("dropped") {
+        run.emplace(runtime);
+        file.write(marked());
+        run->frame(run->input.drop(file.text()).next_frame());
+    }
+    SUBCASE("chosen in the dialog") {
+        run.emplace(runtime);
+        file.write(marked());
+        run->frame(run->input.choose_file(file.text()).next_frame());
+    }
+    SUBCASE("chosen on a page") {
+        run.emplace(runtime, page);
+        run->open_list();
+        run->press(last_explained_rect(*run->session, dotio::replays_card));
+        page->pick = {kinetra_lab::TakenIn::State::chosen, "run.txt", marked()};
+        run->frame(run->input.next_frame());
+    }
+    REQUIRE(run);
+    CHECK(run->watching());
+    int kept = 0;
+    for (const auto &entry : run->memory->store->entries())
+        if (entry.name.starts_with(dotio::replay_folder)) {
+            CHECK(run->memory->store->read(entry.name) == run->kept);
+            ++kept;
+        }
+    CHECK(kept >= 2);
+}
+
+TEST_CASE("a file dropped while a Dotio run plays opens nothing, then or later (#477)") {
+    Runtime runtime("Dotio replay dropped in play", 1280, 800);
+    const TemporaryReplay file;
+    ReplaysRun run(runtime);
+    file.write(run.kept);
+    run.frame(run.input.tap(Key::enter).next_frame());
+    REQUIRE_FALSE(run.session->end_screen());
+    run.frame(run.input.drop(file.text()).next_frame());
+    run.frame(run.input.next_frame());
+    CHECK_FALSE(run.watching());
+    CHECK_FALSE(run.listing());
+    run.session->application().simulation().end_round(dotio::DeathCause::arrow, {-1, 0});
+    REQUIRE(frames_until_end_screen(*run.session, run.input, runtime.camera, 600) < 600);
+    for (int frame = 0; frame < 40; ++frame)
+        run.frame(run.input.next_frame());
+    run.open_list();
+    run.frame(run.input.next_frame());
+    CHECK(run.listing());
+}
+
+TEST_CASE("Dotio's REPLAYS keeps a long refusal inside the panel (#475)") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Dotio replays refusal", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        const TemporaryReplay one_line;
+        one_line.write(std::string(4000, 'x'));
+        ReplaysRun run(runtime);
+        run.open_list();
+        struct Picture {
+            kinetra::FramePixels pixels;
+            kinetra::ui::Rect rows;
+        };
+        const auto refused = [&run, &runtime](const std::string &path) {
+            run.frame(run.input.choose_file(path).next_frame());
+            run.frame(run.input.next_frame());
+            REQUIRE(run.listing());
+            const auto rows = explained_rect(*run.session, dotio::replays_card, 1);
+            REQUIRE(rows);
+            return Picture{runtime.reader().frame(), *rows};
+        };
+        const auto brief = refused("none.txt");
+        for (const auto &path : {std::string(251, 'W') + ".txt", one_line.text()}) {
+            CAPTURE(path);
+            const auto shown = refused(path);
+            int changed = 0;
+            for (int y = 0; y < static_cast<int>(brief.rows.top()) - 2; ++y)
+                for (int x = 0; x < static_cast<int>(size.x); ++x)
+                    changed += shown.pixels.pixel(x, y) != brief.pixels.pixel(x, y);
+            CHECK_MESSAGE(changed == 0, "the refusal is drawn over the title or above the panel");
+            CHECK_MESSAGE(shown.rows.size.y > 0, "the refusal leaves no room for the replays");
+        }
+    }
+}
+
+TEST_CASE("a file that is no replay is refused without holding Dotio up, however long its line (#475)") {
+    Runtime runtime("Dotio replay refused", 1280, 800);
+    const TemporaryReplay file;
+    ReplaysRun run(runtime);
+    file.write(std::string(std::size_t{1} << 19U, 'x'));
+    const auto start = std::chrono::steady_clock::now();
+    run.frame(run.input.choose_file(file.text()).next_frame());
+    const std::chrono::duration<double> spent = std::chrono::steady_clock::now() - start;
+    CHECK(run.listing());
+    CHECK_MESSAGE(spent.count() < 1, "one frame took ", spent.count(), " seconds");
+}
+
+TEST_CASE("no note of Dotio's REPLAYS takes the room of the replays, however long or tall (#475)") {
+    dotio::ReplayList long_note({}, true);
+    std::string characters;
+    while (characters.size() < 4000)
+        characters += "\xe6\x9d\xb1";
+    long_note.set_note({characters, true});
+    CHECK(long_note.note().bad);
+    CHECK(long_note.note().text.size() <= dotio::longest_list_note);
+    CHECK(long_note.note().text.ends_with("..."));
+    CHECK(kinetra_lab::valid_utf8(long_note.note().text));
+
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 800}, kinetra::Vec2{390, 844},
+                                     kinetra::Vec2{844, 390}, kinetra::Vec2{320, 480}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Dotio replays notes", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        struct Picture {
+            kinetra::FramePixels pixels;
+            kinetra::ui::Rect rows, button;
+        };
+        const auto picture = [&](const std::string &note) {
+            dotio::ReplayList list({}, true);
+            list.set_note({note, true});
+            const auto input = SyntheticInput{}.next_frame();
+            kinetra::ui::FrameState state;
+            runtime.begin();
+            kinetra::ui::Frame frame(input, dotio::theme(), kinetra::DebugMenu::scale(size), state, &runtime);
+            list.frame(frame, {{0, 0}, size}, true);
+            runtime.end();
+            const auto &entries = frame.explained().entries();
+            REQUIRE(entries.size() == 6);
+            return Picture{runtime.reader().frame(), entries[1].rect, entries[2].rect};
+        };
+        const auto brief = picture("Could not read none.txt.");
+        const std::string path = "Saved to /" + std::string(4000, 'W') + "/dotio-replay-42.txt.";
+        const std::string tall = "Could not read " + std::string(70, '\n') + ".txt.";
+        for (const auto &note : {path, tall, std::string(4000, 'W')}) {
+            CAPTURE(note.substr(0, 20));
+            const auto shown = picture(note);
+            CHECK(shown.rows.size.y * 5 > (shown.button.top() - shown.rows.top()) * 2);
+            int changed = 0;
+            for (int y = 0; y < static_cast<int>(shown.rows.bottom()) - 3; ++y)
+                for (int x = 0; x < static_cast<int>(size.x); ++x)
+                    changed += shown.pixels.pixel(x, y) != brief.pixels.pixel(x, y);
+            CHECK_MESSAGE(changed == 0, "the note is drawn over the replays or the title");
+        }
+    }
+}
+
+TEST_CASE("Dotio's REPLAYS keeps its hint and its notes inside the panel, on a phone too (#475)") {
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{980, 730}, kinetra::Vec2{430, 932}, kinetra::Vec2{390, 844},
+          kinetra::Vec2{844, 390}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Dotio replays hint", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        const auto theme = dotio::theme();
+        struct Picture {
+            kinetra::FramePixels pixels;
+            kinetra::ui::Rect panel, rows, button;
+        };
+        const auto picture = [&](bool can_open, bool dialog, const std::string &note) {
+            dotio::ReplayList list({}, can_open, dialog);
+            list.set_note({note, true});
+            const auto input = SyntheticInput{}.next_frame();
+            kinetra::ui::FrameState state;
+            runtime.begin();
+            kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(size), state, &runtime);
+            list.frame(frame, {{0, 0}, size}, true);
+            runtime.end();
+            const auto &entries = frame.explained().entries();
+            REQUIRE(entries.size() == (can_open ? 6 : 5));
+            return Picture{runtime.reader().frame(), entries[0].rect, entries[1].rect, entries[2].rect};
+        };
+        const auto lit = [](const Picture &shown, float left, float right, float top, float bottom) {
+            const auto background = shown.pixels.pixel(static_cast<int>(shown.panel.left()) + 4,
+                                                       static_cast<int>(shown.rows.bottom()) + 3);
+            int count = 0;
+            for (int y = static_cast<int>(top); y < static_cast<int>(bottom); ++y)
+                for (int x = static_cast<int>(left); x < static_cast<int>(right); ++x)
+                    count += shown.pixels.pixel(x, y) != background;
+            return count;
+        };
+        const std::string path = "Saved to /home/someone/with-a-long-name/Downloads/dotio-replay-42.txt.";
+        for (const auto &shown : {picture(false, false, ""), picture(true, false, ""),
+                                  picture(true, true, ""), picture(true, true, path)}) {
+            CHECK(shown.rows.size.y > 0);
+            const float top = shown.rows.bottom() + 2, bottom = shown.button.top() - 2;
+            CHECK_MESSAGE(lit(shown, shown.rows.left(), shown.rows.right(), top, bottom) > 50,
+                          "the line is drawn between the rows and the buttons");
+            CHECK_MESSAGE(lit(shown, shown.rows.right() + 1, shown.panel.right() - 3, top, bottom) == 0,
+                          "the line runs past the rows");
+        }
+    }
+}
+
+#if defined(__linux__) && !defined(__EMSCRIPTEN__)
+namespace {
+class DialogDesktop {
+  public:
+    explicit DialogDesktop(const std::string &script)
+        : folder_(std::filesystem::temp_directory_path() /
+                  ("dotio-dialog-" +
+                   std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        std::filesystem::create_directory(folder_);
+        const auto program = folder_ / "zenity";
+        std::ofstream(program) << "#!/bin/sh\nhere='" << folder_.string() << "'\n" << script;
+        std::filesystem::permissions(program, std::filesystem::perms::owner_all);
+        set("PATH", folder_.string());
+        set("XDG_CURRENT_DESKTOP", "");
+        set("DISPLAY", ":0");
+    }
+    DialogDesktop(const DialogDesktop &) = delete;
+    DialogDesktop &operator=(const DialogDesktop &) = delete;
+    ~DialogDesktop() {
+        for (const auto &[name, value] : before_)
+            value ? ::setenv(name, value->c_str(), 1) : ::unsetenv(name);
+        std::error_code ignored;
+        std::filesystem::remove_all(folder_, ignored);
+    }
+    [[nodiscard]] const std::filesystem::path &folder() const { return folder_; }
+
+  private:
+    void set(const char *name, const std::string &value) {
+        const char *old = std::getenv(name);
+        before_.emplace_back(name, old ? std::optional<std::string>(old) : std::nullopt);
+        ::setenv(name, value.c_str(), 1);
+    }
+    std::filesystem::path folder_;
+    std::vector<std::pair<const char *, std::optional<std::string>>> before_;
+};
+}
+
+TEST_CASE("on the desktop, OPEN A FILE in Dotio's list opens the system's dialog and its replay (#475)") {
+    const DialogDesktop desktop("for word in \"$@\"; do echo \"$word\"; done > \"$here/asked\"\n"
+                                "echo \"$here/run.txt\"\n");
+    Runtime runtime("Dotio replay dialog", 1280, 800);
+    REQUIRE(runtime.can_open_file());
+    ReplaysRun run(runtime);
+    std::ofstream(desktop.folder() / "run.txt", std::ios::binary) << run.kept;
+    run.open_list();
+    REQUIRE(run.list_parts() == list_parts_with_open);
+    CHECK_FALSE(std::filesystem::exists(desktop.folder() / "asked"));
+    run.press(last_explained_rect(*run.session, dotio::replays_card));
+    for (int frame = 0; frame < 3000 && !run.watching(); ++frame) {
+        REQUIRE(runtime.poll(false));
+        run.frame(runtime.input());
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    CHECK(run.watching());
+    std::ifstream in(desktop.folder() / "asked");
+    const std::string asked{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    CHECK(asked.find("--title=Open a Dotio replay") != std::string::npos);
+    CHECK(asked.find("Dotio replays") != std::string::npos);
+}
+
+TEST_CASE("OPEN A FILE opens one dialog at a time, and a cancel leaves Dotio's list as it was (#475)") {
+    const DialogDesktop desktop("echo asked >> \"$here/asked\"\n"
+                                "while [ ! -e \"$here/close\" ]; do /bin/sleep 0.01; done\n"
+                                "exit 1\n");
+    const auto asked = [&desktop] {
+        std::ifstream in(desktop.folder() / "asked");
+        return std::count(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>(), '\n');
+    };
+    Runtime runtime("Dotio replay dialog cancelled", 1280, 800);
+    ReplaysRun run(runtime);
+    const auto frames_until = [&](const auto &done, int most) {
+        for (int frame = 0; frame < most && !done(); ++frame) {
+            REQUIRE(runtime.poll(false));
+            run.frame(runtime.input());
+            std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        }
+        return done();
+    };
+    const auto never = [] { return false; };
+    run.open_list();
+    const auto open = last_explained_rect(*run.session, dotio::replays_card);
+    run.press(open);
+    REQUIRE(frames_until([&] { return asked() == 1; }, 2000));
+    run.press(open);
+    frames_until(never, 40);
+    CHECK_MESSAGE(asked() == 1, "a second press opens no second dialog");
+
+    std::ofstream(desktop.folder() / "close") << "";
+    REQUIRE(frames_until([&] { return runtime.input().file.has_value(); }, 2000));
+    CHECK(runtime.input().file->outcome == kinetra::FileOutcome::cancelled);
+    frames_until(never, 40);
+    CHECK(run.listing());
+    CHECK_MESSAGE(asked() == 1, "the refused press is not kept for later");
+
+    run.press(open);
+    CHECK(frames_until([&] { return asked() == 2; }, 2000));
+    CHECK(run.listing());
+}
+
+TEST_CASE("a desktop without a file dialog has no OPEN A FILE, and a dropped replay opens (#475)") {
+    const DialogDesktop desktop("");
+    std::filesystem::remove(desktop.folder() / "zenity");
+    Runtime runtime("Dotio replay without dialog", 1280, 800);
+    REQUIRE_FALSE(runtime.can_open_file());
+    ReplaysRun run(runtime);
+    const auto file = desktop.folder() / "run.txt";
+    std::ofstream(file, std::ios::binary) << run.kept;
+    run.open_list();
+    CHECK(run.list_parts() == list_parts_with_open - 1);
+    run.frame(run.input.drop((desktop.folder() / "none.txt").string()).next_frame());
+    CHECK(run.listing());
+    run.frame(run.input.drop(file.string()).next_frame());
+    CHECK(run.watching());
+}
+#endif
+
 TEST_CASE("on a phone upright and on its side, Dotio's death overview draws the killcam, and a tap reaches "
           "WATCH, REPLAYS and LAUNCHER (#1168)") {
     for (const kinetra::Vec2 size : {kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390},
@@ -3361,6 +3918,315 @@ TEST_CASE("on a phone upright and on its side, Dotio's death overview draws the 
         CHECK_MESSAGE(session->request() == kinetra::SessionRequest::menu, "a tap on LAUNCHER leaves");
         CHECK(session->application().simulation().round_over());
     }
+}
+
+namespace {
+std::vector<dotio::ListedReplay> widest_replays() {
+    std::vector<dotio::ListedReplay> replays;
+    for (int row = 0; row < 14; ++row)
+        replays.push_back({.entry = std::to_string(row),
+                           .seed = 4294967295u - static_cast<std::uint32_t>(row),
+                           .difficulty = dotio::Difficulty::legendary,
+                           .kills = 1234,
+                           .ticks = static_cast<std::uint64_t>(dotio::Application::real_time_ups) * 5999,
+                           .date = "2026-12-21",
+                           .best = row < 4});
+    return replays;
+}
+
+struct ListPicture {
+    kinetra::FramePixels pixels;
+    kinetra::ui::Rect panel, rows;
+};
+
+ListPicture list_picture(Runtime &runtime, dotio::ReplayList &list) {
+    const auto input = SyntheticInput{}.next_frame();
+    const Vec2 viewport = runtime.camera.viewport;
+    const auto theme = dotio::theme();
+    kinetra::ui::FrameState state;
+    runtime.begin();
+    kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(viewport), state, &runtime);
+    list.frame(frame, {{0, 0}, viewport}, true);
+    runtime.end();
+    const auto &entries = frame.explained().entries();
+    REQUIRE(entries.size() >= 2);
+    return {runtime.reader().frame(), entries[0].rect, entries[1].rect};
+}
+
+int lit_pixels_right_of_panel(const ListPicture &picture) {
+    const auto background = picture.pixels.pixel(0, 0);
+    int count = 0;
+    for (int y = 0; y < picture.pixels.height; ++y)
+        for (int x = static_cast<int>(std::ceil(picture.panel.right())) + 1; x < picture.pixels.width; ++x)
+            count += picture.pixels.pixel(x, y)[1] > background[1] + 8;
+    return count;
+}
+
+int differing_pixels(const ListPicture &a, const ListPicture &b, bool inside_rows) {
+    REQUIRE(a.pixels.width == b.pixels.width);
+    REQUIRE(a.pixels.height == b.pixels.height);
+    int count = 0;
+    for (int y = 0; y < a.pixels.height; ++y)
+        for (int x = 0; x < a.pixels.width; ++x)
+            count += a.rows.contains({float(x) + 0.5f, float(y) + 0.5f}) == inside_rows &&
+                     a.pixels.pixel(x, y) != b.pixels.pixel(x, y);
+    return count;
+}
+}
+
+TEST_CASE("on a phone 360 to 430 wide every row of Dotio's REPLAYS stays inside the panel and shows its "
+          "whole run (#1230)") {
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{360, 640}, Vec2{360, 800}, Vec2{430, 932}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        Runtime runtime("Dotio replays phone", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        for (const bool can_open : {false, true}) {
+            CAPTURE(can_open);
+            dotio::ReplayList none({}, can_open), full(widest_replays(), can_open);
+            const auto empty = list_picture(runtime, none), shown = list_picture(runtime, full);
+            CHECK(shown.panel.right() <= size.x);
+            CHECK(shown.rows.right() <= shown.panel.right());
+            CHECK_MESSAGE(lit_pixels_right_of_panel(empty) == 0, "the empty list's text runs past the panel");
+            CHECK_MESSAGE(lit_pixels_right_of_panel(shown) == 0, "a row runs past the panel");
+            CHECK_MESSAGE(differing_pixels(shown, empty, false) == 0, "a row runs past the list");
+            CHECK(differing_pixels(shown, empty, true) > 0);
+
+            const auto changed = [&](auto change) {
+                auto replays = widest_replays();
+                change(replays.front());
+                dotio::ReplayList other(std::move(replays), can_open);
+                return differing_pixels(shown, list_picture(runtime, other), true);
+            };
+            CHECK_MESSAGE(changed([](auto &run) { run.best = false; }) > 0, "BEST shows");
+            CHECK_MESSAGE(changed([](auto &run) { run.difficulty = dotio::Difficulty::easy; }) > 0,
+                          "the difficulty shows");
+            CHECK_MESSAGE(changed([](auto &run) { run.ticks /= 2; }) > 0, "the length shows");
+            CHECK_MESSAGE(changed([](auto &run) { run.kills = 1235; }) > 0, "the kills show");
+            CHECK_MESSAGE(changed([](auto &run) { run.seed -= 5; }) > 0, "the seed's last digit shows");
+            CHECK_MESSAGE(changed([](auto &run) { run.date = "2026-12-22"; }) > 0,
+                          "the date's last digit shows");
+        }
+    }
+}
+
+TEST_CASE("on a phone a tap on either line of a Dotio replay selects it, and PLAY opens that one (#1230)") {
+    const Vec2 size{390, 844};
+    const auto theme = dotio::theme();
+    const float scale = kinetra::DebugMenu::scale(size);
+    kinetra::ui::FrameState state;
+    dotio::ReplayList list(widest_replays(), true);
+    const auto step = [&](const kinetra::Input &input, std::vector<kinetra::ui::Rect> &rects) {
+        kinetra::ui::Frame frame(input, theme, scale, state);
+        const auto choice = list.frame(frame, {{0, 0}, size}, false);
+        rects.clear();
+        for (const auto &entry : frame.explained().entries())
+            rects.push_back(entry.rect);
+        return choice;
+    };
+    SyntheticInput input;
+    std::vector<kinetra::ui::Rect> rects;
+    step(input.next_frame(), rects);
+    REQUIRE(rects.size() == 6);
+    const auto rows = rects[1], play = rects[3];
+    const float row = (theme.metrics.row_height + theme.metrics.gap +
+                       kinetra::ui::text_height(theme, kinetra::ui::TextRole::body)) *
+                      scale;
+    int finger = 0;
+    for (const std::size_t item : {std::size_t{0}, std::size_t{3}, std::size_t{7}})
+        for (const float line : {0.25f, 0.75f}) {
+            CAPTURE(item);
+            CAPTURE(line);
+            const Vec2 at{rows.center().x, rows.top() + (static_cast<float>(item) + line) * row};
+            CHECK(step(input.touch_tap(++finger, at).next_frame(), rects).action == dotio::ListAction::none);
+            step(input.next_frame(), rects);
+            const auto choice = step(input.touch_tap(++finger, play.center()).next_frame(), rects);
+            CHECK(choice.action == dotio::ListAction::play);
+            CHECK(choice.index == item);
+            step(input.next_frame(), rects);
+        }
+}
+
+TEST_CASE("on a desktop window Dotio's REPLAYS keeps one line per replay (#1230)") {
+    for (const Vec2 size : {Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        CAPTURE(size.x);
+        Runtime runtime("Dotio replays desktop", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        dotio::ReplayList list(widest_replays(), true);
+        const auto shown = list_picture(runtime, list);
+        std::vector<std::string> items;
+        for (const auto &replay : widest_replays())
+            items.push_back(dotio::listed_text(replay));
+        CHECK(items.front() == "BEST  LEGENDARY  99:59  1234 KILLS  SEED 4294967295  2026-12-21");
+        const auto theme = dotio::theme();
+        const auto none = SyntheticInput{}.next_frame();
+        kinetra::ui::FrameState state;
+        kinetra::ui::ListState selected;
+        runtime.begin();
+        kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, &runtime);
+        kinetra::ui::panel(frame, shown.panel, "REPLAYS", dotio::replays_card);
+        kinetra::ui::list(frame, shown.rows, items, selected, dotio::replays_card);
+        runtime.end();
+        const ListPicture plain{runtime.reader().frame(), shown.panel, shown.rows};
+        CHECK(differing_pixels(shown, plain, true) == 0);
+    }
+}
+
+namespace {
+struct ReplaysHand {
+    dotio::ReplayList &list;
+    kinetra::ui::FrameState state{};
+    SyntheticInput input{};
+    std::vector<kinetra::ui::Rect> rects{};
+    int finger{};
+
+    dotio::ListChoice step(Vec2 size) {
+        const auto theme = dotio::theme();
+        const kinetra::Input now = input.next_frame();
+        kinetra::ui::Frame frame(now, theme, kinetra::DebugMenu::scale(size), state);
+        const auto choice = list.frame(frame, {{0, 0}, size}, false);
+        rects.clear();
+        for (const auto &entry : frame.explained().entries())
+            rects.push_back(entry.rect);
+        REQUIRE(rects.size() == 6);
+        return choice;
+    }
+    dotio::ListChoice tap(Vec2 size, Vec2 at) {
+        input.touch_tap(++finger, at);
+        const auto choice = step(size);
+        step(size);
+        return choice;
+    }
+    void drag(Vec2 size, Vec2 from, Vec2 by) {
+        input.touch_down(++finger, from);
+        step(size);
+        for (int part = 1; part <= 20; ++part) {
+            input.touch_move(finger, from + by * (static_cast<float>(part) / 20));
+            step(size);
+        }
+        input.touch_up(finger);
+        step(size);
+        step(size);
+    }
+    std::size_t played(Vec2 size) {
+        const auto choice = tap(size, rects[3].center());
+        CHECK(choice.action == dotio::ListAction::play);
+        return choice.index;
+    }
+    Vec2 first_row() const { return {rects[1].center().x, rects[1].top() + 4}; }
+};
+}
+
+TEST_CASE("on a phone the keys and a finger reach the last of Dotio's replays and stop there (#1230)") {
+    const Vec2 size{360, 640};
+    std::vector<dotio::ListedReplay> many;
+    for (int copy = 0; copy < 3; ++copy)
+        for (auto &replay : widest_replays())
+            many.push_back(std::move(replay));
+    const std::size_t last = many.size() - 1;
+    SUBCASE("the keys") {
+        dotio::ReplayList list(many, true);
+        ReplaysHand hand{list};
+        hand.step(size);
+        hand.tap(size, hand.first_row());
+        for (std::size_t press = 0; press < last + 3; ++press) {
+            hand.input.tap(Key::down);
+            hand.step(size);
+        }
+        CHECK(hand.played(size) == last);
+        hand.tap(size, hand.first_row());
+        const std::size_t top = hand.played(size);
+        CHECK(top > 0);
+        CHECK(top < last);
+    }
+    SUBCASE("a finger") {
+        dotio::ReplayList list(many, true);
+        ReplaysHand hand{list};
+        hand.step(size);
+        const auto rows = hand.rects[1];
+        for (int drag = 0; drag < 12; ++drag)
+            hand.drag(size, {rows.center().x, rows.bottom() - 8}, {0, 16 - rows.size.y});
+        hand.tap(size, hand.first_row());
+        CHECK(hand.played(size) > 0);
+        std::size_t lowest = 0;
+        for (float y = rows.top() + 4; y < rows.bottom(); y += 8) {
+            hand.tap(size, {rows.center().x, y});
+            lowest = std::max(lowest, hand.played(size));
+        }
+        CHECK(lowest == last);
+        for (int drag = 0; drag < 12; ++drag)
+            hand.drag(size, {rows.center().x, rows.top() + 8}, {0, rows.size.y - 16});
+        hand.tap(size, hand.first_row());
+        CHECK(hand.played(size) == 0);
+    }
+}
+
+TEST_CASE("turning the phone keeps the chosen Dotio replay (#1230)") {
+    const Vec2 upright{390, 844}, wide{1280, 800};
+    dotio::ReplayList list(widest_replays(), true);
+    ReplaysHand hand{list};
+    hand.step(upright);
+    hand.tap(upright, hand.first_row());
+    for (int press = 0; press < 9; ++press) {
+        hand.input.tap(Key::down);
+        hand.step(upright);
+    }
+    hand.step(wide);
+    CHECK(hand.played(wide) == 9);
+    hand.step(upright);
+    CHECK(hand.played(upright) == 9);
+}
+
+TEST_CASE("on a phone Dotio's empty REPLAYS plays and downloads nothing, and BACK leaves it (#1230)") {
+    const Vec2 size{360, 640};
+    dotio::ReplayList list({}, true);
+    ReplaysHand hand{list};
+    hand.step(size);
+    CHECK(hand.tap(size, hand.first_row()).action == dotio::ListAction::none);
+    CHECK(hand.tap(size, hand.rects[3].center()).action == dotio::ListAction::none);
+    CHECK(hand.tap(size, hand.rects[4].center()).action == dotio::ListAction::none);
+    CHECK(hand.tap(size, hand.rects[2].center()).action == dotio::ListAction::back);
+}
+
+TEST_CASE("at every width between a phone and a desktop Dotio's REPLAYS rows stay in the list, a long date "
+          "too (#1230)") {
+    for (const Vec2 size :
+         {Vec2{320, 568}, Vec2{412, 915}, Vec2{600, 960}, Vec2{768, 1024}, Vec2{844, 390}, Vec2{640, 360}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        Runtime runtime("Dotio replays widths", static_cast<int>(size.x), static_cast<int>(size.y));
+        runtime.reader().read_back(true);
+        dotio::ReplayList none({}, true), full(widest_replays(), true);
+        auto dated = widest_replays();
+        for (auto &replay : dated)
+            replay.date = std::string(300, 'W');
+        dotio::ReplayList long_dates(std::move(dated), true);
+        const auto empty = list_picture(runtime, none), shown = list_picture(runtime, full),
+                   cut = list_picture(runtime, long_dates);
+        CHECK(differing_pixels(shown, empty, true) > 0);
+        CHECK(differing_pixels(shown, empty, false) == 0);
+        CHECK(differing_pixels(cut, empty, false) == 0);
+    }
+}
+
+TEST_CASE("a Dotio replay's two lines hold what its one line holds, without a date too (#1230)") {
+    const dotio::ListedReplay dated{.entry = "a",
+                                    .seed = 7,
+                                    .difficulty = dotio::Difficulty::easy,
+                                    .kills = 1,
+                                    .ticks =
+                                        static_cast<std::uint64_t>(dotio::Application::real_time_ups) * 61,
+                                    .date = "2026-12-21",
+                                    .best = false};
+    CHECK(dotio::listed_lines(dated) ==
+          std::array<std::string, 2>{"EASY  1:01  1 KILL", "SEED 7  2026-12-21"});
+    CHECK(dotio::listed_text(dated) == "EASY  1:01  1 KILL  SEED 7  2026-12-21");
+    auto undated = dated;
+    undated.date.clear();
+    undated.best = true;
+    undated.kills = 0;
+    CHECK(dotio::listed_lines(undated) == std::array<std::string, 2>{"BEST  EASY  1:01  0 KILLS", "SEED 7"});
+    CHECK(dotio::listed_text(undated) == "BEST  EASY  1:01  0 KILLS  SEED 7");
 }
 
 TEST_CASE(

@@ -3,6 +3,10 @@
 #include "capture/png.h"
 #include "capture/stage.h"
 #include "launcher/stills.h"
+#include "reversi/match.h"
+#include "reversi/opponents.h"
+#include "reversi/presentation/layout.h"
+#include "reversi/presentation/table.h"
 
 #include <kinetra/runtime/engine.h>
 
@@ -16,7 +20,7 @@
 
 namespace capture {
 namespace {
-constexpr std::array<std::string_view, 4> lab_names{"demo", "dotio", "i4sim", "evo"};
+constexpr std::array<std::string_view, 5> lab_names{"demo", "dotio", "i4sim", "evo", "reversi"};
 
 void add_cards(const kinetra::LaunchChoice &choice, const std::vector<kinetra::LaunchEntry> &entries,
                launcher::Variant variant, std::vector<StillCard> &cards) {
@@ -47,6 +51,8 @@ Framing framing(launcher::Variant variant) {
         return {2, 0.55f, 8, true};
     case launcher::Variant::evo:
         return {2, 1, 5};
+    case launcher::Variant::reversi:
+        return {1, 1, 1};
     }
     throw std::logic_error("No lab has that variant");
 }
@@ -78,10 +84,31 @@ std::vector<std::uint8_t> grab(Stage &stage) {
     return rgb;
 }
 
+void play_reversi(Stage &stage, reversi::Opponent opponent) {
+    constexpr std::size_t moves = 26;
+    const auto layout = reversi::layout_for(stage.viewport());
+    reversi::Match match({.seed = capture_seed, .opponent = opponent});
+    while (match.moves().size() < moves) {
+        if (match.turn() == reversi::Turn::opponent) {
+            match.play(match.opponent_answer().move);
+        } else {
+            const auto move = reversi::answer(reversi::Opponent::random, match.position(), capture_seed).move;
+            if (!move.is_pass())
+                stage.click(layout.square(move.square).center());
+            match.play(move);
+        }
+        stage.wait(reversi::passing_seconds);
+    }
+    stage.aim(stage.viewport() - kinetra::Vec2{4, 4});
+    stage.step();
+}
+
 void stage_card(Stage &stage, const StillCard &card, const Framing &look) {
     stage.start(card.variant, card.configuration);
     if (look.run)
         stage.press(kinetra::Key::space);
+    if (card.variant == launcher::Variant::reversi)
+        play_reversi(stage, static_cast<reversi::Opponent>(card.configuration));
     stage.wait(look.seconds);
     stage.render();
     auto &camera = stage.runtime().camera;

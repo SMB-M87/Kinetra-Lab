@@ -3,53 +3,46 @@
 #include <doctest/doctest.h>
 
 #include <random>
-#include <sstream>
 #include <string>
 
 namespace {
-bool same_draws(std::mt19937 one, std::mt19937 other, int draws) {
-    for (int draw = 0; draw < draws; ++draw)
-        if (one() != other())
-            return false;
-    return true;
+std::mt19937 engine_drawn(int draws) {
+    std::mt19937 engine(4);
+    engine.discard(static_cast<unsigned long long>(draws));
+    return engine;
 }
 }
 
-TEST_CASE("a stream's standard text gives the same stream back, wherever it stands in its batch") {
-    for (const int drawn :
-         {0, 1, 2, 226, 227, 228, 396, 397, 398, 622, 623, 624, 625, 1000, 1247, 1248, 5000}) {
+TEST_CASE("a stream's text gives the same stream back") {
+    for (const int drawn : {0, 1, 624, 1000}) {
         CAPTURE(drawn);
-        std::mt19937 engine(4);
-        engine.discard(static_cast<unsigned long long>(drawn));
+        auto engine = engine_drawn(drawn);
         const auto text = evo::random_state::text_of(engine);
-        const auto again = evo::random_state::engine_of(text);
+        auto again = evo::random_state::engine_of(text);
         REQUIRE(again);
-        CHECK(same_draws(engine, *again, 2000));
         CHECK(evo::random_state::text_of(*again) == text);
+        for (int draw = 0; draw < 2000; ++draw)
+            REQUIRE((*again)() == engine());
     }
 }
 
-TEST_CASE("a stream's standard text holds its last 624 words, oldest first") {
-    std::mt19937 fresh(4);
-    const auto words = evo::random_state::words_of(fresh);
-    CHECK(words[0] == 4);
-    std::mt19937 later(4);
-    later.discard(1);
-    const auto after = evo::random_state::words_of(later);
-    for (std::size_t k = 0; k + 1 < words.size(); ++k)
-        CHECK(after[k] == words[k + 1]);
+TEST_CASE("a stream's text is its last 624 words, oldest first") {
+    const auto fresh = evo::random_state::text_of(engine_drawn(0));
+    const auto later = evo::random_state::text_of(engine_drawn(1));
+    CHECK(fresh.starts_with("4 "));
+    const auto kept = fresh.substr(fresh.find(' ') + 1);
+    CHECK(later.starts_with(kept + ' '));
+    CHECK(later.find(' ', kept.size() + 1) == std::string::npos);
 }
 
-TEST_CASE("a stream reads from what its own library writes, and nothing else") {
-    std::mt19937 engine(9);
-    engine.discard(700);
-    std::ostringstream native;
-    native << engine;
-    const auto read = evo::random_state::engine_of(native.str());
-    REQUIRE(read);
-    CHECK(same_draws(engine, *read, 2000));
-    CHECK_FALSE(evo::random_state::engine_of(""));
-    CHECK_FALSE(evo::random_state::engine_of("1 2 3"));
-    CHECK_FALSE(evo::random_state::engine_of(evo::random_state::text_of(engine) + " x"));
-    CHECK_FALSE(evo::random_state::engine_of(evo::random_state::text_of(engine) + " 625"));
+TEST_CASE("a stream reads from exactly 624 numbers and nothing else") {
+    const auto text = evo::random_state::text_of(engine_drawn(700));
+    REQUIRE(evo::random_state::engine_of(text));
+    std::string zeros = "0";
+    for (int word = 1; word < 624; ++word)
+        zeros += " 0";
+    for (const auto &refused :
+         {std::string{}, std::string("1 2 3"), text.substr(0, text.rfind(' ')), text + " 624", text + " x",
+          text + ' ', ' ' + text, text + 'x', "-" + text, "4294967296" + text.substr(text.find(' ')), zeros})
+        CHECK_FALSE(evo::random_state::engine_of(refused));
 }

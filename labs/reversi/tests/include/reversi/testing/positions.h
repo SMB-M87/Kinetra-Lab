@@ -1,12 +1,16 @@
 #pragma once
 
 #include "reversi/board.h"
+#include "reversi/evaluation.h"
 #include "reversi/game.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
+#include <random>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -42,6 +46,50 @@ inline Position diagram(const std::array<std::string_view, board_side> &rows, Si
         }
     }
     return position;
+}
+
+inline std::vector<Move> moves_of(const Position &position) {
+    std::vector<Move> moves;
+    Game{}.moves(position, moves);
+    return moves;
+}
+
+inline Position colours_swapped(const Position &position) {
+    return {.discs = {position.of(Side::white), position.of(Side::black)},
+            .to_move = opponent(position.to_move)};
+}
+
+inline kinetra::GameValue brute_force(const Game &game, const Position &position) {
+    if (const auto end = game.terminal_value(position))
+        return *end;
+    std::vector<Move> moves;
+    game.moves(position, moves);
+    std::vector<kinetra::GameValue> values;
+    for (const Move move : moves)
+        values.push_back(brute_force(game, game.apply(position, move)));
+    return game.maximizing(position) ? *std::ranges::max_element(values) : *std::ranges::min_element(values);
+}
+
+inline Position random_position(int empty, std::uint32_t seed) {
+    std::mt19937 random(seed);
+    Position position;
+    while (disc_count(position.empty()) > empty && !finished(position)) {
+        const std::vector<Move> moves = moves_of(position);
+        position = play(position, moves[random() % moves.size()]);
+    }
+    return position;
+}
+
+inline kinetra::GameValue plain_minimax(const Game &game, Evaluate evaluation, const Position &position,
+                                        std::size_t depth) {
+    if (const std::optional<kinetra::GameValue> end = game.terminal_value(position))
+        return *end;
+    if (depth == 0)
+        return evaluation(position).total();
+    std::vector<kinetra::GameValue> values;
+    for (const Move move : moves_of(position))
+        values.push_back(plain_minimax(game, evaluation, play(position, move), depth - 1));
+    return game.maximizing(position) ? *std::ranges::max_element(values) : *std::ranges::min_element(values);
 }
 
 inline std::uint64_t perft(const Game &game, const Position &position, int depth) {

@@ -46,7 +46,7 @@ class DemoSession final : public Session {
     kinetra_lab::SoundCues sound_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
-    kinetra::RateCounter fps_, ups_;
+    kinetra::RateCounter fps_, ups_{1};
     kinetra::TickBudget budget_;
     kinetra_lab::Guide guide_;
     kinetra::FrameTimes frame_time_stand_in_;

@@ -243,6 +243,25 @@ TEST_CASE("restored refuses what is no stored world, and says why") {
                   "of a line 'c' is");
 }
 
+TEST_CASE("restored refuses a world of which any random stream is not exactly 624 numbers") {
+    evo::World world({}, 2, founders(2));
+    evo::testing::run(world, 120);
+    const auto text = stored(world);
+    const std::string reason = "a random stream is missing or malformed";
+    int streams = 0;
+    for (auto at = text.find("\nstream "); at != std::string::npos; at = text.find("\nstream ", at + 1)) {
+        CAPTURE(streams);
+        ++streams;
+        const auto end = text.find('\n', at + 1);
+        const auto last = text.rfind(' ', end);
+        check_refused(text.substr(0, end) + " 624" + text.substr(end), reason);
+        check_refused(text.substr(0, last) + text.substr(end), reason);
+        check_refused(text.substr(0, last) + " 4294967296" + text.substr(end), reason);
+        check_refused(text.substr(0, at) + text.substr(end), reason);
+    }
+    CHECK(streams == 6);
+}
+
 TEST_CASE("a world the hand gave stone is stored as version 9 with a keyed line 'hand' (#694)") {
     evo::World plain(evo::WorldSettings{}, 2, founders(2));
     CHECK_FALSE(plain.give_stone({0, 0}));

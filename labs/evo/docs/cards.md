@@ -62,7 +62,7 @@ try: Drop food with the hand and watch which tribes find it first.
 title: Meadow with hunters
 what: The meadow, with eight hunters that catch grazers and live on what they catch.
 why: No teacher showed a hunter, so fleeing can only come from evolution.
-try: Watch HUNTERS and CAUGHT in the statistics over a few minutes.
+try: Watch Hunters and Caught in the statistics over a few minutes.
 ```
 
 ```card id=evo.habitat.maze
@@ -83,7 +83,7 @@ try: Follow a hunter by clicking it, and watch where its catches happen.
 title: Rift
 what: A walled meadow with a purple gate in the east wall and a food cache behind it.
 why: Twelve separate impacts break the gate: only creatures that keep pushing open it.
-try: Watch RIFT GATE in the statistics count the damage up to twelve.
+try: Watch Rift gate damage in the statistics count the damage up to twelve.
 ```
 
 ```card id=evo.habitat.rift_with_tools
@@ -278,14 +278,14 @@ try: Watch a grazer pick one up and carry it off.
 title: Work site
 what: One of two amber rings where grazers place their wedges: at the gate or at the wall.
 why: Only the gate breaks; a grazer that tried the wall learns to prefer the gate.
-try: Watch the HELPED count in the STONES line rise.
+try: Watch Wedges helped in the statistics rise.
 ```
 
 ```card id=evo.object.rift_gate
 title: Rift gate
 what: The purple gate in the east wall; it brightens with each impact.
 why: Twelve separate impacts open it onto a food cache.
-try: Watch RIFT GATE in the statistics as creatures push it.
+try: Watch Rift gate damage in the statistics as creatures push it.
 ```
 
 ```card id=evo.object.rift_beyond
@@ -366,7 +366,7 @@ try: In LAB, pick FIRE (4) and right-click a cold hearth to light it.
 title: Fire
 what: A fire: it burns a piece of wood from the pile every twelve seconds.
 why: It goes out when the pile runs dry; while it burns, the camp can build.
-try: Watch FIRES in the statistics: a camp that loses its wood loses its fire.
+try: Watch Fires in the statistics: a camp that loses its wood loses its fire.
 ```
 
 ```card id=evo.camp.glow
@@ -380,7 +380,7 @@ try: Watch grazers gather in the light when hunters are near.
 title: Hut
 what: A hut: built by a creature that knows BUILDING, from wood and stone.
 why: Its shelter keeps hunters off, fire or not.
-try: Watch HUTS in the statistics after the first BUILDING.
+try: Watch Huts in the statistics after the first BUILDING.
 ```
 
 ```card id=evo.camp.shelter
@@ -408,7 +408,7 @@ try: Follow a grazer that takes a cart out.
 title: Kiln
 what: A kiln of SMELTING: while the fire burns it makes metal from stone and wood.
 why: Metal builds the engine and opens a mine.
-try: Watch METAL in the statistics climb.
+try: Watch Metal in the statistics climb.
 ```
 
 ```card id=evo.camp.smoke
@@ -429,12 +429,12 @@ try: Watch the field fill with sprouts without a grazer.
 title: Mine
 what: A mine of MINING: a vein of 24 stones; its beam dims when it runs out.
 why: A worker digs a stone every three seconds when the tribe needs stone.
-try: Watch MINES and STONE MINED in the statistics.
+try: Watch Mines and Stone mined in the statistics.
 ```
 
 ## The statistics
 
-The statistics stay off the play screen: STATS in the top row, or STATISTICS in SETTINGS, opens them as a sheet from the bottom, the counts at its bottom left and the population graph at its bottom right.
+The statistics stay off the play screen: STATS in the top row, or STATISTICS in SETTINGS, opens them as a sheet from the bottom, the counts on a strip at its bottom left and the population graph at its bottom right.
 
 ```card id=evo.hud.census
 title: Census
@@ -513,16 +513,23 @@ why: The sheet covers the bottom of the world and, on a phone, the touch control
 try: Close the sheet and play on.
 ```
 
+```card id=evo.hud.rate
+title: Running and UPS
+what: Whether the world runs, and the updates a second it reaches beside the set rate times speed.
+why: The bar under the numbers is full when your machine keeps up with the set rate.
+try: Raise UPS in the debug menu until the bar no longer fills.
+```
+
 ```card id=evo.hud.time
 title: Time
 what: Simulated seconds, births, deaths by starving, age and hunters, and the seed.
 why: The same seed and settings run the same world again, step for step.
-try: Compare BIRTHS with STARVED: a world that grows breeds faster than it starves.
+try: Compare Births with Starved: a world that grows breeds faster than it starves.
 ```
 
 ```card id=evo.hud.rift
 title: Rift gate
-what: The gate's damage out of twelve impacts, or RIFT OPEN once it broke.
+what: The gate's damage out of twelve impacts, or Rift Open once it broke.
 why: It counts only separate pushes: one long push is one impact.
 try: Watch when the count stalls and when it climbs.
 ```
@@ -530,15 +537,15 @@ try: Watch when the count stalls and when it climbs.
 ```card id=evo.hud.tools
 title: Stones and wedges
 what: Stones gathered, wedges made, wedges placed, and placements that helped the gate.
-why: Tool work is a bet of energy on the gate; HELPED is what paid off.
-try: Compare MADE with HELPED over a few minutes.
+why: Tool work is a bet of energy on the gate; Wedges helped is what paid off.
+try: Compare Wedges made with Wedges helped over a few minutes.
 ```
 
 ```card id=evo.hud.camps
 title: Camps
 what: Camps, fires, huts, fields, carts, kilns, engines, metal, deliveries, mean diligence in %.
 why: Every built thing comes from wood and stone the grazers carried home.
-try: Watch FIRES: a camp without fire cannot climb further.
+try: Watch Fires: a camp without fire cannot climb further.
 ```
 
 ```card id=evo.hud.chronicle
@@ -1418,8 +1425,8 @@ try: Switch it off and see a crowd fold into one spot.
 
 ```card id=evo.system.open_rift
 title: Open rift
-what: Opens the rift's gate once wedges have hit it often enough.
-why: Only the rift has a gate; elsewhere this step does nothing.
+what: Opens the rift's gate after twelve impacts: a creature's push is one, a wedge three.
+why: Only a world with a rift has a gate; elsewhere this step does nothing.
 try: In the rift, watch the hits count up to the opening.
 ```
 

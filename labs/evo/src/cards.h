@@ -195,7 +195,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Fire",
             "A fire: it burns a piece of wood from the pile every twelve seconds.",
             "It goes out when the pile runs dry; while it burns, the camp can build.",
-            "Watch FIRES in the statistics: a camp that loses its wood loses its fire.",
+            "Watch Fires in the statistics: a camp that loses its wood loses its fire.",
             "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
@@ -227,7 +227,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Hut",
             "A hut: built by a creature that knows BUILDING, from wood and stone.",
             "Its shelter keeps hunters off, fire or not.",
-            "Watch HUTS in the statistics after the first BUILDING.",
+            "Watch Huts in the statistics after the first BUILDING.",
             "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
@@ -235,7 +235,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Kiln",
             "A kiln of SMELTING: while the fire burns it makes metal from stone and wood.",
             "Metal builds the engine and opens a mine.",
-            "Watch METAL in the statistics climb.",
+            "Watch Metal in the statistics climb.",
             "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
@@ -243,7 +243,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Mine",
             "A mine of MINING: a vein of 24 stones; its beam dims when it runs out.",
             "A worker digs a stone every three seconds when the tribe needs stone.",
-            "Watch MINES and STONE MINED in the statistics.",
+            "Watch Mines and Stone mined in the statistics.",
             "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
@@ -395,7 +395,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Meadow with hunters",
             "The meadow, with eight hunters that catch grazers and live on what they catch.",
             "No teacher showed a hunter, so fleeing can only come from evolution.",
-            "Watch HUNTERS and CAUGHT in the statistics over a few minutes.",
+            "Watch Hunters and Caught in the statistics over a few minutes.",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
@@ -419,7 +419,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Rift",
             "A walled meadow with a purple gate in the east wall and a food cache behind it.",
             "Twelve separate impacts break the gate: only creatures that keep pushing open it.",
-            "Watch RIFT GATE in the statistics count the damage up to twelve.",
+            "Watch Rift gate damage in the statistics count the damage up to twelve.",
             "labs/evo/docs/cards.md#the-worlds",
         },
         kinetra::ui::ExplainCard{
@@ -595,7 +595,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Camps",
             "Camps, fires, huts, fields, carts, kilns, engines, metal, deliveries, mean diligence in %.",
             "Every built thing comes from wood and stone the grazers carried home.",
-            "Watch FIRES: a camp without fire cannot climb further.",
+            "Watch Fires: a camp without fire cannot climb further.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -727,9 +727,17 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.hud.rate",
+            "Running and UPS",
+            "Whether the world runs, and the updates a second it reaches beside the set rate times speed.",
+            "The bar under the numbers is full when your machine keeps up with the set rate.",
+            "Raise UPS in the debug menu until the bar no longer fills.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hud.rift",
             "Rift gate",
-            "The gate's damage out of twelve impacts, or RIFT OPEN once it broke.",
+            "The gate's damage out of twelve impacts, or Rift Open once it broke.",
             "It counts only separate pushes: one long push is one impact.",
             "Watch when the count stalls and when it climbs.",
             "labs/evo/docs/cards.md#the-statistics",
@@ -763,15 +771,15 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Time",
             "Simulated seconds, births, deaths by starving, age and hunters, and the seed.",
             "The same seed and settings run the same world again, step for step.",
-            "Compare BIRTHS with STARVED: a world that grows breeds faster than it starves.",
+            "Compare Births with Starved: a world that grows breeds faster than it starves.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.tools",
             "Stones and wedges",
             "Stones gathered, wedges made, wedges placed, and placements that helped the gate.",
-            "Tool work is a bet of energy on the gate; HELPED is what paid off.",
-            "Compare MADE with HELPED over a few minutes.",
+            "Tool work is a bet of energy on the gate; Wedges helped is what paid off.",
+            "Compare Wedges made with Wedges helped over a few minutes.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -1347,7 +1355,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Rift gate",
             "The purple gate in the east wall; it brightens with each impact.",
             "Twelve separate impacts open it onto a food cache.",
-            "Watch RIFT GATE in the statistics as creatures push it.",
+            "Watch Rift gate damage in the statistics as creatures push it.",
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
@@ -1443,7 +1451,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Work site",
             "One of two amber rings where grazers place their wedges: at the gate or at the wall.",
             "Only the gate breaks; a grazer that tried the wall learns to prefer the gate.",
-            "Watch the HELPED count in the STONES line rise.",
+            "Watch Wedges helped in the statistics rise.",
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
@@ -1737,8 +1745,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.system.open_rift",
             "Open rift",
-            "Opens the rift's gate once wedges have hit it often enough.",
-            "Only the rift has a gate; elsewhere this step does nothing.",
+            "Opens the rift's gate after twelve impacts: a creature's push is one, a wedge three.",
+            "Only a world with a rift has a gate; elsewhere this step does nothing.",
             "In the rift, watch the hits count up to the opening.",
             "labs/evo/docs/cards.md#the-debug-menu",
         },

@@ -74,6 +74,8 @@ endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_lab_guide_tests PREFIX kinetra_lab_guide
         SOURCES shared/tests/guide_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::Runtime)
+    kinetra_add_doctest(kinetra_lab_file_picker_tests PREFIX kinetra_lab_file_picker
+        SOURCES shared/tests/file_picker_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::Runtime)
     if(KINETRA_TEST_GRAPHICS)
         kinetra_add_doctest(kinetra_lab_guide_graphics_tests PREFIX kinetra_lab_guide_graphics
             SOURCES shared/tests/guide_graphics_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::Runtime
@@ -88,6 +90,6 @@ add_subdirectory(skatepark)
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_lab_palette_tests PREFIX kinetra_lab_palette
         SOURCES shared/tests/palette_tests.cpp LIBRARIES kinetra_demo_presentation kinetra_dotio_presentation
-            kinetra_i4sim_presentation kinetra_evo_presentation)
+            kinetra_i4sim_presentation kinetra_evo_presentation kinetra_reversi_presentation)
 endif()
 add_subdirectory(evo)

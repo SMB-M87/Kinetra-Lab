@@ -430,6 +430,7 @@ class World {
     void explore_around();
     std::span<const kinetra::Aabb> walls_at(kinetra::Vec2 position);
     bool shut_in(kinetra::Vec2 point, float margin) const;
+    bool walled_off(kinetra::Vec2 from, kinetra::Vec2 to) const;
     void open_region_rift(kinetra::Aabb gate);
     void touch_region_gate(Creature &creature, float wanted, float radius);
     bool far_from_creatures(kinetra::Vec2 point) const;
@@ -483,8 +484,8 @@ class World {
     std::optional<std::size_t> camp_for(const Creature &creature) const;
     std::optional<std::size_t> wanted_piece(kinetra::Vec2 position, float reach,
                                             const std::array<int, material_kinds> &demand) const;
-    bool camp_fits(kinetra::Vec2 center) const;
-    bool region_camp_fits(kinetra::Vec2 center) const;
+    bool camp_fits(kinetra::Vec2 center, std::uint8_t tribe) const;
+    bool region_camp_fits(kinetra::Vec2 center, std::uint8_t tribe) const;
     bool hunter_in_sight(const Creature &creature) const;
     bool can_work(const Creature &creature) const;
     std::optional<kinetra::Vec2> work_target(const Creature &creature, float reach) const;

@@ -59,6 +59,16 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
     set_tests_properties(kinetra_evo_bench_smoke PROPERTIES LABELS unit TIMEOUT 300)
 endif()
+add_executable(kinetra_evo_world_check tests/world_check.cpp)
+target_include_directories(kinetra_evo_world_check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(kinetra_evo_world_check PRIVATE kinetra_evo_logic)
+if(EMSCRIPTEN)
+    target_link_options(kinetra_evo_world_check PRIVATE "-sEXIT_RUNTIME=1")
+endif()
+if(BUILD_TESTING)
+    add_test(NAME kinetra_evo_world_check COMMAND kinetra_evo_world_check)
+    set_tests_properties(kinetra_evo_world_check PROPERTIES LABELS unit TIMEOUT 300)
+endif()
 add_executable(kinetra_evo src/main.cpp)
 target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_evo_saves kinetra_lab kinetra_lab_storage
     Kinetra::Control)
@@ -313,8 +323,13 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:start-without-regions kinet
     "^--start requires --habitat regions" --habitat river --start maze --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:regions-tournament kinetra_evo
     "^--tournament and --hold-school keep to the small habitats" --tournament a b c --habitat regions --seconds 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:regions-hold-school kinetra_evo
+    "^--tournament and --hold-school keep to the small habitats" --habitat regions --hold-school school.txt
+    --classes 1 --seconds 1 --exam-seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:start-with-open-world kinetra_evo
+    "^--start founds a new world: not with --open-world" --open-world --start river --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:regions-flow kinetra_evo
-    "--habitat regions grows its food in pieces: leave --ecology flow out" --unschooled --habitat regions --ecology flow --seconds 1)
+    "^--habitat regions grows its food in pieces: leave --ecology flow out" --unschooled --habitat regions --ecology flow --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:tools-need-rift kinetra_evo
     "^--tools requires --habitat rift" --tools --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
@@ -448,6 +463,10 @@ if(BUILD_TESTING)
         --habitat regions --start maze --seconds 2)
     set_tests_properties(kinetra_evo_arguments:regions PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION "River: a narrow and a wide ford.*\nHabitat: regions\nStart: maze\n.*Ladder: [^\n]*ACROSS")
+    add_test(NAME kinetra_evo_arguments:regions-start-in-meadow COMMAND kinetra_evo --unschooled --one-founder --settle
+        --habitat regions --seconds 1)
+    set_tests_properties(kinetra_evo_arguments:regions-start-in-meadow PROPERTIES LABELS unit TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\nHabitat: regions\nStart: meadow\n")
     add_test(NAME kinetra_evo_arguments:one-founder-hunters COMMAND kinetra_evo --unschooled --one-founder
         --hunters random --hunter-count 3 --seed 1 --seconds 120 --report 120)
     set_tests_properties(kinetra_evo_arguments:one-founder-hunters PROPERTIES LABELS unit TIMEOUT 60

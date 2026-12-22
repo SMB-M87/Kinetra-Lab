@@ -21,6 +21,9 @@
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include "launcher/stills.h"
+#include "reversi/opponents.h"
+#include "reversi/presentation/session.h"
+#include "reversi/presentation/theme.h"
 
 #include <algorithm>
 #include <array>
@@ -88,6 +91,7 @@ std::unique_ptr<kinetra::Session> start_evo(const Options &options, std::size_t 
         world.tick();
     return evo::create_session(std::move(world), guide, evo::stored_open_world_hunter());
 }
+
 std::vector<kinetra::LaunchEntry> evo_entries() {
     std::vector<kinetra::LaunchEntry> cards;
     for (const auto habitat : evo_cards) {
@@ -342,6 +346,26 @@ kinetra::LaunchChoice demo_choice(const Options &options, DemoScenes &scenes) {
     scenes.starts = std::move(rows.starts);
     return demo;
 }
+
+kinetra::ApplicationRegistration reversi_registration(std::uint32_t seed,
+                                                      std::shared_ptr<kinetra_lab::GuideMemory> guide) {
+    kinetra::LaunchChoice choice{
+        "REVERSI", "Enclose your opponent's discs and turn them over: most discs at the end wins.", {}, 0};
+    for (const auto &opponent : reversi::opponent_cards) {
+        choice.entries.push_back(
+            {.configuration = choice.configurations.size(), .text = std::string(opponent.idea)});
+        choice.configurations.emplace_back(opponent.name);
+    }
+    attach_stills(choice, "reversi", choice.configurations.front());
+    return {std::move(choice),
+            [seed, guide = std::move(guide)](kinetra::Camera2D &,
+                                             std::size_t opponent) -> std::unique_ptr<kinetra::Session> {
+                return reversi::create_session(
+                    {.seed = seed, .opponent = static_cast<reversi::Opponent>(opponent)}, guide);
+            },
+            reversi::theme(),
+            [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }};
+}
 }
 
 kinetra::LauncherBindings launcher_bindings(const Options &options) {
@@ -498,11 +522,14 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
          },
          evo::theme(),
          [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});
+    result.push_back(reversi_registration(options.seed, memory("reversi")));
     if (options.log) {
-        constexpr std::array<std::pair<Variant, std::string_view>, 4> labs{{{Variant::demo, "demo.session"},
-                                                                            {Variant::dotio, "dotio.session"},
-                                                                            {Variant::i4sim, "i4sim.session"},
-                                                                            {Variant::evo, "evo.session"}}};
+        constexpr std::array<std::pair<Variant, std::string_view>, 5> labs{
+            {{Variant::demo, "demo.session"},
+             {Variant::dotio, "dotio.session"},
+             {Variant::i4sim, "i4sim.session"},
+             {Variant::evo, "evo.session"},
+             {Variant::reversi, "reversi.session"}}};
         for (const auto &[variant, lab_category] : labs) {
             auto &registration = result.at(static_cast<std::size_t>(variant));
             registration.create =
@@ -605,6 +632,7 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     case Variant::dotio:
         return {application, options.dotio_difficulty};
     case Variant::i4sim:
+    case Variant::reversi:
         return {application, 0};
     case Variant::evo:
         return {application, static_cast<std::size_t>(options.evo_habitat)};

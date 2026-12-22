@@ -19,7 +19,7 @@
 
 namespace launcher {
 
-enum class Variant { demo, dotio, i4sim, evo };
+enum class Variant { demo, dotio, i4sim, evo, reversi };
 
 enum class EvoHabitat { one_line, maze, rift, river };
 inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::river) + 1;

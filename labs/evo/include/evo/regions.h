@@ -19,7 +19,7 @@ inline constexpr std::size_t region_count = 4;
 inline constexpr std::array<Region, region_count> all_regions{Region::meadow, Region::maze, Region::rift,
                                                               Region::river};
 
-inline constexpr std::uint32_t region_layout = 2;
+inline constexpr std::uint32_t region_layout = 4;
 inline constexpr float region_wall_reach = 4;
 inline constexpr std::size_t region_walls_per_tile = 6;
 inline constexpr int rift_store = 40;
@@ -41,6 +41,7 @@ kinetra::Aabb region_rift_gate();
 bool region_in_sight(Region region, kinetra::Vec2 from, float sight);
 
 std::vector<kinetra::Aabb> region_stone_walls(kinetra::Aabb area);
+bool region_wall_between(kinetra::Vec2 from, kinetra::Vec2 to);
 std::vector<kinetra::Aabb> region_water(kinetra::Aabb area);
 std::vector<kinetra::Aabb> region_walls(kinetra::Aabb area);
 

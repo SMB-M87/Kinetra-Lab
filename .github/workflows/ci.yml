@@ -44,7 +44,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if ! mb=$(git merge-base "$BASE" "$HEAD" 2>/dev/null); then
-            echo "::warning title=No merge base::Could not find the merge base of $BASE and $HEAD; the full CI runs."
+            echo "::warning title=No merge base::Could not find the merge base of $BASE and $HEAD; this pull request counts as one that needs the build."
             exit 0
           fi
           if grep -q -E '^\.github/workflows/' <<< "$(git diff --no-renames --name-only "$mb" "$HEAD")"; then
@@ -57,11 +57,11 @@ jobs:
             url=$(git config -f .gitmodules submodule.external/Kinetra.url || true)
             kinetra="$RUNNER_TEMP/kinetra"
             if ! git clone -q --filter=blob:none --no-checkout "$url" "$kinetra"; then
-              echo "::warning title=Pointer not checked::Could not clone Kinetra from '$url'; the full CI runs."
+              echo "::warning title=Pointer not checked::Could not clone Kinetra from '$url'; this pull request counts as one that needs the build."
               exit 0
             fi
             if ! git -C "$kinetra" merge-base --is-ancestor "$new" origin/main; then
-              echo "::warning title=Pointer not on Kinetra main::$new is not on Kinetra main, so this is not a pointer-only pull request: it merges after its Kinetra pull request. The full CI runs."
+              echo "::warning title=Pointer not on Kinetra main::$new is not on Kinetra main, so this is not a pointer-only pull request: it merges after its Kinetra pull request. This pull request counts as one that needs the build."
               exit 0
             fi
           fi
@@ -74,7 +74,7 @@ jobs:
           decide="$RUNNER_TEMP/needs_build.sh"
           git cat-file -e "$BASE" 2>/dev/null || git fetch -q origin "$BASE" || true
           if ! git show "$BASE:tools/release/needs_build.sh" > "$decide"; then
-            echo "::warning title=No decision script::Could not read tools/release/needs_build.sh at the base branch's tip $BASE: the file is missing there, or fetching it failed. The full CI runs."
+            echo "::warning title=No decision script::Could not read tools/release/needs_build.sh at the base branch's tip $BASE: the file is missing there, or fetching it failed. This pull request counts as one that needs the build."
             exit 0
           fi
           skip=false
@@ -132,6 +132,8 @@ jobs:
             --namespace dotio --function dotio_cards labs/dotio/docs/cards.md --check
           python3 external/Kinetra/tools/make_cards.py --root . --out labs/evo/src/cards.h \
             --namespace evo --function evo_cards labs/evo/docs/cards.md --check
+          python3 external/Kinetra/tools/make_cards.py --root . --out labs/reversi/src/cards.h \
+            --namespace reversi --function reversi_cards labs/reversi/docs/cards.md --check
 
       - name: No comments in own source
         if: ${{ !cancelled() }}
@@ -140,7 +142,7 @@ jobs:
           python3 external/Kinetra/tools/check_comments.py --root .
 
       - name: Documentation links (no build needed)
-        if: steps.decide.outputs.skip_build == 'true'
+        if: steps.decide.outputs.skip_build == 'true' || startsWith(github.event.pull_request.base.ref, 'integration/')
         run: |
           git submodule update --init --recursive
           branch=$(python3 -B external/Kinetra/tools/wiki_publish.py branch)
@@ -156,7 +158,9 @@ jobs:
 
   linux:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    if: >-
+      ${{ !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
+      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: linux (${{ matrix.check }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -449,19 +453,24 @@ jobs:
   checks:
     needs: [changes, linux, windows, web]
     if: ${{ always() }}
+    name: ${{ startsWith(github.event.pull_request.base.ref, 'integration/') && 'checks (train step)' || 'checks' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Linux and Windows passed or the documentation check passed
+      - name: Linux, Windows and web passed, or the light checks of a docs-only pull request or a train step
         env:
+          TRAIN_STEP: ${{ startsWith(github.event.pull_request.base.ref, 'integration/') }}
           CHANGES: ${{ needs.changes.result }}
           SKIP: ${{ needs.changes.outputs.skip_build }}
           LINUX: ${{ needs.linux.result }}
           WINDOWS: ${{ needs.windows.result }}
           WEB: ${{ needs.web.result }}
         run: |
-          echo "changes: $CHANGES, skip_build: $SKIP, linux: $LINUX, windows: $WINDOWS, web: $WEB"
-          if [ "$CHANGES" = success ] && [ "$SKIP" = true ] && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ] && [ "$WEB" = skipped ]; then
+          echo "changes: $CHANGES, skip_build: $SKIP, train step: $TRAIN_STEP, linux: $LINUX, windows: $WINDOWS, web: $WEB"
+          if [ "$CHANGES" = success ] && { [ "$SKIP" = true ] || [ "$TRAIN_STEP" = true ]; } && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ] && [ "$WEB" = skipped ]; then
+            if [ "$TRAIN_STEP" = true ]; then
+              echo "::notice title=Light checks only::This pull request goes into an integration branch: the builds and tests run on the train's pull request into main."
+            fi
             exit 0
           fi
           if [ "$CHANGES" != success ]; then
@@ -472,7 +481,9 @@ jobs:
 
   windows:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    if: >-
+      ${{ !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
+      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: windows (${{ matrix.msystem }})
     runs-on: windows-latest
     timeout-minutes: 45
@@ -600,7 +611,9 @@ jobs:
 
   web:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+    if: >-
+      ${{ !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
+      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -641,6 +654,10 @@ jobs:
       - name: The committed Dotio agent weights play the recorded table under node
         timeout-minutes: 10
         run: node build-web/kinetra_dotio_agent_check.js
+
+      - name: Stored Evo worlds go on as in the native build under node
+        timeout-minutes: 10
+        run: node build-web/kinetra_evo_world_check.js
 
       - name: Save the Emscripten SDK
         if: ${{ !cancelled() && steps.emsdk-cache.outputs.cache-hit != 'true' }}

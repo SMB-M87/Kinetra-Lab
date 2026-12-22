@@ -1143,11 +1143,16 @@ int main(int argc, char **argv) {
                                         "--hold-hunter or --school-exam");
         if (tools && habitat != evo::Habitat::rift)
             throw std::invalid_argument("--tools requires --habitat rift");
+        if (start_region && (open_world || from_world))
+            throw std::invalid_argument("--start founds a new world: not with --open-world or --load-world");
         if (start_region && habitat != evo::Habitat::regions)
             throw std::invalid_argument("--start requires --habitat regions");
         if (habitat == evo::Habitat::regions && (tournament || school_file))
             throw std::invalid_argument("--tournament and --hold-school keep to the small habitats: not "
                                         "--habitat regions");
+        if (habitat == evo::Habitat::regions && ecology == evo::Ecology::flow)
+            throw std::invalid_argument(
+                "--habitat regions grows its food in pieces: leave --ecology flow out");
         if (tools && settle)
             throw std::invalid_argument("--settle and --tools do not go together yet");
         if ((crafts || diligence || drift) && !settle)

@@ -2,6 +2,8 @@
 
 #include "evo/world.h"
 
+#include <kinetra/simulation/physics.h>
+
 #include <algorithm>
 #include <iterator>
 #include <stdexcept>
@@ -106,6 +108,13 @@ std::vector<kinetra::Aabb> region_stone_walls(kinetra::Aabb area) {
     for (const auto &wall : rift_walls)
         offer(wall);
     return walls;
+}
+
+bool region_wall_between(kinetra::Vec2 from, kinetra::Vec2 to) {
+    const auto walls = region_stone_walls(kinetra::Aabb{from, from}.merged({to, to}));
+    return std::ranges::any_of(walls, [&](const kinetra::Aabb &wall) {
+        return kinetra::swept_box_overlaps(from, to, {}, kinetra::box_body(wall));
+    });
 }
 
 std::vector<kinetra::Aabb> region_water(kinetra::Aabb area) {

@@ -4,7 +4,7 @@
 
 # Kinetra-Lab
 
-Four labs built on the reusable Kinetra core library. Demo illustrates physics, navigation and steering. Dotio is a survival game with an AI experiment, i4sim simulates a factory, and Evo simulates evolution. The bundled launcher `kinetra` starts all four. The engine itself lives in [Kinetra](https://github.com/SMB-M87/Kinetra); this repository holds only what the labs add.
+Five labs built on the reusable Kinetra core library. Demo illustrates physics, navigation and steering. Dotio is a survival game with an AI experiment, i4sim simulates a factory, Evo simulates evolution, and Reversi is the board game against an opponent. The bundled launcher `kinetra` starts all five. The engine itself lives in [Kinetra](https://github.com/SMB-M87/Kinetra); this repository holds only what the labs add.
 
 ## Table of contents
 
@@ -13,6 +13,7 @@ Four labs built on the reusable Kinetra core library. Demo illustrates physics, 
   - [Dotio](#dotio)
   - [i4sim](#i4sim)
   - [Evo](#evo)
+  - [Reversi](#reversi)
 - [Quick start](#quick-start)
 - [Applications](#applications)
 - [Visual overview](#visual-overview)
@@ -27,7 +28,7 @@ Directory guides: [docs](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home), [ext
 
 ## The labs
 
-The videos on YouTube, oldest first. Each newer one shows what its version added, so start with v0.1.0 for all four labs:
+The videos on YouTube, oldest first. Each newer one shows what its version added, so start with v0.1.0 for the first four labs:
 
 | 2026-11, before v0.1.0 | v0.1.0 | v0.2.0 |
 | --- | --- | --- |
@@ -104,9 +105,13 @@ The meadow and maze clips use the same seed and follow the three tribes for 96 s
 
 The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)
 
+### Reversi
+
+The board game on eight by eight squares: enclose the other side's discs to turn them over, and hold the most when nobody can move. You play Black by mouse or tap; a ring marks every move you can make. The launcher offers six opponents, each one idea stronger than the one below: from Random, which takes any legal move, to Solver, which looks as deep as its budget allows and nearly always plays the last twelve squares perfectly. `kinetra_reversi` on its own starts against Random.
+
 ## Quick start
 
-**Play it in your browser:** [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/) runs the launcher with Demo, Dotio, i4sim and Evo in a browser tab, with nothing to install. Since v0.2.2 every lab also plays by touch: touch the window, and sticks and buttons appear in the bottom corners. So a phone or a tablet can play the page as well, and add it to its home screen, after which it runs offline. CI tests the page in a desktop browser only, so a phone's browser is not checked. A link can open one world, such as [Dotio with seed 2026](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026). The page shows `main`'s newest merge, with its commit in the corner; each version keeps its own page as a zip on its release ([the web page](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-release#the-web-page)).
+**Play it in your browser:** [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/) runs the launcher with Demo, Dotio, i4sim, Evo and Reversi in a browser tab, with nothing to install. Since v0.2.2 every lab also plays by touch: touch the window, and sticks and buttons appear in the bottom corners. So a phone or a tablet can play the page as well, and add it to its home screen, after which it runs offline. CI tests the page in a desktop browser only, so a phone's browser is not checked. A link can open one world, such as [Dotio with seed 2026](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026). The page shows `main`'s newest merge, with its commit in the corner; each version keeps its own page as a zip on its release ([the web page](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-release#the-web-page)).
 
 **Try it on Windows without building:** download [Kinetra-Lab-windows-x64.zip](https://github.com/SMB-M87/Kinetra-Lab/releases/latest/download/Kinetra-Lab-windows-x64.zip) of the newest version, unzip it and start `kinetra.exe`. It needs Windows 10 or later with an OpenGL 3.3 driver and nothing else; the i4sim blueprints are included. Every version is on the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases) with its zip, a video of what changed since the version before and a text that explains it; `main` between two versions is not published. How the zip is made is in the [release tool](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-release).
 
@@ -131,6 +136,7 @@ Kinetra-Lab/
 │   ├── dotio/
 │   ├── evo/
 │   ├── i4sim/
+│   ├── reversi/
 │   └── shared/          # shared Lab policy and test helpers (kinetra_lab/)
 ├── tools/
 │   ├── bench/           # kinetra_bench: experiments over seeds, the optimization harness
@@ -178,6 +184,7 @@ ctest --test-dir build --output-on-failure
 ./build/kinetra_dotio --difficulty medium --frames 120
 ./build/kinetra_i4sim
 ./build/kinetra_evo --seed 1
+./build/kinetra_reversi
 ```
 
 `cmake --workflow --preset dev` is a local Debug build and test run, and `tools/build.sh` builds and tests Kinetra and Lab together. The other presets, CI's gate on Ubuntu and on Windows with GCC and Clang, and the smoke runs are in [Verification in Lab](https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agent-guide#verification-in-lab) · [CI](.github/workflows/ci.yml) · [Windows CI](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-windows#continuous-integration) · [Presets](https://github.com/SMB-M87/Kinetra/wiki/Work-development#presets).
@@ -195,6 +202,7 @@ See the [Labs overview](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) for ap
 | [labs/i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim) | `kinetra_i4sim`, `kinetra_i4sim_logic`, `kinetra_i4sim_presentation` | Local factory simulation and original JSON blueprints |
 | [labs/dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio) | `kinetra_dotio`, `kinetra_dotio_presentation`, `kinetra_dotio_logic` | Survival game and AI experiment |
 | [labs/evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo) | `kinetra_evo`, `kinetra_evo_presentation`, `kinetra_evo_school`, `kinetra_evo_film`, `kinetra_evo_logic` | Evolution lab: creatures with a neural network learn from Demo's agents, Dotio's enemies and i4sim's movers and then evolve, in the launcher, in a window of its own or filmed as a GIF |
+| [labs/reversi](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi) | `kinetra_reversi`, `kinetra_reversi_presentation`, `kinetra_reversi_logic` | The board game by mouse and tap, against six opponents |
 
 ## Visual overview
 
@@ -207,12 +215,14 @@ flowchart TD
     Launcher --> Factory["i4sim presentation"]
     Launcher --> Evo["Evo presentation"]
     Launcher --> School["Evo school"]
+    Launcher --> Reversi["Reversi presentation"]
     Launcher --> Host["Kinetra::Launcher"]
     Factory --> Host
     Demo --> DemoLogic["Demo application"]
     Dotio --> DotioLogic["Dotio logic"]
     Factory --> FactoryLogic["i4sim simulation"]
     Evo --> EvoLogic["Evo logic"]
+    Reversi --> ReversiLogic["Reversi logic"]
     School --> EvoLogic
     School -->|reads| DemoLogic
     School -->|reads| DotioLogic
@@ -221,10 +231,12 @@ flowchart TD
     DotioLogic --> Simulation
     FactoryLogic --> Simulation
     EvoLogic --> Simulation
+    ReversiLogic --> Simulation
     Demo --> Runtime["Kinetra::Runtime"]
     Dotio --> Runtime
     Factory --> Runtime
     Evo --> Runtime
+    Reversi --> Runtime
     Host --> Runtime
 ```
 

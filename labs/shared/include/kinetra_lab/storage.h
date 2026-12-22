@@ -25,6 +25,8 @@ struct StoreEntry {
 
 [[nodiscard]] bool valid_utf8(std::string_view text);
 
+[[nodiscard]] std::string shortened(std::string_view text, std::size_t limit);
+
 [[nodiscard]] bool valid_entry_name(std::string_view name);
 
 class Store {
@@ -129,14 +131,42 @@ class WebStore final : public Store {
 [[nodiscard]] std::unique_ptr<PageStorage> local_storage();
 #endif
 
-class PageFiles {
-  public:
-    enum class Choice {
+struct FileKind {
+    std::string name;
+    std::vector<std::string> extensions{};
+    std::string media_type{};
+};
+
+struct FileWanted {
+    std::string title;
+    std::vector<FileKind> kinds{};
+    std::size_t limit{};
+};
+
+[[nodiscard]] std::string accepted_files(const FileWanted &wanted);
+
+struct TakenIn {
+    enum class State {
         waiting,
         cancelled,
         chosen,
+        too_large,
+        failed,
     };
+    State state{State::waiting};
+    std::string name{};
+    std::string bytes{};
+    std::string refusal{};
+};
 
+inline constexpr std::size_t longest_shown_name = 80;
+
+[[nodiscard]] TakenIn taken_too_large(std::string name, std::size_t limit);
+[[nodiscard]] TakenIn taken_unread(std::string name);
+[[nodiscard]] TakenIn take_in(const std::filesystem::path &path, std::size_t limit);
+
+class PageFiles {
+  public:
     PageFiles() = default;
     PageFiles(const PageFiles &) = delete;
     PageFiles &operator=(const PageFiles &) = delete;
@@ -144,8 +174,8 @@ class PageFiles {
 
     virtual bool download(std::string_view file_name, std::string_view bytes,
                           std::string_view media_type) = 0;
-    virtual void choose() = 0;
-    [[nodiscard]] virtual Choice chosen(std::string &text) = 0;
+    virtual void choose(const FileWanted &wanted) = 0;
+    [[nodiscard]] virtual TakenIn chosen() = 0;
     virtual void restart() = 0;
 };
 
