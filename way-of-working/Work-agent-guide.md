@@ -60,7 +60,7 @@ It reads your branch's changed paths and prints the level (Docs, Targeted or Ful
 
 **Keep it fast.** Verify locally only the suites the change touches and leave the rest to CI: no full suites and no series of experiments per pull request. Experiment or measure only where a decision needs the answer, and report it in a line or short table.
 
-**At Full, CI's gate is part of the check**, on Ubuntu and on Windows (GCC and Clang). Run `ci`, `headless`, `graphics`, `asan`, `fuzz`, `coverage` or `windows` locally only to reproduce a CI failure.
+**At Full, CI's gate is part of the check**, on Ubuntu and on Windows (GCC and Clang). Run `ci`, `headless`, `graphics`, `asan`, `fuzz`, `coverage` or `windows` locally only to reproduce a CI failure. On a [step of a merge train](Work-ci-gate#a-step-of-a-merge-train) CI builds nothing: your local run is the evidence, so write it in *Verification*.
 
 Some changes ask for one more command:
 
