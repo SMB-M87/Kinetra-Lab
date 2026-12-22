@@ -143,11 +143,11 @@ class FactorySession final : public kinetra_lab::Session {
         runtime.begin(world_background);
         if (compare_.comparing()) {
             half_camera_.viewport = compare_half(runtime.camera.viewport);
-            controller_.update_camera(half_camera_, guide_.view());
+            controller_.update_camera(half_camera_, guide_.settled_view());
             compare_.draw(runtime, simulation, half_camera_,
                           {controller_.selected_mover(), controller_.selected_aisle()}, guide_.view());
         } else {
-            controller_.update_camera(runtime.camera, guide_.view());
+            controller_.update_camera(runtime.camera, guide_.settled_view());
             draw_world(
                 runtime, simulation, debug_ ? controller_.layers() : ViewLayers::none(),
                 controller_.selected_mover(), [this](std::size_t mover) { return controller_.trail(mover); },
@@ -277,11 +277,11 @@ class FactorySession final : public kinetra_lab::Session {
                 half_camera_.viewport = compare_half(camera.viewport);
                 controller_.handle_input(elapsed, compared_actions(played, camera.viewport), half_camera_,
                                          {captured || examination.captured, debug_, world_drag, false},
-                                         guide_.view());
+                                         guide_.view(), guide_.settled_view());
             } else {
                 controller_.handle_input(elapsed, actions_, camera,
                                          {captured || examination.captured, debug_, world_drag},
-                                         guide_.view());
+                                         guide_.view(), guide_.settled_view());
             }
             if (!controller_.loaded())
                 return std::uint64_t{0};

@@ -640,6 +640,24 @@ TEST_CASE("a view set from outside stays until a view is chosen") {
     CHECK(fixture.guide.view() == kinetra::perspective_view);
 }
 
+TEST_CASE("the settled view is the one a switch ends in, from the choice on, and else the one that is on") {
+    Fixture fixture;
+    kinetra::SyntheticInput input;
+    CHECK(fixture.guide.settled_view() == kinetra::SceneView{});
+    fixture.memory->view = kinetra::angled_view;
+    CHECK(fixture.guide.settled_view() == kinetra::angled_view);
+    const std::array<kinetra::SceneView, 3> ends{kinetra::perspective_view, kinetra::SceneView{},
+                                                 kinetra::angled_view};
+    for (const auto &wanted : ends) {
+        fixture.memory->chosen_view->mode = wanted.mode;
+        for (int frame = 0; frame < 30; ++frame) {
+            CHECK(fixture.guide.settled_view() == wanted);
+            fixture.frame(input.next_frame());
+        }
+        CHECK(fixture.guide.view() == wanted);
+    }
+}
+
 TEST_CASE("TAB goes round the views where no settings panel listens") {
     Fixture fixture;
     kinetra::SyntheticInput input;

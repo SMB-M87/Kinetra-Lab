@@ -109,9 +109,9 @@ void FactoryController::restart() {
     view_.forget_selection();
 }
 
-void FactoryController::update_camera(Camera2D &camera, kinetra::SceneView view) {
+void FactoryController::update_camera(Camera2D &camera, kinetra::SceneView settled) {
     if (loaded())
-        view_.update_camera(camera, simulation().blueprint().dimension, view, tallest_solid());
+        view_.update_camera(camera, simulation().blueprint().dimension, settled, tallest_solid());
 }
 
 float FactoryController::tallest_solid() const {
@@ -119,7 +119,7 @@ float FactoryController::tallest_solid() const {
 }
 
 void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &camera,
-                                    kinetra::SceneView view) {
+                                    kinetra::SceneView settled) {
     const auto hit = [&actions](FactoryAction action) { return actions[action].started; };
     if (hit(FactoryAction::restart)) {
         restart();
@@ -129,7 +129,7 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
     if (hit(FactoryAction::workload))
         blueprint_.simulation().set_workload(!simulation().workload());
     if (hit(FactoryAction::fit))
-        view_.frame_scene_now(camera, simulation().blueprint().dimension, view, tallest_solid());
+        view_.frame_scene_now(camera, simulation().blueprint().dimension, settled, tallest_solid());
     if (hit(FactoryAction::disrupt))
         if (const auto next = selected_disruption())
             disrupt(*next);
@@ -257,11 +257,13 @@ void FactoryController::handle_input(double elapsed, const Input &input, Camera2
 }
 
 void FactoryController::handle_input(double elapsed, const FactoryActions &actions, Camera2D &camera,
-                                     PanelState panels, kinetra::SceneView view) {
+                                     PanelState panels, kinetra::SceneView view,
+                                     std::optional<kinetra::SceneView> settled) {
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
-    update_camera(camera, view);
-    handle_keys(actions, camera, view);
+    const auto fitted_in = settled.value_or(view);
+    update_camera(camera, fitted_in);
+    handle_keys(actions, camera, fitted_in);
     if (!loaded())
         return;
     const bool wheel_zooms = panels.debug_mode && !panels.pointer_captured;

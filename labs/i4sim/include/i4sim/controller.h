@@ -106,10 +106,11 @@ class FactoryController {
     void limit_ticks(std::uint64_t ticks) { blueprint_.limit_ticks(ticks); }
     kinetra::FrameRateSetting &frame_rate() { return menu_.frame_rate(); }
     void handle_input(double elapsed, const FactoryActions &actions, kinetra::Camera2D &camera,
-                      PanelState panels, kinetra::SceneView view = {});
+                      PanelState panels, kinetra::SceneView view = {},
+                      std::optional<kinetra::SceneView> settled = {});
     void handle_input(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
                       PanelState panels, kinetra::SceneView view = {});
-    void update_camera(kinetra::Camera2D &camera, kinetra::SceneView view = {});
+    void update_camera(kinetra::Camera2D &camera, kinetra::SceneView settled = {});
     bool run_frame(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera,
                    PanelState panels = {}, kinetra::SceneView view = {});
 
@@ -117,7 +118,7 @@ class FactoryController {
     friend struct test::SessionAccess;
 
     float tallest_solid() const;
-    void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera, kinetra::SceneView view);
+    void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera, kinetra::SceneView settled);
     void handle_pointer(const FactoryActions &actions, const kinetra::SceneCamera &eye, bool start_shown);
     void pick(Vec2 at, const kinetra::SceneCamera &eye, kinetra::Device device, bool toggle);
 

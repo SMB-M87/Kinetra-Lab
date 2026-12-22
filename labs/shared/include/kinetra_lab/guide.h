@@ -56,6 +56,11 @@ struct GuideMemory {
         view_switch.advance(elapsed, motion);
         view = view_switch.view();
     }
+
+    kinetra::SceneView settled_view() const {
+        const bool settled = view_switch.settled() && view_switch.mode() == chosen_view->mode;
+        return settled ? view : kinetra::ViewSwitch{chosen_view->mode}.view();
+    }
 };
 
 class RunSettings {
@@ -249,6 +254,7 @@ class Guide {
     }
 
     const kinetra::SceneView &view() const { return memory_->view; }
+    kinetra::SceneView settled_view() const { return memory_->settled_view(); }
 
     void take_next_view_key(const kinetra::Input &input) {
         if (input.focus_lost || !kinetra::ui_actions(input)[kinetra::UiAction::next_view].started)

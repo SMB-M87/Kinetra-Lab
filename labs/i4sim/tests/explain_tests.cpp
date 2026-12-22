@@ -840,3 +840,38 @@ TEST_CASE("F pressed right after TAB fits the floor in the view that TAB chose, 
                 }
         }
 }
+
+TEST_CASE("the first picture and the end of a comparison fit the view that TAB chose just before") {
+    enum class Fit { first_picture, comparison_ends };
+    for (const Fit fit : {Fit::first_picture, Fit::comparison_ends})
+        for (const int tabs : {1, 2}) {
+            CAPTURE(int(fit));
+            CAPTURE(tabs);
+            const auto guide =
+                kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "i4sim");
+            auto session = i4sim::create_session(42, catalog, catalog / "3840x2400.json", false, 200, guide);
+            session->run_every_due_tick();
+            auto camera = window();
+            SyntheticInput input;
+            if (fit == Fit::first_picture) {
+                guide->chosen_view->mode = kinetra::view_modes.at(std::size_t(tabs) - 1);
+                run(*session, input.tap(Key::tab), camera, 1);
+            } else {
+                input.tap(Key::c);
+                run(*session, input, camera, 1);
+                input.tap(Key::enter);
+                run(*session, input, camera, 2);
+                REQUIRE(session->status().find(" | COMPARE ") != std::string::npos);
+                for (int tab = 0; tab < tabs; ++tab)
+                    run(*session, input.tap(Key::tab), camera, 1);
+                run(*session, input.tap(Key::c), camera, 1);
+                REQUIRE(session->status().find(" | COMPARE ") == std::string::npos);
+            }
+            run(*session, input, camera, 60);
+            REQUIRE(guide->view == (tabs == 1 ? kinetra::angled_view : kinetra::perspective_view));
+            const auto shown = camera;
+            run(*session, input.tap(Key::f), camera, 1);
+            CHECK(shown.pixels_per_unit == doctest::Approx(camera.pixels_per_unit));
+            CHECK(kinetra::distance(shown.position, camera.position) < 0.01f);
+        }
+}
