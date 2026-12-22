@@ -505,3 +505,226 @@ TEST_CASE("a hungry grazer who knows ACROSS seeks what one who does not know it 
         CHECK(knower.world.attractor_of(at_share_of_breeding(knower.creature, share)) ==
               knower.world.attractor_of(at_share_of_breeding(unknowing, share)));
 }
+
+TEST_CASE("the energy that lets a grazer leave its camp or keep going is itself enough") {
+    const auto knower = knower_of_a_quiet_way();
+    CHECK(knower.goes_from(knower.camp.center, 0.8f));
+    CHECK(knower.goes_from(knower.along_the_way(0.5f), 0.48f));
+}
+
+namespace {
+
+std::optional<Knower> knower_who_goes_on_in_the_ford(std::uint32_t seed) {
+    auto world = river_world(seed);
+    while (world.seconds() < 600) {
+        world.tick();
+        for (const auto &creature : world.creatures()) {
+            if (creature.role != evo::Role::grazer || !empty_handed(creature) ||
+                (creature.know_how & evo::across_know_how) == 0)
+                continue;
+            for (const auto &camp : world.camps())
+                if (camp.ford && camp.tribe == creature.tribe)
+                    if (Knower found{world, creature, camp};
+                        found.goes_from(world.river()->ford_center(*camp.ford), 1))
+                        return found;
+        }
+    }
+    return std::nullopt;
+}
+
+}
+
+TEST_CASE("a grazer in the ford goes on to the far bank until it is hungry") {
+    std::optional<Knower> knower;
+    for (std::uint32_t seed = 1; seed <= 4 && !knower; ++seed)
+        knower = knower_who_goes_on_in_the_ford(seed);
+    REQUIRE(knower.has_value());
+    const auto middle = knower->world.river()->ford_center(*knower->camp.ford);
+    CHECK(knower->goes_from(middle, 0.49f));
+    CHECK_FALSE(knower->goes_from(middle, 0.47f));
+}
+
+TEST_CASE("a grazer goes the whole way to its camp's ford, also past a camp that knows none") {
+    const auto knower = knower_of_a_quiet_way();
+    const auto entry = knower.world.river()->ford_beyond(*knower.camp.ford, false);
+    REQUIRE(std::ranges::any_of(knower.world.camps(), [&](const evo::Camp &camp) {
+        return camp.tribe == knower.creature.tribe && !camp.ford &&
+               kinetra::distance(camp.center, entry) < kinetra::distance(knower.camp.center, entry);
+    }));
+    for (const float share : {0.6f, 0.75f, 0.9f}) {
+        CAPTURE(share);
+        CHECK(knower.goes_from(knower.along_the_way(share), 1));
+    }
+}
+
+TEST_CASE("a grazer with its hands full of wood is not drawn to the ford") {
+    auto knower = knower_of_a_quiet_way();
+    const auto halfway = knower.along_the_way(0.5f);
+    REQUIRE(knower.goes_from(halfway, 1));
+    knower.creature.carried[static_cast<std::size_t>(evo::Material::wood)] = 1;
+    CHECK_FALSE(knower.goes_from(halfway, 1));
+    CHECK_FALSE(knower.goes_from(knower.camp.center, 1));
+}
+
+namespace {
+
+struct Watched {
+    std::uint64_t since{};
+    std::optional<std::uint64_t> set_out;
+    std::uint32_t given_up{};
+};
+
+void watch(std::map<std::uint32_t, Watched> &watched, const evo::World &world) {
+    for (const auto &creature : world.creatures()) {
+        const auto &way = creature.wayfare;
+        if (creature.role != evo::Role::grazer || !way.started)
+            continue;
+        auto &seen = watched[creature.id];
+        if (seen.since != way.since)
+            seen = {.since = way.since, .set_out = std::nullopt, .given_up = 0};
+        if (way.set_out && !seen.set_out)
+            seen.set_out = world.ticks();
+        else if (!way.set_out && seen.set_out) {
+            seen.set_out.reset();
+            ++seen.given_up;
+        }
+    }
+}
+
+}
+
+TEST_CASE("a trip counts how often its grazer gave up the ford and keeps the last time it set out") {
+    auto world = river_world(4);
+    std::map<std::uint32_t, Watched> watched;
+    std::size_t told = 0, given_up = 0, set_out = 0;
+    while (world.seconds() < 600 && (given_up == 0 || set_out == 0)) {
+        world.tick();
+        watch(watched, world);
+        for (; told < world.trips().size(); ++told) {
+            const auto &trip = world.trips()[told];
+            const auto &seen = watched[trip.id];
+            CAPTURE(trip.id);
+            REQUIRE(seen.since == trip.start_tick);
+            CHECK(trip.turns == seen.given_up);
+            REQUIRE(trip.set_out.has_value() == seen.set_out.has_value());
+            if (trip.set_out) {
+                CHECK(world.ticks() - *seen.set_out == trip.end_tick - trip.set_out->tick);
+                ++set_out;
+            }
+            given_up += trip.turns;
+        }
+    }
+    CHECK(given_up > 0);
+    CHECK(set_out > 0);
+}
+
+TEST_CASE("a grazer sets out only from a camp that knows a ford or from the way to that ford") {
+    auto world = river_world(1);
+    const auto &river = *world.river();
+    const float reach = world.settings().camp_radius;
+    std::size_t set_out = 0, elsewhere = 0;
+    while (world.seconds() < 600 && set_out < 20) {
+        world.tick();
+        for (const auto &creature : world.creatures()) {
+            const auto &way = creature.wayfare;
+            if (!way.set_out || way.stone_across || way.set_out->tick + 1 < world.ticks())
+                continue;
+            ++set_out;
+            const auto from = way.set_out->from;
+            CHECK_FALSE(river.across(from));
+            elsewhere += std::ranges::none_of(world.camps(), [&](const evo::Camp &camp) {
+                if (camp.tribe != creature.tribe || !camp.ford)
+                    return false;
+                const auto entry = river.ford_beyond(*camp.ford, false);
+                const auto exit = river.ford_beyond(*camp.ford, true);
+                return river.ford_at(from).has_value() ||
+                       kinetra::distance_to_segment(from, camp.center, entry) < reach ||
+                       kinetra::distance_to_segment(from, entry, exit) < reach;
+            });
+        }
+    }
+    CHECK(set_out >= 20);
+    CHECK(elsewhere == 0);
+}
+
+TEST_CASE("a restored world never dates a set-out later than the world it was stored from") {
+    auto world = river_world(1);
+    const auto on_its_way = [](const evo::Creature &creature) {
+        return creature.wayfare.set_out && !creature.wayfare.stone_across;
+    };
+    std::map<std::uint32_t, std::uint64_t> under_way;
+    while (world.seconds() < 600 && under_way.empty()) {
+        world.tick();
+        for (const auto &creature : world.creatures())
+            if (on_its_way(creature) && creature.wayfare.set_out->tick + 10 < world.ticks())
+                under_way[creature.id] = creature.wayfare.set_out->tick;
+    }
+    REQUIRE_FALSE(under_way.empty());
+    std::istringstream in(stored(world));
+    auto again = evo::World::restored(in, world.settings());
+    world.tick();
+    again.tick();
+    const auto same = [&](const evo::World &in_world, std::uint32_t id) {
+        return std::ranges::find(in_world.creatures(), id, &evo::Creature::id);
+    };
+    std::size_t still = 0;
+    for (const auto &[id, tick] : under_way) {
+        const auto kept = same(world, id), back = same(again, id);
+        if (kept == world.creatures().end() || !on_its_way(*kept) || kept->wayfare.set_out->tick != tick)
+            continue;
+        ++still;
+        REQUIRE(back != again.creatures().end());
+        if (back->wayfare.set_out)
+            CHECK(back->wayfare.set_out->tick == tick);
+    }
+    CHECK(still > 0);
+}
+
+namespace {
+
+double value_of(const std::string &line, std::string_view key) {
+    const auto name = "\"" + std::string(key) + "\":";
+    const auto place = line.find(name);
+    return place == std::string::npos ? -1 : std::stod(line.substr(place + name.size()));
+}
+
+}
+
+TEST_CASE("an observatory writes when and where on its walk a trip set out, and how often it gave up") {
+    const auto directory = std::filesystem::temp_directory_path() / "kinetra_evo_river_set_out";
+    std::filesystem::remove_all(directory);
+    auto world = river_world(4);
+    constexpr std::array<std::string_view, 1> tribes{"river"};
+    const auto told_both = [&] {
+        return std::ranges::any_of(world.trips(), [](const evo::Trip &trip) { return trip.turns > 0; }) &&
+               std::ranges::any_of(world.trips(),
+                                   [](const evo::Trip &trip) { return trip.set_out.has_value(); });
+    };
+    {
+        evo::saves::ObservationFolder folder(directory);
+        evo::Observatory observatory(folder, world, tribes);
+        while (world.seconds() < 600 && !told_both()) {
+            world.tick();
+            observatory.observe(world);
+        }
+        observatory.close(world);
+    }
+    REQUIRE(told_both());
+    std::ifstream file(directory / "trips.jsonl", std::ios::binary);
+    REQUIRE(file);
+    std::size_t index = 0;
+    for (std::string line; std::getline(file, line); ++index) {
+        REQUIRE(index < world.trips().size());
+        const auto &trip = world.trips()[index];
+        CAPTURE(line);
+        CHECK(value_of(line, "turns") == trip.turns);
+        if (!trip.set_out)
+            continue;
+        CHECK(value_of(line, "set_out_tick") == static_cast<double>(trip.set_out->tick));
+        CHECK(value_of(line, "set_out_walked") == doctest::Approx(trip.set_out->walked).epsilon(1e-3));
+        CHECK(value_of(line, "set_out_shortest") == doctest::Approx(trip.set_out->shortest).epsilon(1e-3));
+    }
+    CHECK(index == world.trips().size());
+    file.close();
+    std::filesystem::remove_all(directory);
+}
