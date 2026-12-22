@@ -430,6 +430,7 @@ class World {
     void explore_around();
     std::span<const kinetra::Aabb> walls_at(kinetra::Vec2 position);
     bool shut_in(kinetra::Vec2 point, float margin) const;
+    bool walled_off(kinetra::Vec2 from, kinetra::Vec2 to) const;
     void open_region_rift(kinetra::Aabb gate);
     void touch_region_gate(Creature &creature, float wanted, float radius);
     bool far_from_creatures(kinetra::Vec2 point) const;

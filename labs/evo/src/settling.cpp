@@ -208,7 +208,8 @@ std::optional<std::size_t> World::wanted_piece(kinetra::Vec2 position, float rea
     for (std::size_t index = 0; index < materials_.size(); ++index) {
         const auto &piece = materials_[index];
         const float away = kinetra::distance(piece.position, position);
-        if (demand[static_cast<std::size_t>(piece.kind)] > 0 && away < reach) {
+        if (demand[static_cast<std::size_t>(piece.kind)] > 0 && away < reach &&
+            !walled_off(position, piece.position)) {
             nearest = index;
             reach = away;
         }
@@ -220,6 +221,10 @@ bool World::shut_in(kinetra::Vec2 point, float margin) const {
     if (!rift_gate_)
         return false;
     return in_gate(point, margin) || region_place(Region::rift).area.overlaps({point, point});
+}
+
+bool World::walled_off(kinetra::Vec2 from, kinetra::Vec2 to) const {
+    return has_regions() && region_wall_between(from, to);
 }
 
 bool World::clear(kinetra::Vec2 center, float radius) const {

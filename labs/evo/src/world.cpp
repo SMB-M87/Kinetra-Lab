@@ -788,7 +788,8 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
     const auto consider = [&](std::size_t index) {
         const auto point = hunter ? creatures_[index].position : food_[index];
         const float away = kinetra::distance(point, creature.position);
-        if (away < nearest && (!hunter || (creatures_[index].role == Role::grazer && !sheltered(point)))) {
+        if (away < nearest && (!hunter || (creatures_[index].role == Role::grazer && !sheltered(point))) &&
+            !walled_off(creature.position, point)) {
             nearest = away;
             attractor = point;
         }

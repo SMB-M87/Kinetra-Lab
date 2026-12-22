@@ -627,7 +627,7 @@ TEST_CASE("a stored large world of another layout, version or habitat is refused
         return changed.replace(at, from.size(), to);
     };
     CHECK(refusal(text).empty());
-    CHECK(refusal(swapped("regions 2 maze", "regions 1 maze")).find("layout 1") != std::string::npos);
+    CHECK(refusal(swapped("regions 3 maze", "regions 2 maze")).find("layout 2") != std::string::npos);
     CHECK(refusal(swapped("regions 2 maze", "regions 2 desert")).find("names no place") != std::string::npos);
     CHECK(refusal(swapped("evo-world 11", "evo-world 10")).find("cannot be the large world") !=
           std::string::npos);
@@ -1109,6 +1109,66 @@ TEST_CASE("in the river map of today a failed try at a hut still uses up its sto
         }
     }
     CHECK(tried >= 1);
+}
+
+TEST_CASE("no creature is drawn to food or material behind a stone wall of the large world") {
+    const auto walled_off = [](kinetra::Vec2 from, kinetra::Vec2 to) {
+        constexpr int steps = 400;
+        const auto walls = evo::region_stone_walls(kinetra::Aabb{from, from}.merged({to, to}));
+        for (int step = 0; step <= steps && !walls.empty(); ++step) {
+            const auto point = from + (to - from) * (static_cast<float>(step) / steps);
+            if (std::ranges::any_of(walls, [&](kinetra::Aabb wall) { return holds(wall, point); }))
+                return true;
+        }
+        return false;
+    };
+    std::size_t to_food = 0, to_material = 0, past_hidden = 0, clipped = 0;
+    for (std::uint32_t seed = 1; seed <= 8; ++seed) {
+        auto world = line_from(Region::maze, seed);
+        while (world.seconds() < 60 && !world.creatures().empty()) {
+            evo::testing::run(world, 30);
+            for (const auto &creature : world.creatures()) {
+                const auto goal = world.attractor_of(creature);
+                if (!goal)
+                    continue;
+                const auto hidden = [&](kinetra::Vec2 point) { return walled_off(creature.position, point); };
+                const bool food = std::ranges::find(world.food(), *goal) != world.food().end();
+                const bool material = std::ranges::any_of(
+                    world.materials(), [&](const evo::Loose &piece) { return piece.position == *goal; });
+                if (!food && !material)
+                    continue;
+                CAPTURE(seed);
+                CAPTURE(world.seconds());
+                CHECK_FALSE(hidden(*goal));
+                (food ? to_food : to_material) += 1;
+                if (!food)
+                    continue;
+                const float away = kinetra::distance(*goal, creature.position);
+                for (const auto piece : world.food())
+                    if (kinetra::distance(piece, creature.position) < away) {
+                        const bool wall_between = evo::region_wall_between(creature.position, piece);
+                        CHECK(wall_between);
+                        ++past_hidden;
+                        clipped += hidden(piece) ? 0u : 1u;
+                    }
+            }
+        }
+    }
+    CHECK(to_food > 100);
+    CHECK(to_material > 100);
+    CHECK(past_hidden > 100);
+    CHECK(clipped * 50 < past_hidden);
+}
+
+TEST_CASE("a founder in the maze does not starve against a wall") {
+    for (const std::uint32_t seed : {7u, 24u, 37u, 38u, 52u, 67u, 83u, 88u}) {
+        CAPTURE(seed);
+        auto world = line_from(Region::maze, seed);
+        while (world.seconds() < 100 && !world.creatures().empty())
+            world.tick();
+        CHECK_FALSE(world.creatures().empty());
+        CHECK(world.tally().births > 0);
+    }
 }
 
 TEST_CASE("a line that dies out comes back on clear ground at its own start") {
