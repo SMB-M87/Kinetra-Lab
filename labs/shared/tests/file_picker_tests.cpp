@@ -147,3 +147,32 @@ TEST_CASE("without a page and before a window says it has a dialog, a picker can
     kinetra::SyntheticInput input;
     CHECK(desktop.take(input.next_frame()).state == State::waiting);
 }
+
+TEST_CASE(
+    "a browser is offered every kind's extensions and media types, and any file without a kind (#475)") {
+    CHECK(kinetra_lab::accepted_files({"Open", {}, limit}).empty());
+    CHECK(kinetra_lab::accepted_files({"Open", {{"Every file"}}, limit}).empty());
+    CHECK(kinetra_lab::accepted_files({"Open",
+                                       {{"Every file"},
+                                        {"Texts", {"txt", "tar.gz"}, "text/plain"},
+                                        {"Pictures", {"png"}},
+                                        {"Sounds", {}, "audio/*"}},
+                                       limit}) == ".txt,.tar.gz,text/plain,.png,audio/*");
+}
+
+TEST_CASE("a press during the browser's wait asks again, and only the newest answer is taken (#475)") {
+    const auto page = std::make_shared<FakePage>();
+    kinetra_lab::FilePicker web(wanted(), page);
+    kinetra::SyntheticInput input;
+    web.ask();
+    CHECK(web.take(input.next_frame()).state == State::waiting);
+    web.ask();
+    CHECK(page->wanted.size() == 2);
+    page->pick = {State::chosen, "b.txt", "b"};
+    check_same(web.take(input.next_frame()), {State::chosen, "b.txt", "b"});
+    CHECK(web.take(input.next_frame()).state == State::waiting);
+    page->pick = {State::cancelled};
+    web.ask();
+    CHECK(web.take(input.next_frame()).state == State::cancelled);
+    CHECK(web.take(input.next_frame()).state == State::waiting);
+}
