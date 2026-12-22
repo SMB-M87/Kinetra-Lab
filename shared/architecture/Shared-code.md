@@ -35,6 +35,7 @@ A lab's rules thus *cannot* open a file by accident. [Lab boundaries](Work-agent
 - **[input.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/input.h)**: the actions every lab knows, and their keys. A new action for all labs goes here ([touch and pointer](Shared-controls)).
 - **[settings.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/settings.h)**: the rows of the settings panel in their fixed order, and calm mode ([panels](Launcher-overlays)).
 - **[debug.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/debug.h)**: the rows every debug menu has, such as RUNNING, UPS and ZOOM, and the names that rows get in the log ([debug menu](Launcher-overlays-debug)).
+- **[status.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/status.h)**: the items that every lab's strip of statistics has, UPS with its bar and Running or Paused, and names in sentence case ([what the bar tells](Launcher-overlays-time#when-the-computer-cannot-keep-up)).
 - **[guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)**: the `?` button, and what a lab remembers during a run ([explain cards](Shared-cards)).
 - **[sound.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/sound.h)**: the queue of sounds to play ([look and sound](Shared-look)).
 

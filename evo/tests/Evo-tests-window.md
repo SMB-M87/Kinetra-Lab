@@ -52,7 +52,7 @@ Pressing `?` explains whatever is under the pointer. A new button without a card
 
 It also checks what lies on top. A creature inside a debug circle keeps its own card, and in a camp each fire, hut and pile keeps its card over the ground beneath it.
 
-The same suite guards the layout. Buttons in the top row must not overlap, in the launcher's smallest window and in a large one. The hand must keep clear of the map and of the brain panel's buttons, with the statistics open and shut, and every tool that is drawn must pick when you click it. The statistics sheet stays shut until STATS opens it, and is tried on eleven phone sizes: on a short screen it drops whole lines, but never the time and the generations.
+The same suite guards the layout. Buttons in the top row must not overlap, in the launcher's smallest window and in a large one. The hand must keep clear of the map and of the brain panel's buttons, with the statistics open and shut, and every tool that is drawn must pick when you click it. The statistics sheet stays shut until STATS opens it, and is tried on eleven phone sizes: on a short screen it drops whole rows, but never the time and the generations. In windows on both sides of the width where the chronicle disappears, the strip must keep clear of everything around it.
 
 PLAY and LAB are tried in five windows, from 1280 by 800 down to a phone of 360 by 640 and one in landscape, with the statistics open and shut. Nothing may overlap there, except what the test names in `known_to_overlap`. A new panel goes into its list `chrome`.
 

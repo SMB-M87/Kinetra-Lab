@@ -32,7 +32,7 @@ These work in debug mode only, in every lab, also in the browser:
 
 A pause stops the world, not the lab. You can still move the camera, zoom, open the inspector and, in Evo, use your hand on the world.
 
-Slow motion shows the same ticks, spread over more frames. At ¼ you see each tick four times as long. Everything slows down with it, you too: in Dotio you walk at a quarter of your speed. The statistics show it as `1/4x`.
+Slow motion shows the same ticks, spread over more frames. At ¼ you see each tick four times as long. Everything slows down with it, you too: in Dotio you walk at a quarter of your speed. The statistics of Demo and Dotio show it as `Speed 1/4x`.
 
 RUNNING and SINGLE TICK in the debug menu do the same as Space and T, and are the way to do it by touch.
 
@@ -63,6 +63,8 @@ flowchart LR
 ```
 
 *Takeaway:* too high a UPS slows the world down, never the window.
+
+You can see it happen. In the statistics of Demo, Dotio, Evo and i4sim, UPS shows two numbers, the rate reached and the rate set, such as `48 / 60`. The bar under them is filled to the share that was reached, so a full bar means your computer keeps up. Slow motion is no shortfall: at half speed Demo, Dotio and Evo lower the set rate with it, and 60 reads `30 / 30`. Only i4sim keeps comparing with the full rate, so its bar is not full in slow motion.
 
 Screenshots and videos are different. They must show the same thing on every machine, however busy it is. So the [capture tool](Tools-capture) lifts the limit and lets every tick run that is due (`run_every_due_tick()`).
 

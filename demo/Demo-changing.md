@@ -75,7 +75,7 @@ Keep a handle, not an index, if you need a body again later. [Invariants and con
 
 **What you see**
 
-- If your computer cannot keep up with the speed you ask for, the world goes slower. The line with the statistics shows by how much ([performance](Shared-performance)).
+- If your computer cannot keep up with the speed you ask for, the world goes slower. The bar under UPS in the statistics shows by how much ([when the computer cannot keep up](Launcher-overlays-time#when-the-computer-cannot-keep-up)).
 - When streaming changes who is in the world, the forces of the last tick are dropped, although they could be kept. Keeping them changes the recorded lines, so it needs a change of its own.
 
 **What is not measured**

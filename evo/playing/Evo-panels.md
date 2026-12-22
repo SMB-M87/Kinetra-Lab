@@ -18,23 +18,31 @@ While you play, Evo keeps its numbers out of the way. One button brings up a she
 
 Press STATS in the top row. A sheet slides over the lower part of the window; the `×` or STATS closes it again. Evo always starts with it closed.
 
-On a computer it is as high as the panels on it need. On a phone it holds only the lines of text, without the census, the graph and the chronicle. It covers at least a third of the screen, and if the screen is too short for all lines it leaves out the last ones, never the time and the generations.
+The counts stand on a dark strip, with names in grey and values bright:
+
+- **The run:** whether it is running or paused, UPS, the time, births, deaths by their cause, and the seed. If you [helped by hand](Evo-hand#a-touched-run), each tool you used follows with its count.
+- **The generations:** the average and the highest, the average energy, how many are calling, and how many grazers were caught.
+- **What this world adds:** the damage to the rift's gate, the stones and wedges, or the camps with their fires, huts and so on, how diligent the grazers are on average, and the mines.
+
+The bar under UPS is full while your computer [keeps up](Launcher-overlays-time#when-the-computer-cannot-keep-up).
+
+On a computer the strip stands at the bottom left, and the sheet is as high as the panels on it need. On a phone the sheet holds only the strip, and covers at least a third of the screen.
+
+When the strip gets too high, its letters shrink first. Then it leaves out rows from the last one up, but never the run and the generations.
 
 While it is open the sheet belongs to itself. A click or a finger that starts on it selects no creature, moves no camera and uses no tool, also not a touch button that happens to lie underneath. On a computer [your hand](Evo-hand) stays usable: it moves up and stands on the sheet's edge.
 
 ## The census
 
-At the bottom left is a row for each living tribe: its color, the school its founders came from, its number of grazers, and a bar with its share of all. In a settling world seven small icons follow, one for each [craft](Evo-settling#the-ladder-of-crafts). An icon fills in as soon as one member of the tribe knows that craft.
+Above the strip is a row for each living tribe: its color, the school its founders came from, its number of grazers, and a bar with its share of all. In a settling world seven small icons follow, one for each [craft](Evo-settling#the-ladder-of-crafts). An icon fills in as soon as one member of the tribe knows that craft.
 
 Below the tribes stand the hunters, the food lying around, and the births and deaths of the last minute.
-
-Then come lines with the time, the average and highest generation, the average energy, how many are calling and how many grazers were caught. A settling world adds its camps, fires, huts and so on, and how diligent the grazers are on average. If you [helped by hand](Evo-hand#a-touched-run), the last line says so.
 
 ## Population and chronicle
 
 At the bottom right a graph shows the number of creatures over the last ten simulated minutes, with the hunters in red at its foot.
 
-Above it, in a settling world, the *chronicle* lists the last five events, newest first: a camp founded, a fire gone out, a craft found.
+Above it, in a settling world, the *chronicle* lists the last five events, newest first: a camp founded, a fire gone out, a craft found. In a narrow window the chronicle is hidden while the sheet is open, because the strip then takes the full width above the graph.
 
 ## The flows panel
 

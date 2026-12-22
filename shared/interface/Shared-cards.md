@@ -15,7 +15,7 @@ Every lab can explain itself. You press the question mark beside the settings bu
 
 ## What a player sees
 
-Pressing `?` turns explain mode on. The screen says so without words: a thin border in the lab's accent color around the window, and a small `?` beside the pointer. Rest the pointer on a wall, an enemy, a button or a line of statistics for a moment and its card appears. Press `?` again and all of it is gone.
+Pressing `?` turns explain mode on. The screen says so without words: a thin border in the lab's accent color around the window, and a small `?` beside the pointer. Rest the pointer on a wall, an enemy, a button or a number in the statistics for a moment and its card appears. Press `?` again and all of it is gone.
 
 One rule stands above the rest: **the lab shows nothing the player did not ask for**. No dialog at the start, no tour, no strip of tips. A new idea for helping the player becomes a card behind `?`, never something that pops up.
 
