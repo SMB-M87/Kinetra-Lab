@@ -687,6 +687,13 @@ why: The panel pauses the run while it is open.
 try: Open it while two movers meet; the scene waits.
 ```
 
+```card id=i4sim.settings.gif_button
+title: GIF button
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you watch, so you press after something has happened.
+try: Press it and read in the note where the file is.
+```
+
 ```card id=i4sim.settings.debug_button
 title: Debug button
 what: Shows or hides the debug menu, as Shift + Ctrl does.

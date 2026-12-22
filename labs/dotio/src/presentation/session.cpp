@@ -111,6 +111,7 @@ class DotioSession final : public Session {
     kinetra_lab::SoundCues sound_;
     dotio::SoundMoments moments_;
     dotio::Feedback feedback_{seed_};
+    kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
@@ -513,7 +514,7 @@ class DotioSession final : public Session {
     }
     bool typing() const { return end_screen_ && seed_field_.focused; }
     kinetra::SettingsOverlay settings_panel() {
-        return kinetra::SettingsOverlay(
+        return gif_.on(kinetra::SettingsOverlay(
             kinetra_lab::with_cards(kinetra_lab::settings_rows(
                                         application_.statistics, application_.debug, application_.frame_times,
                                         *accessibility_, sound_.settings(), sim_controls(),
@@ -521,7 +522,7 @@ class DotioSession final : public Session {
                                         with_reset_hud(my_data_.rows(), [this] { reset_hud(); }),
                                         kinetra::view_row(*chosen_view_)),
                                     "dotio"),
-            &application_.debug, {"DIFFICULTY", kinetra::SessionRequest::configurations});
+            &application_.debug, {"DIFFICULTY", kinetra::SessionRequest::configurations}));
     }
     void reset_hud() {
         places_ = {};
@@ -539,6 +540,7 @@ class DotioSession final : public Session {
           accessibility_(kinetra_lab::accessibility_of(guide)),
           chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
     DotioSession(const DotioSession &) = delete;
     DotioSession &operator=(const DotioSession &) = delete;
@@ -548,22 +550,25 @@ class DotioSession final : public Session {
             replay_advance(elapsed, pointer, camera);
             return;
         }
-        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        const kinetra::Input on_screen = guide_.world_input(pointer, settings_.visible());
         log_time(ticks_);
         const bool was_ghost = application_.ghost;
         kinetra::Input behind_card;
-        behind_card.mouse = input.mouse;
+        behind_card.mouse = on_screen.mouse;
         const kinetra::Input panels = end_screen_ ? behind_card
-                                      : typing()  ? kinetra::without_keys(input)
-                                                  : input;
+                                      : typing()  ? kinetra::without_keys(on_screen)
+                                                  : on_screen;
         if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
+        gif_.follow(settings_);
+        const kinetra::Input input = gif_.left_for_game(settings_, on_screen);
         if (end_screen_)
             guide_.take_next_view_key(input);
         const auto entries =
             logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
-        const bool captured = settings_.update_debug(panels, camera.viewport, menu_, entries);
+        const bool captured =
+            settings_.update_debug(gif_.left_for_game(settings_, panels), camera.viewport, menu_, entries);
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
         kinetra::InspectorInput examination;

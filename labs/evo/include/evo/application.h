@@ -107,7 +107,7 @@ class Application {
     Application(const Application &) = delete;
     Application &operator=(const Application &) = delete;
 
-    bool statistics{}, debug{}, frame_times{};
+    bool statistics{}, debug{}, frame_times{}, gif_button{};
     std::optional<bool> rules_open{};
     bool map_folded{};
     HandTool hand_tool{HandTool::food};

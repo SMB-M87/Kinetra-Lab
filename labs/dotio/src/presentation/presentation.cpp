@@ -954,6 +954,7 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
                      kinetra::SettingsCards{.panel = "dotio.settings.panel",
                                             .settings_button = "dotio.settings.settings_button",
                                             .debug_button = "dotio.settings.debug_button",
+                                            .gif_button = "dotio.settings.gif_button",
                                             .leave = "dotio.settings.difficulty",
                                             .resume = "dotio.settings.resume",
                                             .exit = "dotio.settings.exit"});

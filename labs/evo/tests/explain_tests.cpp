@@ -3275,6 +3275,38 @@ TEST_CASE("in debug mode STATS opens the statistics from its cell after DEBUG, a
     CHECK(application.statistics);
 }
 
+TEST_CASE("on a phone GIF and STATS stand side by side, and each tap reaches only its own button (#498)") {
+    constexpr auto shown = kinetra::GifButton::shown;
+    const Vec2 gif = kinetra::SettingsOverlay::gif_cell(shown).center();
+    for (const Vec2 viewport : {Vec2{320, 568}, Vec2{390, 844}, Vec2{844, 390}})
+        for (const bool debug : {false, true}) {
+            INFO(viewport.x << "x" << viewport.y << " debug " << debug);
+            auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+            guide->gif = std::make_shared<kinetra_lab::GifPress>();
+            auto session = session_of(evo::Configuration::meadow, guide);
+            auto camera = window(viewport);
+            auto &application = session->application();
+            application.debug = debug;
+            application.time().set_paused(true);
+            SyntheticInput input;
+            input.touch_tap(1, {viewport.x / 2, viewport.y / 3});
+            run(*session, input, camera);
+            const auto stats = rect_of(*session, "evo.hud.stats");
+            REQUIRE(stats.has_value());
+            CHECK(stats->left() >= kinetra::SettingsOverlay::gif_cell(shown).right());
+            CHECK(stats->right() <= viewport.x);
+            CHECK_FALSE(guide->gif->take());
+            input.touch_tap(2, gif);
+            run(*session, input, camera);
+            CHECK(guide->gif->take());
+            CHECK_FALSE(application.statistics);
+            input.touch_tap(3, stats->center());
+            run(*session, input, camera);
+            CHECK_FALSE(guide->gif->take());
+            CHECK(application.statistics);
+        }
+}
+
 TEST_CASE(
     "on the desktop the open sheet holds the flows and the chronicle as well, with and without a chosen "
     "creature (#1200)") {

@@ -1584,6 +1584,13 @@ why: Every lab has the same panel, with its own rows.
 try: Open it and read the controls.
 ```
 
+```card id=evo.settings.gif_button
+title: GIF button
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you watch, so you press after something has happened.
+try: Press it and read in the note where the file is.
+```
+
 ```card id=evo.settings.debug_button
 title: Debug button
 what: Opens the debug menu, in Debug Mode; Shift+Ctrl does too.

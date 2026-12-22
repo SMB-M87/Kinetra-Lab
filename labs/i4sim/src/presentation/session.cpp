@@ -70,6 +70,7 @@ const SettingsCards settings_cards =
     kinetra::SettingsCards{.panel = "i4sim.settings.panel",
                            .settings_button = "i4sim.settings.settings_button",
                            .debug_button = "i4sim.settings.debug_button",
+                           .gif_button = "i4sim.settings.gif_button",
                            .leave = "i4sim.settings.blueprints",
                            .resume = "i4sim.settings.resume",
                            .exit = "i4sim.settings.exit"};
@@ -83,7 +84,9 @@ class FactorySession final : public kinetra_lab::Session {
           accessibility_(kinetra_lab::accessibility_of(guide)),
           chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{i4sim_cards()}, std::move(guide), "i4sim.hud.help") {
+        compare_.chooser().place_beside(gif_.button());
         refresh_catalog();
         if (initial)
             controller_.load(*initial);
@@ -173,9 +176,10 @@ class FactorySession final : public kinetra_lab::Session {
                                 kinetra_lab::statistics_space);
         settings_.draw(runtime);
         if (toolbar_shown() && !compare_.comparing())
-            draw_report_button(runtime, report_lit_);
+            draw_report_button(runtime, report_lit_, gif_.button());
         if (toolbar_shown()) {
-            draw_compare_button(runtime, compare_.comparing(), compare_lit_ || compare_.chooser().shown());
+            draw_compare_button(runtime, compare_.comparing(), compare_lit_ || compare_.chooser().shown(),
+                                gif_.button());
             compare_.chooser().draw(runtime, simulation.motion_settings());
         }
         ui_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
@@ -206,14 +210,16 @@ class FactorySession final : public kinetra_lab::Session {
         }
         controller_.clear_events();
     }
-    void advance_factory(double elapsed, const Input &input, Camera2D &camera) {
+    void advance_factory(double elapsed, const Input &panels, Camera2D &camera) {
         if (controller_.loaded()) {
             log_time(controller_.simulation().ticks());
             controller_.record_events(log() && log()->enabled(events_category, kinetra::LogLevel::info));
         }
-        if (my_data_.renewed(settings_, input))
+        if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
-        const bool modal = settings_.update(input, camera) || report_screen_.has_value();
+        const bool modal = settings_.update(panels, camera) || report_screen_.has_value();
+        gif_.follow(settings_);
+        const Input input = gif_.left_for_game(settings_, panels);
         controller_.suspend(settings_.visible() || report_screen_.has_value());
         if (settings_.request() == SessionRequest::configurations) {
             controller_.close_later();
@@ -222,7 +228,8 @@ class FactorySession final : public kinetra_lab::Session {
         const auto entries =
             logged(kinetra::entries_while_visible(menu_, [this] { return controller_.menu(layer_color); }));
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
-        sound_.click_if(kinetra_lab::pointer_pressed(input) && (modal || captured));
+        sound_.click_if(kinetra_lab::pointer_pressed(panels) &&
+                        (!kinetra_lab::pointer_pressed(input) || modal || captured));
         if (modal) {
             Input idle;
             idle.mouse = input.mouse;
@@ -327,10 +334,10 @@ class FactorySession final : public kinetra_lab::Session {
 
   private:
     SettingsOverlay settings_panel() {
-        return SettingsOverlay(settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_,
-                                                   sound_.settings(), my_data_.rows(),
-                                                   kinetra::view_row(*chosen_view_)),
-                               &debug_, {"BLUEPRINTS", SessionRequest::configurations});
+        return gif_.on(SettingsOverlay(settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_,
+                                                           sound_.settings(), my_data_.rows(),
+                                                           kinetra::view_row(*chosen_view_)),
+                                       &debug_, {"BLUEPRINTS", SessionRequest::configurations}));
     }
     HudContent hud_content() const {
         return {statistics_,
@@ -371,11 +378,11 @@ class FactorySession final : public kinetra_lab::Session {
             }
             explain_screen(frame, entries, eye);
             if (!settings_.visible() && !compare_.comparing())
-                frame.explain(report_button_rect(), report_button_card);
+                frame.explain(report_button_rect(gif_.button()), report_button_card);
             if (!settings_.visible()) {
-                frame.explain(compare_button_rect(), compare_button_card);
+                frame.explain(compare_button_rect(gif_.button()), compare_button_card);
                 if (compare_.chooser().shown())
-                    frame.explain(chooser_layout(camera.viewport).panel, compare_chooser_card);
+                    frame.explain(chooser_layout(camera.viewport, gif_.button()).panel, compare_chooser_card);
                 if (compare_.comparing())
                     frame.explain(kinetra_lab::side_by_side(compare_area(camera.viewport)).between,
                                   compare_view_card);
@@ -391,8 +398,9 @@ class FactorySession final : public kinetra_lab::Session {
     void watch_report_button(const Input &pointer) {
         const auto point = kinetra::ui_actions(pointer).point;
         const bool shown = toolbar_shown() && !compare_.comparing();
-        report_lit_ = shown && report_button_rect().contains(pointer.mouse);
-        if (shown && point.started && report_button_rect().contains(point.position))
+        const auto button = report_button_rect(gif_.button());
+        report_lit_ = shown && button.contains(pointer.mouse);
+        if (shown && point.started && button.contains(point.position))
             report_asked_ = true;
     }
     void place_disruption_view(const ui::Theme &theme, const Camera2D &camera) {
@@ -448,7 +456,7 @@ class FactorySession final : public kinetra_lab::Session {
         return chip_at(input.mouse) ? kinetra_lab::without_presses(input) : input;
     }
     Input without_report_button(Input input) const {
-        const auto button = report_button_rect();
+        const auto button = report_button_rect(gif_.button());
         std::erase_if(input.fingers,
                       [&](const kinetra::Finger &finger) { return button.contains(finger.start); });
         return button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
@@ -460,12 +468,13 @@ class FactorySession final : public kinetra_lab::Session {
     void watch_compare_button(const Input &pointer) {
         const auto point = kinetra::ui_actions(pointer).point;
         const bool shown = toolbar_shown();
-        compare_lit_ = shown && compare_button_rect().contains(pointer.mouse);
-        if (shown && point.started && compare_button_rect().contains(point.position))
+        const auto button = compare_button_rect(gif_.button());
+        compare_lit_ = shown && button.contains(pointer.mouse);
+        if (shown && point.started && button.contains(point.position))
             compare_asked_ = true;
     }
     Input without_compare_button(Input input) const {
-        const auto button = compare_button_rect();
+        const auto button = compare_button_rect(gif_.button());
         std::erase_if(input.fingers,
                       [&](const kinetra::Finger &finger) { return button.contains(finger.start); });
         return button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
@@ -721,6 +730,7 @@ class FactorySession final : public kinetra_lab::Session {
     std::shared_ptr<kinetra::ViewSettings> chosen_view_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
+    kinetra_lab::GifToolbar gif_;
     SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
     ui::Theme theme_{i4sim::theme()};

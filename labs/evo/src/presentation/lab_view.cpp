@@ -363,8 +363,8 @@ TopBar top_bar(const Application &application, Vec2 viewport) {
     const Vec2 size{kinetra::text_width(label) + 16, chip_height};
     Vec2 corner{left, row_inset};
     if (bar.two_rows) {
-        const float free = stats_button(application.debug).right() + row_inset + 8 +
-                           (application.lab() ? stats_button_width : 0);
+        const float free =
+            stats_button(application).right() + row_inset + 8 + (application.lab() ? stats_button_width : 0);
         corner.x = std::max(viewport.x / 2 - size.x / 2, free);
         if (corner.x + size.x > first - 8) {
             corner = {viewport.x / 2 - size.x / 2, row_height + row_inset};

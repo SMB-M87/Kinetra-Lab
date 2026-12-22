@@ -616,6 +616,7 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
                                    kinetra::SettingsCards{.panel = "demo.settings.panel",
                                                           .settings_button = "demo.settings.settings_button",
                                                           .debug_button = "demo.settings.debug_button",
+                                                          .gif_button = "demo.settings.gif_button",
                                                           .leave = "demo.settings.scenarios",
                                                           .resume = "demo.settings.resume",
                                                           .exit = "demo.settings.exit"});
