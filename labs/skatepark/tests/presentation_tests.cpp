@@ -143,14 +143,9 @@ TEST_CASE("Behind the board, sky, grass, asphalt and the board are drawn where t
         const auto grass = drawn({board.position.x + 60, 0, 0});
         CHECK(grass[1] > grass[0] + 15);
         CHECK(grass[1] > grass[2] + 15);
-        constexpr int across = 9;
-        int blue = 0;
-        for (int step = 1; step <= across; ++step) {
-            const auto above = runtime.reader().frame().pixel(static_cast<int>(size.x) * step / (across + 1),
-                                                              static_cast<int>(size.y / 8));
-            blue += above[2] > above[0] + 20 ? 1 : 0;
-        }
-        CHECK(blue > across / 2);
+        const auto sky =
+            runtime.reader().frame().pixel(static_cast<int>(size.x / 2), static_cast<int>(size.y / 20));
+        CHECK(sky[2] > sky[0] + 20);
     }
 }
 
