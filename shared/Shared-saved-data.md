@@ -56,7 +56,7 @@ When there is no data folder, or a browser refuses its storage, the run gets a s
 
 ## Stores
 
-A store holds named pieces of text. There are three kinds, behind one interface (`Store` in [storage.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/storage.h)):
+A store holds named entries, most of them text. There are three kinds, behind one interface (`Store` in [storage.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/storage.h)):
 
 - **In memory** (`MemoryStore`), for tools and tests.
 - **In a folder** (`FolderStore`). The entry `dotio/record.json` is that file in the folder.
@@ -66,7 +66,12 @@ A store holds named pieces of text. There are three kinds, behind one interface 
 
 **A write replaces the whole entry or nothing.** In a folder the new text first goes to a `.tmp` file, which then takes the place of the old one. A crash halfway leaves the old file whole. A power cut may still cost you the very last write, because the program does not wait for the disk.
 
-**A full store is not an error.** The write returns false and the old entry stays. That happens in a browser, which gives about 5 MB per site, and on GitHub Pages every project of the same account counts as one site. Any other failure throws. A browser also keeps only valid UTF-8 text, since other bytes do not survive the trip through JavaScript.
+**In a browser a write can be refused, and that is not an error.** The write returns false and the old entry stays. It happens for two reasons:
+
+- **The store is full.** A browser gives about 5 MB per site, and on GitHub Pages every project of the same account counts as one site.
+- **The bytes are not valid UTF-8 text,** such as those of a picture. They do not survive the trip through JavaScript. In memory and in a folder any bytes come back as they were.
+
+So look at what `write()` returns, and tell the person when something was not kept. A folder that cannot be written, also because the disk is full, throws with the reason. To give someone a file that is not text from the web page, [hand it out](Shared-saved-data-moving#handing-out-a-file) as a download instead of storing it.
 
 What goes into an entry is up to who writes it. Most use a [document](Shared-saved-data-documents): JSON with a version number, so that a newer program can still read an older file.
 
@@ -74,6 +79,6 @@ A lab's rules never see any of this. The library is `kinetra_lab_storage`, and o
 
 ## Tests
 
-`kinetra_lab_storage_tests` runs the same cases over all three kinds of store: names, cut-off writes, a full store, documents of older and newer versions, budgets, downloads and the export. `kinetra_lab_saved_settings_tests` and `kinetra_lab_scene_file_tests` hold their own pages' rules.
+`kinetra_lab_storage_tests` runs the same cases over all three kinds of store: names, cut-off writes, a full store, bytes that are not text, documents of older and newer versions, budgets, files handed out and the export. `kinetra_lab_saved_settings_tests` and `kinetra_lab_scene_file_tests` hold their own pages' rules.
 
 Whether something survives a reload of a real page only a real browser can tell, so `tools/web/web_store.mjs` does that ([web checks](Tools-web)).
