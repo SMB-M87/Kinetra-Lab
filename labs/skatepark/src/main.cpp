@@ -41,10 +41,8 @@ int main(int argc, char **argv) {
                 parts = true;
             else if (option == "--frames" && i + 1 < arguments.size())
                 frames = kinetra_lab::number_argument<int>(arguments[++i], "Invalid frame count", 1);
-            else if (option == "--data" && i + 1 < arguments.size())
-                ++i;
             else if (i + 1 < arguments.size() &&
-                     kinetra_lab::log_argument(option, arguments[i + 1], log_options))
+                     (option == "--data" || kinetra_lab::log_argument(option, arguments[i + 1], log_options)))
                 ++i;
             else
                 throw std::invalid_argument("Usage: kinetra_skatepark [--parts | --frames N] "
