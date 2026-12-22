@@ -83,6 +83,7 @@ endif()
 add_subdirectory(demo)
 add_subdirectory(dotio)
 add_subdirectory(i4sim)
+add_subdirectory(reversi)
 add_subdirectory(skatepark)
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_lab_palette_tests PREFIX kinetra_lab_palette

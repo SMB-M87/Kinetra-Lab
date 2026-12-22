@@ -386,9 +386,13 @@ TEST_CASE("the debug menu has the run rows, and its rows act on the application"
     for (const auto *label : {"VELOCITY", "SENSES", "GOALS", "TERRAIN"})
         entries[kinetra_lab::debug_row(layer_rows, label)].action();
     CHECK(application.layers.velocity);
+    CHECK_FALSE_MESSAGE(application.layers.senses, "SENSES starts lit (#1202)");
+    CHECK_FALSE_MESSAGE(application.layers.goals, "GOALS starts lit (#1202)");
+    CHECK(application.layers.terrain);
+    for (const auto *label : {"SENSES", "GOALS"})
+        entries[kinetra_lab::debug_row(layer_rows, label)].action();
     CHECK(application.layers.senses);
     CHECK(application.layers.goals);
-    CHECK(application.layers.terrain);
 }
 
 TEST_CASE("the hand scatters food where it is asked, also while paused, and the status says so") {
@@ -408,21 +412,21 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
 }
 
 TEST_CASE("the hand's toolbar sits bottom right in its room, a named cell per tool: FOOD, WOOD and STONE in "
-          "play, all six in debug, in two rows where one does not fit (#1201, #1229)") {
+          "play, all six in LAB, in two rows where one does not fit (#1201, #1229, #1202)") {
     using evo::HandToolbar;
     const kinetra::Vec2 cell{HandToolbar::cell_width, HandToolbar::cell_height};
     for (const kinetra::Vec2 far : {kinetra::Vec2{1280, 800}, kinetra::Vec2{1280, 430},
                                     kinetra::Vec2{640, 480}, kinetra::Vec2{378, 480}}) {
         CAPTURE(far.x);
-        for (const bool debug : {false, true}) {
-            CAPTURE(debug);
-            const auto toolbar = evo::hand_toolbar({4, 28}, far, debug);
+        for (const bool lab : {false, true}) {
+            CAPTURE(lab);
+            const auto toolbar = evo::hand_toolbar({4, 28}, far, lab);
             const auto bounds = toolbar.bounds();
             CHECK(bounds.max == far - kinetra::Vec2{HandToolbar::margin, HandToolbar::margin});
             CHECK(bounds.min.x >= 4);
             CHECK(bounds.min.y >= 28);
-            CHECK(toolbar.tools == evo::shown_tool_count(debug));
-            CHECK(toolbar.rows() == (debug && far.x < 500 ? 2 : 1));
+            CHECK(toolbar.tools == evo::shown_tool_count(lab));
+            CHECK(toolbar.rows() == (lab && far.x < 500 ? 2 : 1));
             for (std::size_t index = 0; index < toolbar.tools; ++index) {
                 const auto button = toolbar.button(index);
                 CHECK((button.max - button.min).x == doctest::Approx(cell.x));
@@ -487,7 +491,7 @@ TEST_CASE(
         const auto lower = narrow.button(index), upper = narrow.button(index + evo::play_tool_count);
         CHECK(upper.min.x == lower.min.x);
         CHECK(upper.max.y == doctest::Approx(lower.min.y - 6));
-        CHECK_MESSAGE(lower.min == in_play.button(index).min, "debug mode moves no play tool");
+        CHECK_MESSAGE(lower.min == in_play.button(index).min, "LAB moves no play tool");
         CHECK(evo::picked_tool({}, upper.center(), all, narrow) ==
               evo::hand_tools[index + evo::play_tool_count]);
         CHECK_FALSE(evo::picked_tool({}, upper.center(), all, in_play));
@@ -576,10 +580,10 @@ TEST_CASE("a digit key or a click on its button picks a tool, WOOD and STONE onl
     CHECK_FALSE(evo::picked_tool(input.move_to(rim).click().next_frame(), all, toolbar));
 }
 
-TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE in debug only in a settling world (#628, "
+TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE in LAB only in a settling world (#628, "
           "#1201)") {
     evo::Application meadow(1, wanderers());
-    meadow.debug = true;
+    meadow.set_view(evo::View::lab);
     auto camera = window();
     meadow.advance(0, {}, camera);
     meadow.time().set_paused(true);
@@ -602,7 +606,7 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE in debug only 
     CHECK(meadow.touched() == "TOUCHED BY HAND: FOOD " + std::to_string(meadow.world().tally().scattered));
 
     evo::Application settling(evo::stored_open_world());
-    settling.debug = true;
+    settling.set_view(evo::View::lab);
     CHECK(settling.touched().empty());
     settling.advance(0, {}, camera);
     settling.time().set_paused(true);
@@ -656,7 +660,7 @@ TEST_CASE("the hand uses its selected tool: FOOD everywhere, FIRE in debug only 
 TEST_CASE("the hand starts a drought anywhere, one at a time, and the counter names it (#694)") {
     auto camera = window();
     evo::Application meadow(1, wanderers());
-    meadow.debug = true;
+    meadow.set_view(evo::View::lab);
     meadow.advance(0, {}, camera);
     meadow.time().set_paused(true);
     REQUIRE(meadow.tool_available(evo::HandTool::drought));
@@ -709,7 +713,7 @@ TEST_CASE("the hand releases a pack of hunters from the founder it was given, an
           "(#694)") {
     auto camera = window();
     evo::Application meadow(1, wanderers());
-    meadow.debug = true;
+    meadow.set_view(evo::View::lab);
     meadow.advance(0, {}, camera);
     meadow.time().set_paused(true);
     CHECK_FALSE(meadow.tool_available(evo::HandTool::hunters));
@@ -755,9 +759,8 @@ TEST_CASE("the hand releases a pack of hunters from the founder it was given, an
     CHECK(meadow.world().tally().hand_hunters == 0);
 }
 
-TEST_CASE(
-    "the play hand offers FOOD and WOOD and STONE while FIRE and DROUGHT and HUNTERS wait in debug mode "
-    "and leaving debug mode puts FOOD back in the hand (#1201)") {
+TEST_CASE("the play hand offers FOOD and WOOD and STONE while FIRE and DROUGHT and HUNTERS wait in LAB, in "
+          "debug mode too, and leaving LAB puts FOOD back in the hand (#1201, #1202)") {
     auto camera = window();
     evo::Application settling(evo::stored_open_world());
     settling.give_hunter_founder(a_hunter());
@@ -771,12 +774,15 @@ TEST_CASE(
         CHECK(settling.hand_tool == evo::HandTool::food);
     }
     settling.debug = true;
+    CHECK(settling.available_tools() == play);
+    settling.debug = false;
+    settling.set_view(evo::View::lab);
     CHECK(settling.available_tools() == all);
     evo::Commands pick;
     pick.pick = evo::HandTool::drought;
     settling.advance(0, pick, camera);
     REQUIRE(settling.hand_tool == evo::HandTool::drought);
-    settling.debug = false;
+    settling.set_view(evo::View::play);
     evo::Commands start;
     start.hand = kinetra::Vec2{0, 0};
     settling.advance(0, start, camera);
@@ -1484,4 +1490,163 @@ TEST_CASE("every row of every section and list of the debug menu has its own val
         FAIL_CHECK(problem);
     CHECK(found.labels.size() > 15);
     CHECK(found.labels.contains("evo.layers.terrain"));
+}
+
+TEST_CASE("switching between PLAY and LAB moves nothing: the tick, the camera, the chosen creature, the "
+          "hand's charges and the world's fingerprint equal a run that never switches (#1202)") {
+    evo::Application switching(3, wanderers()), still(3, wanderers());
+    auto camera = window(), other = window();
+    switching.advance(0, {}, camera);
+    still.advance(0, {}, other);
+    const auto id = still.world().creatures().front().id;
+    switching.follow(id);
+    still.follow(id);
+    evo::Commands hand;
+    hand.hand = kinetra::Vec2{1, 1};
+    switching.advance(0, hand, camera);
+    still.advance(0, hand, other);
+    for (int frame = 0; frame < 240; ++frame) {
+        CAPTURE(frame);
+        const auto ticks = switching.world().ticks();
+        const auto place = camera.position;
+        const auto chosen = switching.selected() ? switching.selected()->id : 0;
+        if (frame % 7 == 0)
+            switching.set_view(switching.lab() ? evo::View::play : evo::View::lab);
+        if (frame % 11 == 0)
+            for (const auto layer : evo::see_layers)
+                switching.toggle(layer);
+        CHECK(switching.world().ticks() == ticks);
+        CHECK(camera.position == place);
+        CHECK((switching.selected() ? switching.selected()->id : 0) == chosen);
+        switching.advance(1.0 / 30, {}, camera);
+        still.advance(1.0 / 30, {}, other);
+        CHECK(switching.world().fingerprint() == still.world().fingerprint());
+        CHECK(camera.position == other.position);
+        CHECK(camera.pixels_per_unit == other.pixels_per_unit);
+        CHECK(switching.camera_locked() == still.camera_locked());
+        CHECK((switching.selected() == nullptr) == (still.selected() == nullptr));
+        for (const auto tool : {evo::HandTool::food, evo::HandTool::wood, evo::HandTool::stone}) {
+            CHECK(switching.charges().left(tool) == still.charges().left(tool));
+            CHECK(switching.charges().filled(tool) == still.charges().filled(tool));
+        }
+    }
+    CHECK(still.world().ticks() > 0);
+}
+
+TEST_CASE("LAB opens the panel of the creature already followed, a close lasts until the next tap, and PLAY "
+          "opens none (#1202)") {
+    evo::Application application(3, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.time().set_paused(true);
+    const auto tap = [&](const evo::Creature &creature) {
+        evo::Commands commands;
+        commands.select = creature.position;
+        application.advance(0, commands, camera);
+    };
+    const auto first = application.world().creatures().front();
+    tap(first);
+    REQUIRE(application.chosen());
+    CHECK(application.panel_creature() == nullptr);
+    application.set_view(evo::View::lab);
+    REQUIRE(application.panel_creature());
+    CHECK(application.panel_creature()->id == application.selected()->id);
+    application.close_panel();
+    CHECK(application.panel_creature() == nullptr);
+    CHECK(application.selected());
+    CHECK(application.camera_locked());
+    application.set_view(evo::View::lab);
+    CHECK(application.panel_creature() == nullptr);
+    tap(first);
+    CHECK(application.panel_creature());
+    application.close_panel();
+    application.set_view(evo::View::play);
+    CHECK(application.panel_creature() == nullptr);
+    application.set_view(evo::View::lab);
+    CHECK(application.panel_creature());
+    CHECK(application.whole_brain() == nullptr);
+    application.debug = true;
+    CHECK(application.panel_creature() == nullptr);
+    CHECK(application.whole_brain() == application.selected());
+}
+
+TEST_CASE("SENSES and GOALS show in LAB and in debug mode, TRAILS, FAMILY and DENSITY in LAB alone (#1202)") {
+    evo::Application application(3, wanderers());
+    CHECK(evo::see_label(evo::SeeLayer::senses) == "SENSES");
+    CHECK(evo::see_label(evo::SeeLayer::density) == "DENSITY");
+    for (const auto layer : evo::see_layers) {
+        const bool drawn_in_debug = layer == evo::SeeLayer::senses || layer == evo::SeeLayer::goals;
+        CAPTURE(evo::see_label(layer));
+        application.set_view(evo::View::lab);
+        if (!application.sees(layer))
+            application.toggle(layer);
+        CHECK(application.sees(layer));
+        application.set_view(evo::View::play);
+        CHECK_FALSE(application.sees(layer));
+        application.debug = true;
+        CHECK(application.sees(layer) == drawn_in_debug);
+        application.debug = false;
+        application.set_view(evo::View::lab);
+        CHECK(application.sees(layer));
+        application.toggle(layer);
+        CHECK_FALSE(application.sees(layer));
+    }
+}
+
+TEST_CASE("a strong tool in the hand does nothing once the view is PLAY: the same press scatters food, and "
+          "LAB's charges are PLAY's (#1202)") {
+    evo::Application application(1, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.time().set_paused(true);
+    application.set_view(evo::View::lab);
+    evo::Commands pick;
+    pick.pick = evo::HandTool::drought;
+    application.advance(0, pick, camera);
+    REQUIRE(application.hand_tool == evo::HandTool::drought);
+    application.set_view(evo::View::play);
+    evo::Commands press = pick;
+    press.hand = kinetra::Vec2{2, 2};
+    application.advance(0, press, camera);
+    CHECK(application.world().tally().droughts == 0);
+    CHECK(application.world().tally().scattered > 0);
+    CHECK(application.hand_tool == evo::HandTool::food);
+    CHECK(application.charges().left(evo::HandTool::food) == evo::HandCharges::full - 1);
+    application.set_view(evo::View::lab);
+    CHECK(application.charges().left(evo::HandTool::food) == evo::HandCharges::full - 1);
+    press.pick = evo::HandTool::drought;
+    application.advance(0, press, camera);
+    CHECK(application.world().tally().droughts == 1);
+    CHECK(application.charges().left(evo::HandTool::food) == evo::HandCharges::full - 1);
+}
+
+TEST_CASE("a restart in LAB starts the trails anew: no creature has walked before the new world began "
+          "(#1202)") {
+    evo::Application application(3, wanderers());
+    auto camera = window();
+    application.set_view(evo::View::lab);
+    for (int second = 0; second < 5; ++second)
+        application.advance(1, {}, camera);
+    REQUIRE(application.walks().of(application.world().creatures().front().id).size() > 1);
+    application.restart();
+    for (const auto &creature : application.world().creatures()) {
+        CAPTURE(creature.id);
+        CHECK(application.walks().of(creature.id) == std::vector{creature.position});
+    }
+}
+
+TEST_CASE("in LAB a tap on empty ground closes the panel and lets the creature go (#1202)") {
+    evo::Application application(3, wanderers());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.time().set_paused(true);
+    application.set_view(evo::View::lab);
+    application.follow(application.world().creatures().front().id);
+    REQUIRE(application.panel_creature());
+    evo::Commands empty;
+    empty.select = application.world().bounds().max * 5;
+    application.advance(0, empty, camera);
+    CHECK(application.panel_creature() == nullptr);
+    CHECK(application.selected() == nullptr);
+    CHECK(application.lab());
 }
