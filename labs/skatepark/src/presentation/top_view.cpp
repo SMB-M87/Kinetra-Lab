@@ -211,17 +211,19 @@ void draw(Renderer &renderer, const Part &part, float pixel) {
         draw_stairs(pen, box);
         break;
     case PartKind::down_ledge:
-    case PartKind::down_rail:
         draw_going_down(pen, box);
         break;
+    case PartKind::square_rail:
+    case PartKind::round_rail:
+    case PartKind::down_rail:
+        pen.line({box.min.x, 0}, {box.max.x, 0}, part.sizes[Size::width], metal);
+        return;
     case PartKind::speed_bump:
         draw_speed_bump(pen, box);
         break;
     case PartKind::platform:
     case PartKind::pad:
     case PartKind::ledge:
-    case PartKind::square_rail:
-    case PartKind::round_rail:
         pen.box(box, part.sizes[Size::height]);
         break;
     case PartKind::count:
