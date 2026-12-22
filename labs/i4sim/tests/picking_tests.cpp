@@ -522,6 +522,37 @@ TEST_CASE("a click on either standing barrier of a closed aisle selects that ais
         }
 }
 
+TEST_CASE("the box beside which a closed aisle's chip stands holds the tops of its barriers") {
+    for (const auto &[name, view] : tilted_views) {
+        CAPTURE(name);
+        Factory factory(busy_floor(), desktop, view);
+        const auto &simulation = factory.simulation();
+        const auto &plan = simulation.floor_plan();
+        const kinetra::SceneCamera eye{factory.camera, view};
+        int aisle = 0;
+        while (!plan.aisle_origin(aisle))
+            ++aisle;
+        const auto box = [&] {
+            return i4sim::target_screen_box(simulation, eye, DisruptionKind::aisle_block, std::size_t(aisle));
+        };
+        const auto open = box();
+        factory.controller.disrupt({DisruptionKind::aisle_block, std::size_t(aisle), true});
+        REQUIRE(plan.aisle_closed(aisle));
+        const auto closed = box();
+        CHECK(closed.top() < open.top());
+        CHECK(closed.bottom() == open.bottom());
+        for (const auto &[from, to] : i4sim::aisle_barriers(plan, aisle))
+            for (const Vec2 end : {from, to}) {
+                const Vec2 top =
+                    pixel_at(factory.camera, view, flip_y(end), factory.height(i4sim::solid_share::barrier));
+                CHECK(top.x >= closed.left() - 0.5f);
+                CHECK(top.x <= closed.right() + 0.5f);
+                CHECK(top.y >= closed.top() - 0.5f);
+                CHECK(top.y <= closed.bottom() + 0.5f);
+            }
+    }
+}
+
 TEST_CASE("the first picture shows the whole floor of every blueprint, in every tilted view and window" *
           doctest::test_suite("long")) {
     std::vector<std::filesystem::path> blueprints;

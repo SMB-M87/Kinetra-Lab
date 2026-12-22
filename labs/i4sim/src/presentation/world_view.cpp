@@ -501,7 +501,7 @@ std::string_view mover_card(const Mover &mover) {
 }
 }
 
-void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
+void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation, const SceneCamera &eye) {
     const auto &blueprint = simulation.blueprint();
     const auto &grid = simulation.floor_plan().grid();
     explain_box(frame, flip_y(blueprint.dimension / 2), blueprint.dimension / 2, "i4sim.object.floor");
@@ -509,9 +509,17 @@ void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
         if (grid.blocked(id))
             explain_box(frame, flip_y(grid.center(id)), blueprint.cell_size / 2, "i4sim.object.blocked_cell",
                         standing(simulation, solid_share::blocked_cell));
+    const float half_barrier = eye.camera().world_length(barrier_pixels) / 2;
     for (const int origin : simulation.floor_plan().closed_aisles()) {
         const auto bounds = simulation.floor_plan().aisle_bounds(origin);
         explain_box(frame, flip_y(bounds.center()), bounds.half_extents(), "i4sim.object.closed_aisle");
+        if (eye.view().mode == ViewMode::flat)
+            continue;
+        for (const auto &[from, to] : aisle_barriers(simulation.floor_plan(), origin)) {
+            const Vec2 rim = to.x > from.x ? Vec2{0, half_barrier} : Vec2{half_barrier, 0};
+            explain_box(frame, flip_y((from + to) / 2), (to - from) / 2 + rim, "i4sim.object.closed_aisle",
+                        standing(simulation, solid_share::barrier));
+        }
     }
     const float radius = producer_radius(blueprint);
     const Vec2 extent{blueprint.mover_max_extent, blueprint.mover_max_extent};

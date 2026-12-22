@@ -85,7 +85,7 @@ void draw_feedback(kinetra::Runtime &runtime, const Simulation &simulation, cons
 void draw_selected_aisle(kinetra::Runtime &runtime, const Simulation &simulation, int origin,
                          kinetra::SceneView view = {});
 
-void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation);
+void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation, const kinetra::SceneCamera &eye);
 
 std::optional<kinetra::Color> layer_color(Layer layer);
 }

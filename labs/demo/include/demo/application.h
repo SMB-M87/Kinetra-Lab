@@ -24,6 +24,7 @@ class Application {
     Application(std::uint32_t seed, const SceneLayout &layout, std::string name);
     void advance(double elapsed, const FrameCommands &commands, kinetra::Camera2D &camera,
                  kinetra::SceneView view = {});
+    void see(const kinetra::SceneCamera &eye);
     const Simulation &simulation() const { return simulation_; }
     Tuning &tuning() { return simulation_.tuning(); }
     const Tuning &tuning() const { return simulation_.tuning(); }

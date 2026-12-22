@@ -131,8 +131,12 @@ ui::Rect target_screen_box(const Simulation &simulation, const SceneCamera &eye,
     case DisruptionKind::producer_stop:
         return solid_box(eye, producer_footprint(simulation, target),
                          solid_height(simulation.blueprint(), solid_share::producer));
-    case DisruptionKind::aisle_block:
-        return solid_box(eye, simulation.floor_plan().aisle_bounds(int(target)), 0);
+    case DisruptionKind::aisle_block: {
+        const auto &plan = simulation.floor_plan();
+        const float barrier =
+            plan.aisle_closed(int(target)) ? solid_height(simulation.blueprint(), solid_share::barrier) : 0;
+        return solid_box(eye, plan.aisle_bounds(int(target)), barrier);
+    }
     case DisruptionKind::rush_order: {
         const auto &movers = simulation.fleet().movers;
         const auto carrier = std::ranges::find(movers, std::optional<std::uint64_t>(target), &Mover::product);

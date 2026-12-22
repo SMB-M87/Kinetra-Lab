@@ -99,6 +99,7 @@ class Simulation {
     static constexpr int rebase_chunks = 16;
 
     void stream(const kinetra::Camera2D &camera, std::optional<kinetra::Aabb> visible_floor = {});
+    void see(kinetra::Aabb visible_floor);
 
     bool teleport(kinetra::Vec2 destination);
 
