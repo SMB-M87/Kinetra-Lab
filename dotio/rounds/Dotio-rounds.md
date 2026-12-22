@@ -43,7 +43,9 @@ The card shows:
 
 Four buttons stand in a row at the bottom. PLAY AGAIN starts a new round, LAUNCHER goes back to the start menu, and WATCH and REPLAYS open the [replay](Dotio-replay). On a narrow phone the text on the buttons stays whole and only the space around it shrinks. If something has to go to make room, it is a note, never a button.
 
-The settings and the debug menu do not open over the card. The card has its own ways out, and two layers of buttons on top of each other would only confuse.
+The settings and the debug menu do not open over the card. The card has its own ways out, and two layers of buttons on top of each other would only confuse. A press on their buttons in the toolbar does nothing, so it does not start a round either.
+
+`?` does work: it explains the parts of the card. Until you [press it again](Shared-cards#who-gets-the-press), no key, click or tap leaves the card.
 
 ## The same maze, or another
 
