@@ -5,10 +5,13 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -28,6 +31,20 @@ class FullStore final : public kinetra_lab::Store {
     std::vector<kinetra_lab::StoreEntry> list() const override { return {}; }
 
     std::optional<std::string> text_;
+};
+
+struct DataFolder {
+    std::filesystem::path path =
+        std::filesystem::temp_directory_path() /
+        ("reversi_ladder_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+
+    DataFolder() = default;
+    DataFolder(const DataFolder &) = delete;
+    DataFolder &operator=(const DataFolder &) = delete;
+    ~DataFolder() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
 };
 
 std::string ladder_text(const std::string &data, int version = 1) {
@@ -106,6 +123,42 @@ TEST_CASE("the ladder and the color survive a reload of the page") {
     kinetra_lab::WebStore store(std::make_unique<kinetra_lab::testing::FakePageStorage>(page));
     CHECK(load_ladder(store).ladder.beaten(Opponent::strategist));
     CHECK(saved_color(store) == Side::white);
+}
+
+TEST_CASE("the ladder and the color come back from the data folder in a new run") {
+    const DataFolder folder;
+    {
+        kinetra_lab::FolderStore store(folder.path);
+        REQUIRE(keep_result(store, Opponent::solver, Result::won));
+        REQUIRE(keep_result(store, Opponent::solver, Result::lost));
+        REQUIRE(save_color(store, Side::white));
+    }
+    kinetra_lab::FolderStore store(folder.path);
+    CHECK(load_ladder(store).status == Document::Read::read);
+    CHECK(load_ladder(store).ladder.tally(Opponent::solver) == Tally{.won = 1, .lost = 1});
+    CHECK(saved_color(store) == Side::white);
+    store.write(ladder_entry, "cut o");
+    const auto kept = keep_result(store, Opponent::random, Result::drawn);
+    REQUIRE(kept);
+    CHECK(store.read(std::string(ladder_entry) + ".unreadable") == "cut o");
+    kinetra_lab::FolderStore later(folder.path);
+    CHECK(load_ladder(later).ladder.tally(Opponent::random) == Tally{.drawn = 1});
+    CHECK(load_ladder(later).ladder.tally(Opponent::solver) == Tally{});
+}
+
+TEST_CASE("a tally at its most games is read, stays there with one more, and one above it is refused") {
+    const auto with_won = [](int won) {
+        return ladder_text(R"({"opponents": {"greedy": {"won": )" + std::to_string(won) +
+                           R"(, "drawn": 0, "lost": 0}}})");
+    };
+    MemoryStore store;
+    store.write(ladder_entry, with_won(Ladder::most_games));
+    CHECK(load_ladder(store).ladder.tally(Opponent::greedy) == Tally{.won = Ladder::most_games});
+    REQUIRE(keep_result(store, Opponent::greedy, Result::won));
+    CHECK(load_ladder(store).status == Document::Read::read);
+    CHECK(load_ladder(store).ladder.tally(Opponent::greedy) == Tally{.won = Ladder::most_games});
+    store.write(ladder_entry, with_won(Ladder::most_games + 1));
+    CHECK(load_ladder(store).status == Document::Read::unreadable);
 }
 
 TEST_CASE("the color is Black until White is saved, and a broken or newer file gives Black") {
