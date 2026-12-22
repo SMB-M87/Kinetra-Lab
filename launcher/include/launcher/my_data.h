@@ -15,7 +15,7 @@
 
 namespace launcher {
 
-inline constexpr std::size_t my_data_export = 0, my_data_import = 1;
+inline constexpr std::size_t my_data_export = 0, my_data_import = 1, my_data_browser = 2;
 
 class MyData : public std::enable_shared_from_this<MyData> {
   public:
@@ -48,6 +48,10 @@ class WithMyData final : public kinetra::Session {
     std::shared_ptr<MyData> data_;
     std::unique_ptr<kinetra::Session> notice_;
 };
+
+std::string browser_info(const kinetra_lab::Store &store);
+
+std::string browser_text(const kinetra_lab::Store &store);
 
 std::string data_place(const kinetra_lab::Store &store);
 

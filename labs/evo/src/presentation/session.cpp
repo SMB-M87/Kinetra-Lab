@@ -36,10 +36,10 @@ class EvoSession final : public Session {
     std::optional<bool> rift_open_;
     kinetra::TickBudget budget_;
     std::shared_ptr<kinetra::Accessibility> accessibility_;
-    std::vector<kinetra::ActionRow> my_data_;
+    kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
     kinetra::SettingsOverlay settings_{
-        make_settings(application_, *accessibility_, sound_.settings(), my_data_)};
+        make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows())};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
     std::optional<std::string> name_draft_;
@@ -315,7 +315,7 @@ class EvoSession final : public Session {
     EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings,
                const std::shared_ptr<kinetra_lab::GuideMemory> &guide, std::optional<Founder> hunter)
         : application_(seed, std::move(founders), settings),
-          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(kinetra_lab::data_rows_of(guide)),
+          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
         prepare(std::move(hunter));
@@ -323,8 +323,7 @@ class EvoSession final : public Session {
     EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
                std::optional<Founder> hunter)
         : application_(std::move(world)), accessibility_(kinetra_lab::accessibility_of(guide)),
-          my_data_(kinetra_lab::data_rows_of(guide)),
-          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
         prepare(std::move(hunter));
     }
@@ -373,6 +372,8 @@ class EvoSession final : public Session {
             if (!leave_name(input, camera))
                 edit_name(input);
         } else {
+            if (my_data_.renewed(settings_, input))
+                settings_ = make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows());
             modal = settings_.update(input, camera);
             const auto entries = logged(
                 kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
