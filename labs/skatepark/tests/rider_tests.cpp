@@ -62,6 +62,19 @@ Spot in_the_bowl() {
     return {.place = {-5, 1.8f}};
 }
 
+constexpr float bowl_coping = 1.8f;
+
+Park half_pipe() {
+    const Part near{
+        .kind = PartKind::quarter,
+        .place = {-6, 0},
+        .sizes = {{Size::width, 6}, {Size::height, bowl_coping}, {Size::radius, 2.2f}, {Size::deck, 1.4f}}};
+    auto far = near;
+    far.place = {6, 0};
+    far.turn = 4;
+    return {ground(), near, far};
+}
+
 float turned(const RideControls &controls, float speed, float help = feel::help) {
     Ride ride({ground()}, {}, help);
     ride.roll(speed);
@@ -216,6 +229,76 @@ TEST_CASE("Pumping carries a rider from the bowl's floor to its coping, and with
         CHECK(passive.rider.state().falls == 0);
     }
     CHECK(reached >= 6);
+}
+
+TEST_CASE("Between two quarters a rider pumps over the coping forwards and backwards, and loses it again "
+          "when up is "
+          "let go") {
+    const auto park = half_pipe();
+    REQUIRE(park_problems(park).empty());
+    for (const float speed : {3.f, -3.f, 4.f, -4.f}) {
+        CAPTURE(speed);
+        Ride pumped(park), passive(park);
+        pumped.roll(speed);
+        passive.roll(speed);
+        passive.go(20);
+        CHECK(passive.highest < bowl_coping);
+        pumped.go(20, up);
+        CHECK(pumped.highest > bowl_coping);
+        pumped.go(20);
+        pumped.go(6);
+        CHECK(pumped.highest < bowl_coping / 2);
+        CHECK(pumped.rider.state().falls == 0);
+    }
+}
+
+TEST_CASE("A rider who rolls backwards into the bowl pumps to its coping too" * doctest::test_suite("long")) {
+    const auto park = reference_park();
+    int reached = 0;
+    for (int turn = 0; turn < turns; ++turn) {
+        CAPTURE(turn);
+        Ride ride(park, {in_the_bowl().place, turn});
+        const float floor = ride.rider.height();
+        ride.roll(-4);
+        ride.go(26, up);
+        reached += ride.highest - floor > bowl_coping;
+        CHECK(ride.rider.state().falls == 0);
+    }
+    CHECK(reached >= 6);
+}
+
+TEST_CASE("Pumping stretches the legs in the curve forwards and backwards, and no further than they reach") {
+    Ride ride(half_pipe());
+    ride.roll(4);
+    float forwards = 0, backwards = 0;
+    for (long i = std::lround(20 / feel::tick_seconds); i > 0; --i) {
+        ride.rider.step(ride.place.scene, up);
+        const auto &board = ride.rider.state().board;
+        auto &highest = board.forward_speed() > 0 ? forwards : backwards;
+        if (std::abs(board.forward_speed()) > 1)
+            highest = std::max(highest, board.weight.z);
+    }
+    for (const float highest : {forwards, backwards}) {
+        CHECK(highest > feel::stand + 0.1f);
+        CHECK(highest <= feel::stretch);
+    }
+}
+
+TEST_CASE("Holding up, a rider who rolls onto a low quarter stays on the board") {
+    const Park park{ground(),
+                    {.kind = PartKind::quarter,
+                     .place = {5, 0},
+                     .turn = 4,
+                     .sizes = {{Size::width, 8}, {Size::height, 0.5f}, {Size::radius, 1}, {Size::deck, 2}}}};
+    REQUIRE(park_problems(park).empty());
+    for (const float speed : {2.5f, 3.f, 3.5f, 4.f, 4.5f, 5.f}) {
+        CAPTURE(speed);
+        Ride ride(park);
+        ride.roll(speed);
+        ride.go(6, up);
+        CHECK(ride.at().x > 5);
+        CHECK(ride.rider.state().falls == 0);
+    }
 }
 
 TEST_CASE("Holding up, a rider who crosses the bowl through its corners stays on the board" *
