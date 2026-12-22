@@ -683,7 +683,7 @@ kinetra::Aabb World::region_resource_box(float home_share) {
     std::erase_if(lived_in, [this](kinetra::Vec2 home) {
         const auto box = box_round(home);
         return std::ranges::none_of(creatures_, [&](const Creature &creature) {
-            return box.overlaps({creature.position, creature.position});
+            return creature.role == Role::grazer && box.overlaps({creature.position, creature.position});
         });
     });
     const bool at_home = kinetra::uniform_unit(placement_) < home_share;

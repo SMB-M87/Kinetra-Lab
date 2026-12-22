@@ -1307,6 +1307,33 @@ TEST_CASE("a target that a grazer knows draws it only while no stone wall lies b
     }
 }
 
+TEST_CASE("before the first fire a camp that lacks its stones holds back its own tribe and no other") {
+    for (const std::uint8_t tribe : {std::uint8_t{0}, std::uint8_t{1}}) {
+        CAPTURE(tribe);
+        const std::array grazers{Placed{.position = {0, 0}, .tribe = tribe, .wood = 2}, Placed{{-24, 3}}};
+        auto world = placed_world({.camp = kinetra::Vec2{-24, 0}}, grazers);
+        world.tick();
+        REQUIRE(world.camps().size() == (tribe == 0 ? 1u : 2u));
+        CHECK(world.camps().back().tribe == tribe);
+    }
+}
+
+TEST_CASE("food grows round a home where a grazer lives, and not round one where only a hunter stands") {
+    auto settings = walking();
+    settings.food_per_second = 60;
+    settings.food_limit = 400;
+    const std::array creatures{Placed{{-300, -300}}, Placed{{0, 0}, evo::Role::hunter, 1}};
+    auto world =
+        placed_world({.camp = kinetra::Vec2{-300, -300}, .hearth = true, .fire = true}, creatures, settings);
+    evo::testing::run(world, 400);
+    const auto start = kinetra::Aabb{-settings.half_extents, settings.half_extents};
+    REQUIRE(world.food().size() > 300);
+    const auto beside_hunter =
+        std::ranges::count_if(world.food(), [&](kinetra::Vec2 piece) { return holds(start, piece); });
+    CHECK(beside_hunter > 0);
+    CHECK(static_cast<std::size_t>(beside_hunter) * 4 < world.food().size());
+}
+
 TEST_CASE("a founder in the maze does not starve against a wall") {
     for (const std::uint32_t seed : {7u, 24u, 37u, 38u, 52u, 67u, 72u, 83u, 88u}) {
         CAPTURE(seed);

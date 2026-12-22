@@ -249,20 +249,21 @@ bool World::clear(kinetra::Vec2 center, float radius) const {
     return !on_rock && !on_wall;
 }
 
-bool World::region_camp_fits(kinetra::Vec2 center) const {
+bool World::region_camp_fits(kinetra::Vec2 center, std::uint8_t tribe) const {
     const kinetra::Vec2 inward{-settings_.fire_glow, -settings_.fire_glow};
     const auto places = homes();
     const bool near_home = std::ranges::any_of(places, [&](kinetra::Vec2 home) {
         return box_round(home).expanded(inward).overlaps({center, center});
     });
-    const bool awaits_stones = tally_.fires_lit == 0 && std::ranges::any_of(camps_, [&](const Camp &camp) {
-                                   return !camp.hearth && camp.stock[stone] < settings_.hearth_stones;
-                               });
+    const bool awaits_stones =
+        tally_.fires_lit == 0 && std::ranges::any_of(camps_, [&](const Camp &camp) {
+            return camp.tribe == tribe && !camp.hearth && camp.stock[stone] < settings_.hearth_stones;
+        });
     return near_home && !awaits_stones;
 }
 
-bool World::camp_fits(kinetra::Vec2 center) const {
-    if (has_regions() && !region_camp_fits(center))
+bool World::camp_fits(kinetra::Vec2 center, std::uint8_t tribe) const {
+    if (has_regions() && !region_camp_fits(center, tribe))
         return false;
     if (river_ && !river_->near_bank().overlaps({center, center}))
         return false;
@@ -465,7 +466,7 @@ void World::settle(Creature &creature) {
     }
     const bool near =
         home && kinetra::distance(camps_[*home].center, creature.position) < home_range(creature);
-    if (!near && held(creature) >= carry_limit && camp_fits(creature.position)) {
+    if (!near && held(creature) >= carry_limit && camp_fits(creature.position, creature.tribe)) {
         Camp camp;
         camp.center = creature.position;
         camp.tribe = creature.tribe;
