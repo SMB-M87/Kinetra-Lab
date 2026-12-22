@@ -25,7 +25,7 @@ if(NOT ZLIB_FOUND)
     return()
 endif()
 
-add_library(kinetra_capture_core STATIC src/dotio_player.cpp src/png.cpp src/stage.cpp src/stills.cpp
+add_library(kinetra_capture_core STATIC src/png.cpp src/stage.cpp src/stills.cpp
     src/scenes/busy_stretch.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
     src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/narration.cpp src/tour/pointer_path.cpp
     src/tour/tour.cpp src/tour/tour_script.cpp)

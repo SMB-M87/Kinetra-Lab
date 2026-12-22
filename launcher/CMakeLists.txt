@@ -7,13 +7,13 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/EmbedPreviews.cmake"
         DEPENDS EmbedPreviews.cmake ${preview_files}
         VERBATIM)
-    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/my_data.cpp src/notice.cpp
+    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/attract.cpp src/my_data.cpp src/notice.cpp
         src/png_reader.cpp src/stills.cpp "${preview_header}")
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
-            SOURCES tests/menu_tests.cpp tests/png_reader_tests.cpp
+            SOURCES tests/menu_tests.cpp tests/attract_tests.cpp tests/png_reader_tests.cpp
             LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts)
         target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
         kinetra_i4sim_bundle_blueprints(kinetra_menu_tests)

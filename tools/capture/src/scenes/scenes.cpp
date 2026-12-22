@@ -1,6 +1,5 @@
 #include "capture/scenes/scenes.h"
 
-#include "capture/dotio_player.h"
 #include "capture/scenes/busy_stretch.h"
 #include "capture/scenes/shorts.h"
 #include "capture/scenes/showcase.h"
@@ -10,6 +9,7 @@
 
 #include "demo/application.h"
 #include "demo/scenario.h"
+#include "dotio/presentation/scripted_player.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "launcher/applications.h"
 
@@ -215,24 +215,27 @@ void demo_debug_clip(Stage &stage) {
     stage.record(clip_frames, [&](int frame) { demo_walk(stage, frame); });
 }
 
-void dotio_shoot(Stage &stage, int frame) {
-    const auto aim = dotio_aim(stage.dotio(), stage.runtime().camera);
-    if (aim)
-        stage.aim(*aim);
-    stage.hold_button(aim && frame % clip_fps < clip_fps / 2);
+double clip_seconds(int frame) {
+    return double(frame) / clip_fps;
 }
 
-constexpr Key dotio_route[]{Key::d, Key::s, Key::a, Key::w};
+void dotio_shoot(Stage &stage, int frame) {
+    const auto aim = dotio::scripted_aim(stage.dotio(), stage.runtime().camera);
+    if (aim)
+        stage.aim(*aim);
+    stage.hold_button(aim && dotio::scripted_fire(clip_seconds(frame)));
+}
 
 void dotio_play(Stage &stage, int frame) {
-    stage.hold({dotio_route[(frame / clip_fps) % 4]});
+    stage.hold({dotio::scripted_walk(clip_seconds(frame))});
     dotio_shoot(stage, frame);
 }
 
 void dotio_sidestep(Stage &stage, int frame) {
     constexpr int period = 2 * clip_fps, step = clip_fps / 2;
+    const int leg = frame / period;
     if (frame % period < step)
-        stage.hold({dotio_route[(frame / period) % 4]});
+        stage.hold({dotio::scripted_walk(leg)});
     else
         stage.hold({});
 }
@@ -256,7 +259,7 @@ void dotio_start(Stage &stage, bool debug) {
 }
 
 bool dotio_fight_in_view(Stage &stage) {
-    if (!dotio_target(stage.dotio(), stage.runtime().camera))
+    if (!dotio::scripted_target(stage.dotio(), stage.runtime().camera))
         return false;
     for (auto &bolt : stage.dotio().simulation().get_bolts())
         if (bolt.is_active)
@@ -381,7 +384,7 @@ void dotio_debug_clip(Stage &stage) {
     const int limit = dotio_recovery_wait_seconds * clip_fps;
     const float margin = stage.viewport().y * dotio_recovery_margin;
     const auto recovering = [&] {
-        return dotio_recovery_in_view(stage.dotio(), stage.runtime().camera, margin);
+        return dotio::recovery_in_view(stage.dotio(), stage.runtime().camera, margin);
     };
     const int waited = stage.play_until(limit, [&](int frame) { dotio_sidestep(stage, frame); }, recovering);
     if (!recovering())
