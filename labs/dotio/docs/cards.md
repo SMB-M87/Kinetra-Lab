@@ -38,6 +38,20 @@ why: It is simulated like the others but steers by nothing, so it moves only whe
 try: Push a crate into a corridor and hide behind it.
 ```
 
+```card id=dotio.object.gift_mana
+title: Mana gift
+what: Walk over it for 30 mana; with a full mana bar it waits for you.
+why: The seed lays gifts in the maze's dead ends, so a detour can pay for your next shots.
+try: Spend some mana, then look for a blue ring at the end of a corridor.
+```
+
+```card id=dotio.object.gift_health
+title: Health gift
+what: Walk over it for 25 health; with a full health bar it waits for you.
+why: The seed lays gifts in the maze's dead ends; health gifts are rarer than mana gifts.
+try: Remember where one lies and come back for it when you are hurt.
+```
+
 ```card id=dotio.object.bolt
 title: Bolt
 what: Your shot: it flies where you aim and kills the first enemy it hits.

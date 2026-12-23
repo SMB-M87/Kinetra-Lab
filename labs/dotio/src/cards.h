@@ -727,6 +727,22 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
+            "dotio.object.gift_health",
+            "Health gift",
+            "Walk over it for 25 health; with a full health bar it waits for you.",
+            "The seed lays gifts in the maze's dead ends; health gifts are rarer than mana gifts.",
+            "Remember where one lies and come back for it when you are hurt.",
+            "labs/dotio/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.object.gift_mana",
+            "Mana gift",
+            "Walk over it for 30 mana; with a full mana bar it waits for you.",
+            "The seed lays gifts in the maze's dead ends, so a detour can pay for your next shots.",
+            "Spend some mana, then look for a blue ring at the end of a corridor.",
+            "labs/dotio/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.object.player",
             "Player",
             "You: the violet dot that walks the maze and shoots bolts.",

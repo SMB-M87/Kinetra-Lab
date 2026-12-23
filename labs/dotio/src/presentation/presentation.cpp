@@ -977,6 +977,9 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
                                   center + Vec2{-wall_half.x, wall_half.y}};
             frame.explain_world(core, 0, {0, solid_height::wall}, "dotio.object.wall");
         });
+        for (const auto &gift : world.gifts())
+            circle(gift.position, Pickups::radius, gift_rise,
+                   gift.kind == GiftKind::mana ? "dotio.object.gift_mana" : "dotio.object.gift_health");
         for (const auto &prop : world.get_objects())
             circle(prop.body.position, prop.body.radius, {0, solid_height::crate}, "dotio.object.crate");
         if (ghost)

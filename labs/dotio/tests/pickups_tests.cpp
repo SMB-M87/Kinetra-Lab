@@ -14,6 +14,7 @@
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 using namespace dotio;
 using kinetra::Vec2;
@@ -51,6 +52,13 @@ std::set<Placed> inside(const std::set<Placed> &gifts, math::GridEntry corner) {
 void go_to(Simulation &world, Vec2 absolute) {
     world.get_player().body.position = absolute - world.world_offset();
     REQUIRE(world.stream_around_player() != Vec2{});
+}
+
+void play_tick(Simulation &world, const TickInput &input = {}) {
+    GameTick tick;
+    Vec2 aim = world.get_player().body.position + Vec2{100, 0};
+    TickContext context{world, input, aim};
+    tick.run(context);
 }
 }
 
@@ -242,4 +250,127 @@ TEST_CASE("a gift that lies outside a dead end keeps its place in the maze as th
     CHECK(gift->ticks_left == 450);
     world->reset();
     CHECK(std::ranges::all_of(world->gifts(), [](const Gift &each) { return each.dead_end.has_value(); }));
+}
+
+TEST_CASE("the second of two gifts under the player stays when the first fills the bar (#478)") {
+    auto world = testing::fixture();
+    auto &player = world->get_player();
+    player.mana = 80;
+    player.health = 80;
+    for (const auto kind : {GiftKind::mana, GiftKind::mana, GiftKind::health})
+        world->add_gift({.kind = kind, .position = player.body.position});
+    world->take_gifts();
+    CHECK(player.mana == 100);
+    CHECK(player.health == 100);
+    REQUIRE(world->gifts().size() == 1);
+    CHECK(world->gifts()[0].kind == GiftKind::mana);
+    CHECK(world->moments().size() == 2);
+    player.mana = 40;
+    world->take_gifts();
+    CHECK(player.mana == 70);
+    CHECK(world->gifts().empty());
+}
+
+TEST_CASE("only the bar a gift fills decides whether it stays, also when that bar is past its most (#478)") {
+    for (const auto &[kind, own, other] : {std::tuple{GiftKind::mana, &Player::mana, &Player::health},
+                                           std::tuple{GiftKind::health, &Player::health, &Player::mana}}) {
+        CAPTURE(static_cast<int>(kind));
+        for (const float filled : {100.f, 120.f}) {
+            CAPTURE(filled);
+            auto world = testing::fixture();
+            auto &player = world->get_player();
+            player.*own = filled;
+            player.*other = 10;
+            world->add_gift({.kind = kind, .position = player.body.position});
+            world->take_gifts();
+            CHECK(world->gifts().size() == 1);
+            CHECK(world->moments().empty());
+            CHECK(player.*own == filled);
+            CHECK(player.*other == 10);
+            player.*own = 10;
+            player.*other = 100;
+            world->take_gifts();
+            CHECK(world->gifts().empty());
+            CHECK(player.*own == 10 + traits_of(kind).amount);
+        }
+    }
+}
+
+TEST_CASE("a player who waits on a mana gift with a full bar takes it with the first shot (#478)") {
+    auto world = world_of(42);
+    auto &player = world->get_player();
+    player.cooldown = 0;
+    const auto laid = world->gifts().size();
+    world->add_gift({.kind = GiftKind::mana, .position = player.body.position});
+    for (int i = 0; i < 40; ++i)
+        play_tick(*world);
+    CHECK(world->gifts().size() == laid + 1);
+    CHECK(player.mana == 100);
+    play_tick(*world, {.shoot = true});
+    REQUIRE(world->bolts_shot() == 1);
+    CHECK(world->gifts().size() == laid);
+    CHECK(player.mana == 100);
+}
+
+TEST_CASE("a gift left lying at a full bar is not taken: it is there again when its part reloads (#478)") {
+    auto world = world_of(42);
+    auto &player = world->get_player();
+    const Vec2 home = player.body.position;
+    const auto all = placed(*world);
+    const auto gift = world->gifts().front();
+    player.body.position = gift.position;
+    world->take_gifts();
+    CHECK(world->taken_gifts().empty());
+    go_to(*world, home + Vec2{40000, 0});
+    go_to(*world, home);
+    CHECK(placed(*world) == all);
+    player.body.position = gift.position;
+    player.*traits_of(gift.kind).value = 10;
+    world->take_gifts();
+    CHECK(player.*traits_of(gift.kind).value == 10 + traits_of(gift.kind).amount);
+    CHECK(world->taken_gifts() == std::vector{*gift.dead_end});
+}
+
+TEST_CASE("health taken in a tick counts against an arrow that hits in that tick (#478)") {
+    for (const bool gift : {true, false}) {
+        CAPTURE(gift);
+        auto world = world_of(42);
+        world->set_after_death(AfterDeath::wait);
+        auto &player = world->get_player();
+        player.health = 5;
+        if (gift)
+            world->add_gift({.kind = GiftKind::health, .position = player.body.position});
+        world->add_arrow(player.body.position - Vec2{40, 0}, {60, 0});
+        play_tick(*world);
+        CHECK((world->round_over() == nullptr) == gift);
+        CHECK(player.health == doctest::Approx(gift ? 20 : 0).epsilon(0.001));
+    }
+}
+
+TEST_CASE("every gift of the maze lies on open ground with one way out, wherever the player is (#478)") {
+    for (const std::uint32_t seed : {1u, 42u, 2026u}) {
+        CAPTURE(seed);
+        auto world = world_of(seed);
+        const Vec2 home = world->get_player().body.position;
+        for (const Vec2 away : {Vec2{}, Vec2{-40000, -24000}, Vec2{24000, 40000}}) {
+            CAPTURE(away.x);
+            if (away != Vec2{})
+                go_to(*world, home + away);
+            int inner = 0;
+            for (const auto &gift : world->gifts()) {
+                const auto cell = Grid::cell_of(gift.position);
+                REQUIRE(cell.row >= 0);
+                CHECK(world->grid().cell(cell.row, cell.column) == 0);
+                if (cell.row == 0 || cell.column == 0 || cell.row == Grid::rows - 1 ||
+                    cell.column == Grid::columns - 1)
+                    continue;
+                ++inner;
+                int ways = 0;
+                for (const auto &[y, x] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}})
+                    ways += world->grid().cell(cell.row + y, cell.column + x) == 0;
+                CHECK(ways == 1);
+            }
+            CHECK(inner > 5);
+        }
+    }
 }
