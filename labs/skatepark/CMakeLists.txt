@@ -40,7 +40,8 @@ if(KINETRA_BUILD_RUNTIME)
             LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
         kinetra_add_doctest(kinetra_skatepark_watch_tests PREFIX kinetra_skatepark_watch
-            SOURCES tests/watch_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
+            SOURCES tests/watch_tests.cpp tests/watch_use_tests.cpp
+            LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_skatepark_watch_tests kinetra_skatepark_watch --test-suite=long)
         kinetra_add_doctest(kinetra_skatepark_watch_soak_tests PREFIX kinetra_skatepark_watch_soak
             SOURCES tests/watch_soak_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing

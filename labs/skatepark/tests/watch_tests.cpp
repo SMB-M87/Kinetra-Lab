@@ -32,6 +32,7 @@ using skatepark::WatchView;
 using skatepark::testing::desktop;
 using skatepark::testing::phone;
 using skatepark::testing::phone_on_its_side;
+using skatepark::testing::Player;
 using skatepark::testing::Viewer;
 
 namespace {
@@ -722,40 +723,27 @@ TEST_CASE("A bigger park gets fewer riders, says so, and stays within the budget
     }
 }
 
-namespace {
-
-struct Player {
-    explicit Player(Vec2 viewport = desktop)
-        : session(skatepark::create_session(skatepark::testing::watched_park(), {.place = {-9, 0}})),
-          touch{*session, {}} {
-        touch.camera.viewport = viewport;
-        touch.frames();
-    }
-    void tap(Key key) {
-        touch.input.tap(key);
-        touch.frames();
-    }
-    void press(std::initializer_list<Key> keys) {
-        for (const Key key : keys)
-            touch.input.press(key);
-        touch.frames(2);
-        for (const Key key : keys)
-            touch.input.release(key);
-        touch.frames(2);
-    }
-    void press(Vec2 at, bool by_finger) {
-        if (by_finger)
-            touch.input.touch_tap(5, at);
-        else
-            touch.input.move_to(at).click();
-        touch.frames();
-    }
-    bool watching() const { return session->watch() != nullptr; }
-
-    std::unique_ptr<skatepark::RideSession> session;
-    kinetra_lab::testing::TouchSession touch;
-};
-
+TEST_CASE("Asking for fewer riders in a big park brings the surroundings back, within the budget" *
+          doctest::test_suite("long")) {
+    Viewer viewer(desktop, crowded(78000), {});
+    const auto &scene = viewer.session->scene();
+    const auto park_alone = viewer.lent.model.pieces().size();
+    REQUIRE(viewer.session->riders().count() == 8);
+    REQUIRE(scene.fixed.size() == park_alone);
+    const auto choose = [&](Key way) {
+        viewer.tap(Key::control);
+        viewer.tap(Key::down);
+        viewer.tap(way);
+        viewer.tap(Key::control);
+    };
+    choose(Key::right);
+    CHECK(viewer.session->riders().count() == 4);
+    CHECK(scene.fixed.size() > park_alone);
+    CHECK(drawn_by(scene).triangles <= skatepark::look::most_triangles);
+    choose(Key::left);
+    CHECK(viewer.session->riders().count() == 8);
+    CHECK(scene.fixed.size() == park_alone);
+    CHECK(drawn_by(scene).triangles <= skatepark::look::most_triangles);
 }
 
 TEST_CASE("Keys, controller, mouse and finger each open watching from the ride and go back") {
