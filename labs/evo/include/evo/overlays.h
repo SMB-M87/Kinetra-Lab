@@ -60,7 +60,6 @@ struct HeardCall {
 };
 std::vector<HeardCall> heard_calls(const World &world);
 
-float most_energy(const Creature &creature, const WorldSettings &settings);
 float energy_share(const Creature &creature, const WorldSettings &settings);
 
 struct TerritoryGrid {

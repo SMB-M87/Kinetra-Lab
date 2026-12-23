@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/brain.h"
+#include "evo/carcass.h"
 #include "evo/climate.h"
 #include "evo/crafting.h"
 #include "evo/ecology.h"
@@ -128,6 +129,8 @@ struct WorldSettings {
     FlowSettings flow{};
     GroundSettings ground{};
     ClimateSettings climate{};
+    CarcassSettings carcasses{};
+    GrowthSettings growth{};
     float imitation_rate{0};
     float experience_rate{0};
     float reward_rate{0};
@@ -216,6 +219,15 @@ struct Creature {
     std::optional<std::uint32_t> heard_from{};
 };
 
+float grown_up(const Creature &creature, const WorldSettings &settings);
+BodyScale scale_of(const Creature &creature, const WorldSettings &settings);
+inline float body_radius(const Creature &creature, const WorldSettings &settings) {
+    const float radius = settings.creature_radius * creature.body.size;
+    return settings.growth.on ? radius * grown_size(settings.growth, grown_up(creature, settings)) : radius;
+}
+float most_energy(const Creature &creature, const WorldSettings &settings);
+float flesh_of(const Creature &creature, const WorldSettings &settings);
+
 enum class Cause : std::uint8_t { starved, aged, caught, left };
 
 struct Death {
@@ -287,6 +299,9 @@ class World {
     struct WorkCamps {
         void run(World &world) const;
     };
+    struct DecayCarcasses {
+        void run(World &world) const;
+    };
     struct WearGround {
         void run(World &world) const;
     };
@@ -308,8 +323,8 @@ class World {
 
   public:
     using TickPipeline = kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift,
-                                           BreedAndDie, GrowFood, WorkCamps, WearGround, GrowMaterials,
-                                           Rescue, CountDrought, AdvanceClock, TurnNight>;
+                                           BreedAndDie, GrowFood, WorkCamps, DecayCarcasses, WearGround,
+                                           GrowMaterials, Rescue, CountDrought, AdvanceClock, TurnNight>;
 
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 
@@ -355,6 +370,7 @@ class World {
     kinetra::Aabb bounds() const { return bounds_; }
     const Plants *plants() const { return plants_ ? &*plants_ : nullptr; }
     const Ground *ground() const { return ground_ ? &*ground_ : nullptr; }
+    const Carcasses *carcasses() const { return carcasses_ ? &*carcasses_ : nullptr; }
     std::optional<float> season(kinetra::Vec2 point) const;
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
     void explore(kinetra::Aabb view);
@@ -421,6 +437,7 @@ class World {
     std::optional<Plants> plants_;
     std::optional<Ground> ground_;
     std::optional<Climate> climate_;
+    std::optional<Carcasses> carcasses_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
     std::array<bool, region_count> reached_{};
     std::optional<River> river_;
@@ -468,12 +485,14 @@ class World {
     void see_regions();
     void explore_around();
     std::span<const kinetra::Aabb> walls_at(kinetra::Vec2 position);
+    std::span<const kinetra::Aabb> walls_and_edges();
     bool shut_in(kinetra::Vec2 point, float margin) const;
     bool walled_off(kinetra::Vec2 from, kinetra::Vec2 to) const;
     void open_region_rift(kinetra::Aabb gate);
     void touch_region_gate(Creature &creature, float wanted, float radius);
     bool far_from_creatures(kinetra::Vec2 point) const;
     void add_wall(kinetra::Aabb bounds);
+    std::array<kinetra::Aabb, 4> boundary_walls() const;
     void add_boundary_obstacles();
     void open_rift(kinetra::Aabb gate);
     void set_up_crafting();
@@ -533,6 +552,9 @@ class World {
     std::optional<std::size_t> nearest_stone(kinetra::Vec2 position, float reach) const;
     kinetra::Vec2 clear_wall_step(std::span<const kinetra::Aabb> walls, kinetra::Vec2 position,
                                   kinetra::Vec2 step, float radius) const;
+    kinetra::Vec2 slide(Creature &creature, std::span<const kinetra::Aabb> walls, kinetra::Vec2 step,
+                        float radius) const;
+    void grow_out_of_walls(Creature &creature, std::span<const kinetra::Aabb> walls, float radius) const;
     void turn_night();
     void tell_night_deaths();
     void grow_food();
@@ -597,6 +619,9 @@ class World {
     void take_share(Creature &hunter, Creature &prey);
     void breed_and_die();
     void record_death(const Creature &creature, Cause cause);
+    void lay_carcass(const Creature &creature, Cause cause, float swallowed = 0);
+    void feed_on_carcasses();
+    void decay_carcasses();
     bool has_founder(Role role) const;
     Creature founder_creature(bool mutate, Role role);
     float pack_margin(const Founder &founder) const;
@@ -607,6 +632,7 @@ class World {
                                             float margin);
     Brain kind_of_world(const Brain &brain) const;
     std::vector<bool> caught_;
+    std::vector<float> swallowed_;
     std::vector<MindState> earlier_minds_;
     std::vector<Death> deaths_;
     std::array<std::array<int, material_kinds>, 256> carried_by_tribe_{};
@@ -620,6 +646,7 @@ class World {
     float largest_at_tick_{};
     kinetra::PointIndex parted_{touch_cell};
     std::vector<std::size_t> found_at_tick_;
+    std::vector<kinetra::Aabb> walls_and_edges_;
     std::vector<std::uint32_t> near_starts_, near_at_tick_;
     std::vector<std::uint32_t> crowded_at_tick_;
     std::vector<std::size_t> food_now_, food_first_;
