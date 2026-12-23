@@ -465,17 +465,12 @@ TEST_CASE("a field on worn ground ripens more slowly, and a watched one as ever 
 
 TEST_CASE("a stored world with a ground goes on as the world that ran on (#632)") {
     for (const auto mode : {evo::GroundMode::watch, evo::GroundMode::on})
-        for (const auto habitat : {evo::Habitat::meadow, evo::Habitat::open, evo::Habitat::regions}) {
+        for (const auto habitat : evo::all_habitats) {
             CAPTURE(evo::ground_mode_name(mode));
             CAPTURE(evo::habitat_name(habitat));
-            evo::WorldSettings settings;
-            settings.habitat = habitat;
-            settings.settling = true;
-            settings.founders = 16;
+            auto [settings, founders] = peopled(habitat);
             settings.ground.mode = mode;
-            settings.ground.recovery_seconds = 200;
-            settings.ground.feet = 1.5f;
-            evo::World world(settings, 6, grazers());
+            evo::World world(settings, 6, founders);
             run(world, 15 * 60 + 17);
             const auto text = stored(world);
             CHECK(text.starts_with("evo-world 12\n"));
@@ -488,6 +483,7 @@ TEST_CASE("a stored world with a ground goes on as the world that ran on (#632)"
             run(world, 10 * 60);
             run(again, 10 * 60);
             CHECK(stored(again) == stored(world));
+            CHECK(world.beyond_rift().has_value() == (habitat == evo::Habitat::rift));
         }
 }
 
@@ -825,6 +821,69 @@ TEST_CASE(
         return line.find("\"of\":\"tribe\"") != std::string::npos &&
                line.find("\"grazers\":null") == std::string::npos;
     }));
+}
+
+TEST_CASE("in every habitat a watched ground wears, and the world is the one without it (#632)") {
+    for (const auto habitat : evo::all_habitats) {
+        CAPTURE(evo::habitat_name(habitat));
+        const auto [settings, founders] = peopled(habitat);
+        evo::World off(settings, 8, founders),
+            watched(with_ground(settings, evo::GroundMode::watch), 8, founders);
+        auto rules = off.rules();
+        rules.mutation_chance = 0.2f;
+        off.set_rules(rules);
+        watched.set_rules(rules);
+        for (int stretch = 0; stretch < 6; ++stretch) {
+            run(off, 5 * 60);
+            run(watched, 5 * 60);
+            REQUIRE(without_ground(stored(watched)) == without_ground(stored(off)));
+        }
+        CHECK(off.tally().eaten > 0);
+        CHECK(watched.ground()->survey().worn > 0);
+        CHECK(watched.ground()->state().barren == 0);
+        CHECK(watched.beyond_rift().has_value() == (habitat == evo::Habitat::rift));
+    }
+}
+
+TEST_CASE("in every habitat food avoids bare ground and walls, and what the ground refuses is counted "
+          "(#632)") {
+    for (const auto habitat : evo::all_habitats) {
+        CAPTURE(evo::habitat_name(habitat));
+        auto settings = untouched(with_ground(peopled(habitat).settings, evo::GroundMode::on));
+        settings.food_per_second = 60;
+        settings.food_limit = 5000;
+        settings.ground.recovery_seconds = 1e6f;
+        settings.founders = 1;
+        const evo::World start(settings, 5, still());
+        const auto cell_of = [](kinetra::Vec2 point) {
+            return std::array{static_cast<int>(std::floor(point.x / 8)),
+                              static_cast<int>(std::floor(point.y / 8))};
+        };
+        std::vector<std::array<int, 2>> bare_cells;
+        for (const auto piece : start.food())
+            if (std::ranges::find(bare_cells, cell_of(piece)) == bare_cells.end())
+                bare_cells.push_back(cell_of(piece));
+        REQUIRE(bare_cells.size() > 10);
+        bare_cells.resize(bare_cells.size() / 2);
+        auto fresh_ground = restored(stored(start), settings);
+        auto half_bare = restored(with_cells(stored(start), bare_cells, 0), settings);
+        const auto lying = start.food().size();
+        run(fresh_ground, 20 * 60);
+        run(half_bare, 20 * 60);
+        CHECK(fresh_ground.ground()->state().barren == 0);
+        CHECK(half_bare.ground()->state().barren > 10);
+        CHECK(half_bare.food().size() < fresh_ground.food().size());
+        REQUIRE(half_bare.food().size() > lying + 100);
+        const auto new_food = half_bare.food().subspan(lying);
+        CHECK(std::ranges::count_if(new_food, [&](kinetra::Vec2 piece) {
+                  return std::ranges::find(bare_cells, cell_of(piece)) != bare_cells.end();
+              }) <= 1);
+        CHECK(std::ranges::none_of(half_bare.food(), [&](kinetra::Vec2 piece) {
+            const auto touched = kinetra::Aabb{piece, piece}.expanded({0.24f, 0.24f});
+            return std::ranges::any_of(half_bare.walls(),
+                                       [&](const auto &wall) { return wall.overlaps(touched); });
+        }));
+    }
 }
 
 TEST_CASE("for one seed the founders start at the same spots with and without a ground, and whatever its "
