@@ -86,10 +86,10 @@ class ParkSession final : public RideSession {
     ParkSession(Park park, const Spot &start, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : park_(std::move(park)), extent_(park_extent(park_)), place_(park_scene(park_)),
           rider_(place_.scene, start), model_(park_), surroundings_(surroundings(park_)), build_(start),
-          parks_(kinetra_lab::store_of(guide), park_, start), motion_(rider_.state().board),
-          figure_(place_.scene, rider_.state()), figure_motion_(figure_.pose()),
-          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
-          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          parks_(kinetra_lab::store_of(guide), guide ? guide->files : nullptr, park_, start),
+          motion_(rider_.state().board), figure_(place_.scene, rider_.state()),
+          figure_motion_(figure_.pose()), accessibility_(kinetra_lab::accessibility_of(guide)),
+          my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           ride_sound_(park_, place_, kinetra_lab::silent_of(guide)), gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
         scene_.murals = mural_image();
@@ -121,6 +121,9 @@ class ParkSession final : public RideSession {
         const bool heard =
             (live && (pressed || parks_pressed_ || (build_.open() && bar_pressed_))) ||
             (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input)));
+        parks_.hear(pointer);
+        if (live && parks_.brought() && !parks_.visible())
+            parks_.show(park_, input, guide_.device());
         if (parks_.visible()) {
             if (live)
                 choose_park(input, camera.viewport);
@@ -175,6 +178,7 @@ class ParkSession final : public RideSession {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, theme());
         sound_.flush(runtime);
         ride_sound_.flush(runtime.audio());
+        parks_.render(runtime);
         if (build_.open() || view_ == RideView::behind) {
             runtime.begin(scene_.light.horizon);
             show_board_and_rider(runtime.renderer().shadows_available());
