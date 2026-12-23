@@ -163,7 +163,7 @@ struct ShippedCards {
         : cards(catalog_cards(directory)), own(own_cards), layout(size, own_cards + cards.size()) {}
 
     std::vector<std::vector<std::uint8_t>> pictures(Runtime &runtime, std::size_t page) const {
-        const kinetra::Input idle;
+        const auto idle = SyntheticInput().next_frame();
         const auto theme = kinetra::ui::default_theme();
         kinetra::ui::FrameState state;
         const kinetra::ui::Frame frame(idle, theme, layout.scale, state);
@@ -177,7 +177,7 @@ struct ShippedCards {
     template <typename PictureOf>
     std::vector<std::vector<std::uint8_t>> drawn(Runtime &runtime, std::size_t page,
                                                  PictureOf picture_of) const {
-        const kinetra::Input idle;
+        const auto idle = SyntheticInput().next_frame();
         const auto theme = kinetra::ui::default_theme();
         kinetra::ui::FrameState state;
         runtime.begin();
@@ -829,7 +829,7 @@ TEST_CASE(
         const auto screen = fresh();
         const ShippedCards shipped(size, 2);
         const kinetra::ui::Rect card = shipped.layout.card(2);
-        const kinetra::Input idle;
+        const auto idle = SyntheticInput().next_frame();
         const auto theme = kinetra::ui::default_theme();
         kinetra::ui::FrameState state;
         const kinetra::ui::Frame frame(idle, theme, shipped.layout.scale, state);
