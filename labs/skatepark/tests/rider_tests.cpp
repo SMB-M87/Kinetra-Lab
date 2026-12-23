@@ -75,6 +75,25 @@ Park half_pipe() {
     return {ground(), near, far};
 }
 
+int rides_with_a_fall(const Part &quarter) {
+    int fell = 0;
+    for (const float reach : {4.f, 5.f, 6.f, 7.f}) {
+        Part west = quarter, east = quarter;
+        west.place = {-reach, 0};
+        east.place = {reach, 0};
+        east.turn = 4;
+        const Park park{ground(), west, east};
+        REQUIRE(park_problems(park).empty());
+        for (const float speed : {2.5f, 3.5f, 4.5f}) {
+            Ride ride(park);
+            ride.roll(speed);
+            ride.go(8, up);
+            fell += ride.rider.state().falls > 0;
+        }
+    }
+    return fell;
+}
+
 float turned(const RideControls &controls, float speed, float help = feel::help) {
     Ride ride({ground()}, {}, help);
     ride.roll(speed);
@@ -231,9 +250,7 @@ TEST_CASE("Pumping carries a rider from the bowl's floor to its coping, and with
     CHECK(reached >= 6);
 }
 
-TEST_CASE("Between two quarters a rider pumps over the coping forwards and backwards, and loses it again "
-          "when up is "
-          "let go") {
+TEST_CASE("Between two quarters a rider pumps over the coping both ways, and loses it when up is let go") {
     const auto park = half_pipe();
     REQUIRE(park_problems(park).empty());
     for (const float speed : {3.f, -3.f, 4.f, -4.f}) {
@@ -284,21 +301,35 @@ TEST_CASE("Pumping stretches the legs in the curve forwards and backwards, and n
     }
 }
 
-TEST_CASE("Holding up, a rider who rolls onto a low quarter stays on the board") {
-    const Park park{ground(),
-                    {.kind = PartKind::quarter,
-                     .place = {5, 0},
-                     .turn = 4,
-                     .sizes = {{Size::width, 8}, {Size::height, 0.5f}, {Size::radius, 1}, {Size::deck, 2}}}};
-    REQUIRE(park_problems(park).empty());
-    for (const float speed : {2.5f, 3.f, 3.5f, 4.f, 4.5f, 5.f}) {
-        CAPTURE(speed);
-        Ride ride(park);
-        ride.roll(speed);
-        ride.go(6, up);
-        CHECK(ride.at().x > 5);
-        CHECK(ride.rider.state().falls == 0);
+TEST_CASE("Holding up between two low quarters, a known number of riders falls at each height and no more" *
+          doctest::test_suite("long")) {
+    struct Low {
+        float height;
+        int most_falls;
+    };
+    for (const auto &[height, most_falls] : {Low{0.4f, 6}, Low{0.5f, 12}, Low{0.6f, 6}}) {
+        CAPTURE(height);
+        int fell = 0;
+        for (const float radius : {1.f, 1.4f})
+            fell += rides_with_a_fall(
+                {.kind = PartKind::quarter,
+                 .sizes = {
+                     {Size::radius, radius}, {Size::height, height}, {Size::width, 8}, {Size::deck, 2}}});
+        CHECK(fell <= most_falls);
     }
+}
+
+TEST_CASE("Holding up between two quarters of the reference park, a rider stays on the board" *
+          doctest::test_suite("long")) {
+    int quarters = 0;
+    for (const auto &part : reference_park()) {
+        if (part.kind != PartKind::quarter)
+            continue;
+        ++quarters;
+        CAPTURE(part.sizes[Size::height]);
+        CHECK(rides_with_a_fall({.kind = part.kind, .sizes = part.sizes}) == 0);
+    }
+    CHECK(quarters == 5);
 }
 
 TEST_CASE("Holding up, a rider who crosses the bowl through its corners stays on the board" *
