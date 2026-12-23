@@ -479,6 +479,34 @@ TEST_CASE("the seed moves each showcase agent's start by at most the start offse
         CHECK(before[i] == terrain.bodies().body(terrain.bodies().movers()[i]).position);
 }
 
+TEST_CASE("under the guarantee a seed's start brings no two agents within the clearance") {
+    demo::GeometrySettings guaranteed;
+    guaranteed.guaranteed_avoidance = true;
+    for (const auto scenario : {Scenario::bottleneck, Scenario::chaos, Scenario::fleet, Scenario::swarm}) {
+        CAPTURE(int(scenario));
+        for (std::uint32_t seed = 1; seed <= 30; ++seed) {
+            CAPTURE(seed);
+            const Simulation authored(0, seed, scenario, 1, guaranteed);
+            Simulation scene(0, seed, scenario, 1, guaranteed);
+            offset_starts(scene, seed);
+            const auto agents = scene.population().agents();
+            const auto gap = [&](const Simulation &in, std::size_t a, std::size_t b) {
+                return kinetra::distance(in.bodies().body(agents[a].body()),
+                                         in.bodies().body(agents[b].body()))
+                    .distance;
+            };
+            std::size_t changed = 0;
+            for (std::size_t a = 0; a < agents.size(); ++a) {
+                changed += !(scene.bodies().body(agents[a].body()).position ==
+                             authored.bodies().body(agents[a].body()).position);
+                for (std::size_t b = 0; b < a; ++b)
+                    CHECK(gap(scene, a, b) >= std::min(gap(authored, a, b), scene.tuning().motion.clearance));
+            }
+            CHECK(changed > agents.size() / 2);
+        }
+    }
+}
+
 TEST_CASE("a run counts the legs that arrive and the slots of a formation" * doctest::test_suite("long")) {
     const auto bench = adapter({"circle", "fleet"}, {{"reciprocal", "{}"}}, 15);
     const auto circle = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
