@@ -16,10 +16,10 @@ namespace {
 using kinetra::Vec2;
 
 constexpr std::uint64_t second = feel::ticks_per_second;
-constexpr int thinks = 110, thinks_when_held_up = 40, thinks_at_most = 165, thinks_for_each = 21,
+constexpr int thinks = 100, thinks_when_held_up = 40, thinks_at_most = 165, thinks_for_each = 21,
               thinks_after_a_search = 40, rolling_steps = 2;
-constexpr int price_of_a_step = 3, price_of_terrain = 3, price_in_the_air = 2, solids_for_a_price = 4,
-              most_solids = 16;
+constexpr int price_of_a_step = 3, price_of_terrain = 1, price_in_the_air = 2, solids_for_a_price = 4,
+              most_solids = 16, price_of_an_edge = 3;
 constexpr std::uint64_t rolls_on_before = 60, first_ticks = 90, next_ticks = 30, last_ticks = 390;
 constexpr std::uint64_t segment_ticks = 12, lead_ticks = 90, quick_ticks = 50, wait_ticks = 15,
                         setback_ticks = 60, most_setbacks = 3;
@@ -499,8 +499,11 @@ int Riders::price(const Rider &rider) const {
     for (const auto &part : crowded_)
         if (part.around.overlaps({place, place}))
             solids += part.solids;
-    return step_price_ + std::min(solids, most_solids) / solids_for_a_price +
-           (rider.airborne() ? price_in_the_air : 0);
+    const auto wheels = rider.state().board.wheels_touching();
+    const bool scrapes = wheels > 0 && wheels < kinetra::RollingState::wheel_count;
+    return (step_price_ + std::min(solids, most_solids) / solids_for_a_price +
+            (rider.airborne() ? price_in_the_air : 0)) *
+           (scrapes ? price_of_an_edge : 1);
 }
 
 void Riders::think() {
