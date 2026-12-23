@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from xml.etree import ElementTree
 
 QUICK = Path(__file__).resolve().parents[1]
 ROOT = QUICK.parents[1]
@@ -44,13 +45,17 @@ suite:one, two; and [0, 1) # not a heading
 # other
 suite:gone
 """
+SLOW_ONCE = 'add_test(NAME slow_once COMMAND sh -c "test -f ran || { touch ran; sleep 2; }")'
 
 
-def listing(build: Path) -> dict[str, tuple[int, list[str]]]:
+def labels_in(build: Path) -> dict[str, set[str]]:
     result = subprocess.run(
         ["ctest", "--show-only=json-v1"], cwd=build, capture_output=True, text=True, check=True
     )
-    return quick_budget.tests(json.loads(result.stdout))
+    return {
+        test["name"]: {label for p in test["properties"] if p["name"] == "LABELS" for label in p["value"]}
+        for test in json.loads(result.stdout)["tests"]
+    }
 
 
 class LabelTests(unittest.TestCase):
@@ -72,7 +77,7 @@ class LabelTests(unittest.TestCase):
             ["cmake", "-S", str(self.source), "-B", str(self.build)], capture_output=True, text=True, check=False
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        return {name: set(labels) for name, (_, labels) in listing(self.build).items()}
+        return labels_in(self.build)
 
     def test_the_named_tests_become_long_and_keep_their_labels(self):
         labels = self.labels(NAMES)
@@ -103,47 +108,12 @@ class ListTests(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
 
 
-LOG = """\
-Start testing: Dec 23 13:00 UTC
-----------------------------------------------------------
-2/3 Testing: suite:fast
-2/3 Test: suite:fast
-Command: "/build/tests"
-Output:
-----------------------------------------------------------
-Test time = soon
-<end of output>
-Test time =   0.10 sec
-----------------------------------------------------------
-Test Passed.
-"suite:fast" end time: Dec 23 13:00 UTC
-"suite:fast" time elapsed: 00:00:00
-----------------------------------------------------------
-
-1/3 Testing: suite:a, slow one
-1/3 Test: suite:a, slow one
-Output:
-<end of output>
-Test time =  12.50 sec
-"""
-
-
 class ReadingTests(unittest.TestCase):
-    def test_the_log_gives_the_time_of_each_test(self):
-        self.assertEqual(quick_budget.times(LOG), {"suite:fast": 0.1, "suite:a, slow one": 12.5})
-
-    def test_a_tests_own_output_gives_no_name_and_no_time(self):
-        printed = "3/9 Test: suite:other\nTest time =   9.00 sec\n<end of output>\nTest time =   8.00 sec\n"
-        log = LOG.replace("Test time = soon\n", printed)
-        self.assertEqual(quick_budget.times(log), {"suite:fast": 0.1, "suite:a, slow one": 12.5})
-
     def test_only_quick_tests_over_the_limit_are_slow(self):
-        known = {name: (1, ["unit", name]) for name in ("long", "slow", "soak", "gate", "graphics", "release-shot")}
-        known.update({"over": (7, ["unit"]), "at": (8, ["unit"]), "none": (9, []), "other:over": (10, ["unit"])})
-        taken = {name: 1.0 for name in known} | {"at": 0.4, "unlisted": 1.0}
-        self.assertEqual(
-            quick_budget.slow_tests(taken, known, EXCLUDE, 0.4, ["other:over"]), {"over": 1.0, "none": 1.0}
-        )
+        labels = {name: ["unit", name] for name in ("long", "slow", "soak", "gate", "graphics", "release-shot")}
+        labels.update({"over": ["unit"], "at": ["unit"], "none": [], "other:over": ["unit"]})
+        ran = {name: quick_budget.Result("run", 0.4 if name == "at" else 1.0, own) for name, own in labels.items()}
+        self.assertEqual(quick_budget.slow_tests(ran, EXCLUDE, 0.4, ["other:over"]), {"over": 1.0, "none": 1.0})
 
 
 class MainTests(unittest.TestCase):
@@ -157,37 +127,34 @@ class MainTests(unittest.TestCase):
         self.kept.write_text("", encoding="utf-8")
         self.calls = []
 
-    def write_log(self, taken: dict[str, float], failed: tuple[str, ...] = ()) -> None:
-        folder = self.build / "Testing" / "Temporary"
-        folder.mkdir(parents=True, exist_ok=True)
-        lines = [f'1/9 Test: {name}\nTest time = {seconds:6.2f} sec\n"{name}" time elapsed: 00:00:00'
-                 for name, seconds in taken.items()]
-        (folder / "LastTest.log").write_text("\n".join(lines), encoding="utf-8")
-        if failed:
-            (folder / "LastTestsFailed.log").write_text("".join(f"2:{name}\n" for name in failed), encoding="utf-8")
+    def write_results(self, file: Path, taken: dict[str, float], failed: tuple[str, ...] = ()) -> None:
+        suite = ElementTree.Element("testsuite")
+        for name, seconds in taken.items():
+            status = "fail" if name in failed else "run"
+            case = ElementTree.SubElement(suite, "testcase", name=name, time=str(seconds), status=status)
+            properties = ElementTree.SubElement(case, "properties")
+            label = "long" if name == "suite:known" else "unit"
+            ElementTree.SubElement(properties, "property", name="cmake_labels", value=label)
+        ElementTree.ElementTree(suite).write(file)
 
     def run_main(self, taken: dict[str, float], alone: list[dict[str, float]],
                  failed: tuple[tuple[str, ...], ...] = ((), ())) -> tuple[int, str]:
+        results = self.build / "ctest.xml"
         if taken:
-            self.write_log(taken)
-        known = {
-            "tests": [
-                {"name": name, "properties": [{"name": "LABELS", "value": labels}]}
-                for name, labels in (("suite:known", ["long"]), ("suite:quick", ["unit"]), ("suite:other", ["unit"]))
-            ]
-        }
+            self.write_results(results, taken)
 
         def ctest(*arguments: str) -> str:
             if "--show-only=json-v1" in arguments:
-                return json.dumps(known)
+                return json.dumps({"tests": [{"name": name} for name in ("suite:known", "suite:quick", "suite:other")]})
             self.calls.append(arguments)
-            self.write_log(alone.pop(0), failed[len(self.calls) - 1])
+            file = Path(arguments[arguments.index("--output-junit") + 1])
+            self.write_results(file, alone.pop(0), failed[len(self.calls) - 1])
             return ""
 
         output = io.StringIO()
         with mock.patch.multiple(quick_budget, ctest=ctest, LIST=self.names, KEPT=self.kept):
             with contextlib.redirect_stdout(output):
-                code = quick_budget.main(["--preset", "ci", "--build", str(self.build)])
+                code = quick_budget.main(["--preset", "ci", "--results", str(results)])
         return code, output.getvalue()
 
     def test_a_run_within_the_budget_passes_and_runs_nothing_again(self):
@@ -214,7 +181,7 @@ class MainTests(unittest.TestCase):
                                      (("suite:quick",), ("suite:quick",)))
         self.assertEqual(code, 1)
         self.assertIn("  0.90 s  suite:quick", output)
-        self.assertIn("failed when they ran alone", output)
+        self.assertIn("Failed alone", output)
 
     def test_a_test_that_fails_alone_once_and_then_passes_fast_is_fast(self):
         code, output = self.run_main({"suite:known": 9.0, "suite:quick": 0.9},
@@ -241,60 +208,72 @@ class MainTests(unittest.TestCase):
 
 
 class RealRunTests(unittest.TestCase):
-    def build(self, cases: str) -> Path:
+    def check(self, cases: str) -> tuple[int, str]:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        source = Path(temporary.name)
-        (source / "CMakeLists.txt").write_text(
-            f"cmake_minimum_required(VERSION 3.16)\nproject(run NONE)\nenable_testing()\n{cases}", encoding="utf-8"
-        )
-        build = source / "build"
-        subprocess.run(["cmake", "-S", str(source), "-B", str(build)], capture_output=True, check=True)
-        return build
-
-    def test_ctest_writes_the_log_and_runs_only_the_numbers_it_is_given(self):
-        build = self.build(
-            "".join(f'add_test(NAME case{n} COMMAND "${{CMAKE_COMMAND}}" -E echo {n})\n' for n in range(1, 6))
-        )
-        subprocess.run(["ctest"], cwd=build, capture_output=True, check=True)
-        self.assertEqual(set(quick_budget.read_log(build)), {f"case{n}" for n in range(1, 6)})
-        subprocess.run(["ctest", "-I", ",0,,2,5"], cwd=build, capture_output=True, check=True)
-        self.assertEqual(set(quick_budget.read_log(build)), {"case2", "case5"})
-
-    def test_a_test_that_ctest_skips_did_not_run(self):
-        build = self.build(
-            'add_test(NAME runs COMMAND "${CMAKE_COMMAND}" -E echo 1)\n'
-            'add_test(NAME by_code COMMAND "${CMAKE_COMMAND}" -E false)\n'
-            'add_test(NAME by_text COMMAND "${CMAKE_COMMAND}" -E echo no)\n'
-            "set_tests_properties(by_code PROPERTIES SKIP_RETURN_CODE 1)\n"
-            "set_tests_properties(by_text PROPERTIES SKIP_REGULAR_EXPRESSION no)\n"
-        )
-        subprocess.run(["ctest"], cwd=build, capture_output=True, check=True)
-        self.assertEqual(set(quick_budget.read_log(build)), {"runs"})
-
-    def test_a_fixture_that_the_preset_leaves_out_does_not_shift_the_numbers(self):
-        build = self.build(
-            "add_test(NAME setup COMMAND true)\n"
-            'add_test(NAME slow_once COMMAND sh -c "test -f ran || { touch ran; sleep 2; }")\n'
-            "add_test(NAME last COMMAND true)\n"
-            "set_tests_properties(setup PROPERTIES FIXTURES_SETUP folder LABELS slow)\n"
-            "set_tests_properties(last PROPERTIES FIXTURES_REQUIRED folder)\n"
-        )
-        root = build.parent
-        exclude = {"filter": {"exclude": {"label": "^slow$"}}}
+        root = Path(temporary.name).resolve()
+        self.build = root / "build"
+        self.results = self.build / "ctest.xml"
+        preset = {"configurePreset": "ci", "filter": {"exclude": {"label": "^slow$"}}}
         (root / "CMakePresets.json").write_text(json.dumps({
             "version": 6,
-            "configurePresets": [{"name": "ci", "binaryDir": str(build)}],
-            "testPresets": [{"name": name, "configurePreset": "ci", **exclude} for name in ("ci", "dev-quick")],
+            "configurePresets": [{"name": "ci", "binaryDir": str(self.build)}],
+            "testPresets": [{"name": "ci", **preset, "output": {"outputJUnitFile": str(self.results)}},
+                            {"name": "dev-quick", **preset}],
         }), encoding="utf-8")
         (root / "names.txt").write_text("", encoding="utf-8")
-        subprocess.run(["ctest", "--preset", "ci"], cwd=root, capture_output=True, check=True)
+        (root / "CMakeLists.txt").write_text(
+            f"cmake_minimum_required(VERSION 3.20)\nproject(run NONE)\nenable_testing()\n{cases}", encoding="utf-8"
+        )
+        for command in (["cmake", "--preset", "ci"], ["ctest", "--preset", "ci"]):
+            subprocess.run(command, cwd=root, capture_output=True, check=True)
         output = io.StringIO()
         with mock.patch.multiple(quick_budget, ROOT=root, LIST=root / "names.txt", KEPT=root / "names.txt"):
             with contextlib.redirect_stdout(output):
-                code = quick_budget.main(["--preset", "ci", "--build", str(build), "--limit", "1"])
-        self.assertEqual(code, 0, output.getvalue())
-        self.assertEqual(set(quick_budget.read_log(build)), {"slow_once"})
+                code = quick_budget.main(["--preset", "ci", "--results", str(self.results), "--limit", "1"])
+        return code, output.getvalue()
+
+    def ran_alone(self) -> set[str]:
+        return set(quick_budget.read_results(self.build / "ctest.alone.xml"))
+
+    def test_a_skipped_test_did_not_run_and_a_tests_own_output_gives_no_result(self):
+        code, output = self.check(
+            """add_test(NAME runs COMMAND "${CMAKE_COMMAND}" -E echo
+                "3/9 Test: other\nTest time =   9.00 sec\n</system-out></testcase><testcase name='x' time='9'/>")
+            add_test(NAME by_code COMMAND "${CMAKE_COMMAND}" -E false)
+            add_test(NAME by_text COMMAND "${CMAKE_COMMAND}" -E echo no)
+            set_tests_properties(by_code PROPERTIES SKIP_RETURN_CODE 1)
+            set_tests_properties(by_text PROPERTIES SKIP_REGULAR_EXPRESSION no)
+            """
+        )
+        self.assertEqual(code, 0, output)
+        self.assertIn("1 quick tests", output)
+        self.assertEqual(set(quick_budget.read_results(self.results)), {"runs", "by_code", "by_text"})
+
+    def test_a_fixture_that_the_preset_leaves_out_does_not_shift_the_numbers(self):
+        code, output = self.check(
+            f"""add_test(NAME setup COMMAND true)
+            {SLOW_ONCE}
+            add_test(NAME last COMMAND true)
+            set_tests_properties(setup PROPERTIES FIXTURES_SETUP folder LABELS slow)
+            set_tests_properties(last PROPERTIES FIXTURES_REQUIRED folder)
+            """
+        )
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.ran_alone(), {"slow_once"})
+
+    def test_a_test_that_lists_the_tests_of_the_same_build_tree_changes_nothing(self):
+        code, output = self.check(
+            f"""add_test(NAME first COMMAND true)
+            {SLOW_ONCE}
+            add_test(NAME lists COMMAND "${{CMAKE_CTEST_COMMAND}}" --show-only=json-v1
+                WORKING_DIRECTORY "${{CMAKE_BINARY_DIR}}")
+            set_tests_properties(lists PROPERTIES DEPENDS "first;slow_once")
+            """
+        )
+        self.assertEqual(code, 0, output)
+        self.assertIn("3 quick tests", output)
+        self.assertEqual(self.ran_alone(), {"slow_once"})
 
 
 if __name__ == "__main__":

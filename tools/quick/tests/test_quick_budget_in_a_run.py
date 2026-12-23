@@ -31,6 +31,7 @@ def preset(name: str, *left_out: str) -> dict:
         "configurePreset": "ci",
         "filter": {"exclude": {"label": f"^({'|'.join(left_out)})$"}},
         "execution": {"jobs": 4},
+        "output": {"outputJUnitFile": "${sourceDir}/build-ci/ctest.xml"},
     }
 
 
@@ -60,7 +61,7 @@ class BudgetInARunTests(unittest.TestCase):
             result = subprocess.run(command, cwd=source, capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         result = subprocess.run(
-            [sys.executable, "-B", str(quick / "quick_budget.py"), "--preset", "ci", "--build", "build-ci",
+            [sys.executable, "-B", str(quick / "quick_budget.py"), "--preset", "ci", "--results", "build-ci/ctest.xml",
              "--limit", "1"],
             cwd=source, capture_output=True, text=True, check=False,
         )
