@@ -859,8 +859,8 @@ TEST_CASE(
         options.page_files = std::make_shared<RefusingFiles>();
         options.my_data = true;
         const auto registrations = launcher::applications(options);
-        for (const auto variant :
-             {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi})
+        for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo,
+                                   Variant::reversi, Variant::skatepark})
             for (const auto keeping : {Keeping::may_clear, Keeping::kept}) {
                 CAPTURE(size.x);
                 CAPTURE(static_cast<int>(variant));
@@ -881,9 +881,11 @@ TEST_CASE(
                 show(input.move_to({1, size.y - 1}).next_frame());
                 const auto panel = panel_rect(lab, ".settings.panel");
                 const auto row = panel_rect(lab, ".settings.this_browser");
-                const auto next = panel_rect(lab, variant == Variant::dotio     ? ".settings.reset_hud"
-                                                  : variant == Variant::reversi ? ".settings.controls"
-                                                                                : ".settings.sim_controls");
+                const auto next =
+                    panel_rect(lab, variant == Variant::dotio ? ".settings.reset_hud"
+                                    : variant == Variant::reversi || variant == Variant::skatepark
+                                        ? ".settings.controls"
+                                        : ".settings.sim_controls");
                 REQUIRE(panel);
                 REQUIRE(row);
                 REQUIRE(next);
@@ -1228,8 +1230,8 @@ TEST_CASE("on a page that cannot end the program, a lab left through EXIT starts
 
 TEST_CASE("a lab started alone is the only entry of its menu, and starts fresh from it") {
     Runtime runtime("Alone registration", 160, 120);
-    for (const auto variant :
-         {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi}) {
+    for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi,
+                               Variant::skatepark}) {
         CAPTURE(static_cast<int>(variant));
         const launcher::Options options{0, 42, dotio::default_difficulty};
         const auto all = launcher::applications(options);

@@ -3,6 +3,7 @@
 #include "skatepark/controls.h"
 #include "skatepark/feel.h"
 #include "skatepark/park.h"
+#include "skatepark/tricks.h"
 
 #include <kinetra/simulation/rolling_body.h>
 #include <kinetra/simulation/solid_scene.h>
@@ -26,6 +27,7 @@ struct RiderState {
     kinetra::Pose safe{}, next_safe{};
     bool proven{};
     std::uint64_t ticks{}, falls{}, pops{};
+    TrickState tricks{};
 
     std::uint64_t fingerprint() const;
     void store(std::ostream &out) const;
@@ -39,11 +41,12 @@ class Rider {
   public:
     Rider(const kinetra::SolidScene &scene, const Spot &start, float help = feel::help);
 
-    void step(const kinetra::SolidScene &scene, const RideControls &controls);
+    RideEvents step(const kinetra::SolidScene &scene, const RideControls &controls);
 
     const RiderState &state() const { return state_; }
     void state(const RiderState &state);
     bool airborne() const { return state_.air_seconds > 0; }
+    bool grinding() const { return state_.board.sliding(); }
     float speed() const;
     float height() const;
 
@@ -55,6 +58,9 @@ class Rider {
     void remember_safe_place();
     bool fallen_now(kinetra::Vec3 before) const;
     void on_the_ground(const RideControls &controls, kinetra::RollingControls &out);
+    void on_an_edge(const RideControls &controls, kinetra::RollingControls &out) const;
+    void in_the_air(const RideControls &controls, kinetra::RollingControls &out, RideEvents &events);
+    void judge_tricks(const RiderState &before, RideEvents &events);
     void push(const RideControls &controls, kinetra::RollingControls &out);
     void slow_down(const RideControls &controls, kinetra::RollingControls &out);
     void move_weight(const RideControls &controls, kinetra::RollingControls &out);
