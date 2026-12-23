@@ -256,6 +256,13 @@ void PursuitPlanner::clear_goals(Simulation &world) {
     goals_set_ = false;
 }
 
+void PursuitPlanner::join(const Grid &grid) {
+    if (window_)
+        window_.emplace(grid, window_->center(), window_->revision());
+    ranking_.reset();
+    search_ = {};
+}
+
 void PursuitPlanner::forget(Simulation &world) {
     ring_.clear();
     shift(world);
