@@ -180,18 +180,22 @@ std::optional<ProblemList> problem_list(const FloorEditorLayout &layout, const F
     const float inset = 8 * unit, line = editor_style::line * unit, note = 16 * unit;
     const float bottom = layout.side.bottom();
     float y = top + editor_style::title_bar * unit + inset;
-    for (std::size_t i = 0; i < draft.problems().size(); ++i) {
-        const auto text = problem_text(draft.recorded(), draft.problems()[i]);
+    std::vector<std::pair<std::size_t, ProblemText>> problems;
+    for (const auto &problem : draft.problems())
+        problems.emplace_back(problems.size(), problem_text(draft.recorded(), problem));
+    std::ranges::stable_partition(problems, [](const auto &problem) { return problem.second.stops; });
+    for (std::size_t i = 0; i < problems.size(); ++i) {
+        const auto &[index, text] = problems[i];
         ProblemRow row;
-        row.problem = i;
+        row.problem = index;
         row.stops = text.stops;
         const float width = layout.side.size.x - 2 * inset - (layout.wide ? 20 : 80) * unit;
         row.title = wrapped(text.title, width, editor_style::body * unit);
         row.detail = wrapped(text.detail, width, editor_style::small * unit);
         const float height = float(row.title.size() + row.detail.size()) * line + 14 * unit;
-        const bool last = i + 1 == draft.problems().size();
+        const bool last = i + 1 == problems.size();
         if (y + height + inset + (last ? 0 : note) > bottom) {
-            list.hidden = draft.problems().size() - i;
+            list.hidden = problems.size() - i;
             y += note;
             break;
         }
