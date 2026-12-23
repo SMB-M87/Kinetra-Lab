@@ -319,3 +319,125 @@ TEST_CASE("work and a mover kept apart by a closed aisle are matched within 0.15
     CHECK(mover_of(simulation, id) == 0U);
     CHECK(waited == retry / 2 + 1);
 }
+
+TEST_CASE("when movers are scarce an older product is not passed over for a nearer newer one, and one that "
+          "cannot be served keeps no mover from a newer one") {
+    const std::vector<Cell> movers{{5, 1}, {10, 0}, {11, 1}}, stations{{1, 1}, {7, 1}, {14, 1}},
+        walls{{9, 0}, {9, 1}, {9, 2}};
+    for (const bool rushed : {false, true})
+        for (const bool reversed : {false, true}) {
+            CAPTURE(rushed);
+            CAPTURE(reversed);
+            auto floor = hall({16, 3}, movers, stations, walls);
+            if (reversed)
+                std::ranges::reverse(floor.movers);
+            auto simulation = working(floor);
+            for (std::size_t i = 0; i < movers.size(); ++i)
+                simulation.toggle_mover(i);
+            const auto oldest = simulation.add_product(ProductKind::trimmer);
+            const auto nearer = simulation.add_product(ProductKind::trimmer);
+            const auto newest = simulation.add_product(ProductKind::trimmer);
+            simulation.tick();
+            REQUIRE(product(simulation, oldest).producer == 0U);
+            REQUIRE(product(simulation, nearer).producer == 1U);
+            REQUIRE(product(simulation, newest).producer == 2U);
+            if (rushed)
+                REQUIRE(simulation.disrupt({DisruptionKind::rush_order, std::size_t(nearer), true}));
+            simulation.toggle_mover(0);
+            simulation.toggle_mover(2);
+            simulation.tick();
+            const std::size_t left = reversed ? 2 : 0;
+            CHECK(mover_of(simulation, rushed ? nearer : oldest) == left);
+            CHECK(mover_of(simulation, rushed ? oldest : nearer) == std::nullopt);
+            CHECK(mover_of(simulation, newest) == 2 - left);
+        }
+}
+
+TEST_CASE(
+    "the products served are, rushed first and then the oldest, each that still gets a mover of its own, "
+    "at the least total way, in either list order") {
+    std::mt19937 random(1571);
+    const Cell size{9, 6};
+    std::size_t scarce = 0, longer = 0;
+    for (int round = 0; round < 80; ++round) {
+        CAPTURE(round);
+        std::vector<Cell> cells;
+        for (int row = 0; row < size.row; ++row)
+            for (int column = 0; column < size.column; ++column)
+                cells.push_back({column, row});
+        for (std::size_t i = cells.size() - 1; i > 0; --i)
+            std::swap(cells[i], cells[random() % (i + 1)]);
+        const std::span<const Cell> all(cells);
+        const auto movers = all.subspan(0, 6), stations = all.subspan(6, 5), walls = all.subspan(11, 18);
+        const std::size_t rushed = random() % stations.size();
+        std::vector<std::optional<std::string>> served;
+        for (const bool reversed : {false, true}) {
+            CAPTURE(reversed);
+            auto floor = hall(size, movers, stations, walls);
+            if (reversed)
+                std::ranges::reverse(floor.movers);
+            auto simulation = working(floor);
+            for (std::size_t i = 0; i < movers.size(); ++i)
+                if (floor.movers[i].id == "mover 0" || floor.movers[i].id == "mover 1")
+                    simulation.toggle_mover(i);
+            const auto step = detail::per_tick_settings(simulation.motion_settings());
+            std::vector<std::vector<double>> ways;
+            for (const auto station : stations) {
+                auto &row = ways.emplace_back();
+                for (const auto &mover : simulation.fleet().movers) {
+                    const auto route =
+                        detail::plan_route(simulation.floor_plan(), simulation.fleet(), step,
+                                           simulation.fleet().index(mover), center(station), true);
+                    row.push_back(mover.operator_held || route.empty()
+                                      ? std::numeric_limits<double>::infinity()
+                                      : double(kinetra::polyline_length(mover.body.position, route)));
+                }
+            }
+            std::vector<std::uint64_t> ids;
+            for (std::size_t i = 0; i < stations.size(); ++i)
+                ids.push_back(simulation.add_product(ProductKind::trimmer));
+            REQUIRE(simulation.disrupt({DisruptionKind::rush_order, std::size_t(ids[rushed]), true}));
+            simulation.tick();
+
+            std::vector<std::size_t> order{rushed};
+            for (std::size_t i = 0; i < ids.size(); ++i)
+                if (i != rushed)
+                    order.push_back(i);
+            const auto pairing = [&](const std::vector<std::vector<double>> &rows) {
+                std::vector<bool> taken(movers.size());
+                return best_pairing(rows, 0, taken);
+            };
+            std::vector<std::vector<double>> chosen, reachable;
+            double travel = 0;
+            for (const auto i : order) {
+                const auto open = product(simulation, ids[i]);
+                const auto &way = ways.at(open.producer.value());
+                chosen.push_back(way);
+                const bool fits = pairing(chosen).pairs == chosen.size();
+                if (!fits)
+                    chosen.pop_back();
+                if (std::ranges::any_of(
+                        way, [](double cost) { return cost < std::numeric_limits<double>::infinity(); })) {
+                    reachable.push_back(way);
+                    scarce += fits ? 0U : 1U;
+                }
+                CHECK(open.mover.has_value() == fits);
+                if (open.mover)
+                    travel += way.at(*open.mover);
+                const auto mover = open.mover ? std::optional(floor.movers[*open.mover].id) : std::nullopt;
+                if (reversed) {
+                    CHECK(served.front() == mover);
+                    served.erase(served.begin());
+                } else {
+                    served.push_back(mover);
+                }
+            }
+            const auto best = pairing(chosen), nearest = pairing(reachable);
+            CHECK(travel == doctest::Approx(best.travel).epsilon(1e-6));
+            CHECK(chosen.size() == nearest.pairs);
+            longer += best.travel > nearest.travel + 1 ? 1U : 0U;
+        }
+    }
+    CHECK(scarce > 40);
+    CHECK(longer > 10);
+}

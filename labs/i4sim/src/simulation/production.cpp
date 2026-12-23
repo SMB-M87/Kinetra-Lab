@@ -334,22 +334,36 @@ std::vector<Production::Handed> Production::assign_together(OpenWork work, const
         return std::exchange(c.costs[at], cost) != cost;
     };
 
-    std::vector<std::size_t> rows;
+    std::vector<std::size_t> reachable, rows;
+    const auto match = [&](const auto &cost) {
+        std::vector<double> costs;
+        costs.reserve(rows.size() * candidates.size());
+        for (std::size_t row = 0; row < rows.size(); ++row)
+            for (const auto &c : candidates)
+                costs.push_back(c.costs[rows[row]] == excluded_pair ? excluded_pair : cost(c, row));
+        return min_cost_assignment(rows.size(), candidates.size(), costs);
+    };
+    const auto travel = [&](const Candidate &c, std::size_t row) { return c.costs[rows[row]]; };
+    const auto place_in_order = [](const Candidate &, std::size_t row) { return double(row); };
     Assignment solved;
     for (bool planned = true; planned;) {
-        rows.clear();
-        std::vector<double> costs;
-        for (const auto *p : open) {
-            const auto at = slot(*p);
-            if (rows.size() == candidates.size() || std::ranges::all_of(candidates, [&](const Candidate &c) {
-                    return c.costs[at] == excluded_pair;
-                }))
-                continue;
-            rows.push_back(at);
-            for (const auto &c : candidates)
-                costs.push_back(c.costs[at]);
+        reachable.clear();
+        for (const auto *p : open)
+            if (const auto at = slot(*p); std::ranges::any_of(
+                    candidates, [&](const Candidate &c) { return c.costs[at] != excluded_pair; }))
+                reachable.push_back(at);
+        rows.assign(reachable.begin(),
+                    reachable.begin() + std::ptrdiff_t(std::min(reachable.size(), candidates.size())));
+        solved = match(travel);
+        if (solved.pairs < rows.size()) {
+            rows = reachable;
+            const auto served = match(place_in_order);
+            rows.clear();
+            for (std::size_t row = 0; row < reachable.size(); ++row)
+                if (served.column_of_row[row] != Assignment::none)
+                    rows.push_back(reachable[row]);
+            solved = match(travel);
         }
-        solved = min_cost_assignment(rows.size(), candidates.size(), costs);
         planned = false;
         for (std::size_t row = 0; row < rows.size(); ++row)
             if (const auto column = solved.column_of_row[row];
