@@ -62,6 +62,10 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const P
 RouteTies route_ties(const MotionSettings &settings) {
     return settings.numerics.route_ties_by_travel ? RouteTies::travel : RouteTies::index;
 }
+bool leg_open(const FloorPlan &floor, Vec2 position, std::span<const Vec2> remaining) {
+    return !floor.any_closed() ||
+           !floor.crosses_closed(position, remaining.first(1), floor.closed_aisles_at(position));
+}
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
     auto route = grid_route(floor, fleet, motion, mover, target, require_departure);
@@ -142,16 +146,24 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
     const float reach = motion.scaled(waypoint_reach_mm);
     const float radius =
         for_box ? reach : std::max(m.body.half_extents.x, m.body.half_extents.y) + 3 * floor.length_scale();
-    Aabb area{{0, 0}, floor.dimension()};
     if (for_box) {
-        area = area.expanded({-m.body.half_extents.x, -m.body.half_extents.y});
+        const Vec2 center = floor.dimension() / 2;
+        const float gap = reach + floor.same_point();
+        for (const Vec2 side : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}}) {
+            Body edge;
+            edge.shape = Shape::box;
+            edge.motion = Motion::fixed;
+            edge.position = center + Vec2{side.x * (center.x + 2 * gap), side.y * (center.y + 2 * gap)};
+            edge.half_extents = {side.x == 0 ? center.x : gap, side.y == 0 ? center.y : gap};
+            obstacles.push_back(edge);
+        }
         for (auto &obstacle : obstacles)
             obstacle.half_extents = obstacle.half_extents + m.body.half_extents;
     }
     Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius,
                           motion.settings.geometry.exact_predicates ? Predicates::exact
                                                                     : Predicates::filtered);
-    navigation.rebuild(area, obstacles);
+    navigation.rebuild({{0, 0}, floor.dimension()}, obstacles);
     auto route = navigation.path(m.body.position, m.destination);
     if (!route.empty() &&
         distance(route.back(), m.destination) < motion.same_point(route.back(), m.destination)) {

@@ -356,7 +356,7 @@ void MakeWay::store_waits(StateWriter &out, const Fleet &fleet) const {
         out.line("wait") << wait.has_value();
         if (wait)
             out << wait->since << wait->position << wait->destination << wait->round << wait->failed_round
-                << wait->acted;
+                << wait->acted << wait->holder;
     }
     out.line("yields") << fleet.yields.size();
     for (const auto &yield : fleet.yields) {
@@ -376,6 +376,7 @@ void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
             wait.emplace();
             in >> wait->since >> wait->position >> wait->destination >> wait->round >> wait->failed_round >>
                 wait->acted;
+            wait->holder = checked(in.value<std::size_t>(), movers, "wait's holder");
         }
     fleet.yields.assign(in.count("yields", movers), std::nullopt);
     for (auto &yield : fleet.yields)

@@ -278,7 +278,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "guarantee-mutation-smoke.json",
                              "planning.json",
                              "planning-shut-in.json",
-                             "planning-graph.json"}) {
+                             "planning-graph.json",
+                             "plan-only.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
@@ -404,7 +405,13 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(graph.warmup_seconds == planning.warmup_seconds);
         REQUIRE(graph.baseline);
         CHECK(graph.matrix.variants[*graph.baseline] == "policies");
-        CHECK(graph.gates.size() == planning.gates.size());
+        REQUIRE(graph.gates.size() == planning.gates.size() + 1);
+        for (std::size_t g = 0; g < planning.gates.size(); ++g)
+            CHECK(std::tuple(graph.gates[g].metric, graph.gates[g].rule, graph.gates[g].limit) ==
+                  std::tuple(planning.gates[g].metric, planning.gates[g].rule, planning.gates[g].limit));
+        CHECK(std::tuple(graph.gates.back().metric, graph.gates.back().rule, graph.gates.back().floor,
+                         graph.gates.back().margin) ==
+              std::tuple("stuck_movers", bench::Rule::not_worse, 0.5, 0.0));
         for (const auto &variant : graph_adapter.variants()) {
             CAPTURE(variant.name);
             CHECK(i4sim::guaranteed_avoidance(variant.settings));
@@ -476,7 +483,27 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                                        "passing_timers",
                                        "departure_timers",
                                        "measured_products",
-                                       "empty_travel_m"});
+                                       "empty_travel_m",
+                                       "plan_goals",
+                                       "plan_goals_without",
+                                       "plans",
+                                       "plans_start_taken",
+                                       "plans_goal_taken",
+                                       "plans_no_route",
+                                       "planned_conflicts",
+                                       "plan_arrivals",
+                                       "plan_promised_s",
+                                       "plan_driven_s",
+                                       "plan_error_s",
+                                       "plans_new_goal",
+                                       "plans_left",
+                                       "plans_retried",
+                                       "plans_extended",
+                                       "plans_displaced",
+                                       "plans_extend_failed",
+                                       "plans_start_tight",
+                                       "plans_goal_tight",
+                                       "plan_ends_taken"});
         CHECK_NOTHROW(bench::compare_recordings(
             i4sim::test::BenchAdapter::columns, line + '\n',
             bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));

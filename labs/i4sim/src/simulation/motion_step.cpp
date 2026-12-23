@@ -45,12 +45,8 @@ bool follow_route(Goals &goals, std::size_t i) {
             m.body.position, 1,
             PassWithinReach{goals.floor.grid(), m.body.half_extents, goals.motion.scaled(waypoint_reach_mm),
                             route_ties(goals.motion.settings), [&](std::span<const Vec2> remaining) {
-                                const auto &floor = goals.floor;
-                                if (floor.any_closed() &&
-                                    floor.crosses_closed(m.body.position, remaining.first(1),
-                                                         floor.closed_aisles_at(m.body.position)))
-                                    return false;
-                                return !temporary || MakeWay::shortcut_clear(goals, m, remaining);
+                                return leg_open(goals.floor, m.body.position, remaining) &&
+                                       (!temporary || MakeWay::shortcut_clear(goals, m, remaining));
                             }});
     return true;
 }

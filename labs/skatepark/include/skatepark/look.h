@@ -101,6 +101,7 @@ inline constexpr float sky_reach = 25;
 inline constexpr std::size_t sky_directions = 32, shaded_at_once = 4;
 inline constexpr std::chrono::microseconds shading_each_frame{1500};
 
+inline constexpr float change_shades = 6;
 inline constexpr float middle = 0.6f;
 inline constexpr float camera_back = 4.5f, camera_above_board = 2.4f, camera_ahead = 1.4f;
 inline constexpr float lens = 0.995f, lens_at_speed = 1.134f, lens_full_speed = 10;
@@ -114,6 +115,11 @@ inline constexpr float nearest_sight = 0.05f, farthest_sight = 700;
 inline constexpr kinetra::Color grip{0.10f, 0.10f, 0.11f}, plies{0.80f, 0.60f, 0.38f},
     underside{0.93f, 0.33f, 0.24f}, trucks{0.74f, 0.76f, 0.80f}, bushings{0.16f, 0.55f, 0.62f},
     wheels{0.95f, 0.92f, 0.84f}, hubs{0.93f, 0.33f, 0.24f};
+inline constexpr kinetra::Color fits_here{0.16f, 0.58f, 0.95f, 0.55f},
+    refused_here{0.96f, 0.32f, 0.16f, 0.55f}, in_the_way{0.96f, 0.32f, 0.16f, 0.35f},
+    pointed_at{0.98f, 0.80f, 0.22f, 0.45f}, start_flag{0.96f, 0.44f, 0.30f};
+inline constexpr float build_near = 9, build_middle = 16, build_far = 30, build_tilt = 0.85f;
+inline constexpr float build_lens = 0.9f, build_upright_lens = 1.2f;
 inline constexpr kinetra::Color skin{0.78f, 0.56f, 0.42f}, shirt{0.93f, 0.72f, 0.20f},
     trousers{0.16f, 0.22f, 0.34f}, shoes{0.90f, 0.88f, 0.84f}, helmet{0.12f, 0.45f, 0.50f};
 inline constexpr kinetra::Color board_shadow{0.02f, 0.02f, 0.03f};

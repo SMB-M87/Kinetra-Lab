@@ -599,17 +599,25 @@ void MakeWay::observe(Goals &goals, const WaitForGraph &graph) {
         if (fleet.yields[i] && !fleet.yields[i]->arrived &&
             length(fleet.movers[i].body.velocity) < motion.stop_speed)
             close(i);
-    if (graph.waits().empty())
-        return;
-    for (const auto &cycle : graph.cycles())
-        for (const auto i : cycle)
-            for (const auto holder : graph.holders(i))
-                if (std::ranges::binary_search(cycle, holder)) {
-                    auto &wait = close(i);
-                    wait.cycle = cycle.front();
-                    wait.holder = holder;
-                    break;
-                }
+    if (!graph.waits().empty())
+        for (const auto &cycle : graph.cycles())
+            for (const auto i : cycle)
+                for (const auto holder : graph.holders(i))
+                    if (std::ranges::binary_search(cycle, holder)) {
+                        auto &wait = close(i);
+                        wait.cycle = cycle.front();
+                        wait.holder = holder;
+                        break;
+                    }
+    for (std::size_t i = 0; i < waits_.size(); ++i) {
+        const auto &wait = waits_[i];
+        if (!wait || wait->open || !wait->acted || goals.tick - *wait->acted < motion.wait_retry ||
+            fleet.yields[i] || !waits_[wait->holder] ||
+            length(fleet.movers[i].body.velocity) >= motion.stop_speed ||
+            length(fleet.movers[wait->holder].body.velocity) >= motion.stop_speed)
+            continue;
+        close(i).cycle = i;
+    }
     for (const auto &edge : graph.waits())
         if (const auto &end = fleet.movers[edge.to]; end.operator_held ||
                                                      end.lifecycle == MoverLifecycle::unreachable ||
@@ -645,10 +653,12 @@ void MakeWay::steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSe
             continue;
         const auto &m = fleet.movers[i];
         if (finite(m.body.position))
-            yield->route.advance(m.body.position, 1,
-                                 PassWithinReach<>{floor.grid(), m.body.half_extents,
-                                                   waypoint_reach_mm * floor.length_scale(),
-                                                   route_ties(motion.settings)});
+            yield->route.advance(
+                m.body.position, 1,
+                PassWithinReach{floor.grid(), m.body.half_extents, waypoint_reach_mm * floor.length_scale(),
+                                route_ties(motion.settings), [&](std::span<const Vec2> remaining) {
+                                    return leg_open(floor, m.body.position, remaining);
+                                }});
         yield->arrived = yield->arrived || (distance(m.body.position, yield->route.route().back()) <
                                                 motion.scaled(final_approach_mm) &&
                                             length(m.body.velocity) < motion.stop_speed);

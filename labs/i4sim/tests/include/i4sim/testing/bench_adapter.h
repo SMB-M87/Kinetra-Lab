@@ -23,12 +23,19 @@ struct BenchVariant {
     std::string name;
     MotionSettings settings;
     VariantTransform transform;
+    bool plan_only{};
 };
 
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
 
 GeometrySettings parse_geometry_settings(const std::string &json, const std::string &context);
-PlanningSettings parse_planning_settings(const std::string &json, const std::string &context);
+
+struct VariantPlanning {
+    PlanningSettings settings;
+    bool plan_only{};
+};
+
+VariantPlanning parse_variant_planning(const std::string &json, const std::string &context);
 
 struct BenchFloor {
     std::string name;
@@ -52,7 +59,11 @@ class BenchAdapter {
         "turn_wait_mover_s,processing_wait_mover_s,congestion_wait_mover_s,unnamed_wait_mover_s,replan_"
         "timers,"
         "route_recovery_timers,corridor_recovery_timers,right_of_way_timers,make_way_timers,"
-        "stranded_timers,passing_timers,departure_timers,measured_products,empty_travel_m";
+        "stranded_timers,passing_timers,departure_timers,measured_products,empty_travel_m,"
+        "plan_goals,plan_goals_without,plans,plans_start_taken,"
+        "plans_goal_taken,plans_no_route,planned_conflicts,plan_arrivals,plan_promised_s,plan_driven_s,"
+        "plan_error_s,plans_new_goal,plans_left,plans_retried,plans_extended,plans_displaced,"
+        "plans_extend_failed,plans_start_tight,plans_goal_tight,plan_ends_taken";
 
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds, const std::filesystem::path &base, double warmup_seconds = 0);
@@ -111,6 +122,7 @@ class BenchMetrics {
         Metric{"safety_stop_mover_s", "mover-seconds in SAFETY STOP", true, false, false},
         Metric{"contact_pair_s", "pair-seconds in contact", true, false, true},
         Metric{"contact_episodes", "contact episodes", true, false, true},
+        Metric{"stuck_movers", "movers that were stuck at some time", true, false, true},
         Metric{"stuck_at_end", "movers stuck at the end", true, false, true},
         Metric{"acceleration_change", "summed change in acceleration, mm per step squared", true, false,
                false},
@@ -150,6 +162,7 @@ class BenchMetrics {
         Metric{"remedy_timers", "timers that fired a remedy", true, false, false},
         Metric{"products_per_empty_km", "finished products per kilometer driven without a product", false,
                false, false},
+        Metric{"planned_conflicts", "pairs of planned trajectories within the clearance", true, false, true},
     };
     static constexpr std::array objective{
         Tier{"steering_contact_s", 0},

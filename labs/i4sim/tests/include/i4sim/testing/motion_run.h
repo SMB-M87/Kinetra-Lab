@@ -1,6 +1,7 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/events.h"
 #include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
@@ -26,6 +27,14 @@ struct MotionRunOptions {
     bool check_invariants{};
     kinetra::Log *log{};
     std::vector<ScenarioDisruption> disruptions{};
+    bool plan_only{};
+};
+
+struct PlanOnlyRun {
+    detail::PlanningCounts counts;
+    std::uint64_t conflicts{}, ends_taken{};
+
+    void add(const detail::PlanCheck &check, std::span<const detail::MoverPlan> plans, double now);
 };
 
 struct PlanningRun {
@@ -57,6 +66,7 @@ struct MotionRun {
     double seconds{};
     std::vector<SimulationEvent> events;
     std::size_t disruptions{};
+    PlanOnlyRun plan_only;
 };
 
 MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettings &settings,

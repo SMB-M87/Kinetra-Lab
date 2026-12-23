@@ -1,6 +1,6 @@
 {
   "lab": "i4sim",
-  "description": "Wait-for graph (#246, step 3): every traffic policy under Reciprocal with the guarantee, with and without `waitForGraph` (a cycle or a seal starts the remedy in the tick it closes) and `detourClearance` (a detour planned for the mover's box), one switch apart, five floors, 30 seeds of 600 s measured after 60 s of warm-up; the gates are #246's acceptance for standstills and judge the candidates; policies is the baseline and only the reference, which no gate judges.",
+  "description": "Wait-for graph (#246, step 3): every traffic policy under Reciprocal with the guarantee, with and without `waitForGraph` (a cycle or a seal starts the remedy in the tick it closes) and `detourClearance` (a detour planned for the mover's box), one switch apart, five floors, 30 seeds of 600 s measured after 60 s of warm-up; the gates are #246's acceptance for standstills, with no more stuck movers than the baseline (a pair that shuffles to and fro never stands still), and judge the candidates; policies is the baseline and only the reference, which no gate judges.",
   "seconds": 660,
   "warmupSeconds": 60,
   "budgetSeconds": 2400,
@@ -9,7 +9,8 @@
   "baseline": "policies",
   "gates": [
     {"metric": "longest_standstill_s", "rule": "at_most", "limit": 10},
-    {"metric": "longest_wait_cycle_s", "rule": "at_most", "limit": 1}
+    {"metric": "longest_wait_cycle_s", "rule": "at_most", "limit": 1},
+    {"metric": "stuck_movers", "rule": "not_worse", "floor": 0.5, "relative": 0}
   ],
   "variants": {
     "policies": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true},
