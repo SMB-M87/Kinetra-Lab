@@ -1323,6 +1323,34 @@ TEST_CASE("a showcase that directs the first agents ends their passing plans for
     CHECK(agents[1].replan_in() == 0);
 }
 
+TEST_CASE("an agent on its way to its slot follows where the slot goes, with assigned slots too (#247)") {
+    for (const auto &paths : {demo::PathSettings{}, demo::grid_paths}) {
+        CAPTURE(paths.slot_assignment);
+        demo::SceneLayout layout;
+        layout.player = {0, 13};
+        layout.homes = {{-18, -10}};
+        layout.script =
+            demo::FollowPlan{{{{{10, -10}, {10, 10}, {-6, 10}, {-6, -10}}, 2, 0}}, {{0, {}}}, false};
+        demo::Simulation scene(layout, 42, "Far from its slot");
+        scene.tuning().paths = paths;
+        const auto &agent = scene.population().agents()[0];
+        const auto &showcase = *scene.showcase().showcase();
+        float farthest_goal = 0;
+        int arrived = 0;
+        for (int tick = 0; tick < 120 * 12; ++tick) {
+            scene.update(1.f / 120, PlayerControl{});
+            const Vec2 slot = showcase.slot_position(0);
+            if (!agent.holding())
+                farthest_goal = std::max(farthest_goal, kinetra::distance(agent.goal(), slot));
+            if (arrived == 0 && kinetra::distance(scene.bodies().body(agent.body()).position, slot) < 0.8f)
+                arrived = tick;
+        }
+        CHECK(farthest_goal < 1.1f);
+        CHECK(arrived > 0);
+        CHECK(arrived < 120 * 10);
+    }
+}
+
 TEST_CASE("a population spawns once per chunk, behind the movers, and again in a chunk it forgot") {
     BodyStore bodies;
     bodies.set_player(bodies.add_mover(at(500)));
