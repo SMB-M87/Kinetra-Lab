@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <numbers>
@@ -22,6 +23,38 @@ Park with_an_edge(float height) {
             {.kind = PartKind::platform,
              .place = {face + 2, 0},
              .sizes = {{Size::length, 4}, {Size::width, 20}, {Size::height, height}}}};
+}
+
+constexpr float bank_run = 4, bank_deck = 2, bank_foot = (bank_run + bank_deck) / 2;
+
+Park bank_before_a_ledge(float bank_height, float gap) {
+    constexpr float width = 1.5f;
+    return {ground(),
+            {.kind = PartKind::bank,
+             .sizes = {{Size::length, bank_run},
+                       {Size::width, 6},
+                       {Size::height, bank_height},
+                       {Size::deck, bank_deck}}},
+            {.kind = PartKind::ledge,
+             .place = {bank_foot + gap + width / 2, 0},
+             .turn = 2,
+             .sizes = {{Size::length, 6}, {Size::width, width}, {Size::height, 0.4f}}}};
+}
+
+void roll_down_the_last_metre(Ride &ride, float bank_height, float speed_at_the_foot) {
+    const kinetra::RollingSettings body;
+    const kinetra::Vec3 down = normalized(kinetra::Vec3{bank_run, 0, -bank_height});
+    const kinetra::Vec3 out{-down.z, 0, down.x};
+    const auto along = kinetra::rotation_between({1, 0, 0}, down);
+    const bool backwards = speed_at_the_foot < 0;
+    auto state = ride.rider.state();
+    state.board = kinetra::rolling_state_at(
+        {kinetra::Vec3{bank_foot, 0, 0} - down + out * body.wheel_radius,
+         backwards ? along * kinetra::rotation_about({0, 0, 1}, std::numbers::pi_v<float>) : along},
+        {0, 0, feel::stand});
+    ride.rider.state(state);
+    const float speed = std::sqrt(speed_at_the_foot * speed_at_the_foot - 2 * body.gravity.z * down.z);
+    ride.roll(backwards ? -speed : speed);
 }
 
 FirstMinute minutes(Mix mix) {
@@ -347,6 +380,50 @@ TEST_CASE("A rider who begins to crouch at any distance before an edge stays on 
             ride.go(1.5f, {.pop = true});
             CHECK(ride.rider.state().falls == 0);
         }
+}
+
+namespace {
+
+void check_that_a_ledge_after_a_bank_throws_nobody(std::initializer_list<float> speeds) {
+    int starts = 0, falls = 0;
+    for (const float degrees : {15.f, 20.f, 25.f})
+        for (const float gap : {0.6f, 0.95f, 1.3f}) {
+            const float height = bank_run * std::tan(degrees * std::numbers::pi_v<float> / 180);
+            const Park park = bank_before_a_ledge(height, gap);
+            REQUIRE(park_problems(park).empty());
+            Ride ride(park);
+            const auto start = ride.rider.state();
+            for (const float speed : speeds) {
+                CAPTURE(degrees);
+                CAPTURE(gap);
+                CAPTURE(speed);
+                ride.rider.state(start);
+                roll_down_the_last_metre(ride, height, speed);
+                float nearest = 0;
+                for (int tick = 0; tick < 4 * feel::ticks_per_second; ++tick) {
+                    ride.go(feel::tick_seconds);
+                    nearest = std::max(nearest, ride.at().x);
+                }
+                ++starts;
+                falls += ride.rider.state().falls > 0;
+                CHECK(nearest > bank_foot + gap - 0.4f);
+                CHECK(nearest < bank_foot + gap);
+                CHECK(ride.rider.state().stance == Stance::riding);
+                CHECK(ride.rider.state().board.wheels_touching() == kinetra::RollingState::wheel_count);
+            }
+        }
+    CHECK(starts == 27);
+    CHECK(falls == 0);
+}
+
+}
+
+TEST_CASE("A rider who coasts off a bank just before a ledge rolls back from it and stays on the board") {
+    check_that_a_ledge_after_a_bank_throws_nobody({3.3f, 3.6f, 3.9f});
+}
+
+TEST_CASE("A rider who coasts backwards off a bank just before a ledge stays on the board too") {
+    check_that_a_ledge_after_a_bank_throws_nobody({-3.3f, -3.6f, -3.9f});
 }
 
 TEST_CASE("A speed bump is no edge: a rider who pushes rolls over it") {
