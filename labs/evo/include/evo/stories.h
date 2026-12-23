@@ -86,6 +86,7 @@ class Stories {
     std::vector<Camp> camps_;
     std::array<bool, newcomer_lines> arrived_{};
     std::size_t chronicle_read_{};
+    std::uint64_t hand_fires_{};
     std::uint32_t last_id_{};
     std::uint64_t tick_{}, memory_{}, fade_{};
     bool observed_{};

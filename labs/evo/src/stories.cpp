@@ -78,6 +78,11 @@ bool about_craft(EventKind kind) {
     return kind == EventKind::craft_found || kind == EventKind::built;
 }
 
+bool same_matter(const Event &one, const Event &other) {
+    return one.kind == other.kind && one.tribe == other.tribe && one.craft == other.craft &&
+           one.region == other.region;
+}
+
 struct Site {
     kinetra::Vec2 place;
     std::size_t count{};
@@ -105,8 +110,10 @@ Site site_of(const Camp &camp, Craft craft) {
 
 class Moment {
   public:
-    Moment(const World &world, std::span<const Seen> before, std::span<const Camp> camps_before)
-        : world_(world), before_(before.begin(), before.end()), camps_before_(camps_before) {
+    Moment(const World &world, std::span<const Seen> before, std::span<const Camp> camps_before,
+           std::span<const Event> events, bool hand_lit)
+        : world_(world), before_(before.begin(), before.end()), camps_before_(camps_before), events_(events),
+          hand_lit_(hand_lit) {
         const auto creatures = world.creatures();
         auto first = creatures.size();
         while (first > 0 && (before_.empty() || creatures[first - 1].id > before.back().id))
@@ -131,7 +138,7 @@ class Moment {
         case EventKind::camp_founded:
             return founded(event.tribe);
         case EventKind::craft_found:
-            return found(event.tribe, event.craft);
+            return found(event);
         case EventKind::fire_lit:
             return risen(event.tribe, Craft::fire);
         case EventKind::fire_out:
@@ -158,6 +165,8 @@ class Moment {
     const World &world_;
     std::vector<Seen> before_;
     std::span<const Camp> camps_before_;
+    std::span<const Event> events_;
+    bool hand_lit_;
     std::vector<Catch> catches_;
 
     void find_catches() {
@@ -213,28 +222,57 @@ class Moment {
         return scenes;
     }
 
-    std::vector<Scene> found(std::uint8_t tribe, Craft craft) const {
-        const auto knows_now = [&](std::uint32_t id) {
-            if (const auto *creature = with_id(world_.creatures(), id))
-                return shows(creature->know_how, craft);
-            const auto deaths = world_.deaths();
-            const auto death = std::ranges::find(deaths, id, &Death::id);
-            return death != deaths.end() && shows(death->know_how, craft);
+    bool knows_now(std::uint32_t id, Craft craft) const {
+        if (const auto *creature = with_id(world_.creatures(), id))
+            return shows(creature->know_how, craft);
+        const auto deaths = world_.deaths();
+        const auto death = std::ranges::find(deaths, id, &Death::id);
+        return death != deaths.end() && shows(death->know_how, craft);
+    }
+
+    const Seen *first_learner(const Camp &camp, Craft craft) const {
+        const auto learner = std::ranges::find_if(before_, [&](const Seen &creature) {
+            return creature.tribe == camp.tribe && creature.role == Role::grazer &&
+                   !shows(creature.know_how, craft) &&
+                   kinetra::distance(creature.position, camp.center) <= world_.settings().fire_glow &&
+                   knows_now(creature.id, craft);
+        });
+        return learner == before_.end() ? nullptr : &*learner;
+    }
+
+    bool another_could_begin(const Camp &camp, const Camp *earlier, Craft craft, const Seen &learner) const {
+        if (craft == Craft::fire && hand_lit_ && earlier && earlier->hearth)
+            return true;
+        return std::ranges::any_of(before_, [&](const Seen &creature) {
+            return creature.id < learner.id && creature.tribe == camp.tribe &&
+                   creature.role == Role::grazer && shows(creature.know_how, craft) &&
+                   kinetra::distance(creature.position, camp.center) < world_.settings().camp_radius;
+        });
+    }
+
+    std::vector<Scene> found(const Event &event) const {
+        const auto teaches = [&](const Camp &camp) {
+            return event.craft == Craft::fire ? camp.fire : shows(camp.shows, event.craft);
         };
-        std::vector<Scene> scenes;
-        for (const auto &creature : before_) {
-            if (creature.tribe != tribe || creature.role != Role::grazer || shows(creature.know_how, craft) ||
-                !knows_now(creature.id))
+        std::vector<Scene> sure, unsure;
+        for (const auto &camp : world_.camps()) {
+            const auto *earlier = before(camp);
+            if (camp.tribe != event.tribe || !teaches(camp) || (earlier && teaches(*earlier)))
                 continue;
-            const bool taught = std::ranges::any_of(camps_before_, [&](const Camp &camp) {
-                return camp.fire && camp.tribe == tribe &&
-                       kinetra::distance(camp.center, creature.position) <= world_.settings().fire_glow &&
-                       (craft == Craft::fire || shows(camp.shows, craft));
-            });
-            if (!taught)
-                scenes.push_back({.place = creature.position, .subject = creature.id});
+            const auto *learner = first_learner(camp, event.craft);
+            if (!learner ||
+                kinetra::distance(learner->position, camp.center) >= world_.settings().camp_radius)
+                continue;
+            auto &scenes = another_could_begin(camp, earlier, event.craft, *learner) ? unsure : sure;
+            scenes.push_back({.place = learner->position, .subject = learner->id});
         }
-        return scenes;
+        const auto finds = static_cast<std::size_t>(
+            std::ranges::count_if(events_, [&](const Event &other) { return same_matter(event, other); }));
+        if (sure.size() + unsure.size() > finds)
+            for (auto &scene : unsure)
+                scene.subject.reset();
+        sure.insert(sure.end(), unsure.begin(), unsure.end());
+        return sure;
     }
 
     std::vector<Scene> risen(std::uint8_t tribe, Craft craft) const {
@@ -450,6 +488,7 @@ void Stories::begin(const World &world) {
 void Stories::remember(const World &world) {
     tick_ = world.ticks();
     chronicle_read_ = world.chronicle().size();
+    hand_fires_ = world.tally().hand_fires;
     creatures_.clear();
     for (const auto &creature : world.creatures()) {
         creatures_.push_back(seen(creature));
@@ -489,16 +528,13 @@ void Stories::observe(const World &world, std::span<const std::uint32_t> named) 
         return;
     }
     std::erase_if(recent_, [&](const Story &story) { return story.tick + fade_ <= world.ticks(); });
-    const Moment moment(world, creatures_, camps_);
-    const auto events = chronicle.subspan(chronicle_read_);
+    const auto events = world.chronicle().subspan(chronicle_read_);
+    const Moment moment(world, creatures_, camps_, events, world.tally().hand_fires != hand_fires_);
     for (std::size_t index = 0; index < events.size(); ++index) {
         const auto &event = events[index];
         const auto scenes = moment.scenes(event);
-        const auto turn =
-            static_cast<std::size_t>(std::ranges::count_if(events.first(index), [&](const Event &earlier) {
-                return earlier.kind == event.kind && earlier.tribe == event.tribe &&
-                       earlier.craft == event.craft && earlier.region == event.region;
-            }));
+        const auto turn = static_cast<std::size_t>(std::ranges::count_if(
+            events.first(index), [&](const Event &earlier) { return same_matter(earlier, event); }));
         if (turn < scenes.size())
             tell(story_at(event, scenes[turn]), named);
         else

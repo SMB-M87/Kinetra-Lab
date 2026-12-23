@@ -972,3 +972,98 @@ TEST_CASE("a craft is told of its finder, not of a grazer that a fire the hand l
     CHECK(story->subject == finders[0]);
     CHECK(story->place == before.creature(finders[0])->position);
 }
+
+TEST_CASE("a craft is told of its finder, not of a grazer that learned it where another raised a building in "
+          "the same tick (#647)") {
+    constexpr auto building = static_cast<std::uint8_t>(Craft::building);
+    auto settings = settlers(12);
+    settings.half_extents = {24, 16};
+    settings.population_limit = 12;
+    settings.crafts = 2;
+    settings.craft_chance = 0.5f;
+    const std::vector<evo::Founder> founders{
+        {chaser(), 0, evo::Role::grazer, evo::Handicap::none, fire | building},
+        {chaser(), 0, evo::Role::grazer, evo::Handicap::none, fire},
+        {chaser(), 0, evo::Role::grazer, evo::Handicap::none, fire}};
+    evo::World world(settings, 76, founders);
+    evo::testing::run(world, 1188);
+    evo::Stories stories;
+    stories.observe(world);
+    const Before short_of_goods(world);
+    for (const auto &camp : short_of_goods.camps)
+        if (camp.fire && (camp.shows & building) == 0) {
+            REQUIRE(world.give_wood(camp.center));
+            REQUIRE(world.give_stone(camp.center));
+        }
+    const Before before(world);
+    world.tick();
+    stories.observe(world);
+
+    REQUIRE(std::ranges::count(world.chronicle().subspan(before.events), EventKind::craft_found,
+                               &evo::Event::kind) == 1);
+    std::vector<std::uint32_t> pupils, finders;
+    for (const auto &camp : world.camps()) {
+        const auto *earlier = before.camp(camp.center);
+        if ((camp.shows & building) == 0 || (earlier && (earlier->shows & building) != 0))
+            continue;
+        const auto near = [&](const evo::Creature &creature, float reach) {
+            return kinetra::distance(creature.position, camp.center) < reach;
+        };
+        bool raised = false;
+        for (const auto &creature : before.creatures) {
+            raised = raised || ((creature.know_how & building) != 0 && near(creature, settings.camp_radius));
+            const auto *living = Before::find(world.creatures(), creature.id);
+            REQUIRE(living);
+            if ((creature.know_how & building) == 0 && (living->know_how & building) != 0 &&
+                near(creature, settings.fire_glow))
+                (raised ? pupils : finders).push_back(creature.id);
+        }
+    }
+    REQUIRE_FALSE(pupils.empty());
+    REQUIRE_FALSE(finders.empty());
+    REQUIRE(pupils.front() < finders.front());
+    const auto story = std::ranges::find(stories.recent(), StoryKind::craft_found, &evo::Story::kind);
+    REQUIRE(story != stories.recent().end());
+    CHECK(story->subject == finders.front());
+    CHECK(story->place == before.creature(finders.front())->position);
+}
+
+TEST_CASE("a craft is told without a finder when the hand lit one of two cold hearths and a grazer the other "
+          "(#647)") {
+    auto settings = settlers(8);
+    settings.sense.radii = evo::WorldSettings{}.sense.radii;
+    settings.half_extents = {24, 16};
+    settings.fire_wood_seconds = 0.5f;
+    settings.discovery_chance = 0.1f;
+    evo::World world(settings, 353, std::vector<evo::Founder>{{chaser(), 0}});
+    evo::testing::run(world, 3138);
+    evo::Stories stories;
+    stories.observe(world);
+    const Before before(world);
+    const auto cold = [](const evo::Camp &camp) { return camp.hearth && !camp.fire; };
+    REQUIRE(std::ranges::count_if(before.camps, cold) == 2);
+    const auto hearth = std::find_if(before.camps.rbegin(), before.camps.rend(), cold);
+    REQUIRE(world.light_camp_fire(hearth->center));
+    world.tick();
+    stories.observe(world);
+
+    std::size_t learned_at = 0;
+    for (const auto &camp : world.camps()) {
+        const auto *earlier = before.camp(camp.center);
+        REQUIRE(earlier);
+        if (!camp.fire || !cold(*earlier))
+            continue;
+        learned_at += std::ranges::any_of(before.creatures, [&](const evo::Creature &creature) {
+            const auto *living = Before::find(world.creatures(), creature.id);
+            return (creature.know_how & fire) == 0 && living && (living->know_how & fire) != 0 &&
+                   kinetra::distance(creature.position, camp.center) < settings.camp_radius;
+        });
+    }
+    REQUIRE(learned_at == 2);
+    const auto stories_of_craft =
+        std::ranges::count(stories.recent(), StoryKind::craft_found, &evo::Story::kind);
+    REQUIRE(stories_of_craft == 1);
+    const auto story = std::ranges::find(stories.recent(), StoryKind::craft_found, &evo::Story::kind);
+    CHECK_FALSE(story->subject);
+    CHECK_FALSE(story->named);
+}
