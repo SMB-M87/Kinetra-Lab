@@ -19,6 +19,7 @@ class ShowcaseRunner {
 
     void start(Showcase showcase, std::span<Agent> agents, PassingAdapter &passing);
     void stop() { showcase_.reset(); }
+    bool directs(std::size_t index) const { return showcase_ && index < showcase_->agent_count(); }
     void release(std::size_t index);
 
     void run(TickContext &tick);

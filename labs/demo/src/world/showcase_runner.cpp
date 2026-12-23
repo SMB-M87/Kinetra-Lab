@@ -18,7 +18,7 @@ void ShowcaseRunner::start(Showcase showcase, std::span<Agent> agents, PassingAd
 }
 
 void ShowcaseRunner::release(std::size_t index) {
-    if (showcase_ && index < showcase_->agent_count())
+    if (showcase_)
         showcase_->release(index);
 }
 
