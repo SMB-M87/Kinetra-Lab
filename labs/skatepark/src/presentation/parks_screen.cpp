@@ -42,6 +42,10 @@ std::string in_quotes(std::string_view name) {
     return '"' + std::string(name) + '"';
 }
 
+std::string too_many_shapes(std::string_view name) {
+    return in_quotes(name) + " has more shapes than a phone can draw, so it cannot be opened.";
+}
+
 std::string fitting(const ui::Theme &theme, const std::string &text, float width) {
     return ui::elided(text, width, [&theme](std::string_view part) {
         return ui::text_width(theme, ui::TextRole::body, part);
@@ -81,9 +85,10 @@ void add_text(ParksPicture &picture, const ui::Theme &theme, ui::Rect inside, st
 
 }
 
-ParksScreen::ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standard, const Spot &start)
-    : shelf_(std::move(store)), standard_{std::string(standard_name), std::move(standard), start},
-      kept_(standard_.park) {
+ParksScreen::ParksScreen(std::shared_ptr<kinetra_lab::Store> store,
+                         std::shared_ptr<kinetra_lab::PageFiles> page, Park standard, const Spot &start)
+    : shelf_(std::move(store)), files_(std::move(page)),
+      standard_{std::string(standard_name), std::move(standard), start}, kept_(standard_.park) {
 }
 
 void ParksScreen::begin(const Park &now, const kinetra::Input &input, kinetra::Device device) {
@@ -241,6 +246,8 @@ void ParksScreen::list_page(ParksPicture &picture, const ui::Theme &theme, float
     if (can_type_)
         chosen.push_back({ParksButton::rename, "RENAME", "skatepark.parks.rename", own && opens});
     chosen.push_back({ParksButton::copy, "COPY", "skatepark.parks.copy", opens});
+    chosen.push_back({ParksButton::hand_out, "SHARE", "skatepark.parks.hand_out",
+                      own && opens && why_not(ParksButton::hand_out).empty()});
     chosen.push_back({ParksButton::remove, "REMOVE", "skatepark.parks.remove", own});
     add_line(picture, {{left, top}, {width, height}}, chosen);
     top += height + gap;
@@ -248,7 +255,9 @@ void ParksScreen::list_page(ParksPicture &picture, const ui::Theme &theme, float
     add_text(picture, theme, picture.told, told(), told_lines, note_.refused || !opens);
     top += told_height + gap;
 
-    std::vector<Choice> last{{ParksButton::back, "BACK", "skatepark.parks.back"}};
+    std::vector<Choice> last{
+        {ParksButton::back, "BACK", "skatepark.parks.back"},
+        {ParksButton::open_file, "OPEN FILE", "skatepark.parks.open_file", files_.can_ask()}};
     if (picture.shown < rows()) {
         last.push_back({ParksButton::up, "UP", "skatepark.parks.more", picture.first > 0});
         last.push_back(
@@ -408,6 +417,10 @@ ParksStep ParksScreen::advance(const kinetra::Input &input, const ParkNow &now) 
         press(*std::exchange(pressed_, std::nullopt), now, done);
         return done;
     }
+    if (files_.brought() && page_ == ParksPage::list) {
+        bring(files_.take(), done);
+        return done;
+    }
     const auto way = [&](UiAction one, UiAction other) {
         return static_cast<int>(actions_[one].started) - static_cast<int>(actions_[other].started);
     };
@@ -499,8 +512,7 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
         return;
     if (!cell->usable) {
         focus_ = on;
-        tell(on.button == ParksButton::save ? "Nothing has changed since this park was saved or opened."
-                                            : "");
+        tell(why_not(on.button));
         return;
     }
     focus_ = on;
@@ -524,18 +536,19 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
         save_new(now, done);
         break;
     case ParksButton::open:
-        wanted_ = selected_;
-        then_ = Then::open;
-        if (unsaved_)
-            ask(Question::open);
-        else
-            go_on(done);
+        ask_to_open(selected_, done);
         break;
     case ParksButton::rename:
         ask_name(name_of(selected_), true);
         break;
     case ParksButton::copy:
         copied(selected_.empty() ? shelf_.copy(standard_) : shelf_.copy(selected_));
+        break;
+    case ParksButton::hand_out:
+        hand_out();
+        break;
+    case ParksButton::open_file:
+        files_.ask();
         break;
     case ParksButton::remove:
         ask(Question::remove);
@@ -702,6 +715,65 @@ void ParksScreen::removed(const Shelved &shelved) {
     tell("Removed " + in_quotes(shelved.name) + '.');
 }
 
+std::string ParksScreen::why_not(ParksButton button) const {
+    if (button == ParksButton::save)
+        return "Nothing has changed since this park was saved or opened.";
+    if (button == ParksButton::open_file && !files_.can_ask())
+        return "A list of files cannot be shown here. Drop a park file on this window instead.";
+    if (button != ParksButton::hand_out)
+        return {};
+    if (selected_.empty())
+        return "Everybody has this park already. Save one of your own to share it.";
+    if (selected_ == entry_ && unsaved_)
+        return "This park has changes that are not saved. SAVE it first, then share it.";
+    return {};
+}
+
+void ParksScreen::hand_out() {
+    const auto file = shelf_.open(selected_);
+    if (!file.ridable()) {
+        tell(file.message + '.', true);
+        return;
+    }
+    auto handed = files_.hand_out(file.kept);
+    tell(std::move(handed.note), handed.refused);
+}
+
+void ParksScreen::bring(const kinetra_lab::TakenIn &taken, ParksStep &done) {
+    to_list({ParksButton::open_file});
+    if (taken.state != kinetra_lab::TakenIn::State::chosen) {
+        tell(taken.refusal, true);
+        return;
+    }
+    auto file = read_park_from_outside(taken.bytes);
+    if (!file.ridable()) {
+        tell(file.message + '.', true);
+        return;
+    }
+    if (ParkModel(file.kept.park).triangles() > most_park_triangles) {
+        tell(too_many_shapes(file.kept.name), true);
+        return;
+    }
+    const auto shelved = file.kept.name == standard_name ? shelf_.copy(std::move(file.kept))
+                                                         : shelf_.bring(std::move(file.kept));
+    if (!shelved.done()) {
+        tell(shelved.message + '.', true);
+        return;
+    }
+    selected_ = shelved.entry;
+    note_ = {};
+    ask_to_open(shelved.entry, done);
+}
+
+void ParksScreen::ask_to_open(std::string entry, ParksStep &done) {
+    wanted_ = std::move(entry);
+    then_ = Then::open;
+    if (unsaved_)
+        ask(Question::open);
+    else
+        go_on(done);
+}
+
 void ParksScreen::go_on(ParksStep &done) {
     const auto then = std::exchange(then_, Then::nothing);
     if (then == Then::leave) {
@@ -728,8 +800,7 @@ void ParksScreen::open(std::string_view entry, ParksStep &done) {
     }
     ParkModel model(file.kept.park);
     if (model.triangles() > most_park_triangles) {
-        tell(in_quotes(file.kept.name) + " has more shapes than a phone can draw, so it cannot be opened.",
-             true);
+        tell(too_many_shapes(file.kept.name), true);
         return;
     }
     entry_ = entry;
