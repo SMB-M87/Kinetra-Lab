@@ -571,9 +571,9 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{0.75, 150, 180,    36,  1,    3,    57,  7,   2,   0.25, 0.5,       6,
-                                       4,    2.5, 288000, 0.2, 0.05, 0.1,  0.3, 0.2, 2,   0.3,  12.5,      7,
-                                       3.25, 4,   1.5,    0.1, 0.2,  0.25, 0.3, 0.4, 0.5, 36,   163.265306};
+    const std::vector<double> expected{
+        0.75, 150, 180, 36, 1,   3,    57, 7,    2, 0.25, 0.5, 6,   1,    4,   2.5, 288000, 0.2, 0.05,
+        0.1,  0.3, 0.2, 2,  0.3, 12.5, 7,  3.25, 4, 1.5,  0.1, 0.2, 0.25, 0.3, 0.4, 0.5,    36,  163.265306};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
