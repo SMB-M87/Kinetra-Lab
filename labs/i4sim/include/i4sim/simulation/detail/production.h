@@ -32,8 +32,11 @@ class Production {
     bool rushed(std::uint64_t product) const;
     void restore_rush(std::uint64_t product);
     void update(Goals &goals);
-    std::optional<std::size_t> station_for(const Product &product, const FloorPlan &floor,
-                                           const Fleet &fleet) const;
+    struct StationChoice {
+        std::optional<std::size_t> station;
+        bool any_available{};
+    };
+    StationChoice station_for(const Product &product, const FloorPlan &floor, const Fleet &fleet) const;
     std::vector<std::uint64_t> carry_over(const Production &before, const CarriedPieces &pieces);
     void join_queues_with_a_mover() { joins_with_a_mover_ = true; }
 

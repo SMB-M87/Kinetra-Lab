@@ -157,12 +157,12 @@ void Production::update(Goals &goals) {
     std::erase_if(products_, [](const Product &p) { return p.state == ProductState::completed; });
 }
 
-std::optional<std::size_t> Production::station_for(const Product &product, const FloorPlan &floor,
-                                                   const Fleet &fleet) const {
+Production::StationChoice Production::station_for(const Product &product, const FloorPlan &floor,
+                                                  const Fleet &fleet) const {
     const auto steps = recipe(product.kind);
     if (product.step >= steps.size())
         throw std::out_of_range("Product recipe step out of range");
-    std::optional<std::size_t> chosen;
+    StationChoice choice;
     double best = std::numeric_limits<double>::infinity();
     for (const std::size_t i : supporting_[std::size_t(steps[product.step])]) {
         const auto &p = producers_[i];
@@ -171,6 +171,7 @@ std::optional<std::size_t> Production::station_for(const Product &product, const
         const auto goal = floor.processing_goal(p.definition.processing_position);
         if (floor.grid().blocked(floor.grid().cell(goal)))
             continue;
+        choice.any_available = true;
         const double transport =
             product.mover ? 1 + distance(fleet.movers[*product.mover].body.position, goal) : 1;
         const std::size_t ahead =
@@ -180,10 +181,10 @@ std::optional<std::size_t> Production::station_for(const Product &product, const
         const double cost = double(3 + 5 * ahead) * transport;
         if (cost < best) {
             best = cost;
-            chosen = i;
+            choice.station = i;
         }
     }
-    return chosen;
+    return choice;
 }
 
 void Production::schedule(Product &product, Goals &goals) {
@@ -193,9 +194,10 @@ void Production::schedule(Product &product, Goals &goals) {
         return;
     const bool joins = !product.producer;
     if (joins) {
-        product.producer = station_for(product, floor, fleet);
+        const auto choice = station_for(product, floor, fleet);
+        product.producer = choice.station;
         if (!product.producer) {
-            if (auto *unavailable = unavailable_at(product))
+            if (auto *unavailable = unavailable_at(product); unavailable && !choice.any_available)
                 *unavailable = availability_;
             return;
         }
