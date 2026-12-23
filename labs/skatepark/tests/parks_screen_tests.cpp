@@ -811,3 +811,270 @@ TEST_CASE("A park without any floor cannot be saved and says why, and it stays i
     player.press(ParksButton::other);
     CHECK(player.session->park() == field());
 }
+
+TEST_CASE("Once a refused save goes through, the list says it is saved and no longer that it was refused") {
+    for (const auto mood : {MoodyStore::Mood::full, MoodyStore::Mood::refuses_writing}) {
+        Player player;
+        player.build_something();
+        player.open_parks();
+        player.store->feels(mood);
+        player.press(ParksButton::save);
+        player.name("Mine");
+        REQUIRE(player.parks().page() == ParksPage::name);
+        player.store->feels(MoodyStore::Mood::fine);
+        player.press(ParksButton::keep);
+        REQUIRE(player.parks().page() == ParksPage::list);
+        REQUIRE(player.store->read("skatepark/scenes/mine.json").has_value());
+        CHECK(player.parks().told() == "Saved \"Mine\".");
+        CHECK(std::ranges::none_of(player.picture().words, &skatepark::ParksWords::refused));
+    }
+}
+
+TEST_CASE("A list that could not be read once does not make the builder forget which park it holds") {
+    Player player;
+    const std::string mine = "skatepark/scenes/mine.json";
+    player.build_something();
+    player.open_parks();
+    player.press(ParksButton::save);
+    player.name("Mine");
+    REQUIRE(player.parks().entry() == mine);
+    player.press(ParksButton::back);
+    player.store->feels(MoodyStore::Mood::refuses_listing);
+    player.open_parks();
+    CHECK_FALSE(player.parks().unsaved(player.session->park()));
+    player.press(ParksButton::back);
+    player.store->feels(MoodyStore::Mood::fine);
+
+    player.build_something();
+    const auto built = player.session->park();
+    player.open_parks();
+    CHECK(player.parks().entry() == mine);
+    player.press(ParksButton::save);
+    CHECK(player.parks().page() == ParksPage::list);
+    CHECK(skatepark::load_park(*player.store, mine).kept.park == built);
+    CHECK(player.store->entries().size() == 1);
+}
+
+TEST_CASE("RENAME refuses the name of every other park in the list, also of one that cannot be opened") {
+    Player player;
+    player.store->write("skatepark/scenes/future.json", skatepark::testing::newer_park("Future"));
+    player.store->write("skatepark/scenes/mine.json", skatepark::write_park(kept_field("Mine")).text);
+    player.store->write("skatepark/scenes/other.json", skatepark::write_park(kept_field("Other")).text);
+    player.open_parks();
+    player.choose("skatepark/scenes/mine.json");
+    player.press(ParksButton::rename);
+    for (const auto *taken : {"Other", "Future"}) {
+        CAPTURE(taken);
+        REQUIRE(player.parks().page() == ParksPage::name);
+        player.name(taken);
+        CHECK(player.parks().page() == ParksPage::name);
+        CHECK(skatepark::load_park(*player.store, "skatepark/scenes/mine.json").kept.name == "Mine");
+        if (player.parks().page() == ParksPage::list)
+            player.press(ParksButton::rename);
+    }
+}
+
+TEST_CASE(
+    "Renaming or copying the park in the builder leaves its unsaved changes unsaved, for its own file") {
+    Player player;
+    const std::string street = "skatepark/scenes/street.json";
+    player.store->write(street, skatepark::write_park(kept_field("Street", 1)).text);
+    player.open_parks();
+    player.choose(street);
+    player.press(ParksButton::open);
+    player.build_something();
+    const auto built = player.session->park();
+    REQUIRE(built != field(1));
+
+    player.open_parks();
+    player.press({ParksButton::park, 1});
+    player.press(ParksButton::rename);
+    player.name("Plaza");
+    CHECK(player.parks().name() == "Plaza");
+    CHECK(player.parks().unsaved(built));
+    CHECK(skatepark::load_park(*player.store, street).kept.name == "Plaza");
+    CHECK(skatepark::load_park(*player.store, street).kept.park == field(1));
+
+    player.press(ParksButton::copy);
+    const auto copy = player.parks().selected();
+    REQUIRE(copy != street);
+    CHECK(player.parks().entry() == street);
+    CHECK(player.parks().unsaved(built));
+    CHECK(player.session->park() == built);
+
+    player.press(ParksButton::save);
+    CHECK(player.parks().page() == ParksPage::list);
+    CHECK(skatepark::load_park(*player.store, street).kept.name == "Plaza");
+    CHECK(skatepark::load_park(*player.store, street).kept.park == built);
+    CHECK(skatepark::load_park(*player.store, copy).kept.name == "Plaza copy");
+    CHECK(skatepark::load_park(*player.store, copy).kept.park == field(1));
+
+    player.choose(copy);
+    player.press(ParksButton::remove);
+    player.press(ParksButton::yes);
+    CHECK(player.parks().entry() == street);
+    CHECK_FALSE(player.parks().unsaved(built));
+}
+
+TEST_CASE("An open or a leave that was called off does not happen after a later save") {
+    for (const auto way : ways) {
+        CAPTURE(static_cast<int>(way));
+        Player player(way, way == Way::finger ? phone : desktop);
+        player.store->write("skatepark/scenes/other.json",
+                            skatepark::write_park(kept_field("Other", 2)).text);
+        player.build_something();
+        const auto built = player.session->park();
+        player.open_parks();
+        player.choose("skatepark/scenes/other.json");
+        player.press(ParksButton::open);
+        REQUIRE(player.parks().page() == ParksPage::question);
+        player.press(ParksButton::no);
+        player.press(ParksButton::save);
+        player.name("Mine");
+        CHECK(player.parks().visible());
+        CHECK(player.parks().page() == ParksPage::list);
+        CHECK(player.session->park() == built);
+
+        player.build_something();
+        const auto more = player.session->park();
+        player.leave();
+        REQUIRE(player.parks().page() == ParksPage::question);
+        player.press(ParksButton::no);
+        player.open_parks();
+        player.press(ParksButton::save);
+        CHECK(player.parks().visible());
+        CHECK_FALSE(player.parks().unsaved(more));
+        CHECK(player.session->park() == more);
+        CHECK(player.session->request() == kinetra::SessionRequest::none);
+    }
+}
+
+TEST_CASE("Saving first still opens the chosen park after another name or a replaced park") {
+    for (const bool replaces : {false, true}) {
+        CAPTURE(replaces);
+        Player player;
+        const std::string other = "skatepark/scenes/other.json", taken = "skatepark/scenes/taken.json";
+        player.store->write(other, skatepark::write_park(kept_field("Other", 2)).text);
+        const auto text = skatepark::write_park(kept_field("Taken", 1)).text;
+        player.store->write(taken, text);
+        player.build_something();
+        const auto built = player.session->park();
+        player.open_parks();
+        player.choose(other);
+        player.press(ParksButton::open);
+        player.press(ParksButton::yes);
+        player.name("Taken");
+        REQUIRE(player.parks().page() == ParksPage::question);
+        CHECK(player.session->park() == built);
+        player.press(replaces ? ParksButton::yes : ParksButton::no);
+        if (!replaces)
+            player.name("Mine");
+        CHECK_FALSE(player.parks().visible());
+        CHECK(player.session->park() == field(2));
+        CHECK(player.parks().entry() == other);
+        const std::string mine = "skatepark/scenes/mine.json";
+        CHECK(skatepark::load_park(*player.store, replaces ? taken : mine).kept.park == built);
+        CHECK((player.store->read(taken) == text) == !replaces);
+        CHECK(skatepark::load_park(*player.store, other).kept.park == field(2));
+    }
+}
+
+TEST_CASE("Changes that cannot be saved first keep the other park closed") {
+    Player player;
+    player.store->write("skatepark/scenes/other.json", skatepark::write_park(kept_field("Other", 2)).text);
+    player.store->write("skatepark/scenes/street.json", skatepark::write_park(kept_field("Street", 1)).text);
+    player.open_parks();
+    player.choose("skatepark/scenes/street.json");
+    player.press(ParksButton::open);
+    player.build_something();
+    const auto built = player.session->park();
+    player.open_parks();
+    player.choose("skatepark/scenes/other.json");
+    player.press(ParksButton::open);
+    player.store->feels(MoodyStore::Mood::full);
+    player.press(ParksButton::yes);
+    CHECK(player.parks().visible());
+    CHECK(player.session->park() == built);
+    CHECK(player.parks().unsaved(built));
+    CHECK(skatepark::load_park(*player.store, "skatepark/scenes/street.json").kept.park == field(1));
+}
+
+TEST_CASE("A park from a newer version that took the place of the one in the builder is not saved over") {
+    Player player;
+    const std::string mine = "skatepark/scenes/mine.json";
+    player.store->write(mine, skatepark::write_park(kept_field("Mine", 1)).text);
+    player.open_parks();
+    player.choose(mine);
+    player.press(ParksButton::open);
+    player.build_something();
+    const auto built = player.session->park();
+    const auto newer = skatepark::testing::newer_park("Mine");
+    player.store->write(mine, newer);
+    player.open_parks();
+    player.press(ParksButton::save);
+    CHECK(player.store->read(mine) == newer);
+    CHECK(player.session->park() == built);
+    CHECK(player.parks().unsaved(built));
+    CHECK(player.parks().told().find("newer version") != std::string::npos);
+}
+
+TEST_CASE("UNDO after opening a park does not bring back what was built in the park before") {
+    Player player;
+    player.store->write("skatepark/scenes/other.json", skatepark::write_park(kept_field("Other", 2)).text);
+    player.build_something();
+    player.build_something(5);
+    player.open_parks();
+    player.choose("skatepark/scenes/other.json");
+    player.press(ParksButton::open);
+    player.press(ParksButton::other);
+    REQUIRE(player.session->park() == field(2));
+    for (int times = 0; times < 3; ++times)
+        player.tap(Key::u);
+    CHECK(player.session->park() == field(2));
+    CHECK_FALSE(player.parks().unsaved(player.session->park()));
+}
+
+TEST_CASE("The ride on an opened park is the ride on that park from the start, whatever was ridden before") {
+    const auto ride = [](kinetra_lab::testing::TouchSession &touch, const skatepark::RideSession &session) {
+        const auto from = session.rider().state().ticks;
+        touch.input.press(Key::w);
+        std::vector<skatepark::RiderState> seen;
+        for (int each = 0; each < 240; ++each) {
+            touch.frames(1);
+            auto state = session.rider().state();
+            state.ticks -= from;
+            seen.push_back(state);
+        }
+        touch.input.release(Key::w);
+        return seen;
+    };
+    const auto kept = kept_field("Other", 2);
+
+    Player player;
+    player.store->write("skatepark/scenes/other.json", skatepark::write_park(kept).text);
+    player.tap(Key::b);
+    ride(player.touch, *player.session);
+    player.tap(Key::b);
+    player.open_parks();
+    player.choose("skatepark/scenes/other.json");
+    player.press(ParksButton::open);
+    player.tap(Key::b);
+    REQUIRE_FALSE(player.session->build().open());
+
+    const auto fresh =
+        skatepark::create_session(kept.park, kept.start, Player::memory(std::make_shared<MoodyStore>()));
+    kinetra_lab::testing::TouchSession touch{*fresh, {}};
+    touch.camera.viewport = desktop;
+    for (int times = 0; times < 2; ++times) {
+        touch.input.press(Key::b);
+        touch.frames(1);
+        touch.input.release(Key::b);
+        touch.frames(1);
+    }
+    REQUIRE_FALSE(fresh->build().open());
+
+    const auto opened = ride(player.touch, *player.session), expected = ride(touch, *fresh);
+    CHECK(kinetra::distance(Vec2{expected.back().board.position.x, expected.back().board.position.y},
+                            kept.start.place) > 1);
+    CHECK((opened == expected));
+}
