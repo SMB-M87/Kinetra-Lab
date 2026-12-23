@@ -66,9 +66,16 @@ why: It takes three times the hits. A spent hit is a small gray dot. More come a
 try: Keep your distance, count the dots, and collect the large gift it leaves.
 ```
 
+```card id=dotio.object.hunter
+title: Hunter
+what: It comes for you alone, past enemies, crates and your ally, and never gives up.
+why: It takes six times the hits; the ring shows what is left. Its touch costs 30 health a second.
+try: Break its line of sight, shoot it as it rounds a corner, and take the large gift it leaves.
+```
+
 ```card id=dotio.object.large_gift
 title: Large gift
-what: What an elite leaves: twice a gift, so 60 mana for a diamond or 50 health for a cross.
+what: What an elite or the hunter leaves: twice a gift, so 60 mana or 50 health.
 why: It is larger, so you reach it sooner. It lies 15 seconds; the ring shows how much is left.
 try: Beat an elite near you and walk over its gift before the ring runs out.
 ```
@@ -790,13 +797,20 @@ try: Start again with the seed it printed.
 
 ## The rest of the screen
 
-The line of the best run, the bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the end screen and the `?` button.
+The line of the best run, the hunter's warning, the bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the end screen and the `?` button.
 
 ```card id=dotio.hud.best_run
 title: Ahead or behind
 what: How many kills you are ahead of your best run or behind it, at the same moment of the round.
 why: Its ghost plays beside you; with as many kills as your best there is no line.
 try: Kill one more enemy than your best had by now.
+```
+
+```card id=dotio.hud.hunter
+title: A hunter is coming
+what: In this many seconds a hunter enters the maze; the arrow points to where it comes from.
+why: Only one hunts you at a time, and the next comes minutes after it falls.
+try: Fill your mana, then wait at a corner on the arrow's side.
 ```
 
 ```card id=dotio.hud.health

@@ -23,6 +23,7 @@ inline constexpr std::array rings{state_color::wander,
                                   state_color::attack,
                                   state_color::recover,
                                   state_color::kamikaze,
+                                  state_color::hunt,
                                   enemy_hit,
                                   touch};
 }

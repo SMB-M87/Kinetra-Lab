@@ -14,12 +14,13 @@
 
 namespace dotio::testing {
 
-enum class AiState { wander, attack, pursue, recover, kamikaze };
+enum class AiState { wander, attack, pursue, recover, kamikaze, hunt };
 
 inline AiState state_of(const Enemy &enemy) {
     static_assert(EnemyStates::index_of<Wander> == 0 && EnemyStates::index_of<Attack> == 1 &&
                   EnemyStates::index_of<Pursue> == 2 && EnemyStates::index_of<Recover> == 3 &&
-                  EnemyStates::index_of<Kamikaze> == 4 && EnemyStates::size == 5);
+                  EnemyStates::index_of<Kamikaze> == 4 && EnemyStates::index_of<Hunt> == 5 &&
+                  EnemyStates::size == 6);
     return static_cast<AiState>(enemy.states().index());
 }
 
@@ -35,6 +36,8 @@ inline const char *name(AiState state) {
         return "recover";
     case AiState::kamikaze:
         return "kamikaze";
+    case AiState::hunt:
+        return "hunt";
     }
     throw std::invalid_argument("Unknown Dotio AI state");
 }
@@ -51,6 +54,8 @@ inline void enter(Enemy &enemy, AiState state) {
         return enemy.enter<Recover>();
     case AiState::kamikaze:
         return enemy.enter<Kamikaze>();
+    case AiState::hunt:
+        return enemy.hunt(enemy.body.position);
     }
     throw std::invalid_argument("Unknown Dotio AI state");
 }

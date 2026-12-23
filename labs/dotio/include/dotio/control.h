@@ -164,6 +164,27 @@ inline kinetra::ControlValue observed_ally(const Ally &ally, kinetra::Vec2 offse
     return seen;
 }
 
+inline kinetra::ControlValue observed_hunter(const Simulation &world, kinetra::Vec2 offset) {
+    const auto &call = world.hunts().call();
+    if (!call)
+        return nullptr;
+    const auto from = to_world(world.place_of(call->from) + offset);
+    return kinetra::ControlObject{
+        {"x", from.x}, {"y", from.y}, {"seconds", call->arrives - world.survival_seconds()}};
+}
+
+inline std::string_view death_reason(DeathCause cause) {
+    switch (cause) {
+    case DeathCause::arrow:
+        return "arrow";
+    case DeathCause::kamikaze:
+        return "kamikaze";
+    case DeathCause::hunter:
+        return "hunter";
+    }
+    throw std::invalid_argument("Unknown Dotio death cause");
+}
+
 inline kinetra::ControlValue observation(Application &application, bool over) {
     auto &world = application.simulation();
     const auto offset = world.world_offset();
@@ -204,6 +225,7 @@ inline kinetra::ControlValue observation(Application &application, bool over) {
                                   {"gifts", observed_gifts(world, player.body.position, offset)},
                                   {"cages", observed_cages(world, player.body.position, offset)},
                                   {"ally", observed_ally(world.ally(), offset)},
+                                  {"hunter", observed_hunter(world, offset)},
                                   {"round", kinetra::ControlObject{{"seconds", world.survival_seconds()},
                                                                    {"kills", world.round_kills()},
                                                                    {"over", over}}}};
@@ -218,7 +240,7 @@ inline kinetra::ControlOutcome round_outcome(const Simulation &world) {
                             {"kills", double(world.round_kills())},
                             {"counts", world.round_counts() ? 1.0 : 0.0}}};
     return {.ended = true,
-            .reason = last->cause == DeathCause::arrow ? "arrow" : "kamikaze",
+            .reason = std::string(death_reason(last->cause)),
             .numbers = {{"seconds", double(last->numbers.seconds_survived)},
                         {"kills", double(last->numbers.kills)},
                         {"counts", last->counts() ? 1.0 : 0.0}}};

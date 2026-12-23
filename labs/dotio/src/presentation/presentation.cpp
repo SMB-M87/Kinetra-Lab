@@ -4,6 +4,7 @@
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/ghost_view.h"
 #include "dotio/presentation/hud_grips.h"
+#include "dotio/presentation/hunter_view.h"
 #include "dotio/presentation/theme.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/route.h"
@@ -112,7 +113,11 @@ constexpr std::array<Vec2, 5> cage_bars{Vec2{-28, 25.7f}, Vec2{-14, 35.3f}, Vec2
                                         Vec2{28, 25.7f}};
 constexpr SolidHeight cage_rise{0, solid_height::cage};
 constexpr float ally_ring_radius = 24, ally_ring_width = 0.12f, ally_ring_height = 0.2f, ally_mark_reach = 9;
-constexpr float ally_mark_turn = 2.26f;
+constexpr float pointer_turn = 2.26f;
+constexpr float hunter_ring_radius = 33, hunter_ring_width = 0.12f, hunter_ring_height = 0.2f;
+constexpr float hunter_mark_reach = 15, hunter_glow_radius = 60, hunter_glow_opacity = 0.07f;
+constexpr int hunter_glow_discs = 6;
+constexpr kinetra::Color hunter_mark_color{1, 1, 1};
 constexpr kinetra::Color crate_color{0.65f, 0.45f, 0.2f, 1};
 constexpr float arrow_width = 0.06f, arrow_length = 30, arrow_height = 0.1f;
 constexpr SolidHeight gift_rise{0, 0.2f};
@@ -137,7 +142,7 @@ class RuntimeRenderer {
         : runtime_(runtime), eye_(eye),
           half_view_(runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit)) {
         if (!flat())
-            floor_ = visible_floor(eye, solid_height::player);
+            floor_ = visible_floor(eye, solid_height::tallest);
     }
     bool flat() const { return eye_.view().mode == ViewMode::flat; }
     void draw_circle(kinetra::Vec2 center, float radius, SolidHeight rise, kinetra::Color color) const {
@@ -182,6 +187,8 @@ class RuntimeRenderer {
             stroke({-0.85f, 0}, {0.85f, 0});
             stroke({0, -0.85f}, {0, 0.85f});
             break;
+        case dotio::StateGlyph::triangle:
+            break;
         case dotio::StateGlyph::exclamation:
             stroke({0, 0.9f}, {0, -0.2f});
             runtime_.solids().circle(at + Vec2{0, -0.72f} * size, std::max(width * 0.75f, size * 0.16f), rise,
@@ -206,6 +213,28 @@ class RuntimeRenderer {
                           left ? elite_dot_radius : spent_dot_radius, rise,
                           left ? elite_color::left : elite_color::spent);
         }
+    }
+    void draw_hunter(const dotio::Enemy &hunter, float grown, float top) const {
+        const auto at = to_world(hunter.body.position);
+        const float glow = world_length(hunter_glow_radius) * grown;
+        if (!visible(at, {glow, glow}))
+            return;
+        const auto solids = runtime_.solids();
+        auto halo = state_color::hunt;
+        halo.a = hunter_glow_opacity;
+        for (int disc = hunter_glow_discs; disc > 0; --disc)
+            solids.circle(at, glow * float(disc) / float(hunter_glow_discs),
+                          {0, distinct_step() * float(hunter_glow_discs + 1 - disc)}, halo);
+        draw_circle(hunter.body.position, hunter.body.radius * grown, {0, top}, state_color::hunt);
+        const float share = float(hunter.hits_remaining) / float(hunter.full_hits());
+        solids.ring(at, world_length(hunter_ring_radius) * grown, hunter_ring_width,
+                    {kinetra::quarter_turn, -share},
+                    {std::max(top - hunter_ring_height, 0.f), hunter_ring_height}, hunter_mark_color);
+        solids.polygon(pointer(at, to_world(hunter.heading()) * hunter_mark_reach * grown),
+                       {top, distinct_step()}, hunter_mark_color);
+    }
+    static std::array<Vec2, 3> pointer(Vec2 at, Vec2 tip) {
+        return {at + tip, at + kinetra::rotated(tip, pointer_turn), at + kinetra::rotated(tip, -pointer_turn)};
     }
     void draw_gift(const dotio::Gift &gift) const {
         const auto at = to_world(gift.position);
@@ -252,10 +281,8 @@ class RuntimeRenderer {
         solids.ring(at, world_length(ally_ring_radius), ally_ring_width,
                     {kinetra::quarter_turn, -ally.health()}, {top - ally_ring_height, ally_ring_height},
                     ally_color::ally);
-        const Vec2 tip = to_world(ally.facing()) * ally_mark_reach;
-        const std::array<Vec2, 3> mark{at + tip, at + kinetra::rotated(tip, ally_mark_turn),
-                                       at + kinetra::rotated(tip, -ally_mark_turn)};
-        solids.polygon(mark, {top, distinct_step()}, dotio::state_color::floor);
+        solids.polygon(pointer(at, to_world(ally.facing()) * ally_mark_reach), {top, distinct_step()},
+                       dotio::state_color::floor);
     }
     void draw_cracks(const Crates::Crate &crate) const {
         const auto at = to_world(crate.body.position);
@@ -457,7 +484,7 @@ class WorldDrawing {
     bool shows_path(const dotio::Enemy &enemy) const {
         return debug_ && enemy.is_active && !enemy.frozen &&
                ((layers_.shows(Layer::wander_paths) && enemy.is<Wander>()) ||
-                (layers_.shows(Layer::pursue_paths) && enemy.is<Pursue>()) ||
+                (layers_.shows(Layer::pursue_paths) && (enemy.is<Pursue>() || enemy.is<Hunt>())) ||
                 (layers_.shows(Layer::kamikaze_paths) && enemy.is<Kamikaze>()) ||
                 (layers_.shows(Layer::recover_paths) && enemy.is<Recover>()));
     }
@@ -577,7 +604,10 @@ class WorldDrawing {
             if (!enemy.is_active)
                 continue;
             const bool own = debug_ || enemy.is<dotio::Kamikaze>();
-            if (run.solids) {
+            if (run.solids && enemy.hunter()) {
+                const float grown = arrived_share(slot);
+                renderer_.draw_hunter(enemy, grown, standing_height(enemy) * grown);
+            } else if (run.solids) {
                 const float grown = arrived_share(slot);
                 const float radius = enemy.body.radius * grown, top = standing_height(enemy) * grown;
                 renderer_.draw_circle(enemy.body.position, radius, {0, top},
@@ -840,8 +870,9 @@ void draw_gift_label(Runtime &runtime, const Simulation &world, const Feedback &
 }
 
 namespace {
-std::string shown_standing(const Ghost &ghost, const Feedback *feedback) {
-    return feedback && feedback->pop().started() ? std::string() : ghost_standing(ghost.kills_ahead());
+std::string shown_standing(const Ghost &ghost, const Feedback *feedback, const Simulation &world) {
+    const bool taken = (feedback && feedback->pop().started()) || (world.hunts().call() && !world.round_over());
+    return taken ? std::string() : ghost_standing(ghost.kills_ahead());
 }
 
 GhostText ghost_line_place(Application &application, const ui::Theme &theme, const Camera2D &camera,
@@ -889,7 +920,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     }
     if (ghost && ghost->shown()) {
         draw_ghost_label(runtime, *ghost, world.world_offset(), view);
-        const auto standing = shown_standing(*ghost, feedback);
+        const auto standing = shown_standing(*ghost, feedback, world);
         if (!standing.empty()) {
             const auto place = ghost_line_place(application, runtime.theme(), runtime.camera,
                                                 kinetra::drawn_text_width(runtime, standing),
@@ -922,6 +953,11 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
     draw_map(runtime, application, snapshot.has_value(), places, map_style, view);
     if (!settings.visible())
         draw_hud_grips(runtime, application, snapshot.has_value(), controls, places);
+    if (const auto warning = hunter_warning(
+            application, runtime.theme(), runtime.camera,
+            [&runtime](std::string_view text) { return kinetra::drawn_text_width(runtime, text); },
+            snapshot.has_value(), controls, places, view, feedback))
+        draw_hunter_warning(runtime, *warning);
     if (menu.visible)
         menu.draw(runtime, application.debug_entries());
     kinetra::draw_inspector(runtime, menu, inspector, snapshot ? &*snapshot : nullptr,
@@ -1089,6 +1125,8 @@ std::string_view state_card(const Enemy &enemy) {
         return "dotio.state.pursue";
     if (enemy.is<Recover>())
         return "dotio.state.recover";
+    if (enemy.is<Hunt>())
+        return "dotio.object.hunter";
     return "dotio.state.kamikaze";
 }
 
@@ -1128,7 +1166,8 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
                     circle(enemy.body.position,
                            enemy.body.radius + from_world({elite_dot_reach + elite_dot_radius, 0}).x,
                            {top - elite_mark_height, elite_mark_height}, "dotio.object.elite");
-                circle(enemy.body.position, enemy.body.radius, {0, top}, state_card(enemy));
+                circle(enemy.body.position, enemy.hunter() ? hunter_ring_radius : enemy.body.radius, {0, top},
+                       state_card(enemy));
             }
         for (auto &arrow : world.get_arrows())
             if (arrow.is_active) {
@@ -1150,15 +1189,14 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
     }
     const auto viewport = camera.viewport;
     const bool inspecting = inspector && !settings.visible() && application.inspect_enemy();
+    const auto width = [&frame](std::string_view text) {
+        return frame.runtime() ? kinetra::drawn_text_width(*frame.runtime(), text) : kinetra::text_width(text);
+    };
     if (ghost && ghost->shown()) {
-        const auto width = [&frame](std::string_view text) {
-            return frame.runtime() ? kinetra::drawn_text_width(*frame.runtime(), text)
-                                   : kinetra::text_width(text);
-        };
         if (const auto label = ghost_label_place(SceneCamera{camera, view}, *ghost, world.world_offset(),
                                                  width(ghost_label(*ghost))))
             frame.explain(label->area, "dotio.object.best_run");
-        if (const auto standing = shown_standing(*ghost, feedback); !standing.empty())
+        if (const auto standing = shown_standing(*ghost, feedback, world); !standing.empty())
             frame.explain(ghost_line_place(application, frame.theme(), camera, width(standing), inspecting,
                                            controls, places, view)
                               .area,
@@ -1184,6 +1222,9 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         frame.explain(*map.large, "dotio.hud.large_map");
     if (!settings.visible())
         explain_hud_grips(frame, application, viewport, inspecting, controls, places);
+    if (const auto warning = hunter_warning(application, frame.theme(), camera, width, inspecting, controls,
+                                            places, view, feedback))
+        explain_hunter_warning(frame, *warning);
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "dotio.menu.panel");
     const auto snapshot = inspector && !settings.visible() ? application.inspect_enemy() : std::nullopt;

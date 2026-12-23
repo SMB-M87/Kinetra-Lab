@@ -81,6 +81,7 @@ class Enemy final : public PhysicsObject {
     void set_elite(bool elite);
     int full_hits() const { return full_hits_; }
     void hunt(kinetra::Vec2 from);
+    kinetra::Vec2 heading() const;
     bool hunter() const { return is_active && is<Hunt>(); }
     kinetra::Vec2 steering() const { return steering_; }
     bool steered_passing() const { return steered_passing_; }

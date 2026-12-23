@@ -190,6 +190,11 @@ void Enemy::restore_hits() {
     hits_remaining = full_hits_;
 }
 
+kinetra::Vec2 Enemy::heading() const {
+    const auto way = route.following() ? route.route().front() : target;
+    return kinetra::normalized(way - body.position);
+}
+
 void Enemy::initialize() {
     restore_hits();
     randomize_wander(*this);
