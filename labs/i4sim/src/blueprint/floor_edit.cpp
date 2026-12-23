@@ -51,8 +51,8 @@ Aabb wall_box(const Zone &zone) {
 Vec2 stop_size(const Blueprint &floor) {
     return {floor.mover_max_extent, floor.mover_max_extent};
 }
-Vec2 stop_center(const Blueprint &floor, const ProducerDefinition &station) {
-    return station.processing_position + stop_size(floor) / 2;
+Aabb stop_box(const Blueprint &floor, const ProducerDefinition &station) {
+    return {station.processing_position, station.processing_position + stop_size(floor)};
 }
 bool fits(Vec2 size, Vec2 cell) {
     return size.x <= cell.x && size.y <= cell.y;
@@ -143,15 +143,19 @@ std::optional<EditRefusal> station_refused(const Blueprint &others, const FloorP
 std::optional<EditRefusal> newly_covered(const Blueprint &before, const Blueprint &after) {
     const FloorPlan old_plan(before), new_plan(after);
     const auto &was = old_plan.grid(), &now = new_plan.grid();
-    const auto covered = [&](Vec2 position) {
-        return now.blocked(now.cell(position)) && !was.blocked(was.cell(position));
+    std::vector<Aabb> covered;
+    for (int cell = 0; cell < cell_count(now); ++cell)
+        if (now.blocked(cell) && !was.blocked(was.cell(now.center(cell))))
+            covered.push_back(cell_box(now, cell));
+    const auto reaches_in = [&covered](Aabb body) {
+        return std::ranges::any_of(covered, [body](Aabb cell) { return overlap(cell, body); });
     };
-    for (const auto &mover : after.movers)
-        if (covered(mover_box(mover).center()))
-            return EditRefusal::cell_occupied;
-    for (const auto &station : after.producers)
-        if (covered(stop_center(after, station)))
-            return EditRefusal::station_stop;
+    if (std::ranges::any_of(after.movers, reaches_in, mover_box))
+        return EditRefusal::cell_occupied;
+    if (std::ranges::any_of(after.producers, [&](const ProducerDefinition &station) {
+            return reaches_in(stop_box(after, station));
+        }))
+        return EditRefusal::station_stop;
     return std::nullopt;
 }
 EditResult unless_covered(const Blueprint &before, EditResult result) {
@@ -163,7 +167,7 @@ EditResult unless_covered(const Blueprint &before, EditResult result) {
 
 std::optional<std::size_t> stop_side(const Blueprint &floor, const ProducerDefinition &station) {
     const auto grid = grid_of(floor);
-    const int cell = grid.cell(station.position), stop = grid.cell(stop_center(floor, station));
+    const int cell = grid.cell(station.position), stop = grid.cell(stop_box(floor, station).center());
     if (cell < 0 || stop < 0)
         return std::nullopt;
     for (std::size_t side = 0; side < sides.size(); ++side)

@@ -215,6 +215,33 @@ TEST_CASE("an edit that lets a hidden station block a mover or a stop is refused
     check_refused(delete_piece(floor, wall), EditRefusal::station_stop);
 }
 
+TEST_CASE("an edit never lets a station block a cell that a mover's or a stop's body reaches into") {
+    auto floor = empty_floor();
+    floor.mover_max_extent = 155;
+    floor.cell_size = {320, 160};
+    floor.dimension = {1600, 1280};
+    floor.zones = {{"wall_1", {640, 480}, {320, 160}}};
+    floor.producers = {{"Kuka_1", Model::kuka, {800, 560}, {82.5f, 82.5f}}};
+    const Piece wall{PieceKind::wall, 0};
+    const auto check_both = [&](const Blueprint &covered, EditRefusal refusal) {
+        check_refused(delete_piece(covered, wall), refusal);
+        check_refused(move_piece(covered, wall, at(covered, {160, 1200})), refusal);
+    };
+    const auto with_mover = [&floor](Vec2 position) {
+        auto occupied = floor;
+        occupied.movers = {{"APM4220_1", Model::apm4220, position}};
+        return occupied;
+    };
+    check_both(with_mover({743.5f, 760}), EditRefusal::cell_occupied);
+    check_both(with_mover({560, 663.5f}), EditRefusal::cell_occupied);
+    done(delete_piece(with_mover({743.5f, 800}), wall));
+    done(delete_piece(with_mover({527, 663.5f}), wall));
+    floor.producers.push_back({"Viper_1", Model::viper, {1440, 1200}, {722.5f, 740}});
+    check_both(floor, EditRefusal::station_stop);
+    floor.producers[1].processing_position.y = 800;
+    done(delete_piece(floor, wall));
+}
+
 TEST_CASE("only a station turns, and only one that stands on the floor") {
     auto floor = done(place_wall(empty_floor(), 0)).floor;
     floor = done(place_unit(floor, Model::apm4220, 1)).floor;
