@@ -773,14 +773,13 @@ TEST_CASE("an agent beside a group that has settled at its stop has reached it, 
     stays.enter.leave = false;
     leaves.at = passes.at = stays.at = 30;
     auto layout = layout_with({});
-    layout.walls = {Wall::box({7, 1.5f}, {4, 0.5f}), Wall::box({7, -1.5f}, {4, 0.5f}),
-                    Wall::box({11, 0}, {0.4f, 2})};
+    layout.walls = {Wall::box({7, 1.6f}, {4, 0.5f}), Wall::box({7, -1.6f}, {4, 0.5f}),
+                    Wall::box({11, 0}, {0.4f, 2.1f})};
     for (const auto &rule : {leaves, passes, stays}) {
         CAPTURE(rule.enter.stops.size());
         CAPTURE(rule.enter.leave);
         layout.rules = {settled, rule};
         auto scene = scene_of(layout);
-        scene.set_reciprocal_avoidance(false);
         run(scene, 120 * 30 + 1);
         REQUIRE(count(scene) == 6);
         const auto waits = [&] {
