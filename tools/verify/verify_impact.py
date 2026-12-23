@@ -10,10 +10,11 @@ patterns of tools/release/needs_build.sh and the rows of tools/verify/impact.md,
 the level, the targets and CTest regex per preset, and the commands. A moved external/Kinetra
 pointer is classified by its Kinetra range, with Kinetra's table in the same format at
 external/Kinetra/tools/verify/impact.md when it exists. A path that no row names is Full.
+The tests of one preset take several ctest commands when one regex would pass CTest's group limit.
 
---run runs the commands: the docs, copies and comments checks, then every build, and the tests of the
-dev rows (graphics tests only with --graphics; the fuzz rows, which need Clang with libFuzzer,
-only with --fuzz). Exit status: 0, or 1 when a check failed
+--run runs the commands: the docs, copies and comments checks, then the builds and tests of the
+dev rows. The graphics rows configure, build and test only with --graphics, and the fuzz rows,
+which need Clang with libFuzzer, only with --fuzz. Exit status: 0, or 1 when a check failed
 under --run (2 on a usage, table or Git error).
 """
 
@@ -30,6 +31,7 @@ from pathlib import Path
 
 LEVELS = ("Docs", "Targeted", "Full")
 PRESETS = ("dev", "graphics", "fuzz")
+CTEST_GROUP_LIMIT = 31
 LAB_TABLE = Path("tools/verify/impact.md")
 KINETRA = "external/Kinetra"
 KINETRA_TABLE = Path("tools/verify/impact.md")
@@ -265,20 +267,29 @@ class Command:
         return prefix + " ".join(shlex.quote(a) for a in self.argv) + suffix
 
 
-def joined_regex(rows: list[Row]) -> str:
-    regexes = unique(row.regex for row in rows if row.regex)
-    return regexes[0] if len(regexes) == 1 else "|".join(f"({r})" for r in regexes)
+def joined_regexes(rows: list[Row]) -> list[str]:
+    parts: list[list[str]] = []
+    groups = 0
+    for regex in unique(row.regex for row in rows if row.regex):
+        added = re.compile(regex).groups
+        if not parts or groups + added > CTEST_GROUP_LIMIT:
+            parts.append([])
+            groups = 0
+        parts[-1].append(regex)
+        groups += added
+    return ["|".join(part) for part in parts]
 
 
 def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, fuzz: bool = False) -> list[Command]:
     commands = []
+    asked = {"dev": True, "graphics": graphics, "fuzz": fuzz}
     for preset in PRESETS:
-        skipped = "--fuzz" if preset == "fuzz" and not fuzz else ""
+        skipped = "" if asked[preset] else f"--{preset}"
         group = [row for row in rows if row.preset == preset and row.level != "Docs"]
         name = dev_preset if preset == "dev" else preset
         targets = unique(t for row in group for t in row.targets)
-        regex = joined_regex(group)
-        if not targets and not regex:
+        regexes = joined_regexes(group)
+        if not targets and not regexes:
             continue
         if not (Path(cwd) / f"build-{name}" / "CMakeCache.txt").exists():
             commands.append(Command(["cmake", "--preset", name], cwd, f"configure {name}", skipped))
@@ -286,12 +297,10 @@ def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, f
             commands.append(
                 Command(["cmake", "--build", "--preset", name, "--target", *targets], cwd, f"build {name}", skipped)
             )
-        if regex:
+        for regex in regexes:
             argv = ["ctest", "--preset", name, "-R", regex]
             if preset == "graphics":
                 argv[3:3] = ["-L", "graphics"]
-            if preset == "graphics" and not graphics:
-                skipped = "--graphics"
             commands.append(Command(argv, cwd, f"test {name}", skipped))
     return commands
 
@@ -397,7 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", help="ref whose merge base with HEAD is compared (default: origin/main, else main)")
     parser.add_argument("--files", nargs="+", metavar="PATH", help="classify these paths instead of the branch")
     parser.add_argument("--run", action="store_true", help="run the checks instead of only showing them")
-    parser.add_argument("--graphics", action="store_true", help="with --run, also run the graphics tests")
+    parser.add_argument("--graphics", action="store_true", help="with --run, also build and run the graphics rows")
     parser.add_argument("--fuzz", action="store_true", help="with --run, also build and run the fuzz rows (Clang)")
     parser.add_argument("--preset", default="dev", help="preset for the dev rows, such as release (default: dev)")
     parser.add_argument("--term", action="append", default=[], help="an old wording for check_copies.py")
