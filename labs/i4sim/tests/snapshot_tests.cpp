@@ -133,7 +133,7 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
         drive(simulation);
         const auto text = snapshot_of(simulation);
         CHECK(
-            text.starts_with("kinetra-snapshot 1 i4sim 4 tick " + std::to_string(simulation.ticks()) + " "));
+            text.starts_with("kinetra-snapshot 1 i4sim 5 tick " + std::to_string(simulation.ticks()) + " "));
         auto again = restored(text);
         REQUIRE(again.fingerprint() == simulation.fingerprint());
         CHECK(again.ticks() == simulation.ticks());
@@ -243,19 +243,29 @@ TEST_CASE(
     CHECK(again.fleet().movers[2].contact_seconds == doctest::Approx(seconds));
 }
 
-TEST_CASE("an i4sim snapshot from before the contact seconds is refused by its version") {
-    auto text = pinned_snapshot();
+TEST_CASE("an i4sim snapshot of an older version is refused by its version") {
+    const auto text = pinned_snapshot();
     const std::string version = " i4sim " + std::to_string(i4sim::snapshot_version) + ' ';
     const auto at = text.find(version);
     REQUIRE(at != std::string::npos);
-    text.replace(at, version.size(), " i4sim 3 ");
-    CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("version 3 is not supported"), std::runtime_error);
+    for (const std::string older : {"3", "4"}) {
+        CAPTURE(older);
+        auto changed = text;
+        changed.replace(at, version.size(), " i4sim " + older + ' ');
+        CHECK_THROWS_WITH_AS(restored(changed),
+                             doctest::Contains(("version " + older + " is not supported").c_str()),
+                             std::runtime_error);
+    }
 
-    auto state = pinned_state();
+    const auto state = pinned_state();
     const auto heading = state.substr(0, state.find('\n'));
-    state.replace(0, heading.size(), "i4sim-state 4");
-    CHECK_THROWS_WITH_AS(restored_state(state), doctest::Contains("Not an i4sim state of version"),
-                         std::runtime_error);
+    for (const std::string older : {"i4sim-state 4", "i4sim-state 5"}) {
+        CAPTURE(older);
+        auto changed = state;
+        changed.replace(0, heading.size(), older);
+        CHECK_THROWS_WITH_AS(restored_state(changed), doctest::Contains("Not an i4sim state of version"),
+                             std::runtime_error);
+    }
 }
 
 TEST_CASE("an i4sim snapshot restores without running again: it costs no ticks") {
@@ -302,11 +312,11 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
         REQUIRE(at != std::string::npos);
         return changed.replace(at, from.size(), to);
     };
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 4 ", " evo 4 ")), doctest::Contains("not of i4sim"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 5 ", " evo 5 ")), doctest::Contains("not of i4sim"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 4 ", " i4sim 1 ")), doctest::Contains("version 1"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 5 ", " i4sim 1 ")), doctest::Contains("version 1"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 5", "i4sim-state 9")),
+    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 6", "i4sim-state 9")),
                          doctest::Contains("i4sim state"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("end"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nseed 7\n", "\nseed seven\n")), doctest::Contains("seed"),
@@ -569,6 +579,7 @@ TEST_CASE("the pinned i4sim snapshot reads and is written back byte for byte") {
     CHECK(motion.horizon == 0.125);
     CHECK(motion.steps_per_second == 250);
     CHECK(motion.geometry.guarantee_mutation == kinetra::GuaranteeMutation::minimax_relaxation);
+    CHECK(motion.numerics.route_ties_by_travel);
 }
 
 TEST_CASE("an i4sim snapshot refuses a blueprint or motion line that does not fit") {
@@ -578,8 +589,9 @@ TEST_CASE("an i4sim snapshot refuses a blueprint or motion line that does not fi
         {"\nmovers 2\n", "\nmovers 10001\n"}, {"\nmovers 2\n", "\nmovers 1\n"},
         {"\nmover 3 ", "\nmover 11 "},        {"\nproducer 7 ", "\nproducer -1 "},
         {" 5\nmovers", "\nmovers"},           {" 5\nmovers", " 5 5\nmovers"},
-        {" 1 0 2\nrun", " 1 0 3\nrun"},       {" 1 0 2\nrun", " 1 0 2 0\nrun"},
-        {" 1 0 2\nrun", " 1 2 2\nrun"},       {"\nmotion 3 ", "\nmotion -1 "}};
+        {" 1 0 2 1\nrun", " 1 0 3 1\nrun"},   {" 1 0 2 1\nrun", " 1 0 2 1 0\nrun"},
+        {" 1 0 2 1\nrun", " 1 2 2 1\nrun"},   {" 1 0 2 1\nrun", " 1 0 2\nrun"},
+        {" 1 0 2 1\nrun", " 1 0 2 2\nrun"},   {"\nmotion 3 ", "\nmotion -1 "}};
     for (const auto &[from, to] : changes) {
         CAPTURE(to);
         auto changed = text;
@@ -605,10 +617,11 @@ TEST_CASE("each motion switch keeps its own place in an i4sim snapshot") {
         {15, [](i4sim::MotionSettings &motion) -> bool & { return motion.right_of_way; }},
         {16, [](i4sim::MotionSettings &motion) -> bool & { return motion.safety_stop; }},
         {17, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.exact_predicates; }},
-        {18, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.guaranteed_avoidance; }}};
+        {18, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.guaranteed_avoidance; }},
+        {20, [](i4sim::MotionSettings &motion) -> bool & { return motion.numerics.route_ties_by_travel; }}};
     const auto simulation = showcase("h-crossing");
     const auto before = words_of_line(snapshot_of(simulation), "motion");
-    REQUIRE(before.size() == 20);
+    REQUIRE(before.size() == 21);
     for (const auto &[place, at] : switches) {
         CAPTURE(place);
         auto changed = simulation;

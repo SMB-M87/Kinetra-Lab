@@ -9,6 +9,7 @@
 #include "dotio/presentation/session.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/testing/explain_session.h"
+#include "kinetra_lab/testing/menu_ids.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/settings_view.h>
@@ -30,11 +31,13 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
+using kinetra_lab::testing::check_place;
 using kinetra_lab::testing::check_toolbar;
 using kinetra_lab::testing::click_card;
 using kinetra_lab::testing::count_shown;
@@ -258,6 +261,80 @@ TEST_CASE("the touch sticks have cards, clear the HUD and outlast the settings p
     }
 }
 
+TEST_CASE("Dotio's touch cards lie on the sticks, also under a finger beside them, and the bars stand in the "
+          "middle between them (#1275)") {
+    struct Screen {
+        Vec2 viewport;
+        float scale;
+    };
+    for (const auto &[viewport, scale] :
+         {Screen{{1280, 800}, 1.5f}, Screen{{800, 400}, 1}, Screen{{360, 640}, 0.9f}}) {
+        CAPTURE(viewport.x);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        session->application().debug = session->application().statistics = true;
+        auto camera = window();
+        camera.viewport = viewport;
+        kinetra_lab::testing::TouchSession touch{*session, camera};
+        touch.show_controls();
+        const float stick = 96 * scale, edge = 24 * scale;
+        const float top = viewport.y - edge - stick;
+        const auto check_sticks = [&] {
+            check_place(*session, "dotio.hud.move_stick", {{edge, top}, {stick, stick}});
+            check_place(*session, "dotio.hud.fire_stick", {{viewport.x - edge - stick, top}, {stick, stick}});
+        };
+        check_sticks();
+        const auto health = rect_of(*session, "dotio.hud.health");
+        REQUIRE(health.has_value());
+        const float grip = dotio::hud_grip_size(viewport);
+        CHECK(health->center().x == doctest::Approx((viewport.x + grip) / 2));
+        CHECK(health->left() - grip >= edge + stick);
+        CHECK(health->right() <= viewport.x - edge - stick);
+        for (const std::string_view line : {"dotio.hud.rates", "dotio.hud.population"}) {
+            CAPTURE(line);
+            const auto shown = rect_of(*session, line);
+            REQUIRE(shown.has_value());
+            CHECK(shown->bottom() <= top - 10);
+        }
+        touch.input.touch_down(5, Vec2{edge + stick, top});
+        touch.frames(1);
+        check_sticks();
+        touch.input.touch_up(5);
+        touch.frames(1);
+    }
+}
+
+TEST_CASE("Dotio's frame graph has its card under the inspector with room for the statistics, and back in "
+          "the corner while the settings hide the inspector (#1275)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &application = session->application();
+    auto camera = window();
+    camera.viewport = {1280, 300};
+    SyntheticInput input;
+    input.move_to({640, 150});
+    run(*session, input, camera);
+    CHECK_FALSE(shows(*session, "dotio.hud.frame_times"));
+    application.debug = application.frame_times = true;
+    run(*session, input, camera);
+    check_place(*session, "dotio.hud.frame_times", {{1024, 4}, {248, 92}});
+
+    application.simulation().set_after_death(dotio::AfterDeath::restart);
+    for (int second = 0; second < 10 && !inspect_nearest(application); ++second)
+        run(*session, input, camera, 60);
+    REQUIRE(application.selected_enemy());
+    run(*session, input, camera, 1);
+    const auto inspector = rect_of(*session, "dotio.inspector.panel");
+    REQUIRE(inspector.has_value());
+    CHECK(shows(*session, "dotio.inspector.close"));
+    CHECK(shows(*session, "dotio.inspector.lock"));
+    check_place(*session, "dotio.hud.frame_times", {{1024, inspector->bottom() + 8}, {248, 92}});
+    CHECK(rect_of(*session, "dotio.hud.frame_times")->bottom() <= 300 - kinetra_lab::statistics_space);
+
+    click_card(*session, input, camera, "dotio.settings.settings_button", {640, 150});
+    REQUIRE(shows(*session, "dotio.settings.panel"));
+    CHECK_FALSE(shows(*session, "dotio.inspector.panel"));
+    check_place(*session, "dotio.hud.frame_times", {{1024, 4}, {248, 92}});
+}
+
 TEST_CASE("the keys move Dotio's player and a gamepad button reaches Dotio, unlike Evo and i4sim (#1075)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &application = session->application();
@@ -363,6 +440,27 @@ TEST_CASE("every row of the debug menu has an explain card") {
                 check(application.debug_entries());
                 row.action();
             }
+    }
+}
+
+TEST_CASE("in every state of the debug menu a row has a card, and a label that Dotio's sections share gets "
+          "its own section's card (#1277)") {
+    dotio::Application application(42);
+    const auto menu = kinetra_lab::testing::menu_ids([&] { return application.debug_entries(); });
+    for (const auto &problem : menu.problems)
+        FAIL_CHECK(problem);
+    CHECK(menu.cards.size() > 30);
+    for (const auto &missing : kinetra_lab::testing::rows_without_card(menu, dotio::dotio_cards()))
+        FAIL_CHECK(missing);
+    using RowCard = std::pair<std::string_view, std::string_view>;
+    for (const auto &[row, card] : {RowCard{"dotio.layers.paths.wander", "dotio.layer.wander"},
+                                    {"dotio.enemies.wander", "dotio.menu.wander"},
+                                    {"dotio.layers.forces.passing", "dotio.layer.passing"},
+                                    {"dotio.enemies.passing", "dotio.menu.passing"}}) {
+        CAPTURE(row);
+        const auto found = menu.cards.find(std::string(row));
+        REQUIRE(found != menu.cards.end());
+        CHECK(found->second == card);
     }
 }
 

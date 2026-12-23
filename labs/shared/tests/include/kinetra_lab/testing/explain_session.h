@@ -34,6 +34,16 @@ inline std::optional<kinetra::ui::Rect> rect_of(const Session &session, std::str
     return std::nullopt;
 }
 
+inline void check_place(const Session &session, std::string_view card, kinetra::ui::Rect place) {
+    CAPTURE(card);
+    const auto shown = rect_of(session, card);
+    REQUIRE(shown.has_value());
+    CHECK(shown->left() == doctest::Approx(place.left()));
+    CHECK(shown->top() == doctest::Approx(place.top()));
+    CHECK(shown->size.x == doctest::Approx(place.size.x));
+    CHECK(shown->size.y == doctest::Approx(place.size.y));
+}
+
 inline bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
     return a.corner.x < b.corner.x + b.size.x && b.corner.x < a.corner.x + a.size.x &&
            a.corner.y < b.corner.y + b.size.y && b.corner.y < a.corner.y + a.size.y;

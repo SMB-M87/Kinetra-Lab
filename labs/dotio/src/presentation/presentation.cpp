@@ -12,7 +12,6 @@
 #include "kinetra_lab/status.h"
 #include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/effects.h>
-#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/inspector_view.h>
@@ -898,23 +897,18 @@ HudLayout hud_layout(Application &application, Vec2 viewport, const ui::TouchCon
     const float window_scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
     hud.scale = window_scale;
     const bool touch = controls && controls->shown();
-    float left = 0, right = viewport.x, controls_top = viewport.y;
-    if (touch) {
-        for (const auto &state : controls->states()) {
-            if (state.center.x < viewport.x / 2)
-                left = std::max(left, state.center.x + state.radius);
-            else
-                right = std::min(right, state.center.x - state.radius);
+    const auto span = touch ? controls->free_span(viewport) : ui::FreeSpan{0, viewport.x};
+    float controls_top = viewport.y;
+    if (touch)
+        for (const auto &state : controls->states())
             controls_top = std::min(controls_top, state.center.y - state.radius);
-        }
-    }
     const float grip = hud_grip_size(viewport);
     if (touch)
-        hud.scale = std::min(hud.scale, std::max(0.f, right - left - grip) / 200);
+        hud.scale = std::min(hud.scale, std::max(0.f, span.width() - grip) / 200);
     const float grip_shift = touch ? grip / 2 : grip;
     for (std::size_t i = 0; i < hud.bars.size(); ++i) {
         const float y = viewport.y - (62.f - static_cast<float>(i) * 18) * hud.scale;
-        const float x = (touch ? (left + right) / 2 - 92 * hud.scale : 8 * hud.scale) + grip_shift;
+        const float x = (touch ? (span.left + span.right) / 2 - 92 * hud.scale : 8 * hud.scale) + grip_shift;
         hud.bars[i] = {{x, y - 7 * hud.scale}, Vec2{184, 14} * hud.scale};
     }
     hud.bars_group = {hud.bars[0].corner, Vec2{184, 50} * hud.scale};
@@ -1090,14 +1084,9 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         for (const auto &place : hud.strip.rows[row])
             frame.explain(place.item,
                           row + 1 < hud.strip.rows.size() ? "dotio.hud.population" : "dotio.hud.rates");
-    if (controls && controls->shown()) {
-        constexpr std::array control_cards{"dotio.hud.move_stick", "dotio.hud.fire_stick"};
-        const auto states = controls->states();
-        for (std::size_t i = 0; i < states.size() && i < control_cards.size(); ++i)
-            frame.explain({states[i].center - Vec2{states[i].radius, states[i].radius},
-                           Vec2{2 * states[i].radius, 2 * states[i].radius}},
-                          control_cards[i]);
-    }
+    if (controls)
+        controls->explain(frame,
+                          std::array<std::string_view, 2>{"dotio.hud.move_stick", "dotio.hud.fire_stick"});
     const auto map = map_layout(application, frame.theme(), viewport, inspecting, places);
     if (map.corner) {
         frame.explain(*map.corner, "dotio.hud.map");
@@ -1110,31 +1099,17 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         explain_hud_grips(frame, application, viewport, inspecting, controls, places);
     if (menu.visible)
         menu.explain(frame, viewport, application.debug_entries(), "dotio.menu.panel");
-    const float scale = kinetra::inspector_graph_scale(menu, viewport);
-    auto graph = kinetra::FrameTimeGraph::origin(viewport);
-    graph.x += kinetra::FrameTimeGraph::width * (1 - scale);
     const auto snapshot = inspector && !settings.visible() ? application.inspect_enemy() : std::nullopt;
-    if (snapshot) {
-        const auto area =
-            kinetra::inspector_area(menu, viewport, application.frame_times, kinetra_lab::statistics_space);
-        const auto box = inspector->bounds(*snapshot, area);
-        if (box.min.x < box.max.x) {
-            inspector->explain(frame, *snapshot, area,
-                               {.panel = "dotio.inspector.panel",
-                                .close = "dotio.inspector.close",
-                                .lock = "dotio.inspector.lock"});
-            graph.y = box.max.y + 12;
-        }
-    }
-    if (application.frame_times && scale > 0)
-        frame.explain(
-            {graph - Vec2{4, 4} * scale,
-             Vec2{kinetra::FrameTimeGraph::width + 8, kinetra::FrameTimeGraph::total_height} * scale},
-            "dotio.hud.frame_times");
+    kinetra::explain_inspector(
+        frame, menu, viewport, inspector, snapshot ? &*snapshot : nullptr, application.frame_times,
+        kinetra_lab::statistics_space,
+        {.panel = "dotio.inspector.panel", .close = "dotio.inspector.close", .lock = "dotio.inspector.lock"},
+        "dotio.hud.frame_times");
     settings.explain(frame, viewport,
                      kinetra::SettingsCards{.panel = "dotio.settings.panel",
                                             .settings_button = "dotio.settings.settings_button",
                                             .debug_button = "dotio.settings.debug_button",
+                                            .gif_button = "dotio.settings.gif_button",
                                             .leave = "dotio.settings.difficulty",
                                             .resume = "dotio.settings.resume",
                                             .exit = "dotio.settings.exit"});
