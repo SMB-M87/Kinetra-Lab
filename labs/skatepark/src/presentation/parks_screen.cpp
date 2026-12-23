@@ -754,6 +754,7 @@ void ParksScreen::bring(const kinetra_lab::TakenIn &taken, ParksStep &done) {
         tell(too_many_shapes(file.kept.name), true);
         return;
     }
+    file.kept.name = trimmed(file.kept.name);
     const auto shelved = file.kept.name == standard_name ? shelf_.copy(std::move(file.kept))
                                                          : shelf_.bring(std::move(file.kept));
     if (!shelved.done()) {

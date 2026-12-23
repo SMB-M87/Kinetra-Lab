@@ -290,7 +290,7 @@ TEST_CASE("A park from a file never takes the place of another, and the same par
     CHECK(player.session->build().start() == turned.start);
     CHECK(player.store->read(mine) == text);
 
-    open_file(player, text_of(kept_field(std::string(skatepark::standard_name), 4)));
+    open_file(player, text_of(kept_field(std::string(skatepark::standard_name) + "\n", 4)));
     CHECK(player.parks().name() == "Standard park copy");
     CHECK(player.session->park() == field(4));
     CHECK(player.store->entries().size() == 4);
