@@ -62,7 +62,7 @@ index 8ae9c22..967a5b1 100644
 @@ -1579,7 +1580,11 @@ int main(int argc, char **argv) {
  #ifdef EVO_RUNTIME
          const auto store = kinetra_lab::run_store(data);
-         const auto guide = record ? nullptr : kinetra_lab::guide_memory(store, "evo");
+         const auto guide = record ? nullptr : kinetra_lab::window_guide_memory(store, "evo");
 -        kinetra::Runtime runtime("Evo", std::getenv("EVO_FILM") ? 1920 : 1280, std::getenv("EVO_FILM") ? 1080 : 800,
 +        // The shorts (tools/capture/shorts) film other sizes: EVO_FILM_SIZE=1080x1920.
 +        const char *film_size = std::getenv("EVO_FILM_SIZE");

@@ -415,7 +415,7 @@ index 039770a..8ae9c22 100644
 @@ -1578,7 +1579,7 @@ int main(int argc, char **argv) {
  #ifdef EVO_RUNTIME
          const auto store = kinetra_lab::run_store(data);
-         const auto guide = record ? nullptr : kinetra_lab::guide_memory(store, "evo");
+         const auto guide = record ? nullptr : kinetra_lab::window_guide_memory(store, "evo");
 -        kinetra::Runtime runtime("Evo", kinetra_lab::window_width, kinetra_lab::window_height,
 +        kinetra::Runtime runtime("Evo", std::getenv("EVO_FILM") ? 1920 : 1280, std::getenv("EVO_FILM") ? 1080 : 800,
                                   &run_log.log());
