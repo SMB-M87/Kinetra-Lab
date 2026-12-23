@@ -8,6 +8,7 @@ The explain cards of everything the skatepark draws, as `card` blocks: Kinetra's
 - [The rider](#the-rider)
 - [The screen](#the-screen)
 - [The builder](#the-builder)
+- [Your parks](#your-parks)
 - [The settings panel](#the-settings-panel)
 
 [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
@@ -265,11 +266,125 @@ why: Near is for placing exactly, far is for the plan of the whole park.
 try: Zoom out before you place a bowl.
 ```
 
+```card id=skatepark.build.parks
+title: Parks
+what: Opens the list with your parks, where you save this one and open another; P does the same.
+why: A park you save is still there the next time you play.
+try: Save your park, change it, then open the saved one again.
+```
+
 ```card id=skatepark.build.ride
 title: Ride
 what: Closes the builder and rides on in the park as it is now; B does the same.
 why: When a part now stands where you were, you begin at the flag, the start.
 try: Change one part and ride the same line again.
+```
+
+## Your parks
+
+```card id=skatepark.parks.panel
+title: Your parks
+what: Here you save the park in the builder and open, rename, copy or remove the parks you kept.
+why: They are files on this device, or in this browser when you play on a web page.
+try: Save a park before you try something wild in it.
+```
+
+```card id=skatepark.parks.save
+title: Save
+what: Keeps the park in the builder under the name it has; a new park gets a name of its own.
+why: Riding never saves by itself, so you decide which version stays.
+try: Save, change one part, and see that SAVE lights up again.
+```
+
+```card id=skatepark.parks.save_as
+title: Save as
+what: Keeps the park in the builder as a second park, with another name.
+why: The park you opened stays as it was.
+try: Open a park, change it, and keep both.
+```
+
+```card id=skatepark.parks.list
+title: A park
+what: A park you can choose: the one that comes with Skatepark, or one of yours.
+why: A file that cannot be opened stays in the list, because only you decide what goes.
+try: Choose one and read below the list what it holds.
+```
+
+```card id=skatepark.parks.told
+title: About this park
+what: What you just did, or what the chosen park holds and why it cannot be opened.
+why: A park from a newer version of Skatepark opens once this one is up to date.
+try: Choose another park and watch this line.
+```
+
+```card id=skatepark.parks.open
+title: Open
+what: Puts the chosen park in the builder; the ride begins at its flag.
+why: It takes the place of the park you have now, so you are asked first when that one is not saved.
+try: Open the park that comes with Skatepark and ride it as new.
+```
+
+```card id=skatepark.parks.rename
+title: Rename
+what: Gives the chosen park another name.
+why: It needs a keyboard; on a phone or with a controller a park keeps the name it got.
+try: Name a park after the line you like most in it.
+```
+
+```card id=skatepark.parks.copy
+title: Copy
+what: Keeps a second one of the chosen park, with copy behind its name.
+why: You can change the copy freely; the first stays as it is.
+try: Copy the park that comes with Skatepark and rebuild it.
+```
+
+```card id=skatepark.parks.remove
+title: Remove
+what: Takes the chosen park off this device, after a question.
+why: It cannot be brought back; the park in the builder stays where it is.
+try: Remove a copy you no longer need.
+```
+
+```card id=skatepark.parks.more
+title: More parks
+what: Shows the parks that do not fit in the list; the wheel or a drag does the same.
+why: A small screen shows only a few parks at once.
+try: Drag the list with your finger.
+```
+
+```card id=skatepark.parks.back
+title: Back
+what: Goes back to the builder; P, ESC or B on a controller do the same.
+why: Nothing in your park changes by looking here.
+try: Press P twice: you are back where you were.
+```
+
+```card id=skatepark.parks.name
+title: The name
+what: The name this park gets.
+why: Every park gets a name by itself, such as Park 3; with a keyboard you can choose another.
+try: Type the name of the line you like most in it.
+```
+
+```card id=skatepark.parks.keep
+title: Keep
+what: Saves the park under this name; ENTER does the same.
+why: When you already have a park with this name, you are asked first.
+try: Type nothing, and the park gets the name you see in the field.
+```
+
+```card id=skatepark.parks.cancel
+title: Cancel
+what: Goes back without a new name; ESC or B on a controller do the same.
+why: Nothing is saved or changed.
+try: Press it and see that your park is as it was.
+```
+
+```card id=skatepark.parks.question
+title: A question
+what: Something could be lost here, so nothing happens before you choose.
+why: A park that is gone cannot be brought back.
+try: Take the first answer when you are not sure.
 ```
 
 ## The settings panel

@@ -5,7 +5,7 @@
 
 namespace skatepark {
 
-enum class BuildAction { place, turn, remove, undo, view, zoom, ride, previous, next, bar, count };
+enum class BuildAction { place, turn, remove, undo, view, zoom, parks, ride, previous, next, bar, count };
 
 using BuildBindings = kinetra::Bindings<BuildAction>;
 using BuildActions = kinetra::Actions<BuildAction>;
@@ -24,6 +24,7 @@ inline const BuildBindings &build_bindings() {
         result[BuildAction::undo] = {{{Key::u}}, {}};
         result[BuildAction::view] = {{{Key::c}}, {}};
         result[BuildAction::zoom] = {{{Key::v}}, {}};
+        result[BuildAction::parks] = {{{Key::p}}, {}};
         result[BuildAction::ride] = {{{Key::b}}, {}};
         result[BuildAction::previous] = {{{Key::q}}, {}};
         result[BuildAction::next] = {{{Key::e}}, {}};
