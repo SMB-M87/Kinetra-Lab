@@ -133,7 +133,7 @@ BoltHits Projectiles::update_bolts(const float delta, const bool inert, Tracker<
                 victim = &enemy;
             }
         }
-        const auto object = crates.first_hit(segment, Bolt::radius);
+        const auto object = crates.first_hit(segment, Bolt::radius, !own);
         if (object && object->second * kinetra::length(segment.end - segment.start) < nearest) {
             const auto point = segment.start + (segment.end - segment.start) * object->second;
             const auto impulse = bolt.body.velocity * 0.5f;

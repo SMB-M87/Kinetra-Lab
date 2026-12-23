@@ -496,6 +496,32 @@ TEST_CASE("an ally's bolt passes through the player and only pushes a cracked cr
     CHECK(player.health == 100);
 }
 
+TEST_CASE("an ally's bolt passes the crate it starts in and no other, the player's stops there (#480)") {
+    for (const bool own : {false, true})
+        for (const float off : {0.f, 15.f, 28.f, 35.f})
+            for (const float way : {-1.f, 1.f}) {
+                CAPTURE(own);
+                CAPTURE(off);
+                CAPTURE(way);
+                auto world = seeded();
+                quiet(*world);
+                testing::open_map(world->grid());
+                const auto &crate = world->get_objects().front();
+                const auto from = crate.body.position + Vec2{off, 0};
+                auto &enemy = target(*world, 0, from + Vec2{200 * way, 0});
+                if (own)
+                    world->add_bolt(from, Vec2{Ally::shot_speed * way, 0});
+                else
+                    world->add_ally_bolt(from, Vec2{Ally::shot_speed * way, 0});
+                for (int tick = 0; tick < 40; ++tick)
+                    world->update_bolts(1);
+                const bool starts_inside = off < crate.body.radius + Bolt::radius;
+                const bool hits = starts_inside ? !own : way > 0;
+                CHECK(enemy.hits_remaining == (hits ? 2 : 3));
+                CHECK((crate.body.velocity == Vec2{}) == hits);
+            }
+}
+
 TEST_CASE("the player's bolts pass through an ally (#480)") {
     auto world = open_field();
     auto &ally = world->ally();
