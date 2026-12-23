@@ -22,7 +22,7 @@ constexpr std::array<Recorded, 2> native_open_world{
     {{36060, 13966168700396375879U}, {36600, 14056167553921737635U}}};
 
 constexpr std::uint64_t native_layered_world = 18098372406199639121U,
-                        native_turning_world = 347605505409810614U, native_large_world = 491955238074850076U;
+                        native_turning_world = 4292678029309211415U, native_large_world = 491955238074850076U;
 
 std::string stored(const evo::World &world) {
     std::ostringstream out;

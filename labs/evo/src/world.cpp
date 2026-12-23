@@ -447,7 +447,7 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
                 lay_food(*point, FoodSource::grown);
     } else {
         for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
-            grow_piece(false);
+            grow_piece(std::nullopt);
     }
     for (int creature = 0; creature < settings_.founders; ++creature)
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::grazer));
@@ -669,11 +669,11 @@ void World::cover_revealed(bool at_start) {
         plants_->add_square(square, ground, at_start);
 }
 
-kinetra::Aabb World::resource_box(std::mt19937 &random) {
+World::ResourceBox World::resource_box(std::mt19937 &random) {
     if (!open_ || creatures_.empty())
-        return bounds_;
+        return {bounds_};
     const auto index = kinetra::uniform_index(random, static_cast<int>(creatures_.size()));
-    return box_round(creatures_[static_cast<std::size_t>(index)].position);
+    return {box_round(creatures_[static_cast<std::size_t>(index)].position), true};
 }
 
 kinetra::Aabb World::box_round(kinetra::Vec2 center) const {
@@ -695,11 +695,11 @@ kinetra::Aabb World::first_ground() const {
     return ground;
 }
 
-kinetra::Aabb World::region_resource_box(float home_share, std::mt19937 &random) {
+World::ResourceBox World::region_resource_box(float home_share, std::mt19937 &random) {
     if (!settings_.settling)
         return resource_box(random);
-    if (tally_.fires_lit == 0)
-        return first_ground();
+    if (on_first_ground())
+        return {first_ground()};
     auto lived_in = homes();
     std::erase_if(lived_in, [this](kinetra::Vec2 home) {
         const auto box = box_round(home);
@@ -711,13 +711,13 @@ kinetra::Aabb World::region_resource_box(float home_share, std::mt19937 &random)
     if (!at_home || lived_in.empty())
         return resource_box(random);
     const auto index = kinetra::uniform_index(random, static_cast<int>(lived_in.size()));
-    return box_round(lived_in[static_cast<std::size_t>(index)]);
+    return {box_round(lived_in[static_cast<std::size_t>(index)])};
 }
 
-kinetra::Vec2 World::resource_point(float margin, std::mt19937 &random) {
+World::ResourcePoint World::resource_point(float margin, std::mt19937 &random) {
     constexpr float food_home_share = 0.7f;
-    return free_point(
-        margin, has_regions() ? region_resource_box(food_home_share, random) : resource_box(random), random);
+    const auto box = has_regions() ? region_resource_box(food_home_share, random) : resource_box(random);
+    return {free_point(margin, box.area, random), box.round_creature};
 }
 
 bool World::far_from_creatures(kinetra::Vec2 point) const {
@@ -1473,12 +1473,24 @@ void World::breed_and_die() {
 void World::grow_food() {
     const float own = settings_.food_per_second * rules_.food_share;
     const float rate = drought_ticks_ > 0 ? own * settings_.drought_factor : own;
-    food_due_ += (climate_ ? rate * climate_->richest() : rate) * settings_.tick_seconds;
+    const auto season = climate_ ? std::optional(food_season()) : std::nullopt;
+    food_due_ += (season ? rate * season->most : rate) * settings_.tick_seconds;
     while (food_due_ >= 1) {
         food_due_ -= 1;
-        if (climate_ || make_room())
-            grow_piece(climate_.has_value());
+        if (season || make_room())
+            grow_piece(season);
     }
+}
+
+World::FoodSeason World::food_season() const {
+    constexpr double leanest = 0.01;
+    if (!open_ || creatures_.empty() || !patches_.empty() || on_first_ground())
+        return {1, climate_->richest()};
+    double sum = 0;
+    for (const auto &creature : creatures_)
+        sum += static_cast<double>(climate_->season(ticks_, creature.position));
+    const auto mean = static_cast<float>(std::max(leanest, sum / static_cast<double>(creatures_.size())));
+    return {mean, climate_->richest() / std::min(1.f, mean)};
 }
 
 bool World::make_room() {
@@ -1557,28 +1569,32 @@ bool World::fruit_fits(kinetra::Vec2 point) const {
            !in_gate(point, settings_.food_radius);
 }
 
-void World::grow_piece(bool in_season) {
+void World::grow_piece(const std::optional<FoodSeason> &season) {
     const bool chosen = settings_.ground.mode == GroundMode::on;
-    const auto falls_at = [&](kinetra::Vec2 point) {
-        if (!in_season)
+    const auto falls_at = [&](const ResourcePoint &point) {
+        if (!season)
             return true;
         const float draw = kinetra::uniform_unit(placement_);
-        return draw * climate_->richest() < climate_->season(ticks_, point) && make_room();
+        const float usual = point.round_creature ? season->round_creatures : 1;
+        return draw * season->most * usual < climate_->season(ticks_, point.at) && make_room();
     };
     const auto grow = [&](auto draw_place, std::optional<kinetra::Vec2> center) {
         std::array<kinetra::Vec2, ground_choices> places;
+        std::array<bool, ground_choices> round_creature{};
         std::size_t drawn = 0;
         for (std::size_t attempt = 0; attempt < (chosen ? ground_choices : 1); ++attempt) {
-            const auto place = draw_place(attempt == 0 ? placement_ : ground_->random());
-            if (!has_regions() || clear(place, settings_.food_radius))
-                places[drawn++] = place;
+            const ResourcePoint place = draw_place(attempt == 0 ? placement_ : ground_->random());
+            if (has_regions() && !clear(place.at, settings_.food_radius))
+                continue;
+            places[drawn] = place.at;
+            round_creature[drawn++] = place.round_creature;
         }
         if (drawn == 0)
-            return center && falls_at(*center);
+            return center && falls_at({*center});
         const auto choice =
             chosen ? ground_->choose(std::span(places).first(drawn)) : std::optional<std::size_t>{0};
         const auto point = places[choice.value_or(0)];
-        if (!falls_at(point))
+        if (!falls_at({point, round_creature[choice.value_or(0)]}))
             return false;
         if (!choice)
             ground_->refuse();
@@ -1595,9 +1611,9 @@ void World::grow_piece(bool in_season) {
     }
     auto &patch = patches_[next_patch_];
     next_patch_ = (next_patch_ + 1) % patches_.size();
-    const auto in_patch = [&](std::mt19937 &random) { return patch_point(patch, random); };
+    const auto in_patch = [&](std::mt19937 &random) { return ResourcePoint{patch_point(patch, random)}; };
     if (grow(in_patch, patch.center) && ++patch.grown >= settings_.patch_pieces)
-        patch = {resource_point(settings_.patch_radius, placement_)};
+        patch = {resource_point(settings_.patch_radius, placement_).at};
 }
 
 kinetra::Vec2 World::patch_point(const Patch &patch, std::mt19937 &random) {

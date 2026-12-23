@@ -148,7 +148,8 @@ evo::World with_camp(const evo::WorldSettings &settings, const Site &site, float
     const auto at = ' ' + hex(site.center.x) + ' ' + hex(site.center.y) + ' ';
     camp += site.field ? " 1" + at + "6 " + hex(settings.ripen_seconds) : " 0";
     camp += site.kiln ? " 1" + at + hex(settings.smelt_seconds) + " 0" : " 0";
-    auto text = changed(stored(world), "\ncamps 0", camp + " 0");
+    camp += settings.habitat == evo::Habitat::regions ? " 0 0" : " 0";
+    auto text = changed(stored(world), "\ncamps 0", camp);
     if (worn != 1)
         text = with_cells(text, {{0, 0}}, worn);
     return restored(text, settings);
@@ -432,6 +433,62 @@ TEST_CASE("the ash of a burning fire feeds the camp's cell (#632)") {
     CHECK(burning.ground()->richness(there) == 1);
     CHECK(plain.ground()->richness(here) == 1);
     CHECK(cold.ground()->richness(here) == 1);
+}
+
+TEST_CASE("a fire feeds its cell on the river's bank as fast as in the meadow (#632)") {
+    auto settings = camp_ground();
+    settings.habitat = evo::Habitat::regions;
+    settings.half_extents = evo::WorldSettings{}.half_extents;
+    settings.start = evo::Region::river;
+    settings.ground.ash = evo::GroundSettings{}.ash;
+    const auto bank = evo::region_place(evo::Region::river).start;
+    constexpr kinetra::Vec2 meadow{-20, 4};
+    REQUIRE(evo::ground_place(settings.ground, bank).recovery == 2);
+    REQUIRE(evo::ground_place(settings.ground, meadow).recovery == 1);
+    for (const auto fire : {bank, meadow}) {
+        CAPTURE(fire.x);
+        auto burning = with_camp(settings, {fire, true}), cold = with_camp(settings, {fire, false});
+        for (auto *world : {&burning, &cold})
+            run(*world, 60 * 60);
+        REQUIRE(burning.camps().size() == 1);
+        REQUIRE(burning.camps()[0].fire);
+        CHECK(burning.ground()->richness(fire) == doctest::Approx(1 + 60 * (1.5f - 1) / 300).epsilon(0.005));
+        CHECK(cold.ground()->richness(fire) == 1);
+    }
+}
+
+TEST_CASE("fed ground fades alike everywhere, and what wears a place is held against its own recovery "
+          "(#632)") {
+    constexpr kinetra::Vec2 meadow{4, 4}, bank{12, 4}, rift{-124, 4};
+    const evo::GroundSettings settings;
+    const auto after = [&](kinetra::Vec2 point, float start, auto each_second) {
+        evo::Ground ground(settings, 14, {32, 20}, 1, true);
+        const float own = ground.richness(point);
+        ground.enrich(point, start);
+        for (int second = 0; second < 30; ++second) {
+            each_second(ground);
+            ground.recover();
+        }
+        return ground.richness(point) - own;
+    };
+    const auto rest = [](evo::Ground &) {};
+    for (const auto point : {meadow, bank})
+        CHECK(after(point, 0.3f, rest) == doctest::Approx(0.3f - 30 / 300.f).epsilon(1e-3));
+
+    const auto kiln = [&](kinetra::Vec2 at) { return [at](evo::Ground &ground) { ground.smoke(at, 1); }; };
+    CHECK(after(meadow, 0, kiln(meadow)) == doctest::Approx(-30 * (1.5f - 1) / 300).epsilon(1e-3));
+    CHECK(after(bank, 0, kiln(bank)) == 0);
+    CHECK(after(rift, 0, kiln(rift)) == doctest::Approx(-30 * (1.5f - 0.25f) / 300).epsilon(1e-3));
+
+    const auto two = [](kinetra::Vec2 at) {
+        return [at](evo::Ground &ground) {
+            ground.tread(at);
+            ground.tread(at);
+        };
+    };
+    CHECK(after(meadow, 0, two(meadow)) == 0);
+    CHECK(after(bank, 0, two(bank)) == 0);
+    CHECK(after(rift, 0, two(rift)) == doctest::Approx(-30 * (0.4f - 0.25f) / 300).scale(0).epsilon(1e-2));
 }
 
 TEST_CASE("the smoke of a working kiln wears the cells it reaches (#632)") {
