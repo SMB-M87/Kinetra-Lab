@@ -9,7 +9,7 @@ target_link_libraries(kinetra_skatepark_saves PUBLIC kinetra_skatepark_logic kin
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_tests PREFIX kinetra_skatepark
         SOURCES tests/builder_tests.cpp tests/control_tests.cpp tests/first_minute_tests.cpp
-            tests/grass_tests.cpp tests/park_change_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
+            tests/grass_tests.cpp tests/on_the_board_tests.cpp tests/park_change_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
             tests/pieces_tests.cpp tests/reference_park_tests.cpp tests/rider_pose_tests.cpp
             tests/rider_tests.cpp tests/trick_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
@@ -25,7 +25,7 @@ if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_skatepark_presentation src/presentation/appearance.cpp
         src/presentation/board_turn.cpp src/presentation/build_bar.cpp src/presentation/build_camera.cpp
         src/presentation/build_ghost.cpp src/presentation/build_mode.cpp src/presentation/murals.cpp
-        src/presentation/paints.cpp src/presentation/park_model.cpp src/presentation/parks_screen.cpp
+        src/presentation/paints.cpp src/presentation/park_files.cpp src/presentation/park_model.cpp src/presentation/parks_screen.cpp
         src/presentation/ride_camera.cpp
         src/presentation/ride_screen.cpp src/presentation/ride_sound.cpp src/presentation/rider_model.cpp
         src/presentation/session.cpp src/presentation/skateboard.cpp
@@ -36,8 +36,11 @@ if(KINETRA_BUILD_RUNTIME)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
             SOURCES tests/board_turn_tests.cpp tests/build_screen_tests.cpp tests/look_tests.cpp tests/parks_screen_tests.cpp
+                tests/parks_sharing_tests.cpp
                 tests/play_tests.cpp tests/ride_sound_tests.cpp tests/rider_model_tests.cpp
             LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
+        target_compile_definitions(kinetra_skatepark_play_tests PRIVATE
+            SKATEPARK_TEST_RECORDS="${CMAKE_CURRENT_SOURCE_DIR}/tests/records")
         kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
     endif()
 endif()
