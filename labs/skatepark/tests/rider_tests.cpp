@@ -785,3 +785,72 @@ TEST_CASE("A rider who was just placed, at the start or after a fall, is not in 
         ride.go(feel::tick_seconds);
     CHECK_FALSE(ride.rider.airborne());
 }
+
+namespace {
+
+std::vector<kinetra::Vec2> slopes_of_the_land_wide_enough_to_stand_on(const Park &park) {
+    const auto whole = park_scene(park), land = park_scene({park.front()});
+    const auto &grid = park.front().grid;
+    constexpr float level = 0.9995f, same = 0.9999f, reach = 0.25f, sky = 100;
+    const auto normal_at = [&whole, &land](kinetra::Vec2 place) {
+        const kinetra::Ray3 down_from_the_sky{kinetra::at_height(place, sky), {0, 0, -1}};
+        const auto top = whole.scene.cast(down_from_the_sky, 2 * sky);
+        const auto earth = land.scene.cast(down_from_the_sky, 2 * sky);
+        const bool bare = top && earth && std::abs(top->distance - earth->distance) < 0.001f;
+        return bare ? top->surface.normal : kinetra::Vec3{};
+    };
+    std::vector<kinetra::Vec2> found;
+    for (std::size_t i = 0; i + 1 < grid.across.size(); ++i)
+        for (std::size_t j = 0; j + 1 < grid.along.size(); ++j)
+            for (const float share : {0.3f, 0.7f}) {
+                const kinetra::Vec2 place{std::lerp(grid.across[i], grid.across[i + 1], share),
+                                          std::lerp(grid.along[j], grid.along[j + 1], share)};
+                const auto normal = normal_at(place);
+                bool wide = normal.z > 0 && normal.z < level;
+                for (int turn = 0; turn < 8 && wide; ++turn)
+                    wide = dot(normal_at(place + heading(turn) * reach), normal) > same;
+                if (wide)
+                    found.push_back(place);
+            }
+    return found;
+}
+
+void check_that_a_push_moves(Ride &ride, const Spot &start) {
+    constexpr float well_moved = 0.5f;
+    constexpr int most_steps = 3 * feel::ticks_per_second;
+    CAPTURE(start.place.x);
+    CAPTURE(start.place.y);
+    CAPTURE(start.turn);
+    ride.rider = Rider(ride.place.scene, start);
+    for (const bool again : {false, true}) {
+        CAPTURE(again);
+        if (again)
+            ride.rider.step(ride.place.scene, {.restart = true});
+        int steps = 0;
+        for (; steps < most_steps && kinetra::length(ride.at() - start.place) < well_moved; ++steps)
+            ride.rider.step(ride.place.scene, up);
+        CHECK(steps < most_steps);
+        CHECK(ride.rider.state().falls == 0);
+    }
+}
+
+}
+
+TEST_CASE("A push moves a rider who starts or restarts on a slope of the reference park's land") {
+    const Park park = reference_park();
+    Ride ride(park);
+    const auto places = slopes_of_the_land_wide_enough_to_stand_on(park);
+    REQUIRE(places.size() >= 10);
+    for (const auto place : places)
+        for (const int turn : {0, 2, 4, 6})
+            check_that_a_push_moves(ride, {.place = place, .turn = turn});
+    check_that_a_push_moves(ride, {.place = {11.6f, 2.3f}, .turn = 4});
+    check_that_a_push_moves(ride, {.place = {0, 15.2f}, .turn = 6});
+}
+
+TEST_CASE("A push moves a rider who starts or restarts on the slope of a bank in a built park") {
+    Ride ride({ground(), bank(1, 4)});
+    REQUIRE(standing_at(ride.place.scene, {}).position.z > 0.2f);
+    for (int turn = 0; turn < 8; ++turn)
+        check_that_a_push_moves(ride, {.turn = turn});
+}
