@@ -89,11 +89,15 @@ std::string shared_name(std::string name) {
     return std::string(trimmed(first_points(trimmed(name), longest_floor_name)));
 }
 
-nlohmann::json shallow_document(std::string_view text) {
-    const auto shallow = [](int depth, nlohmann::json::parse_event_t, const nlohmann::json &) {
-        return depth <= deepest_json;
-    };
-    return nlohmann::json::parse(text, shallow, false);
+void empty_below(nlohmann::json &value, int levels) {
+    if (!value.is_structured())
+        return;
+    if (levels == 0) {
+        value = nullptr;
+        return;
+    }
+    for (auto &child : value)
+        empty_below(child, levels - 1);
 }
 
 bool has_property(const nlohmann::json &document, std::string_view name) {
@@ -131,7 +135,8 @@ std::string damage(std::string_view reason, std::string_view where) {
 FloorFile decoded(std::string entry, std::string text) {
     kinetra_lab::MemoryStore copy;
     copy.write("floor", text);
-    const auto document = floor_format().read(copy, "floor", {});
+    auto document = floor_format().read(copy, "floor", {});
+    empty_below(document.data, deepest_json);
     if (document.status == Document::Read::newer) {
         auto file = unreadable(std::move(entry), "A newer Kinetra-Lab made this file");
         file.state = FloorState::newer;
@@ -486,10 +491,10 @@ OpenedFloor FloorFiles::take_in(std::string_view text, std::string_view file_nam
     };
     if (text.size() > largest_blueprint_file)
         return refused("This file is larger than 8 MB");
-    const auto document = shallow_document(text);
+    const auto document = nlohmann::json::parse(text, nullptr, false);
     std::optional<Blueprint> floor;
     if (kept_floor(document)) {
-        auto kept = decoded(std::string(floors_folder) + where, document.dump());
+        auto kept = decoded(std::string(floors_folder) + where, std::string(text));
         if (!kept.floor)
             return refused(kept.trouble);
         floor = std::move(kept.floor);

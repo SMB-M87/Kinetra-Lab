@@ -997,3 +997,27 @@ TEST_CASE("a file refused while a floor's panel is open leaves that panel usable
     screen.click("i4sim.floor.run");
     CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
 }
+
+TEST_CASE("a floor of yours opens with whatever else stands in it, however deep") {
+    constexpr std::size_t deep = 1 << 18;
+    const auto notes = R"("notes":)" + std::string(deep, '[') + std::string(deep, ']') + ",";
+    const auto store = std::make_shared<FailingStore>();
+    const auto mine = keep_floor(store);
+    const auto text = store->kept.at(mine.entry);
+    for (const std::string_view inside : {"{", "\"data\": {", "\"blueprint\": {"}) {
+        CAPTURE(inside);
+        const auto at = text.find(inside);
+        REQUIRE(at != std::string::npos);
+        auto noted = text;
+        noted.insert(at + inside.size(), notes);
+        store->kept.at(mine.entry) = noted;
+        const auto listed = kept_in(store);
+        REQUIRE(listed.size() == 1);
+        CHECK(listed[0].state == FloorState::saved);
+        CHECK(listed[0].floor == mine.floor);
+        const auto opened = FloorFiles(std::make_shared<FailingStore>()).take_in(noted, "noted.json");
+        CHECK(opened.refusal.empty());
+        REQUIRE(opened.file.has_value());
+        CHECK(opened.file->floor == mine.floor);
+    }
+}
