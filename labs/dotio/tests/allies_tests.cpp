@@ -1,3 +1,4 @@
+#include "dotio/application.h"
 #include "dotio/entities/ally.h"
 #include "dotio/entities/cages.h"
 #include "dotio/entities/crates.h"
@@ -12,6 +13,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -651,4 +653,306 @@ TEST_CASE("the draws of an ally take no number that spawns, enemies or other gif
         return result;
     };
     CHECK(drawn(true) == drawn(false));
+}
+
+TEST_CASE("an enemy that hides and shows itself again draws no earlier shot from an ally (#480)") {
+    auto world = open_field();
+    auto &ally = world->ally();
+    ally.free(cell_center(20, 20));
+    target(*world, 0, cell_center(20, 24));
+    std::vector<int> shots;
+    std::size_t before = 0;
+    for (int tick = 0; tick < 400; ++tick) {
+        const bool hidden = tick % 60 >= 30;
+        world->grid().set_cell(20, 22, hidden);
+        if (tick % 3 == 0) {
+            ally.tick();
+            if (tick % 60 == 33)
+                CHECK(ally.is<Follow>());
+        }
+        if (world->get_ally_bolts().next() != before) {
+            before = world->get_ally_bolts().next();
+            shots.push_back(tick);
+        }
+        ally.update(1);
+    }
+    CHECK(shots == std::vector{3, 183, 363});
+}
+
+TEST_CASE("the ally of the next cage starts anew, whatever the one before it went through (#480)") {
+    auto world = open_field();
+    auto &ally = world->ally();
+    ally.free(cell_center(20, 20));
+    auto &enemy = target(*world, 0, cell_center(20, 17));
+    ally.tick();
+    ally.tick();
+    REQUIRE(ally.shot_wait() > 0);
+    REQUIRE(ally.facing().x < 0);
+    for (int hit = 0; hit < Ally::full_hits; ++hit)
+        ally.hit();
+    for (int tick = 0; tick < Fall::ticks; ++tick)
+        ally.update(1);
+    REQUIRE(ally.is<Held>());
+    const auto bolts = bolts_in(world->get_ally_bolts());
+    ally.free(cell_center(21, 21));
+    CHECK(ally.hits_left() == 10);
+    CHECK(ally.gift_wait() == 45 * 60);
+    CHECK(ally.body.velocity == Vec2{});
+    CHECK(ally.body.position == cell_center(21, 21));
+    enemy.body.position = cell_center(21, 24);
+    ally.tick();
+    ally.tick();
+    CHECK(bolts_in(world->get_ally_bolts()) == bolts + 1);
+}
+
+TEST_CASE("of twelve arrows in one tick ten fell the ally, once, and two fly on to the player (#480)") {
+    auto world = open_field();
+    auto &ally = world->ally();
+    ally.free(cell_center(20, 25));
+    world->get_player().body.position = cell_center(20, 26);
+    for (int arrow = 0; arrow < 12; ++arrow)
+        world->add_arrow(cell_center(20, 24), {300, 0});
+    world->update_arrows(1, false);
+    CHECK(ally.is<Fall>());
+    CHECK(ally.hits_left() == 0);
+    CHECK(ally.health() == 0);
+    CHECK(count(*world, MomentKind::ally_fallen) == 1);
+    CHECK(count(*world, MomentKind::player_hit) == 2);
+}
+
+TEST_CASE("an arrow shot by an enemy that stands in an ally stops at the ally (#480)") {
+    auto world = open_field();
+    auto &ally = world->ally();
+    ally.free(cell_center(20, 25));
+    world->add_arrow(ally.body.position + Vec2{-5, 3}, {-20, 0});
+    world->update_arrows(1, false);
+    CHECK_FALSE(world->get_arrows()[0].is_active);
+    CHECK(ally.hits_left() == Ally::full_hits - 1);
+}
+
+TEST_CASE("a crate stops an arrow before an ally behind it, and an ally stops one before a crate (#480)") {
+    for (const bool ally_first : {false, true}) {
+        CAPTURE(ally_first);
+        auto world = seeded();
+        quiet(*world);
+        testing::open_map(world->grid());
+        REQUIRE_FALSE(world->get_objects().empty());
+        const auto &crate = world->get_objects().front();
+        const auto at = crate.body.position;
+        world->get_player().body.position = at + Vec2{0, 900};
+        world->ally().free(at + Vec2{ally_first ? -150.f : 150.f, 0});
+        world->add_arrow(at - Vec2{300, 0}, {600, 0});
+        world->update_arrows(1, false);
+        CHECK_FALSE(world->get_arrows()[0].is_active);
+        CHECK(world->ally().hits_left() == Ally::full_hits - (ally_first ? 1 : 0));
+        CHECK((crate.body.velocity.x > 0) == !ally_first);
+    }
+}
+
+TEST_CASE("an ally walks through a crate on its way and leaves it where it is (#480)") {
+    auto world = seeded();
+    quiet(*world);
+    testing::open_map(world->grid());
+    REQUIRE_FALSE(world->get_objects().empty());
+    const auto &crate = world->get_objects().front();
+    const auto at = crate.body.position;
+    world->get_player().body.position = at + Vec2{300, 0};
+    auto &ally = world->ally();
+    ally.free(at - Vec2{200, 0});
+    for (int tick = 0; tick < 240; ++tick) {
+        if (tick % 3 == 0)
+            ally.tick();
+        ally.update(1);
+        world->update_objects(1);
+    }
+    CHECK(ally.body.position.x > at.x + 200);
+    CHECK(crate.body.position == at);
+    CHECK(crate.body.velocity == Vec2{});
+}
+
+TEST_CASE("a wall stops an ally's bolt before the enemy behind it (#480)") {
+    auto world = open_field();
+    auto &enemy = target(*world, 0, cell_center(20, 24));
+    world->grid().set_cell(20, 22, 1);
+    world->add_ally_bolt(cell_center(20, 20), {500, 0});
+    world->update_bolts(1);
+    CHECK(enemy.hits_remaining == 3);
+    CHECK(bolts_in(world->get_ally_bolts()) == 0);
+}
+
+TEST_CASE("an ally that shoots on after the player's death adds no kill and no gift to the round (#480)") {
+    for (const bool elite : {false, true}) {
+        CAPTURE(elite);
+        auto world = open_field();
+        world->set_after_death(AfterDeath::wait);
+        world->settings().kill_gift_chance = 1;
+        auto &ally = world->ally();
+        ally.free(cell_center(20, 20));
+        auto &enemy = target(*world, 0, cell_center(20, 23), 1);
+        enemy.set_elite(elite);
+        enemy.hits_remaining = 1;
+        world->end_round(DeathCause::arrow, {1, 0});
+        world->clear_moments();
+        for (int tick = 0; tick < 60 && enemy.is_active; ++tick) {
+            if (tick % 3 == 0)
+                ally.tick();
+            world->update_bolts(1);
+            ally.update(1);
+        }
+        CHECK_FALSE(enemy.is_active);
+        CHECK(world->round_kills() == 0);
+        CHECK(world->gifts().empty());
+        CHECK(world->moments().empty());
+        CHECK(world->get_player().kills == 1);
+    }
+}
+
+TEST_CASE("the gift that came due in a fight is drawn once the ally follows again (#480)") {
+    auto world = open_field();
+    auto &ally = world->ally();
+    ally.free(cell_center(20, 20));
+    auto &enemy = target(*world, 0, cell_center(20, 23));
+    ally.tick();
+    REQUIRE(ally.is<Fight>());
+    for (int tick = 0; tick < 50 * 60; ++tick)
+        ally.update(1);
+    ally.tick();
+    REQUIRE(ally.gift_wait() == 0);
+    enemy.is_active = false;
+    ally.tick();
+    ally.tick();
+    CHECK(ally.is<Follow>());
+    CHECK(ally.gift_wait() == 45 * 60);
+}
+
+TEST_CASE("a shift of the window moves an ally, its way and its bolts with the maze (#480)") {
+    auto world = seeded(2001);
+    quiet(*world);
+    auto &player = world->get_player();
+    auto &ally = world->ally();
+    std::mt19937 random(3);
+    for (int attempt = 0; attempt < 200 && !ally.route().following(); ++attempt) {
+        player.body.position = Grid::center_of(world->grid().generate_grid_entry({110, 110}, random));
+        const auto cell = Grid::cell_of(player.body.position);
+        if (cell.row <= 106 || cell.column <= 106)
+            continue;
+        ally.free(
+            Grid::center_of(world->grid().generate_grid_entry({cell.row - 3, cell.column - 3}, random)));
+        ally.tick();
+    }
+    REQUIRE(ally.route().following());
+    world->add_ally_bolt(ally.body.position + Vec2{5, 0}, {3, 4});
+    const auto placed = [&] {
+        const auto offset = world->world_offset();
+        std::vector<Vec2> places{ally.body.position + offset, *ally.route().goal() + offset,
+                                 world->get_ally_bolts()[0].body.position + offset};
+        for (const auto point : ally.route().route())
+            places.push_back(point + offset);
+        return places;
+    };
+    const auto before = placed();
+    REQUIRE(before.size() > 4);
+    REQUIRE(world->stream_around_player().x > 0);
+    const auto after = placed();
+    REQUIRE(after.size() == before.size());
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        CAPTURE(i);
+        CHECK(kinetra::length(after[i] - before[i]) < 0.1f);
+    }
+    CHECK(world->get_ally_bolts()[0].body.velocity == Vec2{3, 4});
+    for (int hit = 0; hit < Ally::full_hits; ++hit)
+        ally.hit();
+    REQUIRE(ally.is<Fall>());
+    const auto fell = ally.body.position + world->world_offset();
+    player.body.position = cell_center(40, 77);
+    REQUIRE(world->stream_around_player().y < 0);
+    CHECK(kinetra::length(ally.body.position + world->world_offset() - fell) < 0.1f);
+}
+
+TEST_CASE("an ally stands beside a player who jumps far across the maze three ticks later (#480)") {
+    for (int phase = 0; phase < 3; ++phase) {
+        CAPTURE(phase);
+        Application game(42);
+        auto &world = game.simulation();
+        kinetra::Camera2D view;
+        view.viewport = {1280, 720};
+        world.ally().free(world.get_player().body.position);
+        for (int tick = 0; tick < 6 + phase; ++tick)
+            game.advance(1.0 / 60, {}, view);
+        world.get_player().body.position += Vec2{70 * Grid::cell_size, 0};
+        for (int tick = 0; tick < 3; ++tick)
+            game.advance(1.0 / 60, {}, view);
+        REQUIRE(world.ally().is_active);
+        CHECK(kinetra::length(world.ally().body.position - world.get_player().body.position) <
+              Grid::cell_size);
+    }
+}
+
+TEST_CASE("in whole rounds the ally keeps its rules from cage to cage, tick by tick (#480)" *
+          doctest::test_suite("long")) {
+    int fallen = 0, shots = 0;
+    for (const std::uint32_t seed : {3u, 11u, 2001u}) {
+        CAPTURE(seed);
+        Application game(seed, Difficulty::hard);
+        auto &world = game.simulation();
+        auto &player = world.get_player();
+        auto &ally = world.ally();
+        kinetra::Camera2D view;
+        view.viewport = {1280, 720};
+        std::size_t opened = 0;
+        int hits_left = 0, wait = 0, since_shot = 0, since_jump = 0, falling = 0;
+        bool active = false;
+        for (int tick = 0; tick < 2400; ++tick) {
+            CAPTURE(tick);
+            player.health = player.max_health;
+            const bool jumps = tick % 400 == 200;
+            if (!ally.is_active || jumps)
+                for (const auto &cage : world.cages().all())
+                    if (!cage.opened) {
+                        player.body.position = cage.position;
+                        break;
+                    }
+            if (ally.standing() && tick % 60 == 0)
+                world.add_arrow(ally.body.position, {8, 0});
+            const float angle = float(tick / 90) * 2.4f;
+            Commands commands;
+            commands.direction = {std::cos(angle), std::sin(angle)};
+            game.advance(1.0 / 60, commands, view);
+            REQUIRE(world.reset_count() == 0);
+            const bool freed = ally.is_active && !active;
+            REQUIRE(world.cages().opened().size() == opened + (freed ? 1 : 0));
+            opened = world.cages().opened().size();
+            ++since_shot;
+            if (freed) {
+                hits_left = Ally::full_hits;
+                since_shot = Ally::ticks_per_shot;
+                wait = 0;
+            }
+            if (active && !ally.is_active) {
+                ++fallen;
+                CHECK(falling == 30);
+                falling = 0;
+            }
+            active = ally.is_active;
+            if (!active)
+                continue;
+            REQUIRE(ally.hits_left() <= hits_left);
+            hits_left = ally.hits_left();
+            REQUIRE(ally.standing() == (hits_left > 0));
+            falling += ally.is<Fall>();
+            REQUIRE_FALSE(in_wall(world, ally));
+            since_jump = jumps ? 0 : since_jump + 1;
+            if (ally.standing() && since_jump >= 3)
+                REQUIRE(kinetra::length(ally.body.position - player.body.position) <
+                        Ally::farthest + Grid::cell_size);
+            if (ally.shot_wait() > wait) {
+                REQUIRE(since_shot >= Ally::ticks_per_shot);
+                since_shot = 0;
+                ++shots;
+            }
+            wait = ally.shot_wait();
+        }
+    }
+    CHECK(fallen >= 6);
+    CHECK(shots >= 5);
 }

@@ -871,6 +871,24 @@ TEST_CASE("a branch keeps the settings a program changed in the run") {
     }
 }
 
+TEST_CASE("observe shows an ally fall for half a second at no health, and then no ally (#480)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    const auto seen = [&] { return kinetra::parse_json(*control.execute("observe")).at("data").at("ally"); };
+    world.free_ally(world.cages().all().front());
+    for (int hit = 0; hit < dotio::Ally::full_hits; ++hit)
+        world.ally().hit();
+    for (int tick = 0; tick < 30; ++tick) {
+        CAPTURE(tick);
+        REQUIRE_FALSE(seen().is_null());
+        CHECK(seen().at("state").text() == "FALL");
+        CHECK(seen().at("health").integer() == 0);
+        world.ally().update(1);
+    }
+    CHECK(seen().is_null());
+}
+
 TEST_CASE("a branch keeps the gifts, the crates, the elites, the ally, the cages, the wait for aid and the "
           "dice, and plays on as the run") {
     dotio::ControlledRun run(42, dotio::Difficulty::hard);
