@@ -9,6 +9,7 @@
 namespace skatepark::look {
 
 inline constexpr std::array<std::size_t, 3> rider_choices{8, 4, 2};
+inline constexpr std::size_t first_riders = 4;
 inline constexpr std::size_t most_triangles = 150000;
 
 inline constexpr float drone_away = 7, drone_tilt = 1.18f, drone_lowest = 1.62f, drone_highest = 0.12f;

@@ -5,12 +5,12 @@ add_library(kinetra_skatepark_logic src/builder.cpp src/frame_room.cpp src/grass
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
-add_library(kinetra_skatepark_saves src/park_file.cpp src/park_shelf.cpp)
+add_library(kinetra_skatepark_saves src/park_file.cpp src/park_shelf.cpp src/unsaved_park.cpp)
 target_link_libraries(kinetra_skatepark_saves PUBLIC kinetra_skatepark_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_tests PREFIX kinetra_skatepark
         SOURCES tests/builder_tests.cpp tests/control_tests.cpp tests/first_minute_tests.cpp
-            tests/grass_tests.cpp tests/park_change_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
+            tests/grass_tests.cpp tests/on_the_board_tests.cpp tests/park_change_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
             tests/picture_detail_tests.cpp tests/pieces_tests.cpp tests/reference_park_tests.cpp
             tests/rider_pose_tests.cpp tests/rider_tests.cpp tests/riders_tests.cpp tests/trick_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
@@ -20,7 +20,8 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_riders_tests PREFIX kinetra_skatepark_riders
         SOURCES tests/riders_soak_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS soak TIMEOUT 2400)
     kinetra_add_doctest(kinetra_skatepark_park_file_tests PREFIX kinetra_skatepark_park_file
-        SOURCES tests/park_file_tests.cpp tests/park_shelf_tests.cpp LIBRARIES kinetra_skatepark_saves Kinetra::Control)
+        SOURCES tests/park_file_tests.cpp tests/park_shelf_tests.cpp tests/unsaved_park_tests.cpp
+        LIBRARIES kinetra_skatepark_saves Kinetra::Control)
     target_compile_definitions(kinetra_skatepark_park_file_tests PRIVATE
         SKATEPARK_TEST_RECORDS="${CMAKE_CURRENT_SOURCE_DIR}/tests/records")
 endif()
@@ -41,7 +42,7 @@ if(KINETRA_BUILD_RUNTIME)
         kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
             SOURCES tests/board_turn_tests.cpp tests/build_screen_tests.cpp tests/look_tests.cpp tests/parks_screen_tests.cpp
                 tests/parks_sharing_tests.cpp
-                tests/play_tests.cpp tests/ride_sound_tests.cpp tests/rider_model_tests.cpp
+                tests/play_tests.cpp tests/ride_sound_tests.cpp tests/rider_model_tests.cpp tests/unsaved_offer_tests.cpp
             LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         target_compile_definitions(kinetra_skatepark_play_tests PRIVATE
             SKATEPARK_TEST_RECORDS="${CMAKE_CURRENT_SOURCE_DIR}/tests/records")

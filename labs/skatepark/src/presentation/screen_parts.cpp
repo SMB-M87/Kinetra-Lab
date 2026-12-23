@@ -17,7 +17,7 @@ namespace {
 namespace ui = kinetra::ui;
 using kinetra::Vec2;
 
-constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5, least_share = 0.78f;
+constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5, least_share = 0.84f, next_row = 36;
 
 std::optional<std::size_t> pressed_by(const kinetra::Input &input, const kinetra::PointState &point,
                                       kinetra::Device device, std::span<const ui::Rect> rects) {
@@ -34,44 +34,34 @@ std::optional<std::size_t> pressed_by(const kinetra::Input &input, const kinetra
 
 }
 
-std::vector<ui::Rect> button_rects(std::span<const ScreenButton> buttons, Vec2 viewport,
-                                   kinetra::GifButton gif) {
-    using Bar = kinetra::SettingsOverlay;
-    const float left = std::max(Bar::help_button_right, Bar::gif_cell(gif).right()) + button_gap;
-    const float room = viewport.x - Bar::toolbar_inset - left;
-    const auto share_of = [room](std::span<const ScreenButton> row) {
-        float wide = 0;
-        for (const auto &button : row)
-            wide += button.width;
-        return std::max(room - button_gap * static_cast<float>(row.size() - 1), 0.f) / wide;
-    };
-    std::vector<ui::Rect> rects;
-    rects.reserve(buttons.size());
-    float top = Bar::toolbar_inset, share = 1;
-    while (rects.size() < buttons.size()) {
-        const auto rest = buttons.subspan(rects.size());
-        std::size_t taken = rest.size();
-        while (taken > 1 && share_of(rest.first(taken)) < least_share)
-            --taken;
-        const auto row = rest.first(taken);
-        share = taken < rest.size() ? share_of(row) : std::min(share_of(row), share);
-        float at = viewport.x - Bar::toolbar_inset + button_gap;
-        for (const auto &button : row)
-            at -= share * button.width + button_gap;
-        for (const auto &button : row) {
-            const float width = share * button.width;
-            rects.push_back({{at, top}, {width, Bar::toolbar_height - 2 * Bar::toolbar_inset}});
-            at += width + button_gap;
+std::vector<ui::Rect> button_rects(std::span<const ScreenButton> buttons, Vec2 viewport) {
+    constexpr float inset = kinetra::SettingsOverlay::toolbar_inset;
+    std::vector<ui::Rect> rects(buttons.size());
+    constexpr float row = kinetra::SettingsOverlay::toolbar_height;
+    const float left = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).right() + button_gap;
+    float words = 0;
+    for (const auto &button : buttons)
+        words += button.width;
+    const float gaps = button_gap * static_cast<float>(std::max<std::size_t>(buttons.size(), 1) - 1);
+    const float room = (viewport.x - inset - left - gaps) / words;
+    const float share = room < least_share ? 1.f : std::min(room, 1.f);
+    float right = viewport.x - inset, top = inset;
+    for (std::size_t i = buttons.size(); i-- > 0;) {
+        const float width = share * buttons[i].width;
+        if (right - width < left - 0.01f && right < viewport.x - inset) {
+            right = viewport.x - inset;
+            top += next_row;
         }
-        top += Bar::toolbar_height;
+        rects[i] = {{right - width, top}, {width, row - 2 * inset}};
+        right -= width + button_gap;
     }
     return rects;
 }
 
 std::optional<std::size_t> buttons_frame(ui::Frame &frame, std::span<const ScreenButton> buttons,
-                                         Vec2 viewport, kinetra::GifButton gif) {
+                                         Vec2 viewport) {
     const auto actions = kinetra::ui_actions(frame.input());
-    const auto rects = button_rects(buttons, viewport, gif);
+    const auto rects = button_rects(buttons, viewport);
     for (std::size_t i = 0; i < rects.size(); ++i)
         frame.explain(rects[i], buttons[i].card);
     const auto pressed = pressed_by(frame.input(), actions.point, actions.device, rects);

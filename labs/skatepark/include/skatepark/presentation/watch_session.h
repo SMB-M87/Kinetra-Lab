@@ -26,6 +26,7 @@ namespace skatepark {
 class WatchSession : public kinetra_lab::Session {
   public:
     virtual bool left() const = 0;
+    virtual bool occupied() const = 0;
     virtual std::size_t asked_riders() const = 0;
     virtual const Riders &riders() const = 0;
     virtual std::vector<SeenRider> seen() const = 0;
@@ -48,7 +49,7 @@ struct WatchedPark {
 };
 
 struct WatchStart {
-    std::size_t riders{look::rider_choices.front()};
+    std::size_t riders{look::first_riders};
     std::uint32_t seed{1};
     kinetra::Device device{};
 };

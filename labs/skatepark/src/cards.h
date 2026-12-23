@@ -439,6 +439,14 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "labs/skatepark/docs/cards.md#your-parks",
         },
         kinetra::ui::ExplainCard{
+            "skatepark.parks.unsaved",
+            "A park you did not save",
+            "Skatepark kept what you built and did not save last time: go on, throw it away or choose later.",
+            "A park you saved under the same name stays as it was until you save again.",
+            "Close Skatepark in the middle of building and start it again.",
+            "labs/skatepark/docs/cards.md#your-parks",
+        },
+        kinetra::ui::ExplainCard{
             "skatepark.ride.rider",
             "The rider",
             "The person on the board: crouches, leans, pushes, falls and gets up.",
@@ -569,8 +577,8 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
         kinetra::ui::ExplainCard{
             "skatepark.settings.riders",
             "Riders",
-            "How many riders use the park: eight, four or two.",
-            "Fewer riders are less work for a slow phone, and a big park leaves room for fewer.",
+            "How many riders use the park: eight, four or two. It starts with four.",
+            "Eight fill the park but are more work for the device, and a big park leaves room for fewer.",
             "Turn on FRAME TIMES and compare the first number with the last.",
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },

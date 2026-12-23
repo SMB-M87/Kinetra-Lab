@@ -42,15 +42,14 @@ std::array<ScreenButton, watch_buttons.size()> watch_screen_buttons(bool paused)
 }
 
 ui::Rect watch_button_rect(WatchAction action, Vec2 viewport) {
-    const auto rects = button_rects(watch_screen_buttons(false), viewport, kinetra::GifButton::hidden);
+    const auto rects = button_rects(watch_screen_buttons(false), viewport);
     const auto found = std::ranges::find(watch_buttons, action);
     return found == watch_buttons.end() ? ui::Rect{}
                                         : rects[static_cast<std::size_t>(found - watch_buttons.begin())];
 }
 
 std::optional<WatchAction> watch_buttons_frame(ui::Frame &frame, Vec2 viewport, bool paused) {
-    const auto pressed =
-        buttons_frame(frame, watch_screen_buttons(paused), viewport, kinetra::GifButton::hidden);
+    const auto pressed = buttons_frame(frame, watch_screen_buttons(paused), viewport);
     return pressed ? std::optional{watch_buttons[*pressed]} : std::nullopt;
 }
 

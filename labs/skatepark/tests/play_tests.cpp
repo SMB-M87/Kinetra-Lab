@@ -430,21 +430,15 @@ TEST_CASE("The buttons stay on the screen, off each other and off the GIF button
     for (const Vec2 viewport : {desktop, phone, phone_on_its_side, Vec2{360, 640}, Vec2{320, 568}}) {
         CAPTURE(viewport.x);
         const kinetra::ui::Rect screen{{0, 0}, viewport};
-        float right = gif_button.right(), bottom = 0;
-        int rows = 1;
+        std::vector taken{gif_button};
         for (const auto action : skatepark::screen_actions) {
             const auto button = skatepark::button_rect(action, viewport);
-            if (bottom > 0 && button.top() > bottom) {
-                right = gif_button.right();
-                ++rows;
-            }
-            bottom = button.bottom();
-            CHECK(button.left() > right);
+            for (const auto &other : taken)
+                CHECK_FALSE(kinetra_lab::testing::covers(button, other));
             CHECK(screen.contains(button.corner));
             CHECK(screen.contains(button.corner + button.size));
-            right = button.right();
+            taken.push_back(button);
         }
-        CHECK(rows == (viewport.x < 360 ? 2 : 1));
         const auto theme = kinetra::ui::default_theme();
         for (const auto &[action, word] : {std::pair{RideAction::build, "BUILD"},
                                            {RideAction::watch, "WATCH"},
@@ -507,24 +501,43 @@ TEST_CASE(
         }
 }
 
-TEST_CASE("On a narrow phone a finger between GIF and BUILD presses one of the two, never both") {
-    const auto guide = with_gif_button();
-    Player player({320, 568}, small_park(), {.place = {-9, 0}}, guide);
-    const auto build = skatepark::button_rect(RideAction::build, player.touch.camera.viewport);
-    int gifs = 0, builds = 0;
-    for (float x = gif_button.left() + 1; x < build.right(); x += 2) {
-        CAPTURE(x);
-        player.finger({x, gif_button.center().y});
-        const bool gif = guide->gif->take(), built = player.session->build().open();
-        CHECK(gif != built);
-        gifs += gif;
-        builds += built;
-        if (built)
-            player.tap(Key::b);
-        REQUIRE_FALSE(player.session->build().open());
+TEST_CASE("On a phone a finger between GIF and the button beside it presses one of the two, never both") {
+    for (const auto &[viewport, beside] : {std::pair{Vec2{320, 568}, RideAction::camera},
+                                           {Vec2{360, 640}, RideAction::camera},
+                                           {phone, RideAction::build}}) {
+        CAPTURE(viewport.x);
+        const auto guide = with_gif_button();
+        Player player(viewport, small_park(), {.place = {-9, 0}}, guide);
+        const auto button = skatepark::button_rect(beside, viewport);
+        REQUIRE(button.center().y == doctest::Approx(gif_button.center().y));
+        for (const auto action : skatepark::screen_actions) {
+            const auto other = skatepark::button_rect(action, viewport);
+            REQUIRE((other.top() > button.bottom() || other.left() >= button.left()));
+        }
+        int gifs = 0, others = 0;
+        for (float x = gif_button.left() + 1; x < button.right(); x += 2) {
+            CAPTURE(x);
+            const auto view = player.session->view();
+            player.finger({x, gif_button.center().y});
+            const bool gif = guide->gif->take(), built = player.session->build().open();
+            const bool other = built || player.session->view() != view;
+            CHECK_FALSE((gif && other));
+            const bool touching = button.left() - gif_button.right() < 10;
+            CHECK((gif || other || (!touching && x > gif_button.right() && x < button.left())));
+            if (x < gif_button.right())
+                CHECK(gif);
+            if (x > button.left())
+                CHECK(other);
+            CHECK(built == (other && beside == RideAction::build));
+            gifs += gif;
+            others += other;
+            if (built)
+                player.tap(Key::b);
+            REQUIRE_FALSE(player.session->build().open());
+        }
+        CHECK(gifs >= 17);
+        CHECK(others >= 17);
     }
-    CHECK(gifs >= 17);
-    CHECK(builds >= 17);
 }
 
 TEST_CASE("On a phone, a finger on GIF beside the thumbs that ride leaves the ride as it was") {
