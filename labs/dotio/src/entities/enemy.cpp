@@ -263,7 +263,6 @@ void Enemy::hunt(const kinetra::Vec2 from) {
     body.position = from;
     body.velocity = {};
     target = simulation_->get_player().body.position;
-    passing_target.reset();
     fear = 0;
     frozen = false;
     stand_up();
