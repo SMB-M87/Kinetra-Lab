@@ -1,5 +1,6 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control.h"
+#include "i4sim/network/mqtt_link.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/inspector.h"
 #include "i4sim/simulation/simulation.h"
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -47,6 +49,43 @@ std::optional<std::filesystem::path> record_path(const std::optional<std::string
         return std::nullopt;
     return kinetra_lab::utf8_path(*path);
 }
+std::optional<i4sim::network::MqttSettings> mqtt_settings(const std::optional<std::string> &address,
+                                                          const std::optional<std::string> &name) {
+    if (!address) {
+        if (name)
+            throw std::invalid_argument("--mqtt-name NAME is for --mqtt ADDRESS");
+        return std::nullopt;
+    }
+    return i4sim::network::mqtt_settings(*address,
+                                         name.value_or(std::string(i4sim::network::default_mqtt_name)));
+}
+std::chrono::steady_clock::duration real_time(std::uint64_t ticks, unsigned ups) {
+    return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+        std::chrono::duration<double>(double(ticks) / ups));
+}
+class ShownRun : public i4sim::ControlledRun {
+  public:
+    ShownRun(const std::filesystem::path &blueprint, std::uint32_t seed, unsigned ups, kinetra::Log *log,
+             std::optional<i4sim::network::MqttLink> &link)
+        : ControlledRun(blueprint, seed, ups, log), link_(link), frame_time_(real_time(1, ups)) {}
+
+    void frame() {
+        const auto before = ticks();
+        ControlledRun::frame();
+        if (!link_ || quit())
+            return;
+        const auto now = std::chrono::steady_clock::now();
+        due_ = std::max(due_, now);
+        if (ticks() != before)
+            due_ += frame_time_;
+        link_->update_until(due_, &controller().simulation());
+    }
+
+  private:
+    std::optional<i4sim::network::MqttLink> &link_;
+    std::chrono::steady_clock::duration frame_time_;
+    std::chrono::steady_clock::time_point due_{};
+};
 int replay(const kinetra_lab::RecordOptions &options, const kinetra_lab::LogOptions &log_options) {
     const auto record = kinetra_lab::read_record(kinetra_lab::utf8_path(*options.replay), i4sim::record_kind,
                                                  i4sim::record_version);
@@ -90,6 +129,7 @@ int main(int argc, char **argv) {
         kinetra_lab::LogOptions log_options;
         kinetra_lab::ControlOptions control_options;
         kinetra_lab::RecordOptions record_options;
+        std::optional<std::string> mqtt_address, mqtt_name;
         bool windowed_option = false;
         bool run_option = false;
         for (std::size_t i = 1; i < arguments.size(); ++i) {
@@ -125,23 +165,34 @@ int main(int argc, char **argv) {
             else if (option == "--ups") {
                 ups = unsigned(argument(value, i4sim::most_updates_per_second));
                 run_option = true;
-            } else if (!kinetra_lab::log_argument(option, value, log_options) &&
-                       !kinetra_lab::control_argument(option, value, control_options) &&
-                       !kinetra_lab::record_argument(option, value, record_options))
+            } else if (option == "--mqtt")
+                mqtt_address = value;
+            else if (option == "--mqtt-name")
+                mqtt_name = value;
+            else if (!kinetra_lab::log_argument(option, value, log_options) &&
+                     !kinetra_lab::control_argument(option, value, control_options) &&
+                     !kinetra_lab::record_argument(option, value, record_options))
                 throw std::invalid_argument(
                     "Usage: kinetra_i4sim [--blueprint FILE] [--blueprints DIR] [--ticks N] [--output DIR] "
                     "[--seed N] [--frames N] [--run] [--ups N] [--inspect MOVER_ID_OR_INDEX] "
-                    "[--data DIR|memory] [--control-port N] " +
+                    "[--data DIR|memory] [--control-port N] [--mqtt ADDRESS[:PORT] [--mqtt-name NAME]] " +
                     std::string(kinetra_lab::record_usage) + ' ' + std::string(kinetra_lab::log_usage));
         }
         kinetra_lab::check_record_options(record_options, control_options.port.has_value());
         if (record_options.replay) {
-            if (blueprint || ticks || inspect || output || windowed_option || run_option)
+            if (blueprint || ticks || inspect || output || windowed_option || run_option || mqtt_address ||
+                mqtt_name)
                 throw std::invalid_argument(
                     "--replay FILE takes its blueprint, seed and ups from the record: it "
                     "takes only --to, --record, --log and --log-level");
             return replay(record_options, log_options);
         }
+        const auto mqtt = mqtt_settings(mqtt_address, mqtt_name);
+        std::optional<i4sim::network::MqttLink> link;
+        const auto open_link = [&](kinetra::Log &log) {
+            if (mqtt)
+                link.emplace(*mqtt, &log);
+        };
         if (ups == 0)
             throw std::invalid_argument("UPS must be in 1.." +
                                         std::to_string(i4sim::most_updates_per_second));
@@ -149,14 +200,15 @@ int main(int argc, char **argv) {
             if (!blueprint || ticks || inspect || output || windowed_option)
                 throw std::invalid_argument(
                     "--control-port runs a --blueprint FILE without a window: it takes "
-                    "only --seed, --ups, --record, --log and --log-level");
+                    "only --seed, --ups, --record, --mqtt, --mqtt-name, --log and --log-level");
             kinetra_lab::RunLog run_log(log_options, "i4sim", seed, std::cerr);
             run_log.log().info("i4sim.run", "configuration",
                                {{"mode", "control"},
                                 {"blueprint", kinetra_lab::utf8_text(blueprint->generic_u8string())},
                                 {"ups", static_cast<std::uint64_t>(ups)},
                                 {"port", *control_options.port}});
-            i4sim::ControlledRun run(*blueprint, seed, ups, &run_log.log());
+            open_link(run_log.log());
+            ShownRun run(*blueprint, seed, ups, &run_log.log(), link);
             kinetra::RunRecord header{
                 .kind = std::string(i4sim::record_kind),
                 .version = i4sim::record_version,
@@ -165,6 +217,8 @@ int main(int argc, char **argv) {
                            {"ups", std::to_string(ups)}}};
             kinetra_lab::control_and_record(run, *control_options.port, record_path(record_options.record),
                                             std::move(header), std::cerr);
+            if (link)
+                link->leave(run.controller().loaded() ? &run.controller().simulation() : nullptr);
             run_log.log().info("i4sim.run", "ended", {{"ticks", run.ticks()}});
             return 0;
         }
@@ -181,6 +235,7 @@ int main(int argc, char **argv) {
                       {"ticks", ticks},
                       {"ups", static_cast<std::uint64_t>(ups)},
                       {"inspect", inspect.value_or(std::string())}});
+            open_link(log);
             i4sim::Simulation simulation(i4sim::load_blueprint(*blueprint), seed);
             if (const auto scenario = i4sim::load_scenario(*blueprint))
                 i4sim::apply_scenario(*scenario, simulation);
@@ -212,8 +267,12 @@ int main(int argc, char **argv) {
                                                       simulation.fleet().movers[*mover].definition.id,
                                                       &snapshot, simulation.systems_off());
                 }
+                if (link)
+                    link->update_until(started + real_time(i + 1, ups), &simulation);
             }
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
+            if (link)
+                link->leave(&simulation);
             const auto ran = simulation.ticks() - first_tick;
             const auto rate = seconds.count() > 0 ? std::llround(double(ran) / seconds.count()) : 0;
             if (output)
@@ -237,17 +296,24 @@ int main(int argc, char **argv) {
              {"ups", static_cast<std::uint64_t>(ups)},
              {"running", running},
              {"frames", frames}});
+        open_link(run_log.log());
+        i4sim::SimulationObserver observer;
+        if (link)
+            observer = [&link](const i4sim::Simulation *simulation) { link->update(simulation); };
         kinetra::Runtime runtime("i4sim", kinetra_lab::window_width, kinetra_lab::window_height,
                                  &run_log.log());
         runtime.camera.pixels_per_unit = i4sim::initial_zoom;
         const launcher::Options options{.seed = seed,
                                         .guide = kinetra_lab::window_guide_memory(store, "i4sim"),
                                         .store = store,
-                                        .log = &run_log.log()};
+                                        .log = &run_log.log(),
+                                        .i4sim_observer = observer};
         run_log.log().info("i4sim.session", "started", {{"seed", seed}});
-        launcher::run_alone(runtime, launcher::Variant::i4sim, options,
-                            i4sim::create_session(seed, directory, blueprint, running, ups, options.guide),
-                            frames);
+        launcher::run_alone(
+            runtime, launcher::Variant::i4sim, options,
+            i4sim::create_session(seed, directory, blueprint, running, ups, options.guide, observer), frames);
+        if (link)
+            link->leave();
 #else
         throw std::invalid_argument("Headless build requires --blueprint FILE --ticks N");
 #endif
