@@ -53,7 +53,7 @@ This gives one trap for whoever adds a panel. Kinetra's panels act when the butt
 
 ## Where the keys are dropped
 
-The steering keys are taken out once, at the door of the session, before anything else reads the input (`kinetra_lab::pointer_only` in [input.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/input.h)). It would not be enough to leave them out of the lab's own key bindings, because Kinetra's panels read the arrows and the gamepad themselves. Filtering first means that no panel of the lab ever sees them. i4sim makes one exception: while its settings panel is open, the panel gets every key, so you can walk through the rows with the arrows. The camera still gets none of them.
+The steering keys are taken out once, at the door of the session, before anything else reads the input (`kinetra_lab::pointer_only` in [input.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/input.h)). It would not be enough to leave them out of the lab's own key bindings, because Kinetra's panels read the arrows and the gamepad themselves. Filtering first means that no panel of the lab ever sees them. There is one exception, in both labs: while the settings panel is open, it gets every key, so you can walk through the rows with the arrows. The camera still gets none of them.
 
 Two screens that can appear over a lab are the launcher's and keep the gamepad: the notice that MY DATA shows, and the wait for a file to import.
 

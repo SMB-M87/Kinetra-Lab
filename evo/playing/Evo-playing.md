@@ -61,7 +61,7 @@ Each button of the SEE row draws one thing over the world. SENSES and GOALS star
 
 ## Moving around
 
-Evo is played with the pointer. The arrow keys, WASD and a gamepad do nothing here.
+Evo is played with the pointer. The arrow keys, WASD and a gamepad do nothing in the world.
 
 | Do this | To |
 | --- | --- |
@@ -72,10 +72,11 @@ Evo is played with the pointer. The arrow keys, WASD and a gamepad do nothing he
 | Right-click | Use the tool in [your hand](Evo-hand) |
 | 1, 2, 3 | Pick FOOD, WOOD or STONE |
 | 4, 5, 6 | In LAB: pick FIRE, DROUGHT or HUNTERS |
-| PLAY, LAB | Switch the view; there is no key for it |
+| TAB | See the world in the [next view](Shared-views): 2D, 2.5D or 3D |
+| PLAY, LAB | Switch between the two; there is no key for it |
 | G | On land without an edge: go to the next group of creatures |
 | STATS | Show or hide the [statistics](Evo-panels) |
-| RULES | In LAB: show or hide the [rules](Evo-rules); TAB picks one, Q and E move it |
+| RULES | In LAB: show or hide the [rules](Evo-rules); R picks one, Q and E move it |
 | `?` | Explain whatever you point at |
 
 ## Following a creature
@@ -98,9 +99,9 @@ Typing a name needs a keyboard. If you pressed RENAME without one, a tap beside 
 
 ## Settings and debug mode
 
-Ctrl or SETTINGS opens the panel that every lab has, with sound, calm mode and the way back. HABITATS there returns to Evo's page in the launcher.
+Ctrl or SETTINGS opens the panel that every lab has, with the [view](Shared-views), sound, calm mode and the way back. HABITATS there returns to Evo's page in the launcher.
 
-Debug mode is for whoever works on Evo. It works in both views and adds:
+Debug mode is for whoever works on Evo. It works in PLAY and in LAB and adds:
 
 - **Time.** Space pauses, T runs one step and V switches slow motion ([time controls](Launcher-overlays#time-controls)). Your hand still works while time stands still.
 - **The debug menu**, under Shift+Ctrl: the speed of the world, up to a million steps per second to let generations fly by, a restart, LAYERS with lines for speed, sight and goals, and SYSTEMS, where you [switch off a part of the tick](Launcher-overlays-debug#switching-systems-off).
@@ -114,4 +115,4 @@ RESTART begins again on the next seed. In a stored world it goes back to the mom
 
 ## Behind the controls
 
-Which view is on, and which layers are lit, is kept in the `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)), beside the world and never in it. The session in [session.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/session.h) turns input into actions through Evo's own table of keys (`evo::bindings()`) and touch buttons (`evo::touch_controls()`). The [labs' guide](Shared-controls#one-button-that-clicks-and-drags) explains why some labs are played by pointer only. A line's rules, names and food are in [configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h), its ladder in [ladder.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/ladder.h). The ladder and the tool that measures many runs read the same events, so the chips show what the [findings](Evo-findings) report.
+Whether you look at PLAY or LAB, and which layers are lit, is kept in the `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)), beside the world and never in it. The session in [session.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/session.h) turns input into actions through Evo's own table of keys (`evo::bindings()`) and touch buttons (`evo::touch_controls()`). The [labs' guide](Shared-controls#one-button-that-clicks-and-drags) explains why some labs are played by pointer only. A line's rules, names and food are in [configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h), its ladder in [ladder.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/ladder.h). The ladder and the tool that measures many runs read the same events, so the chips show what the [findings](Evo-findings) report.

@@ -8,6 +8,7 @@ What a player sees and touches is the hardest part to test, and the part where m
 - [The hand](#the-hand)
 - [Smooth drawing](#smooth-drawing)
 - [Reading pixels back](#reading-pixels-back)
+- [The three views](#the-three-views)
 - [Everything has a card](#everything-has-a-card)
 - [The map and the card at the end](#the-map-and-the-card-at-the-end)
 - [Fingers](#fingers)
@@ -47,6 +48,10 @@ The suite `kinetra_evo_graphics:` needs OpenGL. It draws a frame and looks at th
 
 A film must be, byte for byte, the GIF of what the window showed. It has one picture for the start and one per frame, each shown for the right time, and the same world films to the same file. Whether a GIF holds the pictures that went in is the engine's to test, because the engine writes it.
 
+## The three views
+
+[What a click means](Shared-views#what-a-click-means) at an angle is tried without a window, in [pointing_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/pointing_tests.cpp): a click on a creature's top and one beside it, a wall in front, the hand, a drag. TAB is pressed at awkward moments, such as during a drag or while you type a name. [picking_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/picking_tests.cpp) guards the heights, and [scene_view_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/scene_view_tests.cpp) draws: every kind of thing shows its own color where a click finds it, and one seed gives one run in every view.
+
 ## Everything has a card
 
 Pressing `?` explains whatever is under the pointer. A new button without a card would be a hole that nobody notices. So `kinetra_evo_explain_tests` starts the worlds of Evo without a window, opens every panel, layer and menu, and requires that *nothing on screen lacks a card* ([explain_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/explain_tests.cpp), with the texts on the [cards page](Evo-docs-cards)). If you add something to the screen, this fails until you explain it.
@@ -78,7 +83,7 @@ On a phone one finger can mean three things. The suite plays each of them, and t
 - a tap or hold on the open statistics sheet reaches nothing beneath it;
 - after a pinch, after the window lost focus, or in explain mode, a hold places nothing.
 
-With the mouse, a drag keeps the point you grabbed under the pointer. Arrow keys, WASD and a gamepad must do nothing. Space, T and V pause, step and slow the world only in debug mode.
+With the mouse, a drag keeps the point you grabbed under the pointer. Arrow keys, WASD and a gamepad must do nothing in the world; in the open settings panel they walk the rows. Space, T and V pause, step and slow the world only in debug mode.
 
 ## Tests that share one cursor
 

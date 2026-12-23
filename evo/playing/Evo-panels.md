@@ -56,7 +56,7 @@ The panel is empty until the first whole minute has passed.
 
 ## The map
 
-The large world and the open world have no edge, so it is easy to lose everyone. A map at the top left shows the ground that creatures and camps have been near, a dot for each group of creatures, and an outline of what you are looking at. A dot has the color of the largest tribe in the group and grows with the group; a group of hunters alone is red.
+The large world and the open world have no edge, so it is easy to lose everyone. A map at the top left shows the ground that creatures and camps have been near, a dot for each group of creatures, and an outline of what you are looking at. In a [tilted view](Shared-views) that outline is the rectangle around all the floor in the window. In 3D it is therefore larger and reaches ahead. A dot has the color of the largest tribe in the group and grows with the group; a group of hunters alone is red.
 
 Click or drag on the map to look somewhere else. NEXT GROUP, or the G key, takes you to the largest group, then the next largest, and around again. The `-` folds the map to its title and `+` opens it.
 

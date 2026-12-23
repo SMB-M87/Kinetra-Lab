@@ -73,7 +73,7 @@ The world of the release and the launcher's cards need no school, so their hunte
 
 ## Pointer and finger
 
-**The camera moves by the pointer only.** You steer nobody in Evo, so the arrow keys, WASD and a gamepad do nothing here; they belong to the labs with a player. A press becomes a drag at the same small distance for mouse and finger, so a drag never selects by accident.
+**The camera moves by the pointer only.** You steer nobody in Evo, so the arrow keys, WASD and a gamepad do nothing in the world; they belong to the labs with a player. A press becomes a drag at the same small distance for mouse and finger, so a drag never selects by accident.
 
 **One finger does three things.** A short tap selects, a drag pans, and holding still for 0.4 seconds uses the tool, as a right click does. A ring closes around the finger to say that the hold counts, and appears only where it will. A finger that has just placed something is ignored until it lifts, so that one gesture never does two things. A drag that starts on the map, the top bar or a panel is theirs and does not pan.
 
@@ -83,6 +83,7 @@ The world of the release and the launcher's cards need no school, so their hunte
 
 Everything here is only drawn. No rule reads it, so it cannot change a world.
 
+- **The view tips the camera, not the world.** Walls and rocks are kept low, so that at an angle they hide almost no creature.
 - **Creatures move smoothly between their last two ticks.** The window never guesses the next one.
 - **Legs follow distance, not time.** A gait turns like a wheel, so a standing creature stands still at any frame rate. Round bodies trot, long ones row and bend their tail.
 - **A body leans into its turn**, and a long tail swings out, as with a fish or a lizard.

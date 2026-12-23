@@ -51,7 +51,7 @@ What goes where follows from one question: is it a mechanism or a habit? Finding
 Learn these once and they work everywhere:
 
 - **Settings.** The SETTINGS button or Ctrl opens a panel, and the lab stands still while it is open. The rows that labs share stand in the same order everywhere; a lab leaves out those it has no use for ([panels in every lab](Launcher-overlays)).
-- **Three views.** In Demo, Dotio and i4sim, TAB shows the running world in 2D, 2.5D or 3D ([the three views](Shared-views)).
+- **Three views.** In Demo, Dotio, i4sim and Evo, TAB shows the running world in 2D, 2.5D or 3D ([the three views](Shared-views)).
 - **Debug mode.** Shift+Ctrl opens a menu that shows what the lab is thinking and lets you change its values while it runs ([debug menu](Launcher-overlays-debug)). In debug mode Space pauses, T takes one step and V slows time down ([time and speed](Launcher-overlays-time)). Reversi and Skatepark have no debug mode.
 - **The last ten seconds.** The GIF button or F9 saves what just happened as a small film, in every lab but Skatepark ([saving a GIF](Launcher-overlays-gif)).
 - **Help on request.** The `?` button explains whatever you point at ([below](#explain-cards)).

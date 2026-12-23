@@ -18,7 +18,7 @@ If you turned the sound off yesterday you do not want to do it again today. But 
 | --- | --- | --- |
 | CALM MODE | All | `settings.json` |
 | SOUND and VOLUME | All | `settings.json` |
-| VIEW, for each lab apart | Demo, Dotio, i4sim | `settings.json` |
+| VIEW, for each lab apart | Demo, Dotio, i4sim, Evo | `settings.json` |
 | The last difficulty | Dotio | `dotio/settings.json` |
 | Where the displays stand | Dotio | `dotio/hud.json` |
 | Your last color | Reversi | `reversi/settings.json` |

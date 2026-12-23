@@ -54,7 +54,8 @@ How much learning during life helps over many seeds is open, and so is whether t
 - Only a run without a window can store a world or a generation. What you change by hand in the window is gone when you close it.
 - A world that was stored with changed rules for settling (`--crafts`, `--diligence`, `--drift`) goes on under the normal rules, because `--load-world` does not take those options.
 - A film is half as large as the window, too small to read the brain panel.
-- RESTART keeps the [rules you changed](Evo-rules). Whether it should begin with the world's own instead, whether x8 is fast enough and whether TAB, Q and E are the right keys is for those who play it to say.
+- RESTART keeps the [rules you changed](Evo-rules). Whether it should begin with the world's own instead, whether x8 is fast enough and whether R, Q and E are the right keys is for those who play it to say.
+- In a [tilted view](Shared-views) a creature inside a hut or a kiln can be hidden whole, while 2D draws it on top. A click on a rock, wall or building lets go of the creature you follow, as a click on empty ground does. Whether both should stay so is not decided.
 - A press behind the [card at the end](Evo-playing-end) starts the next run, also on the PLAY and LAB switch and on STATS, which stand dimmed there. Whether those two should do their own work instead is not decided.
 - The launcher's untouched menu plays the [world of the release](Evo-schools-and-duels-world), which no card starts. Whether it should show the large world instead is not decided; a single grazer would leave that scene nearly still.
 - Go from an observed session back to the launcher's menu, and the next session is not observed.

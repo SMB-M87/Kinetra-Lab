@@ -66,6 +66,10 @@ A `Configuration` ([configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob
 
 The window usually draws more often than the world moves, or less. So it does not draw a creature where the last tick left it, but somewhere between its last two positions, at the share of the next tick that has already passed (`drawn()`). What you see is therefore never ahead of the world, and slow motion glides. Leaning, swinging tails and walking legs are worked out while drawing. No rule reads them.
 
+The [three views](Shared-views) work the same way. The world stays flat; only drawing and pointing know a height. All heights and sizes stand once, in [picking.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/picking.h). It needs no window and makes the lists of shapes that drawing, clicking and explain cards share.
+
+A tilted view shows more endless land than 2D. The world must not lay out that extra land, or the run would depend on the view. It goes on laying out what the 2D window would show, and `TerrainLook` ([open_terrain.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/open_terrain.h)) works out the squares beyond it in a store of its own.
+
 ## Where each rule lives
 
 Names without a class are members of `World`. The files are in [src/](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src).
