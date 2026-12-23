@@ -469,9 +469,12 @@ class LabTableTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("KINETRA_VERIFY_BUILD_DIR"), "needs KINETRA_VERIFY_BUILD_DIR")
     def test_ci_plays_every_run_of_evos_standard_recording(self):
+        build = os.environ["KINETRA_VERIFY_BUILD_DIR"]
+        if not any(Path(build, "kinetra_bench" + suffix).exists() for suffix in ("", ".exe")):
+            self.skipTest("ctest lists no command of a test whose program is not built")
         ctest = os.environ.get("KINETRA_VERIFY_CTEST", "ctest")
         listing = subprocess.run(
-            [ctest, "--test-dir", os.environ["KINETRA_VERIFY_BUILD_DIR"], "--show-only=json-v1"],
+            [ctest, "--test-dir", build, "--show-only=json-v1"],
             capture_output=True,
             text=True,
         )
