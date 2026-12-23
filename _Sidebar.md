@@ -272,10 +272,13 @@
 - [Staying on the skateboard, falling and getting up](Skatepark-riding-falling)
 - [Tricks and grinding on the skateboard](Skatepark-tricks)
 - [The skater's body: poses and drawing](Skatepark-rider)
+- [Other riders in the skatepark](Skatepark-riders)
+- [Watching the riders in Skatepark](Skatepark-watch)
 - [Look and sound of the skatepark](Skatepark-look)
 - [The BUILD screen of Skatepark](Skatepark-build)
 - [The rules of building a skatepark](Skatepark-building)
 - [Keeping the parks you build in Skatepark](Skatepark-parks)
+- [Sharing a Skatepark park as a file](Skatepark-parks-sharing)
 - [The park file of Skatepark](Skatepark-park-file)
 
 </details>

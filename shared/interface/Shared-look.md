@@ -27,7 +27,7 @@ Every set of colors that carries a meaning has to pass a check for color vision 
 
 CALM MODE in the settings takes out flashes, shaking and quick transitions. It is one value for the whole run, so when you switch it on in one lab it holds in the next, and in the launcher too. A lab does not look at the switch itself; it reads the theme's motion, which is calm when the switch is on.
 
-What changes, for example: Dotio's end card and i4sim's report appear at once instead of fading in, a hit in Dotio gives a red border instead of a shake and a flash, Demo's sparks and shaking stay away while its ring stands still, i4sim's rings around movers stand still too, Evo's campfires burn steadily, Reversi's discs change color at once with a ring around them, and Skatepark's lens no longer widens with speed. A test draws the first seconds of every lab in calm mode and fails on more than three flashes a second (`kinetra_capture_flash_tests`).
+What changes, for example: Dotio's end card and i4sim's report appear at once instead of fading in, a hit in Dotio gives a red border instead of a shake and a flash, Demo's sparks and shaking stay away while its ring stands still, i4sim's rings around movers stand still too, Evo's campfires burn steadily, Reversi's discs change color at once with a ring around them, and Skatepark's lens no longer widens with speed and its drone no longer glides from one rider to the next. A test draws the first seconds of every lab in calm mode and fails on more than three flashes a second (`kinetra_capture_flash_tests`).
 
 ## Sound
 

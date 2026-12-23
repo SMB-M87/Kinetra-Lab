@@ -31,8 +31,9 @@ Pick SKATEPARK and then THE PARK in the [launcher](Launcher), or start [its own 
 | Back to the start | R | | RESTART |
 | Pause | P | | PAUSE |
 | [Build](Skatepark-build), and ride on | B | Down with A and B | BUILD |
+| [Watch other riders](Skatepark-watch), and ride on | V | Up with A and B | WATCH |
 
-The mouse can press BUILD, CAMERA, RESTART and PAUSE as well. Space jumps here, so it does not pause as in other labs.
+The mouse can press BUILD, WATCH, CAMERA, RESTART and PAUSE as well. Space jumps here, so it does not pause as in other labs.
 
 The strip on the screen shows your speed, whether time runs, what the rider is doing and the last trick that counted. The speed is the one along the ground, so a standing rider who crouches reads 0 km/h; in the air it is the full speed. Until you first roll, a second line tells how to start.
 
@@ -79,7 +80,7 @@ flowchart LR
 
 One value in `feel.h`, `help`, says how much the engine [helps to keep the balance](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics-rolling-body-help) and how hard a bump may be. It is 1; 0 is strict. A fallen rider gets no help.
 
-The solids are handed to each step and do not belong to the rider, so several riders can share one park. `RiderState` is everything that changes during a ride. It can be stored and restored, and the ride then goes on exactly the same.
+The solids are handed to each step and do not belong to the rider, so [several riders](Skatepark-riders) can share one park. `RiderState` is everything that changes during a ride. It can be stored and restored, and the ride then goes on exactly the same.
 
 ## Riding from a program
 

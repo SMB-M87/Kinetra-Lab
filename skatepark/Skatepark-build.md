@@ -20,7 +20,7 @@ You ride through the park and think: a ramp should stand here. Press B, put it t
 
 ## Try it
 
-Start [a ride](Skatepark-riding#start-and-controls) and press B, or the BUILD button beside CAMERA. A see-through kicker lies in front of your board. Move the mouse until it is blue, click, and press B to ride over it.
+Start [a ride](Skatepark-riding#start-and-controls) and press B, or the BUILD button at the top right. A see-through kicker lies in front of your board. Move the mouse until it is blue, click, and press B to ride over it. If a park [you did not save last time](Skatepark-parks#after-closing-without-saving) is still waiting, B first asks what to do with it.
 
 ## The controls
 
@@ -106,6 +106,7 @@ flowchart LR
 ## Known limits
 
 - **One size for each part.** The [park file](Skatepark-park-file) can hold other sizes, and a part of another size can be moved, turned and removed here.
+- **A park that is almost full may become too large to open.** The count for a new part is made for that part alone on the ground, and moving a part is not counted at all. Opening counts everything. Nobody has met this yet.
 - **A controller cannot open BUILD during a trick,** because the same buttons do the trick.
 - **Some parts fit nowhere in a turn of 45°.** That comes from [the grid](Skatepark-building#known-limits).
 

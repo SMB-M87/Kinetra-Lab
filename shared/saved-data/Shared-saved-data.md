@@ -45,7 +45,7 @@ Only a clear yes counts as a promise, and whatever the answer, saving works the 
 - Dotio's records and [replays](Dotio-replay);
 - your [results in Reversi](Reversi-ladder) against each opponent, and [the games](Reversi-games) you finished;
 - Evo's saved generations and worlds;
-- the [parks](Skatepark-parks) you built in Skatepark, and the [floors](I4sim-floors) you drew in i4sim;
+- the [parks](Skatepark-parks) you built in Skatepark, with a copy of [the one you did not save](Skatepark-parks#after-closing-without-saving), and the [floors](I4sim-floors) you drew in i4sim;
 - on a desktop, the [GIFs](Launcher-overlays-gif) you saved;
 - [scene files](Shared-saved-data-scenes) that you wrote or imported.
 
