@@ -186,6 +186,106 @@ TEST_CASE("A rider who stands against an edge and does nothing stays there") {
     CHECK(ride.at().x < face - 1);
 }
 
+TEST_CASE("A rider who meets the end of a narrow ledge with one wheel or both rolls back from it") {
+    constexpr float end = 2.5f;
+    for (const float aside : {-0.1f, 0.f, 0.1f})
+        for (const float speed : {2.f, 4.f, -4.f}) {
+            CAPTURE(aside);
+            CAPTURE(speed);
+            Ride ride({ground(),
+                       {.kind = PartKind::ledge,
+                        .place = {end + 1.5f, aside},
+                        .sizes = {{Size::length, 3}, {Size::width, 0.2f}, {Size::height, 0.4f}}}},
+                      {.turn = speed > 0 ? 0 : 4});
+            ride.roll(speed);
+            float nearest = 0;
+            for (int tick = 0; tick < 3 * feel::ticks_per_second; ++tick) {
+                ride.go(feel::tick_seconds, up);
+                nearest = std::max(nearest, ride.at().x);
+            }
+            CHECK(nearest > end - 0.4f);
+            CHECK(nearest < end);
+            CHECK(ride.at().x < end - 1);
+            CHECK(ride.rider.state().falls == 0);
+        }
+}
+
+TEST_CASE("A rider who crouches or brakes into an edge stays on the board and can pop after it") {
+    for (const RideControls held : {RideControls{.pop = true}, RideControls{.direction = {0, -1}}})
+        for (const float speed : {4.f, 5.f, -5.f}) {
+            CAPTURE(held.pop);
+            CAPTURE(speed);
+            Ride ride(with_an_edge(0.4f), {.place = {face - 2.5f, 0}, .turn = speed > 0 ? 0 : 4});
+            ride.roll(speed);
+            float nearest = 0;
+            for (int tick = 0; tick < feel::ticks_per_second; ++tick) {
+                ride.go(feel::tick_seconds, held);
+                nearest = std::max(nearest, ride.at().x);
+            }
+            CHECK(nearest > face - 0.4f);
+            CHECK(nearest < face);
+            CHECK(ride.rider.state().falls == 0);
+            ride.go(0.3f, {.pop = true});
+            ride.go(1);
+            CHECK(ride.highest > 0.5f);
+            CHECK(ride.rider.state().falls == 0);
+        }
+}
+
+TEST_CASE("A rider who begins to crouch at any distance before an edge stays on the board") {
+    for (const float speed : {3.f, 4.f, 5.f})
+        for (int step = 0; step <= 40; ++step) {
+            const float before = 0.5f + 0.05f * static_cast<float>(step);
+            CAPTURE(speed);
+            CAPTURE(before);
+            Ride ride(with_an_edge(0.4f), {.place = {face - before, 0}});
+            ride.roll(speed);
+            ride.go(1.5f, {.pop = true});
+            CHECK(ride.rider.state().falls == 0);
+        }
+}
+
+TEST_CASE("A speed bump is no edge: a rider who pushes rolls over it") {
+    for (const float speed : {2.f, 4.f, 5.f}) {
+        CAPTURE(speed);
+        Ride ride({ground(),
+                   {.kind = PartKind::speed_bump,
+                    .place = {3, 0},
+                    .sizes = {{Size::length, 1},
+                              {Size::width, 10},
+                              {Size::height, 0.1f},
+                              {Size::radius, 0.5f},
+                              {Size::crest_radius, 0.1f}}}});
+        ride.roll(speed);
+        ride.go(3, up);
+        CHECK(ride.at().x > 4);
+        CHECK(ride.rider.state().falls == 0);
+    }
+}
+
+TEST_CASE("A steep bank is no edge: a rider who pushes rolls up it and comes back down") {
+    for (const float height : {0.8f, 0.9f, 1.f})
+        for (const float speed : {2.f, 4.f}) {
+            CAPTURE(height);
+            CAPTURE(speed);
+            Ride ride(
+                {ground(),
+                 {.kind = PartKind::bank,
+                  .place = {3, 0},
+                  .turn = 4,
+                  .sizes = {
+                      {Size::length, 0.9f}, {Size::width, 10}, {Size::height, height}, {Size::deck, 4}}}});
+            ride.roll(speed);
+            float highest = 0;
+            for (int tick = 0; tick < 4 * feel::ticks_per_second; ++tick) {
+                ride.go(feel::tick_seconds, up);
+                highest = std::max(highest, ride.rider.height());
+            }
+            CHECK(highest > 0.3f);
+            CHECK(ride.rider.state().falls == 0);
+        }
+}
+
 TEST_CASE("In the first minute a beginner who pushes or steers stays on the board" *
           doctest::test_suite("long")) {
     check_first_minutes(Mix::push_or_steer, 12);
