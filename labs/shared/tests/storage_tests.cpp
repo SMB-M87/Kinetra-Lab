@@ -1,9 +1,11 @@
 #include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/page_storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
@@ -13,9 +15,11 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -32,8 +36,7 @@ using kinetra_lab::testing::FakePageStorage;
 
 struct TemporaryFolder {
     explicit TemporaryFolder(const std::string &name)
-        : path(fs::temp_directory_path() /
-               (name + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        : path(kinetra_lab::testing::unique_temporary_path(name)) {
         fs::remove_all(path);
     }
     ~TemporaryFolder() {
@@ -87,6 +90,28 @@ std::vector<std::unique_ptr<Store>> stores(const TemporaryFolder &folder) {
     return result;
 }
 
+}
+
+TEST_CASE("a temporary path of a test is its own, also when threads ask for one at the same time (#1658)") {
+    constexpr std::size_t threads = 4, paths = 200;
+    std::array<std::vector<fs::path>, threads> made;
+    std::vector<std::thread> askers;
+    for (auto &own : made)
+        askers.emplace_back([&own] {
+            for (std::size_t path = 0; path < paths; ++path)
+                own.push_back(kinetra_lab::testing::unique_temporary_path("kinetra-lab-unique", ".txt"));
+        });
+    for (auto &asker : askers)
+        asker.join();
+    std::set<fs::path> different;
+    for (const auto &own : made)
+        different.insert(own.begin(), own.end());
+    CHECK(different.size() == threads * paths);
+    const auto &path = made.front().front();
+    CHECK(path.parent_path() == (fs::temp_directory_path() / "file").parent_path());
+    CHECK(path.filename().string().starts_with("kinetra-lab-unique-" +
+                                               std::to_string(kinetra_lab::testing::process_id()) + "-"));
+    CHECK(path.extension() == ".txt");
 }
 
 TEST_CASE("entry names are relative paths of lower-case letters, digits, dots, dashes and underscores") {

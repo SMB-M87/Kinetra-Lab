@@ -17,6 +17,7 @@
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/scene_views.h"
+#include "kinetra_lab/testing/temporary_path.h"
 
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
@@ -38,7 +39,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -220,9 +220,7 @@ TEST_CASE("an all-caps message becomes a sentence-case title and detail for the 
 }
 
 TEST_CASE("a load error shows in a panel over the blueprint menu that its X closes") {
-    const auto directory = std::filesystem::temp_directory_path() /
-                           ("i4sim-error-panel-test-" +
-                            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto directory = kinetra_lab::testing::unique_temporary_path("i4sim-error-panel-test");
     std::filesystem::create_directories(directory);
     const auto broken = directory / "broken.json";
     std::ofstream(broken) << "{ \"name\": ";
@@ -676,10 +674,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("Loadscreen") != std::string::npos,
                   "Failed load left a partial simulation");
-    const auto repaired_catalog =
-        std::filesystem::temp_directory_path() /
-        ("i4sim-catalog-recovery-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto repaired_catalog = kinetra_lab::testing::unique_temporary_path("i4sim-catalog-recovery");
     session = i4sim::create_session(42, repaired_catalog);
     input = SyntheticInput{};
     CHECK_MESSAGE(session->status().find(repaired_catalog.string()) != std::string::npos,
