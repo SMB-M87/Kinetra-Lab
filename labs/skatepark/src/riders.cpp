@@ -200,14 +200,12 @@ void Riders::miss(Planned &rider, const Plan &plan) {
 
 std::optional<Plan> Riders::plan_lined_up(const Planned &rider, const Rider &from) {
     const Vec2 place = place_of(from), going = direction_of(from);
-    const auto lined_up = [place, going](const Line &line) {
+    const Line *best = cheapest(rider, place, [place, going](const Line &line) {
         const float behind = -line.along(place) - line.half_length;
         const float off = std::abs(line.aside(place)) - line.reach();
         return behind >= nearest_start && behind <= line.run_ups.back() + beyond_start &&
                off <= behind * widest_start && std::abs(kinetra::dot(going, line.way)) >= straight_enough;
-    };
-    const Line *best =
-        rider.wish && lined_up(rider.wish->line) ? &rider.wish->line : cheapest(rider, place, lined_up);
+    });
     if (!best)
         return std::nullopt;
     Plan plan{.line = *best, .aside = std::clamp(best->aside(place), -best->reach(), best->reach())};
