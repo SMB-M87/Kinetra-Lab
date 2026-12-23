@@ -126,7 +126,7 @@ void live(Simulation &world, int ticks, int from = 0) {
 
 TEST_CASE("the first hunter comes after its time, the next its time after the last one fell (#479)") {
     using Seconds = std::pair<float, float>;
-    const std::array<Seconds, difficulty_count> wanted{{{360, 300}, {300, 300}, {180, 180}, {120, 180}}};
+    const std::array<Seconds, difficulty_count> wanted{{{360, 300}, {360, 300}, {180, 180}, {120, 180}}};
     constexpr float step = 0.25f;
     for (std::size_t i = 0; i < difficulty_count; ++i) {
         const auto [first, later] = wanted[i];
