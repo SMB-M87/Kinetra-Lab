@@ -309,8 +309,9 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         const auto &m = goals_.fleet.movers[index];
         const bool making_way = m.goal_source == GoalKind::making_way;
         const bool stays = making_way && on_graph(goals_) && goals_.motion.settings.parking_traffic &&
+                           !goals_.fleet.progress[index].make_way_braking &&
                            goals_.parking_conflict(m, m.parking);
-        return {m.body.position, m.destination, stays ? m.body.position : m.parking, motion(m), making_way};
+        return {m.body.position, m.destination, stays ? m.destination : m.parking, motion(m), making_way};
     }
 
     std::optional<std::uint64_t> stall(std::size_t beneficiary) const override {

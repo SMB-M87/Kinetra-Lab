@@ -868,6 +868,7 @@ class SealedPassage {
         m.body.position = m.destination = place;
         m.goal_source = GoalKind::parking_staging;
     }
+    void place(std::size_t mover, Vec2 position) { fleet_.movers[mover].body.position = position; }
     void coordinate_parking() { goals().coordinate_parking(); }
     void arrive(std::size_t mover) {
         auto &m = fleet_.movers[mover];
@@ -946,6 +947,44 @@ TEST_CASE("a mover that waits for its parking place makes way, and stays there w
             CHECK(scene.makes_way(1));
         }
     }
+}
+
+TEST_CASE("a mover whose trip out of the lane ends on the way still drives to its refuge") {
+    const Vec2 parking{1900, 100}, in_the_lane{1100, 300}, on_the_way{1100, 250};
+    SealedPassage scene(passage(200, {{900, 300}, parking, {2100, 100}}), {2100, 300});
+    scene.send(2, {1900, 300});
+    scene.stage(1, in_the_lane);
+    scene.wait_for(1, 1);
+    REQUIRE(scene.makes_way(1));
+    const Vec2 refuge = scene.mover(1).destination;
+    REQUIRE(kinetra::distance(refuge, on_the_way) > 100);
+    scene.place(1, on_the_way);
+    scene.send(0, {1900, 300});
+    scene.wait_for(std::nullopt, 3);
+    CHECK(scene.makes_way(1));
+    CHECK(scene.mover(1).moving());
+    CHECK(scene.mover(1).destination == refuge);
+    scene.arrive(1);
+    scene.wait_for(std::nullopt, 1);
+    CHECK(scene.mover(1).goal_source == GoalKind::parking_staging);
+    CHECK(scene.mover(1).body.position == refuge);
+}
+
+TEST_CASE("a mover that finds its refuge taken on the way goes on to its parking place") {
+    const Vec2 parking{1900, 100}, in_the_lane{1100, 300};
+    SealedPassage scene(passage(200, {{900, 300}, parking, {2100, 100}, {300, 300}}), {2100, 300});
+    scene.send(2, {1900, 300});
+    scene.stage(1, in_the_lane);
+    scene.wait_for(1, 1);
+    REQUIRE(scene.makes_way(1));
+    scene.place(3, scene.mover(1).destination);
+    scene.wait_for(std::nullopt, 1);
+    REQUIRE(scene.mover(1).destination == in_the_lane);
+    scene.arrive(1);
+    scene.send(0, {300, 300});
+    scene.wait_for(std::nullopt, 3);
+    CHECK(scene.makes_way(1));
+    CHECK(scene.mover(1).destination == parking);
 }
 
 TEST_CASE("a seal that lasts asks the mover that holds, not the nearest parked one on the route") {
