@@ -17,6 +17,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using kinetra::Aabb;
@@ -332,6 +333,34 @@ TEST_CASE("things that overlap and look different never have equal tops") {
             CHECK(std::abs(tops[one].height - tops[other].height) > 0.003f);
         }
     CHECK(overlapping > 10);
+}
+
+TEST_CASE("no layer of a creature of the first size is exactly as high as a thing it can stand on") {
+    auto world = evo::testing::industry();
+    world.scatter_food(world.camps()[0].center);
+    evo::TerrainLook look;
+    std::set<std::pair<std::string, float>> things;
+    for (const auto &part : evo::camp_parts(world, evo::CampLook::standing))
+        if (part.rise.base == 0)
+            things.insert({"part " + std::to_string(static_cast<int>(part.kind)), part.rise.top()});
+    for (const auto &solid : evo::ground_solids(world, look, world.bounds()))
+        things.insert({"ground " + std::to_string(static_cast<int>(solid.kind)), solid.rise.top()});
+    CHECK(things.size() > 10);
+    for (std::uint32_t id = 1; id <= 2 * evo::solid_height::creature_steps; ++id) {
+        evo::Creature creature;
+        creature.id = id;
+        const auto rise = evo::creature_rise(creature, world.settings());
+        const std::array layers{std::pair{"rim", rise.rim},          std::pair{"body", rise.body},
+                                std::pair{"dark core", rise.hollow}, std::pair{"mark", rise.mark},
+                                std::pair{"spark", rise.spark},      std::pair{"eye", rise.eye}};
+        for (const auto &[layer, height] : layers)
+            for (const auto &[thing, top] : things) {
+                CAPTURE(id);
+                CAPTURE(std::string(layer));
+                CAPTURE(thing);
+                CHECK(std::abs(height.top() - top) > 1e-5f);
+            }
+    }
 }
 
 TEST_CASE("the pixel on a creature's eye, back and rim finds that creature") {
