@@ -543,7 +543,8 @@ void Simulation::store(std::ostream &out) const {
     store_tuning(state, tuning_);
     state.line("settings") << reciprocal_avoidance_ << following_;
     write(state, view_);
-    state.line("counts") << avoidance_limited_ << smoothing_fallbacks_ << route_plans_ << field_builds_;
+    state.line("counts") << avoidance_limited_ << smoothing_fallbacks_ << route_plans_ << field_builds_
+                         << route_searches_;
     tick_.store_switches(state, "systems");
     bodies_.store_state(state);
     streamer_.store_state(state);
@@ -580,7 +581,7 @@ Simulation Simulation::restored(std::istream &in) {
     s.view_ = read_area(state);
     state.end_line();
     state.line("counts") >> s.avoidance_limited_ >> s.smoothing_fallbacks_ >> s.route_plans_ >>
-        s.field_builds_;
+        s.field_builds_ >> s.route_searches_;
     state.end_line();
     s.tick_.restore_switches(state, "systems");
     s.bodies_.restore_state(state);

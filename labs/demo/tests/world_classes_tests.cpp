@@ -189,6 +189,38 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     CHECK(kinetra::length(target - from) <= 2.0001f);
 }
 
+TEST_CASE("a route counts as searched unless its goal is in sight of its start (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    const Vec2 open{-6, 0}, pressed{-1.5f, 0};
+    REQUIRE(navigation.clear(open, open));
+    REQUIRE_FALSE(navigation.clear(pressed, pressed));
+    struct Case {
+        Vec2 from, to;
+        int searches;
+    };
+    for (const auto method : {kinetra::PathSmoothing::none, kinetra::PathSmoothing::funnel_catmull_rom}) {
+        CAPTURE(int(method));
+        int plans = 0, searches = 0, expected_plans = 0, expected_searches = 0;
+        const auto planner = demo::route_planner(
+            demo::route_planning(navigation, grid, demo::PathSettings{.smoothing = method},
+                                 demo::MotionTuning{}, 1, nullptr, &plans, &searches));
+        for (const Case &c : {Case{open, {-6, 6}, 0}, Case{open, {6, 0}, 1}, Case{open, {0, 0}, 1},
+                              Case{pressed, {6, 0}, 1}, Case{pressed, {-8, 0}, 1}, Case{open, {-8, 0}, 0}}) {
+            CAPTURE(c.from.x);
+            CAPTURE(c.to.x);
+            planner(c.from, c.to);
+            CHECK(plans == ++expected_plans);
+            CHECK(searches == (expected_searches += c.searches));
+        }
+    }
+    const auto uncounted =
+        demo::route_planning(navigation, grid, demo::PathSettings{}, demo::MotionTuning{}, 1, nullptr);
+    CHECK(demo::route_planner(uncounted)(open, {6, 0}) == navigation.path(open, {6, 0}));
+}
+
 TEST_CASE("a trip that starts against an obstacle counts the fallbacks of its route after the departure") {
     const kinetra::Aabb area{{-10, -10}, {10, 10}};
     kinetra::Navigation navigation;
