@@ -23,7 +23,8 @@ using kinetra::Vec3;
 using Outline = std::vector<Vec3>;
 
 constexpr float half_length = 0.40f, half_width = 0.105f, flat_half = 0.255f, kick = 2.9f, hollow = 0.007f;
-constexpr float deck_bottom = 0.052f, underside_top = 0.0025f, plies_top = 0.0095f, grip_top = 0.0115f;
+constexpr float deck_bottom = kinetra::RollingSettings{}.board_height, underside_top = 0.0025f,
+                plies_top = 0.0095f, grip_top = 0.0115f;
 constexpr float narrowest = 0.12f;
 constexpr int cap_rows = 6, straight_rows = 6, across = 4;
 
