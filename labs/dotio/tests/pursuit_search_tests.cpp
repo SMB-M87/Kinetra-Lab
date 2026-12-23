@@ -4,6 +4,7 @@
 
 #include <kinetra/simulation/game_search.h>
 #include <kinetra/simulation/pursuit_game.h>
+#include <kinetra/simulation/random.h>
 
 #include <doctest/doctest.h>
 
@@ -260,6 +261,90 @@ TEST_CASE("a capture found by the last move alone is the capture the whole posit
     }
 }
 
+TEST_CASE("the noisy game ends where the pursuit game ends, from any position and past a capture") {
+    constexpr std::size_t ring = 12;
+    std::vector<kinetra::DirectedEdge> links;
+    for (std::size_t v = 0; v < ring; ++v)
+        links.push_back({v, (v + 1) % ring});
+    links.push_back({0, 6});
+    links.push_back({3, 9});
+    std::mt19937 random(1543);
+    const auto draw = [&](std::size_t count) {
+        return std::size_t(kinetra::uniform_index(random, int(count)));
+    };
+    std::array<std::array<bool, ring>, ring> catches{};
+    for (auto &row : catches)
+        for (bool &caught : row)
+            caught = draw(6) == 0;
+    const kinetra::PursuitCapture one_way = [&](std::size_t pursuer, std::size_t evader) {
+        return catches.at(pursuer).at(evader);
+    };
+    for (const auto &capture : {one_way, kinetra::PursuitCapture{}}) {
+        const kinetra::PursuitGame game(ring, links, {}, pursuit_rules({4, 16, 2, 8}, capture));
+        std::array<std::array<int, cell_moves>, 4> rows{};
+        for (std::size_t who = 0; who < rows.size(); ++who)
+            for (std::size_t k = 0; k < cell_moves; ++k)
+                rows[who][k] = int(who + k) - 5;
+        const NoisyPursuitGame noisy(game, rows);
+        int caught_by_another = 0, escaped = 0;
+        for (int play = 0; play < 100; ++play) {
+            const std::array at{draw(ring), draw(ring), draw(ring), draw(ring)};
+            NoisyPursuitState state{.inner = game.start(draw(ring), at)};
+            state.inner.step = draw(game.cycle_length());
+            kinetra::GameValue noise = 0;
+            std::array<bool, 4> moved{};
+            for (int step = 0; step < 100; ++step) {
+                const bool was_captured = game.captured(state.inner);
+                const std::size_t who = game.mover(state.inner.step);
+                std::vector<std::size_t> moves;
+                noisy.moves(state, moves);
+                const auto move = moves.at(draw(moves.size()));
+                if (who > 0 && !moved.at(who - 1)) {
+                    moved.at(who - 1) = true;
+                    const auto from = state.inner.pursuers.at(who - 1);
+                    const auto linked = game.neighbors(from);
+                    const auto rank = std::find(linked.begin(), linked.end(), move) - linked.begin();
+                    noise += rows.at(who - 1).at(move == from ? 0 : std::size_t(rank) + 1);
+                }
+                state = noisy.apply(state, move);
+                const auto ends = game.terminal_value(state.inner);
+                const auto expected = ends ? std::optional(*ends + noise) : std::nullopt;
+                REQUIRE(noisy.terminal_value(state) == expected);
+                REQUIRE(noisy.evaluate(state) == game.evaluate(state.inner) + noise);
+                escaped += was_captured && !ends ? 1 : 0;
+                if (who > 0 && ends) {
+                    const auto pursuer = state.inner.pursuers.at(who - 1);
+                    const bool by_mover =
+                        capture ? capture(pursuer, state.inner.evader) : pursuer == state.inner.evader;
+                    caught_by_another += by_mover ? 0 : 1;
+                }
+            }
+        }
+        CHECK(caught_by_another > 0);
+        CHECK(escaped > 0);
+    }
+}
+
+TEST_CASE("one offset among zeros still moves the value of the move it belongs to") {
+    const std::vector<kinetra::DirectedEdge> links{{0, 1}, {1, 2}, {2, 3}, {3, 4}};
+    const kinetra::PursuitGame game(5, links, {}, pursuit_rules({4, 4}, {}));
+    const std::array at{std::size_t{2}, std::size_t{3}};
+    const std::array<std::array<std::size_t, 3>, 2> reached{{{2, 1, 3}, {3, 2, 4}}};
+    for (std::size_t who = 0; who < 2; ++who)
+        for (std::size_t k = 0; k < 3; ++k) {
+            CAPTURE(who);
+            CAPTURE(k);
+            std::array<std::array<int, cell_moves>, 2> rows{};
+            rows.at(who).at(k) = 5;
+            const NoisyPursuitGame noisy(game, rows);
+            NoisyPursuitState state{.inner = game.start(0, at)};
+            state = noisy.apply(state, 0);
+            for (std::size_t mover = 0; mover < 2; ++mover)
+                state = noisy.apply(state, mover == who ? reached.at(who).at(k) : at.at(mover));
+            CHECK(noisy.evaluate(state) == game.evaluate(state.inner) + 5);
+        }
+}
+
 TEST_CASE("at level 0 the planner does nothing, and the original game's pursuit runs") {
     auto world = loop_world(0);
     auto &enemy = pursuer(*world, 0, top, left + 3);
@@ -304,6 +389,35 @@ TEST_CASE(
     world->reset();
     CHECK_FALSE(near.pursuit_goal);
     CHECK_FALSE(world->pursuit_group());
+}
+
+TEST_CASE("pursuers that arrive after the walls changed are ranked by the routes that are there now") {
+    auto world = loop_world(2);
+    const auto arrive = [&] {
+        pursuer(*world, 0, top, left + 1);
+        pursuer(*world, 1, top, left + 7);
+        pursuer(*world, 2, top, left + 6);
+    };
+    world->plan_pursuits();
+    CHECK_FALSE(world->pursuit_group());
+    arrive();
+    world->plan_pursuits();
+    REQUIRE(world->pursuit_group());
+    CHECK(world->pursuit_group()->slots == std::vector<std::size_t>{0, 1});
+
+    for (std::size_t slot = 0; slot < 3; ++slot)
+        enter(world->get_enemies()[slot], AiState::wander);
+    world->plan_pursuits();
+    CHECK_FALSE(world->pursuit_group());
+    world->grid().set_cell(top + 1, left, 1);
+    world->plan_pursuits();
+    CHECK_FALSE(world->pursuit_group());
+    arrive();
+    world->plan_pursuits();
+    REQUIRE(world->pursuit_group());
+    CHECK(world->pursuit_group()->slots == std::vector<std::size_t>{1, 2});
+    CHECK(world->pursuit_group()->goals.size() == 2);
+    CHECK_FALSE(world->get_enemies()[0].pursuit_goal);
 }
 
 TEST_CASE("a group keeps its search while no cell changes, and the player it sees is a reaction time old") {
