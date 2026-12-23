@@ -682,3 +682,28 @@ TEST_CASE("an agent that enters some ticks after another left starts a trail of 
     REQUIRE(trails.find(after) != nullptr);
     CHECK(trails.find(after)->points().size() == 1);
 }
+
+TEST_CASE("an entrance is refused outside the field and lets agents in across all of it (#911)") {
+    const auto field = Simulation::scenario_area;
+    for (const float radius : {0.45f, 0.001f})
+        for (const kinetra::Aabb area : {kinetra::Aabb{{1e8f, 1e8f}, {2e8f, 2e8f}},
+                                         {{-1e8f, -1e8f}, {1e8f, 1e8f}},
+                                         {{-1e4f, 0}, {0, 0}},
+                                         {{0, -1e4f}, {0, 0}},
+                                         {{0, 0}, {1e4f, 0}},
+                                         {{0, 0}, {0, 1e4f}},
+                                         {{0, 0}, {field.max.x + 0.1f, 0}},
+                                         {{-std::numeric_limits<float>::max(), 0}, {0, 0}}}) {
+            CAPTURE(radius);
+            CAPTURE(area.min.x);
+            CAPTURE(area.max.x);
+            auto layout = layout_with({wave(1, area)});
+            layout.radius = radius;
+            CHECK_THROWS_AS(scene_of(layout), std::invalid_argument);
+        }
+    auto layout = layout_with({wave(50, field)});
+    layout.radius = 0.1f;
+    auto scene = scene_of(layout);
+    run(scene, 61);
+    CHECK(count(scene) == 50);
+}

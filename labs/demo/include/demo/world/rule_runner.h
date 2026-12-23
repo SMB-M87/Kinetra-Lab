@@ -53,7 +53,6 @@ class RuleRunner {
 
   private:
     std::vector<RulePlan> rules_;
-    std::vector<std::vector<kinetra::Vec2>> places_;
     std::vector<std::uint64_t> entered_;
     std::vector<Traveller> travellers_;
     float radius_{};

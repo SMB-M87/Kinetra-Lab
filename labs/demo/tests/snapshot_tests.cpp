@@ -2,12 +2,14 @@
 #include "demo/testing/scenes.h"
 
 #include <kinetra/simulation/snapshot.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -373,4 +375,39 @@ TEST_CASE("a demo snapshot refuses rules that do not fit its agents (#911)") {
     refused("traveller", 3, "7");
     refused("traveller", 4, "9");
     refused("travellers", 1, "0");
+}
+
+TEST_CASE("a demo snapshot refuses an entrance outside the field at once (#911)") {
+    auto simulation = waves();
+    for (int at = 0; at < 200; ++at)
+        frame(simulation, {});
+    const auto snapshot = snapshot_of(simulation);
+    const auto words_of = [](const std::string &line) {
+        std::istringstream in(line);
+        return std::vector<std::string>{std::istream_iterator<std::string>(in), {}};
+    };
+    const auto rule = snapshot.find("\nrule ");
+    REQUIRE(rule != std::string::npos);
+    const auto end = snapshot.find('\n', rule + 1);
+    const auto with_area = [&](kinetra::Aabb area) {
+        std::ostringstream written;
+        kinetra::StateWriter(written).line("area") << area.min << area.max;
+        const auto numbers = words_of(written.str());
+        auto words = words_of(snapshot.substr(rule, end - rule));
+        REQUIRE(words.size() == 11);
+        std::copy(numbers.begin() + 1, numbers.end(), words.begin() + 6);
+        std::string text;
+        for (const auto &word : words)
+            text += (text.empty() ? "\n" : " ") + word;
+        return snapshot.substr(0, rule) + text + snapshot.substr(end);
+    };
+    CHECK_NOTHROW(restored(with_area(Simulation::scenario_area)));
+    for (const kinetra::Aabb area : {kinetra::Aabb{{1e8f, 1e8f}, {2e8f, 2e8f}},
+                                     {{-1e8f, -1e8f}, {1e8f, 1e8f}},
+                                     {{-22, -14}, {22, 1e4f}}}) {
+        CAPTURE(area.max.y);
+        CHECK_THROWS_WITH_AS(restored(with_area(area)),
+                             "Invalid demo state: rules: A rule's entrance must lie inside the scene's field",
+                             std::runtime_error);
+    }
 }

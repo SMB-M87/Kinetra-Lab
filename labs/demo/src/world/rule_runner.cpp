@@ -1,5 +1,6 @@
 #include "demo/world/rule_runner.h"
 
+#include "demo/simulation.h"
 #include "demo/world/agent.h"
 
 #include <kinetra/simulation/clock.h>
@@ -38,6 +39,10 @@ void require_runnable(const RulePlan &rule) {
         throw std::invalid_argument("A rule lets in at least one agent");
     if (!finite(area.min) || !finite(area.max) || area.min.x > area.max.x || area.min.y > area.max.y)
         throw std::invalid_argument("A rule's entrance needs a finite area");
+    constexpr Aabb field = Simulation::scenario_area;
+    if (area.min.x < field.min.x || area.min.y < field.min.y || area.max.x > field.max.x ||
+        area.max.y > field.max.y)
+        throw std::invalid_argument("A rule's entrance must lie inside the scene's field");
     if (stops.empty() || !std::ranges::all_of(stops, [](Vec2 stop) { return finite(stop); }))
         throw std::invalid_argument("A rule needs at least one stop, and finite ones");
 }
@@ -49,14 +54,6 @@ std::vector<float> along(float from, float to, float radius) {
     if (line.empty())
         line.push_back((from + to) / 2);
     return line;
-}
-
-std::vector<Vec2> places_in(Aabb area, float radius) {
-    std::vector<Vec2> places;
-    for (const float x : along(area.min.x, area.max.x, radius))
-        for (const float y : along(area.min.y, area.max.y, radius))
-            places.push_back({x, y});
-    return places;
 }
 
 Vec2 own_home(Vec2 place, std::span<const Agent> agents) {
@@ -76,10 +73,8 @@ RuleRunner::RuleRunner(std::vector<RulePlan> rules, float radius, std::uint32_t 
     : rules_(std::move(rules)), entered_(rules_.size()), radius_(radius), seed_(seed) {
     if (!rules_.empty() && !(std::isfinite(radius) && radius > 0))
         throw std::invalid_argument("Agents that enter need a finite, positive radius");
-    for (const auto &rule : rules_) {
+    for (const auto &rule : rules_)
         require_runnable(rule);
-        places_.push_back(places_in(rule.enter.area, radius));
-    }
 }
 
 bool RuleRunner::run(float dt, const RuleWorld &world) {
@@ -186,9 +181,13 @@ std::optional<Vec2> RuleRunner::free_place(std::size_t rule, const RuleWorld &wo
                    return collide(body, world.terrain.loaded()[wall]).has_value();
                });
     };
-    const auto &places = places_[rule];
-    const auto place = std::ranges::find_if(places, free);
-    return place == places.end() ? std::nullopt : std::optional(*place);
+    const Aabb area = rules_[rule].enter.area;
+    const auto rows = along(area.min.y, area.max.y, radius_);
+    for (const float x : along(area.min.x, area.max.x, radius_))
+        for (const float y : rows)
+            if (const Vec2 place{x, y}; free(place))
+                return place;
+    return std::nullopt;
 }
 
 void RuleRunner::enter(std::size_t rule, Vec2 place, const RuleWorld &world) {
