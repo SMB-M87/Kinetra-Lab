@@ -43,9 +43,13 @@ A check that always says yes is worth nothing. `guarantee-mutation.json` therefo
 - `drop_hard_constraint` forgets the most important limit in each calculation;
 - `minimax_relaxation` gives up the hard limits when nothing fits, as if they were ordinary ones.
 
-The guarantee has to pass and both faults have to fail, and so they do. The command then ends with exit code 1, because the file contains variants that fail.
+**What is measured.** Counting contacts is too coarse for this. With a fault, agents come closer than they should, but they seldom really touch. The guarantee promises more than not touching: two agents always keep a small gap, the clearance, of 0.05 units. So the check measures how much of that gap is missing at the worst moment of a run, `clearance_shortfall`. It is 0 as long as the promise holds, and the whole clearance once two agents touch. It has to be 0 in every run, and there may be no contact between two agents either.
 
-Swarm is left out here, and only the contacts are looked at: this check needs a situation in which the guarantee holds. The full version is started by hand. CTest runs a small one of about two seconds, `kinetra_bench_guarantee_mutation:demo`, with two seeds of Bottleneck in which both faults cause a contact.
+The guarantee has to pass both requirements, and each fault has to fail the one on the gap. The command then ends with exit code 1, because the file contains variants that fail.
+
+**The latest answer** (2026-12-23, nine scenes, thirty seeds of a minute). As required. With the guarantee nothing is missing in any of the 270 runs. With either fault, every seed has a scene in which the gap is too small, and in Bottleneck that is so in every run. Contacts alone would hardly have shown it: forgetting the most important limit caused one in all its runs together. Doorway, Crossing and Fleet hardly show the faults at all.
+
+Swarm is left out, because its agents already overlap at the start and this check needs a situation in which the guarantee holds. The full version is started by hand. CTest runs a small one of about two seconds, `kinetra_bench_guarantee_mutation:demo`, with two seeds of Bottleneck.
 
 ## Tuning
 
