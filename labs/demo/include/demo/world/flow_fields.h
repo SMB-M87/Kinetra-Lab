@@ -43,9 +43,6 @@ struct FlowGuide {
         for (auto &point : route)
             point += origin;
     }
-    kinetra::Vec2 direction(kinetra::Vec2 position) const {
-        return field->marched(*raster, origin).direction(position - origin);
-    }
     bool covers(kinetra::Vec2 position) const { return raster->cell(position - origin) >= 0; }
     bool reached(kinetra::Vec2 position) const;
     bool bottom(kinetra::Vec2 position) const;

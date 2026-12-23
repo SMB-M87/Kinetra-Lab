@@ -66,7 +66,6 @@ std::size_t FlowFields::assign(const kinetra::Navigation &navigation, kinetra::C
     const auto near = [&](kinetra::Vec2 goal, kinetra::Vec2 anchor) {
         return kinetra::length(goal - anchor) <= radius;
     };
-    const std::size_t before = fields_.size();
     field_of_.assign(travellers.size(), std::nullopt);
     std::vector<FlowField> kept;
     for (auto &field : fields_) {
@@ -80,9 +79,7 @@ std::size_t FlowFields::assign(const kinetra::Navigation &navigation, kinetra::C
             kept.push_back(std::move(field));
     }
     fields_ = std::move(kept);
-    settled_.reset();
-    if (fields_.size() == before)
-        settled_.emplace(agents, radius);
+    settled_.emplace(agents, radius);
     goals_.clear();
     for (const auto &traveller : travellers)
         goals_.push_back(traveller.goal);

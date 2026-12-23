@@ -62,6 +62,10 @@ std::vector<float> mover_xs(const BodyStore &store) {
         result.push_back(store.body(mover).position.x);
     return result;
 }
+
+Vec2 direction_of(const demo::FlowGuide &guide, Vec2 position) {
+    return guide.field->marched(*guide.raster, guide.origin).direction(position - guide.origin);
+}
 }
 
 TEST_CASE("a body store names its movers and its terrain by handles and keeps the movers' order") {
@@ -274,7 +278,7 @@ TEST_CASE("flow fields group goals around anchors, march from every goal and las
     CHECK(guides[0]->reach == doctest::Approx(2 + std::sqrt(2.f)));
     CHECK(guides[0]->reached({6, 3}));
     CHECK_FALSE(guides[0]->reached({-6, 0}));
-    const Vec2 direction = guides[0]->direction({-3, 0});
+    const Vec2 direction = direction_of(*guides[0], {-3, 0});
     CHECK(kinetra::length(direction) == doctest::Approx(1));
     CHECK(std::abs(direction.y) > 0.1f);
     CHECK(guides[0]->bottom({7.2f, 1.1f}));
@@ -331,7 +335,7 @@ TEST_CASE(
     CHECK_FALSE(guides[0]->reached({-3, 0}));
     CHECK_FALSE(guides[0]->bottom({-3, 0}));
     CHECK_FALSE(guides[0]->field->distances);
-    const Vec2 direction = guides[0]->direction({-3, 0});
+    const Vec2 direction = direction_of(*guides[0], {-3, 0});
     CHECK(kinetra::length(direction) == doctest::Approx(1));
     REQUIRE(guides[1]->field->distances);
     for (int tick = 0; tick < 3; ++tick) {
@@ -344,7 +348,7 @@ TEST_CASE(
         CHECK_FALSE(guides[2]);
         CHECK(guides[0]->field == guides[1]->field);
         CHECK(guides[0]->field->distances);
-        CHECK(guides[0]->direction({-3, 0}) == direction);
+        CHECK(direction_of(*guides[0], {-3, 0}) == direction);
     }
     CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 1, guides) == 0);
     CHECK(guides[0]);
@@ -398,7 +402,7 @@ TEST_CASE("an agent on a flow field aims at the farthest point it sees of a walk
             CHECK(kinetra::length(aim) == doctest::Approx(2));
             const Vec2 expected = kinetra::normalized(ahead[seen] - from);
             CHECK(kinetra::length(aim / 2 - expected) < 1e-4f);
-            bent += kinetra::length(expected - guides[0]->direction(from)) > 0.05f;
+            bent += kinetra::length(expected - direction_of(*guides[0], from)) > 0.05f;
         }
     }
     CHECK(whole > 0);
@@ -586,8 +590,8 @@ TEST_CASE("flow fields kept between ticks guide as those restored and grouped an
             REQUIRE(kept_guides[i]->anchor == anew_guides[i]->anchor);
             REQUIRE(kept_guides[i]->reach == anew_guides[i]->reach);
             REQUIRE(kinetra::length(travellers[i].goal - kept_guides[i]->anchor) <= radius);
-            REQUIRE(kept_guides[i]->direction(travellers[i].position) ==
-                    anew_guides[i]->direction(travellers[i].position));
+            REQUIRE(direction_of(*kept_guides[i], travellers[i].position) ==
+                    direction_of(*anew_guides[i], travellers[i].position));
         }
     }
     CHECK(guided > 0);
