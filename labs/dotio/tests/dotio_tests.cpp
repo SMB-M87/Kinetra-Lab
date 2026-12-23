@@ -1172,6 +1172,9 @@ TEST_CASE("an enemy passes each waypoint within its reach and its trip ends with
     CHECK(curve.empty());
     std::vector<kinetra::Vec2> cells{{100, 0}, {200, 0}};
     CHECK(dotio::FollowRoute{10}({0, 0}, cells) == kinetra::Vec2{100, 0});
+    static_assert(!std::is_constructible_v<dotio::FollowRoute, float, bool, float>);
+    CHECK_THROWS_AS(dotio::FollowRoute(10, true, 50, kinetra::ClearTest{}), std::invalid_argument);
+    CHECK(dotio::FollowRoute{10, false, 50, kinetra::ClearTest{}}({0, 0}, cells) == kinetra::Vec2{100, 0});
 
     auto world = fixture();
     auto &enemy = world->get_enemies()[0];

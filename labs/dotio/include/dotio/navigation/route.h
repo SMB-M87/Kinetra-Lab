@@ -25,13 +25,18 @@ struct PassWithin {
 
 kinetra::ClearTest clear_way(const Grid &grid, float radius);
 
-struct FollowRoute {
-    float reach;
-    bool pursuit{};
-    float lookahead{};
-    kinetra::ClearTest clear{};
+class FollowRoute {
+  public:
+    explicit FollowRoute(float reach);
+    FollowRoute(float reach, bool pursuit, float lookahead, kinetra::ClearTest clear);
 
     kinetra::Vec2 operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const;
+
+  private:
+    float reach_;
+    bool pursuit_{};
+    float lookahead_{};
+    kinetra::ClearTest clear_;
 };
 
 struct SmoothedRoute {
