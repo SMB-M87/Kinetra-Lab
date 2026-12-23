@@ -583,3 +583,69 @@ TEST_CASE("an aisle opens by any cell it covers, recorded at the cell it was clo
     CHECK(s.floor_plan().closed_aisles().empty());
     CHECK_FALSE(s.disrupt({DisruptionKind::aisle_block, std::size_t(*other), false}));
 }
+
+namespace {
+Simulation head_on_at_the_pocket() {
+    auto floor = side_pocket();
+    floor.movers = {{"eastward", Model::apm4330, {22.5f, 222.5f}},
+                    {"westward", Model::apm4330, {1222.5f, 222.5f}}};
+    Simulation s(floor);
+    s.set_workload(false);
+    auto settings = s.motion_settings();
+    settings.heatmap = false;
+    settings.profile = SteeringProfile::reciprocal;
+    settings.geometry.guaranteed_avoidance = true;
+    settings.planning.wait_for_graph = true;
+    s.configure_motion(settings);
+    REQUIRE(s.move_to(0, {1300, 300}));
+    REQUIRE(s.move_to(1, {100, 300}));
+    s.run();
+    return s;
+}
+
+bool yields(const Simulation &s) {
+    return s.fleet().yields_to_cycle(0) || s.fleet().yields_to_cycle(1);
+}
+}
+
+TEST_CASE("a mover that yields to a cycle does not drive into an aisle that closes on its way") {
+    auto s = head_on_at_the_pocket();
+    while (!yields(s)) {
+        REQUIRE(s.ticks() < 4000);
+        s.tick();
+    }
+    REQUIRE_FALSE(in_closed_cell(s));
+    const auto pocket = std::size_t(s.floor_plan().grid().cell({900, 500}));
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, true}));
+    REQUIRE_FALSE(in_closed_cell(s));
+    std::size_t entered = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        s.tick();
+        entered += in_closed_cell(s) ? 1U : 0U;
+    }
+    CHECK(entered == 0);
+    CHECK(s.motion().collisions() == 0);
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, false}));
+    for (int tick = 0; tick < 12000; ++tick)
+        s.tick();
+    CHECK_FALSE(s.fleet().movers[0].moving());
+    CHECK_FALSE(s.fleet().movers[1].moving());
+    CHECK(s.motion().collisions() == 0);
+}
+
+TEST_CASE("no mover yields to a cycle through an aisle that is closed already") {
+    auto s = head_on_at_the_pocket();
+    const auto pocket = std::size_t(s.floor_plan().grid().cell({900, 500}));
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, true}));
+    for (int tick = 0; tick < 6000; ++tick) {
+        s.tick();
+        REQUIRE_FALSE(in_closed_cell(s));
+    }
+    REQUIRE(s.fleet().movers[0].body.position.x < s.fleet().movers[1].body.position.x);
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, false}));
+    for (int tick = 0; tick < 12000; ++tick)
+        s.tick();
+    CHECK_FALSE(s.fleet().movers[0].moving());
+    CHECK_FALSE(s.fleet().movers[1].moving());
+    CHECK(s.motion().collisions() == 0);
+}
