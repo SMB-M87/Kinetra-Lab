@@ -163,6 +163,44 @@ TEST_CASE("Opening another park or leaving asks first when something is not save
     }
 }
 
+TEST_CASE("Leaving from WATCH asks about the unsaved park too, and nothing is lost") {
+    for (const auto way : ways) {
+        CAPTURE(static_cast<int>(way));
+        Player player(way, way == Way::finger ? phone : desktop);
+        player.build_something();
+        const auto built = player.session->park();
+        const auto watch = [&] {
+            player.session->open_watch();
+            player.touch.frames(5);
+            REQUIRE(player.session->watch());
+        };
+        player.tap(Key::b);
+        REQUIRE_FALSE(player.session->build().open());
+        watch();
+        player.leave();
+        CHECK(player.session->request() == kinetra::SessionRequest::none);
+        CHECK_FALSE(player.session->watch());
+        REQUIRE(player.parks().visible());
+        REQUIRE(player.parks().page() == ParksPage::question);
+        player.session->open_watch();
+        CHECK_FALSE(player.session->watch());
+        player.press(ParksButton::no);
+        CHECK_FALSE(player.parks().visible());
+        CHECK(player.session->park() == built);
+        CHECK(player.session->request() == kinetra::SessionRequest::none);
+
+        watch();
+        player.leave();
+        REQUIRE(player.parks().page() == ParksPage::question);
+        player.press(ParksButton::yes);
+        player.name("Mine");
+        CHECK(player.session->request() == kinetra::SessionRequest::menu);
+        const std::string mine =
+            player.types() ? "skatepark/scenes/mine.json" : "skatepark/scenes/park-1.json";
+        CHECK(skatepark::load_park(*player.store, mine).kept.park == built);
+    }
+}
+
 TEST_CASE("Without a change nobody is asked, and leaving without saving keeps the file as it was") {
     Player calm;
     calm.leave();
@@ -988,6 +1026,35 @@ TEST_CASE("The ride on an opened park is the ride on that park from the start, w
     CHECK(kinetra::distance(Vec2{expected.back().board.position.x, expected.back().board.position.y},
                             kept.start.place) > 1);
     CHECK((opened == expected));
+}
+
+TEST_CASE("The other riders ride the park that was opened, as they ride it in a new session") {
+    const auto kept = kept_field("Other", 2);
+    Player player(Way::keys, desktop, std::make_shared<MoodyStore>(), nullptr, 3);
+    player.store->write("skatepark/scenes/other.json", skatepark::write_park(kept).text);
+    player.tap(Key::b);
+    player.touch.frames(30);
+    REQUIRE(player.session->others().count() == 3);
+    REQUIRE(player.session->others().rides(0).size() == 1);
+    player.tap(Key::b);
+    player.open_parks();
+    player.choose("skatepark/scenes/other.json");
+    player.press(ParksButton::open);
+    player.tap(Key::b);
+    REQUIRE_FALSE(player.session->build().open());
+
+    const auto fresh = skatepark::create_session(kept.park, kept.start, {}, 3);
+    kinetra_lab::testing::TouchSession touch{*fresh, {}};
+    touch.camera.viewport = desktop;
+    const auto &opened = player.session->others(), &expected = fresh->others();
+    REQUIRE(opened.count() == 3);
+    CHECK(opened.rides(0).size() == kept.park.size());
+    player.touch.frames(60);
+    while (expected.ticks() < opened.ticks())
+        touch.frames(1);
+    REQUIRE(expected.ticks() == opened.ticks());
+    CHECK(opened.ticks() > 60);
+    CHECK(opened.fingerprint() == expected.fingerprint());
 }
 
 TEST_CASE("A new park does not get the name of one that cannot be opened") {

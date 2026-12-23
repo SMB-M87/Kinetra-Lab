@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -510,6 +511,70 @@ TEST_CASE("On the map the rider is drawn where the rider is, riding and fallen i
     const auto fallen = marker();
     CHECK(fallen[0] > fallen[2] + 100);
     CHECK(fallen[1] + 50 < riding[1]);
+}
+
+TEST_CASE("The other riders are seen where they ride, in a color of their own, and stand still in a pause") {
+    Runtime runtime("Skatepark riders", 1280, 800);
+    runtime.reader().read_back(true);
+    const skatepark::Park park{skatepark::testing::ground(24, 24)};
+    const skatepark::Spot aside{.place = {11, 11}};
+    const auto alone = skatepark::create_session(park, aside);
+    CHECK(alone->others().count() == 0);
+    const auto session = skatepark::create_session(park, aside, {}, 4);
+    const auto &others = session->others();
+    REQUIRE(others.count() == 4);
+    SyntheticInput input;
+    look_from_above(*session, runtime, input);
+    for (int i = 0; i < 240; ++i)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    CHECK(others.ticks() == session->rider().state().ticks);
+    session->render(runtime);
+    const float pixel = runtime.camera.world_length(1);
+    for (std::size_t i = 0; i < others.count(); ++i) {
+        const auto at = others.rider(i).state().board.pose().position;
+        int bluest = 0;
+        for (int across = -3; across <= 3; ++across)
+            for (int along = -3; along <= 3; ++along) {
+                const auto offset =
+                    kinetra::Vec2{static_cast<float>(across), static_cast<float>(along)} * pixel;
+                const auto seen = seen_at(runtime, kinetra::Vec2{at.x, at.y} + offset);
+                bluest = std::max(bluest, seen[2] - seen[0]);
+            }
+        CHECK(bluest > 100);
+    }
+    input.tap(Key::p);
+    session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    const auto print = others.fingerprint();
+    session->advance(0.5, input.next_frame(), runtime.camera);
+    CHECK(others.fingerprint() == print);
+}
+
+TEST_CASE("The player's own ride does not change when others are in the park") {
+    Runtime runtime("Skatepark company", 640, 480);
+    const auto alone = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    const auto together =
+        skatepark::create_session(skatepark::reference_park(), skatepark::reference_start(), {}, 4);
+    REQUIRE(together->others().count() == 4);
+    for (auto *session : {alone.get(), together.get()}) {
+        SyntheticInput input;
+        input.press(Key::w).press(Key::d);
+        for (int i = 0; i < 180; ++i) {
+            if (i == 120)
+                input.tap(Key::r);
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        }
+    }
+    CHECK(alone->rider().state().ticks > 0);
+    CHECK(together->rider().state() == alone->rider().state());
+}
+
+TEST_CASE("A park without a floor has no others to draw, however many are asked for") {
+    Runtime runtime("Skatepark nobody", 640, 480);
+    const auto session = skatepark::create_session({}, {}, {}, 8);
+    CHECK(session->others().count() == 0);
+    SyntheticInput input;
+    session->advance(0.1, input.next_frame(), runtime.camera);
+    CHECK_NOTHROW(session->render(runtime));
 }
 
 TEST_CASE("On the map trees and houses are drawn where a rider would hit them") {
@@ -1026,6 +1091,48 @@ TEST_CASE("A ride opened in a window that refused cast shadows has the oval in i
     CHECK(ovals(looker.session->scene()) > 0);
 }
 
+TEST_CASE("In WATCH every rider has the oval where the device refuses cast shadows, and nowhere else") {
+    Looker looker({640, 480});
+    const auto watch = [&]() -> const kinetra::LitScene & {
+        looker.input.tap(Key::v);
+        looker.frame();
+        looker.frame();
+        REQUIRE(looker.session->watch());
+        return looker.session->watch()->scene();
+    };
+    const auto drawn = [&](const kinetra::LitScene &scene) {
+        looker.session->render(looker.runtime);
+        return ovals(scene);
+    };
+    const auto riders = [&] {
+        return static_cast<std::ptrdiff_t>(looker.session->watch()->riders().count());
+    };
+    SUBCASE("a device that draws them") {
+        const auto &scene = watch();
+        for (int frame = 0; frame < 3; ++frame) {
+            CHECK(drawn(scene) == 0);
+            looker.frame();
+        }
+    }
+    SUBCASE("a device that refuses them in WATCH") {
+        const auto &scene = watch();
+        const RefusedShadowMaps refused;
+        CHECK(drawn(scene) == 0);
+        for (int frame = 0; frame < 3; ++frame) {
+            CHECK(drawn(scene) >= riders());
+            looker.frame();
+        }
+    }
+    SUBCASE("a device that refused them in the ride before") {
+        const RefusedShadowMaps refused;
+        looker.session->render(looker.runtime);
+        REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+        const auto &scene = watch();
+        REQUIRE(scene.shadows.moving_pixels > 0);
+        CHECK(drawn(scene) >= riders());
+    }
+}
+
 TEST_CASE("The first touch brings half shadows and no fine grain, and the rider may choose otherwise") {
     Looker looker({390, 844});
     const auto &scene = looker.session->scene();
@@ -1060,6 +1167,197 @@ TEST_CASE("The soft spot is drawn with the shadows off, and with half shadows as
     looker.choose("skatepark.settings.shadows", 26);
     REQUIRE(scene.shadows.fixed_pixels == 0);
     CHECK(drawn() > full);
+}
+
+TEST_CASE("Each detail draws the same park, and brings the soft spot only with the shadows off") {
+    const auto drawn_at_each = [](bool shadows) {
+        Looker looker({640, 480});
+        const auto &scene = looker.session->scene();
+        if (!shadows)
+            looker.choose("skatepark.settings.shadows", 26);
+        REQUIRE((scene.shadows.moving_pixels > 0) == shadows);
+        const long full = looker.light();
+        const auto pieces = scene.moving.size();
+        std::set<float> scales{scene.resolution.scale};
+        for (const float from_right : {62.f, 26.f}) {
+            CAPTURE(from_right);
+            looker.choose("skatepark.settings.detail", from_right);
+            scales.insert(scene.resolution.scale);
+            const long light = looker.light();
+            CHECK(light != full);
+            CHECK(std::abs(light - full) < full / 50);
+            CHECK(scene.moving.size() == pieces);
+            CHECK((scene.shadows.moving_pixels > 0) == shadows);
+        }
+        CHECK(scales == std::set<float>{0.5f, 0.75f, 1});
+        return pieces;
+    };
+    CHECK(drawn_at_each(false) > drawn_at_each(true));
+}
+
+namespace {
+
+struct DetailLooker : Looker {
+    explicit DetailLooker(float scale) : Looker({640, 480}), scale_(scale) {
+        choose("skatepark.settings.detail", 26);
+        REQUIRE(scene().resolution.scale == 0.5f);
+        find("skatepark.settings.detail", [&] { return scene().resolution.scale == scale; });
+    }
+    const kinetra::LitScene &scene() const {
+        return session->watch() ? session->watch()->scene() : session->scene();
+    }
+    std::ptrdiff_t watch() {
+        input.tap(Key::v);
+        frame();
+        frame();
+        REQUIRE(session->watch());
+        return static_cast<std::ptrdiff_t>(session->watch()->riders().count());
+    }
+    void cast(int pixels) {
+        find("skatepark.settings.shadows", [&] { return scene().shadows.fixed_pixels == pixels; });
+    }
+    auto picture() {
+        session->render(runtime);
+        REQUIRE(scene().resolution.scale == scale_);
+        return runtime.reader().frame().rgba;
+    }
+    std::ptrdiff_t oval() {
+        (void)picture();
+        return ovals(scene());
+    }
+
+  private:
+    template <class Chosen> void find(std::string_view card, const Chosen &chosen) {
+        for (float from_right = 26; from_right < 200 && !chosen(); from_right += 10)
+            choose(card, from_right);
+        REQUIRE(chosen());
+    }
+
+    float scale_;
+};
+
+constexpr std::array detail_scales{1.f, 0.75f, 0.5f};
+
+}
+
+TEST_CASE("At every detail a device that casts shadows has the oval with SHADOWS OFF only") {
+    constexpr int full = skatepark::look::fixed_shadow_pixels;
+    for (const float scale : detail_scales) {
+        CAPTURE(scale);
+        DetailLooker looker(scale);
+        CHECK(looker.oval() == 0);
+        looker.cast(full / 2);
+        CHECK(looker.oval() == 0);
+        looker.cast(0);
+        CHECK(looker.oval() > 0);
+        looker.cast(full);
+        CHECK(looker.oval() == 0);
+        CHECK(looker.oval() == 0);
+        CHECK(looker.runtime.renderer().shadows_available());
+    }
+}
+
+TEST_CASE("At every detail a device that refuses the cast shadows has the oval, whatever SHADOWS says") {
+    constexpr int full = skatepark::look::fixed_shadow_pixels;
+    for (const float scale : detail_scales) {
+        CAPTURE(scale);
+        DetailLooker looker(scale);
+        const RefusedShadowMaps refused;
+        const auto bare = looker.picture();
+        CHECK(ovals(looker.scene()) == 0);
+        const auto darkened = looker.picture();
+        REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+        CHECK(darkened != bare);
+        const auto drawn = ovals(looker.scene());
+        CHECK(drawn > 0);
+        for (const int pixels : {full / 2, 0, full}) {
+            CAPTURE(pixels);
+            looker.cast(pixels);
+            CHECK(looker.oval() == drawn);
+        }
+    }
+}
+
+TEST_CASE(
+    "At every detail a device that casts shadows has the riders' ovals in WATCH with SHADOWS OFF only") {
+    constexpr int full = skatepark::look::fixed_shadow_pixels;
+    for (const float scale : detail_scales) {
+        CAPTURE(scale);
+        DetailLooker looker(scale);
+        const auto riders = looker.watch();
+        REQUIRE(riders > 1);
+        CHECK(looker.oval() == 0);
+        looker.cast(full / 2);
+        CHECK(looker.oval() == 0);
+        looker.cast(0);
+        CHECK(looker.oval() >= riders);
+        looker.cast(full);
+        CHECK(looker.oval() == 0);
+        CHECK(looker.oval() == 0);
+        CHECK(looker.runtime.renderer().shadows_available());
+    }
+}
+
+TEST_CASE("At every detail a device that refuses the cast shadows has the riders' ovals in WATCH") {
+    constexpr int full = skatepark::look::fixed_shadow_pixels;
+    for (const float scale : detail_scales) {
+        CAPTURE(scale);
+        DetailLooker looker(scale);
+        const auto riders = looker.watch();
+        REQUIRE(riders > 1);
+        const RefusedShadowMaps refused;
+        CHECK(looker.oval() == 0);
+        CHECK(looker.oval() >= riders);
+        REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+        for (const int pixels : {full / 2, 0, full}) {
+            CAPTURE(pixels);
+            looker.cast(pixels);
+            CHECK(looker.oval() >= riders);
+        }
+    }
+}
+
+TEST_CASE("The oval of a device that refuses the cast shadows stays when slow frames lower the detail") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    const RefusedShadowMaps refused;
+    const auto drawn = [&] {
+        looker.session->render(looker.runtime);
+        return ovals(scene);
+    };
+    CHECK(drawn() == 0);
+    const auto oval = drawn();
+    REQUIRE(oval > 0);
+    REQUIRE(scene.resolution.scale == 1);
+    looker.input.tap(Key::p);
+    for (int frame = 0; frame < 5000 && !looker.session->model().shaded(); ++frame)
+        looker.frame();
+    REQUIRE(looker.session->paused());
+    for (int frame = 0; frame < 35; ++frame)
+        looker.session->advance(0.272, looker.input.next_frame(), looker.runtime.camera);
+    REQUIRE(scene.resolution.scale == 0.5f);
+    CHECK(drawn() == oval);
+}
+
+TEST_CASE("Slow frames change the picture that is drawn, and back on full detail it is the same as before") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    looker.input.tap(Key::p);
+    for (int frame = 0; frame < 5000 && !looker.session->model().shaded(); ++frame)
+        looker.frame();
+    REQUIRE(looker.session->model().shaded());
+    REQUIRE(looker.session->paused());
+    const long full = looker.light();
+    const auto slow = [&](int frames) {
+        for (int frame = 0; frame < frames; ++frame)
+            looker.session->advance(0.272, looker.input.next_frame(), looker.runtime.camera);
+    };
+    slow(35);
+    REQUIRE(scene.resolution.scale == 0.5f);
+    CHECK(looker.light() != full);
+    slow(60);
+    REQUIRE(scene.resolution.scale == 1);
+    CHECK(looker.light() == full);
 }
 
 TEST_CASE("The painting on a quarter is drawn upright: the water at its foot, the sun's rays above") {

@@ -52,6 +52,7 @@ class FloorDraft {
     const Blueprint &shown() const { return preview_ ? preview_->floor : recorded(); }
     const std::vector<FloorProblem> &problems() const { return problems_; }
     std::uint64_t problem_checks() const { return problem_checks_; }
+    std::uint64_t changes() const { return changes_; }
 
     std::optional<FloorTool> tool() const { return tool_; }
     void choose(std::optional<FloorTool> tool);
@@ -104,7 +105,7 @@ class FloorDraft {
 
     kinetra::UndoHistory<Blueprint> history_;
     std::vector<FloorProblem> problems_;
-    std::uint64_t problem_checks_{};
+    std::uint64_t problem_checks_{}, changes_{};
     std::optional<FloorTool> tool_;
     std::optional<Piece> selected_;
     std::optional<Grip> grip_;

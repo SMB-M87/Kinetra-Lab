@@ -12,9 +12,10 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     if(BUILD_TESTING)
+        find_package(Threads REQUIRED)
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
             SOURCES tests/menu_tests.cpp tests/attract_tests.cpp tests/png_reader_tests.cpp
-            LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts)
+            LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts Threads::Threads)
         kinetra_add_doctest(kinetra_gif_tests PREFIX kinetra_gif
             SOURCES tests/gif_tests.cpp LIBRARIES kinetra_sessions Kinetra::Film)
         kinetra_i4sim_bundle_blueprints(kinetra_gif_tests)
