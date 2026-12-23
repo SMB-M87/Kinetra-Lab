@@ -1,0 +1,17 @@
+{
+  "lab": "dotio",
+  "description": "Verdict on Easy and Medium under smoothed routes as the default (#247, step 8b), on the same two hundred seeds from 5001 as verdict-routes.json: today's game at level 0 against the same game with smoothed routes. It passes when pursuit success and pursuit duration stay equivalent within 10 % of today's on easy, easy:mixed, medium and medium:mixed, each by itself. The gates were fixed on 2026-12-23, before this file was written. A gate takes one rule per metric for single scenarios, so these stand in a file of their own; both files must pass, and an inconclusive gate is a miss",
+  "seconds": 180,
+  "budgetSeconds": 3600,
+  "scenarios": ["easy", "easy:mixed", "medium", "medium:mixed"],
+  "seeds": {"from": 5001, "count": 200},
+  "baseline": "today",
+  "gates": [
+    {"metric": "pursuit_success", "rule": "equivalent", "margin": 0.1, "scenarios": "each"},
+    {"metric": "pursuit_s", "rule": "equivalent", "margin": 0.1, "scenarios": "each"}
+  ],
+  "variants": {
+    "today": {"strength": 0},
+    "smoothed": {"strength": 0, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
+  }
+}

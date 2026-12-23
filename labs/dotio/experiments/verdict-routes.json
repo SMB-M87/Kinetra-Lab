@@ -1,0 +1,22 @@
+{
+  "lab": "dotio",
+  "description": "Verdict on smoothed routes as the default (#247, step 8b), on the two hundred seeds from 5001, which nothing used before: today's game at level 0 against the same game with smoothed routes. It passes when, over all six scenarios together, turning per cell on routes is better beyond 5 % and peak curvature beyond 10 %, the path length per pursuit not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %; and when on hard and on hard:mixed, each by itself, pursuits are not worse than 5 % longer and pursuit success not worse than 1 %. The gates were fixed on 2026-12-23, before this file was written. verdict-routes-band.json judges Easy and Medium on the same runs; both must pass, and an inconclusive gate is a miss",
+  "seconds": 180,
+  "budgetSeconds": 5400,
+  "scenarios": ["easy", "easy:mixed", "medium", "medium:mixed", "hard", "hard:mixed"],
+  "seeds": {"from": 5001, "count": 200},
+  "baseline": "today",
+  "gates": [
+    {"metric": "turning_per_cell", "rule": "better", "margin": 0.05},
+    {"metric": "peak_curvature", "rule": "better", "margin": 0.1},
+    {"metric": "path_length_ratio", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "stuck", "rule": "not_worse", "floor": 1, "relative": 0.1},
+    {"metric": "pursuit_s", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": ["hard", "hard:mixed"]},
+    {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.01, "scenarios": ["hard", "hard:mixed"]}
+  ],
+  "variants": {
+    "today": {"strength": 0},
+    "smoothed": {"strength": 0, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
+  }
+}

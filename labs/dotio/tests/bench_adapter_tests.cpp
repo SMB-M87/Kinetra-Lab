@@ -641,7 +641,7 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
                               }));
         ++files;
     }
-    CHECK(files == 22);
+    CHECK(files == 24);
 }
 
 namespace {
@@ -721,6 +721,21 @@ TEST_CASE("the verdict files name one variant per level, on the seeds held out f
         CHECK(seeds.at("count") == (many ? 200 : 30));
     }
     CHECK(levels.size() == 4);
+}
+
+TEST_CASE(
+    "the verdict on smoothed routes changes only the paths, on the same fresh seeds in both files (#247)") {
+    const auto routes = bundled("verdict-routes");
+    const auto band = bundled("verdict-routes-band");
+    CHECK(routes.at("variants") == band.at("variants"));
+    CHECK(routes.at("seeds") == band.at("seeds"));
+    CHECK(routes.at("seconds") == band.at("seconds"));
+    CHECK(routes.at("baseline") == band.at("baseline"));
+    CHECK(routes.at("seeds").at("from") == 5001);
+    CHECK(routes.at("seeds").at("count") == 200);
+    auto smoothed = routes.at("variants").at("smoothed");
+    CHECK(smoothed.erase("paths") == 1);
+    CHECK(smoothed == routes.at("variants").at("today"));
 }
 
 TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)" *
