@@ -1,5 +1,6 @@
 #include "bench/comparison.h"
 #include "bench/experiment_file.h"
+#include "bench/lab_metrics.h"
 #include "bench/run_record.h"
 #include "bench/tables.h"
 #include "bench/tuning.h"
@@ -36,7 +37,7 @@ constexpr std::string_view usage =
     "Usage: kinetra_bench run EXPERIMENT.json [--jobs N] [--output DIR] [--events] [--compare DIR] "
     "[--recorded FILE] [--log DIR] [--variant NAME ...] [--scenario NAME ...] [--seed N ...]\n"
     "       kinetra_bench compare BASELINE_DIR CANDIDATE_DIR [--output DIR]\n"
-    "       kinetra_bench tune TUNING.json --output DIR [--jobs N]";
+    "       kinetra_bench tune TUNING.json --output DIR [--jobs N] [--budget SECONDS]";
 
 #ifndef KINETRA_BENCH_BUILD_TYPE
 #define KINETRA_BENCH_BUILD_TYPE "unknown"
@@ -60,65 +61,13 @@ std::string seconds_text(double seconds) {
     return out.str();
 }
 
-template <class LabMetric> bench::Pooling pooling_of(const LabMetric &metric) {
-    if constexpr (requires { metric.pooling; }) {
-        using Lab = decltype(metric.pooling);
-        return metric.pooling == Lab::log_ratio_where_defined ? bench::Pooling::log_ratio_where_defined
-               : metric.pooling == Lab::log_ratio             ? bench::Pooling::log_ratio
-                                                              : bench::Pooling::difference;
-    } else {
-        return metric.log_ratio ? bench::Pooling::log_ratio : bench::Pooling::difference;
-    }
-}
-
-template <class Metrics> bench::Objective objective_of(std::span<const bench::Gate> gates, double seconds) {
-    bench::Objective objective;
-    for (const auto &metric : Metrics::metrics) {
-        double continuity = 0;
-        if constexpr (requires { Metrics::continuity(metric, seconds); })
-            continuity = Metrics::continuity(metric, seconds);
-        objective.metrics.push_back({.name = std::string(metric.name),
-                                     .label = std::string(metric.label),
-                                     .direction = metric.lower_is_better ? bench::Direction::lower_is_better
-                                                                         : bench::Direction::higher_is_better,
-                                     .pooling = pooling_of(metric),
-                                     .zero_goal = metric.zero_goal,
-                                     .continuity = continuity});
-    }
-    for (const auto &tier : Metrics::objective) {
-        const auto match =
-            std::find_if(objective.metrics.begin(), objective.metrics.end(),
-                         [&](const bench::Metric &metric) { return metric.name == tier.metric; });
-        objective.tiers.push_back(
-            {.metric = std::size_t(match - objective.metrics.begin()), .margin = tier.margin});
-    }
-    for (const auto &gate : gates)
-        objective = bench::with_gate(std::move(objective), gate.metric, gate.margin, gate.rule, gate.floor,
-                                     gate.limit);
-    return objective;
-}
-
 template <class Metrics>
 bench::Objective gated_objective(const bench::ExperimentFile &experiment, const std::filesystem::path &file) {
     try {
-        return objective_of<Metrics>(experiment.gates, experiment.seconds);
+        return bench::objective_of<Metrics>(experiment.gates, experiment.seconds);
     } catch (const std::invalid_argument &e) {
         throw std::runtime_error(file.string() + ": " + e.what());
     }
-}
-
-template <class Metrics>
-std::vector<bench::RunValues> run_values(const Metrics &metrics, std::string_view columns,
-                                         std::string_view runs_csv, const std::string &which) {
-    std::vector<bench::RunValues> runs;
-    for (const auto &fields : bench::runs_lines(columns, runs_csv, which))
-        runs.push_back({.variant = fields[0],
-                        .scenario = fields[1],
-                        .seed = kinetra_lab::number_argument<std::uint32_t>(fields[2], which + ": bad seed " +
-                                                                                           fields[2]),
-                        .values = metrics.values(fields),
-                        .replay = fields.back()});
-    return runs;
 }
 
 int write_comparison(const bench::Objective &objective, std::span<const bench::Pairing> pairings,
@@ -369,7 +318,7 @@ int run_with(const Adapter &adapter, const bench::ExperimentFile &experiment, co
     if constexpr (!std::is_same_v<Metrics, NoMetrics>) {
         if (metrics && objective && experiment.baseline) {
             const auto &baseline = experiment.matrix.variants[*experiment.baseline];
-            const auto values = run_values(*metrics, Adapter::columns, table, "runs.csv");
+            const auto values = bench::run_values(*metrics, Adapter::columns, table, "runs.csv");
             const auto pairings =
                 std::any_of(values.begin(), values.end(),
                             [&](const bench::RunValues &run) { return run.variant == baseline; })
@@ -504,11 +453,26 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
     for (const auto &result : results) {
         std::cout << result.candidate << " against " << result.baseline << ": "
                   << bench::verdict_name(result.verdict);
+        const auto print_scenario_gate = [&](std::size_t g) {
+            const auto &gate = objective.scenario_gates[g];
+            const auto failing = bench::failing_scenarios(gate, result);
+            std::cout << "; gate " << objective.metrics[gate.metric].name << " per scenario: ";
+            for (const auto *row : failing)
+                std::cout << (row == failing.front() ? "" : ", ") << row->scenario << ' '
+                          << bench::verdict_name(*row->verdict);
+            if (failing.empty())
+                std::cout << "no scenario to judge";
+        };
+        if (result.deciding_scenario_gate)
+            print_scenario_gate(*result.deciding_scenario_gate);
         for (const auto t : result.failed_gates) {
             const auto &row = result.rows.at(objective.tiers[t].metric);
             std::cout << "; gate " << objective.metrics[objective.tiers[t].metric].name << ": "
                       << (row.verdict ? bench::verdict_name(*row.verdict) : "left out");
         }
+        for (const auto g : result.failed_scenario_gates)
+            if (g != result.deciding_scenario_gate)
+                print_scenario_gate(g);
         for (const auto t : result.findings) {
             const auto &row = result.rows.at(objective.tiers[t].metric);
             std::cout << "; finding: " << bench::verdict_name(*row.verdict) << " on tier " << t + 1 << " ("
@@ -545,11 +509,11 @@ int compare_outputs(const Metrics &metrics, const bench::ExperimentFile &experim
                     const Output &candidate, const std::vector<std::filesystem::path> &directories,
                     const bench::ReportContext &context, const std::optional<std::filesystem::path> &output) {
     const auto pairings = bench::pair_outputs(
-        run_values(metrics, Adapter::columns, baseline.runs, directories[0].string() + "/runs.csv"),
-        run_values(metrics, Adapter::columns, candidate.runs, directories[1].string() + "/runs.csv"),
+        bench::run_values(metrics, Adapter::columns, baseline.runs, directories[0].string() + "/runs.csv"),
+        bench::run_values(metrics, Adapter::columns, candidate.runs, directories[1].string() + "/runs.csv"),
         "the baseline output");
-    return write_comparison(objective_of<Metrics>(experiment.gates, experiment.seconds), pairings, context,
-                            output);
+    return write_comparison(bench::objective_of<Metrics>(experiment.gates, experiment.seconds), pairings,
+                            context, output);
 }
 
 int compare_command(int argc, char **argv) {
@@ -605,6 +569,7 @@ int compare_command(int argc, char **argv) {
 struct TuneOptions {
     std::filesystem::path file, output;
     unsigned jobs = kinetra::default_jobs();
+    std::optional<std::uint32_t> budget_seconds;
 };
 
 TuneOptions parse_tune_options(int argc, char **argv) {
@@ -616,6 +581,10 @@ TuneOptions parse_tune_options(int argc, char **argv) {
             options.jobs = number<unsigned>(argv[++i], "--jobs");
             if (options.jobs == 0)
                 throw std::invalid_argument("--jobs needs at least 1");
+        } else if (option == "--budget" && i + 1 < argc) {
+            options.budget_seconds = number<std::uint32_t>(argv[++i], "--budget");
+            if (*options.budget_seconds == 0)
+                throw std::invalid_argument("--budget needs at least 1 second");
         } else if (option == "--output" && i + 1 < argc) {
             options.output = std::filesystem::path(argv[++i]);
             have_output = true;
@@ -647,8 +616,8 @@ Evaluation evaluate(const bench::ExperimentFile &experiment, unsigned jobs, cons
     const std::span<const typename Adapter::Result> result_span(results);
     Evaluation evaluation;
     evaluation.runs =
-        run_values(metrics, Adapter::columns,
-                   runs_table<Adapter>(adapter, experiment, runs, result_span, file), "runs.csv");
+        bench::run_values(metrics, Adapter::columns,
+                          runs_table<Adapter>(adapter, experiment, runs, result_span, file), "runs.csv");
     evaluation.violated.assign(experiment.matrix.variants.size(), false);
     if constexpr (requires(const typename Adapter::Result &r) { adapter.violation(r); }) {
         for (std::size_t i = 0; i < runs.size(); ++i)
@@ -685,21 +654,6 @@ std::string_view stop_name(kinetra::CmaEsStop stop) {
     return "an unknown reason";
 }
 
-template <class Metrics> std::pair<std::size_t, bench::Metric> tuned_metric(const std::string &name) {
-    std::string known;
-    for (std::size_t i = 0; i < Metrics::metrics.size(); ++i) {
-        const auto &metric = Metrics::metrics[i];
-        if (metric.name == name)
-            return {i,
-                    {.name = std::string(metric.name),
-                     .label = std::string(metric.label),
-                     .direction = metric.lower_is_better ? bench::Direction::lower_is_better
-                                                         : bench::Direction::higher_is_better}};
-        known += (known.empty() ? "" : ", ") + std::string(metric.name);
-    }
-    throw std::runtime_error("The lab has no metric " + name + "; it has " + known);
-}
-
 template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> class Tuner {
   public:
     Tuner(const TuneOptions &options, const bench::TuningFile &tuning, const bench::ExperimentFile &training,
@@ -707,10 +661,10 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
           const MakeMetrics &make_metrics)
         : options_(options), tuning_(tuning), training_(training),
           experiment_path_(std::move(experiment_path)), make_adapter_(make_adapter),
-          make_metrics_(make_metrics) {
+          make_metrics_(make_metrics), budget_(options.budget_seconds) {
         try {
-            std::tie(metric_, tuned_) = tuned_metric<Metrics>(tuning.metric);
-            constraints_ = objective_of<Metrics>(tuning.constraints, training.seconds);
+            std::tie(metric_, tuned_) = bench::tuned_metric<Metrics>(tuning.metric, training.seconds);
+            constraints_ = bench::objective_of<Metrics>(tuning.constraints, training.seconds);
         } catch (const std::exception &e) {
             throw std::runtime_error(options.file.string() + ": " + e.what());
         }
@@ -732,25 +686,36 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
                                .seed = tuning_.seed,
                                .max_generations = tuning_.generations,
                                .max_evaluations = tuning_.evaluations});
+        std::string stop;
         while (!search.stopped()) {
+            if (!budget_.fits(runs_to_finish(search.ask().size()), elapsed())) {
+                if (rows.size() == 1)
+                    throw std::runtime_error(
+                        "--budget " + std::to_string(*options_.budget_seconds) +
+                        ": one generation and the validation need about " +
+                        std::to_string(std::llround(
+                            std::ceil(elapsed() + budget_.needed(runs_to_finish(search.ask().size()))))) +
+                        " s");
+                stop = "its time budget of " + std::to_string(*options_.budget_seconds) + " s";
+                std::cout << "Stopped on " << stop << " after " << search.generation() << " generations\n";
+                break;
+            }
             const auto told = generation(search.ask(), search.generation() + 1);
             std::vector<double> values;
             for (const auto &row : told)
                 values.push_back(row.ranking);
             rows.insert(rows.end(), told.begin(), told.end());
             search.tell(values);
+            write_progress(rows);
         }
+        if (search.stopped())
+            stop = stop_name(*search.stopped());
         const auto &best = rows[bench::best_row(rows)];
-        std::vector<double> best_values;
-        for (const auto &value : best.values)
-            best_values.push_back(*value);
-        const auto tuned_settings = bench::variant_with(training_, tuning_.parameters, best_values);
-        write_file(options_.output / "tuning.csv", bench::tuning_csv(tuning_.parameters, rows));
-        write_file(options_.output / "tuned.json", bench::readable_variant(tuned_settings));
+        const auto tuned_settings = settings_of(best);
 
         std::vector<std::string> constraint_names;
         for (const auto &gate : tuning_.constraints)
-            constraint_names.push_back("`" + gate.metric + "`");
+            constraint_names.push_back(bench::constraint_name(gate));
         bench::TuningReport report{.title = "Tuning: " + (tuning_.description.empty()
                                                               ? options_.file.generic_string()
                                                               : tuning_.description),
@@ -760,7 +725,7 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
                                    .metric = tuned_,
                                    .parameters = tuning_.parameters,
                                    .constraints = constraint_names,
-                                   .stop = std::string(stop_name(*search.stopped())),
+                                   .stop = stop,
                                    .generations = search.generation(),
                                    .evaluations = search.evaluations(),
                                    .baseline_row = &rows[0],
@@ -782,6 +747,37 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
     const std::string &baseline_name() const { return training_.matrix.variants[0]; }
     const std::string &baseline_settings() const { return training_.variant_settings[0]; }
 
+    double elapsed() const {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
+    }
+
+    std::size_t runs_to_finish(std::size_t candidates) const {
+        const auto &matrix = training_.matrix;
+        return matrix.scenarios.size() *
+               (candidates * matrix.seeds.size() + 2 * tuning_.validation_seeds.size());
+    }
+
+    std::string settings_of(const bench::TuningRow &row) const {
+        std::vector<double> values;
+        for (const auto &value : row.values)
+            values.push_back(*value);
+        return bench::variant_with(training_, tuning_.parameters, values);
+    }
+
+    void write_progress(std::span<const bench::TuningRow> rows) const {
+        write_file(options_.output / "tuning.csv", bench::tuning_csv(tuning_.parameters, rows));
+        write_file(options_.output / "tuned.json",
+                   bench::readable_variant(settings_of(rows[bench::best_row(rows)])));
+    }
+
+    Evaluation timed_evaluation(const bench::ExperimentFile &experiment) {
+        const double before = elapsed();
+        auto evaluation =
+            evaluate<Adapter>(experiment, options_.jobs, options_.file, make_adapter_, make_metrics_);
+        budget_.ran(evaluation.runs.size(), elapsed() - before);
+        return evaluation;
+    }
+
     std::vector<double> first_mean() const {
         std::vector<double> start, values;
         for (const auto &parameter : tuning_.parameters) {
@@ -798,8 +794,7 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
     }
 
     bench::TuningRow baseline_row() {
-        const auto baseline =
-            evaluate<Adapter>(training_, options_.jobs, options_.file, make_adapter_, make_metrics_);
+        const auto baseline = timed_evaluation(training_);
         baseline_runs_ = runs_of(baseline.runs, baseline_name(), "baseline");
         bench::TuningRow row;
         row.score = bench::score_runs(baseline_runs_, baseline_runs_, metric_, tuned_.direction);
@@ -830,14 +825,15 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
             experiment.variant_settings.push_back(bench::variant_with(training_, tuning_.parameters, values));
             rows.push_back(std::move(row));
         }
-        const auto evaluation =
-            evaluate<Adapter>(experiment, options_.jobs, options_.file, make_adapter_, make_metrics_);
+        const auto evaluation = timed_evaluation(experiment);
         std::size_t best = 0, failing = 0;
         for (std::size_t c = 0; c < rows.size(); ++c) {
             const auto &name = experiment.matrix.variants[c];
             const auto runs = runs_of(evaluation.runs, name, name);
             rows[c].score = bench::score_runs(baseline_runs_, runs, metric_, tuned_.direction);
             rows[c].failed = failed_constraints(runs);
+            for (const auto &scenario : bench::unmeasured_scenarios(tuned_, rows[c].score))
+                rows[c].failed.push_back(tuned_.name + ':' + scenario + " not measured");
             if (evaluation.violated[c])
                 rows[c].failed.emplace_back("invariants");
             rows[c].ranking =
@@ -854,15 +850,9 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
     }
 
     std::vector<std::string> failed_constraints(std::span<const bench::RunValues> runs) const {
-        std::vector<std::string> failed;
         if (tuning_.constraints.empty())
-            return failed;
-        auto both = baseline_runs_;
-        both.insert(both.end(), runs.begin(), runs.end());
-        const auto results = bench::compare(constraints_, bench::pair_variants(both, "baseline"));
-        for (const auto t : results.at(0).failed_gates)
-            failed.push_back(constraints_.metrics[constraints_.tiers[t].metric].name);
-        return failed;
+            return {};
+        return bench::failed_constraints(constraints_, baseline_runs_, runs);
     }
 
     int validate(bench::TuningReport &report) const {
@@ -878,8 +868,9 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
         run.output = output;
         run.jobs = options_.jobs;
         const int status = run_experiment_file(run, experiment_path_.parent_path());
-        const auto held_out = run_values(make_metrics_(bench::load_experiment_file(file)), Adapter::columns,
-                                         bench::read_file(output / "runs.csv"), "validation/runs.csv");
+        const auto held_out =
+            bench::run_values(make_metrics_(bench::load_experiment_file(file)), Adapter::columns,
+                              bench::read_file(output / "runs.csv"), "validation/runs.csv");
         const auto baseline = runs_of(held_out, baseline_name(), "baseline");
         report.validation_baseline = bench::score_runs(baseline, baseline, metric_, tuned_.direction);
         report.validation_tuned =
@@ -899,6 +890,8 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
     bench::Metric tuned_;
     bench::Objective constraints_;
     std::vector<bench::RunValues> baseline_runs_;
+    bench::TimeBudget budget_;
+    std::chrono::steady_clock::time_point started_{std::chrono::steady_clock::now()};
 };
 
 template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics>

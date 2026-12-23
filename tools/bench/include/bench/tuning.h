@@ -61,6 +61,7 @@ struct WorstSeed {
     std::uint32_t seed{};
     double value{}, share{};
     bool scored{true};
+    bool has_data{true};
 };
 
 struct Score {
@@ -72,6 +73,11 @@ struct Score {
 Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
                  std::size_t metric, Direction direction);
 
+std::vector<std::string> failed_constraints(const Objective &constraints, std::span<const RunValues> baseline,
+                                            std::span<const RunValues> candidate);
+
+std::vector<std::string> unmeasured_scenarios(const Metric &metric, const Score &score);
+
 double ranking_value(double score, Direction direction, std::size_t failed);
 
 struct TuningRow {
@@ -81,6 +87,21 @@ struct TuningRow {
     Score score;
     std::vector<std::string> failed;
     double ranking{};
+};
+
+std::string constraint_name(const Gate &gate);
+
+class TimeBudget {
+  public:
+    explicit TimeBudget(std::optional<double> seconds) : seconds_(seconds) {}
+
+    void ran(std::size_t runs, double seconds);
+    double needed(std::size_t runs) const { return double(runs) * seconds_per_run_; }
+    bool fits(std::size_t runs, double elapsed) const;
+
+  private:
+    std::optional<double> seconds_;
+    double seconds_per_run_{};
 };
 
 std::size_t best_row(std::span<const TuningRow> rows);

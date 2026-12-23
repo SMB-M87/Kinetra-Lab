@@ -114,11 +114,12 @@ class BenchAdapter {
 class BenchMetrics {
   public:
     enum class Pooling { difference, log_ratio, log_ratio_where_defined };
+    enum class Zero { not_measured, none, goal };
     struct Metric {
         std::string_view name, label;
         bool lower_is_better;
         Pooling pooling;
-        bool zero_goal;
+        Zero zero;
     };
     struct Tier {
         std::string_view metric;
@@ -128,42 +129,46 @@ class BenchMetrics {
     static constexpr std::array metrics{
         Metric{"deep_overlaps_and_exhausted_sweeps",
                "deep overlaps in pair-ticks and exhausted sweep budgets in ticks", true, Pooling::difference,
-               true},
+               Zero::goal},
         Metric{"contact_pair_s", "pair-seconds in contact between moving bodies", true, Pooling::difference,
-               false},
+               Zero::none},
         Metric{"legs_per_min", "legs completed per simulated minute", false, Pooling::log_ratio_where_defined,
-               false},
-        Metric{"waiting_agent_s", "agent-seconds waiting, by displacement", true, Pooling::difference, false},
+               Zero::none},
+        Metric{"waiting_agent_s", "agent-seconds waiting, by displacement", true, Pooling::difference,
+               Zero::none},
         Metric{"formation_error", "mean distance of a formation's agent to its slot, in units", true,
-               Pooling::difference, false},
-        Metric{"deep_overlaps", "deep overlaps, in pair-ticks", true, Pooling::difference, true},
-        Metric{"sweep_exhausted", "ticks with the sweep budget exhausted", true, Pooling::difference, true},
-        Metric{"legs_timed_out", "legs that ran out of time", true, Pooling::difference, true},
+               Pooling::difference, Zero::not_measured},
+        Metric{"deep_overlaps", "deep overlaps, in pair-ticks", true, Pooling::difference, Zero::goal},
+        Metric{"sweep_exhausted", "ticks with the sweep budget exhausted", true, Pooling::difference,
+               Zero::goal},
+        Metric{"legs_timed_out", "legs that ran out of time", true, Pooling::difference, Zero::goal},
         Metric{"deepest_overlap", "deepest overlap of two moving bodies, in units", true, Pooling::difference,
-               false},
+               Zero::none},
         Metric{"avoidance_limited_agent_s", "agent-seconds with avoidance at its limit", true,
-               Pooling::difference, false},
-        Metric{"ticks_per_second", "ticks per wall-clock second", false, Pooling::log_ratio, false},
+               Pooling::difference, Zero::none},
+        Metric{"ticks_per_second", "ticks per wall-clock second", false, Pooling::log_ratio,
+               Zero::not_measured},
         Metric{"contact_episodes", "contact episodes between moving bodies", true, Pooling::difference,
-               false},
+               Zero::none},
         Metric{"agent_contact_episodes", "contact episodes between two agents", true, Pooling::difference,
-               false},
-        Metric{"player_contact_episodes", "contact episodes of the player", true, Pooling::difference, false},
+               Zero::none},
+        Metric{"player_contact_episodes", "contact episodes of the player", true, Pooling::difference,
+               Zero::none},
         Metric{"prop_contact_episodes", "contact episodes of props with agents or props", true,
-               Pooling::difference, false},
+               Pooling::difference, Zero::none},
         Metric{"turning_per_unit", "heading change per unit travelled on routes, in radians", true,
-               Pooling::log_ratio_where_defined, false},
+               Pooling::log_ratio_where_defined, Zero::not_measured},
         Metric{"peak_curvature", "95th percentile of a tick's heading change per unit on routes, in radians",
-               true, Pooling::log_ratio_where_defined, false},
+               true, Pooling::log_ratio_where_defined, Zero::not_measured},
         Metric{"path_length_ratio", "distance travelled per arrived leg over its straight line", true,
-               Pooling::difference, false},
+               Pooling::difference, Zero::not_measured},
         Metric{"smoothing_fallbacks", "smoothed spans that fell back to the route's segment", true,
-               Pooling::difference, false},
+               Pooling::difference, Zero::none},
         Metric{"route_plans_per_min", "routes planned per simulated minute", true,
-               Pooling::log_ratio_where_defined, false},
-        Metric{"field_builds", "flow fields built", true, Pooling::difference, false},
+               Pooling::log_ratio_where_defined, Zero::none},
+        Metric{"field_builds", "flow fields built", true, Pooling::difference, Zero::none},
         Metric{"slot_error", "mean distance of a formation's agent to its slot now, in units", true,
-               Pooling::difference, false},
+               Pooling::difference, Zero::not_measured},
     };
     static constexpr std::array objective{
         Tier{"deep_overlaps_and_exhausted_sweeps", 0},

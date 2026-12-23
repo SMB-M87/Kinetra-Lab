@@ -1228,6 +1228,12 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
     return {values.begin(), values.end()};
 }
 
+bool BenchMetrics::has_data(std::string_view metric, std::span<const std::string> fields) const {
+    const bool capture_game =
+        number_field(fields, "capture_optimal") > 0 || number_field(fields, "capture_gap") > 0;
+    return metric != "capture_gap" || capture_game;
+}
+
 std::vector<std::vector<BehaviorTotals>> total_runs(const BenchAdapter &adapter,
                                                     std::span<const kinetra::ExperimentRun> runs,
                                                     std::span<const BehaviorRun> results) {

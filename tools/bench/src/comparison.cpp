@@ -61,7 +61,9 @@ Pairing make_pairing(std::string candidate_name, std::string baseline_name,
         pairing.pairs[s].push_back({.seed = run->seed,
                                     .baseline = match->second->values,
                                     .candidate = run->values,
-                                    .candidate_replay = run->replay});
+                                    .candidate_replay = run->replay,
+                                    .baseline_without_data = match->second->without_data,
+                                    .candidate_without_data = run->without_data});
     }
     return pairing;
 }
@@ -88,6 +90,11 @@ kinetra::Interval scaled(const kinetra::Interval &interval, double denominator) 
     return {std::min(a, b), std::max(a, b)};
 }
 
+kinetra::Bootstrap scenario_bootstrap(std::span<const double> baseline, std::span<const double> candidate,
+                                      const ComparisonSettings &settings) {
+    return kinetra::stratified_bootstrap(kinetra::differences(baseline, candidate), settings.bootstrap);
+}
+
 ComparisonRow scenario_row(const Metric &metric, std::size_t m, const Pairing &pairing, std::size_t s,
                            const ComparisonSettings &settings) {
     const auto &pairs = pairing.pairs[s];
@@ -105,8 +112,7 @@ ComparisonRow scenario_row(const Metric &metric, std::size_t m, const Pairing &p
     row.effect_size = summary.effect_size;
     row.correlation = summary.correlation;
     count_outcomes(row, summary, metric.direction);
-    const auto bootstrap =
-        kinetra::stratified_bootstrap(kinetra::differences(baseline, candidate), settings.bootstrap);
+    const auto bootstrap = scenario_bootstrap(baseline, candidate, settings);
     row.interval = kinetra::percentile_interval(bootstrap, row.confidence);
     row.p_value = kinetra::bootstrap_p_value(bootstrap);
     if (row.interval && summary.baseline_mean != 0)
@@ -228,7 +234,76 @@ void judge_tier(ComparisonRow &row, const Metric &metric, const Tier &tier) {
                          : row.baseline_mean != 0 ? tier.floor / std::abs(row.baseline_mean)
                                                   : 0;
     row.margin = std::max(floor, row.margin);
-    row.verdict = judge_not_worse(interval, row.margin);
+    const bool zero_on_both_sides = row.baseline_mean == 0 && row.candidate_nonzero == 0;
+    row.verdict = interval && zero_on_both_sides ? Verdict::not_worse : judge_not_worse(interval, row.margin);
+}
+
+bool zero_in_every_run(const std::vector<Pair> &pairs, std::size_t m, bool candidate) {
+    return std::all_of(pairs.begin(), pairs.end(), [&](const Pair &pair) {
+        return (candidate ? pair.candidate : pair.baseline)[m] == 0;
+    });
+}
+
+bool nothing_measured(const Metric &metric, std::size_t m, const std::vector<Pair> &pairs, bool candidate) {
+    const auto without_data = [&](const Pair &pair) {
+        const auto &metrics = candidate ? pair.candidate_without_data : pair.baseline_without_data;
+        return std::find(metrics.begin(), metrics.end(), m) != metrics.end();
+    };
+    return zero_in_every_run(pairs, m, candidate) &&
+           (!metric.zero_means_none() || std::all_of(pairs.begin(), pairs.end(), without_data));
+}
+
+Evidence evidence_of(const Metric &metric, std::size_t m, const std::vector<Pair> &pairs) {
+    const bool baseline_nothing = nothing_measured(metric, m, pairs, false),
+               candidate_nothing = nothing_measured(metric, m, pairs, true);
+    const bool zero_never_best =
+        metric.direction == Direction::higher_is_better || metric.pooling == Pooling::log_ratio_where_defined;
+    if ((baseline_nothing && candidate_nothing) ||
+        (zero_never_best && zero_in_every_run(pairs, m, false) && zero_in_every_run(pairs, m, true)))
+        return Evidence::neither_side;
+    return baseline_nothing != candidate_nothing && metric.direction == Direction::lower_is_better
+               ? Evidence::one_side
+               : Evidence::both_sides;
+}
+
+void find_evidence(ComparisonRow &row, const Metric &metric, const Pairing &pairing) {
+    row.evidence = Evidence::neither_side;
+    for (std::size_t s = 0; s < pairing.scenarios.size(); ++s) {
+        const auto &scenario = pairing.scenarios[s];
+        if (std::find(row.left_out.begin(), row.left_out.end(), scenario) != row.left_out.end())
+            continue;
+        const auto evidence = evidence_of(metric, row.metric, pairing.pairs[s]);
+        if (evidence == Evidence::one_side)
+            row.one_sided.push_back(scenario);
+        if (evidence == Evidence::both_sides && row.evidence == Evidence::neither_side)
+            row.evidence = evidence;
+    }
+    if (!row.one_sided.empty())
+        row.evidence = Evidence::one_side;
+}
+
+void judge_evidence(ComparisonRow &row, const Metric &metric, const Tier &tier) {
+    if (row.evidence == Evidence::neither_side)
+        return;
+    judge_tier(row, metric, tier);
+    if (row.evidence == Evidence::one_side && row.verdict)
+        row.verdict = Verdict::inconclusive;
+}
+
+void judge_limit(ComparisonRow &row, const Metric &metric, const Tier &tier, const Pairing &pairing) {
+    row.margin = tier.limit;
+    double largest = -std::numeric_limits<double>::infinity();
+    bool measured = false, lost = false;
+    for (const auto &pairs : pairing.pairs) {
+        for (const auto &pair : pairs)
+            largest = std::max(largest, pair.candidate[row.metric]);
+        const bool candidate_nothing = nothing_measured(metric, row.metric, pairs, true);
+        measured = measured || !candidate_nothing;
+        lost = lost || (candidate_nothing && !nothing_measured(metric, row.metric, pairs, false));
+    }
+    row.verdict = judge_at_most(largest, tier.limit);
+    if (row.verdict == Verdict::within_limit && (lost || !measured))
+        row.verdict = Verdict::inconclusive;
 }
 
 bool passes(Verdict verdict, Rule rule) {
@@ -238,12 +313,127 @@ bool passes(Verdict verdict, Rule rule) {
            verdict == Verdict::within_limit;
 }
 
-double largest_candidate(const Pairing &pairing, std::size_t m) {
-    double largest = -std::numeric_limits<double>::infinity();
-    for (const auto &pairs : pairing.pairs)
-        for (const auto &pair : pairs)
-            largest = std::max(largest, pair.candidate[m]);
-    return largest;
+std::vector<std::size_t> covered_rows(const ScenarioGate &gate, const CandidateResult &result) {
+    std::vector<std::size_t> rows;
+    for (std::size_t r = 0; r < result.rows.size(); ++r)
+        if (result.rows[r].metric == gate.metric && !result.rows[r].scenario.empty() &&
+            gate.covers(result.rows[r].scenario))
+            rows.push_back(r);
+    return rows;
+}
+
+const std::vector<Pair> &pairs_of(const Pairing &pairing, const std::string &scenario) {
+    const auto match = std::find(pairing.scenarios.begin(), pairing.scenarios.end(), scenario);
+    return pairing.pairs[std::size_t(match - pairing.scenarios.begin())];
+}
+
+double hardest_p_value(const ScenarioGate &gate, const CandidateResult &result, const Pairing &pairing) {
+    std::optional<double> hardest;
+    for (const auto r : covered_rows(gate, result)) {
+        const auto &pairs = pairs_of(pairing, result.rows[r].scenario);
+        if (!zero_in_every_run(pairs, gate.metric, false) || !zero_in_every_run(pairs, gate.metric, true))
+            hardest = std::max(hardest.value_or(0), result.rows[r].p_value.value_or(1));
+    }
+    return hardest.value_or(1);
+}
+
+std::optional<Verdict> judge_scenarios(const Objective &objective, const ScenarioGate &gate,
+                                       CandidateResult &result, const Pairing &pairing, double confidence,
+                                       const ComparisonSettings &settings) {
+    std::optional<Verdict> passed, failed;
+    const auto weight = [](Verdict verdict) {
+        return verdict == Verdict::worse ? 3 : verdict == Verdict::inconclusive ? 1 : 2;
+    };
+    for (const auto r : covered_rows(gate, result)) {
+        auto &row = result.rows[r];
+        const auto &pairs = pairs_of(pairing, row.scenario);
+        row.evidence = evidence_of(objective.metrics[gate.metric], gate.metric, pairs);
+        if (row.evidence == Evidence::neither_side)
+            continue;
+        set_interval(
+            row,
+            scenario_bootstrap(side(pairs, gate.metric, false), side(pairs, gate.metric, true), settings),
+            confidence);
+        judge_evidence(
+            row, objective.metrics[gate.metric],
+            {.metric = gate.metric, .margin = gate.margin, .rule = gate.rule, .floor = gate.floor});
+        if (passes(*row.verdict, gate.rule))
+            passed = row.verdict;
+        else if (!failed || weight(*row.verdict) > weight(*failed))
+            failed = row.verdict;
+    }
+    return failed ? failed : passed;
+}
+
+struct Judgement {
+    Verdict verdict{};
+    bool passed{};
+    std::optional<std::size_t> tier, scenario_gate;
+};
+
+std::vector<Judgement> judgements_in_order(const Objective &objective, const CandidateResult &result) {
+    std::vector<Judgement> judged;
+    const auto add_tier = [&](std::size_t t) {
+        const auto verdict = result.rows[objective.tiers[t].metric].verdict;
+        if (verdict || result.gated)
+            judged.push_back({.verdict = verdict.value_or(Verdict::inconclusive),
+                              .passed = result.gated && verdict && passes(*verdict, objective.tiers[t].rule),
+                              .tier = t,
+                              .scenario_gate = {}});
+    };
+    if (!result.gated) {
+        for (std::size_t t = 0; t < objective.tiers.size(); ++t)
+            add_tier(t);
+        return judged;
+    }
+    std::size_t pooled = 0;
+    for (std::size_t g = 0; g < objective.scenario_gates.size(); ++g) {
+        const auto &gate = objective.scenario_gates[g];
+        for (; pooled < std::min(gate.pooled_before, objective.gates.size()); ++pooled)
+            add_tier(objective.gates[pooled]);
+        const auto verdict = result.scenario_gate_verdicts[g].value_or(Verdict::inconclusive);
+        judged.push_back(
+            {.verdict = verdict, .passed = passes(verdict, gate.rule), .tier = {}, .scenario_gate = g});
+    }
+    for (; pooled < objective.gates.size(); ++pooled)
+        add_tier(objective.gates[pooled]);
+    return judged;
+}
+
+void decide(const Objective &objective, CandidateResult &result) {
+    result.gated = objective.has_gates();
+    const auto judged = judgements_in_order(objective, result);
+    auto deciding = std::find_if(judged.begin(), judged.end(), [](const Judgement &judgement) {
+        return !judgement.passed &&
+               (judgement.verdict == Verdict::better || judgement.verdict == Verdict::worse ||
+                judgement.verdict == Verdict::not_better);
+    });
+    if (deciding == judged.end())
+        deciding = std::find_if(judged.begin(), judged.end(), [](const Judgement &judgement) {
+            return judgement.verdict == Verdict::inconclusive;
+        });
+    if (deciding != judged.end()) {
+        result.verdict = deciding->verdict;
+        result.deciding_tier = deciding->tier;
+        result.deciding_scenario_gate = deciding->scenario_gate;
+    }
+    if (!result.gated)
+        return;
+    for (const auto &judgement : judged) {
+        if (judgement.passed)
+            continue;
+        if (judgement.tier)
+            result.failed_gates.push_back(*judgement.tier);
+        else
+            result.failed_scenario_gates.push_back(*judgement.scenario_gate);
+    }
+    std::stable_partition(result.failed_gates.begin(), result.failed_gates.end(),
+                          [&](std::size_t t) { return result.deciding_tier == t; });
+    for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
+        const auto verdict = result.rows[objective.tiers[t].metric].verdict;
+        if (!objective.gated(t) && (verdict == Verdict::better || verdict == Verdict::worse))
+            result.findings.push_back(t);
+    }
 }
 
 void validate(const Objective &objective, std::span<const Pairing> pairings) {
@@ -268,6 +458,10 @@ void validate(const Objective &objective, std::span<const Pairing> pairings) {
         if (!std::isfinite(tier.limit) || (tier.rule != Rule::at_most && tier.limit != 0))
             throw std::invalid_argument("Only a tier under the rule at_most has a limit, and it is finite");
     }
+    for (const auto &gate : objective.scenario_gates)
+        if (gate.metric >= objective.metrics.size() || gate.rule == Rule::at_most)
+            throw std::invalid_argument(
+                "A gate per scenario must name a metric and compare with the baseline");
     for (std::size_t g = 0; g < objective.gates.size(); ++g)
         if (objective.gates[g] >= objective.tiers.size() ||
             std::find(objective.gates.begin(), objective.gates.begin() + std::ptrdiff_t(g),
@@ -357,6 +551,15 @@ std::string margin_text(const Objective &objective, const Tier &tier) {
     return tier.margin == 0 ? "none" : out.str();
 }
 
+std::string scenario_margin_text(const ScenarioGate &gate) {
+    const auto share = readable(gate.margin * 100) + " % of the baseline";
+    if (gate.rule == Rule::not_worse)
+        return "not worse: below max(" + readable(gate.floor) + " per run, " + share + ")";
+    if (gate.rule == Rule::better)
+        return "better beyond " + (gate.margin == 0 ? std::string("zero") : share);
+    return gate.margin == 0 ? "none" : share;
+}
+
 std::string outcomes_text(const ComparisonRow &row) {
     return std::to_string(row.wins) + " / " + std::to_string(row.ties) + " / " + std::to_string(row.losses);
 }
@@ -374,8 +577,18 @@ const ComparisonRow &pooled(const CandidateResult &result, std::size_t m) {
     throw std::logic_error("A result has no pooled row of a metric");
 }
 
+std::string listed(std::span<const std::string> names) {
+    std::string text;
+    for (const auto &name : names)
+        text += (text.empty() ? "" : ", ") + name;
+    return text;
+}
+
 void write_tiers(std::ostream &out, const Objective &objective, const CandidateResult &result) {
-    out << "| Tier | Metric | Better | Margin | Baseline | Candidate | Change | Interval | Confidence | d_z "
+    if (objective.tiers.empty())
+        return;
+    out << "\n| Tier | Metric | Better | Margin | Baseline | Candidate | Change | Interval | Confidence | "
+           "d_z "
            "| "
            "Wins / ties / losses | Verdict |\n"
         << "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
@@ -389,20 +602,24 @@ void write_tiers(std::ostream &out, const Objective &objective, const CandidateR
             << change_text(row) << " | " << interval_text(row) << " | " << confidence_text(row.confidence)
             << " | " << (row.effect_size ? readable(*row.effect_size) : "") << " | " << outcomes_text(row)
             << " | " << (row.verdict ? verdict_name(*row.verdict) : "left out")
-            << (objective.gated(t)         ? ", a gate"
-                : !objective.gates.empty() ? ", reported"
-                                           : "")
+            << (objective.gated(t)      ? ", a gate"
+                : objective.has_gates() ? ", reported"
+                                        : "")
             << " |\n";
     }
     for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
         const auto &metric = objective.metrics[objective.tiers[t].metric];
         const auto &row = pooled(result, objective.tiers[t].metric);
-        std::string names;
-        for (const auto &scenario : row.left_out)
-            names += (names.empty() ? "" : ", ") + scenario;
+        if (row.evidence == Evidence::neither_side && row.left_out.empty())
+            out << "\nTier " << t + 1 << " says nothing: `" << metric.name
+                << "` is zero in every run on both sides, which for this metric is no result.\n";
+        if (row.evidence == Evidence::one_side)
+            out << "\nTier " << t + 1 << " cannot pass: `" << metric.name
+                << "` is zero in every run on one side alone in " << listed(row.one_sided)
+                << ", and its zero can also mean that nothing was measured.\n";
         if (!row.left_out.empty())
-            out << "\nTier " << t + 1 << " leaves out " << names << ": a run there has `" << metric.name
-                << "` zero on both sides, where its log ratio is not defined"
+            out << "\nTier " << t + 1 << " leaves out " << listed(row.left_out) << ": a run there has `"
+                << metric.name << "` zero on both sides, where its log ratio is not defined"
                 << (row.pairs == 0 ? "; with no scenario left, the tier says nothing." : ".") << '\n';
         if (row.corrected > 0)
             out << "\nTier " << t + 1 << " adds " << readable(metric.continuity) << " to both sides of "
@@ -411,7 +628,28 @@ void write_tiers(std::ostream &out, const Objective &objective, const CandidateR
     }
 }
 
-void write_scenarios(std::ostream &out, const Objective &objective, const CandidateResult &result) {
+void write_scenario_gates(std::ostream &out, const Objective &objective, const CandidateResult &result) {
+    for (const auto &gate : objective.scenario_gates) {
+        const auto &metric = objective.metrics[gate.metric];
+        out << "\nGate per scenario, " << metric.label << " (`" << metric.name << "`), "
+            << direction_name(metric.direction) << " is better, margin " << scenario_margin_text(gate)
+            << ":\n\n| Scenario | Pairs | Baseline | Candidate | Change | Interval | Confidence | Verdict "
+               "|\n| --- | --- | --- | --- | --- | --- | --- | --- |\n";
+        for (const auto r : covered_rows(gate, result)) {
+            const auto &row = result.rows[r];
+            out << "| " << row.scenario << " | " << row.pairs << " | " << readable(row.baseline_mean) << " | "
+                << readable(row.candidate_mean) << " | " << change_text(row) << " | " << interval_text(row)
+                << " | " << confidence_text(row.confidence) << " | "
+                << (row.verdict ? verdict_name(*row.verdict) : "left out, zero in every run")
+                << (row.evidence == Evidence::one_side ? ", zero in every run on one side" : "") << " |\n";
+        }
+    }
+}
+
+void write_scenarios(std::ostream &out, const Objective &objective, const CandidateResult &result,
+                     double confidence) {
+    if (objective.tiers.empty())
+        return;
     out << "\n| Scenario | Metric | Pairs | Baseline | Candidate | Change | 95 % interval | d_z | "
            "Correlation | "
            "Wins / ties / losses |\n"
@@ -422,7 +660,8 @@ void write_scenarios(std::ostream &out, const Objective &objective, const Candid
                 continue;
             out << "| " << row.scenario << " | `" << objective.metrics[row.metric].name << "` | " << row.pairs
                 << " | " << readable(row.baseline_mean) << " | " << readable(row.candidate_mean) << " | "
-                << change_text(row) << " | " << interval_text(row) << " | "
+                << change_text(row) << " | " << interval_text(row)
+                << (row.confidence == confidence ? "" : " at " + confidence_text(row.confidence)) << " | "
                 << (row.effect_size ? readable(*row.effect_size) : "") << " | "
                 << (row.correlation ? readable(*row.correlation) : "") << " | " << outcomes_text(row)
                 << " |\n";
@@ -458,12 +697,17 @@ void write_worst_seeds_of(std::ostream &out, const CandidateResult &result, std:
 }
 
 void write_worst_seeds(std::ostream &out, const Objective &objective, const CandidateResult &result) {
-    if (objective.tiers.empty())
+    if (objective.tiers.empty() && objective.scenario_gates.empty())
         return;
+    const bool by_scenario =
+        result.deciding_scenario_gate ||
+        (!result.deciding_tier && !objective.scenario_gates.empty() &&
+         (objective.gates.empty() || objective.scenario_gates.front().pooled_before == 0));
     const auto t = result.deciding_tier      ? *result.deciding_tier
                    : objective.gates.empty() ? std::size_t{0}
                                              : objective.gates.front();
-    const auto m = objective.tiers[t].metric;
+    const auto m = by_scenario ? objective.scenario_gates[result.deciding_scenario_gate.value_or(0)].metric
+                               : objective.tiers[t].metric;
     out << "\nThe candidate's worst seed per scenario in `" << objective.metrics[m].name
         << "`, the first runs to look at:\n\n";
     write_worst_seeds_of(out, result, m);
@@ -481,11 +725,23 @@ void write_findings(std::ostream &out, const Objective &objective, const Candida
     }
 }
 
+std::string scenario_gate_text(const Objective &objective, std::size_t g, const CandidateResult &result) {
+    const auto &gate = objective.scenario_gates[g];
+    std::string names;
+    for (const auto *row : failing_scenarios(gate, result))
+        names += (names.empty() ? "" : ", ") + row->scenario + " (" +
+                 std::string(verdict_name(*row->verdict)) + ", " + change_text(*row) + ")";
+    return objective.metrics[gate.metric].label +
+           " per scenario, a gate: " + (names.empty() ? "no scenario to judge" : names);
+}
+
 void write_descriptive(std::ostream &out, const Objective &objective, const CandidateResult &result) {
     bool any = false;
     for (std::size_t m = 0; m < objective.metrics.size(); ++m) {
         if (std::any_of(objective.tiers.begin(), objective.tiers.end(),
-                        [&](const Tier &tier) { return tier.metric == m; }))
+                        [&](const Tier &tier) { return tier.metric == m; }) ||
+            std::any_of(objective.scenario_gates.begin(), objective.scenario_gates.end(),
+                        [&](const ScenarioGate &gate) { return gate.metric == m; }))
             continue;
         if (!any)
             out << "\nDescriptive, never decisive, pooled over the scenarios:\n\n| Metric | Better | "
@@ -501,6 +757,10 @@ void write_descriptive(std::ostream &out, const Objective &objective, const Cand
             << change_text(row) << " | " << interval_text(row) << " | " << outcomes_text(row) << " |\n";
     }
 }
+}
+
+bool RunValues::has_data(std::size_t metric) const {
+    return std::find(without_data.begin(), without_data.end(), metric) == without_data.end();
 }
 
 std::vector<Pairing> pair_variants(std::span<const RunValues> runs, std::string_view baseline) {
@@ -528,12 +788,17 @@ std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span
     return pairings;
 }
 
+bool ScenarioGate::covers(std::string_view scenario) const {
+    return scenarios.empty() || std::find(scenarios.begin(), scenarios.end(), scenario) != scenarios.end();
+}
+
 bool Objective::gated(std::size_t t) const {
     return std::find(gates.begin(), gates.end(), t) != gates.end();
 }
 
-Objective with_gate(Objective objective, std::string_view metric, double margin, Rule rule, double floor,
-                    double limit) {
+namespace {
+std::size_t gate_metric(const Objective &objective, std::string_view metric, double margin, Rule rule,
+                        double floor, double limit) {
     if (!std::isfinite(margin) || margin < 0)
         throw std::invalid_argument("A gate's margin must be a number of zero or more");
     if (!std::isfinite(floor) || floor < 0)
@@ -559,7 +824,13 @@ Objective with_gate(Objective objective, std::string_view metric, double margin,
         throw std::invalid_argument("The gate " + std::string(metric) +
                                     " names no metric of the lab; the tiers are " + names);
     }
-    const auto m = std::size_t(match - objective.metrics.begin());
+    return std::size_t(match - objective.metrics.begin());
+}
+}
+
+Objective with_gate(Objective objective, std::string_view metric, double margin, Rule rule, double floor,
+                    double limit) {
+    const auto m = gate_metric(objective, metric, margin, rule, floor, limit);
     auto tier = std::find_if(objective.tiers.begin(), objective.tiers.end(),
                              [&](const Tier &candidate) { return candidate.metric == m; });
     if (tier == objective.tiers.end()) {
@@ -574,6 +845,25 @@ Objective with_gate(Objective objective, std::string_view metric, double margin,
     tier->floor = floor;
     tier->limit = limit;
     objective.gates.push_back(t);
+    return objective;
+}
+
+Objective with_scenario_gate(Objective objective, std::string_view metric, double margin, Rule rule,
+                             double floor, std::vector<std::string> scenarios) {
+    const auto m = gate_metric(objective, metric, margin, rule, floor, 0);
+    if (rule == Rule::at_most)
+        throw std::invalid_argument(
+            "The gate " + std::string(metric) +
+            " under the rule at_most already holds in every run, so not per scenario");
+    if (std::any_of(objective.scenario_gates.begin(), objective.scenario_gates.end(),
+                    [&](const ScenarioGate &gate) { return gate.metric == m; }))
+        throw std::invalid_argument("The gate " + std::string(metric) + " per scenario is given twice");
+    objective.scenario_gates.push_back({.metric = m,
+                                        .margin = margin,
+                                        .rule = rule,
+                                        .floor = floor,
+                                        .scenarios = std::move(scenarios),
+                                        .pooled_before = objective.gates.size()});
     return objective;
 }
 
@@ -651,58 +941,35 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
             auto &row = results[k].rows[tier.metric];
             set_interval(row, tier_bootstraps[t][k], 1 - levels[k]);
             row.tier = t;
-            if (tier.rule == Rule::at_most) {
-                row.margin = tier.limit;
-                row.verdict = judge_at_most(largest_candidate(pairings[k], tier.metric), tier.limit);
-                continue;
-            }
-            judge_tier(row, objective.metrics[tier.metric], tier);
+            const auto &metric = objective.metrics[tier.metric];
+            find_evidence(row, metric, pairings[k]);
+            if (tier.rule == Rule::at_most)
+                judge_limit(row, metric, tier, pairings[k]);
+            else
+                judge_evidence(row, metric, tier);
         }
     }
-    for (auto &result : results) {
-        result.gated = !objective.gates.empty();
-        std::vector<std::size_t> deciding = objective.gates;
-        if (!result.gated)
-            for (std::size_t t = 0; t < objective.tiers.size(); ++t)
-                deciding.push_back(t);
-        std::optional<std::size_t> open;
-        for (const auto t : deciding) {
-            auto row_verdict = result.rows[objective.tiers[t].metric].verdict;
-            if (!row_verdict && result.gated)
-                row_verdict = Verdict::inconclusive;
-            if (!row_verdict)
-                continue;
-            const auto verdict = *row_verdict;
-            const bool passed = result.gated && passes(verdict, objective.tiers[t].rule);
-            if (result.gated && !passed)
-                result.failed_gates.push_back(t);
-            if (!passed &&
-                (verdict == Verdict::better || verdict == Verdict::worse || verdict == Verdict::not_better)) {
-                if (!result.deciding_tier) {
-                    result.verdict = verdict;
-                    result.deciding_tier = t;
-                }
-                if (!result.gated)
-                    break;
-            }
-            if (verdict == Verdict::inconclusive && !open)
-                open = t;
-        }
-        if (!result.deciding_tier && open) {
-            result.verdict = Verdict::inconclusive;
-            result.deciding_tier = open;
-        }
-        if (result.deciding_tier)
-            std::stable_partition(result.failed_gates.begin(), result.failed_gates.end(),
-                                  [&](std::size_t t) { return t == *result.deciding_tier; });
-        if (result.gated)
-            for (std::size_t t = 0; t < objective.tiers.size(); ++t) {
-                const auto verdict = result.rows[objective.tiers[t].metric].verdict;
-                if (!objective.gated(t) && (verdict == Verdict::better || verdict == Verdict::worse))
-                    result.findings.push_back(t);
-            }
+    for (const auto &gate : objective.scenario_gates) {
+        std::vector<double> p_values;
+        for (std::size_t k = 0; k < results.size(); ++k)
+            p_values.push_back(hardest_p_value(gate, results[k], pairings[k]));
+        const auto levels = kinetra::holm_levels(p_values, settings.alpha);
+        for (std::size_t k = 0; k < results.size(); ++k)
+            results[k].scenario_gate_verdicts.push_back(
+                judge_scenarios(objective, gate, results[k], pairings[k], 1 - levels[k], settings));
     }
+    for (auto &result : results)
+        decide(objective, result);
     return results;
+}
+
+std::vector<const ComparisonRow *> failing_scenarios(const ScenarioGate &gate,
+                                                     const CandidateResult &result) {
+    std::vector<const ComparisonRow *> failing;
+    for (const auto r : covered_rows(gate, result))
+        if (result.rows[r].verdict && !passes(*result.rows[r].verdict, gate.rule))
+            failing.push_back(&result.rows[r]);
+    return failing;
 }
 
 int verdict_status(std::span<const CandidateResult> results) {
@@ -739,7 +1006,7 @@ std::string comparison_csv(const Objective &objective, std::span<const Candidate
                 << (row.relative_interval ? csv_number(row.relative_interval->high) : "") << ','
                 << csv_optional(row.effect_size) << ',' << row.wins << ',' << row.ties << ',' << row.losses
                 << ',' << csv_optional(row.correlation) << ',' << csv_optional(row.p_value) << ','
-                << (row.tier ? csv_number(row.margin) : "") << ','
+                << (row.tier || row.verdict ? csv_number(row.margin) : "") << ','
                 << (row.verdict ? verdict_name(*row.verdict) : "") << ',' << csv_optional(row.worst_seed)
                 << ',' << (row.worst_seed ? csv_number(row.worst_value) : "") << ',';
             write_csv_field(out, row.worst_replay);
@@ -756,26 +1023,37 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
         out << "- " << fact << '\n';
     out << "- Intervals: a paired bootstrap of " << settings.bootstrap.resamples
         << " resamples within each scenario (seed " << settings.bootstrap.seed << "), at least "
-        << settings.bootstrap.minimum_pairs << " pairs per scenario; the tiers' at the confidence Holm's "
+        << settings.bootstrap.minimum_pairs << " pairs per scenario; the tiers'"
+        << (objective.scenario_gates.empty() ? "" : " and the gates' per scenario")
+        << " at the confidence Holm's "
         << "correction over " << results.size() << " candidate" << (results.size() == 1 ? "" : "s")
         << " gives, the others at " << confidence_text(1 - settings.alpha) << ".\n";
     out << "\n## Verdict\n\n| Candidate | Baseline | Verdict | Decided by |\n| --- | --- | --- | --- |\n";
     for (const auto &result : results) {
         out << "| " << result.candidate << " | " << result.baseline << " | **" << verdict_name(result.verdict)
             << "** | ";
-        if (result.deciding_tier) {
-            const auto &metric = objective.metrics[objective.tiers[*result.deciding_tier].metric];
-            out << "tier " << *result.deciding_tier + 1 << ", " << metric.label
-                << (result.gated ? ", a gate" : "");
-            for (std::size_t f = 1; f < result.failed_gates.size(); ++f) {
+        if (result.deciding_tier || result.deciding_scenario_gate) {
+            if (result.deciding_scenario_gate) {
+                out << scenario_gate_text(objective, *result.deciding_scenario_gate, result);
+            } else {
+                const auto &metric = objective.metrics[objective.tiers[*result.deciding_tier].metric];
+                out << "tier " << *result.deciding_tier + 1 << ", " << metric.label
+                    << (result.gated ? ", a gate" : "");
+            }
+            const std::size_t others = result.deciding_scenario_gate ? 0 : 1;
+            for (std::size_t f = others; f < result.failed_gates.size(); ++f) {
                 const auto t = result.failed_gates[f];
                 const auto &row = result.rows[objective.tiers[t].metric];
-                out << (f == 1 ? "; also not equivalent: " : ", ") << "tier " << t + 1 << ", "
+                out << (f == others ? "; also not equivalent: " : ", ") << "tier " << t + 1 << ", "
                     << objective.metrics[objective.tiers[t].metric].label << " ("
                     << (row.verdict ? verdict_name(*row.verdict) : "left out") << ')';
             }
+            for (const auto g : result.failed_scenario_gates)
+                if (g != result.deciding_scenario_gate)
+                    out << "; also " << scenario_gate_text(objective, g, result);
         } else {
             const bool not_worse =
+                !objective.scenario_gates.empty() ||
                 std::any_of(objective.gates.begin(), objective.gates.end(), [&](std::size_t t) {
                     const auto verdict = result.rows[objective.tiers[t].metric].verdict;
                     return verdict == Verdict::not_worse || verdict == Verdict::within_limit ||
@@ -815,7 +1093,8 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
             out << "A gate whose margin reads *not worse* asks only that: it passes, *not worse*, when the "
                    "upper "
                    "end of its interval stays below the larger of its floor and its share of the baseline, "
-                   "however far below zero the interval lies, so a smaller value never fails it; it is "
+                   "however far below zero the interval lies, so a smaller value never fails it, nor does a "
+                   "count that stays zero in every run on both sides; it is "
                    "*worse* "
                    "when its interval also lies wholly above zero.\n";
         if (std::any_of(objective.gates.begin(), objective.gates.end(),
@@ -830,13 +1109,26 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
                    "its whole interval lies past the margin on the better side, and is *not better* "
                    "otherwise, *worse* when the interval lies wholly on the worse side of zero and reaches "
                    "past the margin.\n";
-    } else
+    }
+    if (!objective.scenario_gates.empty())
+        out << "A gate *per scenario* judges each of its scenarios by itself, on the paired differences "
+               "there, and passes only when every one passes: a gain in one scenario never pays for a loss "
+               "in another. A pass needs all scenarios at once, so the number of scenarios takes no "
+               "correction; the number of candidates takes Holm's, over each candidate's largest p value.\n";
+    if (objective.has_gates())
+        out << "Zero in every run on both sides is a result only for a metric whose zero means none, as a "
+               "count of contacts: it passes *not worse* and *equivalent*, never *better*. For any other "
+               "metric it is left out, because more is better or nothing may have been measured, and a gate "
+               "with nothing left to judge is *inconclusive*. Zero in every run on one side alone is "
+               "*inconclusive* too when less is better and nothing may have been measured there.\n";
+    if (!objective.has_gates())
         out << "An equivalent or inconclusive tier passes to the next; when none is better or worse, the "
                "candidate is inconclusive if a tier is: more seeds, or the user decides.\n";
     for (const auto &result : results) {
-        out << "\n## " << result.candidate << " against " << result.baseline << "\n\n";
+        out << "\n## " << result.candidate << " against " << result.baseline << '\n';
         write_tiers(out, objective, result);
-        write_scenarios(out, objective, result);
+        write_scenario_gates(out, objective, result);
+        write_scenarios(out, objective, result, 1 - settings.alpha);
         write_zero_counts(out, objective, result);
         write_worst_seeds(out, objective, result);
         write_findings(out, objective, result);

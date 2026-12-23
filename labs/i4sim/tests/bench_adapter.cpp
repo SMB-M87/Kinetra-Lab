@@ -299,6 +299,10 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
     return {values.begin(), values.end()};
 }
 
+bool BenchMetrics::has_data(std::string_view metric, std::span<const std::string> fields) const {
+    return metric != "waiting_s_per_goal_h" || number_field(fields, "active_goal_mover_s") > 0;
+}
+
 std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,
                                         std::span<const kinetra::ExperimentRun> runs,
                                         std::span<const MotionRun> results, bool per_floor) {

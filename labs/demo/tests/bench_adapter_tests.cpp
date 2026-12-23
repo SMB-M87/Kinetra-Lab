@@ -20,6 +20,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -631,6 +632,15 @@ TEST_CASE("legacy steering against reciprocal avoidance gives a decided differen
     }
     REQUIRE(decided.has_value());
     CHECK(*decided == "contact_episodes");
+}
+
+TEST_CASE("the metrics that are zero without data, where less is better, do not count that zero as none") {
+    std::vector<std::string_view> not_measured;
+    for (const auto &metric : BenchMetrics::metrics)
+        if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
+            not_measured.push_back(metric.name);
+    CHECK(not_measured == std::vector<std::string_view>{"formation_error", "turning_per_unit",
+                                                        "peak_curvature", "path_length_ratio", "slot_error"});
 }
 
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
