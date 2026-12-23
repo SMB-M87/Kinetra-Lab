@@ -26,6 +26,7 @@ flowchart LR
     Apps --> I4sim["i4sim"]
     Apps --> Evo
     Apps --> Reversi
+    Apps --> Skatepark
     Apps --> Run["Kinetra's run_launcher:<br/>menu and loop"]
     Main --> Run
 ```
@@ -100,7 +101,7 @@ The program reads the PNG files with a small reader of its own, so no build need
 
 ## Tests
 
-- **`kinetra_menu`** needs the drawing code but no window. It holds the cards and their order, texts and pictures; the PNG reader; previews that write nothing; a scene over the untouched menu for every lab but Reversi, silent and without a write; settings that survive a second run; your scenes and your data, with broken files, full stores and names that are taken; and that the tallest settings panel fits every window.
+- **`kinetra_menu`** needs the drawing code but no window. It holds the cards and their order, texts and pictures; the PNG reader; previews that write nothing; a scene over the untouched menu for every lab but Reversi and Skatepark, silent and without a write; settings that survive a second run; your scenes and your data, with broken files, full stores and names that are taken; and that the tallest settings panel fits every window.
 - **`kinetra_graphics`** needs OpenGL. It plays every lab through the real loop: settings, pause, debug menu, the buttons that lead back, labs started alone, each world of Evo, and the web's rule that EXIT leads to the menu.
 - **`kinetra_launcher:*`** starts the program with wrong options and checks the message and the exit code, before a window opens.
 - **`kinetra_smoke:launcher*`** starts the program normally, each lab with seed 42, and lets it draw 120 pictures. One of them runs it twice over the same data folder, to see that Dotio's last difficulty is still there.

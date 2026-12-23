@@ -1,6 +1,6 @@
 # Playing the labs by mouse, gamepad or touch
 
-The labs are played with a keyboard and mouse, with a gamepad, or with fingers on a phone. In two of them you steer someone; in two others you only look around and click; and Reversi is a board on which you press a square. This page explains what that means for the controls, and what a developer has to keep in mind when adding one.
+The labs are played with a keyboard and mouse, with a gamepad, or with fingers on a phone. In three of them you steer someone; in two others you only look around and click; and Reversi is a board on which you press a square. This page explains what that means for the controls, and what a developer has to keep in mind when adding one.
 
 ## Table of contents
 
@@ -14,7 +14,7 @@ The labs are played with a keyboard and mouse, with a gamepad, or with fingers o
 
 ## Who has a move stick
 
-In Demo and Dotio there is a player to steer. WASD, the arrow keys and a gamepad move it, and on a phone there is a stick.
+In Demo, Dotio and Skatepark there is someone to steer. WASD, the arrow keys and a gamepad do that, and on a phone there is a stick. In [Skatepark](Skatepark-riding#start-and-controls) left and right are the rider's own, not those of the screen.
 
 In Evo and i4sim nobody is steered. Keys that move the camera would suggest otherwise, so there the camera moves only by dragging: with the left mouse button, or with a finger. Those two are called *pointer-only* labs. The launcher itself keeps its keys and gamepad everywhere.
 

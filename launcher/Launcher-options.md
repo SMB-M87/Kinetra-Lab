@@ -26,7 +26,7 @@ The first starts Evo with its default world. The second starts one scene of Demo
 
 | Option | Values | Left out |
 | --- | --- | --- |
-| `--variant` | `demo`, `dotio`, `i4sim`, `evo`, `reversi` | The menu |
+| `--variant` | `demo`, `dotio`, `i4sim`, `evo`, `reversi`, `skatepark` | The menu |
 | `--scenario` | `terrain`, `gravity`, `maze`, `doorway`, `corridor`, `crossing`, `circle`, `bottleneck`, `chaos`, `fleet`, `swarm`, `rally` | `terrain` for Demo |
 | `--difficulty` | `easy`, `medium`, `hard`, `legendary` | The last one you played, else `medium` |
 | `--habitat` | `one-line`, `maze`, `rift`, `river`: a [start in Evo](Evo-habitats-regions#four-starts) | `one-line` for Evo |

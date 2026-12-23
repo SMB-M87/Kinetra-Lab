@@ -16,9 +16,9 @@ The labs also run [in a browser](Tools-release-web), and a browser is a differen
 
 ## Does it run?
 
-[web_smoke.mjs](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/web/web_smoke.mjs) opens the launcher and then each lab, with a fixed seed, and lets it draw 120 frames. Evo runs three times: from its first card, from RIVER, and through an old link that names a world without a card. A run passes when all frames were drawn and the browser reported no error. Drawing is done by software, so no graphics card is needed.
+[web_smoke.mjs](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/web/web_smoke.mjs) opens the launcher and then each lab, with a fixed seed, and lets it draw 120 frames. Evo runs three times: from its first card, from RIVER, and through an old link that names a world without a card. A run passes when all frames were drawn and the browser reported no error. Drawing is done by software, so no graphics card is needed. That makes [Skatepark](Skatepark-look) slow, because it computes light for every pixel. It therefore draws only 30 frames, in a window of 640 by 360.
 
-How does the script know that 120 frames were drawn? On the desktop the program reports it when it ends. In a browser it never ends, because the page calls it once per frame. So the script counts those calls itself, by wrapping `requestAnimationFrame` before the page starts. A loop that makes no call for one and a half seconds after its last frame has stopped. The script also reports the longest frame, which shows when a lab holds the page up.
+How does the script know that all frames were drawn? On the desktop the program reports it when it ends. In a browser it never ends, because the page calls it once per frame. So the script counts those calls itself, by wrapping `requestAnimationFrame` before the page starts. A loop that makes no call for one and a half seconds after its last frame has stopped. The script also reports the longest frame, which shows when a lab holds the page up.
 
 ## Does it respond?
 
