@@ -109,7 +109,7 @@ void store_tuning(StateWriter &out, const Tuning &tuning) {
     out.line("tuning.wander") << w.mode << w.range << w.reach << w.jitter;
     const auto &p = tuning.paths;
     out.line("tuning.paths") << p.smoothing << p.pursuit << p.flow_fields << p.flow_field_agents
-                             << p.flow_field_radius << p.slot_assignment;
+                             << p.flow_field_radius << p.slot_assignment << p.flow_field_walk;
 }
 Tuning restore_tuning(StateReader &in) {
     Tuning tuning;
@@ -125,7 +125,8 @@ Tuning restore_tuning(StateReader &in) {
     auto &p = tuning.paths;
     in.line("tuning.paths");
     p.smoothing = in.choice(kinetra::PathSmoothing::fillet);
-    in >> p.pursuit >> p.flow_fields >> p.flow_field_agents >> p.flow_field_radius >> p.slot_assignment;
+    in >> p.pursuit >> p.flow_fields >> p.flow_field_agents >> p.flow_field_radius >> p.slot_assignment >>
+        p.flow_field_walk;
     checked("tuning", [&] {
         validate(tuning);
         return 0;

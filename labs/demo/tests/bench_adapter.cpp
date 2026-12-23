@@ -179,6 +179,11 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                         throw std::runtime_error(where +
                                                  ".paths.flowFieldRadius must be a number of zero or more");
                     variant.paths.flow_field_radius = setting.get<float>();
+                } else if (switch_name == "flowFieldWalk") {
+                    if (!setting.is_number() || !std::isfinite(setting.get<float>()) ||
+                        setting.get<float>() <= 0)
+                        throw std::runtime_error(where + ".paths.flowFieldWalk must be a number above zero");
+                    variant.paths.flow_field_walk = setting.get<float>();
                 } else if (switch_name == "slotAssignment") {
                     if (!setting.is_boolean())
                         throw std::runtime_error(where + ".paths.slotAssignment must be true or false");

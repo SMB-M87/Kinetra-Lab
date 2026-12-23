@@ -28,6 +28,11 @@ struct FlowGuide {
     float cell{};
 
     kinetra::Vec2 direction(kinetra::Vec2 position) const { return field->direction(position - origin); }
+    void walk(kinetra::Vec2 position, float length, std::vector<kinetra::Vec2> &route) const {
+        field->walk(position - origin, length, cell / 2, route);
+        for (auto &point : route)
+            point += origin;
+    }
     bool reached(kinetra::Vec2 position) const;
     bool bottom(kinetra::Vec2 position) const;
 };
