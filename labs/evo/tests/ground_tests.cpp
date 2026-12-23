@@ -1009,16 +1009,16 @@ TEST_CASE("a store beyond the rift wears as an ordinary meal, though no food gro
         world.tick();
     REQUIRE(world.beyond_rift());
     CHECK(world.ground()->state().cells.empty());
-    const auto beyond = [&] {
+    const auto cells_beyond = [&] {
         return std::ranges::count_if(
             world.food(), [&](kinetra::Vec2 piece) { return piece.x > world.beyond_rift()->min.x; });
     };
-    const auto store = beyond();
+    const auto store = cells_beyond();
     REQUIRE(store == settings.food_at_start / 4);
     run(world, 600);
-    REQUIRE(beyond() < store);
+    REQUIRE(cells_beyond() < store);
     CHECK(worn_ground(world) ==
-          doctest::Approx(static_cast<float>(store - beyond()) * world.ground()->meal(1))
+          doctest::Approx(static_cast<float>(store - cells_beyond()) * world.ground()->meal(1))
               .epsilon(0.01)
               .scale(0));
 }
