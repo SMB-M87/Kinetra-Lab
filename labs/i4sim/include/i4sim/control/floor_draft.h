@@ -114,7 +114,7 @@ class FloorDraft {
     void move_to(std::optional<int> cell);
     void draw_wall(std::optional<int> cell);
     void draw_walls_to(Vec2 position);
-    void tap(std::optional<int> cell);
+    void tap(Vec2 position);
     Blueprint standing(const Blueprint &floor) const;
     Attempt attempt(const Blueprint &from, const Change &change) const;
     std::optional<ChangeRefusal> conflict(const Blueprint &from, const Edit &edit) const;

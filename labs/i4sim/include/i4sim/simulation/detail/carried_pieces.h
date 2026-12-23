@@ -4,10 +4,6 @@
 #include <optional>
 #include <vector>
 
-namespace i4sim {
-struct Blueprint;
-}
-
 namespace i4sim::detail {
 struct CarriedUnits {
     std::vector<std::optional<std::size_t>> numbers;
@@ -25,5 +21,4 @@ struct CarriedUnits {
 struct CarriedPieces {
     CarriedUnits movers, stations;
 };
-CarriedPieces carried_pieces(const Blueprint &running, Blueprint &wanted);
 }

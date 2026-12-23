@@ -260,7 +260,7 @@ void FloorDraft::press(Vec2 position) {
     grip_->cell = floor_cell(recorded(), position);
     if (!grip_->cell)
         return;
-    const auto pieces = pieces_in(standing(recorded()), *grip_->cell);
+    const auto pieces = pieces_at(standing(recorded()), position);
     if (selected_ && std::ranges::find(pieces, *selected_) != pieces.end())
         grip_->piece = selected_;
     else if (!pieces.empty())
@@ -341,7 +341,7 @@ void FloorDraft::release() {
     auto preview = std::exchange(preview_, std::nullopt);
     if (grip.action == Grip::Action::none) {
         if (floor_cell(recorded(), grip.last) == grip.cell)
-            tap(grip.cell);
+            tap(grip.start);
         return;
     }
     if (preview)
@@ -357,12 +357,13 @@ void FloorDraft::cancel() {
     preview_.reset();
 }
 
-void FloorDraft::tap(std::optional<int> cell) {
+void FloorDraft::tap(Vec2 position) {
+    const auto cell = floor_cell(recorded(), position);
     if (!cell) {
         select(std::nullopt);
         return;
     }
-    const auto pieces = pieces_in(standing(recorded()), *cell);
+    const auto pieces = pieces_at(standing(recorded()), position);
     if (!pieces.empty()) {
         const auto at = selected_ ? std::ranges::find(pieces, *selected_) : pieces.end();
         select(at == pieces.end() || at + 1 == pieces.end() ? pieces.front() : *(at + 1));

@@ -355,6 +355,18 @@ std::vector<Piece> pieces_in(const Blueprint &floor, int cell) {
     return pieces;
 }
 
+std::vector<Piece> pieces_at(const Blueprint &floor, Vec2 position) {
+    const auto cell = floor_cell(floor, position);
+    auto pieces = cell ? pieces_in(floor, *cell) : std::vector<Piece>{};
+    const auto mover = [](Piece piece) { return piece.kind == PieceKind::mover; };
+    const auto under = [&](Piece piece) {
+        return mover(piece) && mover_box(floor.movers[piece.index]).overlaps({position, position});
+    };
+    if (std::ranges::any_of(pieces, under))
+        std::erase_if(pieces, [&](Piece piece) { return mover(piece) && !under(piece); });
+    return pieces;
+}
+
 const std::string &piece_id(const Blueprint &floor, Piece piece) {
     switch (piece.kind) {
     case PieceKind::station:

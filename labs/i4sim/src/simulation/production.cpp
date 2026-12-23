@@ -191,37 +191,6 @@ Production::StationChoice Production::station_for(const Product &product, const 
     return choice;
 }
 
-std::vector<Production::Prospect> Production::prospects(const FloorPlan &floor, const Fleet &fleet,
-                                                        const PerTickSettings &motion) const {
-    auto trial = *this;
-    std::vector<Prospect> result;
-    for (auto &order : trial.products_) {
-        if (order.producer)
-            continue;
-        std::vector<bool> skipped(producers_.size());
-        auto choice = trial.station_for(order, floor, fleet);
-        while (order.mover && choice.station &&
-               !reaches(*order.mover, *choice.station, floor, fleet, motion)) {
-            skipped[*choice.station] = true;
-            choice = trial.station_for(order, floor, fleet, skipped);
-        }
-        const auto &able = supporting_[std::size_t(recipe(order.kind)[order.step])];
-        const bool all_skipped = std::ranges::all_of(able, [&](std::size_t i) { return skipped[i]; });
-        result.push_back({order.id, choice.station, order.mover.has_value(), !able.empty(), all_skipped});
-        if (!order.mover || !choice.station)
-            continue;
-        order.producer = choice.station;
-        trial.enqueue(trial.producers_[*choice.station], order.id);
-    }
-    return result;
-}
-
-bool Production::reaches(std::size_t mover, std::size_t station, const FloorPlan &floor, const Fleet &fleet,
-                         const PerTickSettings &motion) const {
-    const auto stop = floor.processing_goal(producers_[station].definition.processing_position);
-    return !plan_route(floor, fleet, motion, mover, stop).empty();
-}
-
 bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2> &departure) {
     const auto lately = [&](std::uint64_t since) { return goals.tick - since < goals.motion.replan; };
     const auto most_failures = 1 + (producers_.size() + products_.size()) / goals.motion.replan;
@@ -264,9 +233,9 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
 }
 
 bool Production::in_reach(Product &product, std::size_t station, Goals &goals, std::vector<Vec2> &departure) {
-    if (product.mover)
-        return reaches(*product.mover, station, goals.floor, goals.fleet, goals.motion);
     const auto stop = goals.floor.processing_goal(producers_[station].definition.processing_position);
+    if (product.mover)
+        return !plan_route(goals.floor, goals.fleet, goals.motion, *product.mover, stop).empty();
     departure = allocate_mover(product, stop, goals);
     return product.mover.has_value();
 }

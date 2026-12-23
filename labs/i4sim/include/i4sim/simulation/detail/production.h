@@ -38,13 +38,6 @@ class Production {
     };
     StationChoice station_for(const Product &product, const FloorPlan &floor, const Fleet &fleet,
                               const std::vector<bool> &skipped = {}) const;
-    struct Prospect {
-        std::uint64_t product{};
-        std::optional<std::size_t> station;
-        bool has_mover{}, supported{}, cut_off{};
-    };
-    std::vector<Prospect> prospects(const FloorPlan &floor, const Fleet &fleet,
-                                    const PerTickSettings &motion) const;
     std::vector<std::uint64_t> carry_over(const Production &before, const CarriedPieces &pieces);
     void join_queues_with_a_mover() { joins_with_a_mover_ = true; }
 
@@ -88,8 +81,6 @@ class Production {
 
     void schedule(Product &product, Goals &goals);
     bool join_in_reach(Product &product, Goals &goals, std::vector<Vec2> &departure);
-    bool reaches(std::size_t mover, std::size_t station, const FloorPlan &floor, const Fleet &fleet,
-                 const PerTickSettings &motion) const;
     bool in_reach(Product &product, std::size_t station, Goals &goals, std::vector<Vec2> &departure);
     void look_further(Product &product, Mover &mover, Goals &goals);
     bool cut_off(const Mover &mover, const Producer &producer, const Goals &goals) const;
