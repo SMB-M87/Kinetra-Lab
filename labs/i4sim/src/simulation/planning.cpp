@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <iterator>
 #include <limits>
 #include <tuple>
@@ -154,6 +155,8 @@ void Planning::reroute(const Fleet &fleet, double now) {
         }
         Vec2 from = fleet.movers[index].body.position;
         const auto &closed = roadmap_from(plan.half_extents, from).closed;
+        if (closed && !closed->clear(from, planned_position(plan, now)))
+            pending_[index] = PlanCause::displaced;
         for (const auto &segment : plan.segments) {
             if (segment.end < now)
                 continue;
@@ -198,7 +201,10 @@ Planning::Trip Planning::trip(Vec2 half_extents, Vec2 from, Vec2 to) {
     result.start = place(from);
     result.goal = from == to ? result.start : place(to);
     const std::size_t known = base.roadmap.node_count();
-    if (result.start != result.goal && result.start >= known && result.goal >= known &&
+    const int first = grid_->cell(from), last = grid_->cell(to);
+    const bool side_by_side = first >= 0 && last >= 0 && std::abs(first % width - last % width) <= 1 &&
+                              std::abs(first / width - last / width) <= 1;
+    if (side_by_side && result.start != result.goal && result.start >= known && result.goal >= known &&
         grid_->clear(from, to, half_extents) && (!base.closed || base.closed->clear(from, to)))
         extended_.add_edge(result.start, result.goal);
     return result;

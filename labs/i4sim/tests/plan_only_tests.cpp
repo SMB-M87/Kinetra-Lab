@@ -632,6 +632,51 @@ TEST_CASE("a mover beside a goal off the roadmap drives straight to it") {
     CHECK(set.needs(0) == doctest::Approx(set.straight(from, to)).epsilon(0.01));
 }
 
+TEST_CASE("a tight goal off the roadmap drops the braking distance only beside the goal") {
+    const Vec2 off{0, 20}, from = cell(2, 6) + off, halfway = cell(6, 6) + off, goal = cell(10, 6) + off;
+    SetFloor set({cell(2, 6), cell(6, 9), cell(10, 9)});
+    auto &movers = set.fleet.movers;
+    const float side = 2 * movers[0].body.half_extents.y;
+    movers[0].body.position = from;
+    movers[1].body.position = {halfway.x, halfway.y + side + 4};
+    movers[2].body.position = {goal.x, goal.y + side + 5};
+    set.step();
+    set.send(0, goal);
+    set.step();
+    REQUIRE(set.plan(0).planned);
+    REQUIRE(set.plan(0).goal_tight);
+    float nearest = 1000;
+    for (double time = set.now; time < detail::claimed_until(set.plan(0)); time += 0.01)
+        nearest = std::min(nearest,
+                           gap(set.simulation, 0, position(set.plan(0), time), 1, movers[1].body.position));
+    const auto braking = float(detail::braking_distance(set.motion.speed, set.motion.acceleration_limit));
+    CHECK(nearest >= 0.99f * (float(detail::clearance_mm) + braking));
+}
+
+TEST_CASE("an aisle that closes behind a mover ahead of its plan leaves no claim in it") {
+    SetFloor set({cell(2, 6)});
+    const int aisle = set.floor.grid().cell(cell(6, 6));
+    const auto cells = set.floor.aisle_cells(aisle);
+    const auto inside = [&](Vec2 place) {
+        return std::ranges::find(cells, set.floor.grid().cell(place)) != cells.end();
+    };
+    set.send(0, cell(10, 6));
+    set.step();
+    auto &body = set.fleet.movers[0].body;
+    const auto drives_ahead = [&] { return position(set.plan(0), set.now + 0.2); };
+    while (!inside(body.position) || inside(drives_ahead())) {
+        REQUIRE(set.now < 20);
+        body.position = drives_ahead();
+        set.step();
+    }
+    body.position = drives_ahead();
+    REQUIRE(inside(position(set.plan(0), set.now + tick_seconds)));
+    set.floor.close_aisle(aisle, true);
+    set.step();
+    CHECK(set.caused(PlanCause::displaced) == 1);
+    CHECK_FALSE(inside(position(set.plan(0), set.now)));
+}
+
 TEST_CASE("on a factory floor, movers that drive by their plans never leave them and keep the clearance") {
     for (const std::string_view name : {"1680x960+", "3840x2400"}) {
         CAPTURE(name);
