@@ -4,6 +4,7 @@
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/font.h>
+#include <kinetra/runtime/ui/cards.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/view/ui/layout.h>
 #include <kinetra/view/ui/theme.h>
@@ -31,6 +32,15 @@ class Pen {
         draw_text(runtime_, text, {left, box.center().y - kinetra::font::cap_height * fitting / 2}, fitting,
                   color);
         return left + width * fitting;
+    }
+    float name(std::string_view name, kinetra::ui::Rect box, float scale, float smallest,
+               kinetra::Color color) const {
+        constexpr auto role = kinetra::ui::TextRole::body;
+        auto measuring = theme_;
+        if (!runtime_.renderer().text_available())
+            measuring.font = kinetra::ui::FontStyle::pixel;
+        const float room = box.size.x / smallest * theme_.style(role).size;
+        return text(kinetra::ui::clipped_name(measuring, role, name, room), box, scale, color);
     }
     void frame(kinetra::ui::Rect rect, kinetra::Color fill, kinetra::Color border, float width = 1,
                float radius = 0) const {

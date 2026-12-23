@@ -69,6 +69,7 @@ class FloorFiles {
 
   private:
     std::vector<FloorFile> read_all() const;
+    std::vector<FloorFile> floors_beside(const FloorFile &file) const;
     bool changed_elsewhere(const FloorFile &file) const;
     bool still_mine(FloorFile &file) const;
     bool name_taken(std::string_view name, const FloorFile &by, const std::vector<FloorFile> &floors) const;
