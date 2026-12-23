@@ -377,7 +377,10 @@
       "inherits": [
         "fast",
         "software-gl"
-      ]
+      ],
+      "output": {
+        "outputJUnitFile": "${sourceDir}/build-ci/ctest.xml"
+      }
     },
     {
       "name": "ci-slow",

@@ -287,6 +287,12 @@ jobs:
         if: matrix.check == 'build'
         run: cmake --workflow --preset ci
 
+      - name: No quick test is slow, and every test that dev-quick leaves out ran here
+        if: matrix.check == 'build'
+        run: >-
+          python3 -B tools/quick/quick_budget.py --preset ci --results build-ci/ctest.xml
+          ${{ github.event_name != 'pull_request' && '--slow-only-warns' || '' }}
+
       - name: Soak and slow tests (main and manual runs only)
         if: matrix.check == 'build' && github.event_name != 'pull_request'
         run: ctest --preset ci-slow
