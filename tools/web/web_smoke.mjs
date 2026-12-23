@@ -41,11 +41,11 @@ const runs = [
   { name: 'evo', args: ['--variant', 'evo', '--seed', '42'] },
   { name: 'evo-river', args: ['--habitat', 'river', '--seed', '42'] },
   { name: 'reversi', args: ['--variant', 'reversi', '--seed', '42'] },
-  { name: 'skatepark', args: ['--variant', 'skatepark'] },
+  { name: 'skatepark', args: ['--variant', 'skatepark'], frames: 30, view: { width: 640, height: 360 } },
   { name: 'evo-old-link', args: ['--habitat', 'open-world', '--seed', '42'] },
 ];
-const query = (args) =>
-  [...args, '--frames', String(frames)].map((arg) => `arg=${encodeURIComponent(arg)}`).join('&');
+const query = (args, count = frames) =>
+  [...args, '--frames', String(count)].map((arg) => `arg=${encodeURIComponent(arg)}`).join('&');
 const quiet = 1500;
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -70,8 +70,9 @@ await context.addInitScript(count_frames);
 let failed = false;
 const rows = [];
 
-async function run_page(url, timeout = 180000) {
+async function run_page(url, { count = frames, view, timeout = 180000 } = {}) {
   const page = await context.newPage();
+  if (view) await page.setViewportSize(view);
   const lines = [];
   const errors = [];
   page.on('console', (message) => (message.type() === 'error' ? errors : lines).push(message.text()));
@@ -80,7 +81,7 @@ async function run_page(url, timeout = 180000) {
   await page.goto(url);
   const deadline = start + timeout;
   let state = { frames: 0, last: 0, longest: 0, now: 0 };
-  const ended = () => state.frames >= frames && state.now - state.last > quiet;
+  const ended = () => state.frames >= count && state.now - state.last > quiet;
   while (!ended() && errors.length === 0 && Date.now() < deadline) {
     await page.waitForTimeout(250);
     state = await page.evaluate(() => ({ ...window.__smoke, now: performance.now() }));
@@ -91,7 +92,7 @@ async function run_page(url, timeout = 180000) {
 }
 
 for (const run of runs) {
-  const result = await run_page(`${base}?${query(run.args)}`);
+  const result = await run_page(`${base}?${query(run.args, run.frames)}`, { count: run.frames, view: run.view });
   const summary = `${result.frames} frames in ${result.seconds.toFixed(1)} s, longest ${result.longest.toFixed(2)} s`;
   console.log(`${result.ok ? 'PASS' : 'FAIL'} ${run.name} (${summary})`);
   for (const line of result.lines.filter((line) => !line.includes('GL Driver Message'))) console.log(`  ${line}`);
@@ -343,7 +344,7 @@ async function compare_check(view) {
     return first.equals(await shot(rect));
   };
   const center = (rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
-  const toolbar_cell = { x: 195, y: 3, width: 70, height: 18 };
+  const toolbar_cell = { x: 229, y: 3, width: 70, height: 18 };
   const width = Math.min(320, view.width - 16);
   const left = Math.min(toolbar_cell.x, Math.max(8, view.width - 8 - width));
   const pitch = Math.min(Math.max((view.height - 134) / 7, 26), 38);
@@ -397,6 +398,49 @@ async function compare_check(view) {
   checks[`compare ${size}: no error`] = errors.length === 0 ? 'ok' : errors.join('; ');
   await phone.close();
   return checks;
+}
+
+async function gif_check() {
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  await phone.addInitScript(count_frames);
+  const page = await phone.newPage();
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  const args = ['--variant', 'demo', '--scenario', 'crossing', '--seed', '42', '--frames', '100000'];
+  await page.goto(`${base}?${args.map((arg) => `arg=${encodeURIComponent(arg)}`).join('&')}`);
+  const drawn = () => page.evaluate(() => window.__smoke.frames);
+  const deadline = Date.now() + 60000;
+  while ((await drawn()) < 60 && errors.length === 0 && Date.now() < deadline) await page.waitForTimeout(100);
+  await page.focus('#canvas');
+  const saved = async (press) => {
+    const handed = page.waitForEvent('download', { timeout: 60000 }).catch(() => null);
+    const start = Date.now();
+    await press();
+    const download = await handed;
+    if (!download) return 'no download';
+    const seconds = (Date.now() - start) / 1000;
+    const name = download.suggestedFilename();
+    const bytes = await readFile(await download.path());
+    const whole = bytes.subarray(0, 6).toString('latin1') === 'GIF89a' && bytes.at(-1) === 0x3b;
+    console.log(
+      `  ${name}: ${bytes.readUInt16LE(6)}x${bytes.readUInt16LE(8)}, ${bytes.length} bytes after ${seconds.toFixed(1)} s`,
+    );
+    return name.endsWith('-demo.gif') && whole ? 'ok' : `${name} is no whole GIF`;
+  };
+  const checks = {
+    'gif: a tap on GIF downloads a GIF': await saved(() => page.touchscreen.tap(105, 12)),
+    'gif: F9 downloads a GIF': await saved(() => page.keyboard.press('F9')),
+  };
+  checks['gif: no error'] = errors.length === 0 ? 'ok' : errors.join('; ');
+  await phone.close();
+  return checks;
+}
+
+for (const [name, state] of Object.entries(await gif_check())) {
+  console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+  rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+  failed ||= state !== 'ok';
 }
 
 for (const [name, state] of Object.entries(await key_check())) {

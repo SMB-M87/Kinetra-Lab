@@ -6,6 +6,8 @@
 #include <kinetra/simulation/quaternion.h>
 #include <kinetra/simulation/solid_scene.h>
 
+#include <functional>
+
 namespace skatepark {
 
 inline constexpr float far_above_ground = 1;
@@ -15,7 +17,8 @@ float clearance_under(const kinetra::SolidScene &scene, const kinetra::Pose &boa
 class BoardTurn {
   public:
     void put() { *this = {}; }
-    void ticked(const TrickState &tricks, float clearance = far_above_ground);
+    void ticked(
+        const TrickState &tricks, const std::function<float()> &clearance = [] { return far_above_ground; });
 
     SeenBoard shown(SeenBoard board, float share) const;
 

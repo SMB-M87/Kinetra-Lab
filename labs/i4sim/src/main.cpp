@@ -241,7 +241,7 @@ int main(int argc, char **argv) {
                                  &run_log.log());
         runtime.camera.pixels_per_unit = i4sim::initial_zoom;
         const launcher::Options options{.seed = seed,
-                                        .guide = kinetra_lab::guide_memory(store, "i4sim"),
+                                        .guide = kinetra_lab::window_guide_memory(store, "i4sim"),
                                         .store = store,
                                         .log = &run_log.log()};
         run_log.log().info("i4sim.session", "started", {{"seed", seed}});
