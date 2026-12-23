@@ -27,8 +27,8 @@ python3 tools/verify/verify_impact.py --files labs/dotio/src/simulation.cpp   # 
 | `--base REF` | Compare with another branch than `main`; for a branch on top of another, give the one below |
 | `--files PATH ...` | Look up these files instead of your changes |
 | `--run` | Build and test; it stops at the first build that fails, and exits with 1 when a check failed |
-| `--graphics` | With `--run`: also the tests that draw. They are optional, a quick look before CI does them |
-| `--fuzz` | With `--run`: also the fuzz tests, which need Clang with libFuzzer |
+| `--graphics` | With `--run`: also build and run the tests that draw. They are optional, a quick look before CI does them; without this option they are not even compiled |
+| `--fuzz` | With `--run`: also build and run the fuzz tests, which need Clang with libFuzzer |
 | `--preset NAME` | Another preset for the ordinary tests, such as `release` to get through the long ones faster |
 | `--term TEXT` | Look for an old wording that should be gone everywhere; may be repeated |
 
@@ -44,7 +44,7 @@ Most changes get one `ctest` command per preset, which selects the tests of all 
 
 At the end come two reminders that no table can replace. Search for the words you changed, in Kinetra too, because the same thing may be described elsewhere. And at the Full level read what CI says.
 
-With `--run` you get a list at the end of what passed, what failed and what did not run.
+A command marked `# optional` runs only with the option named behind it. With `--run` you get a list at the end of what passed, what failed and what did not run.
 
 ## How it decides
 
