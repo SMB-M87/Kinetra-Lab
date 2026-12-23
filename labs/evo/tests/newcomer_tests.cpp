@@ -8,7 +8,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <iterator>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -304,4 +306,191 @@ TEST_CASE("a line that lives thirty minutes has lasted (#615)") {
     };
     CHECK_FALSE(at(107'990));
     CHECK(at(108'000));
+}
+
+TEST_CASE(
+    "a name with spaces and hyphens reaches the world whole through a command and a stored world (#615)") {
+    const auto sent = evo::read_newcomer("Anne-Marie de 2e " + code_of(graduate()));
+    REQUIRE(sent.name == "Anne-Marie de 2e");
+    const auto command = evo::send_command(sent);
+    const auto word = command.substr(5, command.find(' ', 5) - 5);
+    CHECK(word.find(' ') == std::string::npos);
+    CHECK(evo::newcomer_of_word(word) == sent.name);
+    auto world = evo::stored_open_world();
+    world.admit_line(sent.founder, sent.name);
+    const auto back = restored(stored(world));
+    REQUIRE(back.arrivals()[0]);
+    CHECK(back.arrivals()[0]->name == "Anne-Marie de 2e");
+}
+
+TEST_CASE("a file of 4096 bytes is read, and one byte more is refused (#615)") {
+    const auto code = code_of(graduate());
+    const auto padded = [&](std::size_t bytes) {
+        return "Yara" + std::string(bytes - 4 - code.size(), ' ') + code;
+    };
+    CHECK(evo::read_newcomer(padded(4096)).name == "Yara");
+    CHECK_THROWS_WITH_AS(evo::read_newcomer(padded(4097)), doctest::Contains("at most 4096 bytes"),
+                         std::invalid_argument);
+}
+
+TEST_CASE("one weight past a million is refused whichever its sign or place, one below is not (#615)") {
+    for (const auto kind : {evo::BrainKind::reflex, evo::BrainKind::mind})
+        for (const std::size_t gene : {std::size_t{0}, evo::gene_count_of(kind) - 1})
+            for (const float sign : {-1.f, 1.f}) {
+                const auto text = [&](float weight) {
+                    std::vector<float> genome(evo::gene_count_of(kind));
+                    genome[gene] = sign * weight;
+                    return "Yara " + code_of({evo::Brain(kind, std::move(genome)), 0, evo::Role::grazer});
+                };
+                INFO(gene, " ", sign);
+                CHECK_NOTHROW(evo::read_newcomer(text(0.99e6f)));
+                CHECK_THROWS_WITH_AS(evo::read_newcomer(text(1.01e6f)), doctest::Contains("weight beyond"),
+                                     std::invalid_argument);
+            }
+}
+
+TEST_CASE("all eight newcomers have the body, temperament and mutation of the creature sent (#615)") {
+    auto founder = graduate();
+    founder.body = {1.5f, 2, 0.25f, 0.5f};
+    founder.temperament.boldness = 1.5f;
+    founder.temperament.curiosity = 0.5f;
+    founder.temperament.sociability = 0.75f;
+    founder.mutation = {2, 0.5f};
+    const auto sent = evo::read_newcomer("Yara " + code_of(founder));
+    auto world = evo::stored_open_world();
+    const auto family = of_tribe(world, world.admit_line(sent.founder, sent.name));
+    REQUIRE(family.size() == 8);
+    for (const auto &each : family) {
+        CHECK(each.body == founder.body);
+        CHECK(each.temperament.boldness == 1.5f);
+        CHECK(each.temperament.curiosity == 0.5f);
+        CHECK(each.temperament.sociability == 0.75f);
+        CHECK(each.mutation == founder.mutation);
+        CHECK(each.generation == 0);
+        CHECK(each.parent == each.id);
+    }
+}
+
+TEST_CASE("a line walks into a world with exactly eight places left (#615)") {
+    evo::WorldSettings rules;
+    rules.population_limit = static_cast<int>(evo::stored_open_world().creatures().size()) + 8;
+    auto world = evo::stored_open_world(rules);
+    CHECK(world.admit_line(graduate(), "Yara") == 4);
+    CHECK(world.creatures().size() == static_cast<std::size_t>(rules.population_limit));
+    refused(world, graduate(), "Zed", "no room for 8 more");
+}
+
+TEST_CASE("a newcomer takes the first number that no tribe of the world has (#615)") {
+    auto settings = evo::testing::bare(2, 0);
+    settings.half_extents = {60, 60};
+    auto native = graduate();
+    native.tribe = 4;
+    auto other = native;
+    other.tribe = 6;
+    const std::vector<evo::Founder> founders{native, other};
+    evo::World world(settings, 3, founders);
+    REQUIRE(of_tribe(world, 4).size() == 1);
+    REQUIRE(of_tribe(world, 6).size() == 1);
+    CHECK(world.admit_line(graduate(), "Yara") == 5);
+    CHECK(world.admit_line(graduate(), "Zed") == 7);
+    CHECK(of_tribe(world, 4).size() == 1);
+    CHECK(of_tribe(world, 6).size() == 1);
+    refused(world, graduate(), "Ada", "no tribe left");
+    evo::NewcomerWatch watch;
+    watch.observe(world);
+    REQUIRE(watch.lines().size() == 2);
+    CHECK(watch.lines()[0].tribe == 5);
+    CHECK(watch.lines()[0].arrival.name == "Yara");
+    CHECK(watch.lines()[0].living == 8);
+    CHECK(watch.lines()[1].tribe == 7);
+    CHECK(watch.lines()[1].arrival.name == "Zed");
+    CHECK(watch.lines()[1].living == 8);
+}
+
+TEST_CASE("a release that admits its schools' graduates leaves a newcomer's line as it was (#615)") {
+    evo::WorldSettings rules;
+    rules.lifespan = 1;
+    auto world = evo::stored_open_world(rules);
+    while (!world.creatures().empty() && world.ticks() < 36'000 + 60 * 60)
+        world.tick();
+    const auto tribe = world.admit_line(graduate(), "Yara");
+    const auto line = of_tribe(world, tribe);
+    REQUIRE(line.size() == 8);
+    const auto newcomers = world.tally().newcomers;
+    CHECK(evo::admit_release_graduates(world) > 0);
+    const auto after = of_tribe(world, tribe);
+    REQUIRE(after.size() == 8);
+    for (std::size_t member = 0; member < after.size(); ++member)
+        CHECK(after[member].id == line[member].id);
+    CHECK(world.tally().newcomers == newcomers);
+    CHECK(world.arrivals()[0]->name == "Yara");
+}
+
+TEST_CASE("a line that lasted and then died out is still told as lasted, each line by its own clock (#615)") {
+    evo::WorldSettings rules;
+    rules.lifespan = 5;
+    auto text = stored(evo::stored_open_world(rules));
+    swap_once(text, "\nticks 36000\n", "\nticks 360000\n");
+    auto world = restored(text, rules);
+    const auto still = heavy(evo::BrainKind::reflex, 0);
+    world.admit_line(still, "Yara");
+    world.admit_line(still, "Zed");
+    text = stored(world);
+    swap_once(text, "newcomer_4 360000", "newcomer_4 252000");
+    world = restored(text, rules);
+    evo::NewcomerWatch watch;
+    watch.observe(world);
+    REQUIRE(watch.lines().size() == 2);
+    CHECK(watch.lines()[0].lasted);
+    CHECK_FALSE(watch.lines()[1].lasted);
+    CHECK(evo::line_report(watch.lines()[0], world) ==
+          "Yara's line: 8 live after 30 min 0 s (most 8, generation 0): it lasted");
+    CHECK(evo::line_report(watch.lines()[1], world) ==
+          "Zed's line: 8 live after 0 min 0 s (most 8, generation 0): not yet the 30 min it must last");
+    const auto over = [&] { return watch.lines()[0].ended && watch.lines()[1].ended; };
+    for (int tick = 0; tick < 60 * 60 && !over(); ++tick) {
+        world.tick();
+        watch.observe(world);
+    }
+    REQUIRE(over());
+    const auto first = evo::line_report(watch.lines()[0], world),
+               second = evo::line_report(watch.lines()[1], world);
+    CHECK(first.starts_with("Yara's line died out after 30 min "));
+    CHECK(first.ends_with(": it lasted"));
+    CHECK(second.starts_with("Zed's line died out after 0 min "));
+    CHECK(second.find("lasted") == std::string::npos);
+    evo::testing::run(world, 120);
+    watch.observe(world);
+    CHECK(evo::line_report(watch.lines()[0], world) == first);
+}
+
+TEST_CASE("a sent mind with random signs on huge weights and genes at their ends breaks nothing (#615)") {
+    for (const std::uint32_t seed : {1u, 2u, 3u}) {
+        std::mt19937 random(seed);
+        std::vector<float> genome(evo::gene_count_of(evo::BrainKind::mind));
+        for (auto &gene : genome)
+            gene = random() % 2 == 0 ? -0.99e6f : 0.99e6f;
+        evo::Founder founder{evo::Brain(evo::BrainKind::mind, std::move(genome)), 0, evo::Role::grazer};
+        founder.body.size = evo::size_range[seed % 2];
+        founder.body.elongation = evo::elongation_range[1];
+        founder.mutation = {evo::mutation_range[1], evo::mutation_range[1]};
+        evo::WorldSettings rules;
+        rules.brain_kind = evo::BrainKind::mind;
+        rules.imitation_rate = 0.03f;
+        rules.experience_rate = 0.01f;
+        rules.reward_rate = 0.05f;
+        auto world = evo::stored_open_world(rules);
+        const auto sent = evo::read_newcomer("Yara " + code_of(founder));
+        world.admit_line(sent.founder, sent.name);
+        evo::testing::run(world, 900);
+        INFO(seed);
+        for (const auto &creature : world.creatures()) {
+            REQUIRE(std::isfinite(creature.position.x));
+            REQUIRE(std::isfinite(creature.position.y));
+            REQUIRE(std::isfinite(creature.energy));
+            REQUIRE(std::ranges::all_of(creature.learned.genome(),
+                                        [](float gene) { return std::isfinite(gene); }));
+            REQUIRE(std::ranges::all_of(creature.mind.units, [](float unit) { return std::isfinite(unit); }));
+        }
+    }
 }
