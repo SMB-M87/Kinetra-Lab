@@ -27,6 +27,7 @@ kinetra_evo:a drought halves the growth of food for its minute, one at a time, a
 kinetra_evo:a failed try at a hut in the large world costs its wood and keeps its stones
 kinetra_evo:a field laid out in the tick the last grazer dies wins the run (#1206)
 kinetra_evo:a founder in the maze does not starve against a wall
+kinetra_evo:a growing body along a wall never passes it (#637)
 kinetra_evo:a large world stored mid-life goes on tick for tick, with its rules, its start and its places
 kinetra_evo:a line at the river has no hut before stone came across, and builds one after
 kinetra_evo:a line keeps to its start until its first fire, and then founds camps round its hearths

@@ -1,0 +1,7 @@
+{
+  "name": "open-both",
+  "world": ["--graduates", "--settle", "--habitat", "open", "--carcasses", "on", "--growth", "on"],
+  "seeds": "1-8",
+  "seconds": 2400,
+  "control": "open.json"
+}
