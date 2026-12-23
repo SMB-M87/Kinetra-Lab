@@ -1,3 +1,4 @@
+#include "evo/picking.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/regions.h"
@@ -314,13 +315,14 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
     return press;
 }
 
-void draw_map(kinetra::Runtime &runtime, const Application &application) {
+void draw_map(kinetra::Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye) {
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const auto viewport = runtime.camera.viewport;
     const auto layout = map_layout(application, theme, viewport);
     if (!layout)
         return;
     const auto content = map_content(application, theme, camera_view(runtime.camera));
+    const auto shown = visible_floor(eye);
     const kinetra::Input none{};
     const float scale = map_scale(theme, viewport);
     kinetra::ui::FrameState state;
@@ -336,7 +338,7 @@ void draw_map(kinetra::Runtime &runtime, const Application &application) {
     if (application.world().has_regions() && application.world().reached(Region::river))
         for (const auto &water : region_water(content.world))
             areas.push_back({water, place_colors.at(static_cast<std::size_t>(Region::river))});
-    const kinetra::ui::MinimapView view{content.world, areas, content.marks, content.camera};
+    const kinetra::ui::MinimapView view{content.world, areas, content.marks, shown};
     kinetra::ui::minimap(frame, layout->map, view, map_card);
     const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
     const float name_scale = map_name_scale(theme, viewport);
