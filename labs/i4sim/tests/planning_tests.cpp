@@ -1522,7 +1522,7 @@ TEST_CASE("remedies that keep failing leave the movers alone longer and longer, 
         scene.send(1, {100, 300});
         const std::vector<Vec2> places{scene.mover(0).body.position, scene.mover(1).body.position};
         std::vector<std::uint64_t> begun;
-        for (std::uint64_t tick = 0; tick < 60 * 200; ++tick) {
+        for (std::uint64_t tick = 0; tick < 12000; ++tick) {
             const bool before = scene.yields(0) || scene.yields(1);
             for (const std::size_t i : {0U, 1U})
                 scene.place(i, places[i] + Vec2{(tick / 40) % 2 == 0 ? 0.f : shuffle, 0});
