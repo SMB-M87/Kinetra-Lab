@@ -181,6 +181,7 @@ TEST_CASE("an elite reset where it stands stays an elite with all its hits, by t
 TEST_CASE("the draw of an elite takes no number that the maze, the spawns or the enemies use (#479)") {
     const auto spawns = [](std::uint32_t seed, float share) {
         auto world = spawning_world(seed, Difficulty::hard, share, share);
+        world->get_player().body.position += Vec2{72, 80};
         std::vector<std::tuple<Vec2, float, float, float>> result;
         for (int i = 0; i < 30; ++i) {
             const auto &enemy = next_spawn(*world);
