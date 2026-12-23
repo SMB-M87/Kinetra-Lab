@@ -16,7 +16,9 @@
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/recorder.h"
+#include "i4sim/testing/room_floor.h"
 #include "i4sim/testing/showcase.h"
+#include "i4sim/testing/walled_floor.h"
 #include "kinetra_lab/inspector_trace.h"
 #include "kinetra_lab/testing/test_support.h"
 
@@ -4160,6 +4162,97 @@ TEST_CASE("the movers test-environment's parking block shuts in have enclosed pa
         CHECK(fleet.enclosed[i] == (i < 3));
     }
     CHECK_FALSE(detail::enclosed(floor, fleet, 0, {}));
+}
+
+TEST_CASE("a mover is enclosed when no goal has a route, on floors cut into rooms") {
+    int enclosed = 0, open = 0;
+    for (const float scale : {1.f, 1e4f, 1e7f})
+        for (std::uint32_t seed = 1; seed <= 40; ++seed) {
+            CAPTURE(scale);
+            CAPTURE(seed);
+            auto blueprint = i4sim::test::room_floor(seed, scale);
+            const detail::FloorPlan floor(blueprint);
+            const Simulation simulation(blueprint);
+            CHECK(simulation.fleet().enclosed == parked_fleet(blueprint, floor).enclosed);
+            for (const bool flag : simulation.fleet().enclosed)
+                ++(flag ? enclosed : open);
+            blueprint.producers.clear();
+            CHECK(Simulation(blueprint).fleet().enclosed ==
+                  std::vector<bool>(blueprint.movers.size(), false));
+        }
+    CHECK(enclosed > 50);
+    CHECK(open > 50);
+}
+
+TEST_CASE("an order takes the cheapest mover with a route, on floors cut into rooms") {
+    int taken = 0, waiting = 0;
+    for (std::uint32_t seed = 1; seed <= 100; ++seed) {
+        CAPTURE(seed);
+        const auto blueprint = i4sim::test::room_floor(seed);
+        const detail::FloorPlan floor(blueprint);
+        auto fleet = parked_fleet(blueprint, floor);
+        detail::Traffic traffic(floor);
+        detail::PredictivePassing passing;
+        detail::EventLog log;
+        MotionSettings settings;
+        settings.numerics.route_ties_by_travel = seed % 4 < 2;
+        const auto step = detail::per_tick_settings(settings);
+        detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+        detail::Production production(blueprint, 42);
+        production.add_product(seed % 5 == 0 ? ProductKind::personalized : ProductKind::trimmer,
+                               fleet.movers.size(), 0);
+        const auto before = fleet;
+        production.update(goals);
+        const auto &product = production.products()[0];
+        REQUIRE(product.producer);
+        const auto goal = floor.processing_goal(blueprint.producers[*product.producer].processing_position);
+        std::optional<std::pair<float, std::size_t>> cheapest;
+        for (std::size_t i = 0; i < before.movers.size(); ++i) {
+            const std::pair cost{kinetra::distance(before.movers[i].body.position, goal) +
+                                     (before.parks_enclosed(i) ? floor.mover_max_extent() : 0),
+                                 i};
+            if ((!cheapest || cost < *cheapest) &&
+                !detail::plan_route(floor, before, step, i, goal, true).empty())
+                cheapest = cost;
+        }
+        CHECK(product.mover == (cheapest ? std::optional{cheapest->second} : std::nullopt));
+        ++(cheapest ? taken : waiting);
+    }
+    CHECK(taken > 10);
+    CHECK(waiting > 10);
+}
+
+TEST_CASE("an order that waits behind a wall takes the first mover that comes to its side") {
+    const auto blueprint = i4sim::test::walled_floor(12, 9);
+    const detail::FloorPlan floor(blueprint);
+    auto fleet = parked_fleet(blueprint, floor);
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    const auto step = detail::per_tick_settings(MotionSettings{});
+    detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+    detail::Production production(blueprint, 42);
+    production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
+    const auto &product = production.products()[0];
+    production.update(goals);
+    REQUIRE(product.producer);
+    REQUIRE_FALSE(product.mover);
+    fleet.movers[7].body.position =
+        floor.processing_goal(blueprint.producers[*product.producer].processing_position);
+    production.update(goals);
+    CHECK(product.mover == 7u);
+}
+
+TEST_CASE("a full floor whose stations no mover reaches starts and runs" * doctest::timeout(20)) {
+    Simulation simulation(i4sim::test::walled_floor(500, 337));
+    CHECK(simulation.fleet().enclosed == std::vector<bool>(500, true));
+    simulation.set_workload(true);
+    simulation.run();
+    for (int tick = 0; tick < 50; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.production().products().size() == 50);
+    CHECK(std::ranges::none_of(simulation.production().products(),
+                               [](const Product &product) { return product.mover.has_value(); }));
 }
 
 TEST_CASE("a mover with a product waits clear of an enclosed parking place and of the processing goal") {
