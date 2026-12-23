@@ -70,7 +70,7 @@ Such a pair is made in [shorts.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/
 
 Evo normally films in wide format and lets you steer the camera. For shorts it has to film upright and follow a creature by itself. That code is not part of Evo. It lives in two patches, `director.patch` of the v0.2.0 video and `shorts.patch`. `film.sh` applies them, builds Evo, films, and takes them off again, also when something fails.
 
-`shorts.patch` adds three things: a window of any size, a camera that stays inside the world although the upright picture is taller than the meadow, and more data per picture, such as the food a creature is heading for.
+`shorts.patch` adds three things: a window of any size, a camera that stays inside the world although the upright picture is taller than the meadow, and more data per picture, such as the food a creature is heading for. It is made on top of `director.patch`, so a change to that one can break it too. [Tests catch a patch that no longer fits](Tools-capture-releases-v0_2_0#change-it).
 
 ## Change it
 
