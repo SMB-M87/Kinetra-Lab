@@ -221,7 +221,7 @@ TEST_CASE("a seed always lays the same gifts, and another seed other ones (#478)
     CHECK(placed(*world_of(43)) != first);
     const Grid grid;
     int shared = 0, same = 0;
-    for (int row = 0; row < 1600; ++row)
+    for (int row = 0; row < 1600 && (shared <= 3 || same == shared); ++row)
         for (int column = 0; column < 1600; ++column)
             if (const auto one = dead_end_at(grid, 42, {row, column}))
                 if (const auto other = dead_end_at(grid, 43, {row, column})) {

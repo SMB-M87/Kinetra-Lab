@@ -159,10 +159,11 @@ TEST_CASE("a freed cage stays empty until the next round, also when its place lo
             cell_center(77, 77) + Vec2{cells * Grid::cell_size, cells * Grid::cell_size};
         world->stream_around_player();
     };
-    for (int i = 0; i < 12; ++i)
+    int steps = 0;
+    for (; steps < 12 && shown() != "gone"; ++steps)
         step(32);
     CHECK(shown() == "gone");
-    for (int i = 0; i < 12; ++i)
+    for (int i = 0; i < steps; ++i)
         step(-32);
     CHECK(shown() == "empty");
     world->reset();

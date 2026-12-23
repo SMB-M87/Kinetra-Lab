@@ -20,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <set>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -241,17 +242,16 @@ TEST_CASE("a hunter comes from a free place just outside the screen that has a w
 }
 
 TEST_CASE("the way a hunter comes from differs from seed to seed (#479)") {
-    std::vector<std::pair<int, int>> places;
-    for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+    std::set<std::pair<bool, bool>> quarters;
+    for (std::uint32_t seed = 1; seed <= 20 && quarters.size() < 4; ++seed) {
         auto world = seeded(seed);
         world->settings().first_hunter_seconds = 0;
         stream(*world, 0.1f);
         REQUIRE(world->hunts().call());
         const auto away = world->place_of(world->hunts().call()->from) - world->get_player().body.position;
-        places.emplace_back(away.x > 0, away.y > 0);
+        quarters.emplace(away.x > 0, away.y > 0);
     }
-    for (const auto &quarter : {std::pair{0, 0}, std::pair{0, 1}, std::pair{1, 0}, std::pair{1, 1}})
-        CHECK(std::ranges::count(places, quarter) > 0);
+    CHECK(quarters.size() == 4);
 }
 
 TEST_CASE(
@@ -1167,10 +1167,10 @@ TEST_CASE("a hunter that searches anew or sees the player leaves the horde's pla
 TEST_CASE("the hunter's search counts on the hunter's own pace, not on a pursuer's (#479)") {
     const auto goals = [](float hunt, float pursue) {
         std::vector<std::pair<int, int>> chosen;
+        auto world = block_between(0);
+        world->enemy_tuning().hunt_force = hunt;
+        world->enemy_tuning().pursue_force = pursue;
         for (int way = 0; way < 24; ++way) {
-            auto world = block_between(0);
-            world->enemy_tuning().hunt_force = hunt;
-            world->enemy_tuning().pursue_force = pursue;
             const int along = way % 6;
             const std::array cells{cell_center(20, 20 + along), cell_center(20 + along, 26),
                                    cell_center(26, 26 - along), cell_center(26 - along, 20)};
@@ -1182,8 +1182,9 @@ TEST_CASE("the hunter's search counts on the hunter's own pace, not on a pursuer
         }
         return chosen;
     };
-    CHECK(goals(0.25f, 0.85f) == goals(0.25f, 0.4f));
-    CHECK(goals(0.25f, 0.85f) != goals(1, 0.85f));
+    const auto usual = goals(0.25f, 0.85f);
+    CHECK(usual == goals(0.25f, 0.4f));
+    CHECK(usual != goals(1, 0.85f));
 }
 
 TEST_CASE("a hunter drops the plan it made before the maze's window shifted (#479)") {
