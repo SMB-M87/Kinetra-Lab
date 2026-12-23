@@ -941,7 +941,8 @@ TEST_CASE("A full park says so before a part is refused, and stays within the bu
     CHECK(shop.session->model().triangles() + skatepark::surroundings_triangles +
               skatepark::player_triangles <=
           skatepark::most_triangles);
-    CHECK(draws <= 10);
+    constexpr std::size_t most_draws = 40, draws_of_the_ride = 33;
+    CHECK(draws_of_the_ride + draws <= most_draws);
     shop.choose(tool_of(PartKind::kicker), Way::keys);
     shop.choose(move_tool, Way::keys);
     shop.go({-24, -24}, Way::keys);
