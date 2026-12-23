@@ -1,0 +1,15 @@
+set(list "${CMAKE_CURRENT_SOURCE_DIR}/over_budget.txt")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${list}")
+file(READ "${list}" names)
+string(REPLACE "\r" "" names "\n${names}")
+string(REGEX REPLACE "\n#[^\n]*" "" names "${names}")
+string(REGEX REPLACE "\n([^\n]+)" "\nset_tests_properties([==[\\1]==] PROPERTIES LABELS long)" script "${names}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/over_budget.cmake" "${script}")
+set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${CMAKE_CURRENT_BINARY_DIR}/over_budget.cmake")
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND AND NOT WIN32)
+    add_test(NAME kinetra_quick_budget
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    set_tests_properties(kinetra_quick_budget PROPERTIES LABELS "unit;long" TIMEOUT 120)
+endif()

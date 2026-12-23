@@ -90,7 +90,31 @@ kinetra_evo_world_check
 
 # i4sim
 kinetra_i4sim:an i4sim snapshot cut off at any place is refused
+kinetra_i4sim_explain:EDIT in a run and EDIT A COPY open the same copy of every shipped floor, also after a disruption
+kinetra_i4sim_explain:EDIT in a run of a floor of your own opens that floor and saves in it
+kinetra_i4sim_explain:EDIT in a run of a shipped floor makes a copy at its first change and leaves the file alone
+kinetra_i4sim_explain:EDIT in a run of the editor's floor goes back to it with its history and selection
+kinetra_i4sim_explain:EDIT is there only where a single run stands in the window, and explain mode only reads it
+kinetra_i4sim_explain:EDIT stands beside COMPARE and works where the window has no GIF button
+kinetra_i4sim_explain:EDIT works in a window 320 wide, with and without the GIF button
+kinetra_i4sim_explain:F pressed right after TAB fits the floor in the view that TAB chose, not in one on the way
+kinetra_i4sim_explain:RUN after EDIT forgets the disruptions, the rules and the pause of the stopped run
+kinetra_i4sim_explain:RUN after EDIT of a shipped floor runs as a fresh start of its copy, without a change too
+kinetra_i4sim_explain:a chip that lies under the panel of a mover takes no press from LOCKED, and X closes the panel
+kinetra_i4sim_explain:a finger just below EDIT presses it, a mouse there does not
+kinetra_i4sim_explain:a station's chip that lies below EDIT stops the station, not the run
+kinetra_i4sim_explain:a station's chip that lies under the debug menu takes no press from its rows
+kinetra_i4sim_explain:above the panel of a mover REPORT, COMPARE and EDIT of a phone do their own work
 kinetra_i4sim_explain:any row of clicks, fingers, keys and window sizes leaves a valid floor that stays in sight
+kinetra_i4sim_explain:every button of the top bar stands apart and inside the window
+kinetra_i4sim_explain:i4sim closes after EDIT: a changed copy is tried once more, one you only looked at is not
+kinetra_i4sim_explain:the editor has a card for everything on small and large screens, with a problem and a selection
+kinetra_i4sim_explain:the launcher's ways in open the editor, the panel of one floor, or a run
+kinetra_i4sim_explain:the panel of a mover fits every window from 320 by 240, below the toolbar where it lies under it
+kinetra_i4sim_explain:under the toolbar of a phone LOCKED and X of a mover's panel do their own work, and the run goes on
+kinetra_i4sim_explain:under the toolbar of a phone every row of COMPARE's chooser is chosen, and START compares
+kinetra_i4sim_explain:under the toolbar of a phone the rows of the debug menu do their own work, and the run goes on
+kinetra_i4sim_explain:while two runs are compared a finger just below EDIT's place reaches the compared floor
 kinetra_i4sim_feedback:a load, a restart, a restored earlier moment and a cleared feedback show no old moments
 kinetra_i4sim_feedback:a run that is watched for feedback keeps the fingerprint of the same run without it
 kinetra_i4sim_feedback:every stall of a busy run pulses at its mover in the tick it starts and in the tick it ends
@@ -100,6 +124,17 @@ kinetra_i4sim_floor:after any row of edits in cells that are not square the simu
 kinetra_i4sim_floor:after any row of edits the simulation takes the floor and every stop is free
 kinetra_i4sim_floor:opening a floor keeps its units, its blocked cells and its walls for the simulation
 kinetra_i4sim_floor:the floor of the editor finishes orders with a fixed seed
+kinetra_i4sim_floor_change:a change in the middle of a passing or a retreat leaves no mover behind
+kinetra_i4sim_floor_change:a floor without a net change keeps the run, also when its walls got other names
+kinetra_i4sim_floor_change:a mover cut off by a closed aisle at a change goes on when it opens, failed or halfway a bend
+kinetra_i4sim_floor_change:a mover halfway a bend of a one-lane way goes on after a change elsewhere
+kinetra_i4sim_floor_change:a run with one far wall added goes on under every invariant and loses nothing
+kinetra_i4sim_floor_change:a snapshot just after a change restores the run, which goes on with the same fingerprints
+kinetra_i4sim_floor_change:added stations and movers take part, and the pieces that were there keep their place
+kinetra_i4sim_floor_change:every count goes on after a change as it does in the run that was kept
+kinetra_i4sim_floor_change:random edits at random ticks keep every rule
+kinetra_i4sim_floor_change:the orders that come after a change are the ones the run would have had
+kinetra_i4sim_floor_change:the same change at the same tick gives the same run, and leaves the old run as it was
 
 # launcher
 kinetra_gif:every lab started alone has the wrapper, at its first start and at a later one (#498)
@@ -110,8 +145,10 @@ kinetra_menu:a lab started alone previews its cards without handing out its firs
 kinetra_menu:after the browser's answer changed the panel, its rows still work in every lab (#475)
 kinetra_menu:every lab has an explain card for each row of its settings panel, VOLUME included (#355)
 kinetra_menu:every lab's cards page explains MY DATA's rows
+kinetra_menu:i4sim's page lists your floors after NEW FLOOR, and again after each visit
 
 # reversi
+kinetra_reversi:a move is played exactly when it is offered, for every number a square can hold
 kinetra_reversi:a move that loses more discs than another is never called the best, however sure the loss is
 kinetra_reversi:a review is the same in any slices, and after a rest
 kinetra_reversi:a review looks at no more positions in a step than it may, and goes on after it is moved
@@ -139,10 +176,8 @@ kinetra_skatepark:A part carried off the grid by a turn of 45 degrees may be mov
 kinetra_skatepark:A part moved to its own place or turned all the way round leaves what stands on it alone
 kinetra_skatepark:A push moves a rider who starts or restarts on a slope of the reference park's land
 kinetra_skatepark:A rider beside a tree that stays rides on when a part arrives elsewhere, on every side of the tree
-kinetra_skatepark:A rider on a thin lip lies on it with the board, and one who hangs on a steep bank falls and gets up
 kinetra_skatepark:A rider stays on the board at an edge up to the catch speed, and a harder hit throws the rider off
 kinetra_skatepark:A rider who begins to crouch at any distance before an edge stays on the board
-kinetra_skatepark:A rider who comes down backwards lies on a quarter's thin lip and hangs on a steep bank until the fall
 kinetra_skatepark:A rider who crouches slowly off a lip does not hang on it
 kinetra_skatepark:A rider who pushes at an edge low enough to climb rolls onto it
 kinetra_skatepark:A rider who rolls into an edge at pushing speed rolls back from it, and up pushes on away from it
@@ -284,3 +319,4 @@ kinetra_skatepark_play:Without a keyboard every new park gets a name that no oth
 
 # tools
 kinetra_capture_video_tools
+kinetra_verify_impact
