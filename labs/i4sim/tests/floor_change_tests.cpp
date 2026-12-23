@@ -1,6 +1,7 @@
 #include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/blueprint_session.h"
+#include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/run_report.h"
@@ -882,6 +883,225 @@ TEST_CASE("a session changes the floor of its run and raises the generation once
 
     REQUIRE(session.load(test::showcase_blueprint("corridor-passing")));
     CHECK_FALSE(session.change_floor(draft_of(session.simulation())));
+}
+
+namespace {
+std::vector<std::pair<std::string, double>> counts_of(const Simulation &run) {
+    const auto &motion = run.motion();
+    const auto counted = [&run](EventKind kind) {
+        return double(test::count(run.event_log().events(), kind));
+    };
+    std::vector<std::pair<std::string, double>> counts{
+        {"contacts", double(motion.collisions())},
+        {"contact events", counted(EventKind::contact)},
+        {"contact ticks", double(motion.contact_ticks())},
+        {"contact seconds", motion.contact_seconds()},
+        {"border contact ticks", double(motion.border_contact_ticks())},
+        {"safety stops", double(motion.safety_stops())},
+        {"safety stop events", counted(EventKind::safety_stop)},
+        {"safety stop ticks", double(motion.safety_stop_ticks())},
+        {"border safety stop ticks", double(motion.border_safety_stop_ticks())},
+        {"infeasible safety stop ticks", double(motion.infeasible_safety_stop_ticks())},
+        {"safety cuts", double(motion.safety_cuts())},
+        {"negligible safety cuts", double(motion.negligible_safety_cuts())},
+        {"avoidance limited", double(motion.avoidance_limited())},
+        {"infeasible solves", double(motion.infeasible_solves())},
+        {"unguarded solves", double(motion.unguarded_solves())},
+        {"stalls", double(run.stalls().stall_count())},
+        {"stall events", counted(EventKind::stall_started)},
+        {"orders", double(run.production().products().size())},
+        {"completed orders", double(run.production().completed())}};
+    for (std::size_t i = 0; i < run.fleet().movers.size(); ++i) {
+        const auto &mover = run.fleet().movers[i];
+        const auto &id = mover.definition.id;
+        counts.emplace_back(id + " distance", mover.distance);
+        counts.emplace_back(id + " idle ticks", double(mover.idle_ticks));
+        counts.emplace_back(id + " transport ticks", double(mover.transport_ticks));
+        counts.emplace_back(id + " interactions", double(mover.interactions));
+        counts.emplace_back(id + " collision ticks", double(mover.collision_ticks));
+        counts.emplace_back(id + " contact seconds", mover.contact_seconds);
+        counts.emplace_back(id + " waiting now", run.waiting(i).current);
+        counts.emplace_back(id + " waiting", run.waiting(i).total);
+    }
+    for (const auto &station : run.production().producers()) {
+        const auto &id = station.definition.id;
+        counts.emplace_back(id + " interactions", double(station.interactions));
+        counts.emplace_back(id + " processing ticks", double(station.processing_ticks));
+        counts.emplace_back(id + " idle ticks", double(station.idle_ticks));
+        counts.emplace_back(id + " queue", double(station.queue.size()));
+    }
+    return counts;
+}
+void check_same_counts(const Simulation &kept, const Simulation &changed) {
+    for (const auto &[what, count] : counts_of(kept)) {
+        CAPTURE(what);
+        const auto now = counts_of(changed);
+        const auto at = std::ranges::find(now, what, &std::pair<std::string, double>::first);
+        REQUIRE(at != now.end());
+        CHECK(at->second == count);
+    }
+}
+Blueprint touching_floor() {
+    auto floor = hall();
+    floor.zones = {{"touched", {1000, 600}, {200, 200}}, {"far", {2200, 0}, {200, 200}}};
+    floor.movers = {{"at wall", Model::apm4220, {892, 640}},
+                    {"left", Model::apm4220, {240, 240}},
+                    {"right", Model::apm4220, {350, 240}}};
+    return floor;
+}
+Simulation touching_run(bool counting = true) {
+    auto run = hall_run(touching_floor());
+    run.record_events(true);
+    run.switch_system(detail::motion_system::contacts, counting);
+    for (std::size_t i = 0; i < run.fleet().movers.size(); ++i)
+        run.toggle_mover(i);
+    tick(run, 50);
+    return run;
+}
+Blueprint without(const Blueprint &floor, const std::string &wall) {
+    auto fewer = floor;
+    std::erase_if(fewer.zones, [&wall](const auto &zone) { return zone.id == wall; });
+    return fewer;
+}
+}
+
+TEST_CASE("a contact that goes on through changes stays one contact, of two movers and with a wall") {
+    const auto floor = touching_floor();
+    auto run = touching_run();
+    REQUIRE(run.motion().collisions() == 2);
+    REQUIRE(run.motion().border_contact_ticks() == 50);
+    REQUIRE(run.motion().contact_ticks() == 100);
+    const auto added = edited(place_unit(floor, Model::apm4220, cell_at(floor, {1700, 300})));
+    const std::vector<std::pair<std::string, Blueprint>> floors{
+        {"a wall with lower borders added", walled(floor, {100, 900})},
+        {"a wall with higher borders added", walled(floor, {1900, 1100})},
+        {"a wall removed", without(floor, "far")},
+        {"a wall added and one removed", without(walled(floor, {100, 900}), "far")},
+        {"the touched side made longer", walled(floor, {1100, 900})},
+        {"a mover added", added},
+        {"a mover and a wall added", walled(added, {100, 900})},
+        {"a larger floor", edited(resize_floor(floor, 14, 8))}};
+    for (const auto &[what, wanted] : floors) {
+        CAPTURE(what);
+        auto kept = run, changed = changed_floor(run, wanted);
+        REQUIRE(changed.floor_changes().size() == 1);
+        auto again = restored(snapshot_of(changed));
+        CHECK(snapshot_of(again) == snapshot_of(changed));
+        for (const int ticks : {1, 4, 200}) {
+            CAPTURE(ticks);
+            tick(kept, ticks);
+            tick(changed, ticks);
+            tick(again, ticks);
+            check_same_counts(kept, changed);
+            CHECK(snapshot_of(again) == snapshot_of(changed));
+        }
+    }
+
+    auto kept = run, changed = run;
+    for (const auto &[what, wanted] : floors) {
+        if (what.starts_with("a mover") || what.starts_with("a larger"))
+            continue;
+        changed = changed_floor(changed, wanted);
+        tick(changed, 10);
+        tick(kept, 10);
+    }
+    REQUIRE(changed.floor_changes().size() == 5);
+    check_same_counts(kept, changed);
+}
+
+TEST_CASE("a side that a change makes shorter is still the same contact") {
+    auto floor = touching_floor();
+    floor.zones.push_back({"above", {1000, 400}, {200, 200}});
+    floor.zones.push_back({"below", {1000, 800}, {200, 200}});
+    auto run = hall_run(floor);
+    run.record_events(true);
+    run.toggle_mover(0);
+    tick(run, 50);
+    REQUIRE(run.motion().border_contact_ticks() == 50);
+    for (const auto &wanted :
+         {without(floor, "above"), without(floor, "below"), without(without(floor, "above"), "below")}) {
+        auto kept = run, changed = changed_floor(run, wanted);
+        tick(kept, 200);
+        tick(changed, 200);
+        check_same_counts(kept, changed);
+    }
+}
+
+TEST_CASE("a contact ends with its wall, and one that starts after a change counts once") {
+    const auto floor = touching_floor();
+    const auto run = touching_run();
+    auto freed = changed_floor(run, without(floor, "touched"));
+    auto kept = run;
+    tick(freed, 200);
+    tick(kept, 200);
+    CHECK(freed.motion().border_contact_ticks() == run.motion().border_contact_ticks());
+    CHECK(freed.motion().collisions() == run.motion().collisions());
+    CHECK(test::count(freed.event_log().events(), EventKind::contact) == 2);
+    CHECK(freed.motion().contact_ticks() == kept.motion().contact_ticks() - 200);
+
+    const auto uncounted = touching_run(false);
+    REQUIRE(uncounted.motion().collisions() == 0);
+    auto changed = changed_floor(uncounted, walled(floor, {100, 900}));
+    changed.switch_system(detail::motion_system::contacts, true);
+    tick(changed, 200);
+    CHECK(changed.motion().collisions() == 2);
+    CHECK(test::count(changed.event_log().events(), EventKind::contact) == 2);
+}
+
+TEST_CASE("a safety stop that goes on through changes is one stop") {
+    MotionSettings fast;
+    fast.profile = SteeringProfile::experimental_rvo;
+    fast.speed = 1500;
+    auto run = factory("4320x2400", fast);
+    run.record_events(true);
+    const auto &motion = run.motion();
+    while (motion.safety_stop_ticks() == 0 && run.ticks() < 1000)
+        run.tick();
+    REQUIRE(motion.safety_stop_ticks() == 1);
+    REQUIRE(motion.safety_stops() == 1);
+    auto changed = run;
+    for (int i = 0; i < 5; ++i) {
+        changed = changed_floor(changed, with_far_wall(changed));
+        auto again = restored(snapshot_of(changed));
+        changed.tick();
+        again.tick();
+        CHECK(snapshot_of(again) == snapshot_of(changed));
+    }
+    REQUIRE(changed.floor_changes().size() == 5);
+    const auto stopped = run.event_log().events().back();
+    REQUIRE(stopped.kind == EventKind::safety_stop);
+    const auto events = changed.event_log().events();
+    CHECK(std::ranges::count_if(events, [&stopped](const SimulationEvent &event) {
+              return event.kind == EventKind::safety_stop && event.movers[0] == stopped.movers[0];
+          }) == 1);
+    CHECK(changed.motion().safety_stops() == std::uint64_t(test::count(events, EventKind::safety_stop)));
+    CHECK(changed.motion().safety_stop_ticks() == changed.motion().safety_stops() + 5);
+}
+
+TEST_CASE("every count goes on after a change as it does in the run that was kept") {
+    for (const std::string name : {"1680x960+", "3840x2400"})
+        for (const auto &motion : {MotionSettings{}, test::every_switch()}) {
+            CAPTURE(name);
+            auto run = factory(name, motion);
+            run.record_events(true);
+            tick(run, 6000);
+            REQUIRE(run.stalls().stall_count() == 0);
+            for (std::size_t i = 0; i < run.fleet().movers.size(); ++i)
+                run.toggle_mover(i);
+            tick(run, 1);
+            auto kept = run, changed = changed_floor(run, with_far_wall(run));
+            auto again = restored(snapshot_of(changed));
+            for (const int ticks : {1, 20, 3000}) {
+                CAPTURE(ticks);
+                tick(kept, ticks);
+                tick(changed, ticks);
+                tick(again, ticks);
+                check_same_counts(kept, changed);
+                CHECK(changed.summary() == kept.summary());
+                CHECK(std::ranges::equal(changed.floor_plan().presence(), kept.floor_plan().presence()));
+                CHECK(snapshot_of(again) == snapshot_of(changed));
+            }
+        }
 }
 
 TEST_CASE("random edits at random ticks keep every rule") {

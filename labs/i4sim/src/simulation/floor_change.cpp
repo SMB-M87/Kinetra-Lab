@@ -22,6 +22,7 @@
 namespace i4sim {
 using namespace detail;
 using kinetra::Aabb;
+using kinetra::Segment;
 using kinetra::WeightedGrid;
 
 namespace {
@@ -34,6 +35,11 @@ int cell_count(const WeightedGrid &grid) {
 }
 int same_cell(const WeightedGrid &from, int cell, const WeightedGrid &to) {
     return to.cell(from.center(cell));
+}
+bool same_border(const Segment &a, const Segment &b) {
+    if (a.start.x == a.end.x)
+        return b.start.x == b.end.x && a.start.x == b.start.x && a.start.y < b.end.y && b.start.y < a.end.y;
+    return b.start.y == b.end.y && a.start.y == b.start.y && a.start.x < b.end.x && b.start.x < a.end.x;
 }
 Aabb cell_box(const WeightedGrid &grid, int cell) {
     const Vec2 center = grid.center(cell);
@@ -247,7 +253,19 @@ void StallDetector::carry_over(const StallDetector &before, std::uint64_t tick) 
             record.ended = tick;
 }
 
-void ContactResolver::carry_over(const ContactResolver &before) {
+void ContactResolver::carry_over(const ContactResolver &before, NumberedBorders from, NumberedBorders to) {
+    std::vector<kinetra::ContactPair> touching;
+    for (const auto &[mover, other] : before.tracker_.touching()) {
+        if (other < from.movers) {
+            touching.push_back({mover, other});
+            continue;
+        }
+        const auto &border = from.borders[other - from.movers];
+        for (std::size_t j = 0; j < to.borders.size(); ++j)
+            if (same_border(border, to.borders[j]))
+                touching.push_back({mover, to.movers + j});
+    }
+    tracker_.update(touching);
     contact_ticks_ = before.contact_ticks_;
     border_contact_ticks_ = before.border_contact_ticks_;
     collisions_ = before.collisions_;
@@ -255,6 +273,7 @@ void ContactResolver::carry_over(const ContactResolver &before) {
 }
 
 void SafetyStop::carry_over(const SafetyStop &before) {
+    stopped_until_ = before.stopped_until_;
     stops_ = before.stops_;
     stop_ticks_ = before.stop_ticks_;
     cuts_ = before.cuts_;
@@ -275,10 +294,10 @@ void MoveMovers::carry_over(const MoveMovers &before) {
     steps_.system<mover_step::safety_stop>().carry_over(before.steps_.system<mover_step::safety_stop>());
 }
 
-void MotionStep::carry_over(const MotionStep &before) {
+void MotionStep::carry_over(const MotionStep &before, NumberedBorders from, NumberedBorders to) {
     carry_switches(pipeline_, before.pipeline_);
     movers().carry_over(before.movers());
-    pipeline_.system<motion_system::contacts>().carry_over(before.contacts());
+    pipeline_.system<motion_system::contacts>().carry_over(before.contacts(), from, to);
 }
 }
 
@@ -326,7 +345,8 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
     after.floor_.carry_over(before.floor_);
     after.passing_.carry_over(before.passing_);
     after.production_.carry_over(before.production_);
-    after.motion_step_.carry_over(before.motion_step_);
+    after.motion_step_.carry_over(before.motion_step_, {before.fleet_.movers.size(), before.floor_.borders()},
+                                  {after.fleet_.movers.size(), after.floor_.borders()});
     after.shuttle_ = before.shuttle_;
     after.stalls_.carry_over(before.stalls_, before.ticks_);
     after.waiting_ = before.waiting_;

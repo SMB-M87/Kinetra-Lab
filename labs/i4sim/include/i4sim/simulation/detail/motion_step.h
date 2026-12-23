@@ -124,7 +124,7 @@ class MotionStep {
         return kinetra::systems_off(pipeline_, motion_systems);
     }
 
-    void carry_over(const MotionStep &before);
+    void carry_over(const MotionStep &before, NumberedBorders from, NumberedBorders to);
 
     void end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log) {
         RightOfWayAdapter &right_of_way = pipeline_.system<motion_system::right_of_way>();
