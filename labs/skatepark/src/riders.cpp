@@ -44,6 +44,13 @@ kinetra::PlanningShape shape(float radius = Riders::room) {
     return shape;
 }
 
+ParkScene without_surroundings(ParkScene place) {
+    for (const auto solid : place.around)
+        place.scene.remove(solid);
+    place.around.clear();
+    return place;
+}
+
 double seconds(std::uint64_t tick) {
     return static_cast<double>(tick) / feel::ticks_per_second;
 }
@@ -76,8 +83,8 @@ void Riders::Stay::follow(Vec2 at, std::uint64_t tick) {
 }
 
 Riders::Riders(const Park &park, std::size_t count, std::uint32_t seed)
-    : place_(park_scene(park)), lines_(park, place_), random_(seed), chosen_(park.size()),
-      tried_(lines_.lines().size()) {
+    : place_(without_surroundings(park_scene(park))), lines_(park, place_), random_(seed),
+      chosen_(park.size()), tried_(lines_.lines().size()) {
     step_price_ = price_of_a_step;
     if (std::ranges::find(park, PartKind::terrain, &Part::kind) != park.end())
         step_price_ += price_of_terrain;
