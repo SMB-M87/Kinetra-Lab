@@ -14,11 +14,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -889,4 +892,215 @@ TEST_CASE("looking ahead without dice, a move or a horizon is refused") {
                             dotio::agent_settings(seeds, 1, 1)),
                         std::invalid_argument);
     }
+}
+
+namespace {
+
+struct ToyLife {
+    kinetra::Vec2 go{};
+    std::optional<kinetra::Vec2> aim{};
+    std::uint64_t tick{};
+};
+
+struct ToyFirst {
+    kinetra::Vec2 go{};
+    std::optional<kinetra::Vec2> aim{};
+};
+
+struct ToyState {
+    double health = 50;
+    double mana = 50;
+    int kills{};
+    bool over{};
+};
+
+using ToyFuture = std::function<ToyState(const ToyFirst &first, std::uint64_t tick, std::uint64_t dice)>;
+
+class ToyRound final : public kinetra::EpisodeChannel {
+  public:
+    ToyRound(ToyFuture future, kinetra::ControlArray enemies, ToyLife life = {}, std::uint64_t dice = 0)
+        : future_(std::move(future)), enemies_(std::move(enemies)), life_(life), dice_(dice) {}
+
+    std::string execute(std::string_view line) override {
+        std::istringstream words{std::string(line)};
+        std::string command;
+        words >> command;
+        if (command == "go")
+            words >> life_.go.x >> life_.go.y;
+        else if (command == "shoot")
+            words >> life_.aim.emplace().x >> life_.aim->y;
+        else if (command == "cease")
+            life_.aim.reset();
+        else if (command == "step")
+            step(words);
+        else
+            throw std::runtime_error("no such command in the toy round: " + command);
+        return R"({"ok":true})";
+    }
+    kinetra::ControlValue query(std::string_view) const override {
+        const auto now = first_ ? future_(*first_, life_.tick, dice_) : ToyState{};
+        const auto state = round_state(now.health, now.mana, now.kills, now.over);
+        return kinetra::ControlObject{
+            {"player", with(body(0, 0, 0, 0), with(state.at("player"), {{"bolt_speed", 0.25}}).object())},
+            {"enemies", enemies_},
+            {"arrows", kinetra::ControlArray{}},
+            {"round", state.at("round")}};
+    }
+    std::uint64_t seed() const override { return 1; }
+    std::uint64_t tick() const override { return life_.tick; }
+    std::unique_ptr<kinetra::EpisodeChannel> branch(std::uint64_t dice) const override {
+        auto made = std::make_unique<ToyRound>(future_, enemies_, life_, dice);
+        made->steps_ = std::make_shared<std::vector<std::uint64_t>>();
+        branches_->push_back(made->steps_);
+        return made;
+    }
+
+    const std::vector<std::shared_ptr<std::vector<std::uint64_t>>> &branches() const { return *branches_; }
+
+  private:
+    void step(std::istringstream &words) {
+        std::uint64_t ticks{};
+        words >> ticks;
+        if (!first_)
+            first_ = ToyFirst{life_.go, life_.aim};
+        life_.tick += ticks;
+        steps_->push_back(ticks);
+    }
+
+    using Steps = std::shared_ptr<std::vector<std::uint64_t>>;
+    ToyFuture future_;
+    kinetra::ControlArray enemies_;
+    ToyLife life_;
+    std::uint64_t dice_;
+    std::optional<ToyFirst> first_{};
+    Steps steps_ = std::make_shared<std::vector<std::uint64_t>>();
+    std::shared_ptr<std::vector<Steps>> branches_ = std::make_shared<std::vector<Steps>>();
+};
+
+dotio::AgentTurn looked(const ToyRound &round, const std::vector<std::uint64_t> &dice = {1},
+                        const dotio::LookAhead &look = {},
+                        const std::optional<dotio::AgentTurn> &held = std::nullopt) {
+    return dotio::look_ahead_turn(round, round.query("observe"), still_weights(), held, look, dice);
+}
+
+constexpr kinetra::Vec2 east{1, 0}, west{-1, 0};
+
+}
+
+TEST_CASE("looking ahead takes the one move of the nine that survives") {
+    for (const auto way_out : dotio::tried_moves()) {
+        CAPTURE(way_out.x);
+        CAPTURE(way_out.y);
+        const ToyRound round([way_out](const ToyFirst &first, std::uint64_t,
+                                       std::uint64_t) { return ToyState{.over = first.go != way_out}; },
+                             {});
+        CHECK(looked(round).go == way_out);
+    }
+}
+
+TEST_CASE("looking ahead weighs a move over every future it was given dice for") {
+    const ToyRound round(
+        [](const ToyFirst &first, std::uint64_t, std::uint64_t dice) {
+            if (first.go == east)
+                return ToyState{.health = 100, .mana = 100, .over = dice == 2};
+            return first.go == west ? ToyState{.health = 60} : ToyState{.over = true};
+        },
+        {});
+    CHECK(looked(round, {1}).go == east);
+    CHECK(looked(round, {1, 2}).go == west);
+    CHECK(looked(round, {2, 1}).go == west);
+}
+
+TEST_CASE("looking ahead plays each future to its horizon and no further, the tried move held first") {
+    struct Lengths {
+        std::uint64_t hold, horizon;
+        std::vector<std::uint64_t> steps;
+    };
+    for (const auto &each : {Lengths{6, 60, std::vector<std::uint64_t>(10, 6)}, Lengths{6, 20, {6, 6, 6, 2}},
+                             Lengths{30, 10, {10}}, Lengths{1, 1, {1}}, Lengths{12, 18, {12, 6}}}) {
+        CAPTURE(each.hold);
+        CAPTURE(each.horizon);
+        const ToyRound round([](const ToyFirst &, std::uint64_t, std::uint64_t) { return ToyState{}; }, {});
+        looked(round, {1}, {.hold_ticks = each.hold, .horizon_ticks = each.horizon});
+        REQUIRE(round.branches().size() >= dotio::tried_moves().size());
+        for (const auto &steps : round.branches())
+            CHECK(*steps == each.steps);
+    }
+}
+
+TEST_CASE(
+    "when every future is lost, looking ahead takes the one that lives longest and counts no next life") {
+    const ToyRound round(
+        [](const ToyFirst &first, std::uint64_t tick, std::uint64_t) {
+            const bool over = tick >= (first.go == east ? 48u : 12u);
+            return ToyState{.health = over ? 100. : 50., .kills = over ? 9 : 0, .over = over};
+        },
+        {});
+    CHECK(looked(round).go == east);
+    for (const auto &steps : round.branches()) {
+        std::uint64_t lived = 0;
+        for (const auto ticks : *steps)
+            lived += ticks;
+        CHECK((lived == 12 || lived == 48));
+    }
+}
+
+TEST_CASE("looking ahead starts each future from what the player holds, and lets go of it") {
+    const dotio::AgentTurn held{.go = east, .shoot = kinetra::Vec2{3, 3}};
+    for (const auto way_out : {east, west, kinetra::Vec2{}}) {
+        CAPTURE(way_out.x);
+        const ToyRound round(
+            [way_out](const ToyFirst &first, std::uint64_t, std::uint64_t) {
+                return ToyState{.over = first.go != way_out || first.aim.has_value()};
+            },
+            {}, {.go = held.go, .aim = held.shoot});
+        const auto turn = looked(round, {1}, {}, held);
+        CHECK(turn.go == way_out);
+        CHECK_FALSE(turn.shoot);
+    }
+}
+
+TEST_CASE("looking ahead holds its fire where the shot is not worth its mana, and shoots who it can kill") {
+    const kinetra::ControlArray enemies{sighted(3, 0, true), sighted(0, 5, true)};
+    const ToyRound costly([](const ToyFirst &first, std::uint64_t,
+                             std::uint64_t) { return ToyState{.mana = first.aim ? 40. : 50.}; },
+                          enemies);
+    CHECK_FALSE(looked(costly).shoot);
+
+    const ToyRound second(
+        [](const ToyFirst &first, std::uint64_t, std::uint64_t) {
+            return ToyState{.kills = first.aim && first.aim->y > 4 ? 1 : 0};
+        },
+        enemies);
+    const auto turn = looked(second);
+    REQUIRE(turn.shoot);
+    CHECK(turn.shoot->x == doctest::Approx(0));
+    CHECK(turn.shoot->y == doctest::Approx(5));
+}
+
+TEST_CASE("the rules player does not run into an arrow's path that misses it where it stands") {
+    auto weights = only_paths();
+    weights.momentum = 1;
+    weights.urgency = 1;
+    weights.calm = 0;
+    const auto turn = [&](kinetra::ControlArray arrows) {
+        return dotio::rule_turn(shot_at(std::move(arrows), {spot_at(4, 0, 0)}), weights, east);
+    };
+    CHECK(turn({}).go == east);
+    CHECK(turn({body(2.56f, 12.8f, 0, -0.64f)}).go == kinetra::Vec2{});
+}
+
+TEST_CASE("the rules player takes no cover from an enemy that stands frozen") {
+    auto weights = still_weights();
+    weights.urgency = 0.1f;
+    weights.crowd_reach = 0;
+    weights.enemy_reach = 0;
+    weights.cover_push = 1;
+    const auto turn = [&](bool frozen) {
+        return dotio::rule_turn(seen_as({with(enemy(20, 0, 0, 0), {{"sight", true}, {"frozen", frozen}})},
+                                        {{"mana", 100}, {"max_mana", 100}}, {spot_at(0, 4, 0)}),
+                                weights, {});
+    };
+    CHECK(turn(false).go.y == doctest::Approx(0.1));
+    CHECK(turn(true).go == kinetra::Vec2{});
 }
