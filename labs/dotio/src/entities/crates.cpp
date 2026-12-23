@@ -60,12 +60,14 @@ void Crates::populate(const Grid &grid, std::uint32_t seed, math::GridEntry corn
         }
 }
 
-void Crates::mend(std::uint32_t seed, math::GridEntry corner) {
+void Crates::mend(const Grid &grid, std::uint32_t seed, math::GridEntry corner) {
     for (auto &crate : crates_)
         crate.hits = 0;
-    for (const auto &cell : std::exchange(broken_, {}))
-        if (laid_in(cell.row - corner.row, Grid::rows) && laid_in(cell.column - corner.column, Grid::columns))
+    for (const auto &cell : std::exchange(broken_, {})) {
+        const int row = cell.row - corner.row, column = cell.column - corner.column;
+        if (laid_in(row, Grid::rows) && laid_in(column, Grid::columns) && !grid.cell(row, column))
             crates_.push_back(laid(seed, cell, corner));
+    }
 }
 
 void Crates::shift(kinetra::Vec2 shift) {

@@ -37,7 +37,7 @@ class Crates {
     const std::vector<math::GridEntry> &broken() const { return broken_; }
     void clear();
     void populate(const Grid &grid, std::uint32_t seed, math::GridEntry corner);
-    void mend(std::uint32_t seed, math::GridEntry corner);
+    void mend(const Grid &grid, std::uint32_t seed, math::GridEntry corner);
     void shift(kinetra::Vec2 shift);
     void erase_if(const std::function<bool(const Crate &)> &outside);
     void update(float delta, Player &player, Tracker<Enemy> &enemies, const Grid &grid);
