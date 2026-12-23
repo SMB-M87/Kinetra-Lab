@@ -1,5 +1,7 @@
 #include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/blueprint/floor_problems.h"
+#include "i4sim/simulation/detail/floor_plan.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/floors.h"
 
@@ -7,8 +9,10 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -34,6 +38,87 @@ FloorProblem apart(const Blueprint &floor, std::size_t station, std::size_t from
     return {FloorProblemKind::stations_apart, Piece{PieceKind::station, station},
             at(floor, floor.producers.at(station).processing_position + half), mover,
             Piece{PieceKind::station, from}};
+}
+bool routed(const detail::FloorPlan &plan, Model model, Vec2 start, Vec2 goal) {
+    Mover mover;
+    mover.definition.model = model;
+    mover.body.half_extents = mover_spec(model).dimension / 2;
+    mover.body.position = start;
+    return !detail::clearance_route(plan, mover, goal, {}, true).empty();
+}
+std::vector<FloorProblem> route_problems(const Blueprint &floor) {
+    const detail::FloorPlan plan(floor);
+    const auto goal = [&](std::size_t station) {
+        return plan.processing_goal(floor.producers[station].processing_position);
+    };
+    const auto arrives = [&](std::optional<Model> model, std::size_t station) {
+        return std::ranges::any_of(floor.movers, [&](const MoverDefinition &mover) {
+            return (!model || mover.model == *model) &&
+                   routed(plan, mover.model, mover.position + mover_spec(mover.model).dimension / 2,
+                          goal(station));
+        });
+    };
+    std::vector<FloorProblem> problems;
+    std::vector<std::size_t> reached;
+    for (std::size_t i = 0; i < floor.producers.size(); ++i)
+        if (arrives({}, i))
+            reached.push_back(i);
+        else
+            problems.push_back({FloorProblemKind::stop_unreachable,
+                                Piece{PieceKind::station, i},
+                                floor_cell(floor, goal(i)),
+                                {}});
+    std::vector<Model> models;
+    for (const auto &mover : floor.movers)
+        if (std::ranges::find(models, mover.model) == models.end())
+            models.push_back(mover.model);
+    const auto stranded = [&](std::size_t station) -> std::optional<FloorProblem> {
+        for (const std::size_t from : reached)
+            if (supports(floor.producers[from].model, Interaction::place_housing))
+                for (const Model model : models)
+                    if (!routed(plan, model, goal(from), goal(station)) && arrives(model, from))
+                        return FloorProblem{
+                            FloorProblemKind::stations_apart, Piece{PieceKind::station, station},
+                            plan.grid().cell(goal(station)), model, Piece{PieceKind::station, from}};
+        return std::nullopt;
+    };
+    for (const std::size_t station : reached)
+        if (const auto problem = stranded(station))
+            problems.push_back(*problem);
+    return problems;
+}
+Blueprint scattered(Vec2 cell_size, std::uint32_t seed) {
+    std::mt19937 random(seed);
+    const auto below = [&random](int count) { return int(random() % std::uint32_t(count)); };
+    auto floor = starting_floor("scattered");
+    const int columns = 6 + below(6), rows = 6 + below(6);
+    floor.cell_size = cell_size;
+    floor.dimension = {float(columns) * cell_size.x, float(rows) * cell_size.y};
+    floor.mover_max_extent = 113;
+    floor.movers.clear();
+    floor.producers.clear();
+    const auto somewhere = [&](Vec2 size) {
+        const Vec2 room = floor.dimension - size;
+        const Vec2 cell{float(below(columns)) + 0.5f, float(below(rows)) + 0.5f};
+        const Vec2 centered = Vec2{cell.x * cell_size.x, cell.y * cell_size.y} - size / 2;
+        const Vec2 loose{float(below(1000)) / 1000 * room.x, float(below(1000)) / 1000 * room.y};
+        return below(2) == 0 && on_floor(floor, centered, size) ? centered : loose;
+    };
+    for (int wall = below(columns * rows / 2); wall > 0; --wall)
+        floor.zones.push_back({"wall_" + std::to_string(wall),
+                               {float(below(columns)) * cell_size.x, float(below(rows)) * cell_size.y},
+                               cell_size});
+    for (int i = 0; i < 6; ++i) {
+        const Model station = i % 2 == 0 ? Model::kuka : Model::viper;
+        floor.producers.push_back(
+            {model_name(station) + "_" + std::to_string(i), station, somewhere({}), somewhere({113, 113})});
+    }
+    for (int i = 0; i < 5; ++i) {
+        const auto model = static_cast<Model>(below(7));
+        floor.movers.push_back(
+            {model_name(model) + "_" + std::to_string(i), model, somewhere(mover_spec(model).dimension)});
+    }
+    return floor;
 }
 }
 
@@ -183,4 +268,57 @@ TEST_CASE("a gap that only small movers fit through names the mover that is too 
     floor.movers.push_back({"APM4550_1", Model::apm4550, {362.5f, 182.5f}});
     expected.push_back(apart(floor, 1, 0, Model::apm4550));
     CHECK(floor_problems(floor) == expected);
+}
+
+TEST_CASE("a stop is out of reach exactly when the simulation finds no route to it") {
+    std::size_t unreachable = 0, apart = 0;
+    const auto check = [&](Vec2 cell_size, std::uint32_t seed) {
+        CAPTURE(cell_size.x);
+        CAPTURE(cell_size.y);
+        CAPTURE(seed);
+        const auto floor = scattered(cell_size, seed);
+        auto problems = floor_problems(floor);
+        std::erase_if(problems, [](const FloorProblem &problem) {
+            return problem.kind != FloorProblemKind::stop_unreachable &&
+                   problem.kind != FloorProblemKind::stations_apart;
+        });
+        CHECK(problems == route_problems(floor));
+        for (const auto &problem : problems)
+            ++(problem.kind == FloorProblemKind::stations_apart ? apart : unreachable);
+    };
+    for (const Vec2 cell_size :
+         {Vec2{240, 240}, {155, 155}, {120, 120}, {320, 160}, {80, 80}, {166.7f, 199.9f}})
+        for (std::uint32_t seed = 1; seed <= 60; ++seed)
+            check(cell_size, seed);
+    check({155, 155}, 2222);
+    check({80, 80}, 4094);
+    check({127, 118}, 3358);
+    CHECK(unreachable > 100);
+    CHECK(apart > 50);
+}
+
+TEST_CASE("the largest floor cut in two is judged without a search per mover and stop" *
+          doctest::timeout(10)) {
+    auto floor = starting_floor("large");
+    floor.movers.clear();
+    floor.producers.clear();
+    floor.dimension = {24000, 24000};
+    for (int column = 0; column < 100; ++column)
+        floor.zones.push_back({"wall_" + std::to_string(column), {240 * float(column), 12000}, {240, 240}});
+    const Vec2 stop{2.5f, 2.5f};
+    for (int i = 0; i < 40; ++i) {
+        const Model model = i % 2 == 0 ? Model::kuka : Model::viper;
+        const Vec2 cell{480 * float(i % 20 + 1), i < 20 ? 2400.f : 19200.f};
+        floor.producers.push_back({model_name(model) + "_" + std::to_string(i), model, cell + Vec2{120, 120},
+                                   cell + Vec2{0, 240} + stop});
+    }
+    for (int i = 0; i < 200; ++i) {
+        const auto model = static_cast<Model>(i % 7);
+        const int row = 20 + i / 50 * 2;
+        const Vec2 center{240 * float(i % 50) + 120, 240 * float(row) + 120};
+        floor.movers.push_back(
+            {model_name(model) + "_" + std::to_string(i), model, center - mover_spec(model).dimension / 2});
+    }
+    CHECK(std::ranges::count(floor_problems(floor), FloorProblemKind::stop_unreachable,
+                             &FloorProblem::kind) == 20);
 }
