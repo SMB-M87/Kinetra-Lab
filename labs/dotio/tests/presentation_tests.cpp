@@ -5873,6 +5873,34 @@ TEST_CASE("a Dotio hunter has a glow, a ring that shrinks with its hits and a ma
     }
 }
 
+TEST_CASE("COLLISION SHAPES outlines a Dotio hunter and VELOCITY shows where it goes, in every view (#479)") {
+    for (const auto &[size, view] : cage_views()) {
+        CAPTURE(size.x);
+        CAPTURE(static_cast<int>(view.mode));
+        HunterScene scene(size, view);
+        scene.application.debug = true;
+        auto &hunter = scene.send(scene.player() - Vec2{0, 110});
+        hunter.body.velocity = {2, 0};
+        for (const auto &[layer, color] :
+             {std::pair{dotio::Layer::collision_shapes, dotio::layer_color::collisions},
+              std::pair{dotio::Layer::velocity, dotio::layer_color::vectors}}) {
+            CAPTURE(static_cast<int>(layer));
+            const auto of_hunter = [&] {
+                hunter.is_active = true;
+                scene.pixels();
+                const int with = pixels_of(scene.runtime, color);
+                hunter.is_active = false;
+                scene.pixels();
+                return with - pixels_of(scene.runtime, color);
+            };
+            const int hidden = of_hunter();
+            scene.application.layers.select(layer);
+            CHECK(of_hunter() > hidden + 25);
+            scene.application.layers.deselect(layer);
+        }
+    }
+}
+
 TEST_CASE("the mark on a Dotio hunter points where it walks (#479)") {
     HunterScene scene({1280, 720});
     const Vec2 at = scene.player() - Vec2{0, 110};
