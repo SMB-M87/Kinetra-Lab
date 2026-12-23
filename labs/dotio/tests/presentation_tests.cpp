@@ -3,6 +3,7 @@
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
+#include "dotio/presentation/plan_layer.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/record_file.h"
 #include "dotio/presentation/replay_file.h"
@@ -48,6 +49,7 @@
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -4919,4 +4921,217 @@ TEST_CASE("FRAME SCENE right after TAB in a Dotio replay fits the scene in the v
         run.frame(run.input.next_frame());
         CHECK(shown == doctest::Approx(runtime.camera.pixels_per_unit));
     }
+}
+
+namespace {
+constexpr int hunt_row = 60, hunt_column = 60;
+
+void set_up_hunt(dotio::Application &application) {
+    auto &world = application.simulation();
+    world.grid().fill(1);
+    const auto carve = [&](int row, int column) { world.grid().set_cell(row, column, 0); };
+    for (int column = 0; column <= 10; ++column) {
+        carve(hunt_row, hunt_column + column);
+        carve(hunt_row + 2, hunt_column + column);
+    }
+    carve(hunt_row + 1, hunt_column);
+    carve(hunt_row + 1, hunt_column + 10);
+    const auto center = [](int row, int column) { return dotio::Grid::center_of({row, column}); };
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    world.get_player().body.position = center(hunt_row + 2, hunt_column + 5);
+    world.enemy_tuning().strength = 3;
+    for (std::size_t slot = 0; slot < 3; ++slot) {
+        auto &enemy = dotio::testing::wake(world, slot, center(hunt_row, hunt_column + 1 + 4 * int(slot)));
+        enemy.reset();
+        enemy.body.position = center(hunt_row, hunt_column + 1 + 4 * int(slot));
+        enter(enemy, AiState::pursue);
+    }
+    world.plan_pursuits();
+}
+}
+
+TEST_CASE("PLAN draws the pursuers that hunt together and the player's expected way, only while it is on") {
+    Runtime runtime("Dotio plan", 800, 800);
+    runtime.reader().read_back(true);
+    dotio::Application application(42);
+    set_up_hunt(application);
+    application.debug = true;
+    runtime.camera.pixels_per_unit = 15;
+    runtime.camera.position = dotio::to_world(dotio::Grid::center_of({hunt_row + 1, hunt_column + 5}));
+    const auto drawn = [&] {
+        dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+        return std::array{pixels_of(runtime, dotio::layer_color::plan),
+                          pixels_of(runtime, dotio::layer_color::plan_player)};
+    };
+    const auto off = drawn();
+    application.layers.select(dotio::Layer::plan);
+    const auto on = drawn();
+    CHECK(on[0] > off[0] + 500);
+    CHECK(on[1] > off[1] + 100);
+    application.debug = false;
+    CHECK(drawn() == off);
+}
+
+TEST_CASE("PLAN draws the hunt in 2D, in 2.5D and in 3D") {
+    Runtime runtime("Dotio plan in every view", 800, 800);
+    runtime.reader().read_back(true);
+    dotio::Application application(42);
+    set_up_hunt(application);
+    application.debug = true;
+    runtime.camera.pixels_per_unit = 15;
+    runtime.camera.position = dotio::to_world(dotio::Grid::center_of({hunt_row + 1, hunt_column + 5}));
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        const auto drawn = [&] {
+            dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{}, nullptr, {},
+                          nullptr, {}, nullptr, view);
+            return std::array{pixels_of(runtime, dotio::layer_color::plan),
+                              pixels_of(runtime, dotio::layer_color::plan_player)};
+        };
+        application.layers.deselect(dotio::Layer::plan);
+        const auto off = drawn();
+        application.layers.select(dotio::Layer::plan);
+        const auto on = drawn();
+        CHECK(on[0] > off[0] + 300);
+        CHECK(on[1] > off[1] + 60);
+    }
+}
+
+TEST_CASE("PLAN marks each hunter's own goal and leaves out a pursuer that is not in the group") {
+    dotio::Application application(42);
+    set_up_hunt(application);
+    auto &world = application.simulation();
+    for (const int strength : {1, 2, 3, 4}) {
+        CAPTURE(strength);
+        world.enemy_tuning().strength = strength;
+        world.plan_pursuits();
+        const auto expected = world.expected_pursuit();
+        REQUIRE(expected);
+        const auto hunters = std::size_t(std::min(strength, 3));
+        const auto tracks = dotio::plan_tracks(world);
+        REQUIRE(tracks.size() == hunters + 1);
+        CHECK(std::ranges::count_if(tracks, &dotio::PlanTrack::player) == 1);
+        std::size_t marked = 0;
+        for (const auto &enemy : world.get_enemies()) {
+            const auto track = std::ranges::find_if(tracks, [&](const dotio::PlanTrack &found) {
+                return !found.player && found.body == enemy.body.position;
+            });
+            if (!enemy.is_active || !enemy.pursuit_goal) {
+                CHECK((!enemy.is_active || track == tracks.end()));
+                continue;
+            }
+            REQUIRE(track != tracks.end());
+            CHECK(track->stops.at(track->goal).at == *enemy.pursuit_goal);
+            for (std::size_t i = 0; i < track->stops.size(); ++i)
+                CHECK((track->stops[i].first_round <= expected->goal_round) == (i <= track->goal));
+            ++marked;
+        }
+        CHECK(marked == hunters);
+    }
+}
+
+TEST_CASE("a plan's track starts in the present cell, joins equal steps and leaves out who left the hunt") {
+    dotio::Application application(42);
+    set_up_hunt(application);
+    auto &world = application.simulation();
+    const auto expected = world.expected_pursuit();
+    REQUIRE(expected);
+    auto tracks = dotio::plan_tracks(world);
+    REQUIRE(tracks.size() == 4);
+    CHECK(tracks.back().player);
+    for (const auto &track : tracks) {
+        REQUIRE_FALSE(track.stops.empty());
+        CHECK(track.stops.front().at == track.body);
+        CHECK(track.goal < track.stops.size());
+        for (std::size_t i = 1; i < track.stops.size(); ++i) {
+            CHECK(track.stops[i].at != track.stops[i - 1].at);
+            CHECK(track.stops[i].first_round > track.stops[i - 1].last_round);
+        }
+    }
+    const auto way = tracks.back().stops;
+    REQUIRE(way.size() > 2);
+    world.get_player().body.position = way[1].at + Vec2{3, -4};
+    tracks = dotio::plan_tracks(world);
+    CHECK(tracks.back().stops == std::vector(way.begin() + 1, way.end()));
+    world.get_enemies()[expected->pursuers[0].slot].is_active = false;
+    CHECK(dotio::plan_tracks(world).size() == 3);
+    world.get_enemies()[expected->pursuers[1].slot].reset();
+    CHECK(dotio::plan_tracks(world).size() == 2);
+    world.enemy_tuning().strength = 0;
+    world.plan_pursuits();
+    CHECK(dotio::plan_tracks(world).empty());
+}
+
+TEST_CASE("a hunter that holds its goal has a disc beside it, and no goal's label runs past the goal round") {
+    dotio::Application application(7, dotio::Difficulty::hard);
+    application.invulnerable = true;
+    auto &world = application.simulation();
+    world.enemy_tuning().strength = 3;
+    Runtime runtime("Dotio plan held", 800, 800);
+    runtime.reader().read_back(true);
+    application.debug = true;
+    int held = 0, moving = 0;
+    for (int frame = 0; frame < 6000; ++frame) {
+        dotio::Commands commands;
+        commands.direction = {std::cos(float(frame) * 0.01f), std::sin(float(frame) * 0.01f)};
+        application.advance(1.0 / 60, commands, runtime.camera);
+        const auto expected = world.expected_pursuit();
+        for (auto tracks = dotio::plan_tracks(world); const auto &track : tracks) {
+            const auto &goal = track.stops.at(track.goal);
+            if (goal.first_round <= expected->goal_round)
+                CHECK(goal.last_round <= expected->goal_round);
+            if (track.player || track.holds_until == 0) {
+                moving += !track.player;
+                continue;
+            }
+            CHECK(track.holds_until == expected->goal_round);
+            if (held++ > 0)
+                continue;
+            runtime.camera.position = dotio::to_world(track.body);
+            runtime.camera.pixels_per_unit = dotio::initial_zoom;
+            const auto rose = [&](std::span<const dotio::PlanTrack> drawn) {
+                runtime.begin();
+                dotio::draw_plan_rounds(runtime, kinetra::SceneCamera{runtime.camera}, drawn);
+                runtime.end();
+                return pixels_of(runtime, dotio::layer_color::plan);
+            };
+            auto without = track;
+            without.holds_until = 0;
+            CHECK(rose(std::span(&track, 1)) > rose(std::span(&without, 1)) + 300);
+        }
+    }
+    CHECK(held > 0);
+    CHECK(moving > 0);
+}
+
+TEST_CASE("PLAN changes no bit of the world") {
+    Runtime runtime("Dotio plan and world", 320, 240);
+    const auto played = [&](bool plan) {
+        dotio::Application application(7, dotio::Difficulty::hard);
+        application.debug = application.invulnerable = true;
+        application.simulation().enemy_tuning().strength = 3;
+        if (plan)
+            application.layers.select(dotio::Layer::plan);
+        runtime.camera.position = {};
+        runtime.camera.pixels_per_unit = dotio::initial_zoom;
+        std::vector<std::string> states;
+        int planned = 0;
+        for (int frame = 0; frame < 1200; ++frame) {
+            const float angle = float(frame) * 0.01f;
+            dotio::Commands commands;
+            commands.direction = {std::cos(angle), std::sin(angle)};
+            application.advance(1.0 / 60, commands, runtime.camera);
+            dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{});
+            planned += application.simulation().expected_pursuit().has_value();
+            if (frame % 60 == 59) {
+                std::ostringstream state;
+                application.store(state);
+                states.push_back(state.str());
+            }
+        }
+        CHECK(planned > 60);
+        return states;
+    };
+    CHECK(played(true) == played(false));
 }

@@ -18,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace i4sim;
@@ -520,6 +521,15 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
           std::string::npos);
 }
 
+TEST_CASE("the metrics that are zero without data, where less is better, do not count that zero as none") {
+    std::vector<std::string_view> not_measured;
+    for (const auto &metric : BenchMetrics::metrics)
+        if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
+            not_measured.push_back(metric.name);
+    CHECK(not_measured == std::vector<std::string_view>{"acceleration_change", "turning_per_meter",
+                                                        "peak_curvature", "path_length_ratio"});
+}
+
 TEST_CASE("the comparison's metrics are read from a line of runs.csv at each variant's step") {
     const std::vector<std::string> variants{"default", "fine"};
     const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
@@ -575,6 +585,13 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     auto idle = line("default");
     idle[20] = "0";
     CHECK(metrics.values(idle)[2] == 0);
+    CHECK_FALSE(metrics.has_data("waiting_s_per_goal_h", idle));
+    CHECK(metrics.has_data("waiting_mover_s", idle));
+    auto flowing = line("default");
+    flowing[19] = "0";
+    CHECK(metrics.values(flowing)[2] == 0);
+    CHECK(metrics.has_data("waiting_s_per_goal_h", flowing));
+    CHECK(BenchMetrics::metrics[2].zero == BenchMetrics::Zero::none);
 
     auto unknown = line("other");
     CHECK_THROWS_AS(metrics.values(unknown), std::runtime_error);

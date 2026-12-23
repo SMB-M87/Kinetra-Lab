@@ -78,7 +78,7 @@ jobs:
           cmake --build --preset headless --target kinetra_bench
 
       - name: Run the experiment
-        timeout-minutes: 300
+        timeout-minutes: ${{ matrix.command == 'tune' && 300 || 350 }}
         run: |
           read -r -a options <<< "$FILTERS"
           if [ "$COMMAND" = tune ]; then

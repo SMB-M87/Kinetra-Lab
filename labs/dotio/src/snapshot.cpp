@@ -20,6 +20,7 @@
 #include <kinetra/simulation/snapshot.h>
 #include <kinetra/simulation/state_text.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -42,7 +43,7 @@ using kinetra::StateWriter;
 namespace {
 
 constexpr std::string_view state_tag = "dotio-state";
-constexpr std::uint32_t state_version = 1;
+constexpr std::uint32_t state_version = 2;
 
 [[noreturn]] void invalid(const std::string &what) {
     throw std::runtime_error("Invalid dotio state: " + what);
@@ -328,11 +329,18 @@ void PursuitPlanner::store_state(StateWriter &out) const {
     }
     out.line("pursuit.plan") << plan_.depth << plan_.value << plan_.nodes << plan_.monte_carlo;
     out.list("pursuit.goals", plan_.goals);
-    out.list("pursuit.line", plan_.line);
+    out.count("pursuit.line", plan_.line.size());
+    for (const auto &move : plan_.line)
+        out.line("pursuit.move") << move.mover << move.round << move.vertex;
     out.count("pursuit.paths", plan_.paths.size());
     for (const auto &path : plan_.paths)
         out.list("pursuit.path", path);
     out.list("pursuit.slots", planned_slots_);
+    out.line("pursuit.group") << group_.has_value();
+    if (group_) {
+        write(out, group_->player_cell);
+        out.list("pursuit.group_slots", group_->slots);
+    }
 }
 void PursuitPlanner::restore_state(StateReader &in, const Grid &grid, std::size_t enemy_slots) {
     std::vector<std::optional<math::GridEntry>> ring(in.line("pursuit").value<std::size_t>());
@@ -360,18 +368,38 @@ void PursuitPlanner::restore_state(StateReader &in, const Grid &grid, std::size_
     PursuitPlan plan;
     in.line("pursuit.plan") >> plan.depth >> plan.value >> plan.nodes >> plan.monte_carlo;
     plan.goals = in.list<std::size_t>("pursuit.goals");
-    plan.line = in.list<std::size_t>("pursuit.line");
+    for (auto left = in.count("pursuit.line"); left > 0; --left) {
+        PursuitMove move;
+        in.line("pursuit.move") >> move.mover >> move.round >> move.vertex;
+        plan.line.push_back(move);
+    }
     plan.paths.resize(in.count("pursuit.paths"));
     for (auto &path : plan.paths)
         path = in.list<std::size_t>("pursuit.path");
     auto slots = in.list<std::size_t>("pursuit.slots");
+    std::optional<math::GridEntry> group_cell;
+    std::vector<std::size_t> group_slots;
+    if (in.line("pursuit.group").value<bool>()) {
+        group_cell = read_cell(in);
+        group_slots = in.list<std::size_t>("pursuit.group_slots");
+    }
     const auto vertices = window ? window->vertex_count() : 0;
     const auto in_window = [&](const std::vector<std::size_t> &list) {
         return std::all_of(list.begin(), list.end(), [&](std::size_t v) { return v < vertices; });
     };
-    bool fits = in_window(plan.goals) && in_window(plan.line) && plan.paths.size() == slots.size();
+    bool fits =
+        in_window(plan.goals) && plan.paths.size() == slots.size() && plan.goals.size() == slots.size();
     for (const auto &path : plan.paths)
-        fits = fits && in_window(path);
+        fits = fits && !path.empty() && in_window(path);
+    std::size_t round = 0;
+    for (const auto &move : plan.line) {
+        fits = fits && move.vertex < vertices && move.mover <= slots.size() &&
+               move.round >= std::max<std::size_t>(round, 1) && move.round <= round + 1;
+        round = move.round;
+    }
+    if (group_cell)
+        fits = fits && key && window && window->vertex(*group_cell) && !slots.empty() &&
+               std::ranges::is_permutation(group_slots, slots);
     for (const auto slot : slots)
         fits = fits && slot < enemy_slots;
     if (!fits)
@@ -385,6 +413,8 @@ void PursuitPlanner::restore_state(StateReader &in, const Grid &grid, std::size_
     plan_ = std::move(plan);
     planned_slots_ = std::move(slots);
     group_.reset();
+    if (group_cell)
+        group_ = group_of(std::move(group_slots), *group_cell);
 }
 
 void Simulation::store(std::ostream &out) const {

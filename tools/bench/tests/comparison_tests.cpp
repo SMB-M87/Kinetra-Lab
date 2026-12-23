@@ -1308,3 +1308,199 @@ TEST_CASE("a metric that is not defined at zero is left out there, also where lo
     const auto nothing = bench::compare(gated, paired(still(0), {still(0)}));
     CHECK(nothing.at(0).verdict == bench::Verdict::inconclusive);
 }
+
+namespace {
+Values waiting(double small, double large) {
+    return changed([small, large](std::vector<double> &v, std::size_t scenario, std::uint32_t) {
+        v[2] = scenario == 0 ? small : large;
+    });
+}
+
+bench::Objective waiting_zero_is_none(bool none) {
+    auto declared = objective();
+    declared.metrics[2].zero_is_none = none;
+    return declared;
+}
+}
+
+TEST_CASE("zero in every run passes a gate only where the metric declares that its zero means none") {
+    using bench::Verdict;
+    using Judged = std::pair<std::optional<Verdict>, int>;
+    const auto judged = [](bool none, const CountGate &gate) {
+        const auto declared = waiting_zero_is_none(none);
+        const auto nothing = paired(waiting(0, 0), {waiting(0, 0)});
+        const auto pooled_gate = bench::compare(
+            bench::with_gate(declared, "waiting_s", gate.margin, gate.rule, gate.floor), nothing);
+        const auto each = bench::compare(
+            bench::with_scenario_gate(declared, "waiting_s", gate.margin, gate.rule, gate.floor), nothing);
+        CHECK(bench::verdict_status(pooled_gate) == bench::verdict_status(each));
+        CHECK(pooled(pooled_gate.at(0), 2).verdict == scenario_row_of(each.at(0), "small", 2).verdict);
+        return Judged{pooled(pooled_gate.at(0), 2).verdict, bench::verdict_status(pooled_gate)};
+    };
+    for (const auto &gate : {relative, with_floor, same, gain}) {
+        CAPTURE(int(gate.rule));
+        CHECK(judged(false, gate) == Judged{std::nullopt, 3});
+    }
+    CHECK(judged(true, relative) == Judged{Verdict::not_worse, 0});
+    CHECK(judged(true, with_floor) == Judged{Verdict::not_worse, 0});
+    CHECK(judged(true, same) == Judged{Verdict::equivalent, 0});
+    CHECK(judged(true, gain) == Judged{Verdict::not_better, 1});
+}
+
+TEST_CASE("a scenario without a measurement on either side leaves a gate to the other scenarios") {
+    const auto undeclared = waiting_zero_is_none(false);
+    const auto pooled_gate = bench::with_gate(undeclared, "waiting_s", 0.1, bench::Rule::not_worse);
+    const auto each = bench::with_scenario_gate(undeclared, "waiting_s", 0.1, bench::Rule::not_worse);
+    for (const auto &gated : {pooled_gate, each}) {
+        CHECK(bench::verdict_status(bench::compare(gated, paired(waiting(0, 9), {waiting(0, 9)}))) == 0);
+        CHECK(bench::verdict_status(bench::compare(gated, paired(waiting(0, 9), {waiting(0, 12)}))) == 1);
+    }
+    const auto results = bench::compare(each, paired(waiting(0, 9), {waiting(0, 9)}));
+    CHECK_FALSE(scenario_row_of(results.at(0), "small", 2).verdict);
+}
+
+TEST_CASE("a metric measured on one side alone is inconclusive where less is better, whichever side") {
+    using bench::Verdict;
+    const auto measured = waiting(10, 9), lost_in_small = waiting(0, 9), lost = waiting(0, 0);
+    const std::vector<std::pair<Values, Values>> sides{
+        {measured, lost_in_small}, {lost_in_small, measured}, {measured, lost}, {lost, measured}};
+    for (const auto pooling :
+         {bench::Pooling::difference, bench::Pooling::log_ratio, bench::Pooling::log_ratio_where_defined})
+        for (const auto &gate : {relative, with_floor, same, gain, CountGate{bench::Rule::not_worse, 0, 50}})
+            for (std::size_t k = 0; k < sides.size(); ++k) {
+                CAPTURE(int(pooling));
+                CAPTURE(int(gate.rule));
+                CAPTURE(k);
+                auto undeclared = waiting_zero_is_none(false);
+                undeclared.metrics[2].pooling = pooling;
+                undeclared.metrics[2].continuity = 0.001;
+                const auto pairings = paired(sides[k].first, {sides[k].second});
+                const auto together = bench::compare(
+                    bench::with_gate(undeclared, "waiting_s", gate.margin, gate.rule, gate.floor), pairings);
+                CHECK(pooled(together.at(0), 2).verdict == Verdict::inconclusive);
+                CHECK(bench::verdict_status(together) == 3);
+                const auto each =
+                    bench::compare(bench::with_scenario_gate(undeclared, "waiting_s", gate.margin, gate.rule,
+                                                             gate.floor, {"small"}),
+                                   pairings);
+                CHECK(scenario_row_of(each.at(0), "small", 2).verdict == Verdict::inconclusive);
+                CHECK(bench::verdict_status(each) == 3);
+            }
+    const auto declared = bench::with_gate(waiting_zero_is_none(true), "waiting_s", 0.1, bench::Rule::better);
+    CHECK(bench::verdict_status(bench::compare(declared, paired(measured, {lost}))) == 0);
+}
+
+TEST_CASE("a limit holds only where the candidate measured, unless its zero means none") {
+    const auto status = [](bool none, const Values &before, const Values &after) {
+        return bench::verdict_status(bench::compare(
+            bench::with_gate(waiting_zero_is_none(none), "waiting_s", 0, bench::Rule::at_most, 0, 10),
+            paired(before, {after})));
+    };
+    CHECK(status(false, waiting(9, 9), waiting(9, 9)) == 0);
+    CHECK(status(false, waiting(0, 9), waiting(0, 9)) == 0);
+    CHECK(status(false, waiting(0, 0), waiting(9, 9)) == 0);
+    CHECK(status(false, waiting(9, 9), waiting(0, 9)) == 3);
+    CHECK(status(false, waiting(9, 9), waiting(0, 11)) == 1);
+    CHECK(status(false, waiting(0, 0), waiting(0, 0)) == 3);
+    CHECK(status(true, waiting(9, 9), waiting(0, 9)) == 0);
+    CHECK(status(true, waiting(0, 0), waiting(0, 0)) == 0);
+}
+
+namespace {
+std::vector<bench::Pairing> waiting_with_data(const Values &baseline, bool baseline_data,
+                                              const Values &candidate, bool candidate_data) {
+    auto all = runs("base", baseline);
+    for (auto &run : all)
+        if (!baseline_data && run.scenario == "small")
+            run.without_data = {2};
+    for (auto run : runs("candidate-1", candidate)) {
+        if (!candidate_data && run.scenario == "small")
+            run.without_data = {2};
+        all.push_back(run);
+    }
+    return bench::pair_variants(all, "base");
+}
+}
+
+TEST_CASE("a metric whose zero means none is judged by it only in a scenario whose runs held data") {
+    using bench::Verdict;
+    const auto declared = waiting_zero_is_none(true);
+    const auto each = [&](const CountGate &gate) {
+        return bench::with_scenario_gate(declared, "waiting_s", gate.margin, gate.rule, gate.floor,
+                                         {"small"});
+    };
+    const auto judged = [&](const CountGate &gate, const std::vector<bench::Pairing> &pairings) {
+        const auto results = bench::compare(each(gate), pairings);
+        return std::pair{scenario_row_of(results.at(0), "small", 2).verdict, bench::verdict_status(results)};
+    };
+    using Judged = std::pair<std::optional<Verdict>, int>;
+    const auto some = waiting(10, 9), none = waiting(0, 9);
+    CHECK(judged(gain, waiting_with_data(some, true, none, true)) == Judged{Verdict::better, 0});
+    CHECK(judged(gain, waiting_with_data(some, true, none, false)) == Judged{Verdict::inconclusive, 3});
+    CHECK(judged(relative, waiting_with_data(none, true, none, true)) == Judged{Verdict::not_worse, 0});
+    CHECK(judged(relative, waiting_with_data(none, false, none, false)) == Judged{std::nullopt, 3});
+    CHECK(judged(relative, waiting_with_data(none, true, none, false)) == Judged{Verdict::inconclusive, 3});
+    CHECK(judged(relative, waiting_with_data(none, false, none, true)) == Judged{Verdict::inconclusive, 3});
+
+    const auto pooled_status = [&](bool candidate_data) {
+        const auto gated = bench::with_gate(declared, "waiting_s", 0.1, bench::Rule::better);
+        return bench::verdict_status(
+            bench::compare(gated, waiting_with_data(some, true, waiting(0, 1), candidate_data)));
+    };
+    CHECK(pooled_status(true) == 0);
+    CHECK(pooled_status(false) == 3);
+    const auto limit_status = [&](bool candidate_data) {
+        const auto gated = bench::with_gate(declared, "waiting_s", 0, bench::Rule::at_most, 0, 10);
+        return bench::verdict_status(
+            bench::compare(gated, waiting_with_data(some, true, none, candidate_data)));
+    };
+    CHECK(limit_status(true) == 0);
+    CHECK(limit_status(false) == 3);
+}
+
+TEST_CASE("the report says why a gate without a measurement does not pass") {
+    const auto undeclared = waiting_zero_is_none(false);
+    const auto pooled_gate = bench::with_gate(undeclared, "waiting_s", 0.1, bench::Rule::not_worse);
+    const auto nothing = bench::compare(pooled_gate, paired(waiting(0, 0), {waiting(0, 0)}));
+    const auto nothing_report = bench::report_markdown(pooled_gate, nothing, {"Test", {}});
+    CHECK(nothing_report.find("| **inconclusive** | tier 3, waiting, a gate |") != std::string::npos);
+    CHECK(nothing_report.find("| left out, a gate |") != std::string::npos);
+    CHECK(nothing_report.find("Tier 3 says nothing: `waiting_s` is zero in every run on both sides") !=
+          std::string::npos);
+
+    const auto lost = paired(waiting(10, 9), {waiting(0, 9)});
+    const auto lost_report =
+        bench::report_markdown(pooled_gate, bench::compare(pooled_gate, lost), {"Test", {}});
+    CHECK(lost_report.find(
+              "Tier 3 cannot pass: `waiting_s` is zero in every run on one side alone in small,") !=
+          std::string::npos);
+    const auto each = bench::with_scenario_gate(undeclared, "waiting_s", 0.1, bench::Rule::not_worse);
+    CHECK(bench::report_markdown(each, bench::compare(each, lost), {"Test", {}})
+              .find("| inconclusive, zero in every run on one side |") != std::string::npos);
+
+    const auto no_gate = bench::compare(undeclared, paired(waiting(0, 0), {waiting(0, 0)}));
+    CHECK(no_gate.at(0).verdict == bench::Verdict::equivalent);
+    CHECK_FALSE(pooled(no_gate.at(0), 2).verdict);
+}
+
+TEST_CASE("a report without tiers has no empty table, and a gate per scenario is not called descriptive") {
+    auto no_tiers = objective();
+    no_tiers.tiers.clear();
+    const auto gated =
+        bench::with_scenario_gate(std::move(no_tiers), "products_per_hour", 0.05, bench::Rule::not_worse);
+    const auto report = bench::report_markdown(
+        gated, bench::compare(gated, paired(baseline_values, {baseline_values})), {"Test", {}});
+    CHECK(report.find("| Tier |") == std::string::npos);
+    CHECK(report.find("| Scenario | Metric |") == std::string::npos);
+    CHECK(report.find("Gate per scenario, products") != std::string::npos);
+    const auto descriptive = report.find("Descriptive, never decisive");
+    REQUIRE(descriptive != std::string::npos);
+    CHECK(report.find("| waiting (`waiting_s`) |", descriptive) != std::string::npos);
+    CHECK(report.find("`products_per_hour`", descriptive) == std::string::npos);
+    CHECK(report.find("the tiers' and the gates' per scenario at the confidence Holm's correction") !=
+          std::string::npos);
+    CHECK(bench::report_markdown(objective(),
+                                 bench::compare(objective(), paired(baseline_values, {baseline_values})),
+                                 {"Test", {}})
+              .find("the tiers' at the confidence Holm's correction") != std::string::npos);
+}

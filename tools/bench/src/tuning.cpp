@@ -391,8 +391,14 @@ Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues>
         auto match = std::find_if(score.scenarios.begin(), score.scenarios.end(),
                                   [&](const WorstSeed &worst) { return worst.scenario == run.scenario; });
         if (match == score.scenarios.end()) {
-            score.scenarios.push_back({.scenario = run.scenario, .seed = run.seed, .value = value});
-        } else if (better_value(match->value, value, direction)) {
+            score.scenarios.push_back({.scenario = run.scenario,
+                                       .seed = run.seed,
+                                       .value = value,
+                                       .has_data = run.has_data(metric)});
+            continue;
+        }
+        match->has_data = match->has_data || run.has_data(metric);
+        if (better_value(match->value, value, direction)) {
             match->seed = run.seed;
             match->value = value;
         }
@@ -438,6 +444,15 @@ std::vector<std::string> failed_constraints(const Objective &constraints, std::s
             failed.push_back(constraints.metrics[gate.metric].name);
     }
     return failed;
+}
+
+std::vector<std::string> unmeasured_scenarios(const Metric &metric, const Score &score) {
+    std::vector<std::string> names;
+    if (metric.direction == Direction::lower_is_better)
+        for (const auto &worst : score.scenarios)
+            if (worst.scored && worst.value == 0 && (!metric.zero_means_none() || !worst.has_data))
+                names.push_back(worst.scenario);
+    return names;
 }
 
 double ranking_value(double score, Direction direction, std::size_t failed) {
@@ -512,6 +527,7 @@ bool worst_seeds_better(const Score &baseline, const Score &tuned, Direction dir
 
 int tuning_status(const TuningReport &report) {
     if (!report.best->failed.empty() ||
+        !unmeasured_scenarios(report.metric, report.validation_tuned).empty() ||
         !worst_seeds_better(report.validation_baseline, report.validation_tuned, report.metric.direction))
         return 1;
     return report.gate_status.value_or(0);
@@ -575,6 +591,7 @@ std::string tuning_markdown(const TuningReport &report) {
 
     out << "\n## Validation on held-out seeds\n\nSeeds " << seeds_text(report.validation_seeds) << " ("
         << report.validation_seeds.size() << "), which the search never saw.\n\n";
+    const auto unmeasured = unmeasured_scenarios(report.metric, report.validation_tuned);
     out << "| Scenario | Baseline's worst seed | Value | Tuned's worst seed | Value | Better |\n"
            "| --- | --- | --- | --- | --- | --- |\n";
     for (std::size_t s = 0; s < report.validation_tuned.scenarios.size(); ++s) {
@@ -582,7 +599,9 @@ std::string tuning_markdown(const TuningReport &report) {
         const auto &baseline = report.validation_baseline.scenarios.at(s);
         out << "| " << tuned.scenario << " | " << baseline.seed << " | " << readable(baseline.value) << " | "
             << tuned.seed << " | " << readable(tuned.value) << " | "
-            << (better_value(tuned.value, baseline.value, direction)   ? "yes"
+            << (std::find(unmeasured.begin(), unmeasured.end(), tuned.scenario) != unmeasured.end()
+                    ? "no, not measured"
+                : better_value(tuned.value, baseline.value, direction) ? "yes"
                 : baseline.scored                                      ? "no"
                 : better_value(baseline.value, tuned.value, direction) ? "no, worse"
                                                                        : "not worse, unscored")
@@ -610,6 +629,7 @@ std::string tuning_markdown(const TuningReport &report) {
                   "held-out seed in every scored scenario.")
         << (status == 0                    ? ""
             : !report.best->failed.empty() ? ": it fails a constraint in training."
+            : !unmeasured.empty() ? ": it measures nothing of the tuned metric on the held-out seeds."
             : !worst_seeds_better(report.validation_baseline, report.validation_tuned, direction)
                 ? ": its worst held-out seed is not better in every scored scenario, or worse in another."
             : status == 3 ? ": the comparison on held-out seeds is inconclusive."

@@ -592,6 +592,7 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
     CHECK(application.invulnerable);
     CHECK((application.layers.selected(dotio::Layer::velocity) &&
            application.layers.selected(dotio::Layer::forces) &&
+           application.layers.selected(dotio::Layer::plan) &&
            application.layers.selected(dotio::Layer::collision_shapes) &&
            application.layers.selected(dotio::Layer::active_agents) &&
            application.layers.selected(dotio::Layer::ai_states)));
@@ -612,7 +613,7 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
                 row.label << " is not as clicked");
         }
     }
-    CHECK_MESSAGE(layers == 16, "the clicks cover every row of LAYERS");
+    CHECK_MESSAGE(layers == 17, "the clicks cover every row of LAYERS");
 }
 
 TEST_CASE("the Demo debug click opens the motion section of a new session's menu") {

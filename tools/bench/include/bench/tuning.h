@@ -61,6 +61,7 @@ struct WorstSeed {
     std::uint32_t seed{};
     double value{}, share{};
     bool scored{true};
+    bool has_data{true};
 };
 
 struct Score {
@@ -74,6 +75,8 @@ Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues>
 
 std::vector<std::string> failed_constraints(const Objective &constraints, std::span<const RunValues> baseline,
                                             std::span<const RunValues> candidate);
+
+std::vector<std::string> unmeasured_scenarios(const Metric &metric, const Score &score);
 
 double ranking_value(double score, Direction direction, std::size_t failed);
 

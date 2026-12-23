@@ -1,10 +1,14 @@
 #include "bench/experiment_file.h"
+#include "bench/lab_metrics.h"
 #include "bench/tuning.h"
+#include "i4sim/testing/bench_adapter.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -420,6 +424,14 @@ TEST_CASE("tuning.csv holds every candidate exactly, and the report concludes fr
     report.gate_status = std::nullopt;
     CHECK(bench::tuning_status(report) == 0);
     CHECK(bench::tuning_markdown(report).find("only the worst seeds decide") != std::string::npos);
+    for (auto &worst : report.validation_tuned.scenarios)
+        worst.value = 0;
+    CHECK(bench::tuning_status(report) == 1);
+    CHECK(bench::tuning_markdown(report).find("| no, not measured |") != std::string::npos);
+    CHECK(bench::tuning_markdown(report).find("it measures nothing of the tuned metric on the held-out") !=
+          std::string::npos);
+    report.metric.zero_is_none = true;
+    CHECK(bench::tuning_status(report) == 0);
     report.validation_tuned = report.validation_baseline;
     CHECK(bench::tuning_status(report) == 1);
     CHECK(bench::tuning_markdown(report).find("not better in every scored scenario") != std::string::npos);
@@ -563,10 +575,10 @@ TEST_CASE("a time budget lets runs start only while the slowest pace seen leaves
 TEST_CASE("a constraint on a count that is best at zero passes a candidate as clean as a clean baseline") {
     using bench::Direction;
     using bench::Rule;
-    const bench::Objective contacts{
-        .metrics = {{"contacts", "contacts", Direction::lower_is_better, bench::Pooling::difference, false}},
-        .tiers = {},
-        .gates = {}};
+    const bench::Objective contacts{.metrics = {{"contacts", "contacts", Direction::lower_is_better,
+                                                 bench::Pooling::difference, false, 0, true}},
+                                    .tiers = {},
+                                    .gates = {}};
     const auto runs = [](const std::string &variant, double circle, double maze, double maze_first) {
         std::vector<bench::RunValues> list;
         for (std::uint32_t seed = 1; seed <= 12; ++seed) {
@@ -603,4 +615,105 @@ TEST_CASE("a constraint on a count that is best at zero passes a candidate as cl
     CHECK(bench::failed_constraints(limit, all_clean, single) == Names{"contacts"});
     const auto gain_asked = bench::with_gate(contacts, "contacts", 0.05, Rule::better);
     CHECK(bench::failed_constraints(gain_asked, all_clean, copy) == Names{"contacts"});
+}
+
+TEST_CASE(
+    "a constraint on a metric whose zero can mean not measured fails a candidate without a measurement") {
+    using bench::Direction;
+    using bench::Rule;
+    const bench::Objective pursuits{
+        .metrics = {{"pursuit_s", "pursuits", Direction::lower_is_better, bench::Pooling::difference}},
+        .tiers = {},
+        .gates = {}};
+    const auto runs = [](const std::string &variant, double easy, double hard) {
+        std::vector<bench::RunValues> list;
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            list.push_back(run(variant, "easy", seed, easy));
+            list.push_back(run(variant, "hard", seed, hard));
+        }
+        return list;
+    };
+    using Names = std::vector<std::string>;
+    const auto baseline = runs("baseline", 3, 5), nothing = runs("baseline", 0, 0),
+               only_easy = runs("baseline", 3, 0);
+    const auto copy = runs("candidate-1", 3, 5), lost_hard = runs("candidate-1", 3, 0),
+               lost = runs("candidate-1", 0, 0);
+    for (const auto floor : {0.0, 10.0}) {
+        CAPTURE(floor);
+        const auto pooled = bench::with_gate(pursuits, "pursuit_s", 0.05, Rule::not_worse, floor);
+        const auto each = bench::with_scenario_gate(pursuits, "pursuit_s", 0.05, Rule::not_worse, floor);
+        CHECK(bench::failed_constraints(pooled, baseline, copy).empty());
+        CHECK(bench::failed_constraints(each, baseline, copy).empty());
+        CHECK(bench::failed_constraints(pooled, nothing, lost) == Names{"pursuit_s"});
+        CHECK(bench::failed_constraints(each, nothing, lost) == Names{"pursuit_s"});
+        CHECK(bench::failed_constraints(pooled, baseline, lost_hard) == Names{"pursuit_s"});
+        CHECK(bench::failed_constraints(each, baseline, lost_hard) == Names{"pursuit_s:hard"});
+        CHECK(bench::failed_constraints(pooled, only_easy, lost_hard).empty());
+        CHECK(bench::failed_constraints(each, only_easy, lost_hard).empty());
+    }
+    const auto limit = bench::with_gate(pursuits, "pursuit_s", 0, Rule::at_most, 0, 10);
+    CHECK(bench::failed_constraints(limit, baseline, copy).empty());
+    CHECK(bench::failed_constraints(limit, nothing, lost) == Names{"pursuit_s"});
+    CHECK(bench::failed_constraints(limit, baseline, lost_hard) == Names{"pursuit_s"});
+    CHECK(bench::failed_constraints(limit, only_easy, copy).empty());
+}
+
+TEST_CASE("a candidate that measures nothing of the tuned metric is named, a count of none is not") {
+    using bench::Direction;
+    const std::vector<bench::RunValues> baseline{run("b", "easy", 1, 2), run("b", "hard", 1, 4),
+                                                 run("b", "open", 1, 0)};
+    const std::vector<bench::RunValues> candidate{run("c", "easy", 1, 2), run("c", "hard", 1, 0),
+                                                  run("c", "open", 1, 0)};
+    const auto score = bench::score_runs(baseline, candidate, 0, Direction::lower_is_better);
+    bench::Metric metric{"pursuit_s", "pursuits", Direction::lower_is_better};
+    CHECK(bench::unmeasured_scenarios(metric, score) == std::vector<std::string>{"hard"});
+    metric.zero_is_none = true;
+    CHECK(bench::unmeasured_scenarios(metric, score).empty());
+    metric.zero_is_none = false;
+    metric.direction = Direction::higher_is_better;
+    CHECK(bench::unmeasured_scenarios(metric, score).empty());
+}
+
+TEST_CASE("the tuned metric keeps what its zero means in the lab's table") {
+    using Metrics = i4sim::test::BenchMetrics;
+    const auto objective = bench::objective_of<Metrics>({}, 60);
+    REQUIRE(objective.metrics.size() == Metrics::metrics.size());
+    const std::vector<bench::RunValues> baseline{run("b", "small", 1, 2)}, clean{run("c", "small", 1, 0)};
+    const auto score = bench::score_runs(baseline, clean, 0, bench::Direction::lower_is_better);
+    for (std::size_t m = 0; m < Metrics::metrics.size(); ++m) {
+        const auto &declared = Metrics::metrics[m];
+        CAPTURE(declared.name);
+        const auto [index, tuned] = bench::tuned_metric<Metrics>(std::string(declared.name), 60);
+        CHECK(index == m);
+        CHECK(tuned.zero_goal == (declared.zero == Metrics::Zero::goal));
+        CHECK(tuned.zero_is_none == (declared.zero == Metrics::Zero::none));
+        CHECK(tuned.pooling == objective.metrics[m].pooling);
+        CHECK(tuned.continuity == objective.metrics[m].continuity);
+        const bool rejected = declared.lower_is_better && declared.zero == Metrics::Zero::not_measured;
+        CHECK(bench::unmeasured_scenarios(tuned, score).empty() != rejected);
+    }
+    CHECK_THROWS_AS(bench::tuned_metric<Metrics>("no_such_metric", 60), std::runtime_error);
+}
+
+TEST_CASE("a run of i4sim without a goal has no waiting per goal hour, one in which nobody waits has zero") {
+    using Metrics = i4sim::test::BenchMetrics;
+    const Metrics metrics(std::vector<std::string>{"a"}, std::vector<std::string>{"{}"});
+    const std::string columns(i4sim::test::BenchAdapter::columns);
+    const auto table = [&](const std::string &goal_seconds) {
+        std::string line = "a,floor,1", name;
+        std::istringstream names(columns.substr(columns.find("seed,") + 5));
+        while (std::getline(names, name, ','))
+            line += name == "active_goal_mover_s" ? "," + goal_seconds : ",0";
+        return bench::runs_header(columns) + '\n' + line + ",12,3400,x\n";
+    };
+    const auto tuned = bench::tuned_metric<Metrics>("waiting_s_per_goal_h", 60);
+    const auto unmeasured = [&](const std::string &goal_seconds) {
+        const auto clean = bench::run_values(metrics, columns, table(goal_seconds), "runs.csv");
+        auto waited = clean;
+        waited[0].values[tuned.first] = 5;
+        return bench::unmeasured_scenarios(
+            tuned.second, bench::score_runs(waited, clean, tuned.first, tuned.second.direction));
+    };
+    CHECK(unmeasured("720").empty());
+    CHECK(unmeasured("0") == std::vector<std::string>{"floor"});
 }
