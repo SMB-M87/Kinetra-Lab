@@ -2,8 +2,9 @@
 
 #include "kinetra_lab/scene_file.h"
 
+#include <kinetra/runtime/font.h>
+
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <ctime>
 #include <exception>
@@ -34,12 +35,27 @@ std::string file_name(std::string_view entry) {
     return std::string(entry.substr(floors_folder.size()));
 }
 
-char lower(char c) {
-    return char(std::tolower(static_cast<unsigned char>(c)));
+bool capital(char32_t letter) {
+    return (letter >= U'A' && letter <= U'Z') ||
+           (letter >= U'\u00C0' && letter <= U'\u00DE' && letter != U'\u00D7');
+}
+
+char32_t next_small_letter(std::string_view text, std::size_t &at) {
+    constexpr char32_t to_small = U'a' - U'A';
+    const char32_t letter = kinetra::font::next_code_point(text, at);
+    return capital(letter) ? letter + to_small : letter;
 }
 
 bool same_name(std::string_view a, std::string_view b) {
-    return std::ranges::equal(a, b, {}, lower, lower);
+    std::size_t at_a = 0, at_b = 0;
+    while (at_a < a.size() && at_b < b.size())
+        if (next_small_letter(a, at_a) != next_small_letter(b, at_b))
+            return false;
+    return at_a == a.size() && at_b == b.size();
+}
+
+std::string numbered_name(std::size_t number) {
+    return "MY FLOOR " + std::to_string(number);
 }
 
 std::string_view trimmed(std::string_view text) {
@@ -126,8 +142,17 @@ bool shown_before(const FloorFile &a, const FloorFile &b) {
     };
     if (key(a) != key(b))
         return key(a) > key(b);
+    if (a.unsaved_id != b.unsaved_id)
+        return a.unsaved_id > b.unsaved_id;
     return kinetra_lab::older_entry(b.entry, a.entry);
 }
+}
+
+bool same_floor(const FloorFile &a, const FloorFile &b) {
+    if (a.unsaved_id != 0 && a.unsaved_id == b.unsaved_id)
+        return true;
+    const bool both_saved = a.state != FloorState::unsaved && b.state != FloorState::unsaved;
+    return both_saved && !a.entry.empty() && a.entry == b.entry;
 }
 
 std::string changed_text(const std::optional<FloorTime> &changed, FloorTime now) {
@@ -173,11 +198,7 @@ std::vector<FloorFile> FloorFiles::read_all() const {
 }
 
 FloorList FloorFiles::list() {
-    for (auto &file : std::exchange(unsaved_, {})) {
-        const Blueprint floor = *file.floor;
-        if (!save(file, floor))
-            unsaved_.push_back(std::move(file));
-    }
+    const auto now_saved = save_unsaved();
     FloorList result;
     try {
         result.floors = read_all();
@@ -185,9 +206,14 @@ FloorList FloorFiles::list() {
         result.trouble = std::string("Your floors cannot be listed: ") + error.what();
     }
     std::erase_if(result.floors, [this](const FloorFile &file) {
-        return !file.entry.empty() &&
-               std::ranges::find(unsaved_, file.entry, &FloorFile::entry) != unsaved_.end();
+        return std::ranges::any_of(unsaved_, [&file](const FloorFile &mine) {
+            return !file.entry.empty() && mine.entry == file.entry && mine.text == file.text;
+        });
     });
+    for (auto &file : result.floors)
+        for (const auto &saved : now_saved)
+            if (same_floor(file, saved))
+                file.unsaved_id = saved.unsaved_id;
     result.floors.insert(result.floors.end(), unsaved_.begin(), unsaved_.end());
     std::ranges::sort(result.floors, shown_before);
     return result;
@@ -218,9 +244,12 @@ bool FloorFiles::changed_elsewhere(const FloorFile &file) const {
     return text && *text != file.text;
 }
 
-bool FloorFiles::name_taken(std::string_view name, const std::vector<FloorFile> &floors) const {
+bool FloorFiles::name_taken(std::string_view name, const FloorFile &by,
+                            const std::vector<FloorFile> &floors) const {
     const auto named = [name](const FloorFile &file) { return same_name(file.name, name); };
-    return std::ranges::any_of(floors, named) || std::ranges::any_of(unsaved_, named);
+    return std::ranges::any_of(floors, named) || std::ranges::any_of(unsaved_, [&](const FloorFile &file) {
+               return !same_floor(file, by) && named(file);
+           });
 }
 
 void FloorFiles::take_free_name(FloorFile &file, const std::vector<FloorFile> &floors) const {
@@ -229,11 +258,11 @@ void FloorFiles::take_free_name(FloorFile &file, const std::vector<FloorFile> &f
         file.entry =
             std::string(floors_folder) + kinetra_lab::scene_slug(file.name) + std::string(file_ending);
         return std::ranges::find(floors, file.entry, &FloorFile::entry) == floors.end() &&
-               !name_taken(file.name, floors) && !store_->read(file.entry);
+               !name_taken(file.name, file, floors) && !store_->read(file.entry);
     };
     if (!file.name.empty() && free(file.name))
         return;
-    for (std::size_t number = 1; !free("MY FLOOR " + std::to_string(number)); ++number) {
+    for (std::size_t number = 1; !free(numbered_name(number)); ++number) {
     }
 }
 
@@ -243,7 +272,10 @@ FloorFile FloorFiles::fresh(Blueprint floor) const {
         take_free_name(file, read_all());
     } catch (const std::exception &error) {
         report("Your floors cannot be listed", error);
-        file.name = "MY FLOOR 1";
+        std::size_t number = 1;
+        while (name_taken(numbered_name(number), file, {}))
+            ++number;
+        file.name = numbered_name(number);
     }
     file.entry.clear();
     floor.name = file.name;
@@ -251,11 +283,11 @@ FloorFile FloorFiles::fresh(Blueprint floor) const {
     return file;
 }
 
-bool FloorFiles::write(FloorFile &file, std::optional<FloorTime> changed) {
+bool FloorFiles::write(FloorFile &file) {
     file.floor->name = file.name;
     nlohmann::json data;
-    if (changed)
-        data["changed"] = changed->time_since_epoch().count();
+    if (file.changed)
+        data["changed"] = file.changed->time_since_epoch().count();
     data["blueprint"] = nlohmann::json::parse(format_blueprint(*file.floor));
     if (!floor_format().write(*store_, file.entry, data))
         return false;
@@ -263,7 +295,6 @@ bool FloorFiles::write(FloorFile &file, std::optional<FloorTime> changed) {
     if (!text || decoded(file.entry, *text).floor != file.floor)
         return false;
     file.text = std::move(*text);
-    file.changed = changed;
     file.state = FloorState::saved;
     file.trouble.clear();
     return true;
@@ -271,8 +302,20 @@ bool FloorFiles::write(FloorFile &file, std::optional<FloorTime> changed) {
 
 bool FloorFiles::save(FloorFile &file, const Blueprint &floor) {
     file.floor = floor;
-    file.floor->name = file.name;
-    file.state = FloorState::unsaved;
+    file.changed = now();
+    return try_to_save(file);
+}
+
+bool FloorFiles::try_to_save(FloorFile &file) {
+    if (store(file)) {
+        forget_unsaved(file);
+        return true;
+    }
+    mark_unsaved(file);
+    return false;
+}
+
+bool FloorFiles::store(FloorFile &file) {
     try {
         FloorFile next = file;
         const bool kept = !next.entry.empty() && store_->read(next.entry).has_value();
@@ -283,7 +326,7 @@ bool FloorFiles::save(FloorFile &file, const Blueprint &floor) {
             }
             take_free_name(next, read_all());
         }
-        if (write(next, now())) {
+        if (write(next)) {
             file = std::move(next);
             return true;
         }
@@ -295,13 +338,35 @@ bool FloorFiles::save(FloorFile &file, const Blueprint &floor) {
     return false;
 }
 
-void FloorFiles::keep_unsaved(FloorFile file) {
-    take_back(file);
-    unsaved_.push_back(std::move(file));
+void FloorFiles::mark_unsaved(FloorFile &file) {
+    file.floor->name = file.name;
+    file.state = FloorState::unsaved;
+    if (file.unsaved_id == 0)
+        file.unsaved_id = ++last_unsaved_id_;
 }
 
-void FloorFiles::take_back(const FloorFile &file) {
-    std::erase_if(unsaved_, [&file](const FloorFile &other) { return same_name(other.name, file.name); });
+void FloorFiles::keep_unsaved(FloorFile file) {
+    mark_unsaved(file);
+    const auto kept = std::ranges::find(unsaved_, file.unsaved_id, &FloorFile::unsaved_id);
+    if (kept == unsaved_.end())
+        unsaved_.push_back(std::move(file));
+    else
+        *kept = std::move(file);
+}
+
+void FloorFiles::forget_unsaved(const FloorFile &file) {
+    std::erase_if(unsaved_, [&file](const FloorFile &kept) { return kept.unsaved_id == file.unsaved_id; });
+}
+
+std::vector<FloorFile> FloorFiles::save_unsaved() {
+    std::vector<FloorFile> saved;
+    for (auto &file : std::vector(unsaved_)) {
+        if (try_to_save(file))
+            saved.push_back(std::move(file));
+        else
+            keep_unsaved(std::move(file));
+    }
+    return saved;
 }
 
 std::optional<std::string> FloorFiles::rename(FloorFile &file, std::string_view name) {
@@ -311,13 +376,13 @@ std::optional<std::string> FloorFiles::rename(FloorFile &file, std::string_view 
     if (name == file.name)
         return std::nullopt;
     try {
-        if (!same_name(name, file.name) && name_taken(name, read_all()))
+        if (!same_name(name, file.name) && name_taken(name, file, read_all()))
             return "Another floor has that name";
         if (changed_elsewhere(file) || !store_->read(file.entry))
             return "It changed in another window";
         FloorFile next = file;
         next.name = name;
-        if (!write(next, file.changed))
+        if (!write(next))
             return "Not saved: " + std::string(no_room);
         file = std::move(next);
         return std::nullopt;
@@ -337,7 +402,7 @@ std::optional<std::string> FloorFiles::remove(const FloorFile &file) {
             if (store_->read(file.entry))
                 return "It could not be deleted";
         }
-        take_back(file);
+        forget_unsaved(file);
         return std::nullopt;
     } catch (const std::exception &error) {
         report("A floor is not deleted", error);

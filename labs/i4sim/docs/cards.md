@@ -227,7 +227,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Open BLUEPRINTS and pick another scene: the showcase scenes are the first cards.
+try: Open BLUEPRINTS and pick another scene: the showcase scenes come right after NEW FLOOR.
 ```
 
 ```card id=i4sim.hud.run
@@ -817,7 +817,7 @@ try: Close the panel with Ctrl too.
 ```card id=i4sim.settings.exit
 title: Exit
 what: Ends the program.
-why: Nothing is saved: a blueprint and a seed give the same run again.
+why: A run is not saved: a blueprint and a seed give the same run again.
 try: Restart with the same seed and see the same run.
 ```
 
@@ -974,7 +974,7 @@ try: Drag a station to another cell.
 ```card id=i4sim.editor.columns
 title: Width of the floor
 what: Takes one column of cells away on the right, or adds one.
-why: A wider floor gives movers room to pass, and makes every drive longer.
+why: A wider floor gives movers room to pass and stations room to stand apart.
 try: Take a column away: what no longer fits goes, and UNDO brings it back.
 ```
 
@@ -987,7 +987,7 @@ try: Add two rows and draw a corridor in them.
 
 ```card id=i4sim.editor.size
 title: Size of the floor
-what: How large the floor is: its columns and rows, and its size in millimeters.
+what: How large the floor is: its columns and rows of cells. A wide window also gives millimeters.
 why: A floor has at most 10000 cells.
 try: Make it one column wider.
 ```
@@ -995,7 +995,7 @@ try: Make it one column wider.
 ```card id=i4sim.editor.undo
 title: Undo
 what: Takes back your last change; a whole drag or wall line is one change. Ctrl+Z does the same.
-why: You can try anything, because every change comes back.
+why: You can try anything: the last 100 changes come back.
 try: Delete a station and press UNDO.
 ```
 
@@ -1064,7 +1064,7 @@ try: Click it and look for the red cell.
 
 ```card id=i4sim.editor.status
 title: What is on the floor
-what: How many stations, movers, walls and problems the floor has.
+what: What is on the floor: stations, movers, problems and, in a wide window, walls.
 why: The numbers explain a run: one Viper for six movers is soon a queue.
 try: Copy a mover and watch the number.
 ```
@@ -1081,6 +1081,13 @@ title: Editor
 what: Back to the editor, with the same floor, the same selection and everything you can undo.
 why: Change, run, look, change again: that is how a floor gets better.
 try: Move the station with the longest queue and run again.
+```
+
+```card id=i4sim.editor.exit
+title: Exit
+what: Ends the program. A floor that is saved is there again the next time.
+why: A floor that is not saved is lost. The line beside its name in the editor says which it is.
+try: Read that line before you press it.
 ```
 
 ## The rest of the screen
@@ -1109,7 +1116,7 @@ try: Open it and press RUN before you change anything.
 ```card id=i4sim.screen.own
 title: Your floor
 what: A floor you made, the one you changed last first.
-why: Every change saved it, so it is as you left it.
+why: Every change saves it, so it is as you left it. When that fails, its card says why.
 try: Open it, then run it or go on editing.
 ```
 
@@ -1122,7 +1129,7 @@ try: Open it with the newer Kinetra-Lab that made it.
 
 ```card id=i4sim.floor.panel
 title: One floor
-what: The floor as it is saved, and what you can do with it.
+what: The floor as it is now, and what you can do with it.
 why: Looking before you start saves you a run of the wrong floor.
 try: Compare the pictures of two floors.
 ```
@@ -1214,7 +1221,7 @@ try: Go back and start Demo.
 ```card id=i4sim.screen.exit
 title: Exit
 what: Ends the program.
-why: Your own floors stay saved; a factory that runs does not.
+why: Your saved floors stay. A floor whose card says that it is not saved is lost.
 try: Start i4sim again with the same seed.
 ```
 

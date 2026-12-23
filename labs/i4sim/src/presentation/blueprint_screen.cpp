@@ -46,7 +46,7 @@ bool same_card(const StartCard &a, const StartCard &b) {
     if (a.kind != b.kind)
         return false;
     if (a.floor && b.floor)
-        return a.floor->entry == b.floor->entry;
+        return same_floor(*a.floor, *b.floor);
     return a.path == b.path;
 }
 
@@ -86,11 +86,13 @@ void BlueprintScreen::show(std::vector<StartCard> own, std::size_t selected) {
     menu_->show_configurations({0, selected});
 }
 
-void BlueprintScreen::renew(std::vector<StartCard> own) {
+void BlueprintScreen::renew(std::vector<StartCard> own, const std::optional<FloorFile> &left) {
     if (!menu_)
         return;
     panel_.reset();
-    const StartCard at = cards_.at(menu_->selected());
+    StartCard at = cards_.at(menu_->selected());
+    if (at.kind == StartCardKind::own && left)
+        at.floor = left;
     show(std::move(own), 0);
     for (std::size_t card = 0; card < cards_.size(); ++card)
         if (cards_[card].kind != StartCardKind::broken && same_card(cards_[card], at))
@@ -101,8 +103,7 @@ void BlueprintScreen::relist(std::vector<StartCard> own, const FloorFile &floor)
     auto panel = std::move(panel_);
     renew(std::move(own));
     const auto listed = std::ranges::find_if(cards_, [&floor](const StartCard &card) {
-        return card.kind == StartCardKind::own &&
-               (floor.entry.empty() ? card.name == floor.name : card.floor->entry == floor.entry);
+        return card.kind == StartCardKind::own && same_floor(*card.floor, floor);
     });
     if (listed == cards_.end())
         return;

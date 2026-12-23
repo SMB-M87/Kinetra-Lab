@@ -100,6 +100,7 @@ class FactorySession final : public kinetra_lab::Session {
         else if (!screen_.open_floor(start.entry))
             controller_.report_error("This floor is gone or cannot be opened: " + start.entry);
     }
+    ~FactorySession() override { desk_.files().save_unsaved(); }
     FactorySession(const FactorySession &) = delete;
     FactorySession &operator=(const FactorySession &) = delete;
 
@@ -387,9 +388,10 @@ class FactorySession final : public kinetra_lab::Session {
         const bool modal = settings_.update(editor_->for_settings(world), camera);
         gif_.follow(settings_);
         if (settings_.request() == SessionRequest::configurations) {
+            sound_.click_if(kinetra_lab::pointer_pressed(pointer));
             desk_.put_away(*editor_);
             editor_.reset();
-            screen_.renew(desk_.cards());
+            screen_.renew(desk_.cards(), desk_.file());
             renew_settings();
             explain_blueprint_screen(pointer, camera.viewport);
             return;
@@ -429,6 +431,8 @@ class FactorySession final : public kinetra_lab::Session {
             cards.leave = "i4sim.editor.leave";
         else if (place_ == Place::trial)
             cards.leave = "i4sim.editor.back";
+        if (place_ != Place::factory)
+            cards.exit = "i4sim.editor.exit";
         return cards;
     }
     HudContent hud_content() const {

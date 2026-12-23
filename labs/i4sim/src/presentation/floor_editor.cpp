@@ -74,7 +74,8 @@ FloorEditorLayout::FloorEditorLayout(Vec2 viewport, GifButton gif) {
 }
 
 void FloorEditorLayout::place_wide(Vec2 viewport) {
-    unit = std::min({1.f, viewport.x / smallest_width, (viewport.y - toolbar_bottom) / smallest_height});
+    const float room = std::max(1.f, viewport.y - toolbar_bottom), bottom = toolbar_bottom + room;
+    unit = std::min({1.f, viewport.x / smallest_width, room / smallest_height});
     const Vec2 from{0, toolbar_bottom};
     const auto at = [&](float x, float y, float width, float height) {
         return scaled(from, unit, {{x, y}, {width, height}});
@@ -95,10 +96,9 @@ void FloorEditorLayout::place_wide(Vec2 viewport) {
     run = at(8, 436, 206, 44);
     name = at(226, 28, 480, 20);
     const float left = 226 * unit, side_width = 246 * unit, margin = 8 * unit;
-    side = {{viewport.x - margin - side_width, from.y + 60 * unit},
-            {side_width, viewport.y - from.y - 100 * unit}};
-    floor = {{left, from.y + 60 * unit}, {side.left() - margin - left, viewport.y - from.y - 110 * unit}};
-    status = {{10 * unit, viewport.y - 42 * unit}, {viewport.x - 20 * unit, 24 * unit}};
+    side = {{viewport.x - margin - side_width, from.y + 60 * unit}, {side_width, room - 100 * unit}};
+    floor = {{left, from.y + 60 * unit}, {side.left() - margin - left, room - 110 * unit}};
+    status = {{10 * unit, bottom - 42 * unit}, {viewport.x - 20 * unit, 24 * unit}};
 }
 
 void FloorEditorLayout::place_narrow(Vec2 viewport) {
@@ -443,8 +443,20 @@ EditorEvent FloorEditor::read_fingers(const Input &input, const FloorEditorLayou
         }
         return {};
     }
-    const Finger &finger = input.fingers.front();
-    const float slop = GestureThresholds{}.tap_slop_at(input.density);
+    EditorEvent event;
+    for (const Finger &finger : input.fingers) {
+        const EditorEvent next = read_finger(finger, input.density, layout);
+        event = {event.run || next.run, event.clicked || next.clicked};
+        if (event.run) {
+            let_go();
+            break;
+        }
+    }
+    return event;
+}
+
+EditorEvent FloorEditor::read_finger(const Finger &finger, float density, const FloorEditorLayout &layout) {
+    const float slop = GestureThresholds{}.tap_slop_at(density);
     if (finger.started && layout.floor.contains(finger.start)) {
         hold_ = Hold{finger.start};
         draft_.press(position(finger.start, layout));
@@ -465,7 +477,7 @@ EditorEvent FloorEditor::read_fingers(const Input &input, const FloorEditorLayou
     std::vector<Rect> rects;
     for (const auto &control : all)
         rects.push_back(control.rect);
-    const auto hit = ui::touch_hit(rects, finger.position, ui::touch_minimum(Device::touch, input.density));
+    const auto hit = ui::touch_hit(rects, finger.position, ui::touch_minimum(Device::touch, density));
     return hit ? press(all[*hit], layout) : EditorEvent{};
 }
 
