@@ -324,4 +324,56 @@ void Simulation::refill_record() {
     steering_inputs_.snapshot = std::move(context.snapshot);
     steering_inputs_.steered = std::move(context.steered);
 }
+
+bool Simulation::sketch_enter(Vec2 at, float radius, std::uint32_t seed) {
+    Body mover;
+    mover.motion = Motion::controlled;
+    mover.position = at;
+    mover.radius = radius;
+    mover.friction = 0;
+    for (const auto other : bodies_.movers())
+        if (length(bodies_.body(other).position - at) < 2.3f * radius)
+            return false;
+    const std::size_t index = bodies_.moving_count();
+    bodies_.add_mover(mover);
+    population_.add(index, at, seed, bodies_);
+    population_.agents().back().hold_on_arrival();
+    population_.wake(scenario_area, bodies_);
+    record_.forget();
+    steering_inputs_ = {};
+    return true;
+}
+
+void Simulation::sketch_leave(std::span<const BodyHandle> bodies) {
+    if (bodies.empty())
+        return;
+    for (const auto body : bodies)
+        passing_adapter().cancel(body, population_.agents());
+    passing_adapter().end(population_.agents());
+    bodies_.evict(bodies);
+    population_.evict(bodies_, selection_);
+    record_.forget();
+    steering_inputs_ = {};
+}
+
+void Simulation::sketch_walls(const std::vector<Wall> &walls) {
+    const auto fixed = [](Vec2 at, Vec2 half) {
+        Body body;
+        body.shape = Shape::box;
+        body.motion = Motion::fixed;
+        body.position = at;
+        body.half_extents = half;
+        return body;
+    };
+    std::vector<Body> obstacles{fixed({0, -14.5f}, {23, 0.5f}), fixed({0, 14.5f}, {23, 0.5f}),
+                                fixed({-22.5f, 0}, {0.5f, 14}), fixed({22.5f, 0}, {0.5f, 14})};
+    for (const auto &wall : walls)
+        obstacles.push_back(fixed(wall.center, wall.half_size));
+    streamer_.arrange(std::move(obstacles), scenario_area);
+    streamer_.place(bodies_);
+    population_.invalidate_routes();
+    walker_.invalidate();
+    record_.forget();
+    steering_inputs_ = {};
+}
 }

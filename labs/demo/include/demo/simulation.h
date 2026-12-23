@@ -115,6 +115,10 @@ class Simulation {
 
     void update(float dt, const PlayerControl &control);
 
+    bool sketch_enter(kinetra::Vec2 at, float radius, std::uint32_t seed);
+    void sketch_leave(std::span<const kinetra::BodyHandle> bodies);
+    void sketch_walls(const std::vector<Wall> &walls);
+
   private:
     Simulation(float length_scale, std::uint32_t seed);
 
