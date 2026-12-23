@@ -1,9 +1,11 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <kinetra/simulation/math.h>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace i4sim {
@@ -40,16 +42,19 @@ struct MoverDefinition {
     std::string id;
     Model model;
     Vec2 position;
+    bool operator==(const MoverDefinition &) const = default;
 };
 struct ProducerDefinition {
     std::string id;
     Model model;
     Vec2 position, processing_position;
     bool rectangular{};
+    bool operator==(const ProducerDefinition &) const = default;
 };
 struct Zone {
     std::string id;
     Vec2 position, dimension;
+    bool operator==(const Zone &) const = default;
 };
 struct Blueprint {
     std::string name;
@@ -62,8 +67,14 @@ struct Blueprint {
     std::vector<MoverDefinition> movers;
     std::vector<ProducerDefinition> producers;
     std::vector<Zone> zones;
+    bool operator==(const Blueprint &) const = default;
 };
+inline constexpr std::size_t most_units = 10000;
 Blueprint load_blueprint(const std::filesystem::path &path);
+Blueprint parse_blueprint(std::string_view text, std::string_view where);
+std::string format_blueprint(const Blueprint &blueprint);
+bool on_floor(const Blueprint &blueprint, Vec2 position, Vec2 size);
+bool near_floor(const Blueprint &blueprint, Vec2 position);
 void check_blueprint(const Blueprint &blueprint);
 std::vector<std::filesystem::path> discover_blueprints(const std::filesystem::path &directory);
 struct CatalogCard {
