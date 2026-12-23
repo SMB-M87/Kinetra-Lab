@@ -383,6 +383,50 @@ class CommandTests(unittest.TestCase):
                         self.assertEqual(command.cwd, vi.KINETRA)
 
     @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
+    def test_a_run_starts_only_the_presets_asked_for(self):
+        rows = [
+            vi.Row("area", ("x",), (), "Targeted", preset, (f"{preset}_target",), f"^{preset}:", "")
+            for preset in vi.PRESETS
+        ]
+        for graphics, fuzz, started in (
+            (False, False, ["dev"]),
+            (True, False, ["dev", "graphics"]),
+            (False, True, ["dev", "fuzz"]),
+            (True, True, ["dev", "graphics", "fuzz"]),
+        ):
+            with self.subTest(graphics=graphics, fuzz=fuzz), tempfile.TemporaryDirectory() as directory:
+                for tool in ("cmake", "ctest"):
+                    fake = Path(directory, tool)
+                    fake.write_text(f'#!/bin/sh\necho "{tool} $*" >> calls\n', encoding="utf-8")
+                    fake.chmod(0o755)
+                commands = vi.build_and_test(rows, directory, "dev", graphics, fuzz)
+                path = directory + os.pathsep + os.environ["PATH"]
+                with mock.patch.dict(os.environ, {"PATH": path}), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(vi.run(commands), 0)
+                expected = []
+                for preset in started:
+                    label = "-L graphics " if preset == "graphics" else ""
+                    expected += [
+                        f"cmake --preset {preset}",
+                        f"cmake --build --preset {preset} --target {preset}_target",
+                        f"ctest --preset {preset} {label}-R ^{preset}:",
+                    ]
+                self.assertEqual(Path(directory, "calls").read_text(encoding="utf-8").splitlines(), expected)
+                self.assertEqual(output.getvalue().count("| not run |"), 3 * (len(vi.PRESETS) - len(started)))
+
+    def test_the_graphics_option_reaches_every_graphics_command_of_the_plan(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        for options in ([], ["--graphics"], ["--fuzz"]):
+            with self.subTest(options=options), mock.patch.object(vi, "git", return_value=str(ROOT)):
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    argv = ["--base", "HEAD", "--files", "labs/dotio/src/presentation/renderer.cpp", *options]
+                    self.assertEqual(vi.main(argv), 0)
+                drawn = [line for line in output.getvalue().splitlines() if "--preset graphics" in line]
+                self.assertGreaterEqual(len(drawn), 2)
+                for line in drawn:
+                    self.assertEqual("# optional, --graphics runs it" in line, "--graphics" not in options)
+
+    @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
     def test_a_failing_split_command_does_not_hide_the_next_one(self):
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, "build-dev").mkdir()
