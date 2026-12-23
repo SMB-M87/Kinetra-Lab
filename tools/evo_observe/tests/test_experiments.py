@@ -105,6 +105,25 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(len((self.root / "calls.txt").read_text().splitlines()), 2 * 4)
         self.assertIn("## sweep: ranking by `grazers`", text)
 
+    def test_a_quantity_that_the_control_does_not_have_is_shown_without_a_difference(self):
+        self.program.write_text(self.program.read_text() + """
+if "--seasons" in args:
+    rows = [{"seconds": 60.0, "of": "tribe", "tribe": 0, "season": 1.0 + seed / 4}]
+    (directory / "ground.jsonl").write_text("".join(json.dumps(row) + "\\n" for row in rows))
+""")
+        sweep = self.write("layers.json", {"name": "layers", "world": ["--settle"], "seeds": "1-2", "seconds": 60,
+                                           "sweep": {"measure": "season_grazers",
+                                                     "settings": {"--seasons": ["on"]}}})
+        status, text = self.run_experiments(sweep)
+        self.assertEqual(status, 0, text)
+        rows = {(row["setting"], row["quantity"]): row for row in self.findings()}
+        season = rows[("--seasons on", "season_grazers")]
+        self.assertEqual((season["n"], season["mean"]), (2, 137.5))
+        self.assertEqual((season["control_n"], season["control_mean"], season["difference"], season["hedges_g"]),
+                         (0, None, None, None))
+        self.assertEqual((rows[("base", "season_grazers")]["n"], rows[("--seasons on", "soil_grazers")]["n"]), (0, 0))
+        self.assertIn("ranking by `season_grazers`", text)
+
     def test_a_failed_seed_is_left_out_and_reported(self):
         failing = self.root / "failing"
         failing.write_text(f"#!{sys.executable}\nimport sys\nsys.exit(0 if '1' == sys.argv[2] else 4)\n")
@@ -127,6 +146,37 @@ class ExperimentTests(unittest.TestCase):
             status, text = self.run_experiments(self.write(f"bad{number}.json", data))
             self.assertEqual(status, 2, f"{data}: {text}")
         self.assertFalse((self.root / "out").exists())
+
+
+class LayerFileTests(unittest.TestCase):
+    starts = ("open", "meadow", "maze", "rift", "river")
+
+    def setUp(self):
+        folder = ROOT / "tools" / "evo_observe" / "examples" / "layers"
+        self.experiments = {path.stem: experiments.load(path) for path in folder.glob("*.json")}
+
+    def test_each_start_has_its_layers_apart_and_together_against_the_same_control(self):
+        self.assertEqual(sorted(self.experiments),
+                         sorted(name for start in self.starts for name in (start, f"{start}-both")))
+        for start in self.starts:
+            with self.subTest(start=start):
+                alone, both = self.experiments[start], self.experiments[f"{start}-both"]
+                counted = list(alone.setup.world)
+                self.assertEqual(counted[counted.index("--ground") + 1], "watch")
+                self.assertNotIn("--seasons", counted)
+                self.assertIn(start, counted)
+                self.assertEqual(both.control, (start, alone.setup))
+                worn = experiments.vary(counted, "--ground", "on")
+                self.assertEqual({label: sorted(setup.world) for label, setup in alone.variants},
+                                 {"--ground on": sorted(worn), "--seasons on": sorted([*counted, "--seasons", "on"])})
+                self.assertEqual(sorted(both.setup.world), sorted([*worn, "--seasons", "on"]))
+
+    def test_every_layer_runs_the_same_eight_seeds_over_two_whole_years(self):
+        setups = experiments.directories(list(self.experiments.values()))
+        self.assertEqual(len(setups), 4 * len(self.starts))
+        for setup, name in setups.items():
+            with self.subTest(name=name):
+                self.assertEqual((setup.seeds, setup.seconds), (tuple(range(1, 9)), 2 * 1200))
 
 
 if __name__ == "__main__":
