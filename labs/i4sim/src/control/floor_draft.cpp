@@ -12,8 +12,6 @@ namespace i4sim {
 namespace {
 using kinetra::WeightedGrid;
 
-constexpr float samples_per_cell = 4;
-
 WeightedGrid grid_of(const Blueprint &floor) {
     return {floor.dimension, floor.cell_size};
 }
@@ -259,13 +257,8 @@ void FloorDraft::draw_wall(std::optional<int> cell) {
 }
 
 void FloorDraft::draw_walls_to(Vec2 position) {
-    const Vec2 from = grip_->last, cell = recorded().cell_size;
-    const int steps =
-        1 + int(kinetra::distance(from, position) * samples_per_cell / std::min(cell.x, cell.y));
-    for (int step = 1; step <= steps; ++step)
-        if (const auto crossed =
-                floor_cell(recorded(), kinetra::lerp(from, position, float(step) / float(steps)));
-            crossed != grip_->target)
+    for (const int crossed : grid_of(recorded()).crossed_cells(grip_->last, position))
+        if (crossed != grip_->target)
             draw_wall(crossed);
 }
 
