@@ -1,5 +1,5 @@
 """The text of a version's draft release "Video vX.Y.Z", which holds the version's video and
-shorts, out of the public's sight. Two workflows write it: tour.yml the video's section and
+shorts, out of the public's sight. Two workflows write it: video.yml the video's section and
 shorts.yml the shorts' section; each replaces its own section and keeps the other.
 
 A section is wrapped in markers that name the commit it was rendered from:
