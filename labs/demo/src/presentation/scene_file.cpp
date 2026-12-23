@@ -265,7 +265,9 @@ Wall read_wall(const SceneValue &value) {
 }
 
 std::vector<kinetra_lab::Document::Migration> scene_migrations() {
-    return {[](json data) { return data; }};
+    std::vector<kinetra_lab::Document::Migration> migrations;
+    migrations.emplace_back([](json data) { return data; });
+    return migrations;
 }
 
 std::string scene_json(const SceneLayout &layout, std::string_view name, std::string_view summary) {
