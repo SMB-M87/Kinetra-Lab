@@ -1,5 +1,6 @@
 #include "i4sim/presentation/detail/floor_editor.h"
 #include "i4sim/presentation/detail/floor_panel.h"
+#include "i4sim/presentation/detail/pen.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
@@ -14,6 +15,7 @@
 #include <doctest/doctest.h>
 #include <glad/glad.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -42,6 +44,47 @@ bool shows_color(Runtime &runtime, Vec2 point, Color color) {
         return std::abs(float(frame.rgba.at(pixel + channel)) - wanted * 255) < 4;
     };
     return close(0, color.r) && close(1, color.g) && close(2, color.b);
+}
+
+struct Ink {
+    float left{}, right{};
+    int pixels{};
+};
+
+Ink ink_in(Runtime &runtime, kinetra::ui::Rect rect, Color color) {
+    const auto &frame = runtime.reader().frame();
+    const auto level = [&](Vec2 at, std::size_t channel) {
+        const auto pixel =
+            (std::size_t(at.y) * std::size_t(frame.width) + std::size_t(at.x)) * std::size_t{4};
+        return float(frame.rgba.at(pixel + channel)) / 255;
+    };
+    const std::array back{level(rect.corner, 0), level(rect.corner, 1), level(rect.corner, 2)};
+    const std::array toward{color.r - back[0], color.g - back[1], color.b - back[2]};
+    const auto inked = [&](Vec2 at) {
+        std::array<float, 3> mixed{};
+        float along = 0, whole = 0;
+        for (std::size_t i = 0; i < 3; ++i) {
+            mixed[i] = level(at, i) - back[i];
+            along += mixed[i] * toward[i];
+            whole += toward[i] * toward[i];
+        }
+        const float share = along / whole;
+        if (share < 0.3f)
+            return false;
+        for (std::size_t i = 0; i < 3; ++i)
+            if (std::abs(mixed[i] - share * toward[i]) > 0.04f)
+                return false;
+        return true;
+    };
+    Ink ink;
+    for (float x = rect.left(); x < rect.right(); ++x)
+        for (float y = rect.top(); y < rect.bottom(); ++y)
+            if (inked({x, y})) {
+                if (ink.pixels++ == 0)
+                    ink.left = x;
+                ink.right = x;
+            }
+    return ink;
 }
 
 struct Picture {
@@ -153,6 +196,59 @@ TEST_CASE("the signs of the size buttons stay readable in a small window") {
             CHECK(across >= 6);
             CHECK(down >= 6);
         }
+    }
+}
+
+TEST_CASE("the note beside the longest name stays as large as beside a short one") {
+    const auto &colors = i4sim::theme().colors;
+    const std::array notes{std::pair{FloorKept::saved, colors.on},
+                           std::pair{FloorKept::lost, colors.warning}};
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{1280, 720}})
+        for (const auto &[kept, color] : notes)
+            for (const std::string &name :
+                 {std::string("WAREHOUSE NORTH WITH TWO AISLE"), std::string(longest_floor_name, 'M')}) {
+                CAPTURE(size.x);
+                CAPTURE(name);
+                REQUIRE(name.size() == longest_floor_name);
+                const std::string note =
+                    kept == FloorKept::saved ? "saved" : "not saved: the file cannot be written";
+                CAPTURE(note);
+                Picture picture(int(size.x), int(size.y));
+                const auto line = picture.layout().name;
+                const auto drawn = [&](const std::string &shown, Color wanted) {
+                    picture.editor.label({shown, note, kept});
+                    picture.draw();
+                    return ink_in(picture.runtime,
+                                  {{line.left() - 8, line.top()}, {size.x - line.left() + 8, line.size.y}},
+                                  wanted);
+                };
+                const Ink alone = drawn("A", color), beside = drawn(name, color);
+                REQUIRE(alone.pixels > 0);
+                REQUIRE(beside.pixels > 0);
+                CHECK(std::abs((beside.right - beside.left) - (alone.right - alone.left)) <= 2);
+                CHECK(beside.right < line.right());
+                const Ink title = drawn(name, colors.bright);
+                REQUIRE(title.pixels > 0);
+                CHECK(title.left >= line.left());
+                CHECK(title.right < beside.left);
+            }
+}
+
+TEST_CASE("text in a box without width is not drawn") {
+    Runtime runtime("i4sim pen", 200, 100);
+    runtime.reader().read_back(true);
+    runtime.set_theme(i4sim::theme());
+    const Color color = i4sim::theme().colors.bright;
+    for (const float width : {-40.f, 0.f, 60.f}) {
+        CAPTURE(width);
+        for (int i = 0; i < 2; ++i) {
+            REQUIRE(runtime.poll(false));
+            runtime.begin(world_background);
+            const float end = Pen(runtime).text("not saved", {{100, 40}, {width, 20}}, 1.5f, color);
+            CHECK(end == doctest::Approx(100 + std::max(0.f, width)));
+            runtime.end();
+        }
+        CHECK((ink_in(runtime, {{0, 0}, {200, 100}}, color).pixels > 0) == (width > 0));
     }
 }
 

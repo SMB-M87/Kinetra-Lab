@@ -21,6 +21,8 @@ class Pen {
     const kinetra::ui::Theme &theme() const { return theme_; }
     float text(std::string_view text, kinetra::ui::Rect box, float scale, kinetra::Color color,
                Align align = Align::left) const {
+        if (!(box.size.x > 0))
+            return box.left();
         const float width = drawn_text_width(runtime_, text);
         const float fitting = width > 0 ? std::min(scale, box.size.x / width) : scale;
         const float left = align == Align::left    ? box.left()
