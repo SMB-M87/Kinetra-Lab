@@ -869,6 +869,9 @@ class SealedPassage {
         m.goal_source = GoalKind::parking_staging;
     }
     void place(std::size_t mover, Vec2 position) { fleet_.movers[mover].body.position = position; }
+    void drive(std::size_t mover, float speed) {
+        fleet_.movers[mover].body.velocity = {speed * step_.stop_speed, 0};
+    }
     detail::RouteProgress &progress(std::size_t mover) { return fleet_.progress[mover]; }
     bool yields(std::size_t mover) const { return fleet_.yields_to_cycle(mover); }
     bool yields_still(std::size_t mover) const { return yields(mover) && fleet_.yields[mover]->arrived; }
@@ -1449,12 +1452,67 @@ SealedPassage head_on_after_a_remedy(float width = 400) {
     return scene;
 }
 
+bool yields_within(SealedPassage &scene, std::size_t mover, std::uint64_t ticks) {
+    for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        scene.wait_for(std::nullopt, 1);
+        if (scene.yields(mover))
+            return true;
+    }
+    return false;
+}
+
 void let_the_remedy_fail(SealedPassage &scene) {
     for (std::uint64_t tick = 0; scene.yields(1); ++tick) {
         REQUIRE(tick < 4 * scene.retry());
         scene.wait_for(std::nullopt, 1);
     }
 }
+}
+
+TEST_CASE("after a remedy that failed the holder is asked next, as long as it stands where it stood") {
+    auto scene = head_on_after_a_remedy();
+    let_the_remedy_fail(scene);
+    CHECK(yields_within(scene, 0, 4 * scene.retry()));
+}
+
+TEST_CASE("after a remedy that failed nobody is asked once the holder or the mover itself has moved on") {
+    for (const std::size_t moved_on : {0U, 1U})
+        for (const bool waits_again : {false, true}) {
+            CAPTURE(moved_on);
+            CAPTURE(waits_again);
+            auto scene = head_on_after_a_remedy();
+            let_the_remedy_fail(scene);
+            scene.place(moved_on,
+                        scene.mover(moved_on).body.position + Vec2{moved_on == 0 ? -50.f : 50.f, 0});
+            if (waits_again)
+                scene.wait_for(2, 1);
+            CHECK_FALSE(yields_within(scene, 0, 8 * scene.retry()));
+        }
+}
+
+TEST_CASE("after a remedy that failed nobody is asked while the holder or the mover itself drives") {
+    for (const std::size_t driving : {0U, 1U}) {
+        CAPTURE(driving);
+        auto scene = head_on_after_a_remedy();
+        let_the_remedy_fail(scene);
+        scene.drive(driving, 1.5f);
+        CHECK_FALSE(yields_within(scene, 0, 8 * scene.retry()));
+        CHECK_FALSE(scene.yields(1));
+        scene.drive(driving, 0.5f);
+        CHECK(yields_within(scene, 0, 4 * scene.retry()));
+    }
+}
+
+TEST_CASE("a mover that stands at its refuge stays there while the other has yet to pass") {
+    auto scene = head_on_after_a_remedy(200);
+    REQUIRE(scene.refuge(1) == Vec2{1100, 100});
+    scene.place(1, scene.refuge(1));
+    for (std::uint64_t tick = 0; tick < 3 * scene.retry(); ++tick) {
+        scene.wait_for(std::nullopt, 1);
+        scene.steer();
+        REQUIRE(scene.yields_still(1));
+        REQUIRE_FALSE(scene.yields(0));
+    }
 }
 
 TEST_CASE("remedies that keep failing leave the movers alone longer and longer, also while they shuffle") {
