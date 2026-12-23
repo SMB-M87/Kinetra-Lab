@@ -1,6 +1,8 @@
 #include "skatepark/presentation/ride_screen.h"
 
 #include "kinetra_lab/status.h"
+#include "skatepark/feel.h"
+#include "skatepark/park_change.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
@@ -9,6 +11,7 @@
 #include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <iomanip>
 #include <limits>
@@ -25,11 +28,13 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 
 constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5;
-constexpr std::array<float, screen_actions.size()> button_widths{58, 60, 48};
+constexpr std::array<float, screen_actions.size()> button_widths{48, 58, 60, 48};
 constexpr std::array<std::string_view, screen_actions.size()> button_cards{
-    "skatepark.hud.camera", "skatepark.hud.restart", "skatepark.hud.pause"};
+    "skatepark.hud.build", "skatepark.hud.camera", "skatepark.hud.restart", "skatepark.hud.pause"};
 
 std::string_view label(RideAction action, bool paused) {
+    if (action == RideAction::build)
+        return "BUILD";
     if (action == RideAction::camera)
         return "CAMERA";
     if (action == RideAction::restart)
@@ -68,13 +73,6 @@ class ScreenBox {
     static constexpr float reach = 12;
     Vec2 low_, high_;
 };
-
-std::optional<std::size_t> part_of(const ParkScene &place, kinetra::SolidHandle solid) {
-    for (std::size_t part = 0; part < place.parts.size(); ++part)
-        if (std::ranges::find(place.parts[part], solid) != place.parts[part].end())
-            return part;
-    return std::nullopt;
-}
 
 }
 
@@ -125,15 +123,29 @@ std::string doing(const Rider &rider) {
         return "Fallen";
     if (rider.airborne())
         return "In the air";
+    if (rider.grinding())
+        return "Grinding";
     if (state.stance == Stance::crouching)
         return "Crouching";
     return state.travel < 0 ? "Backwards" : "Riding";
+}
+
+float told_speed(const Rider &rider) {
+    const auto &state = rider.state();
+    return state.air_seconds > feel::left_the_ground ? rider.speed() : std::abs(state.board.forward_speed());
 }
 
 std::vector<ui::StatusRow> status_rows(const ui::Theme &theme, const Told &told) {
     std::vector<ui::StatusRow> rows{{{"Speed", whole_number(told.speed * km_per_hour, "km/h")},
                                      kinetra_lab::running_item(theme, !told.paused),
                                      {"", told.doing}}};
+    if (!told.trick.empty()) {
+        const auto second = told.trick.find(" + ");
+        rows.front().push_back(
+            {"Trick", told.trick.substr(0, second), told.trick_is_new ? theme.colors.on : theme.colors.dim});
+        if (second != std::string::npos)
+            rows.front().push_back({"", told.trick.substr(second + 1)});
+    }
     if (!told.started) {
         const bool touch = told.device == kinetra::Device::touch;
         rows.emplace_back().emplace_back().value =

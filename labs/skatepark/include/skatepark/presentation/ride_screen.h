@@ -22,7 +22,8 @@ using TouchControls = kinetra::ui::TouchControls<RideAction>;
 
 TouchControls ride_touch_controls();
 
-inline constexpr std::array screen_actions{RideAction::camera, RideAction::restart, RideAction::pause};
+inline constexpr std::array screen_actions{RideAction::build, RideAction::camera, RideAction::restart,
+                                           RideAction::pause};
 
 kinetra::ui::Rect button_rect(RideAction action, kinetra::Vec2 viewport);
 
@@ -31,12 +32,15 @@ std::optional<RideAction> buttons_frame(kinetra::ui::Frame &frame, kinetra::Vec2
 struct Told {
     float speed{};
     std::string doing{};
+    std::string trick{};
+    bool trick_is_new{};
     bool paused{};
     bool started{};
     kinetra::Device device{};
 };
 
 std::string doing(const Rider &rider);
+float told_speed(const Rider &rider);
 std::vector<kinetra::ui::StatusRow> status_rows(const kinetra::ui::Theme &theme, const Told &told);
 
 void strip_frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const TouchControls &controls,
