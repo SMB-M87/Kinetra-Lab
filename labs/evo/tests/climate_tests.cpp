@@ -465,6 +465,8 @@ TEST_CASE("stored seasons that name something unknown or out of range are refuse
     CHECK_THROWS_WITH_AS(
         restored(changed(ground, "maze_richness " + hex(0.6f), "maze_richness " + hex(1.6f)), {}),
         doctest::Contains("Invalid settings of the ground"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(changed(ground, " richest " + hex(1.5f), " richest " + hex(1)), {}),
+                         doctest::Contains("'richest' is lower than 'rift_richness'"), std::runtime_error);
 }
 
 TEST_CASE("a world refuses seasons and places it cannot have (#632)") {
@@ -500,6 +502,13 @@ TEST_CASE("a world refuses seasons and places it cannot have (#632)") {
             settings.ground.places[place] = wrong;
             refused(settings, "Invalid settings of the ground");
         }
+    for (const auto region : evo::all_regions) {
+        auto settings = on;
+        settings.ground.places[static_cast<std::size_t>(region)].richness = 1.6f;
+        const auto reason =
+            "'richest' is lower than '" + std::string(evo::region_name(region)) + "_richness'";
+        refused(settings, reason.c_str());
+    }
     on.ground.river_reach = -1;
     refused(on, "Invalid settings of the ground");
 }

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <iterator>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace evo {
@@ -52,9 +53,13 @@ void validate(const GroundSettings &settings) {
           within(settings.feet, 0, 100) && within(settings.ash, 0, 100) && within(settings.smoke, 0, 100) &&
           within(settings.river_reach, 0, 1e6f) &&
           std::ranges::all_of(settings.places, [&](const GroundPlace &place) {
-              return within(place.richness, 0, settings.richest) && within(place.recovery, 0, 100);
+              return place.richness >= 0 && within(place.recovery, 0, 100);
           })))
         throw std::invalid_argument("Invalid settings of the ground");
+    for (const auto region : all_regions)
+        if (settings.richest < settings.places.at(static_cast<std::size_t>(region)).richness)
+            throw std::invalid_argument("Invalid settings of the ground: 'richest' is lower than '" +
+                                        std::string(region_name(region)) + "_richness'");
 }
 
 GroundPlace ground_place(const GroundSettings &settings, kinetra::Vec2 point) {
