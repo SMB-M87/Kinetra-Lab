@@ -107,20 +107,6 @@ Parameter parse_parameter(const Json &entry, const std::vector<Parameter> &earli
     return parameter;
 }
 
-std::vector<std::string> parse_scenarios(const Json &scenarios) {
-    if (!scenarios.is_array() || scenarios.empty())
-        throw std::runtime_error("scenarios must be a list of at least one scenario");
-    std::vector<std::string> list;
-    for (const auto &entry : scenarios) {
-        if (!entry.is_string() || entry.get<std::string>().empty())
-            throw std::runtime_error("Every scenario must be a nonempty name");
-        if (std::find(list.begin(), list.end(), entry.get<std::string>()) != list.end())
-            throw std::runtime_error("Duplicate scenario: " + entry.get<std::string>());
-        list.push_back(entry.get<std::string>());
-    }
-    return list;
-}
-
 std::string seeds_text(std::span<const std::uint32_t> seeds) {
     bool consecutive = seeds.size() > 2;
     for (std::size_t i = 1; i < seeds.size() && consecutive; ++i)
@@ -219,7 +205,7 @@ TuningFile parse_tuning_file(std::string_view text) {
         file.baseline = root.at("baseline").get<std::string>();
     }
     if (root.contains("scenarios"))
-        file.scenarios = parse_scenarios(root.at("scenarios"));
+        file.scenarios = detail::parse_scenarios(root.at("scenarios"));
     if (root.contains("seeds"))
         file.seeds = detail::parse_seeds(root.at("seeds"));
     if (root.contains("validationSeeds")) {
@@ -315,6 +301,17 @@ ExperimentFile training_experiment(const TuningFile &tuning, const ExperimentFil
             training.matrix.seeds.end())
             throw std::runtime_error("The validation seed " + std::to_string(seed) +
                                      " is a training seed; held-out seeds must be fresh");
+    const auto &trained = training.matrix.scenarios;
+    detail::require_scenarios(tuning.constraints, trained);
+    for (const auto &gate : experiment.gates)
+        if (gate.scenarios && !gate.scenarios->empty() &&
+            std::none_of(trained.begin(), trained.end(), [&](const std::string &scenario) {
+                return std::find(gate.scenarios->begin(), gate.scenarios->end(), scenario) !=
+                       gate.scenarios->end();
+            }))
+            throw std::runtime_error(
+                "The experiment's gate " + gate.metric +
+                " names no scenario of the tuning, so the validation could not judge it");
     return training;
 }
 
@@ -364,6 +361,17 @@ std::string validation_experiment(const TuningFile &tuning, const ExperimentFile
     experiment["variants"] = variants;
     experiment["baseline"] = baseline;
     experiment.erase("budgetSeconds");
+    if (experiment.contains("gates"))
+        for (auto &gate : experiment.at("gates")) {
+            if (!gate.contains("scenarios") || !gate.at("scenarios").is_array())
+                continue;
+            Json kept = Json::array();
+            for (const auto &name : gate.at("scenarios"))
+                if (std::find(training.matrix.scenarios.begin(), training.matrix.scenarios.end(),
+                              name.get<std::string>()) != training.matrix.scenarios.end())
+                    kept.push_back(name);
+            gate["scenarios"] = kept;
+        }
     return experiment.dump(2) + "\n";
 }
 
@@ -412,9 +420,58 @@ Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues>
     return score;
 }
 
+std::vector<std::string> failed_constraints(const Objective &constraints, std::span<const RunValues> baseline,
+                                            std::span<const RunValues> candidate) {
+    const std::string baseline_name = baseline.empty() ? "" : baseline.front().variant;
+    std::vector<RunValues> both(baseline.begin(), baseline.end());
+    both.insert(both.end(), candidate.begin(), candidate.end());
+    const auto result = compare(constraints, pair_variants(both, baseline_name)).at(0);
+    std::vector<std::string> failed;
+    for (const auto t : result.failed_gates)
+        failed.push_back(constraints.metrics[constraints.tiers[t].metric].name);
+    for (const auto g : result.failed_scenario_gates) {
+        const auto &gate = constraints.scenario_gates[g];
+        const auto failing = failing_scenarios(gate, result);
+        for (const auto *row : failing)
+            failed.push_back(constraints.metrics[gate.metric].name + ':' + row->scenario);
+        if (failing.empty())
+            failed.push_back(constraints.metrics[gate.metric].name);
+    }
+    return failed;
+}
+
+std::vector<std::string> unmeasured_scenarios(const Metric &metric, const Score &score) {
+    std::vector<std::string> names;
+    if (metric.direction == Direction::lower_is_better && !metric.zero_means_none())
+        for (const auto &worst : score.scenarios)
+            if (worst.scored && worst.value == 0)
+                names.push_back(worst.scenario);
+    return names;
+}
+
 double ranking_value(double score, Direction direction, std::size_t failed) {
     const double oriented = direction == Direction::lower_is_better ? score : -score;
     return std::clamp(oriented, -ranking_bound, ranking_bound) + constraint_penalty * double(failed);
+}
+
+std::string constraint_name(const Gate &gate) {
+    std::string name = "`" + gate.metric + "`";
+    if (!gate.scenarios)
+        return name;
+    name += " in each scenario";
+    std::string names;
+    for (const auto &scenario : *gate.scenarios)
+        names += (names.empty() ? "" : ", ") + scenario;
+    return names.empty() ? name : name + " of (" + names + ")";
+}
+
+void TimeBudget::ran(std::size_t runs, double seconds) {
+    if (runs > 0)
+        seconds_per_run_ = std::max(seconds_per_run_, seconds / double(runs));
+}
+
+bool TimeBudget::fits(std::size_t runs, double elapsed) const {
+    return !seconds_ || elapsed + needed(runs) <= *seconds_;
 }
 
 std::size_t best_row(std::span<const TuningRow> rows) {

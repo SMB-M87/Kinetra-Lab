@@ -25,6 +25,9 @@ struct Metric {
     Pooling pooling{Pooling::difference};
     bool zero_goal{};
     double continuity{};
+    bool zero_is_none{};
+
+    bool zero_means_none() const { return zero_goal || zero_is_none; }
 };
 
 enum class Rule {
@@ -42,12 +45,25 @@ struct Tier {
     double limit{};
 };
 
+struct ScenarioGate {
+    std::size_t metric{};
+    double margin{};
+    Rule rule{Rule::equivalent};
+    double floor{};
+    std::vector<std::string> scenarios;
+    std::size_t pooled_before{};
+
+    bool covers(std::string_view scenario) const;
+};
+
 struct Objective {
     std::vector<Metric> metrics;
     std::vector<Tier> tiers;
     std::vector<std::size_t> gates;
+    std::vector<ScenarioGate> scenario_gates{};
 
     bool gated(std::size_t t) const;
+    bool has_gates() const { return !gates.empty() || !scenario_gates.empty(); }
 };
 
 struct RunValues {
@@ -77,6 +93,10 @@ std::vector<Pairing> pair_outputs(std::span<const RunValues> baseline, std::span
 Objective with_gate(Objective objective, std::string_view metric, double margin, Rule rule = Rule::equivalent,
                     double floor = 0, double limit = 0);
 
+Objective with_scenario_gate(Objective objective, std::string_view metric, double margin,
+                             Rule rule = Rule::equivalent, double floor = 0,
+                             std::vector<std::string> scenarios = {});
+
 enum class Verdict { better, equivalent, worse, inconclusive, not_worse, within_limit, not_better };
 
 std::string_view verdict_name(Verdict verdict);
@@ -87,6 +107,8 @@ Verdict judge_not_worse(const std::optional<kinetra::Interval> &worse_oriented, 
 
 Verdict judge_at_most(double largest, double limit);
 
+enum class Evidence { both_sides, neither_side, one_side };
+
 struct ComparisonRow {
     std::size_t metric{};
     std::string scenario;
@@ -94,6 +116,8 @@ struct ComparisonRow {
     double baseline_mean{}, candidate_mean{};
     Pooling statistic{Pooling::difference};
     std::vector<std::string> left_out;
+    Evidence evidence{Evidence::both_sides};
+    std::vector<std::string> one_sided;
     std::size_t corrected{};
     double estimate{};
     std::optional<kinetra::Interval> interval;
@@ -121,6 +145,9 @@ struct CandidateResult {
     bool gated{};
     std::vector<std::size_t> failed_gates;
     std::vector<std::size_t> findings;
+    std::vector<std::optional<Verdict>> scenario_gate_verdicts;
+    std::optional<std::size_t> deciding_scenario_gate;
+    std::vector<std::size_t> failed_scenario_gates;
 };
 
 struct ComparisonSettings {
@@ -130,6 +157,8 @@ struct ComparisonSettings {
 
 std::vector<CandidateResult> compare(const Objective &objective, std::span<const Pairing> pairings,
                                      const ComparisonSettings &settings = {});
+
+std::vector<const ComparisonRow *> failing_scenarios(const ScenarioGate &gate, const CandidateResult &result);
 
 int verdict_status(std::span<const CandidateResult> results);
 

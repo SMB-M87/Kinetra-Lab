@@ -18,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace i4sim;
@@ -80,6 +81,11 @@ void check_same(const MotionRun &a, const MotionRun &b) {
     CHECK(a.violations == b.violations);
     CHECK(a.first_violation_tick == b.first_violation_tick);
     CHECK(a.first_violation == b.first_violation);
+    CHECK(a.turning_per_meter == b.turning_per_meter);
+    CHECK(a.peak_curvature == b.peak_curvature);
+    CHECK(a.path_length_ratio == b.path_length_ratio);
+    CHECK(a.measured_legs == b.measured_legs);
+    CHECK(a.smoothing_fallbacks == b.smoothing_fallbacks);
 }
 
 constexpr std::uint32_t touching_seed = 2;
@@ -107,6 +113,34 @@ std::optional<std::uint64_t> run_checked(const MotionSettings &settings, std::ui
         if (event.kind == EventKind::contact)
             return event.tick;
     return std::nullopt;
+}
+
+Blueprint two_station_floor(Vec2 dimension, Vec2 first, Vec2 last) {
+    constexpr float extent = 120;
+    const Vec2 to_corner{extent / 2, extent / 2};
+    const Vec2 outside{0, -120};
+    Blueprint floor;
+    floor.name = "two-stations";
+    floor.dimension = dimension;
+    floor.cell_size = {240, 240};
+    floor.mover_max_extent = extent;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"mover", Model::apm4220, last - mover_spec(Model::apm4220).dimension / 2}};
+    floor.producers = {{"first", Model::kuka, outside, first - to_corner},
+                       {"card", Model::staubli, outside, last - to_corner},
+                       {"personalize", Model::viper, outside, last - to_corner},
+                       {"last", Model::manuel, outside, last - to_corner}};
+    return floor;
+}
+
+Blueprint aisle_floor() {
+    return two_station_floor({2400, 240}, {120, 120}, {2280, 120});
+}
+
+Blueprint walled_floor() {
+    auto floor = two_station_floor({720, 480}, {120, 120}, {600, 120});
+    floor.zones = {{"wall", {240, 0}, {240, 240}}};
+    return floor;
 }
 }
 
@@ -366,7 +400,7 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.ticks = 300;
     std::ostringstream out;
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0,0");
     CHECK_FALSE(bench.violation(result));
     result.safety_cuts = 9;
     result.negligible_cuts = 4;
@@ -381,9 +415,15 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.border_contact_ticks = 1;
     result.infeasible_solves = 11;
     result.unguarded_solves = 5;
+    result.turning_per_meter = 0.1;
+    result.peak_curvature = 2.5;
+    result.path_length_ratio = 1.125;
+    result.measured_legs = 16;
+    result.smoothing_fallbacks = 7;
     out.str("");
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5,"
+                       "0.10000000000000001,2.5,1.125,16,7");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
     std::size_t columns = 1, values = 1;
@@ -481,48 +521,44 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
           std::string::npos);
 }
 
+TEST_CASE("the metrics that are zero without data, where less is better, do not count that zero as none") {
+    std::vector<std::string_view> not_measured;
+    for (const auto &metric : BenchMetrics::metrics)
+        if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
+            not_measured.push_back(metric.name);
+    CHECK(not_measured == std::vector<std::string_view>{"waiting_s_per_goal_h", "acceleration_change",
+                                                        "turning_per_meter", "peak_curvature",
+                                                        "path_length_ratio"});
+}
+
 TEST_CASE("the comparison's metrics are read from a line of runs.csv at each variant's step") {
     const std::vector<std::string> variants{"default", "fine"};
     const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
     const auto line = [](const std::string &variant) {
-        return std::vector<std::string>{variant,
-                                        "test-environment",
-                                        "1",
-                                        "18",
-                                        "3",
-                                        "100",
-                                        "2.5",
-                                        "1",
-                                        "4",
-                                        "0",
-                                        "0",
-                                        "0",
-                                        "6",
-                                        "2",
-                                        "50",
-                                        "72000",
-                                        "57",
-                                        "7",
-                                        "150",
-                                        "36",
-                                        "720",
-                                        "0",
-                                        "0",
-                                        "1",
-                                        "9000",
-                                        "10",
-                                        "20",
-                                        "40",
-                                        "400",
-                                        "60",
-                                        "250",
-                                        "288000",
-                                        "kinetra_bench run x.json"};
+        return std::vector<std::string>{variant,  "test-environment",
+                                        "1",      "18",
+                                        "3",      "100",
+                                        "2.5",    "1",
+                                        "4",      "0",
+                                        "0",      "0",
+                                        "6",      "2",
+                                        "50",     "72000",
+                                        "57",     "7",
+                                        "150",    "36",
+                                        "720",    "0",
+                                        "0",      "1",
+                                        "9000",   "10",
+                                        "20",     "40",
+                                        "400",    "60",
+                                        "1.5",    "4.25",
+                                        "1.125",  "16",
+                                        "7",      "250",
+                                        "288000", "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{0.75, 150, 180, 36,     1,   3,    57,  7,   2,   0.25, 0.5,
-                                       6,    4,   2.5, 288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2,    0.3};
+    const std::vector<double> expected{0.75, 150,    180, 36,   1,   3,   57,  7, 2,   0.25, 0.5,  6,     4,
+                                       2.5,  288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2, 0.3, 1.5,  4.25, 1.125, 7};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
@@ -593,6 +629,116 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
           "The warm-up must be at least 0 and shorter than seconds");
     CHECK(fault({"test-environment"}, {{"a", "{}"}}, 1, -1) ==
           "The warm-up must be at least 0 and shorter than seconds");
+}
+
+TEST_CASE("a run measures how its movers' paths look, and traffic is what makes them turn (#247)") {
+    const auto floor = load_blueprint(fixture_blueprint("test-environment"));
+    auto lone_floor = floor;
+    lone_floor.movers.resize(1);
+    const MotionRunOptions options{.ticks = 12000};
+    const auto alone = run_motion(lone_floor, 1, {}, options);
+    const auto crowd = run_motion(floor, 1, {}, options);
+    for (const auto *run : {&alone, &crowd}) {
+        CHECK(run->measured_legs >= run->completed);
+        CHECK(run->path_length_ratio >= 1);
+        CHECK(run->turning_per_meter > 0);
+        CHECK(run->peak_curvature > 0);
+        CHECK(run->smoothing_fallbacks == 0);
+    }
+    CHECK(alone.measured_legs < crowd.measured_legs);
+    CHECK(alone.turning_per_meter < 1);
+    CHECK(alone.peak_curvature < 0.1);
+    CHECK(alone.path_length_ratio < 1.1);
+    CHECK(crowd.turning_per_meter > 2 * alone.turning_per_meter);
+    CHECK(crowd.peak_curvature > 0.5);
+    CHECK(crowd.path_length_ratio > alone.path_length_ratio);
+}
+
+TEST_CASE("a lone mover's paths measure the same at a finer step (#247)") {
+    auto floor = load_blueprint(fixture_blueprint("test-environment"));
+    floor.movers.resize(1);
+    MotionSettings fine;
+    fine.steps_per_second = 800;
+    const auto run = run_motion(floor, 1, {}, {.ticks = 12000});
+    REQUIRE(run.measured_legs > 0);
+    const auto finer = run_motion(floor, 1, fine, {.ticks = 48000});
+    CHECK(finer.measured_legs == run.measured_legs);
+    CHECK(finer.path_length_ratio == doctest::Approx(run.path_length_ratio).epsilon(0.02));
+    CHECK(finer.turning_per_meter == doctest::Approx(run.turning_per_meter).epsilon(0.1));
+}
+
+TEST_CASE("a mover that shuttles along a straight aisle turns nothing and drives the straight line (#247)") {
+    const auto run = run_motion(aisle_floor(), 1, {}, {.ticks = 40000});
+    REQUIRE(run.completed >= 3);
+    CHECK(run.measured_legs >= 2 * run.completed);
+    CHECK(run.measured_legs <= 2 * run.completed + 2);
+    CHECK(run.path_length_ratio == doctest::Approx(1).epsilon(0.001));
+    CHECK(run.turning_per_meter == doctest::Approx(0).epsilon(0.001));
+    CHECK(run.peak_curvature == doctest::Approx(0).epsilon(0.001));
+}
+
+TEST_CASE("a detour around a wall measures its length and its corners in meters (#247)") {
+    const auto run = run_motion(walled_floor(), 1, {}, {.ticks = 40000});
+    REQUIRE(run.completed >= 3);
+    CHECK(run.measured_legs >= 2 * run.completed);
+    CHECK(run.measured_legs <= 2 * run.completed + 2);
+    const double half = 113.0 / 2;
+    const double to_corner = std::hypot(120 - half, 120 + half);
+    const double shortest = 2 * to_corner + 240 + 2 * half;
+    const double through_centers = 240 + 480 + 240;
+    CHECK(run.path_length_ratio >= shortest / 480);
+    CHECK(run.path_length_ratio <= 1.05 * through_centers / 480);
+    const double least_turn = 2 * std::atan2(120 + half, 120 - half);
+    CHECK(run.turning_per_meter >= least_turn / (1.05 * through_centers / 1000));
+    CHECK(run.turning_per_meter <= 2 * std::acos(-1.0) / (shortest / 1000));
+}
+
+TEST_CASE("a leg whose goal changes on the way is not counted, and the next starts where it changed (#247)") {
+    const std::vector<ScenarioDisruption> stop{
+        {.seconds = 3, .kind = DisruptionKind::producer_stop, .target = "first", .repair = false}};
+    const auto calm = run_motion(aisle_floor(), 1, {}, {.ticks = 2400});
+    CHECK(calm.measured_legs == 1);
+    const auto turned_back = run_motion(aisle_floor(), 1, {}, {.ticks = 2400, .disruptions = stop});
+    REQUIRE(turned_back.disruptions == 1);
+    CHECK(turned_back.measured_legs == 1);
+    CHECK(turned_back.path_length_ratio >= 1);
+    CHECK(turned_back.path_length_ratio < 1.1);
+    const auto cut_short = run_motion(aisle_floor(), 1, {}, {.ticks = 700, .disruptions = stop});
+    CHECK(cut_short.measured_legs == 0);
+    CHECK(cut_short.path_length_ratio == 0);
+}
+
+TEST_CASE("a mover that turns back on the spot is too slow there for its heading to count (#247)") {
+    MotionSettings fine;
+    fine.steps_per_second = 800;
+    const auto run = run_motion(
+        aisle_floor(), 1, fine,
+        {.ticks = 9600,
+         .disruptions = {
+             {.seconds = 3, .kind = DisruptionKind::producer_stop, .target = "first", .repair = false}}});
+    REQUIRE(run.disruptions == 1);
+    CHECK(run.measured_legs == 1);
+    CHECK(run.turning_per_meter == doctest::Approx(0).epsilon(0.001));
+}
+
+TEST_CASE("an operator who holds a mover halfway its detour leaves its leg whole (#247)") {
+    const auto free = run_motion(walled_floor(), 1, {}, {.ticks = 1200});
+    REQUIRE(free.measured_legs == 1);
+    const auto held = run_motion(
+        walled_floor(), 1, {},
+        {.ticks = 1200,
+         .disruptions = {
+             {.seconds = 1.2, .kind = DisruptionKind::mover_failure, .target = "mover", .repair = false},
+             {.seconds = 2.2, .kind = DisruptionKind::mover_failure, .target = "mover", .repair = true}}});
+    REQUIRE(held.disruptions == 2);
+    CHECK(held.measured_legs == 1);
+    CHECK(held.path_length_ratio == doctest::Approx(free.path_length_ratio).epsilon(0.02));
+}
+
+TEST_CASE("a run in which no mover arrives measures no leg (#247)") {
+    const auto run = run_motion(aisle_floor(), 1, {}, {.ticks = 200});
+    CHECK(run.measured_legs == 0);
+    CHECK(run.path_length_ratio == 0);
 }
 
 TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers first touch") {

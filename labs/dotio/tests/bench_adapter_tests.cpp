@@ -14,6 +14,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -329,6 +330,15 @@ TEST_CASE("path smoothing off plays as before, and on smooths the routes it coun
     CHECK(smoothed.fingerprint != plain.fingerprint);
     CHECK(smoothed.turning_per_cell < plain.turning_per_cell);
     CHECK(smoothed.overlap_ticks == 0);
+}
+
+TEST_CASE("the metrics that are zero without data, where less is better, do not count that zero as none") {
+    std::vector<std::string_view> not_measured;
+    for (const auto &metric : BenchMetrics::metrics)
+        if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
+            not_measured.push_back(metric.name);
+    CHECK(not_measured == std::vector<std::string_view>{"pursuit_s", "turning_per_cell", "peak_curvature",
+                                                        "path_length_ratio", "capture_gap"});
 }
 
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
