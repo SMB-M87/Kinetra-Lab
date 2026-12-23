@@ -793,3 +793,200 @@ TEST_CASE("emergency aid never lies behind a wall the player cannot pass, and no
     wait(*dead, 1000, 0);
     CHECK(dropped(*dead).empty());
 }
+
+TEST_CASE("a player who keeps firing on an empty bar gets aid and can fetch it, one who holds fire gets none "
+          "(#478)") {
+    for (const bool firing : {true, false}) {
+        CAPTURE(firing);
+        auto world = testing::walled_world();
+        testing::carve(world->grid(), 150, 140, 150, 150);
+        auto &player = world->get_player();
+        player.mana = 0;
+        for (int tick = 1; tick < 8 * 60; ++tick)
+            play_tick(*world, {.shoot = firing});
+        CHECK(dropped(*world).empty());
+        play_tick(*world, {.shoot = firing});
+        REQUIRE(dropped(*world).size() == (firing ? 1 : 0));
+        if (!firing)
+            continue;
+        const float before = player.mana;
+        player.body.position = dropped(*world)[0].position;
+        world->take_gifts();
+        CHECK(player.mana == before + 30);
+        CHECK(dropped(*world).empty());
+        CHECK(world->taken_gifts().empty());
+    }
+}
+
+TEST_CASE("emergency aid lies 4, 5 or 6 cells down a corridor, each of them at times, and never nearer or "
+          "farther (#478)") {
+    auto world = testing::walled_world();
+    testing::carve(world->grid(), 150, 135, 150, 150);
+    std::set<int> cells;
+    for (int round = 0; round < 60; ++round) {
+        world->get_player().body.position = testing::cell_center(150, 150);
+        wait(*world, 480, 0);
+        REQUIRE(dropped(*world).size() == 1);
+        const auto cell = Grid::cell_of(dropped(*world)[0].position);
+        CHECK(cell.row == 150);
+        cells.insert(150 - cell.column);
+        wait(*world, 45 * 60, 100);
+    }
+    CHECK(cells == std::set{4, 5, 6});
+}
+
+TEST_CASE("a pushed crate leaves its gift where it broke, and lies at its own place again in the next round "
+          "(#478)") {
+    auto world = crate_world();
+    const auto index = crate_with(*world, true);
+    const auto laid = world->get_objects()[index];
+    strike(*world, index);
+    for (int tick = 0; tick < 20; ++tick)
+        world->update_objects(1);
+    const Vec2 pushed = world->get_objects()[index].body.position;
+    REQUIRE(kinetra::length(pushed - laid.body.position) > 1);
+    strike(*world, index);
+    REQUIRE(dropped(*world).size() == 1);
+    CHECK(dropped(*world)[0].position == pushed);
+    world->reset();
+    CHECK(dropped(*world).empty());
+    const auto again = std::ranges::find_if(world->get_objects(), [&](const Crates::Crate &crate) {
+        return crate.row == laid.row && crate.column == laid.column;
+    });
+    REQUIRE(again != world->get_objects().end());
+    CHECK(again->body.position == laid.body.position);
+    CHECK(again->body.velocity == Vec2{});
+    CHECK(again->gift == laid.gift);
+}
+
+TEST_CASE("of three bolts in one tick two break a cracked crate and the third flies on, and the crate covers "
+          "the enemy behind it (#478)") {
+    auto world = crate_world();
+    world->settings().kill_gift_chance = 0;
+    const auto index = crate_with(*world, true);
+    const auto count = world->get_objects().size();
+    const Vec2 at = world->get_objects()[index].body.position;
+    auto &enemy = testing::wake(*world, 0, at + Vec2{48, 0});
+    enemy.hits_remaining = 2;
+    for (int bolt = 0; bolt < 2; ++bolt)
+        world->add_bolt(at - Vec2{40, 0}, {120, 0});
+    world->update_bolts(1);
+    CHECK(world->get_objects().size() == count - 1);
+    CHECK(dropped(*world).size() == 1);
+    CHECK(enemy.hits_remaining == 2);
+    world->add_bolt(at - Vec2{40, 0}, {120, 0});
+    world->update_bolts(1);
+    CHECK(enemy.hits_remaining == 1);
+    CHECK(dropped(*world).size() == 1);
+
+    auto three = crate_world();
+    for (int bolt = 0; bolt < 3; ++bolt)
+        three->add_bolt(at - Vec2{40, 0}, {30, 0});
+    three->update_bolts(1);
+    int flying = 0;
+    for (const auto &bolt : three->get_bolts())
+        flying += bolt.is_active;
+    CHECK(flying == 1);
+    CHECK(dropped(*three).size() == 1);
+}
+
+TEST_CASE("enemies that fall in one tick each leave their gift at their own place (#478)") {
+    auto world = testing::fixture();
+    world->add_enemy({850, 550}, {550, 550}, 8);
+    world->get_enemies()[1].initialize();
+    world->settings().kill_gift_chance = 1;
+    const std::set<std::pair<float, float>> places{{1250, 1150}, {1250, 2150}};
+    std::size_t slot = 0;
+    for (const auto &[x, y] : places) {
+        testing::wake(*world, slot++, {x, y}).hits_remaining = 1;
+        world->add_bolt(Vec2{x, y} - Vec2{40, 0}, {40, 0});
+    }
+    world->update_bolts(1);
+    CHECK(world->round_kills() == 2);
+    std::set<std::pair<float, float>> lying;
+    for (const auto &gift : world->gifts())
+        lying.insert({gift.position.x, gift.position.y});
+    CHECK(lying == places);
+}
+
+TEST_CASE(
+    "a crate keeps its first hit while the window shifts, and a broken one stays away in negative cells "
+    "too (#478)") {
+    auto world = crate_world();
+    const Vec2 home = world->get_player().body.position;
+    const Vec2 away = home - Vec2{12800, 12800};
+    go_to(*world, away);
+    const auto corner = world->window_corner();
+    REQUIRE(corner.row < 0);
+    REQUIRE(corner.column < 0);
+    const auto all = crate_cells(*world);
+    for (const auto &crate : world->get_objects())
+        CHECK(crate.gift == crate_gift(42, {crate.row, crate.column}));
+    const auto &crates = world->get_objects();
+    const auto found = std::ranges::find_if(crates, [](const Crates::Crate &crate) {
+        return crate.gift && crate.row < 0 && crate.column < 0 && crate.body.position.x > 5000 &&
+               crate.body.position.x < 11000;
+    });
+    REQUIRE(found != crates.end());
+    const math::GridEntry struck{found->row, found->column};
+    const auto index_of = [&] {
+        return std::size_t(std::ranges::find_if(crates,
+                                                [&](const Crates::Crate &crate) {
+                                                    return crate.row == struck.row &&
+                                                           crate.column == struck.column;
+                                                }) -
+                           crates.begin());
+    };
+    strike(*world, index_of());
+    go_to(*world, away + Vec2{3200, 0});
+    REQUIRE(world->window_corner() != corner);
+    REQUIRE(index_of() < crates.size());
+    CHECK(crates[index_of()].hits == 1);
+    strike(*world, index_of());
+    CHECK(index_of() == crates.size());
+    REQUIRE(dropped(*world).size() == 1);
+    CHECK(kinetra::length(dropped(*world)[0].position -
+                          Grid::center_of({struck.row - world->window_corner().row,
+                                           struck.column - world->window_corner().column})) < 1);
+    go_to(*world, home + Vec2{40000, 0});
+    go_to(*world, away);
+    auto left = all;
+    left.erase({struck.row, struck.column, true});
+    REQUIRE(world->window_corner() == corner);
+    CHECK(crate_cells(*world) == left);
+}
+
+TEST_CASE(
+    "a broken crate comes back at its own place when the player dies far from it and the next round starts "
+    "at once (#478)") {
+    auto world = crate_world();
+    const auto &crates = world->get_objects();
+    const auto index = crate_with(*world, true);
+    const auto crate = crates[index];
+    strike(*world, index);
+    strike(*world, index);
+    const Vec2 view{100, 100}, loaded{1500, 1500};
+    const auto cell = Grid::cell_of(crate.body.position);
+    const int row = std::clamp(cell.row, 50, 100), column = cell.column > 77 ? 50 : 100;
+    const Vec2 far = testing::cell_center(row, column);
+    auto &player = world->get_player();
+    player.body.position = far;
+    world->stream_enemies(far, view, view, loaded);
+    testing::carve(world->grid(), row, column, row, column);
+    player.health = 1;
+    auto &enemy = testing::wake(*world, 0, far + Vec2{20, 0});
+    testing::enter(enemy, testing::AiState::kamikaze);
+    GameTick game;
+    for (int tick = 0; tick < 3 && world->reset_count() == 0; ++tick) {
+        Vec2 aim = far;
+        const TickInput input;
+        TickContext context{*world, input, aim};
+        game.run(context);
+    }
+    REQUIRE(world->reset_count() == 1);
+    world->stream_enemies(crate.body.position, view, view, loaded);
+    const auto back = std::ranges::find_if(crates, [&](const Crates::Crate &each) {
+        return each.row == crate.row && each.column == crate.column;
+    });
+    CHECK((back == crates.end() || back->body.position == crate.body.position));
+}
