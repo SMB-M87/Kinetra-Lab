@@ -654,6 +654,8 @@ Simulation Simulation::restored(std::istream &in) {
             invalid("a loaded body names no body");
     if (scenario == Scenario::terrain && !s.rules_.rules().empty())
         invalid("Terrain's streaming changes its agents, so it cannot run rules");
+    if (scenario == Scenario::terrain && s.showcase_runner().showcase())
+        invalid("Terrain's streaming changes its agents, so it cannot run a showcase");
     const auto agents = std::as_const(s.population_).agents();
     const auto travellers = s.rules_.travellers();
     if (travellers.size() > agents.size() ||
