@@ -8,6 +8,7 @@ Evo answers some questions and raises more. This page collects those that nobody
 - [What does a school teach?](#what-does-a-school-teach)
 - [Hunters and calls](#hunters-and-calls)
 - [Worn ground and seasons](#worn-ground-and-seasons)
+- [Carcasses and growth](#carcasses-and-growth)
 - [Learning](#learning)
 - [The window, films and files](#the-window-films-and-files)
 - [Speed](#speed)
@@ -53,6 +54,14 @@ When two copies of the same brain fight a duel, chance decides who wins. An expe
 **Should a group without a home feel the winter?** It does not, because seasons move food and add none. Letting it feel winter would give the open world more food in a year. Whether a year of twenty minutes is too long for one sitting is open as well.
 
 **The measurement cannot be repeated from the repository alone.** The program takes no other numbers for the ground from the command line, and an observed run does not say which cells a tribe uses.
+
+## Carcasses and growth
+
+**The window does not show them.** With [carcasses or growth](Evo-carcasses-and-growth) on, bodies are not drawn, and a child is drawn and picked at full size.
+
+**Are the rules right?** Whether a minute is the right time for a body to lie, whether grazers should eat from their own dead, and whether a body should feed the ground more than it does, is for those who watch it to say.
+
+**A child can knock on the gate by growing.** One that stands still beside the closed gate of the large world counts as one hit on it when its body grows into it.
 
 ## Learning
 

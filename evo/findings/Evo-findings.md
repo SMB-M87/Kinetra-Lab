@@ -11,12 +11,13 @@ Evo is a world in which nobody tells the creatures what to do. That makes it a p
 - [Crafts and work](#crafts-and-work)
 - [One line, its nights and the river](#one-line-its-nights-and-the-river)
 - [Worn ground and seasons](#worn-ground-and-seasons)
+- [Carcasses and growing children](#carcasses-and-growing-children)
 - [Options of version 0.3.0](#options-of-version-030)
 - [Speed](#speed)
 
 [Evo](Evo) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and food in patches](Evo-findings-calls) · [What fire, fields and engines are worth](Evo-findings-crafts) · [How fast one line grows](Evo-findings-line) · [What the night does to one line](Evo-findings-night) · [Do creatures learn the ford?](Evo-findings-river) · [Which v0.3.0 options became the default](Evo-findings-options)
+Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and food in patches](Evo-findings-calls) · [What fire, fields and engines are worth](Evo-findings-crafts) · [How fast one line grows](Evo-findings-line) · [What the night does to one line](Evo-findings-night) · [Do creatures learn the ford?](Evo-findings-river) · [What carcasses and growing children do](Evo-findings-carcasses) · [Which v0.3.0 options became the default](Evo-findings-options)
 
 ## In short
 
@@ -28,6 +29,7 @@ Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and foo
 - **One creature founds a village in minutes**, and needs a sparse meadow to stay a family you can follow.
 - **A family that knows its ford walks straighter to it**, but one generation does no better than the last.
 - **Worn ground kills families and does not move them.**
+- **Carcasses keep a few more creatures alive; children that start small cost families**, unless there are carcasses too.
 
 ## How to read a measurement
 
@@ -74,6 +76,10 @@ On the river map, knowing the way first made trips more direct but starved whole
 - **Seasons alone do no harm.** In the open world more creatures live with them, probably because less food is lost to the limit on how much may lie there.
 
 So [both stay off](Evo-decisions-world-ground#why-both-are-off). Eight seeds from each start are too few for such a question: two sets of the *same* world differ more than the bar allowed in over half of the draws. Where all tables are, and what they were measured with, is in the [record of the measurement](History-evo-ground); [the experiment files](Tools-evo_observe-experiments#the-ground-and-the-seasons) repeat a part of it.
+
+## Carcasses and growing children
+
+With carcasses about three more creatures live in a family's world. Growth alone lets more families die out, on ordinary and on worn ground. Together they do no harm that 256 families can show, and on worn ground they save some. [What carcasses and growing children do](Evo-findings-carcasses)
 
 ## Options of version 0.3.0
 

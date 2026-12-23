@@ -113,6 +113,7 @@
 - [Evo's river between a tribe and its stone](Evo-habitats-river)
 - [Evo's one large world and its four starts](Evo-habitats-regions)
 - [Evo's ground that wears, and its seasons](Evo-ground)
+- [What Evo's dead leave behind, and how its children grow](Evo-carcasses-and-growth)
 - [How Evo's creatures build a village](Evo-settling)
 - [The crafts a tribe in Evo can learn](Evo-settling-crafts)
 
@@ -156,6 +157,7 @@
 - [Why Evo's brains and schools work this way](Evo-decisions-minds)
 - [Why Evo's world and its bodies work this way](Evo-decisions-world)
 - [Why Evo's ground and seasons work this way](Evo-decisions-world-ground)
+- [Why Evo's carcasses and growing children work this way](Evo-decisions-world-carcasses)
 - [Why Evo's camps, crafts and river work this way](Evo-decisions-settling)
 - [Why Evo's files and codes look as they do](Evo-decisions-formats)
 - [Why Evo has one large world, and an end to a run](Evo-decisions-line)
@@ -174,6 +176,7 @@
 - [How fast one family grows in Evo](Evo-findings-line)
 - [What the night does to one family in Evo](Evo-findings-night)
 - [Do Evo's creatures learn the ford?](Evo-findings-river)
+- [What carcasses and growing children do to Evo's families](Evo-findings-carcasses)
 - [Which v0.3.0 options became Evo's default](Evo-findings-options)
 
 </details>

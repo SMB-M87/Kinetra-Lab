@@ -42,6 +42,7 @@ flowchart LR
     Feet -->|wear| Cell
     Kiln["Smoke of a working kiln"] -->|wears| Cell
     Fire["Ash of a burning fire"] -->|feeds| Cell
+    Dead["A carcass"] -->|feeds| Cell
     Rest["Rest"] -->|"back to its own richness"| Cell
     Cell -->|"on: where food falls"| Food
     Cell -->|"on: how fast it ripens"| Field
@@ -52,6 +53,8 @@ flowchart LR
 **A meal** wears the cell where the food lay. The amount is chosen so that a meadow whose food is all eaten, evenly, just keeps up. Ground gets poor where a family eats more than that share. In a world of sparse food each piece therefore wears more. If you turn down the [FOOD rule](Evo-rules), a wild piece wears more in proportion, so the balance stays the same. A piece from a field or from the store beyond a gate always wears one ordinary meal, and food from your hand wears nothing.
 
 **Feet, smoke and ash** are counted in seconds of recovery. Each creature in a cell takes back a fifth, so five of them stop it from healing and six wear it. A working kiln takes one and a half in every cell its smoke touches. A burning fire gives one and a half to the cell of its camp, so that cell can become richer than ordinary.
+
+**A carcass**, in a world [where the dead lie](Evo-carcasses-and-growth#what-returns-to-the-ground), feeds the cell under it a little each second.
 
 ## How the ground decides where food falls
 

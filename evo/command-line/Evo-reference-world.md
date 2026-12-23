@@ -16,7 +16,7 @@ These options decide what kind of world you get: where it lies, who lives in it,
 
 ## The place and its food
 
-[Habitats](Evo-habitats) explains the places and patches, [A star and plants](Evo-bodies-and-ecology-plants) the ecology, [Ground and seasons](Evo-ground) the two layers.
+[Habitats](Evo-habitats) explains the places and patches, [A star and plants](Evo-bodies-and-ecology-plants) the ecology, [Ground and seasons](Evo-ground) those two, and [Carcasses and growth](Evo-carcasses-and-growth) the last two.
 
 | Option | Meaning | Default |
 | --- | --- | --- |
@@ -25,9 +25,11 @@ These options decide what kind of world you get: where it lies, who lives in it,
 | `--start NAME` | With `--habitat regions`, where the founders begin: `meadow`, `maze`, `rift` or `river` | `meadow` |
 | `--tools` | Loose stones and wedges; needs `--habitat rift` | off |
 | `--patches` | Food grows in three patches that wilt and move; shorter smell, farther hearing | off |
-| `--ecology pieces` or `flow` | Food appears from nothing, or grows on plants under a star. Flow refuses `--patches`, `--ground`, `--seasons` and the large world | `pieces` |
+| `--ecology pieces` or `flow` | Food appears from nothing, or grows on plants under a star. Flow refuses `--patches`, `--ground`, `--seasons`, `--carcasses`, `--growth` and the large world | `pieces` |
 | `--ground on`, `watch` or `off` | Use wears the ground and food follows it; `watch` wears it without effect, for comparison | `off` |
 | `--seasons on` or `off` | A year in which wild food rises and falls, with north and south in turn | `off` |
+| `--carcasses on` or `off` | The dead lie for a minute, are eaten from and feed the ground | `off` |
+| `--growth on` or `off` | A child starts at half its size and grows; best used only [with carcasses and the ground on](Evo-carcasses-and-growth#asking-for-them) | `off` |
 | `--no-across` | Where a river lies: nobody learns the ford, for comparison | it is learned |
 
 ## Who founds it

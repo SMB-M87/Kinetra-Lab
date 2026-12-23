@@ -12,6 +12,7 @@ A world of creatures that eat, crash into each other and die has no "right answe
 - [The closed ecology](#the-closed-ecology)
 - [Patches, the rift and tools](#patches-the-rift-and-tools)
 - [The ground and the seasons](#the-ground-and-the-seasons)
+- [Carcasses and growth](#carcasses-and-growth)
 
 [Evo: tests](Evo-tests) · [Documentation index](Home)
 
@@ -85,6 +86,18 @@ The rift is a meadow with a gate that breaks under enough pressure. Its cases fo
 - **A refused piece counts nowhere**, on poor ground, in a full world, and in patches, also in one that lies in a wall.
 - **A restored world goes on** as the stored one in every habitat, and each kind of bad `layers` line is refused.
 
-`kinetra_evo_world_check` holds three recorded worlds: the open world with a ground, the same with seasons too, and the large world with both. That last one has no patches, so a change to patches with seasons shows only in `climate_tests`.
+`kinetra_evo_world_check` holds three recorded worlds with these layers: the open world with a ground, the same with seasons too, and the large world with both. That last one has no patches, so a change to patches with seasons shows only in `climate_tests`.
+
+## Carcasses and growth
+
+[Carcasses and growth](Evo-carcasses-and-growth) move energy between the dead, the living and the ground, so the first question is again whether it adds up.
+
+- **Nothing is lost.** After ten minutes with hunters, what the dead left equals what was eaten, returned and still lies there ([carcass_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/carcass_tests.cpp)).
+- **Each cause and each eater has a scene:** starved, aged and caught; a hungry grazer, a hunter with room, two at one body, and a hunter of the night that must leave it alone.
+- **A child** has the size, speed and store of its age, and breeds only from 80% of its size ([growth_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/growth_tests.cpp)).
+- **A growing body never ends up in a wall**, beside a rock, an edge or the closed gate, or where it has no room ([births_deaths_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/births_deaths_tests.cpp)).
+- **Off is off, and a stored world goes on** as the one that ran on. Damaged files are refused.
+
+`kinetra_evo_world_check` records one world with both, the open world with a ground and seasons.
 
 Not covered: how evolution goes over long runs. That is [measured](Evo-findings).
