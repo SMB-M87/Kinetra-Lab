@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -194,6 +195,23 @@ void check_catch(const evo::World &world, const Before &before, const evo::Story
         CHECK(living->eaten > hunter->eaten);
 }
 
+void check_meals(const evo::World &world, const Before &before, std::span<const evo::Story> lives) {
+    const auto eaten = [&](std::uint32_t id) {
+        if (const auto *living = Before::find(world.creatures(), id))
+            return living->eaten;
+        const auto death = std::ranges::find(world.deaths(), id, &evo::Death::id);
+        REQUIRE(death != world.deaths().end());
+        return death->eaten;
+    };
+    for (const auto &hunter : before.creatures) {
+        const auto named = std::ranges::count_if(lives, [&](const evo::Story &story) {
+            return story.kind == StoryKind::caught && story.subject == hunter.id;
+        });
+        if (named > 0)
+            CHECK(static_cast<std::uint32_t>(named) <= eaten(hunter.id) - hunter.eaten);
+    }
+}
+
 struct Told {
     std::vector<evo::Story> stories;
     std::size_t most_camps{};
@@ -262,6 +280,7 @@ void watch_tick(evo::World &world, evo::Stories &stories, Told &told,
         CHECK(story->place == creature.position);
     }
     CHECK(lives.size() == expected);
+    check_meals(world, before, lives);
     told.stories.insert(told.stories.end(), fresh.begin(), fresh.end());
     for (const auto &camp : world.camps())
         told.most_camps = std::max(told.most_camps, static_cast<std::size_t>(std::ranges::count(
@@ -484,6 +503,12 @@ TEST_CASE(
             ticks.insert(story.tick);
         }
     CHECK(eaters.size() > ticks.size());
+}
+
+TEST_CASE("a hunter is named for no more catches than it ate in a tick (#647)") {
+    auto world = hunt(hunting_ground(), 12);
+    const auto told = watch(world, 5);
+    CHECK(told.count(StoryKind::caught) > 0);
 }
 
 TEST_CASE("a night without a fire is told at the tribe's cold camp, or at its oldest grazer without one "
@@ -1243,4 +1268,317 @@ TEST_CASE("two huts raised at one camp in one tick are each told at their own pl
             places.push_back(story.place);
     CHECK(places[0] == camp.huts[standing]);
     CHECK(places[1] == camp.huts[standing + 1]);
+}
+
+namespace {
+
+struct LastTick {
+    std::vector<evo::Creature> creatures;
+    std::vector<evo::Camp> camps;
+    std::vector<evo::Event> events;
+    std::vector<evo::Story> stories, lived_on;
+
+    const evo::Story *told(StoryKind kind) const { return find(stories, kind); }
+    const evo::Story *true_story(StoryKind kind) const { return find(lived_on, kind); }
+
+    static const evo::Story *find(const std::vector<evo::Story> &stories, StoryKind kind) {
+        const auto found = std::ranges::find(stories, kind, &evo::Story::kind);
+        return found == stories.end() ? nullptr : &*found;
+    }
+};
+
+std::vector<evo::Story> events_of_tick(const evo::World &world, const evo::Stories &stories) {
+    std::vector<evo::Story> told;
+    std::ranges::copy_if(stories.recent(), std::back_inserter(told), [&](const evo::Story &story) {
+        return of_chronicle(story) && story.tick + 1 == world.ticks();
+    });
+    return told;
+}
+
+LastTick all_die_at(evo::WorldSettings settings, std::uint32_t seed,
+                    const std::vector<evo::Founder> &founders, int ticks) {
+    settings.lifespan = 1000;
+    evo::World survivors(settings, seed, founders);
+    settings.lifespan = (static_cast<float>(ticks) + 0.5f) * settings.tick_seconds;
+    evo::World world(settings, seed, founders);
+    evo::Stories whole, late, lived_on;
+    whole.observe(world);
+    for (int tick = 0; tick < ticks; ++tick) {
+        world.tick();
+        whole.observe(world);
+    }
+    evo::testing::run(survivors, ticks);
+    lived_on.observe(survivors);
+    late.observe(world);
+    const Before before(world);
+    REQUIRE(survivors.chronicle().size() == before.events);
+    world.tick();
+    survivors.tick();
+    whole.observe(world);
+    late.observe(world);
+    lived_on.observe(survivors);
+    REQUIRE(world.creatures().empty());
+    REQUIRE(world.camps().empty());
+
+    LastTick last{.creatures = before.creatures,
+                  .camps = before.camps,
+                  .events = {},
+                  .stories = events_of_tick(world, whole),
+                  .lived_on = events_of_tick(survivors, lived_on)};
+    const auto events = world.chronicle().subspan(before.events);
+    last.events.assign(events.begin(), events.end());
+    REQUIRE(last.stories.size() == events.size());
+    const auto begun_late = events_of_tick(world, late);
+    REQUIRE(begun_late.size() == events.size());
+    for (std::size_t index = 0; index < events.size(); ++index) {
+        const auto &story = last.stories[index], &other = begun_late[index];
+        CHECK(same(story, events[index]));
+        CHECK(other.kind == story.kind);
+        CHECK(other.place == story.place);
+        CHECK(other.subject == story.subject);
+        CHECK(other.first == story.first);
+        CHECK(other.score == doctest::Approx(story.score));
+    }
+    return last;
+}
+
+std::vector<evo::Founder> of_know_how(std::uint8_t know_how) {
+    return {{chaser(), 2, evo::Role::grazer, evo::Handicap::none, know_how}};
+}
+
+}
+
+TEST_CASE("a camp founded in the tick in which its tribe dies out is told at a grazer that could found it, "
+          "and names it only when no other could (#647)") {
+    struct Case {
+        std::uint32_t seed;
+        int ticks;
+        bool named;
+    };
+    for (const auto &[seed, ticks, named] : {Case{10, 180, false}, Case{53, 120, true}}) {
+        CAPTURE(seed);
+        const auto last = all_die_at(settlers(3), seed, of_know_how(0), ticks);
+        REQUIRE(last.events.size() == 2);
+        const auto *founded = last.told(StoryKind::camp_founded), *left = last.told(StoryKind::camp_left);
+        REQUIRE((founded && left));
+        const auto *truth = last.true_story(StoryKind::camp_founded);
+        REQUIRE(truth);
+        CHECK(founded->subject.has_value() == named);
+        if (named) {
+            CHECK(founded->subject == truth->subject);
+            CHECK(founded->place == truth->place);
+        }
+        CHECK(left->place == founded->place);
+        const auto founder = std::ranges::find(last.creatures, founded->place, &evo::Creature::position);
+        REQUIRE(founder != last.creatures.end());
+        CHECK(founder->carried[0] + founder->carried[1] > 0);
+    }
+}
+
+TEST_CASE("a craft found, a fire lit and a building raised in the tick in which their tribe dies out are "
+          "told at their camp, the craft by its finder or by nobody (#647)") {
+    struct Case {
+        std::uint32_t seed;
+        int ticks;
+        std::uint8_t know_how;
+        std::size_t events;
+    };
+    std::size_t crafts = 0, named = 0, fires = 0, buildings = 0;
+    for (const auto &[seed, ticks, know_how, events] :
+         {Case{4, 1320, 0, 3}, Case{56, 1260, 0, 3}, Case{10, 600, fire, 2}, Case{14, 1200, fire, 3},
+          Case{5, 1860, fire, 3}, Case{5, 2760, fire, 2}, Case{1, 2220, fire, 3}, Case{2, 2160, fire, 3},
+          Case{10, 2700, fire, 2}}) {
+        CAPTURE(seed);
+        CAPTURE(ticks);
+        auto settings = settlers(3);
+        if (know_how != 0) {
+            settings.crafts = 7;
+            settings.craft_chance = 0.5f;
+            settings.fire_wood_seconds = 1e6f;
+        }
+        const auto last = all_die_at(settings, seed, of_know_how(know_how), ticks);
+        REQUIRE(last.events.size() == events);
+        REQUIRE(last.camps.size() == 1);
+        const auto center = last.camps[0].center;
+        for (const auto &story : last.stories) {
+            if (story.kind == StoryKind::craft_found) {
+                const auto *truth = last.true_story(StoryKind::craft_found);
+                REQUIRE(truth);
+                CHECK(kinetra::distance(story.place, center) < settings.camp_radius);
+                if (story.subject) {
+                    CHECK(story.subject == truth->subject);
+                    CHECK(story.place == truth->place);
+                }
+                ++crafts;
+                named += story.subject ? 1u : 0u;
+            } else {
+                CHECK(story.place == center);
+                CHECK_FALSE(story.subject);
+                fires += story.kind == StoryKind::fire_lit ? 1u : 0u;
+                buildings += story.kind == StoryKind::built ? 1u : 0u;
+            }
+        }
+    }
+    CHECK(crafts > named);
+    CHECK(named > 0);
+    CHECK(fires > 1);
+    CHECK(buildings > 1);
+}
+
+TEST_CASE("a camp founded, lit and left in one tick is told whole at its founder (#647)") {
+    auto settings = settlers(3);
+    settings.fire_wood = settings.hearth_stones = 1;
+    settings.discovery_chance = 0.5f;
+    const auto last = all_die_at(settings, 53, of_know_how(0), 120);
+    REQUIRE(last.camps.empty());
+    REQUIRE(last.events.size() == 4);
+    const auto *truth = last.true_story(StoryKind::camp_founded);
+    REQUIRE(truth);
+    for (const auto kind :
+         {StoryKind::camp_founded, StoryKind::craft_found, StoryKind::fire_lit, StoryKind::camp_left}) {
+        const auto *story = last.told(kind);
+        REQUIRE(story);
+        CHECK(story->place == truth->place);
+        const bool who = kind == StoryKind::camp_founded || kind == StoryKind::craft_found;
+        CHECK(story->subject == (who ? truth->subject : std::nullopt));
+    }
+}
+
+TEST_CASE("the first way across in the tick in which its tribe dies out is told at the camp of the stone "
+          "(#647)") {
+    auto settings = evo::regions_settings(evo::Region::river);
+    settings.founders = settings.population_limit = 6;
+    settings.night.on = false;
+    settings.rescue_below = settings.hunter_rescue_below = 0;
+    settings.material_per_second = 4;
+    settings.rest_cost = settings.speed_cost = 0;
+    const auto last = all_die_at(settings, 126, evo::graduate_founders(evo::stored_schools()), 2100);
+    REQUIRE(last.camps.size() == 3);
+    const auto *story = last.told(StoryKind::crossed), *truth = last.true_story(StoryKind::crossed);
+    REQUIRE((story && truth));
+    CHECK(story->place == truth->place);
+    CHECK_FALSE(story->subject);
+}
+
+TEST_CASE("a fire that burns out in the tick in which its tribe dies out is told there, not at a camp that "
+          "still had wood (#647)") {
+    auto settings = settlers(8);
+    settings.half_extents = {24, 16};
+    settings.fire_wood_seconds = 0.5f;
+    settings.sense.radii = evo::WorldSettings{}.sense.radii;
+    const auto last =
+        all_die_at(settings, 26, {{chaser(), 0, evo::Role::grazer, evo::Handicap::none, fire}}, 2220);
+    REQUIRE(std::ranges::count_if(last.camps, &evo::Camp::fire) > 1);
+    const auto *story = last.told(StoryKind::fire_out), *truth = last.true_story(StoryKind::fire_out);
+    REQUIRE((story && truth));
+    CHECK_FALSE(truth->place == std::ranges::find_if(last.camps, &evo::Camp::fire)->center);
+    CHECK(story->place == truth->place);
+}
+
+TEST_CASE("a fire lit in the tick in which its tribe dies out is told where a grazer stood, not at the first "
+          "cold camp (#647)") {
+    auto settings = settlers(8);
+    settings.half_extents = {24, 16};
+    settings.fire_wood_seconds = 0.5f;
+    settings.sense.radii = evo::WorldSettings{}.sense.radii;
+    const auto last =
+        all_die_at(settings, 7, {{chaser(), 0, evo::Role::grazer, evo::Handicap::none, fire}}, 2940);
+    const auto *story = last.told(StoryKind::fire_lit), *truth = last.true_story(StoryKind::fire_lit);
+    REQUIRE((story && truth));
+    const auto cold = std::ranges::find(last.camps, false, &evo::Camp::fire);
+    REQUIRE(cold != last.camps.end());
+    CHECK_FALSE(truth->place == cold->center);
+    CHECK(story->place == truth->place);
+}
+
+TEST_CASE("an event of a tribe's last tick counts for the rarity of the next, as for a watcher that begins "
+          "after it (#647)") {
+    evo::Body small;
+    small.size = 0.5f;
+    auto settings = settlers(6);
+    settings.half_extents = {32, 20};
+    settings.lifespan = 420.5f * settings.tick_seconds / std::sqrt(small.size);
+    evo::World world(settings, 1,
+                     std::vector<evo::Founder>{
+                         {chaser(), 0, evo::Role::grazer, evo::Handicap::none, 0, small}, {chaser(), 1}});
+    evo::Stories whole, late;
+    whole.observe(world);
+    for (int tick = 0; tick <= 420; ++tick) {
+        world.tick();
+        whole.observe(world);
+    }
+    const auto told = events_of_tick(world, whole);
+    REQUIRE(std::ranges::count(told, StoryKind::camp_founded, &evo::Story::kind) == 1);
+    REQUIRE(std::ranges::count(told, StoryKind::camp_left, &evo::Story::kind) > 0);
+    late.observe(world);
+    std::size_t compared = 0;
+    for (int tick = 0; tick < 600; ++tick) {
+        world.tick();
+        whole.observe(world);
+        late.observe(world);
+        const auto expected = events_of_tick(world, late), actual = events_of_tick(world, whole);
+        REQUIRE(actual.size() == expected.size());
+        for (std::size_t index = 0; index < actual.size(); ++index) {
+            CHECK(actual[index].kind == expected[index].kind);
+            CHECK(actual[index].first == expected[index].first);
+            CHECK(actual[index].score == doctest::Approx(expected[index].score));
+            compared += actual[index].kind == StoryKind::camp_founded ? 1u : 0u;
+        }
+    }
+    CHECK(compared > 0);
+}
+
+TEST_CASE("a named line whose first member dies in its first tick is told with the next one that lives "
+          "(#647)") {
+    auto settings = bare(4, 60);
+    settings.population_limit = 200;
+    evo::World world(settings, 3, std::vector<evo::Founder>{{chaser(), 0}, {chaser(), 1, evo::Role::hunter}});
+    evo::Stories stories;
+    stories.observe(world);
+    const auto tribe = world.admit_line({chaser(), 0}, "Ada");
+    const auto first = world.arrivals()[tribe - evo::first_newcomer_tribe]->first;
+    world.tick();
+    stories.observe(world);
+    REQUIRE_FALSE(Before::find(world.creatures(), first));
+    const auto member = std::ranges::find(world.creatures(), tribe, &evo::Creature::tribe);
+    REQUIRE(member != world.creatures().end());
+    REQUIRE(std::ranges::count(stories.recent(), StoryKind::newcomer, &evo::Story::kind) == 1);
+    const auto story = std::ranges::find(stories.recent(), StoryKind::newcomer, &evo::Story::kind);
+    CHECK(story->subject == member->id);
+    CHECK(story->place == member->position);
+    CHECK(story->tribe == tribe);
+    CHECK((story->first && story->named));
+}
+
+TEST_CASE("a line that dies out in its first tick is not told, because nobody saw where it was, but it "
+          "counts for first and for rarity (#647)") {
+    evo::Founder small{chaser(), 0};
+    small.body.size = 0.5f;
+    auto settings = bare(1, 0);
+    settings.lifespan = 1.25f * settings.tick_seconds;
+    evo::World world(settings, 1, std::vector<evo::Founder>{{chaser(), 0}});
+    evo::Stories stories;
+    stories.observe(world);
+    const auto tribe = world.admit_line(small, "Ada");
+    world.tick();
+    stories.observe(world);
+    REQUIRE(world.deaths().size() == evo::newcomer_count);
+    REQUIRE(std::ranges::all_of(world.deaths(), [&](const evo::Death &death) {
+        return death.tribe == tribe && death.cause == evo::Cause::aged;
+    }));
+    CHECK(stories.recent().empty());
+    REQUIRE(world.creatures().size() == 1);
+    const auto place = world.creatures()[0].position;
+    world.admit_line({chaser(), 0}, "Bo");
+    world.tick();
+    stories.observe(world);
+    const auto told = stories.recent();
+    REQUIRE(told.size() == 2);
+    CHECK(told[0].kind == StoryKind::old_age);
+    CHECK(told[0].place == place);
+    CHECK_FALSE(told[0].first);
+    CHECK(told[0].score == doctest::Approx(2.0 / static_cast<double>(1 + evo::newcomer_count)));
+    CHECK(told[1].kind == StoryKind::newcomer);
+    CHECK_FALSE(told[1].first);
+    CHECK(told[1].score == doctest::Approx(4));
 }

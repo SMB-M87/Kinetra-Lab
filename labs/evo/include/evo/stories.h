@@ -70,6 +70,7 @@ class Stories {
         Role role{Role::grazer};
         std::uint32_t eaten{};
         std::uint8_t know_how{};
+        int held{};
         bool stone_across{};
     };
 
@@ -78,6 +79,7 @@ class Stories {
     void begin(const World &world);
     void remember(const World &world);
     void tell(Story story, std::span<const std::uint32_t> named);
+    void pass_over(const Story &story);
     bool &told(const Story &story);
 
     static constexpr std::size_t variants = 8;
