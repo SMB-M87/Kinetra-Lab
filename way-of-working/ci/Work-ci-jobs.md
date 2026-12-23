@@ -34,7 +34,7 @@ All parts of a job run side by side, and one that fails does not stop the others
 
 Five parts, on Ubuntu 24.04 with the compiler that comes with it. Each has its own machine, and the sanitizers have two:
 
-- **build** checks the formatting and the links, builds the logic without a window, and then builds everything and runs the tests. The labs draw with software, so no graphics card is needed. It also checks that tests get their keys and clicks from a [made-up input](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests) and never from the real machine.
+- **build** checks the formatting and the links, builds the logic without a window, and then builds everything and runs the tests. The labs draw with software, so no graphics card is needed. It also checks that tests get their keys and clicks from a [made-up input](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests) and never from the real machine. At the end it checks that [no quick test has become slow](Work-agent-guide-verification-quick#the-check-in-ci).
 - **clang-tidy** looks for likely mistakes in the C++ files that changed ([clang-tidy](Tools-tidy)).
 - **sanitizers** runs the tests in a build that watches every access to memory. It finds faults that otherwise may do no visible harm for a long time. The entries `sanitizers-1` and `sanitizers-2` each build everything and run half of the tests.
 - **fuzz** feeds i4sim's readers of factory floors with damaged files for 20 seconds. They may refuse such a file, but not crash.
