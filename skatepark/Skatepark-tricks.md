@@ -81,7 +81,7 @@ A grind is a slide of the engine: the lab only says when the board [may catch an
 - **Collect the events of every step.** A frame can take several steps, and an event is told once.
 - **A restart ends a grind without an event.** Whatever lasts as long as a grind follows `Rider::grinding()`.
 - **Count with `tricks.landed`, not with `tricks.last`.** The same trick twice changes only the first. A grind and a flip that land in one step add two: `last` is then the flip, and `grind_landed` in the events holds the grind.
-- **A grinding board may touch nothing with its wheels,** and still is not in the air.
+- **A board may touch nothing with its wheels and still not be in the air:** while it grinds, and while it lies on an edge with its underside. Neither counts time in the air, and no trick starts there.
 - **`airborne()` is already true for a tick while the rider crouches,** because the wheels lose their load. Whoever waits for a jump also looks at the height.
 - **A ride without tricks keeps its fingerprint.** The trick state counts only once there is one.
 
