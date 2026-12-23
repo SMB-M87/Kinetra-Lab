@@ -55,6 +55,8 @@ On endless land a family of ten can scatter until nobody has the three stones fo
 
 The night's hunters come in around a living grazer, wherever that is.
 
+All ground here is equally good, unless you ask for [a ground that wears](Evo-ground#places-with-a-ground-of-their-own): then the maze is poorer, the rift richer, and the river bank heals faster.
+
 ## Walls and what lies behind them
 
 In the small maze a creature is drawn to food straight through a wall. Families died there: a grazer pressed against the wall until it starved. In the large world a creature smells nothing behind a stone wall, neither food nor wood, stone or prey. A camp, a fire or a ford it knows does not draw it either while a wall stands between. Water hides nothing.

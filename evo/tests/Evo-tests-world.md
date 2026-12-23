@@ -11,6 +11,7 @@ A world of creatures that eat, crash into each other and die has no "right answe
 - [Genes](#genes)
 - [The closed ecology](#the-closed-ecology)
 - [Patches, the rift and tools](#patches-the-rift-and-tools)
+- [The ground and the seasons](#the-ground-and-the-seasons)
 
 [Evo: tests](Evo-tests) · [Documentation index](Home)
 
@@ -73,5 +74,17 @@ An ordinary world must notice nothing: it holds no grains and stores no plants.
 Food grows only inside its patches. A patch that has given all its pieces sprouts elsewhere, clear of rocks and walls.
 
 The rift is a meadow with a gate that breaks under enough pressure. Its cases follow that story: sustained contact, the opening, the food behind it, and a creature that walks through the gap. With tools, material is never created or lost, feedback changes which place a creature prefers on four seeds, and a gate can be opened by using a tool.
+
+## The ground and the seasons
+
+[Both layers](Evo-ground) change where food falls, so most tests set a world beside a twin without the layer. They are in [ground_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/ground_tests.cpp) and [climate_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/climate_tests.cpp).
+
+- **Watching is free.** In all six habitats a world with `--ground watch` has the same creatures, food and random streams as one without a ground, and with every mode the founders start at the same spots.
+- **Each kind of use has a scene:** a meal, feet, ash, smoke, a field, the store beyond a gate and the hand. Evenly grazed ground must settle at the richness the settings promise.
+- **A year gives what it should.** Over whole years, north and south get as much food as without seasons, with the ground off, watched and on. In the open world creatures that follow the summer, and others that stay in winter, get within 3% of it.
+- **A refused piece counts nowhere**, on poor ground, in a full world, and in patches, also in one that lies in a wall.
+- **A restored world goes on** as the stored one in every habitat, and each kind of bad `layers` line is refused.
+
+`kinetra_evo_world_check` holds three recorded worlds: the open world with a ground, the same with seasons too, and the large world with both. That last one has no patches, so a change to patches with seasons shows only in `climate_tests`.
 
 Not covered: how evolution goes over long runs. That is [measured](Evo-findings).

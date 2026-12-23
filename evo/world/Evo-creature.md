@@ -92,8 +92,8 @@ The world moves in steps, *ticks*, of a sixtieth of a second. In each one:
 2. everyone moves, eats or hunts, and pays, the oldest first;
 3. overlapping bodies are pushed apart;
 4. a broken gate opens, children are born, the dead are removed;
-5. food grows, camps burn their wood and fields ripen, newcomers walk in, and night falls or ends.
+5. food grows, camps burn their wood and fields ripen, the [ground](Evo-ground) wears if you asked for one, newcomers walk in, and night falls or ends.
 
-A grazer that is caught early in a tick does nothing more in it, and has no child. The order is part of the rules: change it and every world changes. It is written once, as the list `World::TickPipeline` in [world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h): thirteen small *systems* with a name each, from DECIDE to TURN NIGHT. What each one does is in [world.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/world.cpp).
+A grazer that is caught early in a tick does nothing more in it, and has no child. The order is part of the rules: change it and every world changes. It is written once, as the list `World::TickPipeline` in [world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h): fourteen small *systems* with a name each, from DECIDE to TURN NIGHT. What each one does is in [world.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/world.cpp).
 
 What is one of them good for? In debug mode you can [switch it off](Launcher-overlays-debug#switching-systems-off) and see. Without RESCUE, for example, nobody walks in when a tribe is almost gone.

@@ -10,6 +10,7 @@ In Evo a child is about as hard-working as its parent, give or take a small rand
 - [What is measured](#what-is-measured)
 - [How to read a finding](#how-to-read-a-finding)
 - [What it writes](#what-it-writes)
+- [The ground and the seasons](#the-ground-and-the-seasons)
 - [The v0.3.0 batch](#the-v030-batch)
 
 [Observing Evo on many seeds](Tools-evo_observe) · [Documentation index](Home)
@@ -71,6 +72,16 @@ All measures come from the grazers, the creatures that build and settle:
 
 With `--ecology flow` there are two more, `efficiency_grazers` and `efficiency_hunters`: how much of the energy of the level below reaches this one.
 
+A world with [a ground that wears or with seasons](Evo-ground) has up to four more, in percent of ordinary except the last:
+
+| Measure | Means |
+| --- | --- |
+| `soil_grazers`, `soil_camps` | The richness of the ground under the grazers and under the camps |
+| `season_grazers` | The season where the tribes live |
+| `barren` | Food that did not grow because the ground was poor, over the run |
+
+The first three are means over the whole run. Each tribe counts equally in every minute, and no longer once it has died out. So a world that loses its tribes early tells mostly of its good time.
+
 A seed that failed or took too long is left out. The column `n` says how many counted.
 
 ## How to read a finding
@@ -90,6 +101,16 @@ The formulas are in [distill.py](https://github.com/SMB-M87/Kinetra-Lab/blob/mai
 - **`runs/<name>/`** holds each world's runs, as [the observing script](Tools-evo_observe#what-it-writes) leaves them, with a `setup.json` that says how they were made.
 
 The options `--program`, `--jobs` and `--limit`, and the exit codes, are the same as those of the observing script.
+
+## The ground and the seasons
+
+The folder [examples/layers](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/evo_observe/examples/layers) asks what [worn ground and seasons](Evo-ground) do. It has two files for the open world and two for each start of the large world. `maze.json` is a sweep: from a world with `--ground watch`, it tries the ground on and the seasons on. `maze-both.json` sets both together against the same control.
+
+```sh
+tools/evo_observe/experiments.py --jobs 4 --output /tmp/layers tools/evo_observe/examples/layers/*.json
+```
+
+That is 160 different runs of 40 simulated minutes, some three minutes on four cores in a Release build. The control wears its ground without anyone feeling it, so its soil says what a family would have done to the ground. Eight seeds show a direction here and no verdict; [what came out](Evo-findings#worn-ground-and-seasons) took 48 more from each start.
 
 ## The v0.3.0 batch
 

@@ -10,6 +10,7 @@ Evo is a world in which nobody tells the creatures what to do. That makes it a p
 - [Hunters and calls](#hunters-and-calls)
 - [Crafts and work](#crafts-and-work)
 - [One line, its nights and the river](#one-line-its-nights-and-the-river)
+- [Worn ground and seasons](#worn-ground-and-seasons)
 - [Options of version 0.3.0](#options-of-version-030)
 - [Speed](#speed)
 
@@ -26,6 +27,7 @@ Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and foo
 - **Work pays the tribe and not the worker.** Whoever works less has more children.
 - **One creature founds a village in minutes**, and needs a sparse meadow to stay a family you can follow.
 - **A family that knows its ford walks straighter to it**, but one generation does no better than the last.
+- **Worn ground kills families and does not move them.**
 
 ## How to read a measurement
 
@@ -60,6 +62,18 @@ Evo opens on one founder. With ordinary food its family had some 170 members by 
 The first night takes few, the second is the test, and without the shelter of a fire three lines in ten die in it. [What the night does to one line](Evo-findings-night)
 
 On the river map, knowing the way first made trips more direct but starved whole lines. A rule that lets hungry creatures eat first saved the lines, but asked for so much energy that nobody set out any more. With a lower bar the trips are straighter again and the lines live. [Do creatures learn the ford?](Evo-findings-river)
+
+## Worn ground and seasons
+
+*Does a family move on when its ground wears out?* That is not shown. Measured on 2026-12-23 in the large world, two years a run, `--ground on` against `--ground watch`:
+
+- **Worn ground costs families their lives.** On 48 seeds from each start one family in three died out, against one in eight in the control.
+- **They roam a little wider around the same home.** A tribe that left would use ever fewer of its old cells as time goes by, and that did not happen. New camps do not stand on richer ground either.
+- **What spares families hides the ground.** Settings under which about as many lived left the soil almost ordinary, so there was nothing to notice.
+- **The maze is hard by itself.** Its own poor ground killed families without any wear.
+- **Seasons alone do no harm.** In the open world more creatures live with them, probably because less food is lost to the limit on how much may lie there.
+
+So [both stay off](Evo-decisions-world-ground#why-both-are-off). Eight seeds from each start are too few for such a question: two sets of the *same* world differ more than the bar allowed in over half of the draws. Where all tables are, and what they were measured with, is in the [record of the measurement](History-evo-ground); [the experiment files](Tools-evo_observe-experiments#the-ground-and-the-seasons) repeat a part of it.
 
 ## Options of version 0.3.0
 

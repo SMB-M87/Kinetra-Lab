@@ -87,14 +87,14 @@ A controlled run and a replay take the options that found a world, and further o
 
 ## Switching a system off
 
-A tick of Evo is a row of thirteen [systems](Evo-creature#in-what-order). Eleven of them have a row under SYSTEMS in the debug menu, and a program can press it. The rows of a section exist only while it is open, so open it first:
+A tick of Evo is a row of fourteen [systems](Evo-creature#in-what-order). Eleven of them have a row under SYSTEMS in the debug menu, and a program can press it. The rows of a section exist only while it is open, so open it first:
 
 ```text
 do evo.sections.systems
 set evo.systems.grow_food off
 ```
 
-The two without a row are PREPARE TICK and ADVANCE CLOCK. Without them the world would read old lists or stand still.
+The three without a row are PREPARE TICK, WEAR GROUND and ADVANCE CLOCK. Without the first or the last the world would read old lists or stand still. The second does nothing unless the world has [a ground that wears](Evo-ground).
 
 ## In the code
 
