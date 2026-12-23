@@ -4192,7 +4192,8 @@ TEST_CASE("no note of Dotio's REPLAYS takes the room of the replays, however lon
             const auto input = SyntheticInput{}.next_frame();
             kinetra::ui::FrameState state;
             runtime.begin();
-            kinetra::ui::Frame frame(input, dotio::theme(), kinetra::DebugMenu::scale(size), state, &runtime);
+            const auto theme = dotio::theme();
+            kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(size), state, &runtime);
             list.frame(frame, {{0, 0}, size}, true);
             runtime.end();
             const auto &entries = frame.explained().entries();
