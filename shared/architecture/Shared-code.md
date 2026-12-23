@@ -71,6 +71,7 @@ Test programs share a second folder, [labs/shared/tests/include/kinetra_lab/test
 
 - `test_support.h` counts the events of agents that let each other pass, and brings in the fingerprint of a run;
 - `menu_ids.h` walks every section of a debug menu and collects the names of its rows, to check that each is valid and unique, and lists the rows whose [card](Shared-cards#naming-rows-and-settings) does not exist;
+- `temporary_path.h` names a temporary file or folder that no other test gets, even one that runs at the same moment: the clock alone can give two parallel tests the same name, so `unique_temporary_path` adds the process id and a count. It creates nothing, and the test removes what it makes there;
 - `touch_session.h` plays a session with fingers;
 - `explain_session.h` plays a session and asks what its [explain cards](Shared-cards) cover: where a thing with a given card stands, whether the toolbar shows the right buttons in order without overlap, and what on the screen has no card. It can also click a thing by its card;
 - `scene_views.h` holds the three [views](Shared-views) to run a test in, and gives the pixel where the top of a body is drawn;
