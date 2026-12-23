@@ -19,6 +19,7 @@ class ParkFiles {
     void hear(const kinetra::Input &input);
     [[nodiscard]] bool brought() const { return !brought_.empty(); }
     [[nodiscard]] kinetra_lab::TakenIn take();
+    void let_go() { brought_.clear(); }
 
     [[nodiscard]] bool can_ask() const { return picker_.can_ask(); }
     void ask() { picker_.ask(); }

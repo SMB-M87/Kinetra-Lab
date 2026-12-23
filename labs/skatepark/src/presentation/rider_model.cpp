@@ -173,19 +173,20 @@ RiderModel::RiderModel()
     static_assert(body::upper_leg == body::lower_leg, "The thigh and the shin share one mesh");
 }
 
-void RiderModel::show(const RiderPose &pose, float sky, std::vector<kinetra::LitPiece> &pieces) const {
+void RiderModel::show(const RiderPose &pose, float sky, std::vector<kinetra::LitPiece> &pieces,
+                      kinetra::Color shirt) const {
     const auto add = [&](const Drawn &drawn, const kinetra::Pose &at) {
         pieces.push_back({.mesh = drawn.shape, .surface = {.color = drawn.color}, .pose = at, .sky = sky});
     };
     add(hips_, {pose.at(Joint::pelvis), pose.pelvis});
-    add(chest_, {pose.at(Joint::chest), pose.chest});
+    add({chest_.shape, shirt}, {pose.at(Joint::chest), pose.chest});
     add(head_, {pose.at(Joint::head), pose.head});
     add(helmet_, {pose.at(Joint::head), pose.head});
     const auto add_bone = [&](const Drawn &drawn, Joint from, Joint to) {
         add(drawn, along(pose.at(from), pose.at(to)));
     };
-    add_bone(sleeve_, Joint::left_shoulder, Joint::left_elbow);
-    add_bone(sleeve_, Joint::right_shoulder, Joint::right_elbow);
+    add_bone({sleeve_.shape, shirt}, Joint::left_shoulder, Joint::left_elbow);
+    add_bone({sleeve_.shape, shirt}, Joint::right_shoulder, Joint::right_elbow);
     add_bone(forearm_, Joint::left_elbow, Joint::left_hand);
     add_bone(forearm_, Joint::right_elbow, Joint::right_hand);
     add_bone(trouser_, Joint::left_hip, Joint::left_knee);

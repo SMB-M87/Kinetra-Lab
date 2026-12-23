@@ -112,6 +112,7 @@ if(BUILD_TESTING)
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/check_cloud_setup.sh)
         set_tests_properties(kinetra_lab_cloud_setup PROPERTIES LABELS unit TIMEOUT 30)
     endif()
+    add_subdirectory(tools/quick)
 endif()
 
 if(KINETRA_LAB_WARNINGS)
