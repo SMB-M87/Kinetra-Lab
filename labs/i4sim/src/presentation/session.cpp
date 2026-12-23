@@ -881,20 +881,29 @@ class FactorySession final : public kinetra_lab::Session {
         else
             screen_.removed(desk_.cards());
     }
-    std::string open_taken(const std::vector<kinetra_lab::TakenIn> &files, Vec2 mouse) {
+    static void add_sentence(std::string &text, std::string_view sentence) {
+        if (!text.empty())
+            text += text.ends_with('.') ? " " : ". ";
+        text += sentence;
+    }
+    std::string open_taken(const Input &input) {
         std::string refusals;
         std::optional<OpenedFloor> last;
-        for (const auto &taken : files) {
+        const auto open = [&](const kinetra_lab::TakenIn &taken) {
             auto opened = taken.state == kinetra_lab::TakenIn::State::chosen
                               ? desk_.files().take_in(taken.bytes, taken.name)
                               : OpenedFloor{.refusal = taken.refusal};
             if (opened.file)
                 last = std::move(opened);
             else
-                refusals += (refusals.empty() ? "" : "\n") + opened.refusal;
-        }
+                add_sentence(refusals, opened.refusal);
+        };
+        for (const auto &path : input.dropped)
+            open(picker_.take_dropped(path));
+        if (const auto picked = std::exchange(picked_, std::nullopt))
+            open(*picked);
         if (last)
-            screen_.opened(desk_.cards(), *last, mouse);
+            screen_.opened(desk_.cards(), *last, input.mouse);
         return refusals;
     }
     void take_file(const Input &input) {
@@ -905,7 +914,7 @@ class FactorySession final : public kinetra_lab::Session {
         const bool asked_in_launcher = std::exchange(from_launcher_, false);
         if (taken.state != State::cancelled)
             picked_ = std::move(taken);
-        else if (asked_in_launcher && !controller_.loaded() && !editor_ && !screen_.panel_open())
+        else if (asked_in_launcher)
             back_to_list_ = true;
     }
     void refuse_file(const std::string &message) {
@@ -921,13 +930,9 @@ class FactorySession final : public kinetra_lab::Session {
             refuse_file("No file dialog can open here: drop the file on this window instead.");
     }
     void open_files(const Input &input) {
-        std::vector<kinetra_lab::TakenIn> files;
-        for (const auto &path : input.dropped)
-            files.push_back(picker_.take_dropped(path));
-        if (auto picked = std::exchange(picked_, std::nullopt))
-            files.push_back(std::move(*picked));
+        from_launcher_ = false;
         controller_.clear_message();
-        if (const auto refusals = open_taken(files, input.mouse); !refusals.empty())
+        if (const auto refusals = open_taken(input); !refusals.empty())
             refuse_file(refusals);
     }
     void advance_screen(const Input &input, Vec2 viewport) {
@@ -939,6 +944,7 @@ class FactorySession final : public kinetra_lab::Session {
             ask_for_file();
         const auto event = screen_.update(input, viewport, controller_.message());
         sound_.click_if(event.clicked);
+        from_launcher_ = from_launcher_ && event.action == ScreenAction::none;
         switch (event.action) {
         case ScreenAction::leave:
             leave_ = true;

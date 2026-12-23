@@ -175,13 +175,13 @@ bool BlueprintScreen::open_floor(const FloorFile &floor, Vec2 mouse) {
     for (std::size_t card = 0; card < cards_.size(); ++card)
         if (cards_[card].kind == StartCardKind::own && same_floor(*cards_[card].floor, floor)) {
             menu_->show_configurations({0, card});
-            open_panel(card, mouse, false);
+            open_panel(card, mouse);
             return true;
         }
     return false;
 }
 
-void BlueprintScreen::open_panel(std::size_t card, Vec2 mouse, bool touched) {
+void BlueprintScreen::open_panel(std::size_t card, Vec2 mouse) {
     const auto &chosen = cards_.at(card);
     opened_ = card;
     if (chosen.kind == StartCardKind::own)
@@ -191,11 +191,11 @@ void BlueprintScreen::open_panel(std::size_t card, Vec2 mouse, bool touched) {
                 ? std::vector{PanelRow::run, PanelRow::edit, PanelRow::rename, PanelRow::save_file,
                               PanelRow::remove}
                 : std::vector{PanelRow::run, PanelRow::edit, PanelRow::save_file, PanelRow::remove},
-            std::string{}, mouse, touched);
+            std::string{}, mouse, touched_);
     else
         panel_.emplace(chosen.name, load_blueprint(chosen.path), std::vector{PanelRow::run, PanelRow::copy},
                        chosen.kind == StartCardKind::scene ? std::string(without_scenario) : std::string{},
-                       mouse, touched);
+                       mouse, touched_);
 }
 
 ScreenEvent BlueprintScreen::choose(std::size_t card, const Input &input) {
@@ -205,7 +205,7 @@ ScreenEvent BlueprintScreen::choose(std::size_t card, const Input &input) {
     if (cards_.at(card).kind == StartCardKind::open_file)
         return {.action = ScreenAction::open_file, .clicked = true};
     try {
-        open_panel(card, input.mouse, !input.fingers.empty());
+        open_panel(card, input.mouse);
     } catch (const std::exception &) {
         return {.action = ScreenAction::load, .blueprint = cards_.at(card).path, .clicked = true};
     }
@@ -251,6 +251,10 @@ ScreenEvent BlueprintScreen::read_panel(const Input &input, Vec2 viewport) {
 }
 
 ScreenEvent BlueprintScreen::update(const Input &input, Vec2 viewport, std::string_view message) {
+    if (!input.fingers.empty())
+        touched_ = true;
+    else if (input.clicked || typed(input))
+        touched_ = false;
     if (panel_)
         return read_panel(input, viewport);
     const auto actions = kinetra::ui_actions(input);

@@ -678,3 +678,34 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
         CHECK(shown_in(panel.rows[4], colors.warning));
     }
 }
+
+TEST_CASE(
+    "RENAME of a floor from the file dialog needs a keyboard at once when you opened it with a finger") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        const Vec2 size = i4sim::testing::phone;
+        Runtime runtime("i4sim opened by touch", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        const auto page = std::make_shared<i4sim::testing::Page>();
+        i4sim::testing::Screen screen(size, std::make_shared<i4sim::testing::FailingStore>(), page);
+        screen.touch = touch;
+        screen.click("i4sim.screen.open_file");
+        if (page->wanted.empty())
+            screen.click("i4sim.screen.open_file");
+        REQUIRE(page->wanted.size() == 1);
+        page->pick = {kinetra_lab::TakenIn::State::chosen, "friend.json",
+                      format_blueprint(starting_floor("FRIEND"))};
+        for (int i = 0; i < 2; ++i) {
+            REQUIRE(runtime.poll(false));
+            screen.frames(1);
+            screen.session->render(runtime);
+        }
+        REQUIRE(kinetra_lab::testing::shows(*screen.session, "i4sim.floor.rename"));
+        const auto row = FloorPanelLayout(size, 5).rows[2];
+        bool bright = false;
+        for (float y = row.top(); y < row.bottom(); ++y)
+            for (float x = row.left(); x < row.right(); ++x)
+                bright = bright || shows_color(runtime, {x, y}, i4sim::theme().colors.bright);
+        CHECK(bright != touch);
+    }
+}
