@@ -321,7 +321,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
         kinetra::ui::ExplainCard{
             "skatepark.parks.hand_out",
             "Share",
-            "Gives you the chosen park as a file, in your downloads, to send to somebody else.",
+            "Saves the chosen park as a file, in your downloads. Send that file to somebody else.",
             "The file holds the parts and the start, and opens on every phone and computer that has "
             "Skatepark.",
             "Send a friend your park and ask which line they like most.",

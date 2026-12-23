@@ -340,7 +340,7 @@ try: Copy the park that comes with Skatepark and rebuild it.
 
 ```card id=skatepark.parks.hand_out
 title: Share
-what: Gives you the chosen park as a file, in your downloads, to send to somebody else.
+what: Saves the chosen park as a file, in your downloads. Send that file to somebody else.
 why: The file holds the parts and the start, and opens on every phone and computer that has Skatepark.
 try: Send a friend your park and ask which line they like most.
 ```
