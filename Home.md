@@ -61,7 +61,7 @@ The board game in which caught discs change color. You place yours by mouse or t
 
 ### Skatepark
 
-A park of ramps, rails and stairs in which you ride a skateboard, seen from above on a map. It is not in the launcher yet. [Riding the skatepark](Skatepark-riding) has the keys, and [Skatepark](Skatepark) tells how the park is described.
+A park of ramps, rails and stairs in which you ride a skateboard, seen from above on a map. It is not in the launcher yet. [Riding the skatepark](Skatepark-riding) has the keys, [Skatepark](Skatepark) tells how the park is described, [building](Skatepark-building) why a part may not stand somewhere, and [the park file](Skatepark-park-file) how a park becomes a text.
 
 ## Where to go next
 

@@ -27,7 +27,7 @@ A scene file is JSON with an *envelope* that is the same for every lab, and insi
 }
 ```
 
-A maze and a factory have no fields in common, so nobody tries to make them alike. But the name, the summary for the card in the launcher and the version are handled once. Demo is the lab that has scene files at the moment.
+A maze and a factory have no fields in common, so nobody tries to make them alike. But the name, the summary for the card in the launcher and the version are handled once. Demo is the lab whose scene files you can play. Skatepark uses the same envelope for [its parks](Skatepark-park-file).
 
 ```mermaid
 flowchart LR
