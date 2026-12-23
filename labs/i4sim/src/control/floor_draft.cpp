@@ -322,6 +322,7 @@ void FloorDraft::record(Edit edit) {
     if (edit.floor == recorded())
         return;
     history_.record(std::move(edit.floor));
+    ++changes_;
     judge();
 }
 
@@ -386,6 +387,7 @@ void FloorDraft::step(const std::function<bool()> &change) {
         return;
     selected_ = kept ? piece_named(recorded(), kept->first, kept->second) : std::nullopt;
     say({});
+    ++changes_;
     judge();
 }
 

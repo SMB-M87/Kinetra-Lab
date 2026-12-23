@@ -423,15 +423,16 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                     ["build", "clang-tidy", "fuzz", "coverage", *sanitizer_entries()]))
         self.assertGreaterEqual(len(sanitizer_entries()), 2)
 
-    def test_a_full_asan_build_fits_their_cache_and_the_others_keep_the_small_one(self) -> None:
-        full_asan_build_in_mb = 290
+    def test_a_full_asan_or_coverage_build_fits_its_cache_and_the_others_keep_the_small_one(self) -> None:
+        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 282}
+        self.assertLessEqual(set(full_build_in_mb), set(main_linux_entries()))
         size = workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"]
         for entry in main_linux_entries():
             with self.subTest(entry=entry):
                 limit = str(for_entry(size, entry))
                 self.assertRegex(limit, r"^\d+M$")
-                if entry in sanitizer_entries():
-                    self.assertGreater(int(limit[:-1]), full_asan_build_in_mb)
+                if entry in full_build_in_mb:
+                    self.assertGreater(int(limit[:-1]), full_build_in_mb[entry])
                 else:
                     self.assertEqual(limit, "100M")
 
@@ -445,6 +446,34 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
             with self.subTest(entry=entry):
                 prefix = main_run_of(entry, restore["restore-keys"])
                 self.assertEqual([other for other, key in saved.items() if key.startswith(prefix)], [entry])
+
+    def test_no_step_replaces_the_cache_limit_of_its_entry(self) -> None:
+        for step in workflow()["jobs"]["linux"]["steps"]:
+            with self.subTest(step=step.get("name", step.get("uses"))):
+                self.assertNotIn("CCACHE_MAXSIZE", step.get("env", {}))
+                self.assertNotRegex(step.get("run", ""), r"CCACHE_MAXSIZE|ccache\s+(-M|--max-size|-o|--set-config)")
+
+    def test_the_compiler_writes_to_the_folder_that_is_restored_and_saved(self) -> None:
+        steps = {s.get("name"): s for s in workflow()["jobs"]["linux"]["steps"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            told = Path(tmp) / "github_env"
+            done = subprocess.run(["bash", "-e", "-c", "ccache() { :; }\n" + steps["Point ccache at the cache"]["run"]],
+                                  env={**os.environ, "GITHUB_WORKSPACE": tmp, "GITHUB_ENV": str(told)},
+                                  capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            variables = dict(line.split("=", 1) for line in told.read_text().splitlines())
+            for name in ("Restore the compiler cache", "Save the compiler cache (main only)"):
+                with self.subTest(step=name):
+                    self.assertEqual(Path(variables["CCACHE_DIR"]), Path(tmp) / steps[name]["with"]["path"])
+
+    def test_every_entry_stores_its_cache_on_a_push_to_main_only(self) -> None:
+        save = next(s for s in workflow()["jobs"]["linux"]["steps"]
+                    if s.get("name") == "Save the compiler cache (main only)")
+        for entry in main_linux_entries():
+            condition = save["if"].replace("matrix.check", repr(entry))
+            for event, stores in (("push", True), ("pull_request", False), ("workflow_dispatch", False)):
+                with self.subTest(entry=entry, event=event):
+                    self.assertIs(evaluate(condition, "main", event), stores)
 
     def test_a_break_in_any_one_of_them_turns_main_red_and_is_named(self) -> None:
         name, step = workflow()["jobs"]["linux"]["name"], sanitizer_step()["name"]
