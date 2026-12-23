@@ -58,6 +58,7 @@ std::unique_ptr<Simulation> Simulation::copy() const {
     made->ghost_.join(*made);
     for (auto &enemy : made->get_enemies())
         enemy.join(*made);
+    made->ally_.join(*made);
     made->pursuit_.join(made->grid_);
     made->neighbors_ = {};
     return made;

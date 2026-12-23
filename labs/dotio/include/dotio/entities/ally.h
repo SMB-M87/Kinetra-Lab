@@ -55,6 +55,7 @@ class Ally final : public PhysicsObject {
     kinetra::Vec2 facing() const { return facing_; }
     const kinetra::RouteFollower &route() const { return route_; }
     Simulation &simulation() { return *simulation_; }
+    void join(Simulation &world) { simulation_ = &world; }
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);

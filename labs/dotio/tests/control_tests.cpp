@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -870,8 +871,8 @@ TEST_CASE("a branch keeps the settings a program changed in the run") {
     }
 }
 
-TEST_CASE("a branch keeps the gifts, the crates, the elites, the wait for aid and the dice, and plays on as "
-          "the run") {
+TEST_CASE("a branch keeps the gifts, the crates, the elites, the ally, the cages, the wait for aid and the "
+          "dice, and plays on as the run") {
     dotio::ControlledRun run(42, dotio::Difficulty::hard);
     kinetra::ControlInterpreter control(run.target());
     control.execute("view 1280 720");
@@ -920,6 +921,12 @@ TEST_CASE("a branch keeps the gifts, the crates, the elites, the wait for aid an
     elite.set_elite(true);
     elite.reset();
     elite.hits_remaining = 2;
+    auto &ally = world.ally();
+    world.free_ally(world.cages().all().front());
+    ally.free(home + kinetra::Vec2{0, 40});
+    ally.hit();
+    ally.enter<dotio::Fight>();
+    ally.shoot(elite);
 
     const auto branch = run.branch(77);
     kinetra::ControlInterpreter branch_control(branch->target());
@@ -935,6 +942,15 @@ TEST_CASE("a branch keeps the gifts, the crates, the elites, the wait for aid an
     CHECK(copied.get_enemies()[0].body.radius == elite.body.radius);
     CHECK(copied.get_enemies()[0].full_hits() == elite.full_hits());
     CHECK(copied.get_enemies()[0].hits_remaining == 2);
+    const auto seen = observed(branch_control);
+    CHECK(seen.at("ally").at("state").text() == "FIGHT");
+    CHECK(seen.at("ally").at("health").integer() == dotio::Ally::full_hits - 1);
+    CHECK(copied.cages().opened() == world.cages().opened());
+    CHECK(copied.ally().shot_wait() == dotio::Ally::ticks_per_shot);
+    CHECK(copied.ally().gift_wait() == ally.gift_wait());
+    const auto &bolts = copied.get_ally_bolts();
+    CHECK(std::ranges::count_if(std::span(bolts.get_instances(), bolts.get_size()),
+                                &dotio::Bolt::is_active) == 1);
     world.roll_anew(77);
     const auto state = [](dotio::ControlledRun &each) {
         std::ostringstream out;
@@ -969,6 +985,8 @@ TEST_CASE("a branch keeps the gifts, the crates, the elites, the wait for aid an
     copied.reset();
     CHECK(copied.taken_gifts().empty());
     CHECK(copied.crates().broken().empty());
+    CHECK(copied.cages().opened().empty());
+    CHECK_FALSE(copied.ally().is_active);
     CHECK(state(run) == before);
 }
 

@@ -697,6 +697,86 @@ TEST_CASE(
     CHECK(state_of(*copy) == state_of(*run));
 }
 
+TEST_CASE("a copy of a dotio run holds its ally, the ally's bolts, the opened cages and the next draws, and "
+          "rolls those anew (#480)") {
+    for (const bool falls : {false, true}) {
+        CAPTURE(falls);
+        auto run = busy_run(42, 1);
+        auto view = camera();
+        auto &world = run->simulation();
+        world.free_ally(world.cages().all().front());
+        auto &ally = world.ally();
+        ally.free(world.get_player().body.position + kinetra::Vec2{0, 40});
+        const auto bolts = [](Simulation &each) {
+            return std::ranges::count_if(
+                std::span(each.get_ally_bolts().get_instances(), each.get_ally_bolts().get_size()),
+                &Bolt::is_active);
+        };
+        int at = 0;
+        for (; at < 3000 && (!ally.is<Fight>() || bolts(world) == 0); ++at)
+            frame(*run, view, at);
+        REQUIRE(bolts(world) > 0);
+        for (int hit = 0; hit < (falls ? Ally::full_hits : 1); ++hit)
+            ally.hit();
+        const auto before = state_of(*run);
+        const auto holds_the_same = [&](Simulation &other) {
+            CHECK(&other.ally().simulation() == &other);
+            CHECK(other.ally().states().index() == ally.states().index());
+            CHECK(other.ally().body.position == ally.body.position);
+            CHECK(other.ally().hits_left() == ally.hits_left());
+            CHECK(other.ally().shot_wait() == ally.shot_wait());
+            CHECK(other.ally().gift_wait() == ally.gift_wait());
+            CHECK(bolts(other) == bolts(world));
+            CHECK(other.cages().opened() == world.cages().opened());
+        };
+        const auto draws = [](const Application &each) {
+            const auto state = state_of(each);
+            const auto from = state.find("random.allies");
+            REQUIRE(from != std::string::npos);
+            return state.substr(from, state.find('\n', from) - from);
+        };
+        const auto play = [&](Application &each, kinetra::Camera2D seen) {
+            for (int i = at; i < at + 400; ++i) {
+                frame(each, seen, i);
+                each.simulation().drop_ally_gift({900, 900}, 0.5f);
+            }
+        };
+
+        auto copy = run->copy();
+        CHECK(state_of(*copy) == before);
+        holds_the_same(copy->simulation());
+        CHECK(draws(*copy) == draws(*run));
+
+        auto rolled = run->copy();
+        rolled->simulation().roll_anew(5);
+        holds_the_same(rolled->simulation());
+        CHECK(draws(*rolled) != draws(*run));
+
+        play(*rolled, view);
+        CHECK(state_of(*run) == before);
+        play(*run, view);
+        const auto after = state_of(*run);
+        run.reset();
+        play(*copy, view);
+        CHECK(state_of(*copy) == after);
+    }
+}
+
+TEST_CASE("an ally freed in a copy of a dotio run is free in that copy only (#480)") {
+    auto run = busy_run(42, 1);
+    auto view = camera();
+    const auto before = state_of(*run);
+    auto copy = run->copy();
+    auto &copied = copy->simulation();
+    for (int at = 0; at < 10 && !copied.ally().standing(); ++at) {
+        copied.get_player().body.position = copied.cages().all().front().position;
+        frame(*copy, view, at);
+    }
+    CHECK(copied.ally().standing());
+    CHECK(copied.cages().opened().size() == 1);
+    CHECK(state_of(*run) == before);
+}
+
 TEST_CASE("what happens in a copy of a dotio run leaves the run alone") {
     auto run = busy_run(7, 2);
     auto view = camera();
