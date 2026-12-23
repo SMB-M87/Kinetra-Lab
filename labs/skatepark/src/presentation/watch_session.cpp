@@ -125,6 +125,9 @@ class ParkWatch final : public WatchSession {
     void render(kinetra::Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, theme());
         sound_.flush(runtime);
+        const bool casts = runtime.renderer().shadows_available();
+        if (std::exchange(device_casts_shadows_, casts) != casts)
+            show_riders();
         runtime.begin(scene_.light.horizon);
         runtime.draw(scene_, camera_.eye(runtime.camera.viewport));
         if (watched_.frame_times) {
@@ -297,7 +300,7 @@ class ParkWatch final : public WatchSession {
             if (!rider_fills_the_view(eye().place, body))
                 rider_model_.show(body, sky, scene_.moving,
                                   look::rider_shirts.at(rider % look::rider_shirts.size()));
-            if (watched_.appearance.shadows == ShadowDetail::off)
+            if (watched_.appearance.shadows == ShadowDetail::off || !device_casts_shadows_)
                 board_.show_shadow(watched_.place.scene, board, scene_.moving);
         }
     }
@@ -398,6 +401,7 @@ class ParkWatch final : public WatchSession {
     std::vector<kinetra::Vec3> sky_{kinetra::sky_directions(look::sky_directions)};
     std::vector<float> skies_;
     std::size_t looks_up_{};
+    bool device_casts_shadows_{true};
     WatchTouch touch_{watch_touch_controls(WatchView::drone)};
     WatchView touch_view_{WatchView::drone};
     WatchActions actions_{};
