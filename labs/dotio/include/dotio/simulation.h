@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <functional>
 #include <istream>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <random>
@@ -83,14 +84,16 @@ class Simulation {
     void start_round();
     void make_room_for_spawn(kinetra::Vec2 center, kinetra::Vec2 active_half);
     bool balance_off_preset() const;
+    Simulation(const Simulation &) = default;
 
   public:
     explicit Simulation(Difficulty difficulty = Difficulty::medium) : balance_(difficulty) {}
-    Simulation(const Simulation &) = delete;
     Simulation &operator=(const Simulation &) = delete;
     Neighbors &neighbors() { return neighbors_; }
 
     void initialize(std::uint32_t seed, Difficulty difficulty = Difficulty::medium);
+    std::unique_ptr<Simulation> copy() const;
+    void roll_anew(std::uint32_t dice) { random_.seed(dice); }
     void store(std::ostream &out) const;
     void restore(std::istream &in);
     std::uint64_t fingerprint() const;

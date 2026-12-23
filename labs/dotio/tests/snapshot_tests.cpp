@@ -495,3 +495,135 @@ TEST_CASE("a gift taken before a snapshot stays away in the restored round, unti
     CHECK(lies() == 1);
     CHECK(kept.gifts().size() == left + 1);
 }
+
+TEST_CASE("a copy of a dotio run goes on as the run does, and still does when the run is gone" *
+          doctest::test_suite("long")) {
+    for (const int strength : {0, 2})
+        for (const int at : {0, 91, 240}) {
+            CAPTURE(strength);
+            CAPTURE(at);
+            auto run = busy_run(42, strength);
+            auto view = camera();
+            for (int i = 0; i < at; ++i)
+                frame(*run, view, i);
+            auto copy = run->copy();
+            auto copy_view = view;
+            CHECK(state_of(*copy) == state_of(*run));
+            for (int i = at; i < at + 60; ++i) {
+                frame(*run, view, i);
+                frame(*copy, copy_view, i);
+            }
+            CHECK(state_of(*copy) == state_of(*run));
+            auto second = copy->copy();
+            auto second_view = copy_view;
+            for (int i = at + 60; i < at + 120; ++i)
+                frame(*run, view, i);
+            const auto expected = state_of(*run);
+            run.reset();
+            copy.reset();
+            for (int i = at + 60; i < at + 120; ++i)
+                frame(*second, second_view, i);
+            CHECK(state_of(*second) == expected);
+        }
+}
+
+TEST_CASE(
+    "a copy of a dotio run holds its elites, their gifts and the next draws, and rolls those anew (#479)") {
+    auto run = busy_run(42, 1);
+    auto view = camera();
+    auto &world = run->simulation();
+    world.settings().first_elite_share = 0.4f;
+    world.settings().later_elite_share = 0.6f;
+    const auto enemies = [](Simulation &each) {
+        return std::span(each.get_enemies().get_instances(), each.get_enemies().get_size());
+    };
+    const auto standing_elite = [](const Enemy &enemy) { return enemy.is_active && enemy.elite(); };
+    int at = 0;
+    for (; std::ranges::count_if(enemies(world), standing_elite) < 2; ++at)
+        frame(*run, view, at);
+    std::ranges::find_if(enemies(world), standing_elite)->hits_remaining = 4;
+    world.add_gift({.kind = GiftKind::health,
+                    .position = world.get_player().body.position + kinetra::Vec2{300, 0},
+                    .lasts = 900,
+                    .ticks_left = 600,
+                    .large = true});
+    const auto before = state_of(*run);
+    const auto holds_the_same = [&](Simulation &other) {
+        for (std::size_t i = 0; i < world.get_enemies().get_size(); ++i) {
+            const auto &enemy = world.get_enemies()[i], &copied = other.get_enemies()[i];
+            CHECK(copied.elite() == enemy.elite());
+            CHECK(copied.full_hits() == enemy.full_hits());
+            CHECK(copied.hits_remaining == enemy.hits_remaining);
+            CHECK(copied.body.radius == enemy.body.radius);
+        }
+        REQUIRE(other.gifts().size() == world.gifts().size());
+        CHECK(other.gifts().back().large);
+        CHECK(other.gifts().back().ticks_left == 600);
+    };
+    const auto draws = [](const Application &each) {
+        const auto state = state_of(each);
+        const auto from = state.find("random.elites");
+        REQUIRE(from != std::string::npos);
+        return state.substr(from, state.find('\n', from) - from);
+    };
+
+    auto copy = run->copy();
+    CHECK(state_of(*copy) == before);
+    holds_the_same(copy->simulation());
+    CHECK(draws(*copy) == draws(*run));
+
+    auto rolled = run->copy();
+    rolled->simulation().roll_anew(5);
+    holds_the_same(rolled->simulation());
+    CHECK(draws(*rolled) != draws(*run));
+
+    auto copy_view = view, rolled_view = view;
+    for (int i = at; i < at + 600; ++i)
+        frame(*rolled, rolled_view, i);
+    CHECK(state_of(*run) == before);
+    std::vector<std::uint64_t> old;
+    for (const auto &enemy : enemies(world))
+        old.push_back(enemy.generation());
+    for (int i = at; i < at + 600; ++i) {
+        frame(*run, view, i);
+        frame(*copy, copy_view, i);
+    }
+    std::size_t slot = 0;
+    CHECK(std::ranges::any_of(enemies(world), [&](const Enemy &enemy) {
+        return enemy.generation() != old[slot++] && enemy.elite();
+    }));
+    CHECK(state_of(*copy) == state_of(*run));
+}
+
+TEST_CASE("what happens in a copy of a dotio run leaves the run alone") {
+    auto run = busy_run(7, 2);
+    auto view = camera();
+    for (int i = 0; i < 120; ++i)
+        frame(*run, view, i);
+    const auto before = state_of(*run);
+    auto copy = run->copy();
+    auto copy_view = view;
+    for (int i = 120; i < 240; ++i)
+        frame(*copy, copy_view, i);
+    CHECK(state_of(*copy) != before);
+    CHECK(state_of(*run) == before);
+}
+
+TEST_CASE("a copy that rolls its dice anew plays another future in the same maze") {
+    auto run = busy_run(7, 0);
+    auto view = camera();
+    for (int i = 0; i < 60; ++i)
+        frame(*run, view, i);
+    const auto future = [&](std::uint32_t dice) {
+        auto copy = run->copy();
+        copy->simulation().roll_anew(dice);
+        CHECK(copy->simulation().seed() == run->simulation().seed());
+        CHECK(copy->simulation().terrain_cell(40, 40) == run->simulation().terrain_cell(40, 40));
+        auto copy_view = view;
+        for (int i = 60; i < 240; ++i)
+            frame(*copy, copy_view, i);
+        return copy->fingerprint();
+    };
+    CHECK(future(1) == future(1));
+    CHECK(future(1) != future(2));
+}
