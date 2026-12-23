@@ -322,6 +322,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("safety_stop_ticks") / rate,
         field("contact_ticks") / rate,
         field("contact_episodes"),
+        field("stuck_movers"),
         field("stuck_at_end"),
         field("acceleration_change"),
         field("ticks_per_second"),

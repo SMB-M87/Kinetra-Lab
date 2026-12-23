@@ -111,6 +111,7 @@ class BenchMetrics {
         Metric{"safety_stop_mover_s", "mover-seconds in SAFETY STOP", true, false, false},
         Metric{"contact_pair_s", "pair-seconds in contact", true, false, true},
         Metric{"contact_episodes", "contact episodes", true, false, true},
+        Metric{"stuck_movers", "movers that were stuck at some time", true, false, true},
         Metric{"stuck_at_end", "movers stuck at the end", true, false, true},
         Metric{"acceleration_change", "summed change in acceleration, mm per step squared", true, false,
                false},
