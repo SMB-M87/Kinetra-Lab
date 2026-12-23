@@ -249,7 +249,15 @@ TEST_CASE("an announced hunter gives no ring where it waits (#479)") {
     CHECK_FALSE(arena.feedback.pop().started());
 }
 
-TEST_CASE("a wave is not cleared while a hunter lives, and is when the hunter falls last (#479)") {
+TEST_CASE(
+    "a wave is not cleared while a hunter lives, and is when the hunter falls last, also after it touched "
+    "the player (#479)") {
+    bool touched = false;
+    SUBCASE("without a touch") {
+    }
+    SUBCASE("with a touch after the last pursuer fell") {
+        touched = true;
+    }
     Arena arena(wave_enemies);
     auto &hunter = dotio::testing::send_hunter(*arena.world, arena.player() + Vec2{0, -200}, Vec2{640, 360});
     for (auto &enemy : arena.world->get_enemies())
@@ -267,6 +275,15 @@ TEST_CASE("a wave is not cleared while a hunter lives, and is when the hunter fa
     }
     REQUIRE(arena.world->hunter() == &hunter);
     CHECK_FALSE(arena.feedback.pop().started());
+    if (touched) {
+        hunter.body.position = arena.player() + Vec2{0, -40};
+        hunter.invulnerable = false;
+        hunter.tick();
+        REQUIRE(std::ranges::count(arena.kinds(), MomentKind::player_hit) == 1);
+        arena.frame();
+        REQUIRE(arena.world->hunter() == &hunter);
+        CHECK_FALSE(arena.feedback.pop().started());
+    }
     hunter.hits_remaining = 1;
     arena.shoot(hunter);
     REQUIRE_FALSE(arena.world->hunter());

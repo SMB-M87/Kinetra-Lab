@@ -134,6 +134,7 @@ void Enemy::strike_player() {
     }
     auto hit = moment_of(MomentKind::player_hit, *this, simulation_->get_enemies());
     hit.at = player.body.position;
+    ++hit.hunters_left;
     simulation_->add_moment(hit);
 }
 
