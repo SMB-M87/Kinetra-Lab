@@ -84,8 +84,8 @@ void Riders::Stay::follow(Vec2 at, std::uint64_t tick) {
 }
 
 Riders::Riders(const Park &park, std::size_t count, std::uint32_t seed)
-    : place_(without_surroundings(park_scene(park))), lines_(park, place_), random_(seed),
-      chosen_(park.size()), tried_(lines_.lines().size()) {
+    : place_(without_surroundings(park_scene(park))), lines_(count > 0 ? park : Park{}, place_),
+      random_(seed), chosen_(park.size()), tried_(lines_.lines().size()) {
     step_price_ = price_of_a_step;
     if (std::ranges::find(park, PartKind::terrain, &Part::kind) != park.end())
         step_price_ += price_of_terrain;
