@@ -763,6 +763,12 @@ class FactorySession final : public kinetra_lab::Session {
         else
             screen_.renamed(desk_.cards(), floor);
     }
+    void remove(const FloorFile &floor) {
+        if (auto refusal = desk_.files().remove(floor))
+            screen_.still_there(desk_.cards(), floor, std::move(*refusal));
+        else
+            screen_.removed(desk_.cards());
+    }
     void advance_screen(const Input &input, Vec2 viewport) {
         const auto event = screen_.update(input, viewport, controller_.message());
         sound_.click_if(event.clicked);
@@ -791,6 +797,9 @@ class FactorySession final : public kinetra_lab::Session {
             break;
         case ScreenAction::rename:
             rename(*event.floor, event.name);
+            break;
+        case ScreenAction::remove:
+            remove(*event.floor);
             break;
         case ScreenAction::rediscover:
             refresh_catalog();

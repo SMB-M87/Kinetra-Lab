@@ -329,9 +329,10 @@ std::optional<std::string> FloorFiles::rename(FloorFile &file, std::string_view 
 
 std::optional<std::string> FloorFiles::remove(const FloorFile &file) {
     try {
-        if (!file.entry.empty()) {
-            if (changed_elsewhere(file))
-                return "It changed in another window";
+        const bool theirs = !file.entry.empty() && changed_elsewhere(file);
+        if (theirs && file.state != FloorState::unsaved)
+            return "It changed in another window";
+        if (!theirs && !file.entry.empty()) {
             store_->remove(file.entry);
             if (store_->read(file.entry))
                 return "It could not be deleted";

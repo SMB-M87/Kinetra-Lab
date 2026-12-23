@@ -3,6 +3,7 @@
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/start_cards.h"
+#include "i4sim/testing/failing_store.h"
 #include "i4sim/testing/floor_screen.h"
 #include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/page_storage.h"
@@ -22,10 +23,12 @@
 
 using namespace i4sim;
 using i4sim::testing::desktop;
+using i4sim::testing::FailingStore;
 using i4sim::testing::phone;
 using i4sim::testing::Screen;
 using kinetra::Key;
 using kinetra_lab::testing::count_shown;
+using kinetra_lab::testing::rect_of;
 using kinetra_lab::testing::shows;
 using kinetra_lab::testing::unexplained;
 
@@ -126,6 +129,7 @@ TEST_CASE("EDIT A COPY makes a floor of yours and leaves the shipped one alone")
         screen.open("i4sim.screen.scene");
         CHECK(unexplained(*screen.session) == 0);
         CHECK_FALSE(shows(*screen.session, "i4sim.floor.rename"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.delete"));
         screen.click("i4sim.floor.copy");
         REQUIRE(screen.editing());
         CHECK(kept_in(store).empty());
@@ -243,6 +247,187 @@ TEST_CASE("the editor says saved after the store confirmed it, and the reason wh
     CHECK(shows(*screen.session, "i4sim.editor.problems"));
 }
 
+TEST_CASE("DELETE asks first, and a second press on its place keeps the floor") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        keep_floor(store);
+        keep_floor(store);
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.open("i4sim.screen.own");
+        const auto place = rect_of(*screen.session, "i4sim.floor.delete");
+        REQUIRE(place);
+        for (const float down : {0.02f, 0.5f, 0.98f}) {
+            const Vec2 point{place->center().x, place->top() + down * place->size.y};
+            screen.press_at(point);
+            CHECK(rect_of(*screen.session, "i4sim.floor.keep") == place);
+            CHECK(shows(*screen.session, "i4sim.floor.delete_it"));
+            for (const auto *row : {"i4sim.floor.run", "i4sim.floor.edit", "i4sim.floor.rename"})
+                CHECK_FALSE(shows(*screen.session, row));
+            CHECK(unexplained(*screen.session) == 0);
+            CHECK(kept_in(store).size() == 2);
+            screen.press_at(point);
+            CHECK(kept_in(store).size() == 2);
+            CHECK(rect_of(*screen.session, "i4sim.floor.delete") == place);
+            CHECK(shows(*screen.session, "i4sim.floor.run"));
+        }
+    }
+}
+
+TEST_CASE("DELETE IT deletes that floor alone and goes back to the list") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        for (int i = 0; i < 3; ++i)
+            keep_floor(store);
+        REQUIRE(store->write("i4sim/floors/broken.json", "{ broken"));
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        auto left = kept_in(store);
+        REQUIRE(left.size() == 4);
+        left.erase(left.begin() + 1);
+        screen.open("i4sim.screen.own", 1);
+        screen.click("i4sim.floor.delete");
+        screen.click("i4sim.floor.delete_it");
+        CHECK(screen.session->status() == "Loadscreen");
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(count_shown(*screen.session, "i4sim.screen.own") == 2);
+        CHECK(unexplained(*screen.session) == 0);
+        const auto kept = kept_in(store);
+        REQUIRE(kept.size() == left.size());
+        for (std::size_t i = 0; i < kept.size(); ++i) {
+            CHECK(kept[i].entry == left[i].entry);
+            CHECK(kept[i].text == left[i].text);
+        }
+    }
+}
+
+TEST_CASE("the keys ask before they delete: Enter twice and Esc keep the floor") {
+    for (const Vec2 viewport : {desktop, phone}) {
+        CAPTURE(viewport.x);
+        const auto store = memory_store();
+        keep_floor(store);
+        keep_floor(store);
+        Screen screen(viewport, store);
+        const auto tap = [&screen](Key key) {
+            screen.input.tap(key);
+            screen.frames();
+        };
+        screen.open("i4sim.screen.own");
+        screen.input.move_to({2, 2});
+        tap(Key::up);
+        for (int press = 0; press < 6; ++press) {
+            tap(Key::enter);
+            CHECK(shows(*screen.session, press % 2 ? "i4sim.floor.delete" : "i4sim.floor.keep"));
+        }
+        CHECK(kept_in(store).size() == 2);
+        tap(Key::enter);
+        tap(Key::escape);
+        CHECK(shows(*screen.session, "i4sim.floor.delete"));
+        tap(Key::escape);
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(kept_in(store).size() == 2);
+        screen.open("i4sim.screen.own");
+        screen.input.move_to({2, 2});
+        tap(Key::up);
+        tap(Key::enter);
+        tap(Key::up);
+        tap(Key::enter);
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(kept_in(store).size() == 1);
+    }
+}
+
+TEST_CASE("the close cross and a press beside the panel keep the floor while it asks") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        keep_floor(store);
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.delete");
+        screen.click("i4sim.floor.close");
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        screen.open("i4sim.screen.own");
+        CHECK(shows(*screen.session, "i4sim.floor.delete"));
+        screen.click("i4sim.floor.delete");
+        screen.press_at({3, 3});
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(kept_in(store).size() == 1);
+    }
+}
+
+TEST_CASE("a floor that could not be deleted stays listed and can be tried again") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = std::make_shared<FailingStore>();
+        keep_floor(store);
+        keep_floor(store);
+        const auto before = store->kept;
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.open("i4sim.screen.own");
+        for (const auto fault : {FailingStore::Fault::throws, FailingStore::Fault::lost}) {
+            store->fault = fault;
+            screen.click("i4sim.floor.delete");
+            screen.click("i4sim.floor.delete_it");
+            CHECK(shows(*screen.session, "i4sim.floor.delete"));
+            CHECK(store->kept == before);
+        }
+        store->fault = FailingStore::Fault::none;
+        screen.click("i4sim.floor.close");
+        CHECK(count_shown(*screen.session, "i4sim.screen.own") == 2);
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.delete");
+        screen.click("i4sim.floor.delete_it");
+        CHECK(count_shown(*screen.session, "i4sim.screen.own") == 1);
+        CHECK(store->kept.size() == 1);
+    }
+}
+
+TEST_CASE("a floor that changed in another window is shown again before it can be deleted") {
+    const auto store = memory_store();
+    keep_floor(store);
+    Screen screen(desktop, store);
+    screen.open("i4sim.screen.own");
+    FloorFiles other(store);
+    auto theirs = other.list().floors.at(0);
+    REQUIRE(other.save(theirs, starting_floor("ANY")));
+    screen.click("i4sim.floor.delete");
+    screen.click("i4sim.floor.delete_it");
+    CHECK(shows(*screen.session, "i4sim.floor.delete"));
+    REQUIRE(kept_in(store).size() == 1);
+    CHECK(kept_in(store)[0].text == theirs.text);
+    screen.click("i4sim.floor.delete");
+    screen.click("i4sim.floor.delete_it");
+    CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+    CHECK(kept_in(store).empty());
+}
+
+TEST_CASE("a floor that was never saved can be deleted too") {
+    const auto page = std::make_shared<kinetra_lab::testing::FakePageStorage::Keys>();
+    const auto store = std::make_shared<kinetra_lab::WebStore>(
+        std::make_unique<kinetra_lab::testing::FakePageStorage>(page, 40));
+    Screen screen(desktop, store);
+    screen.open_editor();
+    screen.click("i4sim.editor.viper");
+    screen.click("i4sim.editor.delete");
+    screen.leave_editor();
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.delete");
+    CHECK(shows(*screen.session, "i4sim.floor.keep"));
+    CHECK(unexplained(*screen.session) == 0);
+    screen.click("i4sim.floor.delete_it");
+    CHECK_FALSE(shows(*screen.session, "i4sim.screen.own"));
+    CHECK(shows(*screen.session, "i4sim.screen.new_floor"));
+}
+
 TEST_CASE("a floor that cannot be opened stands on the start screen and does nothing") {
     const auto store = memory_store();
     REQUIRE(store->write("i4sim/floors/my-floor-1.json", "{ broken"));
@@ -278,6 +463,18 @@ TEST_CASE("the panel's rows stay in the window, apart and large enough for a fin
                 CHECK(layout.rows[i].size.y >= 40);
                 CHECK(layout.rows[i].top() >= (i ? layout.rows[i - 1] : layout.picture).bottom());
             }
+            if (rows < 3)
+                continue;
+            FloorPanelLayout asked = layout;
+            asked.ask();
+            REQUIRE(asked.rows.size() == 2);
+            CHECK(asked.rows[0] == layout.rows[rows - 2]);
+            CHECK(asked.rows[1] == layout.rows[rows - 1]);
+            CHECK(asked.question.top() >= layout.picture.bottom());
+            CHECK(asked.question.bottom() <= asked.rows[0].top());
+            CHECK(asked.question.size.y >= 40);
+            CHECK(asked.question.left() >= layout.panel.left());
+            CHECK(asked.question.right() <= layout.panel.right());
         }
 }
 

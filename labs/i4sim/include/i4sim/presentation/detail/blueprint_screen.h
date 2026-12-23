@@ -27,6 +27,7 @@ enum class ScreenAction {
     edit_own,
     edit_copy,
     rename,
+    remove,
     rediscover,
     dismiss,
 };
@@ -53,6 +54,8 @@ class BlueprintScreen {
     bool panel_open() const { return panel_.has_value(); }
     void renamed(std::vector<StartCard> own, const FloorFile &floor);
     void refuse(std::string reason);
+    void removed(std::vector<StartCard> own);
+    void still_there(std::vector<StartCard> own, const FloorFile &floor, std::string reason);
 
     ScreenEvent update(const kinetra::Input &input, kinetra::Vec2 viewport, std::string_view message = {});
     void draw(kinetra::Runtime &runtime, std::string_view message) const;
@@ -60,6 +63,7 @@ class BlueprintScreen {
 
   private:
     void show(std::vector<StartCard> own, std::size_t selected);
+    void relist(std::vector<StartCard> own, const FloorFile &floor);
     void open_panel(std::size_t card, kinetra::Vec2 mouse, bool touched);
     ScreenEvent choose(std::size_t card, const kinetra::Input &input);
     ScreenEvent read_panel(const kinetra::Input &input, kinetra::Vec2 viewport);

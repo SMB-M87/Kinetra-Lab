@@ -1,6 +1,7 @@
 #include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/start_cards.h"
+#include "i4sim/testing/failing_store.h"
 #include "kinetra_lab/testing/page_storage.h"
 
 #include <doctest/doctest.h>
@@ -18,6 +19,7 @@
 #include <vector>
 
 using namespace i4sim;
+using i4sim::testing::FailingStore;
 using kinetra_lab::MemoryStore;
 using kinetra_lab::testing::FakePageStorage;
 
@@ -28,42 +30,6 @@ Blueprint changed_floor(int cell) {
     auto edit = place_wall(starting_floor("ANY"), cell);
     return std::get<Edit>(std::move(edit)).floor;
 }
-
-class FailingStore final : public kinetra_lab::Store {
-  public:
-    enum class Fault { none, full, throws, lost, unlisted };
-    Fault fault{Fault::none};
-    std::map<std::string, std::string> kept;
-
-  private:
-    std::optional<std::string> load(const std::string &name) const override {
-        const auto found = kept.find(name);
-        return found == kept.end() ? std::nullopt : std::optional{found->second};
-    }
-    bool save(const std::string &name, std::string_view text) override {
-        if (fault == Fault::throws)
-            throw std::runtime_error("the disk is read-only");
-        if (fault == Fault::full)
-            return false;
-        if (fault != Fault::lost)
-            kept[name] = std::string(text);
-        return true;
-    }
-    void erase(const std::string &name) override {
-        if (fault == Fault::throws)
-            throw std::runtime_error("the disk is read-only");
-        if (fault != Fault::lost)
-            kept.erase(name);
-    }
-    std::vector<kinetra_lab::StoreEntry> list() const override {
-        if (fault == Fault::unlisted)
-            throw std::runtime_error("no access");
-        std::vector<kinetra_lab::StoreEntry> entries;
-        for (const auto &[name, text] : kept)
-            entries.push_back({name, text.size()});
-        return entries;
-    }
-};
 
 struct Shelf {
     std::shared_ptr<FailingStore> store = std::make_shared<FailingStore>();
@@ -252,6 +218,23 @@ TEST_CASE("a floor that changed in another window is not written over") {
     CHECK(mine.name == "MY FLOOR 2");
     CHECK(shelf.store->kept.at(theirs.entry) == text);
     CHECK(shelf.store->kept.size() == 2);
+}
+
+TEST_CASE("deleting a floor that could not be saved leaves another window's floor alone") {
+    Shelf shelf;
+    auto mine = shelf.keep();
+    FloorFiles other(shelf.store, [] { return noon; });
+    auto theirs = other.list().floors.at(0);
+    REQUIRE(other.save(theirs, changed_floor(28)));
+    const auto kept = shelf.store->kept;
+    shelf.store->fault = FailingStore::Fault::full;
+    REQUIRE_FALSE(shelf.files.save(mine, changed_floor(6)));
+    shelf.files.keep_unsaved(mine);
+    REQUIRE_FALSE(shelf.files.remove(mine));
+    CHECK(shelf.store->kept == kept);
+    const auto listed = shelf.files.list().floors;
+    REQUIRE(listed.size() == 1);
+    CHECK(listed[0].floor == theirs.floor);
 }
 
 TEST_CASE("a delete takes one floor, and says so when it could not") {

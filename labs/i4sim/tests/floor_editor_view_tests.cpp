@@ -4,6 +4,7 @@
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
+#include "i4sim/testing/failing_store.h"
 #include "i4sim/testing/floor_screen.h"
 #include "kinetra_lab/testing/explain_session.h"
 
@@ -156,7 +157,7 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
         CAPTURE(size.x);
         Runtime runtime("i4sim your floors", int(size.x), int(size.y));
         runtime.reader().read_back(true);
-        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        const auto store = std::make_shared<i4sim::testing::FailingStore>();
         FloorFiles files(store);
         auto file = files.fresh(starting_floor("ANY"));
         REQUIRE(files.save(file, starting_floor("ANY")));
@@ -185,10 +186,26 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
             CHECK(shown_in(*card, color));
         screen.open("i4sim.screen.own");
         draw();
-        const FloorPanelLayout panel(size, 3);
+        const FloorPanelLayout panel(size, 4);
         for (const Color color : pieces)
             CHECK(shown_in(panel.picture, color));
         CHECK(shown_in(panel.rows[0], i4sim::theme().colors.accent));
         CHECK_FALSE(shown_in(panel.rows[1], i4sim::theme().colors.accent));
+        const auto &colors = i4sim::theme().colors;
+        CHECK(shown_in(panel.rows[3], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[2], colors.danger));
+        FloorPanelLayout asked = panel;
+        asked.ask();
+        screen.click("i4sim.floor.delete");
+        draw();
+        CHECK(shown_in(asked.question, colors.bright));
+        CHECK(shown_in(panel.rows[2], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.danger));
+        CHECK(shown_in(panel.rows[3], colors.accent));
+        store->fault = i4sim::testing::FailingStore::Fault::throws;
+        screen.click("i4sim.floor.delete_it");
+        draw();
+        CHECK(shown_in(panel.rows[3], colors.danger));
+        CHECK(shown_in(panel.rows[3], colors.warning));
     }
 }

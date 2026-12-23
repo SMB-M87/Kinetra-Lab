@@ -97,13 +97,36 @@ void BlueprintScreen::renew(std::vector<StartCard> own) {
             menu_->show_configurations({0, card});
 }
 
-void BlueprintScreen::renamed(std::vector<StartCard> own, const FloorFile &floor) {
+void BlueprintScreen::relist(std::vector<StartCard> own, const FloorFile &floor) {
     auto panel = std::move(panel_);
     renew(std::move(own));
-    for (std::size_t card = 0; card < cards_.size(); ++card)
-        if (cards_[card].floor && cards_[card].floor->entry == floor.entry)
-            opened_ = card;
+    const auto listed = std::ranges::find_if(cards_, [&floor](const StartCard &card) {
+        return card.kind == StartCardKind::own &&
+               (floor.entry.empty() ? card.name == floor.name : card.floor->entry == floor.entry);
+    });
+    if (listed == cards_.end())
+        return;
+    opened_ = std::size_t(listed - cards_.begin());
     panel_ = std::move(panel);
+}
+
+void BlueprintScreen::removed(std::vector<StartCard> own) {
+    panel_.reset();
+    show(std::move(own), 0);
+    std::size_t next = std::min(opened_, cards_.size() - 1);
+    while (next > 0 && cards_[next].kind == StartCardKind::broken)
+        --next;
+    menu_->show_configurations({0, next});
+}
+
+void BlueprintScreen::still_there(std::vector<StartCard> own, const FloorFile &floor, std::string reason) {
+    relist(std::move(own), floor);
+    if (panel_)
+        panel_->still_there(cards_[opened_].name, *cards_[opened_].floor->floor, std::move(reason));
+}
+
+void BlueprintScreen::renamed(std::vector<StartCard> own, const FloorFile &floor) {
+    relist(std::move(own), floor);
     if (panel_)
         panel_->renamed(floor.name);
 }
@@ -131,8 +154,8 @@ void BlueprintScreen::open_panel(std::size_t card, Vec2 mouse, bool touched) {
     if (chosen.kind == StartCardKind::own)
         panel_.emplace(chosen.name, *chosen.floor->floor,
                        chosen.floor->state == FloorState::saved
-                           ? std::vector{PanelRow::run, PanelRow::edit, PanelRow::rename}
-                           : std::vector{PanelRow::run, PanelRow::edit},
+                           ? std::vector{PanelRow::run, PanelRow::edit, PanelRow::rename, PanelRow::remove}
+                           : std::vector{PanelRow::run, PanelRow::edit, PanelRow::remove},
                        std::string{}, mouse, touched);
     else
         panel_.emplace(chosen.name, load_blueprint(chosen.path), std::vector{PanelRow::run, PanelRow::copy},
@@ -163,6 +186,8 @@ ScreenEvent BlueprintScreen::read_panel(const Input &input, Vec2 viewport) {
                 .clicked = event.clicked};
     if (!event.pressed)
         return {.clicked = event.clicked};
+    if (event.pressed == PanelRow::confirm_remove)
+        return {.action = ScreenAction::remove, .floor = card.floor, .clicked = event.clicked};
     panel_.reset();
     ScreenEvent result{.blueprint = card.path, .floor = card.floor, .clicked = event.clicked};
     switch (*event.pressed) {
@@ -176,6 +201,9 @@ ScreenEvent BlueprintScreen::read_panel(const Input &input, Vec2 viewport) {
         result.action = ScreenAction::edit_copy;
         break;
     case PanelRow::rename:
+    case PanelRow::remove:
+    case PanelRow::confirm_remove:
+    case PanelRow::keep:
         break;
     }
     return result;

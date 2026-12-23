@@ -21,6 +21,7 @@
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/page_storage.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
@@ -662,7 +663,18 @@ TEST_CASE("i4sim's page lists your floors after NEW FLOOR, and again after each 
     auto now = registration.refresh();
     CHECK(std::ranges::count(names(now), "MY FLOOR 2") == 1);
     CHECK(std::ranges::find(now.entries, "MY FLOOR 1", &kinetra::LaunchEntry::name)->configuration == mine);
-    REQUIRE_FALSE(files.remove(first));
+    auto visit = registration.create(camera, mine);
+    auto &session = dynamic_cast<kinetra_lab::Session &>(*visit);
+    kinetra::SyntheticInput input;
+    camera.viewport = {1280, 720};
+    kinetra_lab::testing::run(session, input, camera, 2);
+    for (const auto *row : {"i4sim.floor.delete", "i4sim.floor.delete_it"}) {
+        const auto place = kinetra_lab::testing::rect_of(session, row);
+        REQUIRE(place.has_value());
+        input.move_to(place->center()).click();
+        kinetra_lab::testing::run(session, input, camera, 3);
+    }
+    CHECK_FALSE(options.store->read(first.entry));
     now = registration.refresh();
     CHECK(names(now) == std::vector<std::string>{"NEW FLOOR", "MY FLOOR 2", "broken.json", ""});
     CHECK(status(registration.create(camera, mine)).starts_with("Loadscreen | This floor is gone"));

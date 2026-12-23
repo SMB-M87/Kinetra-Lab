@@ -952,7 +952,7 @@ try: Read the list of problems, then move the piece or the wall.
 
 ```card id=i4sim.editor.floor
 title: The floor
-what: Your floor from above. Click to place or select, drag to move, two fingers or the wheel to zoom.
+what: Your floor from above. Click to place or select, drag to move, two fingers or wheel to zoom.
 why: A station works only when a mover can drive to its stop.
 try: Drag a station to another cell.
 ```
@@ -1146,6 +1146,27 @@ title: The new name
 what: Type the name, at most 30 characters. Enter keeps it, Esc does not.
 why: Two of your floors cannot have the same name.
 try: Name it after what you changed.
+```
+
+```card id=i4sim.floor.delete
+title: Delete
+what: Asks whether this floor of yours may go. This press deletes nothing yet.
+why: A deleted floor cannot come back, so KEEP IT takes this place.
+try: Press it, then KEEP IT.
+```
+
+```card id=i4sim.floor.delete_it
+title: Delete it
+what: Deletes this floor for good and goes back to the list.
+why: Your other floors and the floors that come with i4sim stay.
+try: Delete a copy you no longer need.
+```
+
+```card id=i4sim.floor.keep
+title: Keep it
+what: Keeps the floor and brings the other rows back.
+why: It stands where DELETE was, so a double press never deletes.
+try: Press the same place twice: the floor stays.
 ```
 
 ```card id=i4sim.floor.close

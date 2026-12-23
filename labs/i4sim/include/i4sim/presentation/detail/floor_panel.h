@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,13 +20,18 @@ enum class PanelRow {
     edit,
     copy,
     rename,
+    remove,
+    confirm_remove,
+    keep,
 };
 
 struct FloorPanelLayout {
     FloorPanelLayout(kinetra::Vec2 viewport, std::size_t rows);
 
+    void ask();
+
     float unit{};
-    kinetra::ui::Rect panel, title, close, picture;
+    kinetra::ui::Rect panel, title, close, picture, question;
     std::vector<kinetra::ui::Rect> rows;
 };
 
@@ -40,12 +46,15 @@ class FloorPanel {
     FloorPanel(std::string name, Blueprint floor, std::vector<PanelRow> rows, std::string copy_note,
                kinetra::Vec2 mouse, bool touched);
 
-    const std::vector<PanelRow> &rows() const { return rows_; }
+    std::span<const PanelRow> rows() const;
+    FloorPanelLayout layout(kinetra::Vec2 viewport) const;
     bool enabled(PanelRow row) const;
     const std::string &name() const { return name_; }
     bool naming() const { return field_.has_value(); }
     void renamed(std::string name);
-    void refuse(std::string reason) { refusal_ = std::move(reason); }
+    bool asking() const { return asking_; }
+    void refuse(std::string reason);
+    void still_there(std::string name, Blueprint floor, std::string reason);
 
     PanelEvent update(const kinetra::Input &input, kinetra::Vec2 viewport);
     void draw(kinetra::Runtime &runtime) const;
@@ -53,6 +62,7 @@ class FloorPanel {
 
   private:
     PanelEvent press(PanelRow row);
+    void ask(bool asking);
     PanelEvent read_name(const kinetra::Input &input, kinetra::Vec2 viewport);
     std::string note(PanelRow row) const;
 
@@ -63,6 +73,8 @@ class FloorPanel {
     std::size_t selected_{};
     std::optional<kinetra::ui::TextFieldState> field_;
     std::string refusal_;
+    PanelRow refused_{PanelRow::rename};
+    bool asking_{};
     bool touched_{};
     kinetra::Vec2 pointer_{-1, -1};
     kinetra::ui::FrameState state_;

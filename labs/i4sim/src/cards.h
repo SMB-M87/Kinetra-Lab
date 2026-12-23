@@ -97,8 +97,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.editor.floor",
             "The floor",
-            "Your floor from above. Click to place or select, drag to move, two fingers or the wheel to "
-            "zoom.",
+            "Your floor from above. Click to place or select, drag to move, two fingers or wheel to zoom.",
             "A station works only when a mover can drive to its stop.",
             "Drag a station to another cell.",
             "labs/i4sim/docs/cards.md#the-floor-editor",
@@ -288,11 +287,35 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.floor.delete",
+            "Delete",
+            "Asks whether this floor of yours may go. This press deletes nothing yet.",
+            "A deleted floor cannot come back, so KEEP IT takes this place.",
+            "Press it, then KEEP IT.",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.floor.delete_it",
+            "Delete it",
+            "Deletes this floor for good and goes back to the list.",
+            "Your other floors and the floors that come with i4sim stay.",
+            "Delete a copy you no longer need.",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.floor.edit",
             "Edit",
             "Opens this floor of yours in the editor.",
             "Each change is saved in the same floor.",
             "Move one station and run it again.",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.floor.keep",
+            "Keep it",
+            "Keeps the floor and brings the other rows back.",
+            "It stands where DELETE was, so a double press never deletes.",
+            "Press the same place twice: the floor stays.",
             "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

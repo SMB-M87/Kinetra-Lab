@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <utility>
 
 namespace i4sim {
@@ -25,6 +26,12 @@ constexpr float wide_panel = 420, narrow_side = 14, inset = 16, title_height = 4
 constexpr float wide_row = 44, narrow_row = 50, row_gap = 4, picture_gap = 14, foot = 18;
 constexpr float panel_corner = 4, smallest_picture = 60, field_scale = 1.6f;
 constexpr Color shade{0, 0, 0, 0.6f};
+constexpr std::string_view question = "Delete this floor? It is gone for good.";
+constexpr std::array asked_rows{PanelRow::confirm_remove, PanelRow::keep};
+
+bool deletes(PanelRow row) {
+    return row == PanelRow::remove || row == PanelRow::confirm_remove;
+}
 
 std::string_view row_label(PanelRow row) {
     switch (row) {
@@ -34,6 +41,12 @@ std::string_view row_label(PanelRow row) {
         return "EDIT";
     case PanelRow::copy:
         return "EDIT A COPY";
+    case PanelRow::remove:
+        return "DELETE";
+    case PanelRow::confirm_remove:
+        return "DELETE IT";
+    case PanelRow::keep:
+        return "KEEP IT";
     case PanelRow::rename:
         break;
     }
@@ -48,6 +61,12 @@ std::string_view row_card(PanelRow row) {
         return "i4sim.floor.edit";
     case PanelRow::copy:
         return "i4sim.floor.copy";
+    case PanelRow::remove:
+        return "i4sim.floor.delete";
+    case PanelRow::confirm_remove:
+        return "i4sim.floor.delete_it";
+    case PanelRow::keep:
+        return "i4sim.floor.keep";
     case PanelRow::rename:
         break;
     }
@@ -84,10 +103,47 @@ FloorPanelLayout::FloorPanelLayout(Vec2 viewport, std::size_t count) {
         rows.push_back({{left, top + float(i) * (row + gap)}, {inner, row}});
 }
 
+void FloorPanelLayout::ask() {
+    const auto kept = rows.end() - std::ptrdiff_t(asked_rows.size());
+    question = {rows.front().corner, {rows.front().size.x, kept->top() - rows.front().top()}};
+    rows.erase(rows.begin(), kept);
+}
+
 FloorPanel::FloorPanel(std::string name, Blueprint floor, std::vector<PanelRow> rows, std::string copy_note,
                        Vec2 mouse, bool touched)
     : name_(std::move(name)), floor_(std::move(floor)), rows_(std::move(rows)),
       copy_note_(std::move(copy_note)), touched_(touched), pointer_(mouse) {
+}
+
+std::span<const PanelRow> FloorPanel::rows() const {
+    if (asking_)
+        return asked_rows;
+    return rows_;
+}
+
+FloorPanelLayout FloorPanel::layout(Vec2 viewport) const {
+    FloorPanelLayout result(viewport, rows_.size());
+    if (asking_)
+        result.ask();
+    return result;
+}
+
+void FloorPanel::ask(bool asking) {
+    asking_ = asking;
+    selected_ = rows().size() - 1;
+}
+
+void FloorPanel::refuse(std::string reason) {
+    refused_ = PanelRow::rename;
+    refusal_ = std::move(reason);
+}
+
+void FloorPanel::still_there(std::string name, Blueprint floor, std::string reason) {
+    name_ = std::move(name);
+    floor_ = std::move(floor);
+    refused_ = PanelRow::remove;
+    refusal_ = std::move(reason);
+    ask(false);
 }
 
 bool FloorPanel::enabled(PanelRow row) const {
@@ -103,10 +159,10 @@ void FloorPanel::renamed(std::string name) {
 std::string FloorPanel::note(PanelRow row) const {
     if (row == PanelRow::copy)
         return copy_note_;
+    if (!refusal_.empty() && row == refused_)
+        return refusal_;
     if (row != PanelRow::rename)
         return {};
-    if (!refusal_.empty())
-        return refusal_;
     if (!enabled(row))
         return "needs a keyboard";
     return field_ ? "Enter keeps it, Esc does not" : std::string{};
@@ -115,6 +171,11 @@ std::string FloorPanel::note(PanelRow row) const {
 PanelEvent FloorPanel::press(PanelRow row) {
     if (!enabled(row))
         return {};
+    if (row == PanelRow::remove || row == PanelRow::keep) {
+        ask(row == PanelRow::remove);
+        refusal_.clear();
+        return {.clicked = true};
+    }
     if (row != PanelRow::rename)
         return {.pressed = row, .clicked = true};
     field_ = ui::TextFieldState{
@@ -124,7 +185,7 @@ PanelEvent FloorPanel::press(PanelRow row) {
 }
 
 PanelEvent FloorPanel::read_name(const Input &input, Vec2 viewport) {
-    const FloorPanelLayout layout(viewport, rows_.size());
+    const auto layout = this->layout(viewport);
     ui::Frame frame(input, theme(), field_scale * layout.unit, state_);
     const auto edit = ui::text_field(frame, field_rect(layout), "NAME", *field_, "i4sim.floor.name");
     if (edit == ui::TextFieldEvent::changed)
@@ -154,16 +215,20 @@ PanelEvent FloorPanel::update(const Input &input, Vec2 viewport) {
         touched_ = false;
     if (field_)
         return read_name(input, viewport);
-    selected_ = std::min(selected_, rows_.size() - 1);
-    if (actions[UiAction::back].started || actions[UiAction::menu].started)
-        return {.closed = true};
+    const auto rows = this->rows();
+    if (actions[UiAction::back].started || actions[UiAction::menu].started) {
+        if (!asking_)
+            return {.closed = true};
+        ask(false);
+        return {};
+    }
     if (actions[UiAction::down].started)
-        selected_ = (selected_ + 1) % rows_.size();
+        selected_ = (selected_ + 1) % rows.size();
     if (actions[UiAction::up].started)
-        selected_ = (selected_ + rows_.size() - 1) % rows_.size();
-    const FloorPanelLayout layout(viewport, rows_.size());
+        selected_ = (selected_ + rows.size() - 1) % rows.size();
+    const auto layout = this->layout(viewport);
     if (moved)
-        for (std::size_t i = 0; i < rows_.size(); ++i)
+        for (std::size_t i = 0; i < rows.size(); ++i)
             if (layout.rows[i].contains(pointer_))
                 selected_ = i;
     if (actions.point.started) {
@@ -171,31 +236,33 @@ PanelEvent FloorPanel::update(const Input &input, Vec2 viewport) {
         targets.push_back(layout.close);
         const auto hit =
             ui::touch_hit(targets, actions.point.position, ui::touch_minimum(actions.device, input.density));
-        if (hit && *hit < rows_.size()) {
+        if (hit && *hit < rows.size()) {
             selected_ = *hit;
-            return press(rows_[*hit]);
+            return press(rows[*hit]);
         }
         const bool outside = !layout.panel.contains(actions.point.position);
         return {.closed = hit.has_value() || outside, .clicked = true};
     }
     if (actions[UiAction::confirm].started)
-        return press(rows_[selected_]);
+        return press(rows[selected_]);
     return {};
 }
 
 void FloorPanel::explain(ui::Frame &frame, Vec2 viewport) const {
-    const FloorPanelLayout layout(viewport, rows_.size());
+    const auto layout = this->layout(viewport);
+    const auto rows = this->rows();
     frame.explain(layout.panel, "i4sim.floor.panel");
     if (field_)
         frame.explain(field_rect(layout), "i4sim.floor.name");
-    for (std::size_t i = 0; i < rows_.size(); ++i)
-        frame.explain(layout.rows[i], row_card(rows_[i]));
+    for (std::size_t i = 0; i < rows.size(); ++i)
+        frame.explain(layout.rows[i], row_card(rows[i]));
     frame.explain(layout.close, "i4sim.floor.close");
 }
 
 void FloorPanel::draw(Runtime &runtime) const {
     const Vec2 viewport = runtime.camera.viewport;
-    const FloorPanelLayout layout(viewport, rows_.size());
+    const auto layout = this->layout(viewport);
+    const auto rows = this->rows();
     const Pen pen(runtime);
     const float unit = layout.unit;
     const auto &colors = pen.theme().colors;
@@ -225,17 +292,21 @@ void FloorPanel::draw(Runtime &runtime) const {
             draw_plan(runtime, floor_, PlanLook::picture, unit);
         });
     }
-    for (std::size_t i = 0; i < rows_.size(); ++i) {
+    if (asking_)
+        pen.text(question, ui::inset(layout.question, {14 * unit, 0}), editor_style::large * unit,
+                 colors.bright, Align::middle);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
         const Rect row = layout.rows[i];
         const bool lit = i == selected_;
         pen.frame(row, lit ? colors.band : colors.button, lit ? colors.accent : colors.border, 1, corner);
         const Rect words = ui::inset(row, {14 * unit, 0});
-        const float right = pen.text(row_label(rows_[i]), words, editor_style::large * unit,
-                                     enabled(rows_[i]) ? colors.bright : colors.dim);
+        const float right = pen.text(row_label(rows[i]), words, editor_style::large * unit,
+                                     deletes(rows[i])   ? colors.danger
+                                     : enabled(rows[i]) ? colors.bright
+                                                        : colors.dim);
         const Rect rest{{right + 12 * unit, row.top()}, {words.right() - right - 12 * unit, row.size.y}};
-        pen.text(note(rows_[i]), rest, editor_style::small * unit,
-                 rows_[i] == PanelRow::rename && !refusal_.empty() ? colors.warning : colors.dim,
-                 Align::right);
+        pen.text(note(rows[i]), rest, editor_style::small * unit,
+                 rows[i] == refused_ && !refusal_.empty() ? colors.warning : colors.dim, Align::right);
     }
 }
 }
