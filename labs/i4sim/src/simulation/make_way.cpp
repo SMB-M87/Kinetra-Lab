@@ -69,6 +69,15 @@ bool can_leave_region(const Mover &m, std::span<const Vec2> route, const Body &r
     });
 }
 
+bool staged(const Goals &goals, const Mover &m) {
+    return on_graph(goals) && m.goal_source == GoalKind::parking_staging &&
+           m.lifecycle == MoverLifecycle::idle;
+}
+
+bool can_make_way(const Goals &goals, const Mover &m) {
+    return !m.operator_held && (at_parking(m, goals.motion.scaled(same_point_mm)) || staged(goals, m));
+}
+
 std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index) {
     const auto &fleet = goals.fleet;
     const auto &m = fleet.movers[index];
@@ -78,8 +87,7 @@ std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index)
     float nearest = reach;
     for (std::size_t other = 0; other < fleet.movers.size(); ++other) {
         const auto &candidate = fleet.movers[other];
-        if (other == index || !at_parking(candidate, goals.motion.scaled(same_point_mm)) ||
-            candidate.operator_held)
+        if (other == index || !can_make_way(goals, candidate))
             continue;
         const float separation = distance(m.body.position, candidate.body.position);
         if (separation < nearest &&
@@ -299,7 +307,10 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     MakeWayMover mover(std::size_t index) const override {
         const auto &m = goals_.fleet.movers[index];
-        return {m.body.position, m.destination, m.parking, motion(m), m.goal_source == GoalKind::making_way};
+        const bool making_way = m.goal_source == GoalKind::making_way;
+        const bool stays = making_way && on_graph(goals_) && goals_.motion.settings.parking_traffic &&
+                           goals_.parking_conflict(m, m.parking);
+        return {m.body.position, m.destination, stays ? m.body.position : m.parking, motion(m), making_way};
     }
 
     std::optional<std::uint64_t> stall(std::size_t beneficiary) const override {
@@ -314,7 +325,10 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     }
 
     std::optional<MakeWayBlocker> blocker(std::size_t beneficiary) const override {
-        const auto index = parked_blocker(goals_, beneficiary);
+        const auto index = in_odd_round(waits_, beneficiary) && waits_[beneficiary]->sealed &&
+                                   can_make_way(goals_, goals_.fleet.movers[waits_[beneficiary]->holder])
+                               ? std::optional{waits_[beneficiary]->holder}
+                               : parked_blocker(goals_, beneficiary);
         if (!index)
             return std::nullopt;
         const auto &m = goals_.fleet.movers[*index];
@@ -328,7 +342,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     std::vector<Vec2> refuges(std::size_t index) const override {
         const auto &m = goals_.fleet.movers[index];
-        auto found = refuge_candidates(goals_, index, m.parking, refuge_cell_radius + widened(index));
+        auto found = refuge_candidates(goals_, index, staged(goals_, m) ? m.body.position : m.parking,
+                                       refuge_cell_radius + widened(index));
         if (route_ties(goals_.motion.settings) == RouteTies::travel)
             sort_by_travel(goals_.place_order(travel_past(*this, goals_, index)), m.body.position, found);
         return found;
@@ -382,7 +397,9 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     }
 
     void returned(std::size_t blocker) override {
-        goals_.fleet.movers[blocker].goal_source = GoalKind::automatic;
+        auto &m = goals_.fleet.movers[blocker];
+        const bool home = distance(m.body.position, m.parking) < goals_.motion.scaled(same_point_mm);
+        m.goal_source = home || !on_graph(goals_) ? GoalKind::automatic : GoalKind::parking_staging;
     }
 
     void event(MakeWayEvent event) override {
