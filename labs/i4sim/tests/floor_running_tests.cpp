@@ -1,8 +1,10 @@
 #include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/control/floor_draft.h"
 #include "i4sim/controller.h"
+#include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/floor_desk.h"
 #include "i4sim/presentation/detail/hud.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/start_cards.h"
@@ -13,7 +15,9 @@
 #include "kinetra_lab/testing/scene_views.h"
 
 #include <kinetra/runtime/error_view.h>
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/log.h>
+#include <kinetra/view/gestures.h>
 
 #include <doctest/doctest.h>
 
@@ -52,6 +56,7 @@ struct Hand {
     Vec2 viewport;
     bool touch{};
 };
+constexpr Vec2 narrow{320, 568};
 constexpr std::array hands{Hand{desktop, false}, Hand{desktop, true}, Hand{phone, false}, Hand{phone, true}};
 
 std::shared_ptr<kinetra_lab::Store> memory_store() {
@@ -948,6 +953,100 @@ TEST_CASE("EDIT stands beside COMPARE and works where the window has no GIF butt
         screen.click("i4sim.hud.edit");
         CHECK(screen.editing());
     }
+}
+
+TEST_CASE("REPORT, COMPARE and EDIT stand whole and apart in the toolbar of every window from 320 wide") {
+    using Overlay = kinetra::SettingsOverlay;
+    for (const auto gif : {kinetra::GifButton::shown, kinetra::GifButton::hidden})
+        for (float width = 320; width <= 420; ++width) {
+            CAPTURE(int(gif));
+            CAPTURE(width);
+            const auto toolbar = run_toolbar(gif, width);
+            CHECK(toolbar.report.left() >= Overlay::debug_cell(gif).right());
+            CHECK(toolbar.compare.left() > toolbar.report.right());
+            CHECK(toolbar.edit.left() > toolbar.compare.right());
+            CHECK(toolbar.edit.right() <= width);
+            CHECK(toolbar.edit.size.x >= kinetra::min_touch_target);
+            CHECK(toolbar.edit.bottom() <= Overlay::toolbar_height);
+            CHECK(toolbar.report == report_button_rect(gif, width));
+            CHECK(toolbar.compare == compare_button_rect(gif, width));
+            CHECK(toolbar.edit == edit_button_rect(gif, width));
+        }
+    CHECK(run_toolbar(kinetra::GifButton::shown, phone.x).edit ==
+          run_toolbar(kinetra::GifButton::shown, desktop.x).edit);
+}
+
+TEST_CASE("EDIT works in a window 320 wide, with and without the GIF button") {
+    for (const bool gif : {true, false})
+        for (const bool touch : {false, true}) {
+            CAPTURE(gif);
+            CAPTURE(touch);
+            Screen screen(narrow);
+            screen.touch = touch;
+            if (!gif)
+                screen.memory->gif.reset();
+            run_shipped(screen, plain);
+            REQUIRE(shows(*screen.session, "i4sim.settings.gif_button") == gif);
+            CHECK(unexplained(*screen.session) == 0);
+            const auto edit = rect_of(*screen.session, "i4sim.hud.edit");
+            REQUIRE(edit.has_value());
+            CHECK(edit->left() >= 0);
+            CHECK(edit->right() <= narrow.x);
+            screen.press_at({edit->right() - 1, edit->center().y});
+            CHECK(screen.editing());
+        }
+}
+
+TEST_CASE("at 320 wide REPORT and COMPARE answer where they are drawn") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        Screen screen(narrow);
+        screen.touch = touch;
+        run_shipped(screen, plain);
+        const auto compare = rect_of(*screen.session, "i4sim.compare.button");
+        REQUIRE(compare.has_value());
+        screen.press_at({compare->right() - 1, compare->center().y});
+        CHECK(shows(*screen.session, "i4sim.compare.chooser"));
+        screen.press_at({compare->left() + 1, compare->center().y});
+        CHECK_FALSE(shows(*screen.session, "i4sim.compare.chooser"));
+        const auto report = rect_of(*screen.session, report_button_card);
+        REQUIRE(report.has_value());
+        screen.press_at({report->right() - 1, report->center().y});
+        CHECK(shows(*screen.session, report_screen_card));
+    }
+}
+
+TEST_CASE("a finger just below EDIT presses it, a mouse there does not") {
+    for (const Vec2 window : {narrow, phone, desktop})
+        for (const bool touch : {false, true}) {
+            CAPTURE(window.x);
+            CAPTURE(touch);
+            Screen screen(window);
+            screen.touch = touch;
+            run_shipped(screen, plain);
+            const auto edit = rect_of(*screen.session, "i4sim.hud.edit");
+            REQUIRE(edit.has_value());
+            screen.press_at({edit->center().x, edit->center().y + kinetra::min_touch_target / 2 - 1});
+            CHECK(screen.editing() == touch);
+        }
+}
+
+TEST_CASE("a finger below EDIT on the open chooser of COMPARE stops no run") {
+    Screen screen(narrow);
+    screen.touch = true;
+    run_shipped(screen, plain);
+    screen.click("i4sim.compare.button");
+    const auto panel = rect_of(*screen.session, "i4sim.compare.chooser");
+    const auto edit = rect_of(*screen.session, "i4sim.hud.edit");
+    REQUIRE(panel.has_value());
+    REQUIRE(edit.has_value());
+    const Vec2 below{edit->center().x, edit->center().y + kinetra::min_touch_target / 2 - 1};
+    REQUIRE(panel->contains(below));
+    screen.press_at(below);
+    CHECK(shows(*screen.session, "i4sim.compare.chooser"));
+    CHECK(screen.session->status().find(" | RUNNING") != std::string::npos);
+    screen.press_at(edit->center());
+    CHECK(screen.editing());
 }
 
 TEST_CASE("a floor of your own that is too large to edit says so on the start screen and stays as it is") {

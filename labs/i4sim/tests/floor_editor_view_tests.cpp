@@ -2,6 +2,7 @@
 #include "i4sim/presentation/detail/floor_panel.h"
 #include "i4sim/presentation/detail/pen.h"
 #include "i4sim/presentation/detail/world_view.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
@@ -10,6 +11,8 @@
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/overlay_style.h>
+#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -21,6 +24,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -341,6 +345,49 @@ TEST_CASE("EDIT is drawn in a run, and the line about the stopped run in the edi
         CHECK(shown_in("i4sim.editor.stopped", colors.accent));
         CHECK(shown_in("i4sim.editor.stopped", colors.surface));
         CHECK(shown_in("i4sim.editor.run", colors.accent));
+    }
+}
+
+TEST_CASE("at 320 wide EDIT is drawn whole in a run, and the toolbar's words fit their buttons") {
+    constexpr int width = 320, height = 568;
+    for (const auto gif : {GifButton::shown, GifButton::hidden}) {
+        CAPTURE(int(gif));
+        Runtime runtime("i4sim edit at 320", width, height);
+        runtime.reader().read_back(true);
+        i4sim::testing::Screen screen({float(width), float(height)});
+        if (gif == GifButton::hidden)
+            screen.memory->gif.reset();
+        screen.session =
+            create_session(42, KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR,
+                           std::filesystem::path(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR) / "1680x960+.json", true,
+                           200, screen.memory);
+        screen.frames(20);
+        const auto draw = [&] {
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            CHECK(glGetError() == GL_NO_ERROR);
+        };
+        const auto toolbar = run_toolbar(gif, float(width));
+        draw();
+        const auto away = pixels_in(runtime, toolbar.edit);
+        screen.input.move_to(toolbar.edit.center());
+        draw();
+        CHECK(pixels_in(runtime, toolbar.edit) != away);
+        const auto &accent = i4sim::theme().colors.accent;
+        const float middle = std::floor(toolbar.edit.center().y);
+        CHECK(shows_color(runtime, {toolbar.edit.left(), middle}, accent));
+        CHECK(shows_color(runtime, {toolbar.edit.right() - 1, middle}, accent));
+        const auto fits = [&](const kinetra::ui::Rect &button, std::string_view text) {
+            CAPTURE(text);
+            CHECK(kinetra::ui::drawn_text_width(runtime, kinetra::ui::overlay_theme(runtime),
+                                                kinetra::ui::TextRole::body, text) <= button.size.x - 6);
+        };
+        fits(toolbar.report, "REPORT");
+        fits(toolbar.compare, "COMPARE");
+        fits(toolbar.edit, "EDIT");
     }
 }
 

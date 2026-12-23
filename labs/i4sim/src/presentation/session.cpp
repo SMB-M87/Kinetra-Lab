@@ -108,6 +108,7 @@ class FactorySession final : public kinetra_lab::Session {
         const bool all_keys = settings_.visible() || (!editor_ && screen_.panel_open());
         const bool on_blueprint_screen = !controller_.loaded();
         const bool running = controller_.begin_frame(elapsed);
+        window_ = camera.viewport;
         const auto earlier_touches = std::exchange(touches_, raw.touch_events);
         if (renew_settings())
             touches_before_place_ = earlier_touches;
@@ -485,11 +486,11 @@ class FactorySession final : public kinetra_lab::Session {
             }
             explain_screen(frame, entries, eye);
             if (!settings_.visible() && !compare_.comparing()) {
-                frame.explain(report_button_rect(gif_.button()), report_button_card);
-                frame.explain(edit_button_rect(gif_.button()), edit_button_card);
+                frame.explain(toolbar().report, report_button_card);
+                frame.explain(toolbar().edit, edit_button_card);
             }
             if (!settings_.visible()) {
-                frame.explain(compare_button_rect(gif_.button()), compare_button_card);
+                frame.explain(toolbar().compare, compare_button_card);
                 if (compare_.chooser().shown())
                     frame.explain(chooser_layout(camera.viewport, gif_.button()).panel, compare_chooser_card);
                 if (compare_.comparing())
@@ -507,7 +508,7 @@ class FactorySession final : public kinetra_lab::Session {
     void watch_report_button(const Input &pointer) {
         const auto point = kinetra::ui_actions(pointer).point;
         const bool shown = toolbar_shown() && !compare_.comparing();
-        const auto button = report_button_rect(gif_.button());
+        const auto button = toolbar().report;
         report_lit_ = shown && button.contains(pointer.mouse);
         if (shown && point.started && button.contains(point.position))
             report_asked_ = true;
@@ -567,9 +568,26 @@ class FactorySession final : public kinetra_lab::Session {
     void watch_edit_button(const Input &world) {
         const auto point = kinetra::ui_actions(world).point;
         const bool shown = toolbar_shown() && !compare_.comparing() && !guide_.explaining();
-        const auto button = edit_button_rect(gif_.button());
-        edit_lit_ = shown && button.contains(world.mouse);
-        edit_asked_ = shown && point.started && button.contains(point.position);
+        edit_lit_ = shown && toolbar().edit.contains(world.mouse);
+        edit_asked_ = shown && point.started && on_edit(point.position, kinetra::ui::touch_minimum(world));
+    }
+    RunToolbar toolbar() const { return run_toolbar(gif_.button(), window_.x); }
+    bool on_edit(Vec2 at, float smallest) {
+        return on_edit_button(at, smallest, gif_.button(), window_.x) &&
+               (toolbar().edit.contains(at) || !on_run_panel(at));
+    }
+    bool on_run_panel(Vec2 at) {
+        if (chip_at(at))
+            return true;
+        if (compare_.chooser().shown() && chooser_layout(window_, gif_.button()).panel.contains(at))
+            return true;
+        if (menu_.visible && menu_.panel_rect(window_, controller_.menu(layer_color).size()).contains(at))
+            return true;
+        const auto snapshot = inspection();
+        return snapshot && inspector_
+                               .bounds(*snapshot, kinetra::inspector_area(menu_, window_, frame_times_,
+                                                                          kinetra_lab::statistics_space))
+                               .overlaps({at, at});
     }
     void follow_edit() {
         if (std::exchange(edit_asked_, false) && !report_)
@@ -594,9 +612,12 @@ class FactorySession final : public kinetra_lab::Session {
         editor_->run_stopped(simulation.ticks() > 0 ? std::optional{simulation.time()} : std::nullopt);
         controller_.close_later();
     }
-    Input without_toolbar_buttons(Input input) const {
-        for (const auto &button : {report_button_rect(gif_.button()), compare_button_rect(gif_.button()),
-                                   edit_button_rect(gif_.button())})
+    Input without_toolbar_buttons(Input input) {
+        const float smallest = kinetra::ui::touch_minimum(input);
+        std::erase_if(input.fingers,
+                      [&](const kinetra::Finger &finger) { return on_edit(finger.start, smallest); });
+        const auto [report, compare, edit] = toolbar();
+        for (const auto &button : {report, compare, edit})
             input = without_button(std::move(input), button);
         return input;
     }
@@ -612,7 +633,7 @@ class FactorySession final : public kinetra_lab::Session {
     void watch_compare_button(const Input &pointer) {
         const auto point = kinetra::ui_actions(pointer).point;
         const bool shown = toolbar_shown();
-        const auto button = compare_button_rect(gif_.button());
+        const auto button = toolbar().compare;
         compare_lit_ = shown && button.contains(pointer.mouse);
         if (shown && point.started && button.contains(point.position))
             compare_asked_ = true;
@@ -892,6 +913,7 @@ class FactorySession final : public kinetra_lab::Session {
     std::optional<FloorEditor> editor_;
     std::optional<FloorFile> own_run_;
     Place place_{Place::factory};
+    Vec2 window_{};
     std::uint64_t touches_{}, touches_before_place_{};
     bool leave_{}, exit_{};
     DebugMenu menu_;
