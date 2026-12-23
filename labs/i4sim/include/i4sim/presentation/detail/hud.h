@@ -4,6 +4,7 @@
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/status_strip.h>
@@ -75,6 +76,11 @@ kinetra::ui::Rect edit_button_rect(kinetra::GifButton gif = kinetra::GifButton::
 bool on_edit_button(kinetra::Vec2 point, float smallest, kinetra::GifButton gif, float window_width);
 void draw_edit_button(kinetra::Runtime &runtime, bool lit,
                       kinetra::GifButton gif = kinetra::GifButton::hidden);
+
+kinetra::InspectorLayout layout_below_toolbar(const kinetra::DebugMenu &menu, kinetra::Vec2 viewport,
+                                              const kinetra::InspectorView &view,
+                                              const kinetra::InspectorSnapshot *snapshot, bool frame_times,
+                                              kinetra::GifButton gif);
 
 void draw_start_button(kinetra::Runtime &runtime, kinetra::Aabb box, bool lit);
 }

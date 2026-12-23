@@ -2,6 +2,7 @@
 #include "i4sim/control/floor_draft.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/compare_view.h"
+#include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/floor_desk.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/end_report.h"
@@ -133,6 +134,62 @@ bool placed(const Screen &screen, std::string_view station) {
 
 bool stands(const FloorFile &file, Model model) {
     return std::ranges::count(file.floor->producers, model, &ProducerDefinition::model) == 1;
+}
+
+struct Phone {
+    Vec2 window;
+    bool gif{}, touch{};
+};
+
+std::vector<Phone> every_phone() {
+    std::vector<Phone> all;
+    for (const Vec2 window : {narrow, Vec2{360, 640}, Vec2{375, 667}, phone})
+        for (const bool gif : {true, false})
+            for (const bool touch : {false, true})
+                all.push_back({window, gif, touch});
+    return all;
+}
+
+std::unique_ptr<Screen> running_on(const Phone &hand) {
+    auto screen = std::make_unique<Screen>(hand.window);
+    screen->touch = hand.touch;
+    if (!hand.gif)
+        screen->memory->gif.reset();
+    run_shipped(*screen, plain);
+    REQUIRE(shows(*screen->session, "i4sim.settings.gif_button") == hand.gif);
+    return screen;
+}
+
+Vec2 below_edit(const Screen &screen) {
+    const auto edit = rect_of(*screen.session, "i4sim.hud.edit");
+    REQUIRE(edit.has_value());
+    return {edit->center().x, edit->center().y + kinetra::min_touch_target / 2 - 1};
+}
+
+void check_still_running(const Screen &screen) {
+    CHECK(screen.session->status() == load_blueprint(plain).name + " | RUNNING");
+    CHECK_FALSE(shows(*screen.session, report_screen_card));
+}
+
+void select_mover(Screen &screen) {
+    const Vec2 mover = screen.session->explained().world_points().back();
+    screen.press_at(kinetra_lab::testing::pixel_at(screen.camera, {}, mover));
+    REQUIRE(shows(*screen.session, "i4sim.inspector.panel"));
+    REQUIRE_FALSE(shows(*screen.session, recovery_panel_card));
+}
+
+void bring_to(Screen &screen, Vec2 place, Vec2 pixel) {
+    screen.camera.position += place - screen.camera.screen_to_world(pixel);
+    screen.frames(2);
+}
+
+void drag(Screen &screen, Vec2 from, Vec2 to) {
+    screen.input.touch_down(1, from);
+    screen.frames(2);
+    screen.input.touch_move(1, to);
+    screen.frames(2);
+    screen.input.touch_up(1);
+    screen.frames(2);
 }
 
 struct Watched {
@@ -1107,4 +1164,241 @@ TEST_CASE("the desk opens a floor of your own up to the most cells and leaves th
     CHECK(editor->label().name == largest.name);
     CHECK(desk.file().entry == largest.entry);
     CHECK(store->read(larger.entry) == larger.text);
+}
+
+TEST_CASE(
+    "under the toolbar of a phone LOCKED and X of a mover's panel do their own work, and the run goes on") {
+    for (const Phone &hand : every_phone()) {
+        CAPTURE(hand.window.x);
+        CAPTURE(hand.gif);
+        CAPTURE(hand.touch);
+        const auto shown = running_on(hand);
+        Screen &screen = *shown;
+        select_mover(screen);
+        const auto panel = rect_of(*screen.session, "i4sim.inspector.panel");
+        const auto edit = rect_of(*screen.session, "i4sim.hud.edit");
+        REQUIRE(edit.has_value());
+        CHECK_FALSE(kinetra_lab::testing::overlap(*panel, *edit));
+        CHECK(panel->bottom() <= hand.window.y);
+        const Vec2 before = screen.camera.position;
+        screen.click("i4sim.inspector.lock");
+        check_still_running(screen);
+        CHECK(shows(*screen.session, "i4sim.inspector.panel"));
+        CHECK_MESSAGE(screen.camera.position != before, "LOCKED puts the camera on the mover");
+        screen.click("i4sim.inspector.lock");
+        const Vec2 let_go = screen.camera.position;
+        screen.frames(60);
+        CHECK_MESSAGE(screen.camera.position == let_go, "LOCKED again lets the mover go");
+        screen.click("i4sim.inspector.close");
+        check_still_running(screen);
+        CHECK_FALSE(shows(*screen.session, "i4sim.inspector.panel"));
+    }
+}
+
+TEST_CASE("above the panel of a mover REPORT, COMPARE and EDIT of a phone do their own work") {
+    for (const Phone &hand : every_phone())
+        for (const std::string_view button : {report_button_card, std::string_view("i4sim.compare.button"),
+                                              std::string_view("i4sim.hud.edit")}) {
+            CAPTURE(hand.window.x);
+            CAPTURE(hand.gif);
+            CAPTURE(hand.touch);
+            CAPTURE(button);
+            const auto shown = running_on(hand);
+            Screen &screen = *shown;
+            select_mover(screen);
+            screen.click(button);
+            CHECK(shows(*screen.session, report_screen_card) == (button == report_button_card));
+            CHECK(shows(*screen.session, "i4sim.compare.chooser") == (button == "i4sim.compare.button"));
+            CHECK(screen.editing() == (button == "i4sim.hud.edit"));
+        }
+}
+
+TEST_CASE("under the toolbar of a phone every row of COMPARE's chooser is chosen, and START compares") {
+    for (const Phone &hand : every_phone())
+        for (std::size_t i = 0; i < compare_choices.size(); ++i) {
+            CAPTURE(hand.window.x);
+            CAPTURE(hand.gif);
+            CAPTURE(hand.touch);
+            CAPTURE(i);
+            const auto shown = running_on(hand);
+            Screen &screen = *shown;
+            screen.click("i4sim.compare.button");
+            const auto gif = hand.gif ? kinetra::GifButton::shown : kinetra::GifButton::hidden;
+            const auto chooser = chooser_layout(hand.window, gif);
+            kinetra_lab::testing::check_place(*screen.session, "i4sim.compare.chooser", chooser.panel);
+            screen.press_at(chooser.rows.at(i).center());
+            CHECK(screen.session->status().ends_with(" | RUNNING | CHOOSING"));
+            screen.press_at(chooser.start.center());
+            CHECK(screen.session->status().find(
+                      " | COMPARE " + std::string(compare_name(compare_choices[i]))) != std::string::npos);
+        }
+}
+
+TEST_CASE("under the toolbar of a phone the rows of the debug menu do their own work, and the run goes on") {
+    int reaches_edit = 0;
+    for (const Phone &hand : every_phone()) {
+        CAPTURE(hand.window.x);
+        CAPTURE(hand.gif);
+        CAPTURE(hand.touch);
+        const auto shown = running_on(hand);
+        Screen &screen = *shown;
+        screen.click("i4sim.settings.debug_button");
+        const auto menu = rect_of(*screen.session, "i4sim.menu.panel");
+        const auto edit = rect_of(*screen.session, "i4sim.hud.edit");
+        REQUIRE(menu.has_value());
+        REQUIRE(edit.has_value());
+        CHECK(menu->top() >= kinetra::SettingsOverlay::toolbar_height);
+        if (menu->right() > edit->left() + 1) {
+            ++reaches_edit;
+            const Vec2 below{(edit->left() + menu->right()) / 2, menu->top() + 1};
+            REQUIRE(below.y < edit->center().y + kinetra::min_touch_target / 2);
+            screen.press_at(below);
+            check_still_running(screen);
+        }
+        const auto press_row = [&](std::string_view label) {
+            screen.press_at(kinetra_lab::debug_row_point(hand.window, screen.session->debug_rows(), label));
+        };
+        press_row("RUNNING");
+        CHECK(screen.session->status().ends_with(" | PAUSED"));
+        press_row("RUNNING");
+        for (const std::string_view heading : {"SIMULATION", "LAYERS", "MOTION", "TRAFFIC", "SYSTEMS"}) {
+            CAPTURE(heading);
+            const auto rows = screen.session->debug_rows().size();
+            press_row(heading);
+            check_still_running(screen);
+            CHECK_MESSAGE(screen.session->debug_rows().size() != rows, "the heading folds or unfolds");
+        }
+        CHECK(shows(*screen.session, "i4sim.menu.panel"));
+    }
+    CHECK(reaches_edit > 0);
+}
+
+TEST_CASE("a station's chip that lies below EDIT stops the station, not the run") {
+    for (const Phone &hand : every_phone())
+        for (const bool on_the_edge : {false, true}) {
+            CAPTURE(hand.window.x);
+            CAPTURE(hand.gif);
+            CAPTURE(hand.touch);
+            CAPTURE(on_the_edge);
+            const auto shown = running_on(hand);
+            Screen &screen = *shown;
+            const auto edit = rect_of(*screen.session, "i4sim.hud.edit");
+            REQUIRE(edit.has_value());
+            const Vec2 station = kinetra::flip_y(load_blueprint(plain).producers.at(0).position);
+            bring_to(screen, station, {hand.window.x / 2, hand.window.y / 2});
+            screen.press_at(hand.window / 2);
+            REQUIRE(shows(*screen.session, disruption_chip_card));
+            std::optional<Vec2> below;
+            for (float left = -60; left < 200 && !below; left += 4) {
+                bring_to(screen, station, {edit->center().x - left, 40});
+                const auto chip = rect_of(*screen.session, disruption_chip_card);
+                REQUIRE(chip.has_value());
+                const float from = std::max(chip->left(), edit->left());
+                const float to = std::min(chip->right(), edit->right());
+                const Vec2 at{(from + to) / 2, below_edit(screen).y};
+                if (to - from > 4 && chip->contains(at))
+                    below = at;
+            }
+            REQUIRE(below.has_value());
+            const auto chip = rect_of(*screen.session, disruption_chip_card);
+            CHECK(chip->top() >= kinetra::SettingsOverlay::toolbar_height);
+            REQUIRE_FALSE(shows(*screen.session, recovery_panel_card));
+            screen.press_at(on_the_edge ? *below : chip->center());
+            check_still_running(screen);
+            CHECK(shows(*screen.session, recovery_panel_card));
+        }
+}
+
+TEST_CASE("while two runs are compared a finger just below EDIT's place reaches the compared floor") {
+    for (const Phone &hand : every_phone()) {
+        if (!hand.touch)
+            continue;
+        CAPTURE(hand.window.x);
+        CAPTURE(hand.gif);
+        const auto shown = running_on(hand);
+        Screen &screen = *shown;
+        const Vec2 below = below_edit(screen);
+        screen.click("i4sim.compare.button");
+        screen.input.tap(Key::enter);
+        screen.frames();
+        REQUIRE(screen.session->status().find(" | COMPARE ") != std::string::npos);
+        const auto side = kinetra_lab::side_by_side(compare_area(hand.window)).a;
+        REQUIRE(side.contains(below));
+        drag(screen, side.center(), below);
+        REQUIRE_FALSE(shows(*screen.session, disruption_chip_card));
+        screen.press_at(below);
+        CHECK(shows(*screen.session, disruption_chip_card));
+        CHECK(screen.session->status().find(" | COMPARE ") != std::string::npos);
+    }
+}
+
+TEST_CASE("with the settings open a finger just below EDIT's place reaches the settings") {
+    constexpr Vec2 low{480, 240};
+    constexpr float density = 4;
+    const auto shown = running_on({low, false, true});
+    Screen &screen = *shown;
+    const auto tap = [&](Vec2 at) {
+        screen.input.touch_tap(1, at);
+        for (int frame = 0; frame < 10; ++frame) {
+            auto now = screen.input.next_frame();
+            now.density = density;
+            screen.session->advance(1.0 / 60, now, screen.camera);
+        }
+    };
+    REQUIRE(shows(*screen.session, "i4sim.settings.debug_button"));
+    tap(rect_of(*screen.session, "i4sim.settings.settings_button")->center());
+    REQUIRE(shows(*screen.session, "i4sim.settings.panel"));
+    std::optional<Vec2> on_row;
+    for (const auto &entry : screen.session->explained().entries())
+        if (!entry.world && entry.card == "i4sim.settings.debug_mode") {
+            const Vec2 at{entry.rect.right() - 6, entry.rect.center().y};
+            if (on_edit_button(at, density * kinetra::min_touch_target, kinetra::GifButton::hidden, low.x))
+                on_row = at;
+        }
+    REQUIRE(on_row.has_value());
+    tap(*on_row);
+    screen.input.tap(Key::control);
+    screen.frames();
+    REQUIRE_FALSE(shows(*screen.session, "i4sim.settings.panel"));
+    CHECK_FALSE(shows(*screen.session, "i4sim.settings.debug_button"));
+}
+
+TEST_CASE(
+    "the panel of a mover fits every window from 320 by 240, below the toolbar where it lies under it") {
+    using Overlay = kinetra::SettingsOverlay;
+    const kinetra::InspectorSnapshot snapshot{
+        "MOVER 0", {{"MOTION", std::vector<kinetra::InspectorRow>(40, {"SPEED", "0 MM/S"})}}, false};
+    const kinetra::InspectorView view;
+    for (const auto gif : {kinetra::GifButton::shown, kinetra::GifButton::hidden})
+        for (const bool menu_open : {false, true})
+            for (const bool frame_times : {false, true})
+                for (float width = 320; width <= 1280; width += 15)
+                    for (float height = 240; height <= 900; height += 20) {
+                        CAPTURE(int(gif));
+                        CAPTURE(menu_open);
+                        CAPTURE(frame_times);
+                        CAPTURE(width);
+                        CAPTURE(height);
+                        const Vec2 window{width, height};
+                        kinetra::DebugMenu menu;
+                        menu.visible = menu_open;
+                        menu.screen_origin = Overlay::debug_menu_origin;
+                        const auto plain_area =
+                            kinetra::inspector_area(menu, window, frame_times, kinetra_lab::statistics_space);
+                        const auto at_the_top = view.bounds(snapshot, plain_area);
+                        const auto layout =
+                            layout_below_toolbar(menu, window, view, &snapshot, frame_times, gif);
+                        REQUIRE(layout.inspector.has_value() == (at_the_top.min.x < at_the_top.max.x));
+                        if (!layout.inspector)
+                            continue;
+                        const auto box = view.bounds(snapshot, *layout.inspector);
+                        REQUIRE(box.min.x < box.max.x);
+                        REQUIRE(box.min.x >= 0);
+                        REQUIRE(box.max.x <= width);
+                        REQUIRE(box.max.y <= height - kinetra_lab::statistics_space);
+                        if (box.min.x < run_toolbar(gif, width).edit.right())
+                            REQUIRE(box.min.y >= Overlay::toolbar_height);
+                        else
+                            REQUIRE((box.min == at_the_top.min && box.max == at_the_top.max));
+                    }
 }
