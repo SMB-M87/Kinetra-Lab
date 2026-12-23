@@ -140,6 +140,7 @@ void hold_again(kinetra::RollingState &board, const kinetra::SolidScene &scene, 
     std::ranges::for_each(board.slides, again);
     std::ranges::for_each(board.wheels, again);
     again(board.weight_contact);
+    again(board.board_contact);
 }
 
 }

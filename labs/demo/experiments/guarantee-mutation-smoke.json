@@ -1,11 +1,12 @@
 {
   "lab": "demo",
-  "description": "Smoke of the mutation check of Demo's guarantee gate (#245, step 9), for CI: its contact gate on Bottleneck, two seeds of a minute in which each deliberate fault in the guarantee lets two agents touch: reciprocal avoidance with the guarantee passes it, each mutation fails it.",
+  "description": "Smoke of the mutation check of Demo's guarantee gate (#245, step 9), for CI: its two gates on Bottleneck, two seeds of a minute. No run may let the gap between two agents fall short of the clearance the guarantee promises, nor let two agents touch: reciprocal avoidance with the guarantee passes both, and each deliberate fault fails the clearance gate in every seed (#1557). A fault may leave the contact gate whole; in these seeds each breaks it too.",
   "seconds": 60,
   "scenarios": ["bottleneck"],
   "seeds": [5, 36],
   "baseline": "reciprocal",
   "gates": [
+    {"metric": "clearance_shortfall", "rule": "at_most", "limit": 0},
     {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0}
   ],
   "variants": {

@@ -144,7 +144,7 @@ class RiderFigure {
 
     Footing footing_;
     Posture coming_, posture_;
-    float push_phase_{1}, push_share_{}, push_toward_{1};
+    float push_phase_{1}, push_share_{}, push_toward_{1}, off_the_wheels_{};
     bool push_broken_{};
     float way_{1}, heading_{}, turn_wait_{};
     bool was_fallen_{};

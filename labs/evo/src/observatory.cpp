@@ -204,7 +204,8 @@ class Line {
 
 constexpr std::string_view run_file = "run.json", tribes_file = "tribes.jsonl", camps_file = "camps.jsonl",
                            events_file = "events.jsonl", lineage_file = "lineage.jsonl",
-                           ledger_file = "ledger.jsonl", trips_file = "trips.jsonl";
+                           ledger_file = "ledger.jsonl", trips_file = "trips.jsonl",
+                           ground_file = "ground.jsonl";
 
 void write(ObservationSink &sink, std::string_view file, const Line &line) {
     sink.line(file, line.done());
@@ -317,6 +318,35 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
         sink.open(ledger_file);
         ledger_at_ = world.plants()->ledger();
     }
+    if (world.ground()) {
+        const auto &ground = settings.ground;
+        auto about = Line()
+                         .text("mode", ground_mode_name(ground.mode))
+                         .number("cell", ground.cell)
+                         .number("balance", ground.balance)
+                         .number("recovery_seconds", ground.recovery_seconds)
+                         .number("richest", ground.richest)
+                         .number("feet", ground.feet)
+                         .number("ash", ground.ash)
+                         .number("smoke", ground.smoke);
+        if (world.has_regions()) {
+            Line places;
+            for (const auto region : all_regions) {
+                const auto &place = ground.places.at(static_cast<std::size_t>(region));
+                places.object(region_name(region),
+                              Line().number("richness", place.richness).number("recovery", place.recovery));
+            }
+            about.object("places", places).number("river_reach", ground.river_reach);
+        }
+        run.object("ground", about);
+    }
+    if (settings.climate.seasons)
+        run.object("seasons", Line()
+                                  .number("year_seconds", settings.climate.year_seconds)
+                                  .number("swing", settings.climate.swing)
+                                  .number("half_year_distance", settings.climate.half_year_distance));
+    if (world.ground() || settings.climate.seasons)
+        sink.open(ground_file);
     if (const auto own = own_rules(settings); rules_at_ != own) {
         Line changed;
         for (const auto rule : live_rules)
@@ -599,7 +629,79 @@ void Observatory::observation(const World &world) {
         write(*sink_, ledger_file, ledger_line(world, *ledger_at_));
         ledger_at_ = world.plants()->ledger();
     }
+    if (world.ground() || world.settings().climate.seasons)
+        ground(world);
     sink_->flush();
+}
+
+void Observatory::ground(const World &world) {
+    struct Mean {
+        double sum{};
+        std::uint64_t count{};
+
+        void add(float value) {
+            sum += static_cast<double>(value);
+            ++count;
+        }
+        double value() const {
+            return count > 0 ? sum / static_cast<double>(count) : std::numeric_limits<double>::quiet_NaN();
+        }
+    };
+    struct Tribe {
+        Mean grazers, camps, x, y;
+    };
+    const auto *ground = world.ground();
+    const bool seasons = world.settings().climate.seasons;
+    const auto line_of = [&](std::string_view of) {
+        return Line().whole("tick", world.ticks()).number("seconds", world.seconds()).text("of", of);
+    };
+    std::map<std::uint8_t, Tribe> tribes;
+    for (const auto &[key, changes] : changes_)
+        if (key.second == Role::grazer)
+            tribes.try_emplace(key.first);
+    for (const auto &creature : world.creatures())
+        if (creature.role == Role::grazer) {
+            auto &tribe = tribes[creature.tribe];
+            if (ground)
+                tribe.grazers.add(ground->richness(creature.position));
+            tribe.x.add(creature.position.x);
+            tribe.y.add(creature.position.y);
+        }
+    if (ground)
+        for (const auto &camp : world.camps())
+            tribes[camp.tribe].camps.add(ground->richness(camp.center));
+    for (const auto &[number, tribe] : tribes) {
+        auto line = line_of("tribe");
+        line.whole("tribe", number).text("school", tribe_name(number));
+        if (ground)
+            line.number("grazers", tribe.grazers.value()).number("camps", tribe.camps.value());
+        if (seasons) {
+            const kinetra::Vec2 middle{static_cast<float>(tribe.x.value()),
+                                       static_cast<float>(tribe.y.value())};
+            line.number("season", tribe.y.count > 0 ? world.season(middle).value_or(1.f)
+                                                    : std::numeric_limits<float>::quiet_NaN());
+        }
+        write(*sink_, ground_file, line);
+    }
+    if (world.has_regions())
+        for (const auto region : all_regions) {
+            auto line = line_of("place");
+            line.text("place", region_name(region));
+            if (ground)
+                line.number("richness", ground->mean_richness(region));
+            if (const auto season = world.season(region_place(region).area.center()))
+                line.number("season", *season);
+            write(*sink_, ground_file, line);
+        }
+    if (!ground)
+        return;
+    const auto survey = ground->survey();
+    write(*sink_, ground_file,
+          line_of("world")
+              .whole("worn", survey.worn)
+              .whole("fed", survey.fed)
+              .number("poorest_changed", survey.poorest_changed)
+              .whole("barren", ground->state().barren));
 }
 
 }

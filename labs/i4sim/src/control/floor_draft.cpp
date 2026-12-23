@@ -129,6 +129,8 @@ std::string refusal_message(EditRefusal refusal) {
         return "Only a station can turn.";
     case EditRefusal::floor_size:
         return "A floor has 1 to " + std::to_string(most_floor_cells) + " cells.";
+    case EditRefusal::cell_size:
+        return "A cell of a floor is at least 1 mm on each side.";
     case EditRefusal::too_many_units:
         return "The floor has " + std::to_string(most_units) + " of these, the most it can hold.";
     }

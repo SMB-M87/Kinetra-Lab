@@ -18,11 +18,12 @@ void FloorDesk::open_new(std::optional<FloorEditor> &editor) {
     open(editor, files_.fresh(starting_floor("MY FLOOR 1")));
 }
 
-std::optional<std::string> FloorDesk::open_own(std::optional<FloorEditor> &editor, const FloorFile &file) {
-    const auto opened = open_floor(*file.floor);
-    if (const auto *refusal = std::get_if<EditRefusal>(&opened))
+std::optional<std::string> FloorDesk::open_own(std::optional<FloorEditor> &editor, FloorFile file) {
+    auto own = open_floor(*file.floor);
+    if (const auto *refusal = std::get_if<EditRefusal>(&own))
         return refusal_message(*refusal);
-    open(editor, file);
+    file.floor = std::get<Edit>(std::move(own)).floor;
+    open(editor, std::move(file));
     return std::nullopt;
 }
 
