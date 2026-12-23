@@ -1,9 +1,11 @@
 #pragma once
 
 #include "skatepark/builder.h"
+#include "skatepark/offers.h"
 
 #include <kinetra/simulation/random.h>
 
+#include <algorithm>
 #include <array>
 #include <random>
 #include <vector>
@@ -14,6 +16,10 @@ inline Part wide_ground() {
     return {.kind = PartKind::ground,
             .surface = Surface::asphalt,
             .sizes = {{Size::length, 40}, {Size::width, 40}}};
+}
+
+inline Part offered(PartKind kind) {
+    return *std::ranges::find(parts_on_offer(), kind, &Part::kind);
 }
 
 inline std::vector<Part> choices() {
