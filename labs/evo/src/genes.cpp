@@ -94,13 +94,13 @@ void validate(const GrowthSettings &settings) {
         throw std::invalid_argument("Invalid settings of the growth");
 }
 
-BodyScale young(BodyScale scale, const GrowthSettings &settings, float life_share) {
-    const float along = std::clamp(life_share / settings.youth, 0.f, 1.f);
-    if (along >= 1)
-        return scale;
-    const auto from = [along](float least) { return least + (1 - least) * along; };
-    const float pace = from(settings.slowest);
-    scale.grown = from(settings.smallest);
+float grown_size(const GrowthSettings &settings, float grown_up) {
+    return settings.smallest + (1 - settings.smallest) * grown_up;
+}
+
+BodyScale young(BodyScale scale, const GrowthSettings &settings, float grown_up) {
+    const float pace = settings.slowest + (1 - settings.slowest) * grown_up;
+    scale.grown = grown_size(settings, grown_up);
     scale.speed *= pace;
     scale.forward *= pace;
     scale.sideways *= pace;

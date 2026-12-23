@@ -366,22 +366,19 @@ WorldSettings with_patches(WorldSettings settings) {
     return settings;
 }
 
-namespace {
-bool grows(const Creature &creature, const WorldSettings &settings) {
-    return settings.growth.on && creature.parent != creature.id;
-}
+float grown_up(const Creature &creature, const WorldSettings &settings) {
+    const float youth = settings.growth.youth * settings.lifespan;
+    if (creature.parent == creature.id || creature.age >= youth * std::max(1.f, creature.body.size))
+        return 1;
+    return std::min(1.f, creature.age / (youth * std::sqrt(creature.body.size)));
 }
 
 BodyScale scale_of(const Creature &creature, const WorldSettings &settings) {
-    const auto scale = scale_of(creature.body);
-    if (!grows(creature, settings))
-        return scale;
-    return young(scale, settings.growth, creature.age / (settings.lifespan * scale.lifetime));
-}
-
-float body_radius(const Creature &creature, const WorldSettings &settings) {
-    const float radius = settings.creature_radius * creature.body.size;
-    return grows(creature, settings) ? radius * scale_of(creature, settings).grown : radius;
+    auto scale = scale_of(creature.body);
+    if (settings.growth.on)
+        if (const float up = grown_up(creature, settings); up < 1)
+            scale = young(scale, settings.growth, up);
+    return scale;
 }
 
 float most_energy(const Creature &creature, const WorldSettings &settings) {
@@ -1265,7 +1262,12 @@ void World::part_pass(Parting &parting) {
 
 void World::travel(Creature &creature, kinetra::Vec2 step) {
     const float radius = radius_of(creature);
-    const float top_speed = settings_.max_speed * scale_of(creature, settings_).speed;
+    const auto face_the_way = [&] {
+        if (settings_.movement == Movement::glide)
+            creature.facing =
+                facing(creature.velocity, settings_.max_speed * scale_of(creature, settings_).speed,
+                       creature.facing);
+    };
     const auto walls = walls_at(creature.position);
     if (rift_gate_ && has_regions())
         touch_region_gate(creature, step.x, radius);
@@ -1295,8 +1297,7 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
     if (open_) {
         if (const auto &tile = open_->reveal_at(creature.position); tile.rock.radius > 0)
             stop_at_rock(tile.rock);
-        if (settings_.movement == Movement::glide)
-            creature.facing = facing(creature.velocity, top_speed, creature.facing);
+        face_the_way();
         return;
     }
     bool rock_near = false;
@@ -1325,8 +1326,7 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
         creature.position.y = std::clamp(creature.position.y, low.y, high.y);
         creature.velocity.y = 0;
     }
-    if (settings_.movement == Movement::glide)
-        creature.facing = facing(creature.velocity, top_speed, creature.facing);
+    face_the_way();
 }
 
 void World::eat(Creature &creature) {

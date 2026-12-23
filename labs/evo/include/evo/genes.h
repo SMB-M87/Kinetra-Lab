@@ -42,7 +42,8 @@ struct GrowthSettings {
 
 void validate(const GrowthSettings &settings);
 
-BodyScale young(BodyScale scale, const GrowthSettings &settings, float life_share);
+float grown_size(const GrowthSettings &settings, float grown_up);
+BodyScale young(BodyScale scale, const GrowthSettings &settings, float grown_up);
 
 struct Temperament {
     float diligence{};

@@ -219,8 +219,12 @@ struct Creature {
     std::optional<std::uint32_t> heard_from{};
 };
 
+float grown_up(const Creature &creature, const WorldSettings &settings);
 BodyScale scale_of(const Creature &creature, const WorldSettings &settings);
-float body_radius(const Creature &creature, const WorldSettings &settings);
+inline float body_radius(const Creature &creature, const WorldSettings &settings) {
+    const float radius = settings.creature_radius * creature.body.size;
+    return settings.growth.on ? radius * grown_size(settings.growth, grown_up(creature, settings)) : radius;
+}
 float most_energy(const Creature &creature, const WorldSettings &settings);
 float flesh_of(const Creature &creature, const WorldSettings &settings);
 
