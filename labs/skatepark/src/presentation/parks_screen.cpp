@@ -5,6 +5,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/ui/touch_target.h>
@@ -42,13 +43,9 @@ std::string in_quotes(std::string_view name) {
 }
 
 std::string fitting(const ui::Theme &theme, const std::string &text, float width) {
-    const auto fits = [&](std::string_view part) {
-        return ui::text_width(theme, ui::TextRole::body, part) <= width;
-    };
-    std::string shown = text;
-    for (std::size_t bytes = text.size(); bytes > 0 && !fits(shown); --bytes)
-        shown = kinetra_lab::shortened(text, bytes - 1);
-    return shown;
+    return ui::elided(text, width, [&theme](std::string_view part) {
+        return ui::text_width(theme, ui::TextRole::body, part);
+    });
 }
 
 void add_line(ParksPicture &picture, ui::Rect across, std::span<const Choice> choices) {
@@ -573,6 +570,7 @@ void ParksScreen::go_back() {
 
 void ParksScreen::ask(Question question) {
     question_ = question;
+    note_ = {};
     const bool unsaved = question == Question::open || question == Question::leave;
     go_to(ParksPage::question, {unsaved ? ParksButton::yes : ParksButton::no});
 }

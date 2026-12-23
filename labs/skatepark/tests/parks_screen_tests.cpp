@@ -1095,3 +1095,46 @@ TEST_CASE("A new park does not get the name of one that cannot be opened") {
     CHECK(player.parks().page() == ParksPage::list);
     CHECK(player.store->entries().size() == 2);
 }
+
+TEST_CASE("The question before a park is replaced names that park, also after a save was refused") {
+    Player player;
+    const std::string taken = "skatepark/scenes/taken.json";
+    const auto text = skatepark::write_park(kept_field("Taken", 1)).text;
+    player.store->write(taken, text);
+    player.build_something();
+    const auto built = player.session->park();
+    player.open_parks();
+    player.press(ParksButton::save);
+    player.name("Taken");
+    REQUIRE(player.parks().page() == ParksPage::question);
+    const auto question = player.parks().told();
+    CHECK(question.find("\"Taken\"") != std::string::npos);
+    player.store->feels(MoodyStore::Mood::full);
+    player.press(ParksButton::yes);
+    CHECK(player.parks().told().find("no room") != std::string::npos);
+    CHECK(player.store->read(taken) == text);
+    player.store->feels(MoodyStore::Mood::fine);
+    if (player.parks().page() == ParksPage::name)
+        player.press(ParksButton::keep);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    CHECK(player.parks().told() == question);
+    CHECK(std::ranges::none_of(player.picture().words, &skatepark::ParksWords::refused));
+    player.press(ParksButton::yes);
+    CHECK(skatepark::load_park(*player.store, taken).kept.park == built);
+}
+
+TEST_CASE("Leaving asks about the unsaved changes, also when the parks cannot be listed") {
+    Player player;
+    player.build_something();
+    player.leave();
+    REQUIRE(player.parks().page() == ParksPage::question);
+    const auto question = player.parks().told();
+    CHECK(question.find("not saved") != std::string::npos);
+    player.press(ParksButton::no);
+    player.store->feels(MoodyStore::Mood::refuses_listing);
+    player.leave();
+    REQUIRE(player.parks().page() == ParksPage::question);
+    CHECK(player.parks().told() == question);
+    CHECK(std::ranges::none_of(player.picture().words, &skatepark::ParksWords::refused));
+    CHECK(player.session->request() == kinetra::SessionRequest::none);
+}
