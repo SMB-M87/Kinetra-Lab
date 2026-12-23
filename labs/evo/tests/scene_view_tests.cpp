@@ -809,6 +809,36 @@ TEST_CASE("what stands below the window's edge is drawn as far as it reaches int
     }
 }
 
+TEST_CASE("in 2D a rock or a piece of food that ends at the window's edge still softens the edge's pixels") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.rocks = 1;
+    evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::chaser(), 0}});
+    world.scatter_food({});
+    REQUIRE(world.rocks().size() == 1);
+    REQUIRE_FALSE(world.food().empty());
+    const auto rock = world.rocks()[0];
+    const Vec2 food = *std::ranges::max_element(world.food(), {}, &Vec2::x);
+    Window window;
+    Played played(std::move(world));
+    played.pause();
+    const auto softened = [&](Vec2 center, float radius) {
+        constexpr float radius_in_pixels = 1.5f;
+        const float zoom = radius_in_pixels / radius;
+        const auto green_beside = [&](float gap_in_pixels) {
+            const Vec2 pixel{0, desktop.y / 2 + 0.5f};
+            played.camera.position = {};
+            played.camera.pixels_per_unit = zoom;
+            const Vec2 edge = played.camera.screen_to_world(pixel);
+            played.camera.position = center + Vec2{radius + gap_in_pixels / zoom, 0} - edge;
+            static_cast<void>(played.picture(window.runtime));
+            return int(window.runtime.reader().frame().pixel(int(pixel.x), int(pixel.y))[1]);
+        };
+        return green_beside(0.01f) - green_beside(1);
+    };
+    CHECK(softened(food, settings.food_radius) > 0);
+    CHECK(softened(rock.position, rock.radius) > 0);
+}
+
 TEST_CASE("Evo has no VIEW row yet, and TAB leaves its view alone") {
     for (const auto start : {evo::View::play, evo::View::lab}) {
         Played played(region(evo::Region::meadow, 0));
