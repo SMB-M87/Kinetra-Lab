@@ -335,6 +335,27 @@ TEST_CASE("The kept file of version 1 still opens, and is written the same") {
     CHECK(text_of(every_part()) == text);
 }
 
+TEST_CASE(
+    "A park file that a mail program or an editor changed the line ends of still opens as the same park") {
+    const auto text = record("every-part.park.json");
+    std::string other = "\xEF\xBB\xBF";
+    for (const char letter : text)
+        other += letter == '\n' ? "\r\n" : std::string(1, letter);
+    const auto file = read_park_from_outside(other);
+    INFO(file.message);
+    REQUIRE(file.ridable());
+    check_same(file.kept, every_part());
+    CHECK(text_of(file.kept) == text);
+}
+
+TEST_CASE("A name from outside has no line ends or other letters that cannot be drawn") {
+    auto kept = every_part();
+    kept.name = "One\nTwo\tThree\x7F";
+    CHECK(read_park_from_outside(text_of(kept)).kept.name == "One Two Three ");
+    CHECK(handed_out_name("My Line!") == "skatepark-my-line.json");
+    CHECK(handed_out_name("../../etc") == "skatepark-etc.json");
+}
+
 TEST_CASE("A file of a newer version says so, whatever its data looks like") {
     for (const json &data : {json::object(), json{{"parts", "in a new form"}}, json(3)}) {
         auto document = json::parse(text_of(every_part()));

@@ -193,6 +193,19 @@ Shelved ParkShelf::copy(KeptPark kept) {
     return keep(kept);
 }
 
+Shelved ParkShelf::bring(KeptPark kept) {
+    kept.name = trimmed(kept.name);
+    if (kept.name.empty())
+        kept.name = new_name();
+    if (const auto *same = named(kept.name)) {
+        const auto file = load_park(*store_, same->entry);
+        if (file.ridable() && file.kept.park == kept.park && file.kept.start == kept.start)
+            return {same->entry, same->name};
+    }
+    kept.name = free_name(kept.name);
+    return keep(kept);
+}
+
 Shelved ParkShelf::remove(std::string_view entry) {
     const auto listed = std::ranges::find(parks_, entry, &ShelfPark::entry);
     const auto name = listed == parks_.end() ? stem(entry) : listed->name;

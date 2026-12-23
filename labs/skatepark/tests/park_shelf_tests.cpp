@@ -190,3 +190,20 @@ TEST_CASE("Parks stand in the order of their numbers, also after a new one is ke
     CHECK(names == std::vector<std::string>{"007", "07", "7", "7a", "a07", "a7", "Park 1", "Park 2",
                                             "Park 10", "Park 11"});
 }
+
+TEST_CASE("A park from outside gets a free name and file, and the same park is found again") {
+    Shelf mine;
+    REQUIRE(mine.shelf.keep(kept_field("Line", 1)).done());
+    mine.store->write("skatepark/scenes/line-2.json", skatepark::testing::newer_park("Line 2"));
+    mine.look();
+    const auto other = mine.shelf.bring(kept_field(" Line ", 2));
+    REQUIRE(other.done());
+    CHECK(other.name == "Line 3");
+    CHECK(other.entry == "skatepark/scenes/line-3.json");
+    CHECK(mine.shelf.bring(kept_field("Line", 1)).entry == "skatepark/scenes/line.json");
+    CHECK(mine.shelf.bring(kept_field("  ", 3)).name == "Park 1");
+    CHECK(mine.shelf.parks().size() == 4);
+    mine.store->feels(MoodyStore::Mood::full);
+    CHECK_FALSE(mine.shelf.bring(kept_field("New", 3)).done());
+    CHECK(mine.shelf.parks().size() == 4);
+}

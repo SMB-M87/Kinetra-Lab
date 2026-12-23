@@ -273,6 +273,23 @@ ParkFile read_park(std::string_view text) {
     return file;
 }
 
+ParkFile read_park_from_outside(std::string_view bytes) {
+    constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
+    if (bytes.starts_with(byte_order_mark))
+        bytes.remove_prefix(byte_order_mark.size());
+    auto file = read_park(bytes);
+    constexpr auto control = [](char letter) {
+        const auto code = static_cast<unsigned char>(letter);
+        return code < ' ' || code == 0x7F;
+    };
+    std::ranges::replace_if(file.kept.name, control, ' ');
+    return file;
+}
+
+std::string handed_out_name(std::string_view name) {
+    return "skatepark-" + kinetra_lab::scene_slug(name) + ".json";
+}
+
 std::string park_entry(std::string_view name) {
     return kinetra_lab::scene_entry("skatepark", name);
 }
