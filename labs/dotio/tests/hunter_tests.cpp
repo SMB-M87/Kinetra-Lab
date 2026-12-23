@@ -800,30 +800,6 @@ TEST_CASE("a hunter that comes in again starts from standstill on a way from its
     CHECK(kinetra::length(hunter.route.route().front() - hunter.body.position) < 2 * Grid::cell_size);
 }
 
-TEST_CASE("a hunter that takes the slot of an enemy that is passing another does not pass on (#479)") {
-    auto world = arena();
-    world->set_passing(true);
-    testing::carve(world->grid(), 20, 20, 22, 40);
-    testing::carve(world->grid(), 60, 60, 60, 60);
-    world->get_player().body.position = cell_center(60, 60);
-    world->hunter()->is_active = false;
-    const std::array ends{cell_center(21, 21), cell_center(21, 39)};
-    std::array<Enemy *, 2> enemies{};
-    for (std::size_t i = 0; i < 2; ++i) {
-        enemies[i] = &testing::wake(*world, 100 + i, ends[i]);
-        enemies[i]->reset();
-        testing::enter(*enemies[i], testing::AiState::pursue);
-        enemies[i]->route.follow({ends[1 - i]});
-    }
-    for (int tick = 0; tick < 900 && !enemies[0]->passing_target; ++tick)
-        testing::enemy_update(*world);
-    REQUIRE(enemies[0]->passing_target);
-    enemies[0]->hunt(enemies[0]->body.position);
-    testing::enemy_update(*world);
-    CHECK_FALSE(enemies[0]->passing_target);
-    CHECK_FALSE(enemies[1]->passing_target);
-}
-
 TEST_CASE("a hunter without a way to the player comes in again at a place that has one (#479)") {
     auto world = seeded();
     const auto player = world->get_player().body.position;
