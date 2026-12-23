@@ -18,7 +18,7 @@ Subpages: [Leaving a lab](Launcher-overlays-navigation) · [Time and speed](Laun
 
 ## The toolbar
 
-Top left in every lab stand three buttons: SETTINGS, `?` for [help](Shared-cards), and GIF, which [saves the last ten seconds](Launcher-overlays-gif) as a small film. Skatepark has no GIF. In debug mode a fourth appears beside them, DEBUG. There are no buttons for pausing: that is done with a key or in the debug menu. Only Skatepark has one, at the top right.
+Top left in every lab stand three buttons: SETTINGS, `?` for [help](Shared-cards), and GIF, which [saves the last ten seconds](Launcher-overlays-gif) as a small film. In debug mode a fourth appears beside them, DEBUG. There are no buttons for pausing: that is done with a key or in the debug menu. Only Skatepark has one, at the top right.
 
 ![Dotio's settings panel](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/dotio-settings.png)
 

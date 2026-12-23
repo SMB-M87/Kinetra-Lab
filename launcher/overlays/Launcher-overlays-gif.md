@@ -20,7 +20,9 @@ Press **GIF** in the toolbar, right of `?`, or **F9**. The game goes on, and the
 
 The film shows the screen as it was, toolbar included, but never the note. If you started less than ten seconds ago, it is as long as what there is.
 
-It works in Demo, Dotio, i4sim, Evo and Reversi, from the launcher and when a lab is started alone. The button also works over the card at the end of a round or run, and the card stays: just after dying is when you want those ten seconds. F9 works too where the button is not on the screen, such as in the open settings panel or on i4sim's blueprint screen. Skatepark has neither.
+It works in every lab, from the launcher and when a lab is started alone. The button also works over the card at the end of a round or run, and the card stays: just after dying is when you want those ten seconds. F9 works too where the button is not on the screen, such as in the open settings panel or on i4sim's blueprint screen.
+
+On a touch screen, lift your thumb from the stick first: a tap counts only when no other finger is down.
 
 ## Where it goes
 

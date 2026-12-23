@@ -95,7 +95,7 @@ A grind is a slide of the engine: the lab only says when the board [may catch an
 
 - A board can grind along an edge, never across it.
 - A slow grind off the end of a ledge still ends in a fall now and then.
-- With the shadows off, the soft spot under the board does not turn along in a shove-it.
+- The [soft spot](Skatepark-look#light-and-shadow) that replaces the shadow under the board does not turn along in a shove-it.
 
 ## Tests
 
