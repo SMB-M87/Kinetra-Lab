@@ -258,9 +258,8 @@ void Simulation::command_agent(std::size_t index, Vec2 destination) {
 void Simulation::set_showcase(Showcase showcase) {
     if (scenario_ == Scenario::terrain)
         throw std::invalid_argument("Terrain's streaming changes its agents, so it cannot run a showcase");
-    const auto agents = population_.agents();
-    showcase_runner().start(std::move(showcase), agents.first(agents.size() - rules_.travellers().size()),
-                            passing_adapter());
+    showcase_runner().start(std::move(showcase), population_.agents(), passing_adapter(),
+                            rules_.travellers().size());
 }
 
 void Simulation::place_agents(std::span<const BodyHandle> bodies, std::uint32_t seed) {

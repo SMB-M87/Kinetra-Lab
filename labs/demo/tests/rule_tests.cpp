@@ -834,3 +834,22 @@ TEST_CASE("waves that leave at a stop where another group has settled do not pil
     CHECK(entered.size() == 100);
     CHECK(longest < rate * 60);
 }
+
+TEST_CASE("an agent of a wave plans anew when a script ends the passing plan it was in (#911)") {
+    auto layout = layout_with({wave(1, {{-12, 0}, {-12, 0}}, {{12, 0}})});
+    layout.homes = {{6, 0}};
+    layout.script = ShuttlePlan{.stops = {{{-12, 0}, {6, 0}}}, .turn = Turn::alone};
+    auto scene = scene_of(layout);
+    scene.set_passing(true);
+    for (int i = 0; i < 120 * 10 && scene.passing().plans().empty(); ++i)
+        run(scene, 1);
+    REQUIRE(scene.passing().plans().size() == 1);
+    run(scene, 5);
+    REQUIRE(scene.passing().plans().size() == 1);
+    REQUIRE(scene.population().agents()[1].replan_in() > 0);
+    scene.set_showcase(Showcase::follow({{{{6, 8}, {6, 0}}, 0, 0}}, {{0, {}}}, false));
+    CHECK(scene.passing().plans().empty());
+    CHECK(scene.population().agents()[0].goal() == Vec2{6, 8});
+    CHECK(scene.population().agents()[1].goal() == Vec2{12, 0});
+    CHECK(scene.population().agents()[1].replan_in() == 0);
+}
