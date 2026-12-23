@@ -209,7 +209,7 @@ ScreenEvent BlueprintScreen::choose(std::size_t card, const Input &input) {
     } catch (const std::exception &) {
         return {.action = ScreenAction::load, .blueprint = cards_.at(card).path, .clicked = true};
     }
-    return {.clicked = true};
+    return {.action = ScreenAction::dismiss, .clicked = true};
 }
 
 ScreenEvent BlueprintScreen::read_panel(const Input &input, Vec2 viewport) {
@@ -251,11 +251,11 @@ ScreenEvent BlueprintScreen::read_panel(const Input &input, Vec2 viewport) {
 }
 
 ScreenEvent BlueprintScreen::update(const Input &input, Vec2 viewport, std::string_view message) {
-    if (panel_ && message.empty())
+    if (panel_)
         return read_panel(input, viewport);
     const auto actions = kinetra::ui_actions(input);
     if (actions[UiAction::back].started || actions[UiAction::menu].started)
-        return {.action = ScreenAction::leave};
+        return {.action = menu_ && !message.empty() ? ScreenAction::dismiss : ScreenAction::leave};
     if (!menu_)
         return {.action = actions[UiAction::confirm].started ? ScreenAction::rediscover : ScreenAction::none};
     const auto choice = menu_->update(input, viewport, message);

@@ -1037,3 +1037,46 @@ TEST_CASE("a floor that would be too large as a file is not written, and what wa
     CHECK(files.save(mine, starting_floor("ANY")));
     CHECK(mine.trouble.empty());
 }
+
+TEST_CASE("Esc on a refusal closes the refusal, and only the next one leaves the start screen") {
+    const Folder folder;
+    const auto broken = folder.put("broken.json", "{ broken");
+    for (const bool on_panel : {false, true}) {
+        CAPTURE(on_panel);
+        const auto store = std::make_shared<FailingStore>();
+        keep_floor(store);
+        Screen screen(desktop, store);
+        if (on_panel)
+            screen.open("i4sim.screen.own");
+        screen.input.drop(broken);
+        screen.frames();
+        REQUIRE(screen.session->status().starts_with("Loadscreen | broken.json: "));
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(shows(*screen.session, "i4sim.screen.own"));
+        CHECK(unexplained(*screen.session) == 0);
+        screen.input.tap(kinetra::Key::escape);
+        screen.frames();
+        CHECK(screen.session->status() == "Loadscreen");
+        CHECK(screen.session->request() == kinetra::SessionRequest::none);
+        CHECK(shows(*screen.session, "i4sim.screen.own"));
+        screen.input.tap(kinetra::Key::escape);
+        screen.frames();
+        CHECK(screen.session->request() == kinetra::SessionRequest::menu);
+    }
+}
+
+TEST_CASE("a floor dropped together with a broken file waits on the list, under the refusal") {
+    const Folder folder;
+    const auto good = folder.put("good.json", floor_named("GOOD")),
+               broken = folder.put("broken.json", "{ broken");
+    Screen screen(desktop, std::make_shared<FailingStore>());
+    screen.input.drop(good);
+    screen.input.drop(broken);
+    screen.frames();
+    CHECK(screen.session->status().starts_with("Loadscreen | broken.json: "));
+    CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+    screen.open("i4sim.screen.own");
+    CHECK(screen.session->status() == "Loadscreen");
+    screen.click("i4sim.floor.run");
+    CHECK(screen.session->status() == "GOOD | RUNNING");
+}

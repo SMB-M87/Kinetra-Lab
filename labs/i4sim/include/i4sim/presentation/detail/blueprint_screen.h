@@ -55,6 +55,7 @@ class BlueprintScreen {
     bool open_floor(const FloorFile &floor, kinetra::Vec2 mouse = {-1, -1});
     void light_open_file();
     bool panel_open() const { return panel_.has_value(); }
+    void close_panel() { panel_.reset(); }
     void renamed(std::vector<StartCard> own, const FloorFile &floor);
     void changed_elsewhere(std::vector<StartCard> own, const FloorFile &floor, std::string reason);
     void refuse(const FloorFile &floor, std::string reason);

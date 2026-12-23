@@ -908,13 +908,17 @@ class FactorySession final : public kinetra_lab::Session {
         else if (asked_in_launcher && !controller_.loaded() && !editor_ && !screen_.panel_open())
             back_to_list_ = true;
     }
+    void refuse_file(const std::string &message) {
+        screen_.close_panel();
+        controller_.report_error(message);
+    }
     void ask_for_file() {
         ask_for_file_ = false;
         if (picker_.can_ask()) {
             controller_.clear_message();
             picker_.ask();
         } else
-            controller_.report_error("No file dialog can open here: drop the file on this window instead.");
+            refuse_file("No file dialog can open here: drop the file on this window instead.");
     }
     void open_files(const Input &input) {
         std::vector<kinetra_lab::TakenIn> files;
@@ -924,7 +928,7 @@ class FactorySession final : public kinetra_lab::Session {
             files.push_back(std::move(*picked));
         controller_.clear_message();
         if (const auto refusals = open_taken(files, input.mouse); !refusals.empty())
-            controller_.report_error(refusals);
+            refuse_file(refusals);
     }
     void advance_screen(const Input &input, Vec2 viewport) {
         if ((picked_ || !input.dropped.empty()) && screen_.available()) {
