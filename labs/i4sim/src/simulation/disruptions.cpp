@@ -101,6 +101,7 @@ bool Simulation::disrupt(Disruption disruption) {
         break;
     case DisruptionKind::aisle_block: {
         floor_.close_aisle(int(disruption.target), disruption.active);
+        production_.look_at_reach_again();
         const auto rerouted = reroute_for_aisles(!disruption.active);
         delayed = disruption.active ? rerouted : 0;
         break;

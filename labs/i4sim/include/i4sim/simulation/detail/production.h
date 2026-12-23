@@ -40,6 +40,7 @@ class Production {
                               const std::vector<bool> &skipped = {}) const;
     std::vector<std::uint64_t> carry_over(const Production &before, const CarriedPieces &pieces);
     void join_queues_with_a_mover() { joins_with_a_mover_ = true; }
+    void look_at_reach_again() { reach_changed_ = true; }
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);
@@ -58,11 +59,11 @@ class Production {
     std::map<std::uint64_t, std::uint64_t> departure_waits_;
     std::vector<std::pair<float, std::size_t>> candidates_;
     std::vector<Product *> turns_;
-    std::vector<bool> skipped_;
+    std::vector<bool> skipped_, occupied_;
     std::size_t failed_searches_{};
     std::vector<std::optional<std::uint64_t>> out_of_reach_since_;
     std::uint64_t availability_{1};
-    bool joins_with_a_mover_{};
+    bool joins_with_a_mover_{}, reach_changed_{};
     std::array<std::vector<std::uint64_t>, product_kind_count> unavailable_at_;
     std::uint64_t *unavailable_at(const Product &product) {
         const auto kind = std::size_t(product.kind);
@@ -80,10 +81,13 @@ class Production {
     void leave_station(Product &product);
 
     void schedule(Product &product, Goals &goals);
+    void give_up_places(const Goals &goals);
+    bool can_be_brought(const Product &product, const Goals &goals) const;
+    void skip_out_of_reach(const Mover &mover, const FloorPlan &floor);
     bool join_in_reach(Product &product, Goals &goals, std::vector<Vec2> &departure);
     bool in_reach(Product &product, std::size_t station, Goals &goals, std::vector<Vec2> &departure);
     void look_further(Product &product, Mover &mover, Goals &goals);
-    bool cut_off(const Mover &mover, const Producer &producer, const Goals &goals) const;
+    void clear_the_stop(const Product &product, Goals &goals);
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);
     inline void update_product(Product &product, Goals &goals);
     bool approach(Product &product, Mover &mover, Producer &producer, Goals &goals);

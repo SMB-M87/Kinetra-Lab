@@ -278,6 +278,7 @@ std::vector<std::uint64_t> Production::carry_over(const Production &before, cons
     availability_ = before.availability_;
 
     join_queues_with_a_mover();
+    look_at_reach_again();
     std::vector<std::uint64_t> start_over;
     for (std::size_t i = 0; i < products_.size(); ++i) {
         const auto &was = before.products_[i];
