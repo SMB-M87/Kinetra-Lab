@@ -804,6 +804,7 @@ void check_forecast(const Simulation &run, const Blueprint &floor, Piece piece,
             case OrderNext::waits_for_repair:
                 CHECK(after.fleet().movers[at->mover.value()].operator_held);
                 CHECK(at->state == ProductState::waiting);
+                CHECK_FALSE(at->producer.has_value());
                 break;
             case OrderNext::no_station:
                 CHECK_FALSE(at->producer.has_value());
@@ -876,6 +877,34 @@ TEST_CASE("an order whose mover is making way or has failed gets no station in t
     CHECK(order(after, 2).producer.has_value());
 }
 
+TEST_CASE("the forecast waits for an order that may choose only after another found no way") {
+    auto run = both_at_first_kuka(workshop());
+    const auto floor = shut_in(run, draft_of(run), *order(run, 1).mover);
+    const Piece deleted{PieceKind::station, 0};
+    CHECK(deletion_forecast(run, floor, deleted) ==
+          Forecast{{1, OrderNext::no_station_in_reach, ""}, {2, OrderNext::goes_to_station, "KUKA_2"}});
+    std::map<OrderNext, std::size_t> seen;
+    check_forecast(run, floor, deleted, seen);
+}
+
+TEST_CASE("the forecast names no station while a failed mover stands on its stop") {
+    auto floor = workshop();
+    floor.movers.push_back(small_mover("fails", {1900, 700}));
+    auto run = both_at_first_kuka(floor);
+    REQUIRE(run.move_to(2, {2100, 300}));
+    for (int i = 0; i < 2000 && run.fleet().movers[2].moving(); ++i)
+        run.tick();
+    const Piece deleted{PieceKind::station, 0};
+    std::map<OrderNext, std::size_t> seen;
+    const auto free = deletion_forecast(run, draft_of(run), deleted).value();
+    REQUIRE_FALSE(free.empty());
+    CHECK(free.front().station == "KUKA_2");
+    run.toggle_mover(2);
+    const auto forecast = deletion_forecast(run, draft_of(run), deleted).value();
+    CHECK(forecast.front().next == OrderNext::waits_for_station);
+    check_forecast(run, draft_of(run), deleted, seen);
+}
+
 TEST_CASE("a mover that is shut in is no next free mover") {
     auto run = busy(workshop(), 1);
     const auto carrier = *order(run, 1).mover, other = 1 - carrier;
@@ -935,7 +964,7 @@ TEST_CASE("the forecast is what the run does with closed aisles and with failed 
         if (name == "8640x4800")
             continue;
         CAPTURE(name);
-        for (std::uint32_t seed = 1; seed <= 4; ++seed) {
+        for (const std::uint32_t seed : {1u, 2u, 3u, 4u, 5u, 93u}) {
             CAPTURE(seed);
             std::mt19937 random(seed);
             const auto below = [&random](std::size_t count) { return std::size_t(random()) % count; };
@@ -950,7 +979,7 @@ TEST_CASE("the forecast is what the run does with closed aisles and with failed 
                     run.disrupt({DisruptionKind::aisle_block, cell, true});
             const auto movers = run.fleet().movers.size();
             for (std::size_t i = 0; i < movers; ++i)
-                if (below(3) == 0)
+                if (seed == 5 || below(3) == 0)
                     run.toggle_mover(i);
             tick(run, int(below(400)));
             const auto floor = draft_of(run);
@@ -961,8 +990,9 @@ TEST_CASE("the forecast is what the run does with closed aisles and with failed 
                 }
         }
     }
-    for (const auto next : {OrderNext::goes_to_station, OrderNext::waits_for_station, OrderNext::no_station,
-                            OrderNext::no_station_in_reach, OrderNext::waits_for_repair}) {
+    for (const auto next :
+         {OrderNext::goes_to_station, OrderNext::waits_for_station, OrderNext::no_station,
+          OrderNext::no_station_in_reach, OrderNext::waits_for_repair, OrderNext::no_mover}) {
         CAPTURE(int(next));
         CHECK(seen[next] >= 5);
     }
