@@ -1158,6 +1158,45 @@ TEST_CASE("a detour planned for the mover's box goes wherever one planned with a
 }
 
 namespace {
+bool has_detour_along_the_edge(Model model, bool far_edge, bool touching) {
+    Blueprint floor;
+    floor.name = "a wall that leaves one cell along the edge of the floor";
+    floor.dimension = {1400, 1400};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 240;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"wall", {far_edge ? 0.f : 200.f, 600}, {1200, 200}}};
+    const Vec2 size = mover_spec(model).dimension, half = size / 2;
+    const float beside = touching ? half.x : 300;
+    const Vec2 from{far_edge ? 1400 - beside : beside, 300}, to{from.x, 1100};
+    floor.movers = {{"mover", model, from - half}};
+    auto fleet = Simulation(floor).fleet();
+    auto &mover = fleet.movers[0];
+    mover.destination = to;
+    mover.lifecycle = MoverLifecycle::moving;
+    auto motion = reciprocal(true);
+    motion.planning.detour_clearance = true;
+    detail::recover_route(detail::FloorPlan(floor), fleet, detail::per_tick_settings(motion), 0);
+    for (const Vec2 corner : mover.route.route()) {
+        CHECK(corner.x >= half.x);
+        CHECK(corner.x <= 1400 - half.x);
+    }
+    return mover.detour;
+}
+}
+
+TEST_CASE("a detour for the mover's box runs along the edge of the floor, and never over it") {
+    REQUIRE(mover_spec(Model::apm4550).dimension.x > 200);
+    for (const bool far_edge : {false, true})
+        for (const bool touching : {false, true}) {
+            CAPTURE(far_edge);
+            CAPTURE(touching);
+            CHECK(has_detour_along_the_edge(Model::apm4330, far_edge, touching));
+            CHECK_FALSE(has_detour_along_the_edge(Model::apm4550, far_edge, touching));
+        }
+}
+
+namespace {
 struct Meddled {
     std::size_t yields{};
     std::uint64_t contacts{};
