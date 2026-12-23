@@ -301,6 +301,16 @@ TEST_CASE("Only the first device decides how the park starts") {
     CHECK(desktop.shadows == skatepark::ShadowDetail::full);
 }
 
+TEST_CASE("The device alone never lowers the detail, and the full detail is the engine's own picture") {
+    skatepark::Appearance phone;
+    phone.suit(kinetra::Device::touch);
+    CHECK(phone.detail.level() == skatepark::DetailLevel::full);
+    kinetra::LitScene scene;
+    skatepark::dress(scene, phone);
+    CHECK(scene.resolution.scale == kinetra::Resolution{}.scale);
+    CHECK(scene.resolution.samples == kinetra::Resolution{}.samples);
+}
+
 TEST_CASE("Every tree and house stands on the land itself, however the terrain lies") {
     std::vector<skatepark::Park> all = parks();
     all.emplace_back();
