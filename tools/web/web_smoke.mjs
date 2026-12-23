@@ -358,6 +358,8 @@ async function compare_check(view) {
   await page.touchscreen.tap(view.width * (wide ? 0.4 : 0.65), view.height * (wide ? 0.5 : 0.4));
   await after_frames(10);
   await page.keyboard.press('Enter');
+  await after_frames(10);
+  await page.keyboard.press('Enter');
   await after_frames(60);
   const visible = await seen();
   const cell_unlit = await shot(toolbar_cell);
