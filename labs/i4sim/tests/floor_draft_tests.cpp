@@ -5,7 +5,7 @@
 
 #include <kinetra/simulation/random.h>
 #include <kinetra/view/camera.h>
-#include <kinetra/view/input.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -590,8 +590,9 @@ TEST_CASE("a floor with a station and a wall added finishes orders after RUN") {
     REQUIRE(controller.run(draft.recorded()));
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
+    kinetra::SyntheticInput input;
     for (int i = 0; i < 2400; ++i)
-        controller.run_frame(0.1, kinetra::Input{}, camera, {});
+        controller.run_frame(0.1, input.next_frame(), camera, {});
     CHECK(controller.simulation().time() > 200);
     CHECK(run_report(controller.simulation()).completed > 0);
 }
@@ -607,9 +608,11 @@ TEST_CASE("a floor from memory runs as the same floor from a file does") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     auto other = camera;
+    kinetra::SyntheticInput input;
     for (int i = 0; i < 120; ++i) {
-        memory.run_frame(1.0 / 60, kinetra::Input{}, camera, {});
-        loaded.run_frame(1.0 / 60, kinetra::Input{}, other, {});
+        const auto frame = input.next_frame();
+        memory.run_frame(1.0 / 60, frame, camera, {});
+        loaded.run_frame(1.0 / 60, frame, other, {});
     }
     CHECK(memory.simulation().ticks() > 0);
     CHECK(memory.simulation().ticks() == loaded.simulation().ticks());
