@@ -491,10 +491,9 @@ TEST_CASE("a finger that landed before RUN or BLUEPRINTS presses nothing on the 
         keep_floor(store);
         Screen screen(viewport, store);
         screen.touch = true;
-        screen.click("i4sim.screen.own");
-        const auto card = rect_of(*screen.session, "i4sim.screen.own");
-        if (shows(*screen.session, "i4sim.screen.own"))
-            screen.click("i4sim.screen.own");
+        const auto launcher = rect_of(*screen.session, "i4sim.screen.launcher");
+        REQUIRE(launcher.has_value());
+        screen.open("i4sim.screen.own");
         screen.click("i4sim.floor.edit");
         REQUIRE(screen.editing());
         press_with_another(screen, rect_of(*screen.session, "i4sim.editor.run")->center(),
@@ -508,13 +507,14 @@ TEST_CASE("a finger that landed before RUN or BLUEPRINTS presses nothing on the 
         REQUIRE(screen.editing());
         screen.input.tap(Key::control);
         screen.frames();
-        press_with_another(screen, rect_of(*screen.session, "i4sim.editor.leave")->center(), card->center());
+        press_with_another(screen, rect_of(*screen.session, "i4sim.editor.leave")->center(),
+                           launcher->center());
         REQUIRE(screen.session->status() == "Loadscreen");
         screen.input.touch_up(2);
         screen.frames();
-        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
-        screen.open("i4sim.screen.own");
-        CHECK(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(screen.session->request() == kinetra::SessionRequest::none);
+        screen.click("i4sim.screen.launcher");
+        CHECK(screen.session->request() == kinetra::SessionRequest::menu);
     }
 }
 
