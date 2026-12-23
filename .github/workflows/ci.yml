@@ -149,7 +149,7 @@ jobs:
           git submodule update --init --recursive
           branch=$(python3 -B external/Kinetra/tools/wiki_publish.py branch)
           if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
-            git fetch -q --depth 1 origin "$branch:refs/remotes/origin/$branch"
+            git fetch -q --depth 1 origin "+$branch:refs/remotes/origin/$branch"
           else
             echo "::warning title=No wiki branch::origin has no $branch branch, so the links into Lab's wiki are not checked."
           fi
@@ -259,7 +259,7 @@ jobs:
           echo "KINETRA_WIKI_FETCH=1" >> "${GITHUB_ENV:-/dev/null}"
           branch=$(python3 -B external/Kinetra/tools/wiki_publish.py branch)
           if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
-            git fetch -q --depth 1 origin "$branch:refs/remotes/origin/$branch"
+            git fetch -q --depth 1 origin "+$branch:refs/remotes/origin/$branch"
           else
             echo "::warning title=No wiki branch::origin has no $branch branch, so the links into Lab's wiki are not checked."
           fi
