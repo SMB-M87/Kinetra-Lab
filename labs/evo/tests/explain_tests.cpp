@@ -1312,7 +1312,9 @@ TEST_CASE("no card and no settings row of Evo names WASD, the arrow keys, a game
     evo::Application application(7, {{evo::Brain::random(random, 0.6f), 0}}, {});
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const auto rows = evo::settings_panel_rows(application, accessibility, sound);
+    kinetra::ViewSettings view;
+    const auto rows =
+        evo::settings_panel_rows(application, accessibility, sound, {}, kinetra::view_row(view));
     const auto texts = kinetra_lab::testing::texts_of(rows);
     CHECK(std::find(texts.begin(), texts.end(), "SIM CONTROLS") != texts.end());
     for (const auto &text : texts) {
@@ -1498,7 +1500,8 @@ TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and a held
 }
 
 TEST_CASE(
-    "no arrow key or gamepad button walks Evo's settings to a row and sets it, but a click does (#1075)") {
+    "the arrow keys and a gamepad walk Evo's open settings to a row and set it, as a click does, and move "
+    "nothing in the world (#1075, #481)") {
     auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     auto session = session_of(evo::Configuration::meadow, guide);
     auto &application = session->application();
@@ -1511,25 +1514,40 @@ TEST_CASE(
     REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
     REQUIRE_FALSE(application.debug);
     const auto data = kinetra_lab::data_rows_of(guide);
-    const std::size_t debug_row = kinetra_lab::settings_row("DEBUG MODE", data.size());
+    const std::size_t debug_row = kinetra_lab::settings_row("DEBUG MODE", data.size(), true);
     const std::array<std::pair<kinetra::Key, kinetra::Key>, 2> walks{
         std::pair{kinetra::Key::down, kinetra::Key::enter},
         std::pair{kinetra::Key::pad_down, kinetra::Key::pad_a}};
+    const auto start = camera;
     for (const auto &[next, confirm] : walks) {
+        input.tap(kinetra::Key::control);
+        run(*session, input, camera, 1);
+        REQUIRE_FALSE(rect_of(*session, "evo.settings.resume").has_value());
+        input.tap(next);
+        run(*session, input, camera, 1);
+        input.tap(kinetra::Key::control);
+        run(*session, input, camera, 1);
+        const auto before = application.world().fingerprint();
+        const bool was = application.debug;
         for (std::size_t step = 0; step <= debug_row; ++step) {
             input.tap(next);
             run(*session, input, camera, 1);
         }
         input.tap(confirm);
         run(*session, input, camera, 1);
+        CHECK_MESSAGE(application.debug != was,
+                      "the key pressed while the panel was closed counts for nothing");
+        CHECK(application.world().fingerprint() == before);
     }
-    CHECK_FALSE_MESSAGE(application.debug,
-                        "no arrow or pad focuses DEBUG MODE, so neither Enter nor A sets it");
+    CHECK(camera.position == start.position);
+    CHECK(camera.pixels_per_unit == start.pixels_per_unit);
+    CHECK_FALSE(application.debug);
     REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
 
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const auto mirror = evo::make_settings(application, accessibility, sound, data);
+    kinetra::ViewSettings view;
+    const auto mirror = evo::make_settings(application, accessibility, sound, data, kinetra::view_row(view));
     input.move_to(mirror.row_point(camera.viewport, debug_row)).click();
     run(*session, input, camera, 1);
     CHECK_MESSAGE(application.debug, "a click on DEBUG MODE sets it");
@@ -2071,13 +2089,15 @@ TEST_CASE("on a phone a tap reaches the map's fold button, the overlays' legend,
     SUBCASE("SETTINGS, DEBUG MODE, DEBUG, then RUNNING pauses and SINGLE TICK steps") {
         kinetra::Accessibility accessibility;
         kinetra::SoundSettings sound;
+        kinetra::ViewSettings view;
         const auto data = kinetra_lab::data_rows_of(guide);
-        const auto mirror = evo::make_settings(application, accessibility, sound, data);
+        const auto mirror =
+            evo::make_settings(application, accessibility, sound, data, kinetra::view_row(view));
         const auto settings = rect_of(*session, "evo.settings.settings_button");
         REQUIRE(settings.has_value());
         tap(settings->center());
         REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
-        tap(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", data.size())));
+        tap(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", data.size(), true)));
         CHECK(application.debug);
         tap(rect_of(*session, "evo.settings.resume")->center());
         const auto debug = rect_of(*session, "evo.settings.debug_button");
@@ -5681,7 +5701,7 @@ TEST_CASE("the wheel over a slider moves its rule one step a notch and zooms not
     CHECK(seen.commands.size() == 3);
 }
 
-TEST_CASE("by the keyboard TAB picks a slider that counts and Q and E move it a step, none of them without "
+TEST_CASE("by the keyboard R picks a slider that counts and Q and E move it a step, none of them without "
           "a pick, with the panel closed, or while a name is typed (#1203)") {
     using kinetra::Key;
     RuleWindow seen(evo::Configuration::meadow, rule_screens[0]);
@@ -5694,31 +5714,38 @@ TEST_CASE("by the keyboard TAB picks a slider that counts and Q and E move it a 
     CHECK(seen.commands.empty());
     tap(Key::tab);
     tap(Key::e);
+    CHECK_MESSAGE(seen.commands.empty(), "TAB is the view's key and picks no slider");
+    tap(Key::r);
+    tap(Key::e);
     tap(Key::e);
     tap(Key::q);
     CHECK(seen.commands == std::vector<std::string>{"rule food 1.1", "rule food 1.2", "rule food 1.1"});
-    tap(Key::tab);
+    tap(Key::r);
     tap(Key::q);
     CHECK(seen.commands.back().starts_with("rule mutation "));
-    tap(Key::tab);
+    tap(Key::r);
     tap(Key::e);
     CHECK_MESSAGE(seen.commands.back() == "rule speed 2", "HUNTERS is dim and passed over");
     seen.commands.clear();
-    tap(Key::tab);
+    tap(Key::r);
     tap(Key::e);
     CHECK_MESSAGE(seen.commands.empty(), "after the last slider none is picked");
-    tap(Key::tab);
+    tap(Key::r);
     seen.press("evo.lab.rules");
     REQUIRE_FALSE(seen.sees("evo.lab.rule_panel"));
     tap(Key::e);
     seen.press("evo.lab.rules");
     tap(Key::e);
     CHECK(seen.commands.empty());
-    tap(Key::tab);
+    tap(Key::r);
     seen.press_creature();
     seen.press("evo.lab.rename");
+    seen.input.type("r");
+    tap(Key::r);
+    seen.input.type("e");
     tap(Key::e);
-    tap(Key::tab);
+    tap(Key::enter);
+    CHECK(application.selected_name().ends_with("re"));
     CHECK(seen.commands.empty());
     CHECK(application.lab());
 }

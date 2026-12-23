@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/application.h"
+#include "evo/picking.h"
 #include "evo/presentation/hand_controls.h"
 #include "evo/presentation/statistics.h"
 
@@ -15,6 +16,7 @@
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/accessibility.h>
 #include <kinetra/view/actions.h>
+#include <kinetra/view/scene_camera.h>
 
 #include <array>
 #include <cstddef>
@@ -43,17 +45,6 @@ HandControls touch_controls();
 kinetra::Color tribe_color(std::uint8_t tribe);
 kinetra::Color rim_color(const kinetra::ui::Theme &theme, const Creature &creature);
 kinetra::Color creature_color(std::uint8_t tribe, const Body &body);
-
-inline constexpr std::size_t spine_beads = 5;
-std::array<kinetra::Vec2, spine_beads> body_spine(const Pose &pose, float core, float radius, float phase);
-
-struct Limbs {
-    std::array<kinetra::Vec2, 4> at{};
-    std::size_t count{};
-    const kinetra::Vec2 *begin() const { return at.data(); }
-    const kinetra::Vec2 *end() const { return at.data() + count; }
-};
-Limbs limbs(const Pose &pose, float core, float radius, float phase);
 
 struct BrainPanel {
     kinetra::Aabb bounds, camera_button, name_button;
@@ -202,7 +193,7 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
                                       kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows,
                                       const HandControls *controls = nullptr);
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
-                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
+                          const kinetra::SceneCamera &eye, const kinetra::ui::Theme &theme,
                           const HandControls *controls = nullptr);
 
 struct MapLayout {
@@ -238,7 +229,7 @@ MapContent map_content(const Application &application, const kinetra::ui::Theme 
 float map_name_scale(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
 std::vector<MapName> map_names(const kinetra::ui::Theme &theme, float scale,
                                const kinetra::ui::MinimapFit &fit, std::span<const MapPlace> places);
-void draw_map(kinetra::Runtime &runtime, const Application &application);
+void draw_map(kinetra::Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye);
 
 struct MapPress {
     bool taken{};
@@ -257,15 +248,17 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
 std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
-                                                      std::vector<kinetra::ActionRow> my_data = {});
+                                                      std::vector<kinetra::ActionRow> my_data = {},
+                                                      std::optional<kinetra::ChoiceRow> view = std::nullopt);
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,
-                                       std::vector<kinetra::ActionRow> my_data = {});
+                                       std::vector<kinetra::ActionRow> my_data = {},
+                                       std::optional<kinetra::ChoiceRow> view = std::nullopt);
 
-void render(kinetra::Runtime &runtime, Application &application, const kinetra::SettingsOverlay &settings,
-            const kinetra::DebugMenu &menu, kinetra::ui::FrameState &census,
-            std::optional<std::string_view> name_draft = std::nullopt, bool explaining = false,
-            const std::function<void(const kinetra::Camera2D &)> &on_top = {},
+void render(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
+            const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
+            kinetra::ui::FrameState &census, std::optional<std::string_view> name_draft = std::nullopt,
+            bool explaining = false, const std::function<void(const kinetra::Camera2D &)> &on_top = {},
             const HandControls *controls = nullptr, std::optional<LiveRule> chosen_rule = std::nullopt);
 
 struct LiveObject {
@@ -280,7 +273,7 @@ void explain_settings(kinetra::ui::Frame &frame, const kinetra::SettingsOverlay 
                       kinetra::Vec2 viewport);
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-                    const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live = nullptr,
-                    const HandControls *controls = nullptr);
+                    const kinetra::SceneCamera &eye, TerrainLook &look, bool naming,
+                    std::vector<LiveObject> *live = nullptr, const HandControls *controls = nullptr);
 
 }
