@@ -16,6 +16,7 @@
 #include "dotio/navigation/grid.h"
 #include "dotio/round.h"
 
+#include <kinetra/simulation/math.h>
 #include <kinetra/simulation/passing_coordinator.h>
 
 #include <algorithm>
@@ -125,8 +126,7 @@ class Simulation {
     float round_progress() const { return float(std::clamp(survival_seconds_ / 300.0, 0.0, 1.0)); }
     float elite_share() const {
         const auto &settings = balance_.settings;
-        return settings.first_elite_share +
-               (settings.later_elite_share - settings.first_elite_share) * round_progress();
+        return kinetra::lerp(settings.first_elite_share, settings.later_elite_share, round_progress());
     }
     kinetra::Vec2 spawn_half(kinetra::Vec2 normal_half, kinetra::Vec2 active_half) const {
         const float progress = round_progress();

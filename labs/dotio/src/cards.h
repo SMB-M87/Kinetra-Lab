@@ -433,7 +433,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.menu.hits",
             "Hits",
-            "How many hits an enemy takes to die, for enemies spawned from now on.",
+            "How many hits a new enemy takes to die; an elite takes three times as many.",
             "An enemy at one hit left may turn kamikaze.",
             "Set it to 2 and watch more kamikazes.",
             "labs/dotio/docs/cards.md#the-debug-menu",
@@ -713,7 +713,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.object.bolt",
             "Bolt",
-            "Your shot: it flies where you aim and kills the first enemy it hits.",
+            "Your shot: it flies where you aim and hits the first enemy it meets.",
             "Each shot costs mana; kills raise its speed up to the cap of 100 kills.",
             "Watch BULLET SPEED fill as you kill.",
             "labs/dotio/docs/cards.md#the-objects",
