@@ -599,15 +599,16 @@ void MakeWay::observe(Goals &goals, const WaitForGraph &graph) {
         if (fleet.yields[i] && !fleet.yields[i]->arrived &&
             length(fleet.movers[i].body.velocity) < motion.stop_speed)
             close(i);
-    for (const auto &cycle : graph.cycles())
-        for (const auto i : cycle)
-            for (const auto holder : graph.holders(i))
-                if (std::ranges::binary_search(cycle, holder)) {
-                    auto &wait = close(i);
-                    wait.cycle = cycle.front();
-                    wait.holder = holder;
-                    break;
-                }
+    if (!graph.waits().empty())
+        for (const auto &cycle : graph.cycles())
+            for (const auto i : cycle)
+                for (const auto holder : graph.holders(i))
+                    if (std::ranges::binary_search(cycle, holder)) {
+                        auto &wait = close(i);
+                        wait.cycle = cycle.front();
+                        wait.holder = holder;
+                        break;
+                    }
     for (std::size_t i = 0; i < waits_.size(); ++i) {
         const auto &wait = waits_[i];
         if (!wait || wait->open || !wait->acted || goals.tick - *wait->acted < motion.wait_retry ||
