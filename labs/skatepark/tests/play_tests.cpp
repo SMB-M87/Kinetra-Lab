@@ -24,6 +24,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using kinetra::Key;
@@ -1128,4 +1129,182 @@ TEST_CASE("Hour, shadows and fine grain do not change the ride") {
         return player.board();
     };
     CHECK(ride(false) == ride(true));
+}
+
+namespace {
+
+void shade(Player &player) {
+    player.touch.step = 0;
+    for (int frame = 0; frame < 5000 && !player.session->model().shaded(); ++frame)
+        player.touch.frames(1);
+    REQUIRE(player.session->model().shaded());
+}
+
+void run_at(Player &player, double step, double seconds) {
+    player.touch.step = step;
+    player.touch.frames(static_cast<int>(seconds / step));
+}
+
+float scale_of(const Player &player) {
+    return player.session->scene().resolution.scale;
+}
+
+std::string told_of_detail(const Player &player) {
+    for (const auto &row : player.session->strip())
+        for (const auto &item : row)
+            if (item.value.find("DETAIL") != std::string::npos)
+                return item.value;
+    return {};
+}
+
+}
+
+TEST_CASE("Frames that stay slow lower the picture's detail, and the strip tells it for a while") {
+    Player player;
+    CHECK(scale_of(player) == 1);
+    shade(player);
+    player.touch.step = 0.272;
+    int frames = 0;
+    for (; frames < 60 && scale_of(player) == 1; ++frames) {
+        CHECK(told_of_detail(player).empty());
+        player.touch.frames(1);
+    }
+    CHECK(frames == 29);
+    CHECK(scale_of(player) == 0.5f);
+    CHECK(player.session->scene().resolution.samples == 4);
+    CHECK(told_of_detail(player) == "Slow picture: DETAIL is now LOW");
+    CHECK(player.unexplained() == 0);
+    run_at(player, 0.116, 5);
+    CHECK_FALSE(told_of_detail(player).empty());
+    run_at(player, 0.116, 2);
+    CHECK(told_of_detail(player).empty());
+    run_at(player, 0.116, 60);
+    CHECK(scale_of(player) == 0.5f);
+}
+
+TEST_CASE("A picture that gets no faster from less detail gets it back, and the strip tells that too") {
+    Player player;
+    shade(player);
+    run_at(player, 0.040, 6);
+    REQUIRE(scale_of(player) == 0.75f);
+    CHECK(told_of_detail(player) == "Slow picture: DETAIL is now MID");
+    run_at(player, 0.040, 9);
+    CHECK(scale_of(player) == 1);
+    CHECK(told_of_detail(player) == "Less was no faster: DETAIL is FULL again");
+    run_at(player, 0.040, 30);
+    CHECK(scale_of(player) == 1);
+    CHECK(told_of_detail(player).empty());
+}
+
+TEST_CASE("A test at sixty frames a second and a capture keep the full picture") {
+    Player steady;
+    shade(steady);
+    run_at(steady, 1.0 / 60, 30);
+    CHECK(scale_of(steady) == 1);
+    Player captured;
+    captured.session->run_every_due_tick();
+    shade(captured);
+    run_at(captured, 0.272, 30);
+    CHECK(scale_of(captured) == 1);
+    CHECK(told_of_detail(captured).empty());
+}
+
+TEST_CASE("Slow frames count only while the park is drawn, shaded and in play") {
+    Player map;
+    shade(map);
+    map.tap(Key::c);
+    REQUIRE(map.session->view() == RideView::map);
+    run_at(map, 0.272, 30);
+    CHECK(scale_of(map) == 1);
+    Player panel;
+    shade(panel);
+    panel.tap(Key::control);
+    run_at(panel, 0.272, 30);
+    CHECK(scale_of(panel) == 1);
+    Player explaining;
+    shade(explaining);
+    explaining.touch.tap_help();
+    REQUIRE(explaining.session->explaining());
+    run_at(explaining, 0.272, 30);
+    CHECK(scale_of(explaining) == 1);
+    Player parks;
+    shade(parks);
+    parks.tap(Key::b);
+    parks.tap(Key::p);
+    REQUIRE(parks.session->parks().visible());
+    run_at(parks, 0.272, 30);
+    CHECK(scale_of(parks) == 1);
+    Player shading;
+    shading.touch.step = 0.272;
+    for (int frame = 0; frame < 28 || !shading.session->model().shaded(); ++frame) {
+        shading.touch.frames(1);
+        REQUIRE(scale_of(shading) == 1);
+    }
+    shading.touch.frames(35);
+    CHECK(scale_of(shading) == 0.5f);
+}
+
+TEST_CASE("Slow frames count while building, and the ride tells it afterwards") {
+    Player player;
+    shade(player);
+    player.tap(Key::b);
+    REQUIRE(player.session->build().open());
+    run_at(player, 0.272, 10);
+    CHECK(scale_of(player) == 0.5f);
+    player.touch.step = 1.0 / 60;
+    player.ride(10);
+    player.tap(Key::b);
+    REQUIRE_FALSE(player.session->build().open());
+    player.ride(1);
+    CHECK(told_of_detail(player) == "Slow picture: DETAIL is now LOW");
+}
+
+TEST_CASE("A detail chosen by hand stays on slow frames, and the strip says nothing of it") {
+    std::set<float> chosen;
+    for (const float from_right : {30.f, 96.f, 164.f}) {
+        Player player;
+        shade(player);
+        press_along(player, "skatepark.settings.detail", from_right);
+        player.touch.frames(2);
+        const float scale = scale_of(player);
+        CHECK(told_of_detail(player).empty());
+        run_at(player, 0.272, 40);
+        CHECK(scale_of(player) == scale);
+        CHECK(told_of_detail(player).empty());
+        chosen.insert(scale);
+    }
+    CHECK(chosen == std::set<float>{0.5f, 0.75f, 1.f});
+}
+
+TEST_CASE("The ride with a detail that steps down is the ride with the full picture, frame by frame") {
+    const auto ride = [](std::string_view pressed) {
+        Player player;
+        shade(player);
+        player.touch.step = 1.0 / 60;
+        press_along(player, pressed, 164);
+        player.tap(Key::r);
+        std::vector<Vec3> path;
+        std::set<float> scales;
+        const auto ridden = [&](Key key, int frames) {
+            player.touch.input.press(key);
+            for (int frame = 0; frame < frames; ++frame) {
+                player.touch.frames(1);
+                path.push_back(player.board());
+                scales.insert(scale_of(player));
+            }
+            player.touch.input.release(key);
+        };
+        player.touch.step = 0.040;
+        for (int turn = 0; turn < 6; ++turn) {
+            ridden(Key::w, 25);
+            ridden(Key::a, 15);
+            ridden(Key::space, 10);
+        }
+        return std::pair{path, scales};
+    };
+    const auto [full, kept] = ride("skatepark.settings.detail");
+    const auto [stepped, lowered] = ride("skatepark.settings.frame_times");
+    CHECK(kept == std::set<float>{1});
+    CHECK(lowered == std::set<float>{0.5f, 0.75f, 1});
+    CHECK(full == stepped);
 }
