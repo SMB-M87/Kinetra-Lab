@@ -645,6 +645,38 @@ TEST_CASE("A funbox is drawn only where one of its pieces takes a place") {
     }
 }
 
+TEST_CASE("A kickflip shows the board upside down for a moment, under a rider and a camera that stay level") {
+    Runtime runtime("Skatepark kickflip", 640, 480);
+    const auto session = skatepark::create_session({skatepark::testing::ground()}, {.place = {-20, 0}});
+    SyntheticInput input;
+    const auto frames = [&](int count) {
+        for (int i = 0; i < count; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    };
+    const auto height_of = [](const kinetra::Quaternion &rotation) {
+        return kinetra::rotated({0, 0, 1}, rotation).z;
+    };
+    input.press(Key::w);
+    frames(60);
+    input.release(Key::w);
+    input.press(Key::space);
+    frames(24);
+    input.release(Key::space);
+    input.press(Key::a);
+    input.press(Key::f);
+    float deck = 1, physical = 1;
+    for (int i = 0; i < 60; ++i) {
+        frames(1);
+        session->render(runtime);
+        deck = std::min(deck, height_of(session->scene().moving.front().pose.rotation));
+        physical = std::min(physical, height_of(session->rider().state().board.rotation));
+    }
+    CHECK(deck < -0.8f);
+    CHECK(physical > 0.8f);
+    CHECK(session->rider().state().tricks.last.kind == skatepark::Trick::kickflip);
+    CHECK(height_of(session->scene().moving.front().pose.rotation) > 0.99f);
+}
+
 namespace {
 
 struct Cost {

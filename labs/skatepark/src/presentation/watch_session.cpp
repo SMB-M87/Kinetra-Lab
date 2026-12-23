@@ -140,7 +140,7 @@ class ParkWatch final : public WatchSession {
         if (!chosen_)
             return "No riders";
         const auto &rider = riders().rider(*chosen_);
-        return "Rider " + std::to_string(*chosen_ + 1) + " | " + speed_text(rider.speed()) + " | " +
+        return "Rider " + std::to_string(*chosen_ + 1) + " | " + speed_text(told_speed(rider)) + " | " +
                (paused() ? "Paused" : doing(rider));
     }
     bool left() const override { return left_; }

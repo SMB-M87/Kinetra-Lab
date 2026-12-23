@@ -814,6 +814,25 @@ TEST_CASE("The player's ride stands still while watching and goes on after it") 
     CHECK(player.session->rider().state().falls == before.falls);
 }
 
+TEST_CASE("The rolling sound of the ride stops while watching and comes back with it") {
+    Player player;
+    const auto rolls = [&] { return player.session->ride_sound().rolling().volume; };
+    player.touch.input.press(Key::w);
+    player.touch.frames(90);
+    player.touch.input.release(Key::w);
+    player.touch.frames(1);
+    REQUIRE(rolls() > 0);
+    player.tap(Key::v);
+    REQUIRE(player.watching());
+    CHECK(rolls() == 0);
+    player.touch.frames(30);
+    CHECK(rolls() == 0);
+    player.tap(Key::v);
+    player.touch.frames(10);
+    REQUIRE_FALSE(player.watching());
+    CHECK(rolls() > 0);
+}
+
 TEST_CASE("Watching from the ride runs every due tick when the ride was told to") {
     for (const bool every : {false, true}) {
         CAPTURE(every);

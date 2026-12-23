@@ -1,11 +1,13 @@
 #include "skatepark/presentation/ride_screen.h"
 
 #include "kinetra_lab/status.h"
+#include "skatepark/feel.h"
 #include "skatepark/presentation/screen_parts.h"
 
 #include <kinetra/simulation/solid_scene.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <utility>
 
@@ -82,15 +84,29 @@ std::string doing(const Rider &rider) {
         return "Fallen";
     if (rider.airborne())
         return "In the air";
+    if (rider.grinding())
+        return "Grinding";
     if (state.stance == Stance::crouching)
         return "Crouching";
     return state.travel < 0 ? "Backwards" : "Riding";
+}
+
+float told_speed(const Rider &rider) {
+    const auto &state = rider.state();
+    return state.air_seconds > feel::left_the_ground ? rider.speed() : std::abs(state.board.forward_speed());
 }
 
 std::vector<ui::StatusRow> status_rows(const ui::Theme &theme, const Told &told) {
     std::vector<ui::StatusRow> rows{{{"Speed", speed_text(told.speed)},
                                      kinetra_lab::running_item(theme, !told.paused),
                                      {"", told.doing}}};
+    if (!told.trick.empty()) {
+        const auto second = told.trick.find(" + ");
+        rows.front().push_back(
+            {"Trick", told.trick.substr(0, second), told.trick_is_new ? theme.colors.on : theme.colors.dim});
+        if (second != std::string::npos)
+            rows.front().push_back({"", told.trick.substr(second + 1)});
+    }
     if (!told.started) {
         const bool touch = told.device == kinetra::Device::touch;
         rows.emplace_back().emplace_back().value =

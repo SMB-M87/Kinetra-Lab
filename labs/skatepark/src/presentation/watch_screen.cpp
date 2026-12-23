@@ -73,7 +73,7 @@ std::vector<ui::StatusRow> watch_rows(const ui::Theme &theme, const Watched &wat
         const auto &rider = riders.rider(*watched.chosen);
         const auto &state = rider.state();
         rows = {{{"Rider", std::to_string(*watched.chosen + 1) + " of " + std::to_string(riders.count())},
-                 {"Speed", speed_text(rider.speed())},
+                 {"Speed", speed_text(told_speed(rider))},
                  {"Height", measured(rider.height(), 1, "m")}},
                 {kinetra_lab::running_item(theme, !watched.paused),
                  {"", doing(rider)},
