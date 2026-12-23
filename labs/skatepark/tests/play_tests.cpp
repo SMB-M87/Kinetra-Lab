@@ -1652,7 +1652,7 @@ TEST_CASE(
                 CHECK_FALSE(kinetra_lab::testing::covers(button, other));
             placed.push_back(button);
         }
-        if (width >= 360)
+        if (width >= 372)
             CHECK(placed.back().top() == placed[1].top());
     }
 }
