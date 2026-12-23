@@ -22,7 +22,6 @@ using skatepark::testing::field_start;
 using skatepark::testing::kept_field;
 using skatepark::testing::MoodyStore;
 using skatepark::testing::phone;
-using skatepark::testing::phone_on_its_side;
 using skatepark::testing::screens;
 using skatepark::testing::small_phone;
 using skatepark::testing::Way;
@@ -173,6 +172,26 @@ TEST_CASE("The key that starts Skatepark does not answer the question") {
         touch.input.release(key);
         touch.frames(2);
         CHECK(session->parks().visible());
+    }
+}
+
+TEST_CASE("The first key ever pressed in a session answers the question with the marked answer") {
+    for (const Key key : {Key::enter, Key::space, Key::pad_a}) {
+        CAPTURE(static_cast<int>(key));
+        const auto closed = closed_while_building();
+        const auto guide = Player::memory(closed.store);
+        const auto session = skatepark::create_session(field(), field_start, guide);
+        kinetra_lab::testing::TouchSession touch{*session, {}};
+        touch.camera.viewport = desktop;
+        touch.frames(100);
+        REQUIRE(session->parks().visible());
+        touch.input.press(key);
+        touch.frames(15);
+        touch.input.release(key);
+        touch.frames(5);
+        CHECK_FALSE(session->parks().visible());
+        CHECK(session->build().open());
+        CHECK(session->park() == closed.built);
     }
 }
 

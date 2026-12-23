@@ -796,8 +796,8 @@ bool ParksScreen::offer(const Park &now, const kinetra::Input &input, kinetra::D
         }
     }
     ask(Question::resume);
-    if (!copy_.waiting()->file.ridable())
-        focus_ = ParksPress{ParksButton::no};
+    if (copy_.waiting()->file.ridable())
+        focus_ = ParksPress{ParksButton::yes};
     return true;
 }
 

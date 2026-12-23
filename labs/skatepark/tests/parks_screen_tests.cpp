@@ -27,7 +27,6 @@ using skatepark::ParksPage;
 using skatepark::ParksPress;
 using skatepark::testing::desktop;
 using skatepark::testing::field;
-using skatepark::testing::field_start;
 using skatepark::testing::kept_field;
 using skatepark::testing::MoodyStore;
 using skatepark::testing::phone;
