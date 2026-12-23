@@ -1559,7 +1559,13 @@ bool World::fruit_fits(kinetra::Vec2 point) const {
 
 void World::grow_piece(bool in_season) {
     const bool chosen = settings_.ground.mode == GroundMode::on;
-    const auto grow = [&](auto draw_place) {
+    const auto falls_at = [&](kinetra::Vec2 point) {
+        if (!in_season)
+            return true;
+        const float draw = kinetra::uniform_unit(placement_);
+        return draw * climate_->richest() < climate_->season(ticks_, point) && make_room();
+    };
+    const auto grow = [&](auto draw_place, std::optional<kinetra::Vec2> center) {
         std::array<kinetra::Vec2, ground_choices> places;
         std::size_t drawn = 0;
         for (std::size_t attempt = 0; attempt < (chosen ? ground_choices : 1); ++attempt) {
@@ -1568,15 +1574,12 @@ void World::grow_piece(bool in_season) {
                 places[drawn++] = place;
         }
         if (drawn == 0)
-            return true;
+            return center && falls_at(*center);
         const auto choice =
             chosen ? ground_->choose(std::span(places).first(drawn)) : std::optional<std::size_t>{0};
         const auto point = places[choice.value_or(0)];
-        if (in_season) {
-            const float draw = kinetra::uniform_unit(placement_);
-            if (draw * climate_->richest() >= climate_->season(ticks_, point) || !make_room())
-                return false;
-        }
+        if (!falls_at(point))
+            return false;
         if (!choice)
             ground_->refuse();
         else if (smoky(point))
@@ -1586,13 +1589,14 @@ void World::grow_piece(bool in_season) {
         return true;
     };
     if (patches_.empty()) {
-        grow([this](std::mt19937 &random) { return resource_point(settings_.food_radius, random); });
+        grow([this](std::mt19937 &random) { return resource_point(settings_.food_radius, random); },
+             std::nullopt);
         return;
     }
     auto &patch = patches_[next_patch_];
     next_patch_ = (next_patch_ + 1) % patches_.size();
     const auto in_patch = [&](std::mt19937 &random) { return patch_point(patch, random); };
-    if (grow(in_patch) && ++patch.grown >= settings_.patch_pieces)
+    if (grow(in_patch, patch.center) && ++patch.grown >= settings_.patch_pieces)
         patch = {resource_point(settings_.patch_radius, placement_)};
 }
 
