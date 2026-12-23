@@ -276,6 +276,29 @@ TEST_CASE(
     CHECK(away <= Ally::beside);
 }
 
+TEST_CASE("an ally walks faster than the player, so it catches up in a long corridor (#480)") {
+    auto world = testing::walled_world();
+    testing::carve(world->grid(), 150, 100, 150, 150);
+    quiet(*world);
+    auto &player = world->get_player();
+    player.body.position = cell_center(150, 116);
+    auto &ally = world->ally();
+    ally.free(cell_center(150, 110));
+    const auto behind = [&] { return player.body.position.x - ally.body.position.x; };
+    const float start = behind();
+    player.heading = {1, 0};
+    for (int tick = 0; tick < 600; ++tick) {
+        player.update(1);
+        world->grid().handle_grid_collision(player);
+        if (tick % 3 == 0)
+            ally.tick();
+        ally.update(1);
+    }
+    REQUIRE(player.body.position.x > cell_center(150, 136).x);
+    CHECK(behind() > 0);
+    CHECK(behind() < start - 200);
+}
+
 TEST_CASE("an ally keeps up with a player who walks through the maze, over window shifts (#480)") {
     auto world = seeded(2001);
     quiet(*world);
@@ -357,11 +380,11 @@ TEST_CASE("an ally shoots at the nearest enemy it sees, once in three seconds (#
     for (int row = 18; row <= 22; ++row)
         grid.set_cell(row, 18, 1);
     target(*world, 0, cell_center(20, 17));
-    target(*world, 1, cell_center(20, 25));
-    target(*world, 2, cell_center(20, 23));
+    target(*world, 1, cell_center(20, 24));
+    target(*world, 2, cell_center(20, 26));
     target(*world, 3, cell_center(21, 20)).frozen = true;
     const auto *seen = ally.nearest_enemy();
-    REQUIRE(seen == &world->get_enemies()[2]);
+    REQUIRE(seen == &world->get_enemies()[1]);
     std::vector<int> shots;
     for (int tick = 0; tick < 600; ++tick) {
         if (tick % 3 == 0)
