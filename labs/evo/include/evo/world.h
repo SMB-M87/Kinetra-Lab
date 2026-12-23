@@ -27,6 +27,7 @@
 #include <ostream>
 #include <random>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -242,12 +243,24 @@ struct Tally {
     std::uint64_t hand_hunters{};
     std::uint64_t nights{}, night_hunters{};
     std::uint64_t crossings{};
+    std::uint64_t newcomers{};
 
     bool touched() const {
         return scattered > 0 || hand_fires > 0 || hand_stones > 0 || hand_wood > 0 || droughts > 0 ||
-               hand_hunters > 0;
+               hand_hunters > 0 || newcomers > 0;
     }
 };
+
+inline constexpr std::uint8_t first_newcomer_tribe = 4;
+inline constexpr std::size_t newcomer_lines = 4, newcomer_count = 8;
+
+struct Arrival {
+    std::uint64_t tick{};
+    std::uint32_t first{};
+    std::string name;
+};
+
+using Arrivals = std::array<std::optional<Arrival>, newcomer_lines>;
 
 class World {
     struct Decide {
@@ -322,6 +335,8 @@ class World {
     int pack_size(kinetra::Vec2 center, const Founder &founder) const;
 
     void admit_founders(std::span<const Founder> arrivals);
+    std::uint8_t admit_line(const Founder &founder, const std::string &name);
+    const Arrivals &arrivals() const { return arrivals_; }
 
     void store(std::ostream &out) const;
     static World restored(std::istream &in, const WorldSettings &rules);
@@ -608,6 +623,7 @@ class World {
     std::vector<std::uint32_t> near_starts_, near_at_tick_;
     std::vector<std::uint32_t> crowded_at_tick_;
     std::vector<std::size_t> food_now_, food_first_;
+    Arrivals arrivals_{};
 };
 
 struct Census {
