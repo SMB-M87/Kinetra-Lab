@@ -69,8 +69,9 @@ std::atomic<int> interrupted{0};
 static_assert(std::atomic<int>::is_always_lock_free);
 
 extern "C" void interrupt(int signal) {
-    interrupted = signal;
-    std::signal(signal, SIG_DFL);
+    int none = 0;
+    const bool first = interrupted.compare_exchange_strong(none, signal);
+    std::signal(signal, first ? interrupt : SIG_DFL);
 }
 
 void leave_when_interrupted() {
@@ -293,12 +294,13 @@ int main(int argc, char **argv) {
                 if (link)
                     link->update_until(pace.after_frame(std::chrono::steady_clock::now(), true), &simulation);
             }
+            const int code = exit_code();
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
             if (link)
                 link->leave(&simulation);
             const auto ran = simulation.ticks() - first_tick;
             const auto rate = seconds.count() > 0 ? std::llround(double(ran) / seconds.count()) : 0;
-            if (output && !interrupted)
+            if (output && code == 0)
                 write_summary(*output, simulation.summary());
             log.info("i4sim.run", "ended",
                      {{"ticks", simulation.ticks()},
@@ -307,7 +309,7 @@ int main(int argc, char **argv) {
             auto &summary = inspect ? std::cerr : std::cout;
             summary << "i4sim: " << simulation.ticks() << " ticks, " << simulation.production().completed()
                     << " completed products, " << rate << " ticks/s\n";
-            return exit_code();
+            return code;
         }
 #ifdef I4SIM_RUNTIME
         const auto store = kinetra_lab::run_store(data);

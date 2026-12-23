@@ -3,8 +3,10 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 
 TIMEOUT = 30
+SECOND_SIGNAL = 0.001
 CONNECT, CONNACK, PUBLISH, DISCONNECT = 1, 2, 3, 14
 
 
@@ -43,6 +45,8 @@ def main() -> None:
                 topic = body[2:end].decode()
                 kept[topic] = body[end:]
                 if not interrupted and "/mover/" in topic:
+                    process.send_signal(signal.SIGINT)
+                    time.sleep(SECOND_SIGNAL)
                     process.send_signal(signal.SIGINT)
                     interrupted = True
             code = process.wait(TIMEOUT)
