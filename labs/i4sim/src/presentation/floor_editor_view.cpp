@@ -287,7 +287,7 @@ void draw_size(const Look &look, bool open, const std::string &counts) {
         pen.text(counts, layout.size_text, editor_style::small * unit, colors.dim);
 }
 
-void draw_commands(const Look &look) {
+void draw_commands(const Look &look, std::string_view run) {
     const auto &[pen, runtime, layout, draft, unit, pointer] = look;
     const auto &colors = look.colors();
     const float body = editor_style::body * unit;
@@ -296,8 +296,28 @@ void draw_commands(const Look &look) {
     pen.button(layout.redo, "REDO", body, draft.can_redo() && look.lit(layout.redo),
                draft.can_redo() ? colors.bright : colors.dim);
     pen.chosen(layout.run);
-    pen.text(draft.problems().empty() ? "RUN" : "RUN ANYWAY", ui::inset(layout.run, {6 * unit, 0}),
-             editor_style::large * unit, look.lit(layout.run) ? colors.bright : colors.accent, Align::middle);
+    pen.text(run, ui::inset(layout.run, {6 * unit, 0}), editor_style::large * unit,
+             look.lit(layout.run) ? colors.bright : colors.accent, Align::middle);
+}
+
+void draw_stopped(const Look &look, Rect box, const std::string &stopped) {
+    constexpr std::string_view back = "Movers are back at their start.";
+    const auto &pen = look.pen;
+    const auto &colors = look.colors();
+    const float unit = look.unit, body = editor_style::body * unit;
+    pen.frame(box, colors.surface, colors.accent, 1.5f);
+    const Rect inside = ui::inset(box, {11 * unit, 0});
+    const float beside =
+        (drawn_text_width(look.runtime, stopped) + drawn_text_width(look.runtime, back)) * body;
+    if (look.layout.wide && beside + 24 * unit <= inside.size.x) {
+        pen.text(stopped, inside, body, colors.accent);
+        pen.text(back, inside, body, colors.text, Align::right);
+        return;
+    }
+    const float scale = look.layout.wide ? editor_style::small * unit : body;
+    const float line = (look.layout.wide ? 14 : 19) * unit, top = box.center().y - line;
+    pen.text(stopped, {{inside.left(), top}, {inside.size.x, line}}, scale, colors.accent);
+    pen.text(back, {{inside.left(), top + line}, {inside.size.x, line}}, scale, colors.text);
 }
 
 void draw_piece_card(const Look &look, const PieceCard &card) {
@@ -386,9 +406,11 @@ Rect clipped(Rect rect, Rect area) {
 }
 
 void FloorEditor::explain(ui::Frame &frame, Vec2 viewport, GifButton gif) const {
-    const FloorEditorLayout layout(viewport, gif);
+    const auto layout = this->layout(viewport, gif);
     frame.explain(layout.edit, "i4sim.editor.edit");
     frame.explain(layout.name, "i4sim.editor.name");
+    if (layout.stopped)
+        frame.explain(*layout.stopped, "i4sim.editor.stopped");
     frame.explain(layout.floor, "i4sim.editor.floor");
     const auto &floor = draft_.shown();
     const Camera2D view = camera(layout);
@@ -428,7 +450,7 @@ void FloorEditor::explain(ui::Frame &frame, Vec2 viewport, GifButton gif) const 
 }
 
 void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> pointer) const {
-    const FloorEditorLayout layout(runtime.camera.viewport, gif);
+    const auto layout = this->layout(runtime.camera.viewport, gif);
     const Pen pen(runtime);
     const float unit = layout.unit;
     const auto &colors = pen.theme().colors;
@@ -477,9 +499,11 @@ void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> poin
     const float note_left = std::min(name_right + gap, layout.name.right() - note_width);
     pen.text(label_.note, {{note_left, layout.name.top() + unit}, {note_width, layout.name.size.y}},
              note_scale, note_color(colors, label_.kept));
+    if (layout.stopped)
+        draw_stopped(look, *layout.stopped, stopped_text());
     draw_tools(look);
     draw_size(look, size_open_, counts());
-    draw_commands(look);
+    draw_commands(look, run_label());
     if (const auto card = piece_card(layout, draft_))
         draw_piece_card(look, *card);
     if (const auto list = problem_list(layout, draft_))

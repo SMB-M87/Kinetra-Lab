@@ -3,6 +3,7 @@
 #include "i4sim/presentation/detail/floor_panel.h"
 #include "i4sim/presentation/detail/pen.h"
 #include "i4sim/presentation/detail/world_view.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
@@ -12,8 +13,11 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/launcher.h>
+#include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/ui/cards.h>
+#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -23,11 +27,14 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace i4sim;
 using kinetra::Color;
@@ -48,6 +55,17 @@ bool shows_color(Runtime &runtime, Vec2 point, Color color) {
         return std::abs(float(frame.rgba.at(pixel + channel)) - wanted * 255) < 4;
     };
     return close(0, color.r) && close(1, color.g) && close(2, color.b);
+}
+
+std::vector<std::uint8_t> pixels_in(Runtime &runtime, kinetra::ui::Rect box) {
+    const auto &frame = runtime.reader().frame();
+    std::vector<std::uint8_t> pixels;
+    for (int y = int(box.top()) + 1; y < int(box.bottom()); ++y)
+        for (int x = int(box.left()) + 1; x < int(box.right()); ++x)
+            for (std::size_t channel = 0; channel < 3; ++channel)
+                pixels.push_back(std::uint8_t(frame.rgba.at(
+                    (std::size_t(y) * std::size_t(frame.width) + std::size_t(x)) * 4 + channel)));
+    return pixels;
 }
 
 struct Ink {
@@ -370,6 +388,151 @@ TEST_CASE("the longest name ends in dots inside its card and the grown card, at 
         const auto grown =
             kinetra::ui::card_overlay_layout(frame, *card, size, changed_text(file.changed, files.now()));
         stays_inside(grown.title, grown.panel);
+    }
+}
+
+TEST_CASE("EDIT is drawn in a run, and the line about the stopped run in the editor, at both sizes") {
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        Runtime runtime("i4sim edit a run", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        i4sim::testing::Screen screen(size);
+        const auto draw = [&] {
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            CHECK(glGetError() == GL_NO_ERROR);
+        };
+        const auto shown_in = [&](std::string_view card, Color color) {
+            const auto rect = kinetra_lab::testing::rect_of(*screen.session, card);
+            CAPTURE(card);
+            REQUIRE(rect.has_value());
+            for (float y = rect->top(); y < rect->bottom(); ++y)
+                for (float x = rect->left(); x < rect->right(); ++x)
+                    if (shows_color(runtime, {x, y}, color))
+                        return true;
+            return false;
+        };
+        const auto &colors = i4sim::theme().colors;
+        screen.open_editor();
+        screen.click("i4sim.editor.run");
+        screen.frames(20);
+        screen.input.move_to({size.x / 2, size.y / 2});
+        draw();
+        CHECK_FALSE(shown_in("i4sim.hud.edit", colors.accent));
+        screen.input.move_to(kinetra_lab::testing::rect_of(*screen.session, "i4sim.hud.edit")->center());
+        draw();
+        CHECK(shown_in("i4sim.hud.edit", colors.accent));
+        screen.click("i4sim.hud.edit");
+        draw();
+        CHECK(shown_in("i4sim.editor.stopped", colors.accent));
+        CHECK(shown_in("i4sim.editor.stopped", colors.surface));
+        CHECK(shown_in("i4sim.editor.run", colors.accent));
+    }
+}
+
+TEST_CASE("at 320 wide EDIT is drawn whole in a run, and the toolbar's words fit their buttons") {
+    constexpr int width = 320, height = 568;
+    for (const auto gif : {GifButton::shown, GifButton::hidden}) {
+        CAPTURE(int(gif));
+        Runtime runtime("i4sim edit at 320", width, height);
+        runtime.reader().read_back(true);
+        i4sim::testing::Screen screen({float(width), float(height)});
+        if (gif == GifButton::hidden)
+            screen.memory->gif.reset();
+        screen.session =
+            create_session(42, KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR,
+                           std::filesystem::path(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR) / "1680x960+.json", true,
+                           200, screen.memory);
+        screen.frames(20);
+        const auto draw = [&] {
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            CHECK(glGetError() == GL_NO_ERROR);
+        };
+        const auto toolbar = run_toolbar(gif, float(width));
+        draw();
+        const auto away = pixels_in(runtime, toolbar.edit);
+        screen.input.move_to(toolbar.edit.center());
+        draw();
+        CHECK(pixels_in(runtime, toolbar.edit) != away);
+        const auto &accent = i4sim::theme().colors.accent;
+        const float middle = std::floor(toolbar.edit.center().y);
+        CHECK(shows_color(runtime, {toolbar.edit.left(), middle}, accent));
+        CHECK(shows_color(runtime, {toolbar.edit.right() - 1, middle}, accent));
+        const auto fits = [&](const kinetra::ui::Rect &button, std::string_view text) {
+            CAPTURE(text);
+            CHECK(kinetra::ui::drawn_text_width(runtime, kinetra::ui::overlay_theme(runtime),
+                                                kinetra::ui::TextRole::body, text) <= button.size.x - 4);
+        };
+        fits(toolbar.report, "REPORT");
+        fits(toolbar.compare, "COMPARE");
+        fits(toolbar.edit, "EDIT");
+    }
+}
+
+TEST_CASE("the line in the editor gives the time of the run that EDIT stopped, counted from its restart") {
+    constexpr double ticks_per_second = 200;
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        std::vector<std::uint8_t> line, run;
+        double seconds = 0;
+        {
+            Runtime runtime("i4sim stopped at", int(size.x), int(size.y));
+            runtime.reader().read_back(true);
+            i4sim::testing::Screen screen(size);
+            kinetra::Log log{kinetra::LogLevel::info};
+            screen.session->run_every_due_tick();
+            screen.session->attach_log(&log);
+            screen.open_editor();
+            screen.click("i4sim.editor.run");
+            screen.frames(60 * 4);
+            screen.input.tap(kinetra::Key::r);
+            screen.frames();
+            screen.click("i4sim.hud.run");
+            screen.frames(60 * 2 + 30);
+            screen.input.tap(kinetra::Key::space);
+            screen.frames();
+            REQUIRE(screen.session->status() == "MY FLOOR 1 | PAUSED");
+            seconds = double(log.time().tick) / ticks_per_second;
+            screen.click("i4sim.hud.edit");
+            REQUIRE(screen.editing());
+            screen.input.move_to({size.x / 2, size.y / 2});
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            const auto place = [&](std::string_view card) {
+                const auto rect = kinetra_lab::testing::rect_of(*screen.session, card);
+                REQUIRE(rect.has_value());
+                return *rect;
+            };
+            line = pixels_in(runtime, place("i4sim.editor.stopped"));
+            run = pixels_in(runtime, place("i4sim.editor.run"));
+            screen.session->attach_log(nullptr);
+        }
+        CAPTURE(seconds);
+        REQUIRE(seconds > 2);
+        REQUIRE(seconds < 3);
+        const auto drawn_at = [&](double stopped) {
+            Picture picture(int(size.x), int(size.y));
+            picture.editor.label({"MY FLOOR 1", "saved at your first change", FloorKept::untouched});
+            picture.editor.run_stopped(stopped);
+            picture.draw();
+            const auto layout = picture.editor.layout(size, GifButton::shown);
+            return std::pair{pixels_in(picture.runtime, layout.stopped.value()),
+                             pixels_in(picture.runtime, layout.run)};
+        };
+        const auto [same_line, same_run] = drawn_at(seconds);
+        CHECK(line == same_line);
+        CHECK(run == same_run);
+        CHECK_FALSE(line == drawn_at(seconds + 1).first);
     }
 }
 
