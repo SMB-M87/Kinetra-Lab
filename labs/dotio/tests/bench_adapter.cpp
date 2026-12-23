@@ -570,7 +570,7 @@ class Observer {
     float top_push() {
         const auto &tuning = world_.enemy_tuning();
         return std::max({tuning.wander_force, tuning.attack_force, tuning.pursue_force, tuning.recover_force,
-                         tuning.kamikaze_force}) *
+                         tuning.kamikaze_force, tuning.hunt_force}) *
                world_.difficulty_settings().movement_multiplier;
     }
 
@@ -696,6 +696,7 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                                : state == "pursue"   ? &variant.forces.pursue_force
                                : state == "recover"  ? &variant.forces.recover_force
                                : state == "kamikaze" ? &variant.forces.kamikaze_force
+                               : state == "hunt"     ? &variant.forces.hunt_force
                                                      : nullptr;
                 if (field == nullptr)
                     throw std::runtime_error("Unknown property in " + where + ".forces: " + state);
@@ -1088,6 +1089,7 @@ BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64
     world.enemy_tuning().pursue_force = forces.pursue_force;
     world.enemy_tuning().recover_force = forces.recover_force;
     world.enemy_tuning().kamikaze_force = forces.kamikaze_force;
+    world.enemy_tuning().hunt_force = forces.hunt_force;
     world.enemy_tuning().strength = strength;
     validate(world.enemy_tuning());
     world.override_strength_level(level);

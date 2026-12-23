@@ -447,6 +447,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
+            "dotio.menu.hunt_force",
+            "Hunt force",
+            "How hard the hunter pushes after you.",
+            "It is slower than you, so running wins time, but its search cuts corners.",
+            "Raise it and see how much less time a corner wins.",
+            "labs/dotio/docs/cards.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.menu.invulnerable",
             "Invulnerable",
             "In Debug Mode, arrows and explosions no longer hurt you.",

@@ -117,7 +117,7 @@ void store_balance(StateWriter &out, const Balance &balance) {
                         << s.later_elite_share << s.first_hunter_seconds << s.later_hunter_seconds;
     const auto &t = balance.tuning;
     out.line("tuning") << t.wander << t.wander_force << t.attack_force << t.pursue_force << t.recover_force
-                       << t.kamikaze_force << t.paths.smoothing << t.paths.pursuit << t.strength;
+                       << t.kamikaze_force << t.hunt_force << t.paths.smoothing << t.paths.pursuit << t.strength;
 }
 Balance restore_balance(StateReader &in) {
     in.line("balance");
@@ -130,7 +130,8 @@ Balance restore_balance(StateReader &in) {
     auto &t = balance.tuning;
     in.line("tuning");
     t.wander = in.choice(WanderMode::path);
-    in >> t.wander_force >> t.attack_force >> t.pursue_force >> t.recover_force >> t.kamikaze_force;
+    in >> t.wander_force >> t.attack_force >> t.pursue_force >> t.recover_force >> t.kamikaze_force >>
+        t.hunt_force;
     t.paths.smoothing = in.choice(kinetra::PathSmoothing::fillet);
     in >> t.paths.pursuit >> t.strength;
     try {

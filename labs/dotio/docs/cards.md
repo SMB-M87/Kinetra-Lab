@@ -490,6 +490,13 @@ why: A faster charge leaves less time to shoot it down.
 try: Raise it and face a kamikaze.
 ```
 
+```card id=dotio.menu.hunt_force
+title: Hunt force
+what: How hard the hunter pushes after you.
+why: It is slower than you, so running wins time, but its search cuts corners.
+try: Raise it and see how much less time a corner wins.
+```
+
 ```card id=dotio.menu.strength
 title: Strength
 what: How well the enemies think, from 0 to 4: 0 is the original game's pursuit.

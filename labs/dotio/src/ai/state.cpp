@@ -224,7 +224,7 @@ void Recover::decide(Enemy &enemy) {
 }
 
 void Hunt::execute(Enemy &enemy, const float delta) const {
-    const float force = enemy.simulation().enemy_tuning().pursue_force;
+    const float force = enemy.simulation().enemy_tuning().hunt_force;
     if (const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells, delta))
         accelerate_toward(enemy, *point, force, delta);
     else if (enemy.line_of_sight)

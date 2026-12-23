@@ -396,7 +396,9 @@ void PursuitPlanner::plan(Simulation &world) {
     std::vector<std::array<std::size_t, 3>> identities;
     for (const auto &candidate : candidates) {
         const auto &enemy = enemies[candidate.slot];
-        const float force = enemy.is<Kamikaze>() ? tuning.kamikaze_force : tuning.pursue_force;
+        const float force = enemy.is<Kamikaze>() ? tuning.kamikaze_force
+                            : enemy.is<Hunt>()   ? tuning.hunt_force
+                                                 : tuning.pursue_force;
         speeds.push_back(speed_quarters(enemy.settling_speed(force * multiplier), player_speed));
         vertices.push_back(candidate.vertex);
         identities.push_back({candidate.slot, std::size_t(enemy.generation()), speeds.back()});

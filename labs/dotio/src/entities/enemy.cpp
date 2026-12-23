@@ -229,7 +229,8 @@ float Enemy::distance() const {
 }
 
 void Enemy::reset_cooldown() {
-    weapon_.start_cooldown(max_cooldown_ * simulation_->difficulty_settings().fire_interval_multiplier);
+    const float interval = max_cooldown_ * simulation_->difficulty_settings().fire_interval_multiplier;
+    weapon_.start_cooldown(is<Hunt>() ? hunter_fire_interval * interval : interval);
 }
 void Enemy::stand_up() {
     ++generation_;

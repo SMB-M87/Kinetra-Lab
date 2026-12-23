@@ -51,7 +51,7 @@ class Enemy final : public PhysicsObject {
   public:
     static constexpr float radius = 20, elite_radius = 28, hunter_radius = 27;
     static constexpr int elite_hits = 3, hunter_hits = 6;
-    static constexpr float touch_damage = 30;
+    static constexpr float touch_damage = 30, hunter_fire_interval = 4;
     static constexpr int decisions_per_touch = 20;
     static constexpr float spawn_fear_min = 2.0f, spawn_fear_max = 10.0f;
     static constexpr float reloaded_fear_max = 6.0f;

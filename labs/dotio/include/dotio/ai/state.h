@@ -93,7 +93,7 @@ struct Kamikaze {
 
 struct Hunt {
     static constexpr EnemyStateTraits traits{"HUNT", state_color::hunt, StateGlyph::triangle,
-                                             &EnemyTuning::pursue_force};
+                                             &EnemyTuning::hunt_force};
     int touch_wait{};
     void execute(Enemy &enemy, float delta) const;
     void decide(Enemy &enemy);
