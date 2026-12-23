@@ -196,7 +196,7 @@ struct ShippedCards {
                           [](const CatalogCard &card) { return floor_picture(load_blueprint(card.path)); });
         REQUIRE_FALSE(with.empty());
         for (std::size_t i = 0; i < with.size(); ++i)
-            REQUIRE(with[i] != without[i]);
+            REQUIRE((with[i] != without[i]));
         return with;
     }
 
@@ -780,10 +780,10 @@ TEST_CASE(
             turn_to(screen, page, size);
             screen.draw(runtime, "");
             const auto drawn = expected.pictures(runtime, page);
-            CHECK(drawn == expected.painted(runtime, page));
+            CHECK((drawn == expected.painted(runtime, page)));
             screen.renew(own_cards(files));
             screen.draw(runtime, "");
-            CHECK(expected.pictures(runtime, page) == drawn);
+            CHECK((expected.pictures(runtime, page) == drawn));
         }
         CHECK(glGetError() == GL_NO_ERROR);
     }
@@ -822,8 +822,8 @@ TEST_CASE(
                     screen->update(SyntheticInput().next_frame(), size, message);
                 }
                 const auto wanted = drawn(*early, message);
-                CHECK(wanted != start);
-                CHECK(drawn(*late, message) == wanted);
+                CHECK((wanted != start));
+                CHECK((drawn(*late, message) == wanted));
                 CHECK(late->panel_open() == panel);
             }
         const auto screen = fresh();
@@ -845,8 +845,8 @@ TEST_CASE(
         screen->update(SyntheticInput().next_frame(), size);
         screen->update(SyntheticInput().move_to(card.center()).next_frame(), size);
         const auto grown = above_card();
-        CHECK(grown != plain);
-        CHECK(above_card() == grown);
+        CHECK((grown != plain));
+        CHECK((above_card() == grown));
         CHECK(glGetError() == GL_NO_ERROR);
     }
 }
@@ -879,7 +879,7 @@ TEST_CASE("the first frame of the blueprint screen after a run shows the shipped
         REQUIRE(screen.session->status() == "Loadscreen");
         const ShippedCards expected(size, 1);
         const auto drawn = expected.pictures(runtime, 0);
-        CHECK(drawn == expected.painted(runtime, 0));
+        CHECK((drawn == expected.painted(runtime, 0)));
         CHECK(glGetError() == GL_NO_ERROR);
     }
 }
