@@ -605,6 +605,16 @@ std::uint64_t Simulation::fingerprint() const {
         hash.add(cell.row);
         hash.add(cell.column);
     }
+    for (const auto &crate : crates_.all())
+        if (crate.hits > 0) {
+            hash.add(crate.row);
+            hash.add(crate.column);
+            hash.add(crate.hits);
+        }
+    for (const auto &cell : crates_.broken()) {
+        hash.add(cell.row);
+        hash.add(cell.column);
+    }
     if (ally_.is_active) {
         add_object(ally_);
         hash.add(ally_.states().index());

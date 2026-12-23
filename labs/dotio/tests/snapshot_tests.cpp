@@ -393,6 +393,31 @@ TEST_CASE("a dotio snapshot keeps the ally in each state, its bolts, the opened 
     CHECK_THROWS_WITH_AS(restored(unknown), doctest::Contains("the ally's state"), std::runtime_error);
 }
 
+TEST_CASE("the dotio fingerprint tells which crate was struck, how often, and which one is broken (#480)") {
+    const auto of = [](std::initializer_list<std::size_t> strikes) {
+        Application run(42);
+        auto &world = run.simulation();
+        std::vector<kinetra::Vec2> cracked;
+        for (const auto &crate : world.get_objects())
+            if (crate.gift)
+                cracked.push_back(crate.body.position);
+        REQUIRE(cracked.size() > 1);
+        for (const auto crate : strikes) {
+            world.add_bolt(cracked[crate] - kinetra::Vec2{40, 0}, {30, 0});
+            world.update_bolts(1);
+        }
+        for (int tick = 0; tick < 901; ++tick)
+            world.take_gifts();
+        REQUIRE(std::ranges::none_of(world.gifts(), &Gift::runs_out));
+        return run.fingerprint();
+    };
+    CHECK(of({0}) == of({0}));
+    CHECK(of({0}) != of({1}));
+    CHECK(of({0}) != of({}));
+    CHECK(of({0, 0}) != of({0}));
+    CHECK(of({0, 0}) != of({1, 1}));
+}
+
 TEST_CASE("the dotio fingerprint tells an ally, its health, its waits, its bolt and an opened cage (#480)") {
     const auto of = [](auto &&change) {
         Application run(42);
