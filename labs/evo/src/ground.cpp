@@ -155,10 +155,9 @@ void Ground::smoke(kinetra::Vec2 kiln, float reach) {
 void Ground::recover() {
     for (auto at = state_.cells.begin(); at != state_.cells.end();) {
         const auto place = own(at->first);
-        const float step = second_ * place.recovery;
         auto &rich = at->second;
-        rich = rich < place.richness ? std::min(place.richness, rich + step)
-                                     : std::max(place.richness, rich - step);
+        rich = rich < place.richness ? std::min(place.richness, rich + second_ * place.recovery)
+                                     : std::max(place.richness, rich - second_);
         at = rich == place.richness ? state_.cells.erase(at) : std::next(at);
     }
 }
