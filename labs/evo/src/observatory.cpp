@@ -701,7 +701,7 @@ void Observatory::ground(const World &world) {
           line_of("world")
               .whole("worn", survey.worn)
               .whole("fed", survey.fed)
-              .number("poorest", survey.poorest)
+              .number("poorest_changed", survey.poorest_changed)
               .whole("barren", ground->state().barren));
 }
 

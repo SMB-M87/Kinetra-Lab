@@ -169,7 +169,7 @@ Ground::Survey Ground::survey() const {
         const float ordinary = own(cell).richness;
         found.worn += rich < ordinary ? 1u : 0u;
         found.fed += rich > ordinary ? 1u : 0u;
-        found.poorest = std::min(found.poorest, rich);
+        found.poorest_changed = std::min(found.poorest_changed, rich);
     }
     return found;
 }

@@ -81,7 +81,7 @@ class Ground {
 
     struct Survey {
         std::size_t worn{}, fed{};
-        float poorest{1};
+        float poorest_changed{1};
     };
     Survey survey() const;
     float mean_richness(kinetra::Aabb area) const;

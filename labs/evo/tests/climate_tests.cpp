@@ -339,7 +339,7 @@ TEST_CASE("the ground of a place returns to the place's own richness at the plac
         CHECK(open.ground()->richness(point) == 1);
 
     evo::Ground ground({}, 14, {32, 20}, 1, true);
-    CHECK(ground.survey().poorest == 1);
+    CHECK(ground.survey().poorest_changed == 1);
     for (const auto point : {meadow, maze, rift, bank}) {
         ground.wear(point, 9);
         REQUIRE(ground.richness(point) == 0);
