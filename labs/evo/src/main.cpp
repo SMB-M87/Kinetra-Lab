@@ -1605,7 +1605,7 @@ int main(int argc, char **argv) {
             if (admit_graduates) {
                 const auto admitted = evo::admit_release_graduates(world);
                 std::cout << "Admitted " << admitted << " school graduates at tick " << world.ticks() << '\n';
-                print_census(world, habitat_schools);
+                print_census(world, tribes);
             }
             if (code)
                 print_code(world);

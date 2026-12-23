@@ -12,6 +12,7 @@
 namespace evo {
 namespace {
 constexpr int place_tries = 64;
+constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
 
 [[noreturn]] void refuse(const std::string &why) {
     throw std::invalid_argument("No newcomer: " + why);
@@ -64,6 +65,8 @@ std::string newcomer_of_word(std::string_view word) {
 Newcomer read_newcomer(std::string_view text) {
     if (text.size() > newcomer_text_limit)
         refuse("a creature's file holds at most " + std::to_string(newcomer_text_limit) + " bytes");
+    if (text.starts_with(byte_order_mark))
+        text.remove_prefix(byte_order_mark.size());
     const auto start = code_start(text);
     if (start == std::string_view::npos)
         refuse("this holds no creature code, which starts with EVO");
@@ -182,8 +185,8 @@ void NewcomerWatch::observe(const World &world) {
 }
 
 std::string line_report(const NewcomerLine &line, const World &world) {
-    const auto extremes =
-        " (most " + std::to_string(line.most) + ", generation " + std::to_string(line.generation) + ")";
+    const auto extremes = " (tribe " + std::to_string(line.tribe) + "; in this run most " +
+                          std::to_string(line.most) + ", generation " + std::to_string(line.generation) + ")";
     const std::string lasted = line.lasted ? ": it lasted" : "";
     if (line.living > 0)
         return line.arrival.name + "'s line: " + std::to_string(line.living) + " live after " +
@@ -192,7 +195,8 @@ std::string line_report(const NewcomerLine &line, const World &world) {
                     ? lasted
                     : ": not yet the " + std::to_string(newcomer_line_seconds / 60) + " min it must last");
     if (!line.ended)
-        return line.arrival.name + "'s line had died out before this run began";
+        return line.arrival.name + "'s line (tribe " + std::to_string(line.tribe) +
+               ") had died out before this run began";
     return line.arrival.name + "'s line died out after " +
            duration(seconds_between(world, line.arrival.tick, *line.ended)) + extremes + lasted;
 }

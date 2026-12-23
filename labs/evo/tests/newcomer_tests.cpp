@@ -79,6 +79,7 @@ TEST_CASE("a creature's file is a name and its code, and a bare code gets a name
     const auto bare = evo::read_newcomer(code);
     CHECK(bare.name.starts_with("Newcomer"));
     CHECK(bare.name == evo::read_newcomer("\n" + code).name);
+    CHECK(bare.name == evo::read_newcomer("\xEF\xBB\xBF" + code).name);
     CHECK(evo::read_newcomer("<b>EVO1-Zed_&;</b> " + code).name == "bEVO1-Zedb");
     CHECK(evo::read_newcomer(std::string(300, 'a') + ' ' + code).name == std::string(24, 'a'));
     CHECK(evo::read_newcomer("EVO1- " + code).name == "EVO1-");
@@ -111,8 +112,7 @@ TEST_CASE("a damaged, oversized or hostile file is refused with its reason (#615
     says("YaraEVO1-", "holds no creature code");
     says(std::string(evo::newcomer_text_limit, ' ') + code, "at most 4096 bytes");
     says("Yara " + code.substr(0, code.size() - 5), "Invalid creature code");
-    auto changed = code;
-    changed[40] = changed[40] == 'A' ? 'B' : 'A';
+    const auto changed = code.substr(0, 40) + (code.at(40) == 'A' ? 'B' : 'A') + code.substr(41);
     says("Yara " + changed, "checksum");
     auto hunter = founder;
     hunter.role = evo::Role::hunter;
@@ -283,7 +283,8 @@ TEST_CASE("a line is followed to its end, and a dead line stays dead while the w
     evo::NewcomerWatch late;
     late.observe(world);
     REQUIRE(late.lines().size() == 1);
-    CHECK(evo::line_report(late.lines()[0], world) == "Yara's line had died out before this run began");
+    CHECK(evo::line_report(late.lines()[0], world) ==
+          "Yara's line (tribe 4) had died out before this run began");
     CHECK(world.admit_line(graduate(), "Zed") == tribe + 1);
 }
 
@@ -444,9 +445,10 @@ TEST_CASE("a line that lasted and then died out is still told as lasted, each li
     CHECK(watch.lines()[0].lasted);
     CHECK_FALSE(watch.lines()[1].lasted);
     CHECK(evo::line_report(watch.lines()[0], world) ==
-          "Yara's line: 8 live after 30 min 0 s (most 8, generation 0): it lasted");
+          "Yara's line: 8 live after 30 min 0 s (tribe 4; in this run most 8, generation 0): it lasted");
     CHECK(evo::line_report(watch.lines()[1], world) ==
-          "Zed's line: 8 live after 0 min 0 s (most 8, generation 0): not yet the 30 min it must last");
+          "Zed's line: 8 live after 0 min 0 s (tribe 5; in this run most 8, generation 0): not yet the 30 "
+          "min it must last");
     const auto over = [&] { return watch.lines()[0].ended && watch.lines()[1].ended; };
     for (int tick = 0; tick < 60 * 60 && !over(); ++tick) {
         world.tick();
