@@ -583,6 +583,14 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "labs/demo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "demo.settings.gif_button",
+            "GIF",
+            "Saves the last ten seconds on screen as a GIF; F9 does the same.",
+            "The lab keeps those frames while you play, so you press after something has happened.",
+            "Press it and read in the note where the file is.",
+            "labs/demo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "demo.settings.import",
             "Import",
             "Takes a file of EXPORT, or a scene file of Demo, from your computer.",

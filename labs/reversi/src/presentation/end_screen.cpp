@@ -110,8 +110,7 @@ bool end_extras_frame(ui::Frame &frame, const EndExtras &places, const Replay &r
         return false;
     const bool pressed = ui::button(frame, places.games, games_label, games_card);
     const auto actions = kinetra::ui_actions(frame.input());
-    const ui::Rect reach =
-        ui::touch_target(places.games, ui::touch_minimum(actions.device, frame.input().density));
+    const ui::Rect reach = ui::touch_target(places.games, ui::touch_minimum(frame.input()));
     const bool locked = std::ranges::any_of(state.locked_fingers, [&](std::int64_t id) {
         return std::ranges::any_of(frame.input().fingers, [id](const kinetra::Finger &finger) {
             return finger.id == id && finger.ended;

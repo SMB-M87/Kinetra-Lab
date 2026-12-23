@@ -57,6 +57,20 @@ TEST_CASE("COMPARE sits in the toolbar right of REPORT and inside the window at 
         CHECK(inside(cell, window));
 }
 
+TEST_CASE("REPORT, COMPARE and the chooser make room for the GIF button at every size (#498)") {
+    constexpr auto shown = kinetra::GifButton::shown;
+    const auto report = i4sim::report_button_rect(shown), cell = i4sim::compare_button_rect(shown);
+    CHECK(report.left() >= kinetra::SettingsOverlay::debug_cell(shown).right());
+    CHECK(cell.left() >= report.right());
+    for (const auto window : windows) {
+        CAPTURE(window.x);
+        CHECK(inside(cell, window));
+        const auto layout = i4sim::chooser_layout(window, shown);
+        CHECK(inside(layout.panel, window));
+        CHECK(layout.panel.left() <= cell.left());
+    }
+}
+
 TEST_CASE("the chooser hangs from COMPARE and its rows and START fit a finger inside the window") {
     for (const auto window : windows) {
         CAPTURE(window.x);

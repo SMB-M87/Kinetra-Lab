@@ -460,6 +460,28 @@ TEST_CASE("holding CTRL asks MY DATA's rows once, not on every frame (#475)") {
     CHECK(data.rows().at(0).info == "2");
 }
 
+TEST_CASE("a tap just below SETTINGS asks MY DATA's rows while a key goes down (Kinetra#731)") {
+    const auto memory = std::make_shared<GuideMemory>();
+    int asked = 0;
+    memory->data_rows = [&asked] {
+        return std::vector<kinetra::ActionRow>{{"THIS BROWSER", [] {}, std::to_string(++asked)}};
+    };
+    for (const bool key : {false, true}) {
+        CAPTURE(key);
+        kinetra_lab::DataRows data(memory);
+        kinetra::SettingsOverlay settings({});
+        kinetra::Camera2D camera;
+        camera.viewport = {390, 844};
+        kinetra::SyntheticInput input;
+        if (key)
+            input.press(kinetra::Key::d);
+        const auto now = input.touch_tap(1, {10, kinetra::SettingsOverlay::toolbar_height + 4}).next_frame();
+        CHECK(data.renewed(settings, now));
+        settings.update(now, camera);
+        CHECK(settings.visible());
+    }
+}
+
 TEST_CASE("a panel without MY DATA's rows is never renewed") {
     kinetra_lab::DataRows none(nullptr);
     CHECK(none.rows().empty());
@@ -836,4 +858,140 @@ TEST_CASE(
     CHECK(always_seen);
     CHECK(panned);
     CHECK_FALSE(fixture.guide.explaining());
+}
+
+namespace {
+using kinetra::SettingsOverlay;
+
+struct Toolbar {
+    bool debug{};
+    std::shared_ptr<kinetra_lab::GifPress> press = std::make_shared<kinetra_lab::GifPress>();
+    kinetra_lab::GifToolbar gif{press};
+    SettingsOverlay settings = gif.on(SettingsOverlay({}, &debug));
+    kinetra::Camera2D camera{};
+
+    kinetra::Input step(const kinetra::Input &input, ui::Rect neighbor = {}) {
+        settings.update(input, camera);
+        gif.follow(settings);
+        return kinetra_lab::GifToolbar::left_for_game(settings, input, neighbor);
+    }
+};
+
+const kinetra::Vec2 gif_center = SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+}
+
+TEST_CASE("a click on the GIF button asks for one GIF, and the game sees no press (#498)") {
+    Toolbar bar;
+    const auto left = bar.step(click_at(gif_center));
+    CHECK_FALSE(left.clicked);
+    CHECK_FALSE(left.mouse_down);
+    CHECK(left.mouse.x == doctest::Approx(gif_center.x));
+    CHECK(bar.press->take());
+    CHECK_FALSE(bar.press->take());
+}
+
+TEST_CASE("a press elsewhere is the game's and asks for no GIF (#498)") {
+    Toolbar bar;
+    CHECK(bar.step(click_at({600, 400})).clicked);
+    CHECK_FALSE(bar.press->take());
+}
+
+TEST_CASE("a tap on the GIF button asks for one GIF, and the game sees no finger (#498)") {
+    Toolbar bar;
+    kinetra::SyntheticInput input;
+    input.move_to({600, 400}).next_frame();
+    CHECK(bar.step(input.touch_tap(1, gif_center).next_frame()).fingers.empty());
+    CHECK(bar.press->take());
+    CHECK(bar.step(input.touch_tap(2, {600, 400}).next_frame()).fingers.size() == 1);
+    CHECK_FALSE(bar.press->take());
+    INFO("a button of the lab right under the bar keeps its own fingers");
+    const ui::Rect neighbor{{gif_center.x - 4, gif_center.y - 4}, {8, 8}};
+    CHECK(bar.step(input.touch_tap(3, gif_center).next_frame(), neighbor).fingers.size() == 1);
+}
+
+TEST_CASE("without a press to report to the top bar has no GIF button, and its place is the game's (#498)") {
+    const kinetra_lab::GifToolbar none(nullptr);
+    CHECK(none.button() == kinetra::GifButton::hidden);
+    bool debug = false;
+    auto settings = none.on(SettingsOverlay({}, &debug));
+    kinetra::Camera2D camera;
+    const auto input = click_at(gif_center);
+    settings.update(input, camera);
+    none.follow(settings);
+    CHECK(kinetra_lab::GifToolbar::left_for_game(settings, input).clicked);
+}
+
+TEST_CASE("only a window's guide memory has the GIF button, and a preview's has none (#498)") {
+    CHECK_FALSE(kinetra_lab::gif_press_of(nullptr));
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    CHECK_FALSE(kinetra_lab::gif_press_of(kinetra_lab::guide_memory(store, "demo")));
+    const auto window = kinetra_lab::window_guide_memory(store, "demo");
+    CHECK(kinetra_lab::gif_press_of(window));
+    CHECK_FALSE(kinetra_lab::gif_press_of(kinetra_lab::preview_memory(window)));
+}
+
+TEST_CASE("the `?` button and the GIF button share the bar without taking each other's tap (#498)") {
+    auto memory = std::make_shared<GuideMemory>();
+    memory->gif = std::make_shared<kinetra_lab::GifPress>();
+    const Fixture fixture(memory);
+    CHECK(fixture.guide.gif_button() == kinetra::GifButton::shown);
+    const kinetra::Vec2 help = Guide::help_rect().center();
+    const float edge = SettingsOverlay::gif_cell(kinetra::GifButton::shown).left();
+    for (const float x : {help.x, edge - 2, edge + 2, gif_center.x}) {
+        CAPTURE(x);
+        const bool on_help =
+            Guide::on_help({x, help.y}, kinetra::Device::touch, 1, kinetra::GifButton::shown);
+        const bool on_gif =
+            SettingsOverlay::toolbar_at({x, help.y}, kinetra::Device::touch, 1, kinetra::GifButton::shown) ==
+            kinetra::ToolbarButton::gif;
+        CHECK(on_help != on_gif);
+        CHECK(on_help == (x < edge));
+        kinetra::SyntheticInput input;
+        input.move_to({600, 400}).next_frame();
+        const auto left = fixture.guide.world_input(input.touch_tap(1, {x, help.y}).next_frame());
+        CHECK(left.fingers.empty() == on_help);
+    }
+}
+
+TEST_CASE("a mouse press belongs to the place where it began, on the GIF button or in the game (#498)") {
+    const kinetra::Vec2 world{600, 400};
+    Toolbar bar;
+    kinetra::SyntheticInput input;
+    CHECK(bar.step(input.move_to(world).press_button(kinetra::MouseButton::left).next_frame()).clicked);
+    const auto over_button = bar.step(input.move_to(gif_center).next_frame());
+    CHECK(over_button.mouse_down);
+    CHECK_FALSE(bar.press->take());
+    bar.step(input.release_button(kinetra::MouseButton::left).next_frame());
+    CHECK_FALSE(bar.press->take());
+
+    CHECK_FALSE(bar.step(input.press_button(kinetra::MouseButton::left).next_frame()).mouse_down);
+    CHECK(bar.press->take());
+    CHECK_FALSE(bar.step(input.move_to(world).next_frame()).mouse_down);
+    CHECK_FALSE(bar.step(input.next_frame()).mouse_down);
+    CHECK_FALSE(bar.press->take());
+    bar.step(input.release_button(kinetra::MouseButton::left).next_frame());
+    bar.step(input.next_frame());
+    const auto next = bar.step(input.press_button(kinetra::MouseButton::left).next_frame());
+    CHECK(next.clicked);
+    CHECK(next.mouse_down);
+    CHECK_FALSE(bar.press->take());
+}
+
+TEST_CASE("a finger belongs to the place where it began, on the GIF button or in the game (#498)") {
+    const kinetra::Vec2 world{600, 400};
+    Toolbar bar;
+    kinetra::SyntheticInput input;
+    bar.step(input.move_to(world).next_frame());
+    CHECK(bar.step(input.touch_down(1, world).next_frame()).fingers.size() == 1);
+    CHECK(bar.step(input.touch_move(1, gif_center).next_frame()).fingers.size() == 1);
+    CHECK(bar.step(input.touch_up(1).next_frame()).fingers.size() == 1);
+    CHECK_FALSE(bar.press->take());
+    bar.step(input.next_frame());
+
+    CHECK(bar.step(input.touch_down(2, gif_center).next_frame()).fingers.empty());
+    CHECK(bar.step(input.touch_move(2, world).next_frame()).fingers.empty());
+    CHECK(bar.step(input.touch_up(2).next_frame()).fingers.empty());
+    CHECK_FALSE_MESSAGE(bar.press->take(), "a finger that slid off the button is no tap on it");
+    bar.step(input.next_frame());
+    CHECK(bar.step(input.touch_tap(3, world).next_frame()).fingers.size() == 1);
 }
