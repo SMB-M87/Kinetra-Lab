@@ -30,8 +30,9 @@ struct Goals {
 
     void set(Mover &mover, Vec2 destination);
     void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);
+    void resume(Mover &mover, Vec2 destination);
 
-    void resume(std::size_t yielding);
+    void end_yield(std::size_t mover);
     std::vector<Vec2> onward_route(std::size_t mover) const;
     void redirect(std::size_t mover, std::vector<Vec2> route);
 
@@ -43,5 +44,8 @@ struct Goals {
 
     Vec2 approach(const Mover &mover, Vec2 destination) const;
     PlaceOrder place_order(Vec2 approach) const;
+
+  private:
+    std::vector<Vec2> route_over_own_cell(const Mover &mover, Vec2 destination) const;
 };
 }

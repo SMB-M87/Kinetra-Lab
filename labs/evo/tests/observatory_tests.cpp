@@ -256,6 +256,61 @@ TEST_CASE(
     std::filesystem::remove_all(logged);
 }
 
+TEST_CASE("an observatory writes the ground under each tribe and leaves a layered world as it was (#632)") {
+    std::istringstream in{std::string(evo::stored_open_world_text())};
+    evo::WorldSettings rules;
+    rules.ground.mode = evo::GroundMode::on;
+    auto world = evo::World::restored(in, rules);
+    auto unobserved = world;
+    MemorySink sink;
+    evo::Observatory observatory(sink, world, schools);
+    for (int tick = 0; tick < 130 * 60; ++tick) {
+        world.tick();
+        unobserved.tick();
+        observatory.observe(world);
+    }
+    observatory.close(world);
+    CHECK(evo::testing::stored(world) == evo::testing::stored(unobserved));
+
+    CHECK(sink.texts["run.json"].find("\"ground\":{\"mode\":\"on\",\"cell\":8,\"balance\":1,") !=
+          std::string::npos);
+    std::vector<std::string> tribes, worlds;
+    std::istringstream lines(sink.texts["ground.jsonl"]);
+    for (std::string line; std::getline(lines, line);)
+        (line.find("\"of\":\"tribe\"") != std::string::npos ? tribes : worlds).push_back(line);
+    REQUIRE(worlds.size() == 3);
+    CHECK(tribes.size() == 3 * schools.size());
+    const auto survey = world.ground()->survey();
+    REQUIRE(survey.worn > 0);
+    CHECK(field(worlds.back(), "tick") == world.ticks());
+    CHECK(field(worlds.back(), "worn") == survey.worn);
+    CHECK(field(worlds.back(), "barren") == world.ground()->state().barren);
+    CHECK(real_after(worlds.back(), "\"poorest_changed\":") == doctest::Approx(survey.poorest_changed));
+    for (const auto &line : tribes) {
+        CAPTURE(line);
+        const auto tribe = field(line, "tribe");
+        double sum = 0;
+        std::size_t living = 0;
+        for (const auto &creature : world.creatures())
+            if (creature.role == evo::Role::grazer && creature.tribe == tribe) {
+                sum += static_cast<double>(world.ground()->richness(creature.position));
+                ++living;
+            }
+        if (field(line, "tick") != world.ticks())
+            continue;
+        if (living == 0)
+            CHECK(line.find("\"grazers\":null") != std::string::npos);
+        else
+            CHECK(real_after(line, "\"grazers\":") ==
+                  doctest::Approx(sum / static_cast<double>(living)).epsilon(1e-6));
+    }
+
+    MemorySink plain;
+    const evo::Observatory without(plain, evo::stored_open_world(), schools);
+    CHECK_FALSE(plain.texts.contains("ground.jsonl"));
+    CHECK(plain.texts["run.json"].find("ground") == std::string::npos);
+}
+
 TEST_CASE("an observatory refuses a directory it cannot write") {
     const auto directory = empty_directory("blocked");
     std::filesystem::create_directories(directory);

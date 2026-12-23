@@ -17,6 +17,7 @@ using namespace kinetra;
 constexpr int refuge_cell_radius = 2;
 constexpr unsigned most_widening = 2;
 constexpr unsigned widest_round = 2;
+constexpr int routes_per_search = 32;
 constexpr unsigned remedies_before_rest = 6;
 constexpr unsigned longest_rest_doublings = 4;
 constexpr float touching_slack = 1.25f;
@@ -473,7 +474,7 @@ class CycleWorld : public MakeWayWorld {
         : goals_(goals), waits_(waits), resolved_(goals.fleet.movers.size()) {
         for (std::size_t i = 0; i < waits_.size(); ++i)
             if (waits_[i] && waits_[i]->cycle &&
-                (goals_.fleet.yields_to_cycle(i) ||
+                (still_makes_way(i) ||
                  (waits_[i]->acted && goals_.tick - *waits_[i]->acted < goals_.motion.wait_retry)))
                 resolved_[*waits_[i]->cycle] = true;
     }
@@ -484,13 +485,13 @@ class CycleWorld : public MakeWayWorld {
         auto state = motion(m);
         if (yield && yield->arrived && state == MakeWayMotion::moving)
             state = MakeWayMotion::idle;
-        return {m.body.position, m.destination, m.body.position, state, yield.has_value()};
+        return {m.body.position, m.destination, m.body.position, state, yield && yield->second == second_};
     }
 
     std::optional<std::uint64_t> stall(std::size_t beneficiary) const override {
         const auto &wait = waits_[beneficiary];
         if (!wait || !wait->open || !wait->cycle || resolved_[*wait->cycle] ||
-            goals_.fleet.yields[beneficiary] || rests(wait, goals_))
+            goals_.fleet.yields[beneficiary] || rests(wait, goals_) || (second_ && !is_let_pass(beneficiary)))
             return std::nullopt;
         return wait->since;
     }
@@ -528,14 +529,7 @@ class CycleWorld : public MakeWayWorld {
             });
         if (waits_[beneficiary]->round < widest_round)
             return found;
-        const auto aside = std::ranges::find_if(found, [&](Vec2 place) {
-            return lets_pass(beneficiary, index, place) &&
-                   keeps_the_way_back(beneficiary, index,
-                                      route(index, place, MakeWayRoute::yielding, std::nullopt));
-        });
-        if (aside != found.end())
-            return {*aside};
-        return waits_[beneficiary]->round % 2 == 1 ? found : std::vector<Vec2>{};
+        return on_the_whole_floor(beneficiary, index, found);
     }
 
     std::vector<Vec2> route(std::size_t index, Vec2 target, MakeWayRoute purpose,
@@ -591,7 +585,7 @@ class CycleWorld : public MakeWayWorld {
         }
         auto &fleet = goals_.fleet;
         if (purpose == MakeWayRoute::beneficiary) {
-            if (!has_right_of_way(index))
+            if (!is_let_pass(index))
                 count_remedy(waits_[index], goals_);
             goals_.redirect(index, std::move(route));
             return;
@@ -600,6 +594,7 @@ class CycleWorld : public MakeWayWorld {
         const Vec2 position = fleet.movers[index].body.position;
         if (!yield)
             yield.emplace().origin = position;
+        yield->second = second_;
         yield->since = goals_.tick;
         yield->arrived = route.back() == position;
         yield->route.follow(std::move(route));
@@ -611,7 +606,7 @@ class CycleWorld : public MakeWayWorld {
         yield.arrived = true;
     }
 
-    void returned(std::size_t blocker) override { goals_.resume(blocker); }
+    void returned(std::size_t blocker) override { goals_.end_yield(blocker); }
 
     void event(MakeWayEvent event) override {
         if (event.kind == MakeWayEvent::Kind::started) {
@@ -631,6 +626,8 @@ class CycleWorld : public MakeWayWorld {
                std::uint64_t(2 * distance(yield.origin, refuge) / goals_.motion.speed);
     }
 
+    void begin_second_yields() { second_ = true; }
+
     static int refuge_radius(const Goals &goals, const std::optional<Wait> &wait) {
         if (!wait)
             return refuge_cell_radius;
@@ -645,6 +642,19 @@ class CycleWorld : public MakeWayWorld {
         });
     }
 
+    bool still_makes_way(std::size_t index) const {
+        const auto &yield = goals_.fleet.yields[index];
+        if (!yield || !yield->arrived)
+            return yield.has_value();
+        const auto &passing = waits_[yield->beneficiary];
+        return !passing || !passing->cycle || passing->holder == index;
+    }
+
+    bool is_let_pass(std::size_t index) const {
+        return std::ranges::any_of(goals_.fleet.yields,
+                                   [&](const auto &yield) { return yield && yield->beneficiary == index; });
+    }
+
     bool lets_pass(std::size_t beneficiary, std::size_t index, Vec2 place) const {
         const auto &m = goals_.fleet.movers[beneficiary];
         auto body = goals_.fleet.movers[index].body;
@@ -652,17 +662,59 @@ class CycleWorld : public MakeWayWorld {
         return !crosses_route(m, m.route.route(), body, goals_.motion.clearance());
     }
 
-    bool keeps_the_way_back(std::size_t beneficiary, std::size_t index, std::span<const Vec2> way) const {
-        auto parked = goals_.fleet.movers[beneficiary].body;
-        parked.position = goals_.fleet.movers[beneficiary].destination;
-        return !way.empty() &&
-               !crosses_route(goals_.fleet.movers[index], way, parked, goals_.motion.clearance());
+    std::vector<Vec2> on_the_whole_floor(std::size_t beneficiary, std::size_t index,
+                                         std::span<const Vec2> by_distance) const {
+        const auto &m = goals_.fleet.movers[index];
+        const Vec2 position = m.body.position, clearance = goals_.motion.clearance();
+        auto &searched = waits_[beneficiary]->searched;
+        const bool any_place = waits_[beneficiary]->round % 2 == 1 || searched.aside > 0 || searched.any > 0;
+        int routes = routes_per_search;
+        std::vector<Vec2> found;
+        const auto way = [&](Vec2 place) {
+            --routes;
+            return route(index, place, MakeWayRoute::yielding, std::nullopt);
+        };
+        const auto finished = [&](float &reached, const auto &suits) {
+            const float before = reached;
+            for (const Vec2 place : by_distance) {
+                const float away = distance(position, place);
+                if (away <= before)
+                    continue;
+                if (routes <= 0 && away > reached)
+                    return false;
+                reached = away;
+                if (suits(place)) {
+                    found = {place};
+                    break;
+                }
+            }
+            return true;
+        };
+
+        auto passed = goals_.fleet.movers[beneficiary].body;
+        passed.position = goals_.fleet.movers[beneficiary].destination;
+        const auto aside = [&](Vec2 place) {
+            if (!lets_pass(beneficiary, index, place))
+                return false;
+            const auto there = way(place);
+            return !there.empty() && !crosses_route(m, there, passed, clearance);
+        };
+        const bool shuts_the_way_back =
+            swept_box_overlaps(position, position, m.body.half_extents + clearance, passed);
+        if (!shuts_the_way_back && !finished(searched.aside, aside))
+            return {};
+        if (found.empty() && any_place &&
+            !finished(searched.any, [&](Vec2 place) { return !way(place).empty(); }))
+            return {};
+        searched = {};
+        return found;
     }
 
     Goals &goals_;
     std::span<std::optional<Wait>> waits_;
     std::vector<bool> resolved_;
     mutable std::size_t asking_{};
+    bool second_{};
 };
 }
 
@@ -705,7 +757,7 @@ void MakeWay::observe(Goals &goals, const WaitForGraph &graph) {
                 wait->rests_until = 0;
             }
             if (!stands_anew && fleet.yields[i] && goals.tick - fleet.yields[i]->since >= motion.wait_retry) {
-                goals.resume(i);
+                goals.end_yield(i);
                 wait->failed_round = wait->round;
             }
         }
@@ -718,14 +770,21 @@ void MakeWay::observe(Goals &goals, const WaitForGraph &graph) {
             close(i);
     if (!graph.waits().empty())
         for (const auto &cycle : graph.cycles())
-            for (const auto i : cycle)
-                for (const auto holder : graph.holders(i))
-                    if (std::ranges::binary_search(cycle, holder)) {
-                        auto &wait = close(i);
-                        wait.cycle = cycle.front();
-                        wait.holder = holder;
-                        break;
-                    }
+            for (const auto i : cycle) {
+                auto holders = graph.holders(i);
+                std::erase_if(holders,
+                              [&](std::size_t holder) { return !std::ranges::binary_search(cycle, holder); });
+                if (holders.empty())
+                    continue;
+                const auto asked =
+                    std::ranges::find_if(holders, [&](std::size_t holder) { return !fleet.yields[holder]; });
+                const std::size_t holder = asked == holders.end() ? holders.front() : *asked;
+                auto &wait = close(i);
+                wait.cycle = cycle.front();
+                if (wait.holder != holder)
+                    wait.searched = {};
+                wait.holder = holder;
+            }
     for (std::size_t i = 0; i < waits_.size(); ++i) {
         const auto &wait = waits_[i];
         if (!wait || wait->open || !wait->acted || goals.tick - *wait->acted < motion.wait_retry ||
@@ -760,15 +819,18 @@ void MakeWay::resolve_cycles(Goals &goals) {
         std::uint64_t(2 * float(radius - refuge_cell_radius) * std::max(cell.x, cell.y) / goals.motion.speed);
     limits.max_searches = 1;
     yields_.step(world, goals.fleet.movers.size(), goals.tick, true, limits);
+    world.begin_second_yields();
+    second_yields_.step(world, goals.fleet.movers.size(), goals.tick, true, limits);
 }
 
 void MakeWay::forget_waits(Goals &goals) {
     for (std::size_t i = 0; i < goals.fleet.yields.size(); ++i)
         if (goals.fleet.yields[i])
-            goals.resume(i);
+            goals.end_yield(i);
     goals.fleet.yields.clear();
     waits_.clear();
     yields_.clear();
+    second_yields_.clear();
 }
 
 void MakeWay::steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion) {
@@ -874,5 +936,11 @@ void MakeWay::update(Goals &goals, std::span<const Product> products, const Shut
                     goals.motion.settings.make_way || on_graph(goals), settings(goals.motion));
     if (goals.motion.settings.planning.wait_for_graph)
         resolve_cycles(goals);
+}
+
+void MakeWay::cancel(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
+                     const StallDetector &stalls) {
+    FactoryMakeWayWorld world(goals, products, shuttle, stalls, waits_, ended_);
+    lifecycle_.step(world, goals.fleet.movers.size(), goals.tick, false, settings(goals.motion));
 }
 }

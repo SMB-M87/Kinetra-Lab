@@ -277,18 +277,23 @@ void Application::follow_line() {
     }
 }
 
-void Application::select(kinetra::Vec2 point) {
-    following_line_ = false;
-    panel_open_ = true;
-    selected_.reset();
+std::optional<std::uint32_t> Application::creature_near(kinetra::Vec2 point) const {
+    std::optional<std::uint32_t> found;
     float nearest = settings_.creature_radius * select_radii;
     for (const auto &creature : world_.creatures()) {
         const float away = kinetra::distance(creature.position, point);
         if (away < nearest) {
             nearest = away;
-            selected_ = creature.id;
+            found = creature.id;
         }
     }
+    return found;
+}
+
+void Application::choose(Choice choice) {
+    following_line_ = false;
+    panel_open_ = true;
+    selected_ = choice.creature;
     camera_locked_ = selected_.has_value();
 }
 
@@ -477,6 +482,20 @@ void Application::follow_gait() {
     gait_.swap(gait_spare_);
 }
 
+namespace {
+kinetra::Vec2 dragged_floor(const kinetra::Camera2D &camera, const Commands &commands) {
+    if (commands.view.mode == kinetra::ViewMode::flat)
+        return camera.screen_to_world({}) - camera.screen_to_world(commands.drag);
+    const kinetra::SceneCamera eye{camera, commands.view};
+    const auto floor_under = [&](kinetra::Vec2 pixel) {
+        if (commands.view.mode == kinetra::ViewMode::perspective)
+            pixel.y = std::max(pixel.y, 0.f);
+        return eye.ground(pixel);
+    };
+    return floor_under(commands.drag_at - commands.drag) - floor_under(commands.drag_at);
+}
+}
+
 void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
     if (ups == 0)
         throw std::invalid_argument("UPS must be at least one");
@@ -505,7 +524,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     camera.position +=
         kinetra::normalized(commands.pan) * kinetra::pan_step(camera, elapsed, pan_pixels_per_second);
     if (commands.drag != kinetra::Vec2{})
-        camera.position += camera.screen_to_world({}) - camera.screen_to_world(commands.drag);
+        camera.position += dragged_floor(camera, commands);
     if (const auto target = jump_target(commands)) {
         camera_locked_ = false;
         following_line_ = false;
@@ -513,7 +532,9 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position = *target;
     }
     if (commands.select)
-        select(*commands.select);
+        choose({creature_near(*commands.select)});
+    if (commands.choose)
+        choose(*commands.choose);
     if (commands.pick && tool_available(*commands.pick))
         hand_tool = *commands.pick;
     if (!tool_available(hand_tool))

@@ -14,6 +14,10 @@
 #include <vector>
 
 namespace i4sim::detail {
+struct Searched {
+    float aside{}, any{};
+};
+
 struct Wait {
     std::uint64_t since;
     Vec2 position, destination;
@@ -26,6 +30,7 @@ struct Wait {
     std::uint64_t moved{};
     unsigned remedies{};
     std::uint64_t rests_until{};
+    Searched searched{};
     bool open{}, sealed{};
 };
 
@@ -37,6 +42,9 @@ class MakeWay {
     static void steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion);
     void update(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
                 const StallDetector &stalls);
+    void cancel(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
+                const StallDetector &stalls);
+    void carry_over(const Fleet &fleet, std::uint64_t tick);
 
     enum class Regions { avoided, crossed };
     static bool traffic_clear(const Goals &goals, const Mover &mover, std::span<const Vec2> route,
@@ -49,7 +57,7 @@ class MakeWay {
     void restore_waits(kinetra::StateReader &in, Fleet &fleet);
 
   private:
-    kinetra::MakeWay lifecycle_, yields_;
+    kinetra::MakeWay lifecycle_, yields_, second_yields_;
     std::vector<std::optional<Wait>> waits_;
     std::vector<std::optional<std::uint64_t>> ended_;
     void release_stranded(Goals &goals);

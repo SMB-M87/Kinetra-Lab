@@ -12,6 +12,9 @@ struct Filmed {
     kinetra::Vec3 ahead{};
 };
 
+float lens_for(float lens, kinetra::Vec2 viewport);
+kinetra::EyeCamera eye_camera(const kinetra::EyeView &view, kinetra::Vec2 viewport);
+
 class RideCamera {
   public:
     RideCamera();
@@ -21,7 +24,7 @@ class RideCamera {
                  kinetra::Vec2 viewport);
 
     const kinetra::EyeView &view() const { return camera_.view(); }
-    kinetra::EyeCamera eye(kinetra::Vec2 viewport) const;
+    kinetra::EyeCamera eye(kinetra::Vec2 viewport) const { return eye_camera(view(), viewport); }
 
   private:
     kinetra::FollowCamera camera_;

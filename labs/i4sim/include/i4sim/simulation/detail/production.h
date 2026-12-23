@@ -33,6 +33,7 @@ class Production {
     void restore_rush(std::uint64_t product);
     void update(Goals &goals);
     void forget_matching() { matching_ = {}; }
+    void carry_over(const Production &before);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);

@@ -118,7 +118,7 @@ It also teaches why a move is good. LOOK INSIDE shows what the opponent looked a
 
 ### Skatepark
 
-A ride on a skateboard through a park of asphalt and concrete, seen from behind the board. Push, brake and lean with the keys, a controller or a thumb; hold POP to crouch and let go to jump. The banks, quarter pipes and the bowl carry you as far as your speed reaches. The camera follows where the board goes, and C shows the whole park as a map. It is the lab's first ride: a rider stands on the board, the board turns under their feet in a trick, and the wheels, pop, grinds, landings and falls sound. `kinetra_skatepark --parts` lists what a park is built from.
+A ride on a skateboard through a park of asphalt and concrete, seen from behind the board. Push, brake and lean with the keys, a controller or a thumb; hold POP to crouch and let go to jump. The banks, quarter pipes and the bowl carry you as far as your speed reaches. The camera follows where the board goes, and C shows the whole park as a map. Press B to build your own park, and P there to open the parks you keep. It is the lab's first ride: a rider stands on the board, the board turns under their feet in a trick, and the wheels, pop, grinds, landings and falls sound. `kinetra_skatepark --parts` lists what a park is built from. With `kinetra_skatepark --riders 8` other riders share the park and find their own lines.
 
 ![Skatepark: the board in the air above a concrete pad, quarter pipes and banks behind it](launcher/previews/skatepark-the-park.png)
 
@@ -204,7 +204,7 @@ ctest --test-dir build --output-on-failure
 
 `cmake --workflow --preset dev` is a local Debug build and test run, and `tools/build.sh` builds and tests Kinetra and Lab together. The other presets, CI's gate on Ubuntu and on Windows with GCC and Clang, and the smoke runs are in [Verification in Lab](https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agent-guide#verification-in-lab) · [CI](.github/workflows/ci.yml) · [Windows CI](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-windows#continuous-integration) · [Presets](https://github.com/SMB-M87/Kinetra/wiki/Work-development#presets).
 
-In every lab, Ctrl or the SETTINGS button opens the shared settings panel and pauses the run ([its rows](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#settings-policy)). The full controls are in the [Demo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo#controls), [Dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#controls), [i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#controls) and [Evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#controls) guides.
+In every lab, Ctrl or the SETTINGS button opens the shared settings panel and pauses the run ([its rows](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#settings-policy)). Demo, Dotio, i4sim and Evo each show their flat world in three ways: from straight above (2D), tilted (2.5D) or in perspective (3D). TAB goes to the next view without stopping the world, the VIEW row in the settings panel picks one, and each lab remembers its choice ([how views work](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-views)). The full controls are in the [Demo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo#controls), [Dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#controls), [i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#controls) and [Evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#controls) guides.
 
 ## Applications
 

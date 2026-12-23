@@ -691,7 +691,7 @@ TEST_CASE("an i4sim snapshot refuses a word too many or too few on any line of i
 TEST_CASE("an i4sim snapshot taken while a mover yields to a cycle goes on as the run does") {
     const auto simulation = yielding_pair();
     const auto text = snapshot_of(simulation);
-    CHECK(text.find("\ni4sim-state 7\n") != std::string::npos);
+    CHECK(text.find("\ni4sim-state 8\n") != std::string::npos);
     CHECK(words_of_line(text, "planning") == std::vector<std::string>{"planning", "1", "0", "0"});
     auto going = simulation, back = restored(text);
     CHECK(back.motion_settings().planning.wait_for_graph);
@@ -798,7 +798,7 @@ TEST_CASE("an i4sim snapshot refuses a yield whose beneficiary is beyond the fle
     REQUIRE(yield != std::string::npos);
     const auto end = text.find('\n', yield + 1);
     const auto words = words_of_line(text.substr(yield), "yield");
-    REQUIRE(words.size() == 8);
+    REQUIRE(words.size() == 9);
     const auto cleared = text.rfind(' ', end);
     const auto arrived = text.rfind(' ', cleared - 1);
     const auto beneficiary = text.rfind(' ', arrived - 1);

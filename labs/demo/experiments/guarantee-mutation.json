@@ -1,12 +1,13 @@
 {
   "lab": "demo",
-  "description": "Mutation check of Demo's guarantee gate (#245, step 9): guarantee.json's contact gate, no contact episode between two agents in any run, over its scenarios, thirty seeds of a minute: reciprocal avoidance with the guarantee passes it, and each deliberate fault in the guarantee (kinetra::GuaranteeMutation), the tightest hard constraint dropped or the minimax relaxation over the hard and ORCA planes alike, fails it, so the run exits 1. Run by hand; CI runs guarantee-mutation-smoke.json.",
+  "description": "Mutation check of Demo's guarantee gate (#245, step 9): no run may let the gap between two agents fall short of the clearance the guarantee promises (#1557), nor, guarantee.json's contact gate, let two agents touch, over its scenarios, thirty seeds of a minute: reciprocal avoidance with the guarantee passes both, and each deliberate fault in the guarantee (kinetra::GuaranteeMutation), the tightest hard constraint dropped or the minimax relaxation over the hard and ORCA planes alike, fails the clearance gate in every seed, so the run exits 1. Run by hand; CI runs guarantee-mutation-smoke.json.",
   "seconds": 60,
   "budgetSeconds": 600,
   "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "terrain-48"],
   "seeds": {"from": 1, "count": 30},
   "baseline": "reciprocal",
   "gates": [
+    {"metric": "clearance_shortfall", "rule": "at_most", "limit": 0},
     {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0}
   ],
   "variants": {

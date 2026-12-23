@@ -9,6 +9,7 @@
 
 #include <kinetra/experiment/statistics.h>
 #include <kinetra/simulation/broad_phase.h>
+#include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/progress_windows.h>
 #include <kinetra/simulation/random.h>
@@ -286,8 +287,15 @@ bool crowds_another(const Simulation &scene, kinetra::BodyHandle self, const kin
         const auto then = kinetra::collide(moved, obstacle);
         return then && (!now || overlap(moved, obstacle) > overlap(body, obstacle));
     };
+    const auto &motion = scene.tuning().motion;
+    const auto within_clearance = [&](kinetra::BodyHandle other) {
+        const auto &obstacle = scene.bodies().body(other);
+        const float then = kinetra::distance(moved, obstacle).distance;
+        return motion.geometry.guaranteed_avoidance && then < motion.clearance &&
+               then < kinetra::distance(body, obstacle).distance;
+    };
     for (const auto mover : scene.bodies().movers())
-        if (!(mover == self) && worse(mover))
+        if (!(mover == self) && (worse(mover) || within_clearance(mover)))
             return true;
     for (const auto terrain : scene.streamer().handles())
         if (worse(terrain))
@@ -349,6 +357,7 @@ class Observer {
             event(tick, -1, "sweep_exhausted", "");
         }
         observe_movers(tick, run);
+        observe_clearance(run);
         samples_.clear();
         const auto shift = scene_.origin() - origin_;
         const float slowest = 0.1f * scene_.tuning().motion.max_speed;
@@ -470,6 +479,21 @@ class Observer {
         std::swap(touching_, touching_now_);
     }
 
+    void observe_clearance(CrowdRun &run) {
+        const float clearance = scene_.tuning().motion.clearance;
+        const auto agents = scene_.population().agents();
+        boxes_.clear();
+        for (const auto &agent : agents) {
+            const auto box = kinetra::bounds(scene_.bodies().body(agent.body()));
+            boxes_.push_back({box.min - kinetra::Vec2{clearance, clearance}, box.max});
+        }
+        for (const auto pair : sweep_.pairs(boxes_)) {
+            const auto between = kinetra::distance(scene_.bodies().body(agents[pair.first].body()),
+                                                   scene_.bodies().body(agents[pair.second].body()));
+            run.clearance_shortfall = std::max(run.clearance_shortfall, clearance - between.distance);
+        }
+    }
+
     void count_episode(std::pair<std::uint64_t, std::uint64_t> pair, CrowdRun &run) {
         const auto player = handle_key(scene_.bodies().player());
         if (pair.first == player || pair.second == player) {
@@ -521,7 +545,7 @@ class Observer {
     std::vector<std::uint64_t> agent_keys_;
 };
 
-constexpr std::array<CrowdStatistic, 18> statistic_list{{
+constexpr std::array<CrowdStatistic, 19> statistic_list{{
     {"Deep overlaps (pair-ticks)", "deep_overlaps",
      [](const CrowdRun &r) { return double(r.deep_overlaps); }},
     {"Exhausted sweep budgets (ticks)", "sweep_exhausted",
@@ -534,6 +558,8 @@ constexpr std::array<CrowdStatistic, 18> statistic_list{{
      [](const CrowdRun &r) { return double(r.player_contact_episodes); }},
     {"Contact episodes, props", "prop_contact_episodes",
      [](const CrowdRun &r) { return double(r.prop_contact_episodes); }},
+    {"Clearance shortfall, agent pairs (units)", "clearance_shortfall",
+     [](const CrowdRun &r) { return double(r.clearance_shortfall); }},
     {"Legs / min", "legs_per_min", [](const CrowdRun &r) { return r.legs_per_minute(); }},
     {"Formation error (units)", "formation_error", [](const CrowdRun &r) { return r.formation_error(); }},
     {"Slot error (units)", "slot_error", [](const CrowdRun &r) { return r.slot_error(); }},
@@ -624,6 +650,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("route_plans_per_min"),
         field("field_builds"),
         field("slot_error"),
+        field("clearance_shortfall"),
     };
     return {values.begin(), values.end()};
 }
@@ -705,7 +732,8 @@ void BenchAdapter::write_values(std::ostream &out, const CrowdRun &r) const {
         << exact(r.waiting_seconds()) << ',' << exact(r.simulated(r.avoidance_limited)) << ','
         << hex(r.fingerprint) << ',' << exact(r.turning_per_unit) << ',' << exact(r.peak_curvature) << ','
         << exact(r.path_length_ratio) << ',' << r.measured_legs << ',' << r.smoothing_fallbacks << ','
-        << exact(r.route_plans_per_minute()) << ',' << r.field_builds << ',' << exact(r.slot_error());
+        << exact(r.route_plans_per_minute()) << ',' << r.field_builds << ',' << exact(r.slot_error()) << ','
+        << exact(double(r.clearance_shortfall));
 }
 
 std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {

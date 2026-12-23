@@ -1,4 +1,5 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/make_way.h"
@@ -6,6 +7,7 @@
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/wait_graph.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
@@ -17,11 +19,13 @@
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/graph.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
@@ -30,6 +34,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 using namespace i4sim;
@@ -1057,11 +1062,48 @@ class SealedPassage {
     bool yields(std::size_t mover) const { return fleet_.yields_to_cycle(mover); }
     bool yields_still(std::size_t mover) const { return yields(mover) && fleet_.yields[mover]->arrived; }
     Vec2 refuge(std::size_t mover) const { return fleet_.yields[mover]->route.route().back(); }
-    void wait_for_each_other(std::uint64_t ticks) {
+    void wait_for_each_other(std::uint64_t ticks) { wait_along({{0, 1}, {1, 0}}, ticks); }
+    void wait_along(const std::vector<kinetra::DirectedEdge> &waits, std::uint64_t ticks) {
         kinetra::WaitForGraph graph(fleet_.movers.size());
-        graph.add_wait(0, 1);
-        graph.add_wait(1, 0);
+        for (const auto &wait : waits)
+            graph.add_wait(wait.from, wait.to);
         wait_in(graph, ticks);
+    }
+    std::string stored() const {
+        std::ostringstream out;
+        kinetra::StateWriter writer(out);
+        make_way_.store_state(writer);
+        make_way_.store_waits(writer, fleet_);
+        return out.str();
+    }
+    unsigned remedies(std::size_t mover) const {
+        std::istringstream lines(stored());
+        std::string line;
+        for (std::size_t waits = 0; std::getline(lines, line);)
+            if (line.starts_with("wait ") && waits++ == mover)
+                break;
+        std::istringstream words(line);
+        const std::vector<std::string> word{std::istream_iterator<std::string>(words), {}};
+        return word.size() > 5 ? unsigned(std::stoul(word[word.size() - 5])) : 0;
+    }
+    std::size_t trips() const {
+        std::istringstream lines(stored());
+        std::size_t trips = 0;
+        for (std::string line; std::getline(lines, line);)
+            trips += line.starts_with("makeway.trip 1");
+        return trips;
+    }
+    void switch_off() {
+        auto now = goals();
+        make_way_.forget_waits(now);
+    }
+    void store_and_restore() {
+        std::istringstream in(stored());
+        kinetra::StateReader reader(in);
+        make_way_ = {};
+        fleet_.yields.clear();
+        make_way_.restore_state(reader, fleet_.movers.size());
+        make_way_.restore_waits(reader, fleet_);
     }
     void steer() {
         fleet_.controls.assign(fleet_.movers.size(), std::nullopt);
@@ -1513,15 +1555,13 @@ TEST_CASE(
 }
 
 namespace {
-Simulation yielding_into_a_third() {
+Simulation on_two_lanes(float length, const std::vector<Vec2> &starts, const std::vector<Vec2> &goals) {
     Blueprint floor;
-    floor.name = "four movers on two lanes";
-    floor.dimension = {1000, 400};
+    floor.name = "movers on two lanes";
+    floor.dimension = {length, 400};
     floor.cell_size = {200, 200};
     floor.mover_max_extent = 155;
     floor.producer_max_queue = 2;
-    const std::vector<Vec2> starts{{300, 300}, {100, 300}, {100, 100}, {700, 300}},
-        goals{{300, 100}, {900, 100}, {500, 100}, {100, 100}};
     for (std::size_t i = 0; i < starts.size(); ++i)
         floor.movers.push_back(
             {std::to_string(i), Model::apm4330, starts[i] - mover_spec(Model::apm4330).dimension / 2});
@@ -1532,6 +1572,24 @@ Simulation yielding_into_a_third() {
         REQUIRE(simulation.move_to(i, goals[i]));
     simulation.run();
     return simulation;
+}
+
+Simulation yielding_into_a_third() {
+    return on_two_lanes(1000, {{300, 300}, {100, 300}, {100, 100}, {700, 300}},
+                        {{300, 100}, {900, 100}, {500, 100}, {100, 100}});
+}
+
+Simulation meeting_the_one_let_pass() {
+    return on_two_lanes(1200, {{1100, 300}, {900, 300}, {700, 300}, {900, 100}, {1100, 100}},
+                        {{700, 300}, {500, 100}, {1100, 100}, {900, 100}, {100, 300}});
+}
+
+std::size_t most_yields_for_one(const Simulation &simulation) {
+    std::vector<std::size_t> yields(simulation.fleet().movers.size());
+    for (const auto &yield : simulation.fleet().yields)
+        if (yield)
+            ++yields[yield->beneficiary];
+    return *std::ranges::max_element(yields);
 }
 
 std::string stored(const Simulation &simulation) {
@@ -1575,6 +1633,166 @@ TEST_CASE("a snapshot at any tick of a wait that is still open goes on as the ru
         REQUIRE(stored(again) == stored(ran_on));
     }
     CHECK(open > 0);
+}
+
+TEST_CASE("a mover that meets the one being let pass yields to it too, and all reach their goal") {
+    auto simulation = meeting_the_one_let_pass();
+    Observed observed;
+    std::size_t most = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        observed.tick(simulation);
+        most = std::max(most, most_yields_for_one(simulation));
+    }
+    CHECK(most == 2);
+    CHECK(observed.planning.cycles().found > 0);
+    CHECK(observed.planning.cycles().late == 0);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+namespace {
+void goes_on_after_a_snapshot(const Simulation &simulation) {
+    CAPTURE(simulation.ticks());
+    const auto text = stored(simulation);
+    std::istringstream in(text);
+    auto again = Simulation::restored(in);
+    REQUIRE(stored(again) == text);
+    auto ran_on = simulation;
+    for (int i = 0; i < 600; ++i) {
+        ran_on.tick();
+        again.tick();
+    }
+    REQUIRE(stored(again) == stored(ran_on));
+}
+
+bool rests(const Simulation &simulation) {
+    std::istringstream lines(stored(simulation));
+    for (std::string line; std::getline(lines, line);) {
+        if (!line.starts_with("wait 1 "))
+            continue;
+        std::istringstream words(line);
+        const std::vector<std::string> word{std::istream_iterator<std::string>(words), {}};
+        REQUIRE(word.size() > 4);
+        if (std::stoull(word[word.size() - 4]) > simulation.ticks())
+            return true;
+    }
+    return false;
+}
+}
+
+TEST_CASE("a snapshot while two movers yield to one goes on as the run does") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t twice = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        if (most_yields_for_one(simulation) == 2 && twice++ % 40 == 0)
+            goes_on_after_a_snapshot(simulation);
+    }
+    CHECK(twice > 0);
+}
+
+namespace {
+Simulation with_one_row_more(const Simulation &simulation) {
+    const auto &grid = simulation.floor_plan().grid();
+    return changed_floor(
+        simulation,
+        std::get<Edit>(resize_floor(simulation.blueprint(), grid.width(), grid.height() + 1)).floor);
+}
+
+void goes_on_after_a_floor_change(const Simulation &simulation) {
+    CAPTURE(simulation.ticks());
+    auto changed = with_one_row_more(simulation);
+    REQUIRE(changed.floor_changes().size() == 1);
+    CHECK(yielding(changed) == 0);
+    const auto &movers = simulation.fleet().movers;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        CHECK(changed.fleet().movers[i].destination == movers[i].destination);
+    const auto text = stored(changed);
+    std::istringstream in(text);
+    auto again = Simulation::restored(in);
+    REQUIRE(stored(again) == text);
+    CHECK(again.floor_changes() == changed.floor_changes());
+    for (int tick = 0; tick < 4000; ++tick) {
+        changed.tick();
+        again.tick();
+    }
+    CHECK(stored(again) == stored(changed));
+    CHECK(changed.motion().contact_ticks() == 0);
+    for (std::size_t i = 0; i < movers.size(); ++i) {
+        CAPTURE(i);
+        const auto &mover = changed.fleet().movers[i];
+        CHECK_FALSE(mover.moving());
+        CHECK(kinetra::distance(mover.body.position, movers[i].destination) < 1);
+    }
+}
+}
+
+TEST_CASE("a floor change during a yield and during a second yield lets every mover reach its own goal") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t during_one = 0, during_two = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        const auto most = most_yields_for_one(simulation);
+        if ((most == 1 && during_one++ % 160 == 0) || (most == 2 && during_two++ % 160 == 0))
+            goes_on_after_a_floor_change(simulation);
+    }
+    CHECK(during_one > 0);
+    CHECK(during_two > 0);
+}
+
+TEST_CASE("on the wait-for graph a mover that makes way at a floor change has its own place as its goal") {
+    auto simulation = corridor(on_graph(reciprocal(true)), 1043.5f);
+    while (simulation.fleet().movers[0].goal_source != GoalKind::making_way) {
+        REQUIRE(simulation.ticks() < 2000);
+        simulation.tick();
+    }
+    for (int tick = 0; tick < 20; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.fleet().movers[0].goal_source == GoalKind::making_way);
+    REQUIRE(simulation.fleet().movers[0].destination != simulation.fleet().movers[0].parking);
+    const auto goal = simulation.fleet().movers[1].destination;
+    auto changed = with_one_row_more(simulation);
+    CHECK(changed.fleet().movers[0].destination == changed.fleet().movers[0].parking);
+    CHECK(changed.fleet().movers[0].goal_source == GoalKind::automatic);
+    std::istringstream in(stored(changed));
+    auto again = Simulation::restored(in);
+    for (int tick = 0; tick < 6000; ++tick) {
+        changed.tick();
+        again.tick();
+    }
+    CHECK(stored(again) == stored(changed));
+    CHECK_FALSE(changed.fleet().movers[1].moving());
+    CHECK(kinetra::distance(changed.fleet().movers[1].body.position, goal) < 1);
+    CHECK(changed.motion().contact_ticks() == 0);
+}
+
+TEST_CASE("a snapshot in the tick in which a yield has cleared goes on as the run does") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t cleared = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        if (std::ranges::any_of(simulation.fleet().yields,
+                                [](const auto &yield) { return yield && yield->cleared; })) {
+            ++cleared;
+            goes_on_after_a_snapshot(simulation);
+        }
+    }
+    CHECK(cleared > 0);
+}
+
+TEST_CASE("a snapshot while movers rest from their remedies goes on as the run does") {
+    auto simulation = on_two_lanes(1000, {{300, 100}, {900, 100}, {900, 300}, {500, 300}},
+                                   {{900, 100}, {100, 300}, {300, 100}, {500, 300}});
+    std::size_t resting = 0;
+    for (int tick = 0; tick < 6000 && resting < 4; ++tick) {
+        simulation.tick();
+        if (tick % 100 == 0 && rests(simulation)) {
+            ++resting;
+            goes_on_after_a_snapshot(simulation);
+        }
+    }
+    CHECK(resting > 0);
 }
 
 TEST_CASE("one member of each cycle yields in the tick the cycle closes, and all reach their goal") {
@@ -1642,6 +1860,13 @@ bool yields_within(SealedPassage &scene, std::size_t mover, std::uint64_t ticks)
     return false;
 }
 
+bool yields_along(const std::vector<kinetra::DirectedEdge> &waits, SealedPassage &scene, std::size_t mover,
+                  std::uint64_t ticks) {
+    for (std::uint64_t tick = 0; tick < ticks && !scene.yields(mover); ++tick)
+        scene.wait_along(waits, 1);
+    return scene.yields(mover);
+}
+
 void let_the_remedy_fail(SealedPassage &scene) {
     for (std::uint64_t tick = 0; scene.yields(1); ++tick) {
         REQUIRE(tick < 4 * scene.retry());
@@ -1684,6 +1909,128 @@ TEST_CASE("after a remedy that failed nobody is asked while the holder or the mo
     }
 }
 
+namespace {
+SealedPassage another_meets_the_one_let_pass(bool arrived) {
+    auto scene = head_on_after_a_remedy(200);
+    scene.place(1, arrived ? scene.refuge(1) : Vec2{1100, 250});
+    if (!arrived)
+        scene.drive(1, 2);
+    scene.steer();
+    REQUIRE(scene.yields_still(1) == arrived);
+    scene.place(2, {1500, 300});
+    scene.send(2, {100, 300});
+    return scene;
+}
+}
+
+TEST_CASE("a second mover yields at once when it meets the one that is let pass, also after a snapshot") {
+    for (const bool arrived : {false, true}) {
+        CAPTURE(arrived);
+        std::vector<std::string> states;
+        for (const bool restored : {false, true}) {
+            auto scene = another_meets_the_one_let_pass(arrived);
+            REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+            CHECK(scene.yields(1));
+            CHECK_FALSE(scene.yields(0));
+            if (restored)
+                scene.store_and_restore();
+            for (std::uint64_t tick = 0; tick < 6 * scene.retry(); ++tick) {
+                scene.wait_for(std::nullopt, 1);
+                scene.steer();
+            }
+            states.push_back(scene.stored());
+        }
+        CHECK(states[0] == states[1]);
+    }
+}
+
+TEST_CASE("in one cycle with a mover on its way aside nobody else is asked, and somebody is once it stands") {
+    const std::vector<kinetra::DirectedEdge> waits{{0, 2}, {0, 1}, {1, 0}, {2, 0}};
+    auto on_its_way = another_meets_the_one_let_pass(false);
+    on_its_way.wait_for(std::nullopt, on_its_way.retry());
+    CHECK_FALSE(yields_along(waits, on_its_way, 2, on_its_way.retry() - 1));
+    CHECK(on_its_way.yields(1));
+    auto standing = another_meets_the_one_let_pass(true);
+    standing.wait_for(std::nullopt, standing.retry());
+    CHECK(yields_along(waits, standing, 2, 1));
+    CHECK(standing.yields(1));
+}
+
+TEST_CASE("while only the mover that stands aside holds the one it lets pass, nothing new is tried") {
+    auto scene = head_on_after_a_remedy(200);
+    const Vec2 refuge = scene.refuge(1);
+    scene.place(1, refuge);
+    scene.steer();
+    scene.wait_for(std::nullopt, 2 * scene.retry());
+    scene.progress(0).best_remaining = 1;
+    for (std::uint64_t tick = 0; tick < 3 * scene.retry(); ++tick) {
+        scene.place(1, refuge - Vec2{0, (tick / 10) % 2 == 0 ? 15.f : 0.f});
+        scene.wait_for_each_other(1);
+        REQUIRE(scene.yields_still(1));
+        REQUIRE_FALSE(scene.yields(0));
+        REQUIRE(scene.progress(0).best_remaining == 1);
+    }
+}
+
+TEST_CASE("a mover let pass by a second is let pass by another once the first yield has ended") {
+    auto scene = another_meets_the_one_let_pass(true);
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    scene.place(2, scene.refuge(2));
+    scene.steer();
+    scene.send(1, {100, 300});
+    REQUIRE_FALSE(scene.yields(1));
+    scene.place(1, {1100, 300});
+    scene.wait_for(std::nullopt, scene.retry());
+    REQUIRE(scene.yields(2));
+    CHECK(yields_along({{0, 1}, {1, 0}}, scene, 1, scene.retry()));
+    CHECK(scene.yields(2));
+    CHECK(scene.trips() == 2);
+}
+
+TEST_CASE("a second yield that a new goal ended leaves nothing behind when the mover yields again") {
+    auto scene = another_meets_the_one_let_pass(true);
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    scene.place(2, scene.refuge(2));
+    scene.steer();
+    scene.send(1, {100, 300});
+    scene.place(1, {500, 300});
+    scene.wait_for(std::nullopt, scene.retry());
+    REQUIRE(scene.trips() == 1);
+    scene.send(2, {100, 300});
+    scene.place(2, {1500, 300});
+    REQUIRE_FALSE(scene.yields(2));
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    CHECK(scene.trips() == 1);
+}
+
+TEST_CASE("switching the wait-for graph off forgets the first and the second yield") {
+    auto scene = another_meets_the_one_let_pass(true);
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    REQUIRE(scene.trips() == 2);
+    scene.switch_off();
+    CHECK_FALSE(scene.yields(1));
+    CHECK_FALSE(scene.yields(2));
+    CHECK(scene.trips() == 0);
+}
+
+TEST_CASE("a seal whose remedies keep failing is left alone longer and longer") {
+    const Vec2 in_the_lane{1100, 300};
+    SealedPassage scene(passage(200, {{900, 300}, {1900, 100}, {2100, 100}}), {2100, 300});
+    scene.stage(1, in_the_lane);
+    std::vector<std::uint64_t> begun;
+    for (std::uint64_t tick = 0; tick < 12000; ++tick) {
+        scene.wait_for(1, 1);
+        if (!scene.makes_way(1))
+            continue;
+        begun.push_back(tick);
+        scene.arrive(1);
+        scene.stage(1, in_the_lane);
+    }
+    REQUIRE(begun.size() > 4);
+    CHECK(begun.size() < 14);
+    CHECK(begun.back() - begun[begun.size() - 2] > 10 * 200);
+}
+
 TEST_CASE("a mover that stands at its refuge stays there while the other has yet to pass") {
     auto scene = head_on_after_a_remedy(200);
     REQUIRE(scene.refuge(1) == Vec2{1100, 100});
@@ -1715,6 +2062,119 @@ TEST_CASE("remedies that keep failing leave the movers alone longer and longer, 
         CHECK(begun.size() < 14);
         CHECK(begun.back() - begun[begun.size() - 2] > 10 * 200);
     }
+}
+
+TEST_CASE("a yield is one remedy for each of the two, also once the mover that yields stands aside") {
+    auto scene = head_on_after_a_remedy(200);
+    scene.place(1, scene.refuge(1));
+    scene.steer();
+    scene.wait_for_each_other(3);
+    REQUIRE(scene.yields_still(1));
+    CHECK(scene.remedies(0) == 1);
+    CHECK(scene.remedies(1) == 1);
+}
+
+namespace {
+constexpr Vec2 mouth_of_the_corridor{1300, 500}, end_of_the_corridor{1300, 1900};
+constexpr float far_side = 3300;
+
+SealedPassage search_of_the_floor(Vec2 goal) {
+    Blueprint floor;
+    floor.name = "a lane into a room, with a long corridor aside";
+    floor.dimension = {3400, 2000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"above the lane", {0, 0}, {1600, 200}},
+                   {"before the corridor", {0, 400}, {1200, 1600}},
+                   {"past the corridor", {1400, 400}, {200, 1600}}};
+    std::vector<Vec2> centers{{900, 300}, {1100, 300}, {far_side, mouth_of_the_corridor.y}};
+    for (float y = mouth_of_the_corridor.y + 200; y < end_of_the_corridor.y; y += 200)
+        centers.push_back({end_of_the_corridor.x, y});
+    for (std::size_t i = 0; i < centers.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4220, centers[i] - mover_spec(Model::apm4220).dimension / 2});
+    SealedPassage scene(floor, goal);
+    scene.send(1, {100, 300});
+    scene.send(2, mouth_of_the_corridor);
+    for (std::size_t i = 3; i < centers.size(); ++i)
+        scene.place(i, {far_side, centers[i].y});
+    return scene;
+}
+}
+
+TEST_CASE("a search of the floor that stops goes on in the next round, also after a snapshot") {
+    for (const bool restored : {false, true}) {
+        CAPTURE(restored);
+        auto scene = search_of_the_floor({1500, 300});
+        scene.wait_for_each_other(1 + 3 * scene.retry());
+        CHECK_FALSE(scene.yields(1));
+        if (restored)
+            scene.store_and_restore();
+        scene.wait_for_each_other(scene.retry() - 1);
+        CHECK_FALSE(scene.yields(1));
+        REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 1));
+        CHECK(scene.refuge(1) == end_of_the_corridor);
+    }
+}
+
+TEST_CASE("a search of the floor starts anew for another mover, and finds what has come free near it") {
+    auto scene = search_of_the_floor({1500, 300});
+    scene.wait_for_each_other(1 + 3 * scene.retry());
+    REQUIRE_FALSE(scene.yields(1));
+    scene.send(2, {far_side, mouth_of_the_corridor.y});
+    scene.place(1, {far_side, 1900});
+    scene.place(3, {1100, 300});
+    scene.send(3, {100, 300});
+    REQUIRE(yields_along({{0, 3}, {3, 0}}, scene, 3, 2 * scene.retry()));
+    CHECK(scene.refuge(3) == mouth_of_the_corridor);
+}
+
+TEST_CASE("a search of the floor that ends in an even round without a place aside takes any place") {
+    auto scene = search_of_the_floor({1500, 300});
+    scene.send(4, end_of_the_corridor);
+    scene.place(5, {700, 300});
+    scene.wait_for_each_other(1 + 3 * scene.retry());
+    REQUIRE_FALSE(scene.yields(1));
+    REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 8 * scene.retry()));
+    CHECK(scene.refuge(1) == Vec2{1200, 300});
+}
+
+TEST_CASE("a search for any place goes on in the next round too, past places that no way leads to") {
+    for (const bool restored : {false, true}) {
+        CAPTURE(restored);
+        auto scene = search_of_the_floor({1100, 300});
+        scene.place(3, {1500, 300});
+        scene.send(4, {1300, 300});
+        for (int round = 0; round < 8 && !scene.yields(1); ++round) {
+            if (restored)
+                scene.store_and_restore();
+            yields_along({{0, 1}, {1, 0}}, scene, 1, scene.retry());
+        }
+        REQUIRE(scene.yields(1));
+        CHECK(scene.refuge(1) == end_of_the_corridor);
+    }
+}
+
+TEST_CASE("a search of the floor that found nothing starts again, and finds a place once the way is free") {
+    auto scene = search_of_the_floor({1500, 300});
+    scene.place(3, {1300, 300});
+    scene.place(4, {700, 300});
+    for (std::uint64_t tick = 0; tick < 16 * scene.retry(); ++tick) {
+        scene.wait_for_each_other(1);
+        REQUIRE_FALSE((scene.yields(0) || scene.yields(1)));
+    }
+    scene.place(3, {far_side, 700});
+    CHECK(yields_along({{0, 1}, {1, 0}}, scene, 1, 16 * scene.retry()));
+}
+
+TEST_CASE("a mover that stands on the goal of the one it lets pass goes to any place in the next odd round") {
+    auto scene = search_of_the_floor({1100, 300});
+    scene.wait_for_each_other(3 * scene.retry());
+    CHECK_FALSE(scene.yields(1));
+    scene.wait_for_each_other(1);
+    REQUIRE(scene.yields(1));
+    CHECK(scene.refuge(1) == Vec2{1300, 300});
 }
 
 TEST_CASE("a remedy that fails puts none of the timers of the last resort back") {
