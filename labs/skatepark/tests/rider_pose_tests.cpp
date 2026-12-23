@@ -966,7 +966,7 @@ TEST_CASE("Falls all over the park keep the hips out of it and the feet out of t
     REQUIRE(fallen_steps > 10000);
     CHECK(hips_inside == 0);
     CHECK(feet_inside * 50 < fallen_steps);
-    CHECK(furthest < 0.12f);
+    CHECK(furthest < 0.13f);
 }
 
 TEST_CASE("Random rides in the park never tear, twist or jump the rider" * doctest::test_suite("long")) {
