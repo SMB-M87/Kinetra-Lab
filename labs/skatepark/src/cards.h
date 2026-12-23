@@ -463,6 +463,14 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "skatepark.settings.detail",
+            "Detail",
+            "Sets how many pixels the park is drawn with: all, three quarters each way, or half.",
+            "Fewer pixels are faster but hide the ground's grain; a slow device lowers it until you choose.",
+            "Turn on FRAME TIMES and compare FULL with LOW.",
+            "labs/skatepark/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "skatepark.settings.exit",
             "Exit",
             "Closes the program.",

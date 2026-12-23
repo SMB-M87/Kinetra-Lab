@@ -518,6 +518,13 @@ why: A low sun throws long shadows and turns the concrete warm; the ride is the 
 try: Choose 20 and look at the houses beyond the trees.
 ```
 
+```card id=skatepark.settings.detail
+title: Detail
+what: Sets how many pixels the park is drawn with: all, three quarters each way, or half.
+why: Fewer pixels are faster but hide the ground's grain; a slow device lowers it until you choose.
+try: Turn on FRAME TIMES and compare FULL with LOW.
+```
+
 ```card id=skatepark.settings.shadows
 title: Shadows
 what: Sets how sharp the shadows of the sun are, or turns them off.

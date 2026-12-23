@@ -37,6 +37,7 @@ struct Watched {
     WatchView view{};
     bool paused{};
     bool explains{};
+    std::string notice{};
     kinetra::Device device{};
 };
 

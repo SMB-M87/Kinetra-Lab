@@ -90,6 +90,8 @@ std::vector<ui::StatusRow> watch_rows(const ui::Theme &theme, const Watched &wat
     rows.push_back({{"Camera", name(watched.view)}});
     if (watched.explains)
         rows.push_back({{"", hint(watched.view, watched.device)}});
+    if (!watched.notice.empty())
+        rows.push_back({{"", watched.notice}});
     return rows;
 }
 
