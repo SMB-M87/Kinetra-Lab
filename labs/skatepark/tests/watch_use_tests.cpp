@@ -198,7 +198,7 @@ TEST_CASE("Opening WATCH with a controller gives no pop, whichever button of the
 }
 
 TEST_CASE("What is still held when WATCH opens moves nothing until it is pressed again") {
-    const auto opened = [](std::vector<Key> held) {
+    const auto opened = [](const std::vector<Key> &held) {
         Player player;
         for (const Key key : held)
             player.touch.input.press(key);
