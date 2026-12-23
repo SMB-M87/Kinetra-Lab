@@ -3,6 +3,7 @@
 
 #include "skatepark/offers.h"
 #include "skatepark/park_change.h"
+#include "skatepark/surroundings.h"
 
 #include <doctest/doctest.h>
 
@@ -29,7 +30,7 @@ skatepark::Part block(Vec2 place, float side = 4, float height = 1) {
 
 bool same_solids(const skatepark::ParkScene &one, const skatepark::ParkScene &other) {
     if (one.scene.size() != other.scene.size() || one.parts.size() != other.parts.size() ||
-        one.land.size() != other.land.size())
+        one.land.size() != other.land.size() || one.around.size() != other.around.size())
         return false;
     const auto same = [&](const auto &mine, const auto &theirs) {
         return std::ranges::equal(mine, theirs, [&](auto a, auto b) {
@@ -41,7 +42,7 @@ bool same_solids(const skatepark::ParkScene &one, const skatepark::ParkScene &ot
     for (std::size_t part = 0; part < one.parts.size(); ++part)
         if (!same(one.parts[part], other.parts[part]))
             return false;
-    return same(one.land, other.land);
+    return same(one.land, other.land) && same(one.around, other.around);
 }
 
 std::vector<kinetra::Vec3> ride_through(const skatepark::ParkScene &place, const skatepark::Spot &start) {
@@ -151,6 +152,38 @@ TEST_CASE("The land follows the edge of a park without grass, and the grass that
     CHECK(skatepark::park_change(small, outside).land);
     CHECK(skatepark::park_change(small, grass).land);
     CHECK_FALSE(skatepark::park_change(grass, grass).land);
+}
+
+TEST_CASE("The trees and houses follow the edge of the park, with and without grass") {
+    auto wide = skatepark::testing::ground(6, 6);
+    for (const auto &[park, aside] : {std::pair{Park{skatepark::testing::ground(30, 30)}, Vec2{18, 0}},
+                                      {skatepark::reference_park(), Vec2{52.4f, -18.5f}}}) {
+        CAPTURE(park.size());
+        auto wider = park, within = park;
+        wide.place = aside;
+        wider.push_back(wide);
+        within.push_back(block({0, 0}));
+        CHECK_FALSE(skatepark::park_change(park, within).around);
+        const auto change = skatepark::park_change(park, wider);
+        CHECK(change.around);
+        auto place = skatepark::park_scene(park);
+        const auto before = skatepark::park_scene(park);
+        CHECK(same_solids(place, before));
+        skatepark::change_scene(place, wider, change);
+        CHECK(same_solids(place, skatepark::park_scene(wider)));
+        skatepark::change_scene(place, park, skatepark::park_change(wider, park));
+        CHECK(same_solids(place, before));
+    }
+}
+
+TEST_CASE("Nobody begins on the roof of a house") {
+    auto far = skatepark::testing::ground(20, 20);
+    far.place = {40, 0};
+    const Park park{far};
+    const auto place = skatepark::park_scene(park);
+    const auto roof = skatepark::surroundings(park).houses.front().pose.position;
+    const auto start = skatepark::nearest_start(park, place, {.place = {roof.x, roof.y}});
+    CHECK(skatepark::part_under(place, start.place) == 0u);
 }
 
 TEST_CASE("The start stays where it is while it is level there, and else goes to the nearest level part") {

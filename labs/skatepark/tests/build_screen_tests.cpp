@@ -213,6 +213,10 @@ bool as_built_whole(const skatepark::RideSession &session) {
                        whole.scene.solid(a).pose() == place.scene.solid(b).pose();
             }))
             return false;
+    if (!std::ranges::equal(whole.around, place.around, [&](auto a, auto b) {
+            return whole.scene.solid(a).pose() == place.scene.solid(b).pose();
+        }))
+        return false;
     const skatepark::ParkModel model(session.park());
     const auto same_mesh = [](const kinetra::LitPiece &a, const kinetra::LitPiece &b) {
         return a.pose == b.pose && a.surface.material == b.surface.material &&
