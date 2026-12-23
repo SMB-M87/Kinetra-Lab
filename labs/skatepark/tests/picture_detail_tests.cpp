@@ -1,0 +1,204 @@
+#include "skatepark/picture_detail.h"
+
+#include <doctest/doctest.h>
+
+#include <array>
+#include <cstddef>
+#include <limits>
+#include <vector>
+
+using skatepark::DetailLevel;
+using skatepark::DetailNotice;
+using skatepark::PictureDetail;
+
+namespace {
+
+using Times = std::array<double, 3>;
+
+constexpr double steady = 1.0 / 60;
+
+constexpr Times always(double time) {
+    return {time, time, time};
+}
+
+struct Device {
+    void run(const Times &times, double during, bool counts = true) {
+        for (const double end = seconds + during; seconds < end;)
+            frame(times[static_cast<std::size_t>(detail.level())], counts);
+    }
+    void frame(double elapsed, bool counts = true) {
+        const auto before = detail.level();
+        detail.frame(elapsed, {.counts = counts, .reads = true});
+        seconds += elapsed;
+        if (detail.level() != before) {
+            levels.push_back(detail.level());
+            changed_at.push_back(seconds);
+        }
+    }
+
+    PictureDetail detail;
+    double seconds{};
+    std::vector<DetailLevel> levels;
+    std::vector<double> changed_at;
+};
+
+using Levels = std::vector<DetailLevel>;
+
+}
+
+TEST_CASE("A device that keeps up keeps the full picture") {
+    for (const double time : {1.0 / 144, 1.0 / 60, 1.0 / 50, 0.029}) {
+        CAPTURE(time);
+        Device device;
+        device.run(always(time), 600);
+        CHECK(device.levels.empty());
+        CHECK(device.detail.level() == DetailLevel::full);
+        CHECK(device.detail.notice() == DetailNotice::none);
+    }
+}
+
+TEST_CASE("A device just over the limit steps to MID, one far over it to LOW at once") {
+    Device slow;
+    slow.run({0.040, 0.027, 0.018}, 60);
+    CHECK(slow.levels == Levels{DetailLevel::mid});
+    CHECK(slow.changed_at.front() == doctest::Approx(4.6).epsilon(0.05));
+    Device barely;
+    barely.run({0.031, 0.021, 0.014}, 60);
+    CHECK(barely.levels == Levels{DetailLevel::mid});
+    Device software;
+    software.run({0.272, 0.187, 0.116}, 120);
+    CHECK(software.levels == Levels{DetailLevel::low});
+    CHECK(software.changed_at.front() == doctest::Approx(7.9).epsilon(0.05));
+}
+
+TEST_CASE("MID steps on to LOW while it stays slow, and later when the park gets heavier") {
+    Device device;
+    device.run({0.044, 0.034, 0.022}, 60);
+    CHECK(device.levels == Levels{DetailLevel::mid, DetailLevel::low});
+    Device warm;
+    warm.run({0.040, 0.027, 0.018}, 30);
+    REQUIRE(warm.levels == Levels{DetailLevel::mid});
+    warm.run({0.090, 0.060, 0.040}, 30);
+    CHECK(warm.levels == Levels{DetailLevel::mid, DetailLevel::low});
+}
+
+TEST_CASE("One slow window between good ones is not enough") {
+    Device device;
+    for (int turn = 0; turn < 20; ++turn) {
+        device.run(always(steady), 6);
+        device.run(always(0.040), 2.5);
+    }
+    CHECK(device.levels.empty());
+}
+
+TEST_CASE("A hitch, a hidden tab and slow frames after each of them never step down") {
+    Device hitches;
+    for (int frame = 0; frame < 20000; ++frame)
+        hitches.frame(frame % 10 == 0 ? 0.4 : steady);
+    CHECK(hitches.levels.empty());
+    Device tabs;
+    for (int turn = 0; turn < 50; ++turn) {
+        tabs.frame(60);
+        tabs.run(always(0.040), 2);
+    }
+    CHECK(tabs.levels.empty());
+}
+
+TEST_CASE("Two seconds a frame, one after another, is a slow device and not a hidden tab") {
+    Device device;
+    device.run({2, 1.4, 0.9}, 200);
+    CHECK(device.levels == Levels{DetailLevel::low});
+}
+
+TEST_CASE("Frames that do not count never step, and what follows them warms up first") {
+    Device device;
+    device.run(always(0.272), 600, false);
+    CHECK(device.levels.empty());
+    for (int turn = 0; turn < 50; ++turn) {
+        device.run(always(0.040), 4);
+        device.frame(0.040, false);
+    }
+    CHECK(device.levels.empty());
+    device.run({0.040, 0.027, 0.018}, 5);
+    CHECK(device.levels == Levels{DetailLevel::mid});
+}
+
+TEST_CASE("Time that stands still or is no number does not count") {
+    for (const double time : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        CAPTURE(time);
+        PictureDetail detail;
+        for (int frame = 0; frame < 1000; ++frame)
+            detail.frame(time, {.counts = true, .reads = true});
+        CHECK(detail.level() == DetailLevel::full);
+    }
+}
+
+TEST_CASE("A device that gains nothing from fewer pixels gets its full picture back, once") {
+    for (const double time : {1.0 / 30, 0.040, 0.100}) {
+        CAPTURE(time);
+        Device device;
+        device.run(always(time), 600);
+        REQUIRE_FALSE(device.levels.empty());
+        CHECK(device.levels.size() <= 3);
+        CHECK(device.levels.back() == DetailLevel::full);
+        CHECK(device.changed_at.back() < 25);
+    }
+}
+
+TEST_CASE("LOW goes back to MID when MID had helped before") {
+    Device device;
+    device.run({0.040, 0.027, 0.018}, 30);
+    device.run(always(0.050), 60);
+    CHECK(device.levels == Levels{DetailLevel::mid, DetailLevel::low, DetailLevel::mid});
+}
+
+TEST_CASE("Frame times around the limit never make the picture go up and down") {
+    Device device;
+    for (int frame = 0; frame < 60000; ++frame) {
+        const bool slow = (frame / 200) % 3 != 0;
+        device.frame(slow ? 0.031 : 0.029);
+    }
+    CHECK(device.levels.size() <= 3);
+    std::size_t ups = 0;
+    for (std::size_t i = 1; i < device.levels.size(); ++i)
+        ups += device.levels[i] < device.levels[i - 1];
+    CHECK(ups <= 1);
+}
+
+TEST_CASE("A choice by hand stays whatever the frames do, also the level already shown") {
+    for (const auto level : {DetailLevel::full, DetailLevel::mid, DetailLevel::low}) {
+        CAPTURE(static_cast<int>(level));
+        Device device;
+        device.detail.choose(level);
+        CHECK(device.detail.notice() == DetailNotice::none);
+        device.run(always(0.272), 300);
+        CHECK(device.levels.empty());
+        CHECK(device.detail.level() == level);
+        CHECK(device.detail.notice() == DetailNotice::none);
+    }
+    Device stepped;
+    stepped.run({0.040, 0.035, 0.030}, 5);
+    REQUIRE(stepped.detail.level() == DetailLevel::mid);
+    stepped.detail.choose(DetailLevel::mid);
+    CHECK(stepped.detail.notice() == DetailNotice::none);
+    stepped.run(always(0.272), 300);
+    CHECK(stepped.levels == Levels{DetailLevel::mid});
+}
+
+TEST_CASE("The player is told of each step the lab takes itself, for six seconds in which it can be read") {
+    Device device;
+    while (device.detail.level() == DetailLevel::full)
+        device.frame(0.100);
+    CHECK(device.detail.notice() == DetailNotice::lowered);
+    for (int frame = 0; frame < 200; ++frame) {
+        device.detail.frame(0.100, {});
+        CHECK(device.detail.notice() == DetailNotice::lowered);
+    }
+    while (device.detail.level() != DetailLevel::full)
+        device.frame(0.100);
+    CHECK(device.detail.notice() == DetailNotice::put_back);
+    device.run(always(0.100), 5.8);
+    CHECK(device.detail.notice() == DetailNotice::put_back);
+    device.run(always(0.100), 0.5);
+    CHECK(device.detail.notice() == DetailNotice::none);
+}
