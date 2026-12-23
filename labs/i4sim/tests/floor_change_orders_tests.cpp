@@ -619,6 +619,58 @@ TEST_CASE("an order behind the front of a station that is cut off goes to anothe
     }
 }
 
+TEST_CASE("an aisle that closes while every mover has failed counts once one works again") {
+    auto floor = two_kukas();
+    floor = deleted(floor, floor.producers.back().id);
+    while (floor.movers.size() > 1)
+        floor = deleted(floor, floor.movers.back().id);
+    auto run = small_factory(floor, 1);
+    run.tick();
+    auto changed = changed_floor(run, walled_beside(floor, gate));
+    tick(changed, 20);
+    REQUIRE(order(changed, 1)->producer == 0);
+    changed.toggle_mover(0);
+    const auto cell = std::size_t(changed.floor_plan().grid().cell(gate));
+    REQUIRE(changed.disrupt({DisruptionKind::aisle_block, cell, true}));
+    tick(changed, 20);
+    CHECK(order(changed, 1)->producer == 0);
+    check_restores(changed, 100);
+    changed.toggle_mover(0);
+    changed.tick();
+    CHECK_FALSE(order(changed, 1)->producer.has_value());
+    REQUIRE(changed.disrupt({DisruptionKind::aisle_block, cell, false}));
+    check_completes(changed, 10 * minute);
+}
+
+TEST_CASE("an order whose mover finds no way from the spot beside a wall gives up its place") {
+    auto floor = starting_floor("factory");
+    const auto manuel = floor.producers.back().id;
+    floor = moved(deleted(floor, floor.movers.back().id), floor.movers[1].id, {600, 360});
+    floor.movers.front().position = Vec2{472.8f, 602} - mover_spec(floor.movers.front().model).dimension / 2;
+    const auto beside = floor.movers.front().id;
+    auto run = small_factory(floor, 2);
+    run.tick();
+    auto changed = changed_floor(run, walled(walled(floor, {600, 840}), {120, 840}));
+    changed.toggle_producer(1);
+    run_until(changed, [&](const Simulation &at) { return station_named(at, manuel)->product == 1; });
+    changed.toggle_producer(floor.producers.size() - 1);
+    tick(changed, 1000);
+    changed.toggle_producer(floor.producers.size() - 1);
+    run_until(changed, [&](const Simulation &at) {
+        const auto &station = *station_named(at, manuel);
+        const auto id = mover_named(at, beside)->product;
+        return id && station.queue.size() == 2 && station.queue.back() == *id;
+    });
+    const auto id = mover_named(changed, beside)->product.value();
+    run_until(changed, [&](const Simulation &at) {
+        return mover_named(at, beside)->lifecycle == MoverLifecycle::unreachable;
+    });
+    changed.tick();
+    CHECK_FALSE(order(changed, id)->producer.has_value());
+    CHECK(station_named(changed, manuel)->queue.empty());
+    check_completes(changed_floor(changed, floor), 10 * minute);
+}
+
 TEST_CASE("an order gives up its place when its mover leaves a closed aisle on the wrong side") {
     auto floor = two_kukas();
     floor = deleted(floor, floor.producers.front().id);
