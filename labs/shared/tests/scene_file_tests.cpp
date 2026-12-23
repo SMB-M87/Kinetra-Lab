@@ -173,6 +173,19 @@ TEST_CASE("The envelope's own problems") {
     }
 }
 
+TEST_CASE("A deeply nested format or version is a problem and not a crash") {
+    constexpr std::size_t deep = 1'000'000;
+    const auto nested = std::string(deep, '[') + std::string(deep, ']');
+    const auto format = decode_scene("{\"format\": " + nested + "}", "demo.scene");
+    CHECK(format.status == Document::Read::unreadable);
+    CHECK(format.problems == std::vector<SceneProblem>{{"/format", "an array is not \"demo.scene\""}});
+    const auto version =
+        decode_scene("{\"format\": \"demo.scene\", \"version\": " + nested + "}", "demo.scene");
+    CHECK(version.status == Document::Read::unreadable);
+    CHECK(version.problems ==
+          std::vector<SceneProblem>{{"/version", "an array is not a version (1 or more)"}});
+}
+
 TEST_CASE("Decoding never touches a store") {
     MemoryStore store;
     store.write("demo/scenes/broken.json", "{");
