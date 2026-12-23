@@ -21,7 +21,7 @@ struct Recorded {
 constexpr std::array<Recorded, 2> native_open_world{
     {{36060, 13966168700396375879U}, {36600, 14056167553921737635U}}};
 
-constexpr std::uint64_t native_layered_world = 8514600467941455702U;
+constexpr std::uint64_t native_layered_world = 10820624949314904405U;
 
 std::string stored(const evo::World &world) {
     std::ostringstream out;

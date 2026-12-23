@@ -425,12 +425,13 @@ class World {
 
     kinetra::Vec2 free_point(float margin);
     kinetra::Vec2 free_point(float margin, kinetra::Aabb region);
+    kinetra::Vec2 free_point(float margin, kinetra::Aabb region, std::mt19937 &random);
     kinetra::Aabb box_round(kinetra::Vec2 center) const;
     std::vector<kinetra::Vec2> homes() const;
-    kinetra::Aabb region_resource_box(float home_share);
+    kinetra::Aabb region_resource_box(float home_share, std::mt19937 &random);
     kinetra::Aabb first_ground() const;
-    kinetra::Aabb resource_box();
-    kinetra::Vec2 resource_point(float margin);
+    kinetra::Aabb resource_box(std::mt19937 &random);
+    kinetra::Vec2 resource_point(float margin, std::mt19937 &random);
     void grow_wood_near_bank();
     void grow_stone_across();
     bool on_stone_ground(const Loose &piece) const;
@@ -488,7 +489,7 @@ class World {
     bool can_settle(const Creature &creature) const;
     std::optional<kinetra::Vec2> settle_target(const Creature &creature, float reach) const;
     std::optional<std::size_t> home_of(const Creature &creature) const;
-    kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius);
+    kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius, std::mt19937 &random);
     bool takes(const Camp &camp, std::size_t kind) const;
     std::array<int, material_kinds> demand_of(std::uint8_t tribe) const;
     void count_carried();
@@ -517,7 +518,7 @@ class World {
     void lay_food(kinetra::Vec2 point, FoodSource source);
     void wear_ground();
     float field_pace(kinetra::Vec2 field) const;
-    kinetra::Vec2 patch_point(const Patch &patch);
+    kinetra::Vec2 patch_point(const Patch &patch, std::mt19937 &random);
     void rescue();
     struct Places {
         kinetra::PointIndex creatures{creatures_cell}, food{creatures_cell};

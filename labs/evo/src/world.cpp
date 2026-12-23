@@ -628,10 +628,14 @@ kinetra::Vec2 World::free_point(float margin) {
 }
 
 kinetra::Vec2 World::free_point(float margin, kinetra::Aabb region) {
+    return free_point(margin, region, placement_);
+}
+
+kinetra::Vec2 World::free_point(float margin, kinetra::Aabb region, std::mt19937 &random) {
     kinetra::Vec2 point;
     for (int attempt = 0; attempt < placement_tries; ++attempt) {
-        point = {kinetra::uniform_between(placement_, region.min.x + margin, region.max.x - margin),
-                 kinetra::uniform_between(placement_, region.min.y + margin, region.max.y - margin)};
+        point = {kinetra::uniform_between(random, region.min.x + margin, region.max.x - margin),
+                 kinetra::uniform_between(random, region.min.y + margin, region.max.y - margin)};
         if (open_)
             explore(kinetra::Aabb{point, point}.expanded({margin, margin}));
         if (clear(point, margin))
@@ -656,10 +660,10 @@ void World::cover_revealed(bool at_start) {
         plants_->add_square(square, ground, at_start);
 }
 
-kinetra::Aabb World::resource_box() {
+kinetra::Aabb World::resource_box(std::mt19937 &random) {
     if (!open_ || creatures_.empty())
         return bounds_;
-    const auto index = kinetra::uniform_index(placement_, static_cast<int>(creatures_.size()));
+    const auto index = kinetra::uniform_index(random, static_cast<int>(creatures_.size()));
     return box_round(creatures_[static_cast<std::size_t>(index)].position);
 }
 
@@ -682,9 +686,9 @@ kinetra::Aabb World::first_ground() const {
     return ground;
 }
 
-kinetra::Aabb World::region_resource_box(float home_share) {
+kinetra::Aabb World::region_resource_box(float home_share, std::mt19937 &random) {
     if (!settings_.settling)
-        return resource_box();
+        return resource_box(random);
     if (tally_.fires_lit == 0)
         return first_ground();
     auto lived_in = homes();
@@ -694,16 +698,17 @@ kinetra::Aabb World::region_resource_box(float home_share) {
             return creature.role == Role::grazer && box.overlaps({creature.position, creature.position});
         });
     });
-    const bool at_home = kinetra::uniform_unit(placement_) < home_share;
+    const bool at_home = kinetra::uniform_unit(random) < home_share;
     if (!at_home || lived_in.empty())
-        return resource_box();
-    const auto index = kinetra::uniform_index(placement_, static_cast<int>(lived_in.size()));
+        return resource_box(random);
+    const auto index = kinetra::uniform_index(random, static_cast<int>(lived_in.size()));
     return box_round(lived_in[static_cast<std::size_t>(index)]);
 }
 
-kinetra::Vec2 World::resource_point(float margin) {
+kinetra::Vec2 World::resource_point(float margin, std::mt19937 &random) {
     constexpr float food_home_share = 0.7f;
-    return free_point(margin, has_regions() ? region_resource_box(food_home_share) : resource_box());
+    return free_point(
+        margin, has_regions() ? region_resource_box(food_home_share, random) : resource_box(random), random);
 }
 
 bool World::far_from_creatures(kinetra::Vec2 point) const {
@@ -1541,7 +1546,7 @@ void World::grow_piece() {
         std::array<kinetra::Vec2, ground_choices> places;
         std::size_t drawn = 0;
         for (std::size_t attempt = 0; attempt < (chosen ? ground_choices : 1); ++attempt) {
-            const auto place = draw_place();
+            const auto place = draw_place(attempt == 0 ? placement_ : ground_->random());
             if (!has_regions() || clear(place, settings_.food_radius))
                 places[drawn++] = place;
         }
@@ -1558,26 +1563,26 @@ void World::grow_piece() {
             lay_food(point, FoodSource::grown);
     };
     if (patches_.empty()) {
-        grow([this] { return resource_point(settings_.food_radius); });
+        grow([this](std::mt19937 &random) { return resource_point(settings_.food_radius, random); });
         return;
     }
     auto &patch = patches_[next_patch_];
     next_patch_ = (next_patch_ + 1) % patches_.size();
-    grow([&] { return patch_point(patch); });
+    grow([&](std::mt19937 &random) { return patch_point(patch, random); });
     if (++patch.grown >= settings_.patch_pieces)
-        patch = {resource_point(settings_.patch_radius)};
+        patch = {resource_point(settings_.patch_radius, placement_)};
 }
 
-kinetra::Vec2 World::patch_point(const Patch &patch) {
-    return disc_point(patch.center, settings_.patch_radius);
+kinetra::Vec2 World::patch_point(const Patch &patch, std::mt19937 &random) {
+    return disc_point(patch.center, settings_.patch_radius, random);
 }
 
-kinetra::Vec2 World::disc_point(kinetra::Vec2 center, float radius) {
+kinetra::Vec2 World::disc_point(kinetra::Vec2 center, float radius, std::mt19937 &random) {
     const kinetra::Vec2 reach{radius, radius};
     const kinetra::Aabb square{center - reach, center + reach};
     auto point = center;
     for (int attempt = 0; attempt < placement_tries; ++attempt) {
-        point = free_point(settings_.food_radius, square);
+        point = free_point(settings_.food_radius, square, random);
         if (kinetra::distance(point, center) <= radius - settings_.food_radius)
             break;
     }

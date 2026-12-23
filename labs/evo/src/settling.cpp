@@ -693,7 +693,7 @@ void World::raise(Camp &camp, Craft craft) {
 void World::grow_wood_near_bank() {
     constexpr float start_share = 0.7f;
     const float margin = settings_.creature_radius;
-    auto box = region_resource_box(1);
+    auto box = region_resource_box(1, placement_);
     if (settings_.settling && tally_.fires_lit == 0)
         box = {box.center() - settings_.half_extents * start_share,
                box.center() + settings_.half_extents * start_share};
@@ -739,7 +739,7 @@ void World::grow_materials() {
                             kind == Material::stone ? river_->stone_ground : river_->near_bank()),
                  kind});
         else if (loose < settings_.material_limit)
-            materials_.push_back({resource_point(settings_.creature_radius), kind});
+            materials_.push_back({resource_point(settings_.creature_radius, placement_), kind});
     }
 }
 
@@ -837,7 +837,7 @@ void World::ripen_fields() {
             continue;
         }
         if (!plants_)
-            lay_food(disc_point(field.center, settings_.field_radius), FoodSource::steady);
+            lay_food(disc_point(field.center, settings_.field_radius, placement_), FoodSource::steady);
         --field.seeds;
         const bool engine = camp.engine && camp.fire && camp.metal > 0;
         field.ripe_due += settings_.ripen_seconds * (engine ? settings_.engine_ripen : 1);

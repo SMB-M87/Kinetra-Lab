@@ -827,6 +827,43 @@ TEST_CASE(
     }));
 }
 
+TEST_CASE("for one seed the founders start at the same spots with and without a ground, and whatever its "
+          "mode (#632)") {
+    for (const auto habitat : evo::all_habitats)
+        for (const bool patched : {false, true}) {
+            CAPTURE(evo::habitat_name(habitat));
+            CAPTURE(patched);
+            auto settings = peopled(habitat).settings;
+            if (patched)
+                settings = evo::with_patches(settings);
+            settings.hunters = 3;
+            const std::vector<evo::Founder> founders{{evo::testing::steady(0, 0), 0},
+                                                     {evo::testing::steady(0, 0), 1},
+                                                     {evo::testing::steady(0, 0), 0, evo::Role::hunter}};
+            const auto started = [&](evo::GroundMode mode) {
+                return evo::World(with_ground(settings, mode), 9, founders);
+            };
+            auto off = started(evo::GroundMode::off), watched = started(evo::GroundMode::watch),
+                 on = started(evo::GroundMode::on);
+            const auto spots = [](const evo::World &world) {
+                std::vector<std::array<float, 2>> found;
+                for (const auto &creature : world.creatures())
+                    found.push_back({creature.position.x, creature.position.y});
+                return found;
+            };
+            REQUIRE(spots(off).size() == static_cast<std::size_t>(settings.founders + settings.hunters));
+            CHECK(spots(watched) == spots(off));
+            CHECK(spots(on) == spots(off));
+            CHECK(line_of(stored(on), "stream") == line_of(stored(watched), "stream"));
+            REQUIRE(on.food().size() == watched.food().size());
+            std::size_t shared = 0;
+            for (std::size_t piece = 0; piece < on.food().size(); ++piece)
+                shared += kinetra::distance(on.food()[piece], watched.food()[piece]) == 0 ? 1u : 0u;
+            CHECK(shared > on.food().size() / 5);
+            CHECK(shared < on.food().size() / 2);
+        }
+}
+
 TEST_CASE("a piece from a field wears the same at every share of the food, also after the world is stored "
           "(#632)") {
     for (const auto mode : {evo::GroundMode::watch, evo::GroundMode::on}) {
