@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -949,6 +950,53 @@ TEST_CASE("The soft spot is drawn with the shadows off, and with half shadows as
     looker.choose("skatepark.settings.shadows", 26);
     REQUIRE(scene.shadows.fixed_pixels == 0);
     CHECK(drawn() > full);
+}
+
+TEST_CASE("Each detail draws the same park, and brings the soft spot only with the shadows off") {
+    const auto drawn_at_each = [](bool shadows) {
+        Looker looker({640, 480});
+        const auto &scene = looker.session->scene();
+        if (!shadows)
+            looker.choose("skatepark.settings.shadows", 26);
+        REQUIRE((scene.shadows.moving_pixels > 0) == shadows);
+        const long full = looker.light();
+        const auto pieces = scene.moving.size();
+        std::set<float> scales{scene.resolution.scale};
+        for (const float from_right : {62.f, 26.f}) {
+            CAPTURE(from_right);
+            looker.choose("skatepark.settings.detail", from_right);
+            scales.insert(scene.resolution.scale);
+            const long light = looker.light();
+            CHECK(light != full);
+            CHECK(std::abs(light - full) < full / 50);
+            CHECK(scene.moving.size() == pieces);
+            CHECK((scene.shadows.moving_pixels > 0) == shadows);
+        }
+        CHECK(scales == std::set<float>{0.5f, 0.75f, 1});
+        return pieces;
+    };
+    CHECK(drawn_at_each(false) > drawn_at_each(true));
+}
+
+TEST_CASE("Slow frames change the picture that is drawn, and back on full detail it is the same as before") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    looker.input.tap(Key::p);
+    for (int frame = 0; frame < 5000 && !looker.session->model().shaded(); ++frame)
+        looker.frame();
+    REQUIRE(looker.session->model().shaded());
+    REQUIRE(looker.session->paused());
+    const long full = looker.light();
+    const auto slow = [&](int frames) {
+        for (int frame = 0; frame < frames; ++frame)
+            looker.session->advance(0.272, looker.input.next_frame(), looker.runtime.camera);
+    };
+    slow(35);
+    REQUIRE(scene.resolution.scale == 0.5f);
+    CHECK(looker.light() != full);
+    slow(60);
+    REQUIRE(scene.resolution.scale == 1);
+    CHECK(looker.light() == full);
 }
 
 TEST_CASE("The painting on a quarter is drawn upright: the water at its foot, the sun's rays above") {
