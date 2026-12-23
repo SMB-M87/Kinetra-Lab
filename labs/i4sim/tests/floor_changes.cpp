@@ -360,6 +360,8 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
                 run.tick();
                 checker->observe(run);
             }
+            if (checker->violations() > 0)
+                fault(checker->first_violation());
         }
         const auto wanted = editor.edit(draft_of(run));
         try {
@@ -368,6 +370,13 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
                 continue;
             for (const auto &what : faults_of_change(run, changed))
                 fault(what);
+            const auto &size = changed.blueprint().dimension, &old_size = run.blueprint().dimension;
+            outcome.moved += changed.floor_changes().back().moved > 0;
+            outcome.removed += changed.floor_changes().back().removed > 0;
+            outcome.smaller += size.x < old_size.x || size.y < old_size.y;
+            outcome.with_failed += std::ranges::any_of(
+                run.fleet().movers, [](const Mover &mover) { return mover.operator_held && mover.product; });
+            outcome.with_closed += run.floor_plan().any_closed();
             std::istringstream text(stored(changed));
             auto again = restored_snapshot(text);
             for (const auto &station : run.production().producers())

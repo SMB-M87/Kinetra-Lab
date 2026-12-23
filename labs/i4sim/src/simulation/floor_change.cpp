@@ -316,6 +316,7 @@ std::vector<std::uint64_t> Production::carry_over(const Production &before, cons
     availability_ = before.availability_;
 
     join_queues_with_a_mover();
+    look_at_reach_again();
     std::vector<std::uint64_t> start_over;
     for (std::size_t i = 0; i < products_.size(); ++i) {
         const auto &was = before.products_[i];
@@ -399,7 +400,7 @@ void ContactResolver::carry_over(const ContactResolver &before, const CarriedUni
 }
 
 void SafetyStop::carry_over(const SafetyStop &before, const CarriedUnits &movers) {
-    for (std::size_t i = 0; i < before.stopped_until_.size(); ++i)
+    for (std::size_t i = 0; i < std::min(before.stopped_until_.size(), movers.numbers.size()); ++i)
         if (const auto now = movers.numbers[i]) {
             stopped_until_.resize(*now + 1);
             stopped_until_[*now] = movers.moved[i] ? 0 : before.stopped_until_[i];

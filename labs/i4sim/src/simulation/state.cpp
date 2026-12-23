@@ -279,12 +279,12 @@ void Production::restore_state(StateReader &in, std::size_t movers) {
 }
 
 void Production::store_reach(StateWriter &out) const {
-    out.line("out_of_reach");
+    out.line("out_of_reach") << reach_changed_;
     for (const auto &since : out_of_reach_since_)
         out << since;
 }
 void Production::restore_reach(StateReader &in) {
-    in.line("out_of_reach");
+    in.line("out_of_reach") >> reach_changed_;
     for (auto &since : out_of_reach_since_)
         in >> since;
     in.end_line();
