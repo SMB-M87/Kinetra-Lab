@@ -7,11 +7,13 @@
 #include "skatepark/presentation/parks_screen.h"
 #include "skatepark/presentation/ride_sound.h"
 #include "skatepark/rider.h"
+#include "skatepark/riders.h"
 
 #include <kinetra/runtime/lit_scene.h>
 #include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/view/eye_camera.h>
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -22,6 +24,7 @@ enum class RideView { behind, map, count };
 class RideSession : public kinetra_lab::Session {
   public:
     virtual const Rider &rider() const = 0;
+    virtual const Riders &others() const = 0;
     virtual bool paused() const = 0;
     virtual RideView view() const = 0;
     virtual const kinetra::EyeView &eye() const = 0;
@@ -36,6 +39,7 @@ class RideSession : public kinetra_lab::Session {
 };
 
 std::unique_ptr<RideSession> create_session(Park park, const Spot &start = {},
-                                            const std::shared_ptr<kinetra_lab::GuideMemory> &guide = {});
+                                            const std::shared_ptr<kinetra_lab::GuideMemory> &guide = {},
+                                            std::size_t others = 0);
 
 }

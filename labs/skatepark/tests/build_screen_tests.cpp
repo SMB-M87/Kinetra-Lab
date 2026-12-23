@@ -59,8 +59,8 @@ constexpr std::array ways{Way::keys, Way::pad, Way::mouse, Way::finger};
 
 struct Workshop {
     explicit Workshop(const Park &park = open_field(), Vec2 viewport = desktop, bool enter = true,
-                      const skatepark::Spot &start = {.place = {-9, 0}})
-        : session(skatepark::create_session(park, start)), touch{*session, {}} {
+                      const skatepark::Spot &start = {.place = {-9, 0}}, std::size_t others = 0)
+        : session(skatepark::create_session(park, start, {}, others)), touch{*session, {}} {
         touch.camera.viewport = viewport;
         touch.frames();
         if (enter)
@@ -1019,6 +1019,46 @@ TEST_CASE("After a change only the sky near it is worked out again, and the rest
         for (std::size_t at = 0; at < mine.size(); ++at)
             CHECK(std::abs(mine[at] - theirs[at]) < 0.1f);
     }
+}
+
+TEST_CASE("The other riders ride the park as built, and go on where they were when nothing changed") {
+    Workshop shop(open_field(), desktop, false, {.place = {-9, 0}}, 4);
+    const auto height = [&shop](Vec2 place) {
+        const auto below =
+            shop.session->others().scene().cast({kinetra::at_height(place, 10), {0, 0, -1}}, 20);
+        REQUIRE(below);
+        return below->point().z;
+    };
+    const auto others = [&shop]() -> const skatepark::Riders & { return shop.session->others(); };
+    shop.settle(120);
+    REQUIRE(others().count() == 4);
+    const auto before = others().ticks();
+    CHECK(before > 100);
+
+    shop.tap(Key::b);
+    REQUIRE(shop.build().open());
+    const auto print = others().fingerprint();
+    shop.settle();
+    CHECK(others().fingerprint() == print);
+    shop.tap(Key::b);
+    REQUIRE_FALSE(shop.build().open());
+    shop.settle(10);
+    CHECK(others().ticks() > before);
+
+    shop.tap(Key::b);
+    shop.choose(tool_of(PartKind::kicker), Way::keys);
+    shop.go({2, 2}, Way::keys);
+    shop.confirm(Way::keys);
+    REQUIRE(shop.park().size() == 2);
+    const auto placed = shop.park().back().place;
+    CHECK(height(placed) == doctest::Approx(height({-15, -15})));
+    shop.tap(Key::b);
+    REQUIRE_FALSE(shop.build().open());
+    CHECK(height(placed) > height({-15, -15}) + 0.1f);
+    CHECK(others().count() == 4);
+    CHECK(others().ticks() < before);
+    shop.settle();
+    CHECK(others().rides(0).size() == shop.park().size());
 }
 
 TEST_CASE("Buttons that stay down while the builder opens or closes do nothing in the other screen") {
