@@ -857,7 +857,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 17);
+    CHECK(files == 19);
     for (const char *name : {"convergence.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
@@ -910,6 +910,34 @@ TEST_CASE("each motion tuning's parameters are valid variants at both ends of th
             REQUIRE(match != parameters.end());
             CHECK(match->at("start").template get<float>() == value);
         }
+    }
+}
+
+TEST_CASE("the motion verdicts judge the tuned paths, without flow fields, on seeds the tuning never saw") {
+    const auto read = [](const char *name) {
+        std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
+        return nlohmann::json::parse(in);
+    };
+    const auto tuning = read("tuning/motion-paths.json");
+    const auto paths = read("motion-paths-tuning.json").at("variants").at("paths").at("paths");
+    CHECK(paths == nlohmann::json::parse(R"({"pathSmoothing": "funnel_catmull_rom",
+        "pathFollowing": "pursuit", "slotAssignment": true})"));
+    const auto held_out = nlohmann::json::parse(R"({"from": 101, "count": 30})");
+    for (const char *key : {"seeds", "validationSeeds"}) {
+        CAPTURE(key);
+        const auto from = tuning.at(key).at("from").get<int>(), count = tuning.at(key).at("count").get<int>();
+        CHECK((from + count <= 101 || from > 130));
+    }
+    const auto motion = read("verdict-motion.json").at("variants").at("tuned").at("motion");
+    for (const char *name : {"verdict-motion.json", "verdict-motion-paths.json"}) {
+        CAPTURE(name);
+        const auto verdict = read(name);
+        CHECK(verdict.at("seeds") == held_out);
+        CHECK(verdict.at("baseline") == "today");
+        CHECK(verdict.at("variants").size() == 2);
+        CHECK(verdict.at("variants").at("today") == nlohmann::json::object());
+        CHECK(verdict.at("variants").at("tuned").at("paths") == paths);
+        CHECK(verdict.at("variants").at("tuned").at("motion") == motion);
     }
 }
 
