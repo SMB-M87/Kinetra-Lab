@@ -333,9 +333,10 @@ kinetra::LaunchChoice demo_choice(const Options &options, DemoScenes &scenes) {
                 saveable.push_back(
                     {scene, labels[scene], std::string(demo::scenario_summary(demo::scenario_at(scene)))});
     std::string unlisted;
-    const auto listed = options.scene_files ? listed_scenes(*options.store, demo_lab, demo::scene_format, {},
-                                                            demo::read_scene_data, unlisted)
-                                            : std::vector<kinetra_lab::UserScene>{};
+    const auto listed = options.scene_files
+                            ? listed_scenes(*options.store, demo_lab, demo::scene_format,
+                                            demo::scene_migrations(), demo::read_scene_data, unlisted)
+                            : std::vector<kinetra_lab::UserScene>{};
     auto rows = scene_rows(
         *options.store, demo_lab, listed, unlisted, labels.size(), saveable,
         options.demo_file ? std::optional<std::string>(options.demo_file->name) : std::nullopt, scenes.known);
