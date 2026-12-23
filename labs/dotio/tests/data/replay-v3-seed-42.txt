@@ -1,4 +1,4 @@
-kinetra-run 2 dotio-replay 2
+kinetra-run 2 dotio-replay 3
 seed 42
 config difficulty hard
 config kills 0

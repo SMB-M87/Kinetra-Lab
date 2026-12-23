@@ -33,9 +33,15 @@ kinetra::Vec2 PassWithin::operator()(kinetra::Vec2 position, std::vector<kinetra
     return point;
 }
 
+kinetra::ClearTest clear_way(const Grid &grid, float radius) {
+    return [&grid, radius](kinetra::Vec2 a, kinetra::Vec2 b) {
+        return grid.navigation().clear(a, b, {radius, radius});
+    };
+}
+
 kinetra::Vec2 FollowRoute::operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const {
     if (pursuit && route.size() > 1)
-        return kinetra::pursuit_target(position, route, lookahead);
+        return kinetra::pursuit_target(position, route, lookahead, clear);
     return PassWithin{reach}(position, route);
 }
 
@@ -43,11 +49,7 @@ SmoothedRoute smooth_route(const Grid &grid, kinetra::Vec2 from, std::vector<kin
                            const PathSettings &paths, float radius, float fillet_radius) {
     if (paths.smoothing == kinetra::PathSmoothing::none || route.empty())
         return {std::move(route), 0};
-    const kinetra::Vec2 footprint{radius, radius};
-    const auto &navigation = grid.navigation();
-    const auto clear = [&navigation, footprint](kinetra::Vec2 a, kinetra::Vec2 b) {
-        return navigation.clear(a, b, footprint);
-    };
+    const auto clear = clear_way(grid, radius);
     const bool departs = route.size() > 1 && !clear(from, from);
     const kinetra::PathSmoothingSettings settings{.method = paths.smoothing,
                                                   .spacing = 0.5f * Grid::cell_size,
