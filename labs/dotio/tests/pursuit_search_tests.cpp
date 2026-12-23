@@ -179,6 +179,52 @@ TEST_CASE("a group of three searches by Monte Carlo tree search from level 3, a 
     CHECK_FALSE(PursuitSearch{}.search(group, root, alpha_beta, random).monte_carlo);
 }
 
+TEST_CASE("weights are whole numbers from 0 to 1000, not all 0, and every level starts on today's (#248)") {
+    CHECK(valid_weights(pursuit_weights));
+    CHECK(valid_weights({.territory = 1, .exits = 0, .distance = 0}));
+    CHECK(valid_weights({.territory = 1000, .exits = 1000, .distance = 1000}));
+    CHECK_FALSE(valid_weights({.territory = 0, .exits = 0, .distance = 0}));
+    CHECK_FALSE(valid_weights({.territory = -1, .exits = 0, .distance = 8}));
+    CHECK_FALSE(valid_weights({.territory = 0, .exits = 1001, .distance = 8}));
+    CHECK_FALSE(valid_weights({.territory = 0, .exits = 0, .distance = 1001}));
+    for (const auto &level : strength_levels) {
+        CHECK(level.weights().territory == pursuit_weights.territory);
+        CHECK(level.weights().exits == pursuit_weights.exits);
+        CHECK(level.weights().distance == pursuit_weights.distance);
+    }
+}
+
+TEST_CASE("the group searches with its level's weights, and new weights search again (#248)") {
+    auto world = loop_world(2);
+    pursuer(*world, 0, top, left + 3);
+    pursuer(*world, 1, top, left + 4);
+    const SearchWindow window(world->grid(), {top + 2, left + 5});
+    const std::array pursuers{*window.vertex({top, left + 3}), *window.vertex({top, left + 4})};
+    const auto searched = [&](const StrengthLevel &level) {
+        world->override_strength_level(level);
+        world->plan_pursuits();
+        REQUIRE(world->pursuit_group());
+        const auto &tuning = world->enemy_tuning();
+        const auto &enemy = world->get_enemies()[0];
+        const auto speed = speed_quarters(
+            enemy.settling_speed(tuning.pursue_force * world->difficulty_settings().movement_multiplier),
+            world->get_player().settling_speed(world->get_player().speed));
+        const kinetra::PursuitGame game(window.vertex_count(), window.links(), window.exits(),
+                                        pursuit_rules({speed, speed}, window.capture(), level.weights()));
+        std::mt19937 noise(1);
+        const auto plan = PursuitSearch{}.search(
+            game, game.start(*window.vertex({top + 2, left + 5}), pursuers), level, noise);
+        CHECK(world->pursuit_group()->nodes == plan.nodes);
+        CHECK(world->pursuit_group()->depth == plan.depth);
+        return std::pair(plan.value, plan.nodes);
+    };
+    auto level = strength_levels[2];
+    const auto today = searched(level);
+    level.set_weights({.territory = 4, .exits = 16, .distance = 1});
+    CHECK(searched(level) != today);
+    CHECK(searched(strength_levels[2]) == today);
+}
+
 TEST_CASE("a value's reward ranks captures below every position that goes on, within [0, 1]") {
     auto world = loop_world(0);
     const SearchWindow window(world->grid(), {top + 2, left + 5});
