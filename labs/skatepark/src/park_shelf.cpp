@@ -32,6 +32,32 @@ std::string numbered(std::string_view entry, int number) {
     return std::string(entry) + '-' + std::to_string(number) + std::string(file_end);
 }
 
+std::string_view take_number(std::string_view &text) {
+    const auto digits = std::min(text.find_first_not_of("0123456789"), text.size());
+    auto number = text.substr(0, digits);
+    text.remove_prefix(digits);
+    number.remove_prefix(std::min(number.find_first_not_of('0'), number.size()));
+    return number;
+}
+
+bool stands_before(std::string_view one, std::string_view other) {
+    const auto digit = [](char letter) { return letter >= '0' && letter <= '9'; };
+    auto left = one, right = other;
+    while (!left.empty() && !right.empty()) {
+        if (digit(left.front()) && digit(right.front())) {
+            const auto low = take_number(left), high = take_number(right);
+            if (low != high)
+                return low.size() != high.size() ? low.size() < high.size() : low < high;
+        } else {
+            if (left.front() != right.front())
+                return left.front() < right.front();
+            left.remove_prefix(1);
+            right.remove_prefix(1);
+        }
+    }
+    return left.empty() != right.empty() ? left.empty() : one < other;
+}
+
 Shelved refused(std::string message) {
     return {{}, {}, std::move(message)};
 }
@@ -53,7 +79,7 @@ void ParkShelf::look() {
     } catch (const std::runtime_error &error) {
         message_ = std::string("Your parks could not be listed: ") + error.what();
     }
-    std::ranges::sort(parks_, {}, &ShelfPark::entry);
+    std::ranges::sort(parks_, stands_before, &ShelfPark::entry);
 }
 
 bool ParkShelf::read_next() {
@@ -109,7 +135,7 @@ std::string ParkShelf::free_name(std::string_view name) {
 }
 
 ShelfPark &ParkShelf::row(std::string_view entry) {
-    const auto after = std::ranges::lower_bound(parks_, entry, {}, &ShelfPark::entry);
+    const auto after = std::ranges::lower_bound(parks_, entry, stands_before, &ShelfPark::entry);
     if (after != parks_.end() && after->entry == entry)
         return *after;
     return *parks_.insert(after, {.entry = std::string(entry)});

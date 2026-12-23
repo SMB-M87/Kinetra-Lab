@@ -1078,3 +1078,20 @@ TEST_CASE("The ride on an opened park is the ride on that park from the start, w
                             kept.start.place) > 1);
     CHECK((opened == expected));
 }
+
+TEST_CASE("A new park does not get the name of one that cannot be opened") {
+    Player player;
+    const std::string future = "skatepark/scenes/future.json";
+    player.store->write(future, skatepark::testing::newer_park("Future"));
+    const auto text = player.store->read(future);
+    player.open_parks();
+    player.press(ParksButton::save_as);
+    player.name("Future");
+    CHECK(player.parks().page() == ParksPage::name);
+    CHECK(player.parks().told().find("already have") != std::string::npos);
+    CHECK(player.store->read(future) == text);
+    CHECK(player.store->entries().size() == 1);
+    player.name("Now");
+    CHECK(player.parks().page() == ParksPage::list);
+    CHECK(player.store->entries().size() == 2);
+}

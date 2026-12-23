@@ -91,14 +91,14 @@ ParksScreen::ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standar
 
 void ParksScreen::begin(const Park &now, const kinetra::Input &input, kinetra::Device device) {
     shelf_.look();
-    if (!entry_.empty() && !shelf_.at(entry_)) {
+    if (!entry_.empty() && !shelf_.at(entry_) && shelf_.message().empty()) {
         entry_.clear();
         kept_.reset();
     }
     visible_ = true;
     unsaved_ = unsaved(now);
     then_ = Then::nothing;
-    selected_ = entry_;
+    selected_ = shelf_.at(entry_) ? entry_ : std::string();
     first_ = 0;
     picture_ = {};
     actions_ = {.device = device};
@@ -636,11 +636,11 @@ void ParksScreen::name_given(const ParkNow &now, ParksStep &done) {
         return;
     }
     const auto *same = shelf_.named(typed);
-    if (renaming_) {
-        if (same && same->entry != selected_)
-            tell("You already have a park named " + in_quotes(typed) + ": choose another name.", true);
-        else
-            renamed(shelf_.rename(selected_, typed));
+    const bool taken = shelf_.has(typed) && (renaming_ ? typed != name_of(selected_) : !same);
+    if (taken) {
+        tell("You already have a park named " + in_quotes(typed) + ": choose another name.", true);
+    } else if (renaming_) {
+        renamed(shelf_.rename(selected_, typed));
     } else if (same && same->entry != entry_) {
         replaced_ = same->entry;
         ask(Question::replace);
@@ -661,6 +661,7 @@ void ParksScreen::kept(const Shelved &shelved, const ParkNow &now, ParksStep &do
     name_ = shelved.name;
     kept_ = now.park;
     unsaved_ = false;
+    note_ = {};
     go_on(done);
     if (visible_ && page_ == ParksPage::list && note_.text.empty())
         tell("Saved " + in_quotes(name_) + '.');

@@ -172,3 +172,21 @@ TEST_CASE("The spaces around a name do not count") {
     CHECK(skatepark::trimmed("   ").empty());
     CHECK(skatepark::trimmed("").empty());
 }
+
+TEST_CASE("Parks stand in the order of their numbers, also after a new one is kept") {
+    Shelf mine;
+    for (const int number : {10, 2, 1, 11})
+        REQUIRE(mine.shelf.keep(kept_field("Park " + std::to_string(number))).done());
+    const std::vector<std::string> kept{"Park 1", "Park 2", "Park 10", "Park 11"};
+    std::vector<std::string> shown;
+    for (const auto &park : mine.shelf.parks())
+        shown.push_back(park.name);
+    CHECK(shown == kept);
+    CHECK(mine.names() == kept);
+    CHECK(mine.shelf.new_name() == "Park 3");
+    for (const auto *entry : {"007", "7", "07", "7a", "a7", "a07"})
+        mine.store->write("skatepark/scenes/" + std::string(entry) + ".json", "{");
+    const auto names = mine.names();
+    CHECK(names == std::vector<std::string>{"007", "07", "7", "7a", "a07", "a7", "Park 1", "Park 2",
+                                            "Park 10", "Park 11"});
+}
