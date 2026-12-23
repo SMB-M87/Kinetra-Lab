@@ -56,10 +56,11 @@ These commands end up in the same place as your keys and your mouse. A round pla
 
 `observe` answers with:
 
-- **`player`**: place, speed, size, health, and how fast a shot would fly;
-- **`enemies`**: every active one, with its number, place, speed and [state](Dotio-enemies#the-five-states), and whether it stands frozen;
+- **`player`**: place, speed, size, health and mana with their maximum, how fast a shot would fly, and `cooldown`, which is 0 when it can shoot again. `top_speed` is how fast it can walk, and `settle_ticks` how slowly it takes on a new speed;
+- **`enemies`**: every active one, with its number, place, speed and [state](Dotio-enemies#the-five-states), whether it stands frozen, how many `hits` it can still take, and whether it is in `sight`, with no wall between you;
 - **`arrows`**: place and speed;
 - **`walls`**: where a line from the player meets a wall, in eight directions, when that is within two cells;
+- **`spots`**: in the same eight directions, the place one cell away, with the number of enemies that can see it (`watchers`). A direction with a wall in between is left out;
 - **`round`**: the seconds, the kills and whether it is over.
 
 This is not the same as what a person sees. The program also gets enemies outside the window, and their state, which you can only see in debug mode. On the other hand it knows only the nearest walls and has no map.
@@ -76,4 +77,4 @@ The game brings in enemies just outside the window. Without a window that size i
 
 When the player dies, a new life begins at once in the same run, without an end screen. If your program does not look at that moment it might miss it. So Dotio keeps how the *first* life ended, and `outcome` goes on giving that answer: `arrow` or `kamikaze`, with the seconds, the kills and whether the round [counts](Dotio-rounds#which-rounds-count). `round` in `observe` follows the same first life.
 
-The commands are defined in [control.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/control.h). Inside a C++ program you do not need a port: `ControlledRun` takes the same lines directly, and the [agent player](Dotio-agent) works that way.
+The commands are defined in [control.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/control.h). Inside a C++ program you do not need a port: `ControlledRun` takes the same lines directly, and the [agent player](Dotio-agent) works that way. `ControlledRun::branch` gives a copy of the round in which you can [try something out](Dotio-agent#looking-ahead).
