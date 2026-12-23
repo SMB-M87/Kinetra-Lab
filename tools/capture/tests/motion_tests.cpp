@@ -3,6 +3,11 @@
 #include "capture/walkthrough/canvas.h"
 #include "capture/walkthrough/walkthrough.h"
 
+#include "demo/application.h"
+#include "demo/presentation/session.h"
+#include "demo/scenario.h"
+#include "launcher/applications.h"
+
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/renderer.h>
@@ -18,7 +23,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -307,6 +314,44 @@ TEST_CASE("the walkthrough's own pointer stays at full strength while the screen
     REQUIRE(at_switch != watch.frames.end());
     CHECK(at_switch->scene_brightest < 128);
     CHECK(at_switch->canvas_brightest == 255);
+}
+
+TEST_CASE("the walkthrough starts the listed scene it was asked for, on whichever page its card is") {
+    std::vector<std::size_t> pages;
+    for (const auto scenario :
+         {demo::Scenario::terrain, demo::Scenario::doorway, demo::Scenario::bottleneck}) {
+        CAPTURE(demo::scenario_label(scenario));
+        Recording recording;
+        auto &walk = recording.walk;
+        walk.click_menu_card(0);
+        walk.wait(0.2);
+        REQUIRE(walk.menu().configuring());
+        walk.click_listed_card(launcher::demo_card(scenario));
+        walk.wait(0.2);
+        REQUIRE_FALSE(walk.in_menu());
+        const auto *running = dynamic_cast<demo::Session *>(&walk.session());
+        REQUIRE(running);
+        CHECK(running->application().simulation().scenario() == scenario);
+        pages.push_back(launcher::demo_card(scenario) / kinetra::MenuLayout::page_size);
+    }
+    CHECK_MESSAGE(std::ranges::adjacent_find(pages, std::ranges::not_equal_to{}) != pages.end(),
+                  "the scenes are on more than one page");
+}
+
+TEST_CASE("the walkthrough refuses a click on what the screen does not show") {
+    Recording recording;
+    auto &walk = recording.walk;
+    walk.wait(0.1);
+    CHECK_THROWS_AS(walk.session(), std::logic_error);
+    CHECK_THROWS_AS(walk.click_setting("STATISTICS"), std::logic_error);
+    CHECK_THROWS_AS(walk.click_settings_action(kinetra::SettingsOverlay::leave_x), std::logic_error);
+    CHECK_THROWS_AS(walk.click_menu_button(kinetra::FooterButton::launcher), std::runtime_error);
+    walk.click_menu_card(0);
+    walk.wait(0.5);
+    walk.click_menu_card(0);
+    walk.wait(0.5);
+    REQUIRE_FALSE(walk.in_menu());
+    CHECK_THROWS_AS(walk.click_menu_card(0), std::logic_error);
 }
 
 TEST_CASE("the launcher's page stills show their page at full strength") {
