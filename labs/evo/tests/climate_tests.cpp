@@ -249,7 +249,7 @@ TEST_CASE("a full open world gives up no food for a piece that the season refuse
     settings.rest_cost = settings.speed_cost = 0;
     settings.lifespan = 1e6f;
     settings.food_at_start = settings.food_limit = 80;
-    settings.food_per_second = 20;
+    settings.food_per_second = 1;
     settings.climate = seasons(40, 1, 1e6f);
     evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(1, 0), 0}});
     REQUIRE(world.food().size() == 80);
@@ -270,6 +270,103 @@ TEST_CASE("a full open world gives up no food for a piece that the season refuse
     }
     CHECK(left_behind_in_winter > 30);
     CHECK(lost == 0);
+}
+
+TEST_CASE(
+    "food that falls around creatures keeps its yearly amount wherever they gather, and most of it falls "
+    "where it is summer (#632)") {
+    constexpr float half_year = 160;
+    auto settings = bare(5, 0);
+    settings.habitat = evo::Habitat::open;
+    settings.population_limit = settings.founders;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1e6f;
+    settings.food_per_second = 120;
+    settings.food_limit = 100000;
+    settings.food_energy = 0.001f;
+    const std::vector<evo::Founder> walkers{{evo::testing::steady(1, 0), 0}};
+    const auto south_from = [&](const evo::WorldSettings &rules, const std::array<kinetra::Vec2, 5> &places) {
+        const evo::World world(rules, 3, walkers);
+        auto text = stored(world);
+        const auto row = [](kinetra::Vec2 position, kinetra::Vec2 facing) {
+            std::string words;
+            for (const float value : {position.x, position.y, 0.f, 0.f, facing.x, facing.y})
+                words += ' ' + hex(value);
+            return words + ' ';
+        };
+        for (std::size_t index = 0; index < places.size(); ++index) {
+            const auto &creature = world.creatures()[index];
+            text = changed(text, row(creature.position, creature.facing), row(places.at(index), {0, -1}));
+        }
+        return restored(text, rules);
+    };
+    const std::array<kinetra::Vec2, 5> summer{{{0, 60}, {0, 70}, {0, 80}, {0, 90}, {0, 100}}},
+        winter{{{0, 80}, {200, -60}, {200, -70}, {200, -90}, {200, -100}}};
+
+    auto pacing = south_from(settings, summer);
+    run(pacing, 5 * per_second);
+    const float from = pacing.creatures()[0].position.y;
+    run(pacing, 5 * per_second);
+    const float pace = (from - pacing.creatures()[0].position.y) / 5;
+    REQUIRE(pace > 1);
+    const float year = std::round(2 * half_year / pace);
+    settings.climate = seasons(year, 0.5f, half_year);
+
+    for (const auto mode : {evo::GroundMode::off, evo::GroundMode::on})
+        for (const auto *places : {&summer, &winter}) {
+            CAPTURE(evo::ground_mode_name(mode));
+            CAPTURE((places == &summer));
+            settings.ground.mode = mode;
+            auto world = south_from(settings, *places);
+            const auto season = [&] {
+                double sum = 0;
+                for (const auto &creature : world.creatures())
+                    sum += static_cast<double>(world.season(creature.position).value_or(0));
+                return sum / static_cast<double>(world.creatures().size());
+            };
+            const auto usual = season();
+            REQUIRE(usual == doctest::Approx(places == &summer ? 1.425 : 0.775));
+            run(world, static_cast<int>(ticks_of(year)));
+            REQUIRE(world.creatures().size() == places->size());
+            CHECK(season() == doctest::Approx(usual).epsilon(0.1));
+            const auto barren = world.ground() ? world.ground()->state().barren : 0;
+            const auto fallen = static_cast<double>(world.food().size() + world.tally().eaten + barren);
+            CHECK(fallen == doctest::Approx(120 * static_cast<double>(year)).epsilon(0.03));
+            if (places == &winter) {
+                const auto by_summer =
+                    std::ranges::count_if(world.food(), [](auto at) { return at.x < 100; });
+                CHECK(static_cast<double>(by_summer) / static_cast<double>(world.food().size()) ==
+                      doctest::Approx(1.5 / (5 * usual)).epsilon(0.05));
+            }
+        }
+}
+
+TEST_CASE(
+    "in the large world food around a home keeps its winter, and only that around creatures is evened out "
+    "(#632)") {
+    constexpr float year = 80, rate = 30;
+    auto settings = bare(1, 0);
+    settings.habitat = evo::Habitat::regions;
+    settings.half_extents = evo::WorldSettings{}.half_extents;
+    settings.settling = true;
+    settings.material_per_second = 0;
+    settings.rest_cost = 0;
+    settings.lifespan = 1e6f;
+    settings.food_per_second = rate;
+    settings.food_limit = 100000;
+    settings.climate = seasons(year, 1, 1e6f);
+    const auto text = stored(evo::World(settings, 4, still()));
+    const std::string before_fires = "\ntally 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    const auto in_winter = [&](const std::string &fires) {
+        auto world = restored(changed(text, before_fires + '0', before_fires + fires), settings);
+        food_in(world, year / 2);
+        const auto eaten = world.tally().eaten;
+        const auto fallen = food_in(world, year / 2);
+        return (fallen.south + fallen.north + static_cast<double>(world.tally().eaten - eaten)) /
+               static_cast<double>(rate * year / 2);
+    };
+    CHECK(in_winter("0") == doctest::Approx(0.5).epsilon(0.08));
+    CHECK(in_winter("1") == doctest::Approx(0.7 * 0.5 + 0.3).epsilon(0.08));
 }
 
 TEST_CASE("a patch lives as many pieces with seasons as without, and stands still while the world is full "
