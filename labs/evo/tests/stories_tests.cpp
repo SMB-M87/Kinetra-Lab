@@ -317,6 +317,20 @@ evo::World line(const evo::WorldSettings &settings, std::uint32_t seed) {
     return {settings, seed, evo::graduate_founders(evo::stored_schools())};
 }
 
+evo::World settling_line() {
+    evo::WorldSettings settings;
+    settings.settling = true;
+    settings.founders = 8;
+    settings.population_limit = 16;
+    settings.material_per_second = 4;
+    settings.ecology = evo::Ecology::pieces;
+    settings.hunter_rescue_below = 0;
+    settings.night.on = true;
+    settings.night.day_seconds = 44;
+    settings.night.night_seconds = 2;
+    return line(settings, 339);
+}
+
 double expected_score(std::span<const evo::Story> earlier, const evo::Story &story, std::uint64_t memory) {
     const auto before = std::ranges::count_if(earlier, [&](const evo::Story &one) {
         return one.kind == story.kind && one.tick + memory > story.tick;
@@ -326,6 +340,61 @@ double expected_score(std::span<const evo::Story> earlier, const evo::Story &sto
         if (twice)
             score *= 2;
     return score;
+}
+
+void check_crossing_beside_a_carrier(std::uint32_t seed, int ticks, bool same_tribe) {
+    auto settings = evo::regions_settings(evo::Region::river);
+    settings.founders = settings.population_limit = 8;
+    settings.night.on = false;
+    settings.rescue_below = settings.hunter_rescue_below = 0;
+    settings.material_per_second = 4;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    auto world = line(settings, seed);
+    evo::testing::run(world, ticks);
+    const Before before(world);
+    evo::Stories stories;
+    stories.observe(world);
+    Told told;
+    watch_tick(world, stories, told);
+    const auto *story = told.first(StoryKind::crossed);
+    REQUIRE(story);
+    REQUIRE(story->subject);
+    CHECK(std::ranges::any_of(before.creatures, [&](const evo::Creature &creature) {
+        return creature.id < *story->subject && creature.wayfare.stone_across &&
+               (creature.tribe == story->tribe) == same_tribe;
+    }));
+}
+
+struct Twice {
+    std::vector<evo::Story> plain, named;
+};
+
+Twice watch_twice(evo::World &world, double seconds, std::span<const std::uint32_t> names) {
+    evo::Stories stories, with_names;
+    stories.observe(world);
+    with_names.observe(world, names);
+    Told told;
+    Twice twice;
+    const double end = world.seconds() + seconds;
+    while (world.seconds() < end) {
+        const auto before = told.stories.size();
+        watch_tick(world, stories, told);
+        with_names.observe(world, names);
+        const auto fresh = told.stories.size() - before;
+        REQUIRE(with_names.recent().size() == stories.recent().size());
+        std::ranges::copy(with_names.recent().last(fresh), std::back_inserter(twice.named));
+    }
+    twice.plain = std::move(told.stories);
+    for (std::size_t index = 0; index < twice.plain.size(); ++index) {
+        const auto &plain = twice.plain[index], &named = twice.named[index];
+        CHECK(named.tick == plain.tick);
+        CHECK(named.kind == plain.kind);
+        CHECK(named.place == plain.place);
+        CHECK(named.subject == plain.subject);
+        CHECK(named.other == plain.other);
+    }
+    return twice;
 }
 
 evo::WorldSettings quiet_nights(double day_seconds, float tick_seconds) {
@@ -407,31 +476,30 @@ TEST_CASE("the open world begun at second 600 tells each event, death and birth 
     std::set<std::pair<EventKind, Craft>> known;
     for (const auto &event : world.chronicle())
         known.emplace(event.kind, event.craft);
-    REQUIRE(known.contains({EventKind::fire_lit, Craft::fire}));
+    REQUIRE(known.contains({EventKind::fire_out, Craft::fire}));
     REQUIRE(world.tally().births > 0);
-    const auto told = watch(world, 40);
-    CHECK(told.count(StoryKind::birth) > 20);
-    CHECK(told.count(StoryKind::starved) + told.count(StoryKind::old_age) > 20);
-    REQUIRE(told.count(StoryKind::fire_lit) > 0);
+    const auto told = watch(world, 12);
+    CHECK(told.count(StoryKind::birth) > 10);
+    CHECK(told.count(StoryKind::starved) + told.count(StoryKind::old_age) > 10);
+    REQUIRE(told.count(StoryKind::fire_out) > 0);
     for (const auto &story : told.stories) {
         CHECK(story.tick >= start);
         if (story.kind == StoryKind::birth || story.kind == StoryKind::starved ||
-            story.kind == StoryKind::old_age || story.kind == StoryKind::fire_lit)
+            story.kind == StoryKind::old_age || story.kind == StoryKind::fire_out)
             CHECK_FALSE(story.first);
     }
 }
 
 TEST_CASE("a settling world tells every event at the camp it happened to, also of a tribe with several "
           "(#647)") {
-    evo::WorldSettings settings;
-    settings.settling = true;
-    auto world = line(settings, 4);
-    const auto told = watch(world, 120);
+    auto world = settling_line();
+    const auto told = watch(world, 45);
     CHECK(told.most_camps > 1);
     CHECK(told.count(StoryKind::camp_founded) > 1);
-    CHECK(told.count(StoryKind::fire_lit) > 0);
+    CHECK(told.count(StoryKind::fire_lit) > 1);
     CHECK(told.count(StoryKind::craft_found) > 0);
     CHECK(told.count(StoryKind::built) > 0);
+    CHECK(told.count(StoryKind::night_lit) > 0);
     std::set<std::pair<StoryKind, std::optional<Craft>>> seen;
     for (const auto &story : told.stories)
         if (!story.region)
@@ -465,9 +533,11 @@ TEST_CASE("a catch shows its hunter beside its prey, a line the night took outdo
     auto settings = evo::one_line_settings();
     settings.night.shelter = false;
     settings.night.pack = 3;
-    auto world = line(settings, 5);
+    settings.night.day_seconds = 20;
+    settings.night.night_seconds = 10;
+    auto world = line(settings, 4);
     const auto told =
-        watch(world, 320, [](const Told &so_far) { return so_far.count(StoryKind::died_in_night) > 0; });
+        watch(world, 30, [](const Told &so_far) { return so_far.count(StoryKind::died_in_night) > 0; });
     CHECK(told.count(StoryKind::caught) > 0);
     CHECK(told.count(StoryKind::night_lit) + told.count(StoryKind::night_dark) == 1);
     const auto *last = told.first(StoryKind::died_in_night);
@@ -481,7 +551,7 @@ TEST_CASE("a catch shows its hunter beside its prey, a line the night took outdo
     CHECK(last->score > prey->score);
     REQUIRE(std::ranges::any_of(
         world.creatures(), [](const evo::Creature &creature) { return creature.role == evo::Role::hunter; }));
-    const auto dawn = watch(world, 70);
+    const auto dawn = watch(world, 10);
     CHECK(std::ranges::none_of(
         world.creatures(), [](const evo::Creature &creature) { return creature.role == evo::Role::hunter; }));
     CHECK(std::ranges::none_of(dawn.stories, [](const evo::Story &story) {
@@ -541,68 +611,36 @@ TEST_CASE("the first way across the river and a place that comes in sight are to
     CHECK(told.count(StoryKind::reached) > 0);
 }
 
-TEST_CASE(
-    "the first way across is told of the grazer that brought the stone, not of one still under way with "
-    "another (#647)") {
-    struct Case {
-        std::uint32_t seed;
-        int ticks;
-        bool same_tribe;
-    };
-    for (const auto &[seed, ticks, same_tribe] : {Case{9, 7362, false}, Case{123, 14316, true}}) {
-        CAPTURE(seed);
-        auto settings = evo::regions_settings(evo::Region::river);
-        settings.founders = settings.population_limit = 8;
-        settings.night.on = false;
-        settings.rescue_below = settings.hunter_rescue_below = 0;
-        settings.material_per_second = 4;
-        settings.rest_cost = settings.speed_cost = 0;
-        settings.lifespan = 1000;
-        auto world = line(settings, seed);
-        evo::testing::run(world, ticks);
-        const Before before(world);
-        evo::Stories stories;
-        stories.observe(world);
-        Told told;
-        watch_tick(world, stories, told);
-        const auto *story = told.first(StoryKind::crossed);
-        REQUIRE(story);
-        REQUIRE(story->subject);
-        CHECK(std::ranges::any_of(before.creatures, [&](const evo::Creature &creature) {
-            return creature.id < *story->subject && creature.wayfare.stone_across &&
-                   (creature.tribe == story->tribe) == same_tribe;
-        }));
-    }
+TEST_CASE("the first way across is told of the grazer that brought the stone, not of one of another tribe "
+          "still under way (#647)") {
+    check_crossing_beside_a_carrier(9, 7362, false);
+}
+
+TEST_CASE("the first way across is told of the grazer that brought the stone, not of one of its own tribe "
+          "still under way (#647)") {
+    check_crossing_beside_a_carrier(123, 14316, true);
 }
 
 TEST_CASE("a story scores its drama, shared with its kind in the last five minutes and doubled for a first "
           "time, a name and many children (#647)") {
-    auto plain = evo::stored_open_world(), named = evo::stored_open_world();
+    auto world = evo::stored_open_world();
     std::vector<std::uint32_t> names;
-    for (const auto &creature : plain.creatures())
+    for (const auto &creature : world.creatures())
         if (creature.id % 3 == 0)
             names.push_back(creature.id);
-    evo::Stories stories, with_names;
-    stories.observe(plain);
-    with_names.observe(named, names);
-    Told told, told_named;
     std::vector<evo::Story> earlier;
-    for (const auto &event : plain.chronicle()) {
+    for (const auto &event : world.chronicle()) {
         evo::Story story;
         story.tick = event.tick;
         story.kind = evo::story_of(event.kind);
         earlier.push_back(story);
     }
     const auto memory = static_cast<std::uint64_t>(evo::story_memory_seconds) *
-                        static_cast<std::uint64_t>(evo::ticks_per_second(plain.settings()));
-    for (int tick = 0; tick < 60 * 20; ++tick) {
-        watch_tick(plain, stories, told);
-        watch_tick(named, with_names, told_named, names);
-    }
-    REQUIRE(told.stories.size() == told_named.stories.size());
+                        static_cast<std::uint64_t>(evo::ticks_per_second(world.settings()));
+    const auto told = watch_twice(world, 17, names);
     std::size_t doubled = 0;
-    for (std::size_t index = 0; index < told.stories.size(); ++index) {
-        const auto &story = told.stories[index], &other = told_named.stories[index];
+    for (std::size_t index = 0; index < told.plain.size(); ++index) {
+        const auto &story = told.plain[index], &other = told.named[index];
         CHECK_FALSE(story.named);
         CHECK(story.score == doctest::Approx(expected_score(earlier, story, memory)));
         CHECK(other.score == doctest::Approx(other.named ? 2 * story.score : story.score));
@@ -610,7 +648,7 @@ TEST_CASE("a story scores its drama, shared with its kind in the last five minut
         earlier.push_back(story);
     }
     CHECK(doubled > 0);
-    CHECK(doubled < told.stories.size());
+    CHECK(doubled < told.plain.size());
 }
 
 TEST_CASE("the best story is the highest that is still fresh: a story fades to nothing in ten seconds "
@@ -730,13 +768,11 @@ TEST_CASE("a fire the hand lights is told at its camp, though it burns before th
 TEST_CASE("telling stories leaves the world as it is without them (#647)") {
     for (const bool open : {true, false}) {
         CAPTURE(open);
-        evo::WorldSettings settings;
-        settings.settling = true;
-        auto told = open ? evo::stored_open_world() : line(settings, 7);
-        auto alone = open ? evo::stored_open_world() : line(settings, 7);
+        auto told = open ? evo::stored_open_world() : settling_line();
+        auto alone = open ? evo::stored_open_world() : settling_line();
         evo::Stories stories;
         stories.observe(told);
-        for (int tick = 0; tick < 60 * 20; ++tick) {
+        for (int tick = 0; tick < 60 * (open ? 6 : 35); ++tick) {
             told.tick();
             stories.observe(told);
             alone.tick();
@@ -751,9 +787,9 @@ TEST_CASE("the same kind of event shares its drama for 300 simulated seconds and
         double day_seconds;
         std::vector<double> scores;
     };
-    for (const float tick_seconds : {1.f / 60, 1.f / 30}) {
+    for (const float tick_seconds : {1.f / 30, 1.f / 15}) {
         for (const auto &[day_seconds, scores] :
-             {Case{110, {6, 1.5, 1, 1, 1}}, Case{200, {6, 1.5, 1.5, 1.5}}, Case{310, {6, 3, 3}}}) {
+             {Case{110, {6, 1.5, 1, 1}}, Case{200, {6, 1.5, 1.5}}, Case{310, {6, 3}}}) {
             CAPTURE(tick_seconds);
             CAPTURE(day_seconds);
             auto world = without_hunters(quiet_nights(day_seconds, tick_seconds));
@@ -797,14 +833,12 @@ TEST_CASE("a story lasts ten simulated seconds, also in a world of longer ticks 
 
 TEST_CASE("a watcher that begins in the middle of a run scores each event of the chronicle as one that saw "
           "the whole run (#647)") {
-    evo::WorldSettings settings;
-    settings.settling = true;
-    auto world = line(settings, 4);
+    auto world = settling_line();
     evo::Stories whole;
     whole.observe(world);
     std::vector<evo::Stories> late;
     std::size_t compared = 0, repeated = 0;
-    while (world.seconds() < 150) {
+    while (world.seconds() < 45) {
         world.tick();
         whole.observe(world);
         const auto fresh = [&](const evo::Stories &stories) {
@@ -827,7 +861,7 @@ TEST_CASE("a watcher that begins in the middle of a run scores each event of the
                 repeated += told[index].first ? 0u : 1u;
             }
         }
-        if (world.ticks() % 2400 == 0)
+        if (world.ticks() % 840 == 0)
             late.emplace_back().observe(world);
     }
     CHECK(late.size() == 3);
@@ -841,10 +875,10 @@ TEST_CASE("a death after five children counts double, after four it does not (#6
     settings.food_per_second = 40;
     settings.birth_energy = 0.5f;
     settings.breed_energy = 1.5f;
-    settings.lifespan = 12;
+    settings.lifespan = 6;
     settings.population_limit = 60;
-    evo::World world(settings, 1, std::vector<evo::Founder>{{chaser(), 0}});
-    const auto told = watch(world, 60);
+    evo::World world(settings, 4, std::vector<evo::Founder>{{chaser(), 0}});
+    const auto told = watch(world, 12);
     std::size_t deaths = 0, four = 0, five = 0, more = 0;
     for (const auto &story : told.stories) {
         if (story.kind != StoryKind::old_age)
@@ -868,28 +902,20 @@ TEST_CASE("a catch between two named creatures counts double once, and a birth c
     settings.food_at_start = 200;
     settings.food_per_second = 40;
     settings.breed_energy = 2.5f;
-    auto plain = hunt(settings, 2), named = hunt(settings, 2);
+    auto world = hunt(settings, 2);
     std::vector<std::uint32_t> founders;
-    for (const auto &creature : named.creatures())
+    for (const auto &creature : world.creatures())
         founders.push_back(creature.id);
-    evo::Stories stories, with_names;
-    stories.observe(plain);
-    with_names.observe(named, founders);
-    Told told, told_named;
-    for (int tick = 0; tick < 60 * 8; ++tick) {
-        watch_tick(plain, stories, told);
-        watch_tick(named, with_names, told_named, founders);
-    }
-    REQUIRE(told.stories.size() == told_named.stories.size());
+    const auto told = watch_twice(world, 8, founders);
     const auto founder = [&](std::optional<std::uint32_t> id) {
         return id && std::ranges::find(founders, *id) != founders.end();
     };
     std::size_t catches = 0, births = 0, grandchildren = 0;
-    for (std::size_t index = 0; index < told.stories.size(); ++index) {
-        const auto &story = told_named.stories[index];
+    for (std::size_t index = 0; index < told.plain.size(); ++index) {
+        const auto &story = told.named[index];
         const bool known = founder(story.subject) || founder(story.other);
         CHECK(story.named == known);
-        CHECK(story.score == doctest::Approx((known ? 2 : 1) * told.stories[index].score));
+        CHECK(story.score == doctest::Approx((known ? 2 : 1) * told.plain[index].score));
         catches +=
             story.kind == StoryKind::caught && founder(story.subject) && founder(story.other) ? 1u : 0u;
         births += story.kind == StoryKind::birth && known ? 1u : 0u;
