@@ -250,6 +250,17 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([c.label for c in commands], ["docs", "copies", "comments", "logic io"])
         self.assertEqual(commands[1].argv[-2:], ["--term", "old word"])
 
+    def test_code_runs_the_test_input_check_as_ci_does(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        in_ci = re.search(r"run: >-\n((?: +[^\n]*\n)*? +python3 \S*check_test_input\.py[^\n]*\n(?: +[^\n]+\n)*)", workflow)
+        self.assertIsNotNone(in_ci)
+        for path in ("labs/dotio/tests/session_tests.cpp", "tools/capture/capture.cpp", "unknown/file.cpp"):
+            with self.subTest(path=path):
+                commands = vi.commands_for(plan_for([path]), "origin/main", [], "dev", False)
+                checks = [c for c in commands if c.label == "test input"]
+                self.assertEqual([c.argv for c in checks], [in_ci.group(1).split()])
+                self.assertEqual(checks[0].optional, "")
+
     def test_graphics_rows_run_only_when_asked(self):
         rows = [row for row in LAB_ROWS if row.applies("labs/dotio/src/presentation/renderer.cpp")]
         for graphics in (False, True):

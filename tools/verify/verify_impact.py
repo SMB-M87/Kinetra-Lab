@@ -12,10 +12,10 @@ pointer is classified by its Kinetra range, with Kinetra's table in the same for
 external/Kinetra/tools/verify/impact.md when it exists. A path that no row names is Full.
 The tests of one preset take several ctest commands when one regex would pass CTest's group limit.
 
---run runs the commands: the docs, copies and comments checks, then the builds and tests of the
-dev rows. The graphics rows configure, build and test only with --graphics, and the fuzz rows,
-which need Clang with libFuzzer, only with --fuzz. Exit status: 0, or 1 when a check failed
-under --run (2 on a usage, table or Git error).
+--run runs the commands: the docs, copies, comments and logic I/O checks, then, above the Docs
+level, the test input check and the builds and tests of the dev rows. The graphics rows configure,
+build and test only with --graphics, and the fuzz rows, which need Clang with libFuzzer, only with
+--fuzz. Exit status: 0, or 1 when a check failed under --run (2 on a usage, table or Git error).
 """
 
 from __future__ import annotations
@@ -37,6 +37,16 @@ KINETRA = "external/Kinetra"
 KINETRA_TABLE = Path("tools/verify/impact.md")
 NEEDS_BUILD = Path("tools/release/needs_build.sh")
 PATTERN_NAMES = ("docs", "read_anyway", "kinetra_unread", "kinetra_read_anyway")
+TEST_INPUT = (
+    "launcher/tests",
+    "labs/demo/tests",
+    "labs/dotio/tests",
+    "labs/i4sim/tests",
+    "labs/reversi/tests",
+    "labs/skatepark/tests",
+    "labs/shared/tests",
+    "tools/capture",
+)
 HEADER = ["Area", "Paths", "Level", "Preset", "Targets", "CTest regex", "Note"]
 
 
@@ -316,6 +326,7 @@ def commands_for(
     commands.append(Command(["python3", f"{KINETRA}/tools/check_comments.py", "--root", ".", "--base", base], label="comments"))
     commands.append(Command(["python3", "tools/logic_io/check_logic_io.py", "--base", base], label="logic io"))
     if plan.level != "Docs":
+        commands.append(Command(["python3", f"{KINETRA}/tools/check_test_input.py", *TEST_INPUT], label="test input"))
         commands += build_and_test(plan.lab_rows(), ".", dev_preset, graphics, fuzz)
         commands += build_and_test(plan.kinetra_rows, KINETRA, dev_preset, graphics, fuzz)
     return commands
