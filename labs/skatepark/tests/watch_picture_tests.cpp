@@ -77,7 +77,7 @@ TEST_CASE("The watched rider is drawn in the middle in a shirt of their own, and
             screen.frames(150);
             const auto *watch = screen.session->watch();
             REQUIRE(watch->chosen() == rider);
-            const auto &body = watch->seen().at(rider).body;
+            const auto body = watch->seen().at(rider).body;
             const auto eye = skatepark::eye_camera(watch->eye(), size);
             const auto chest = eye.screen(
                 kinetra::lerp(body.at(skatepark::Joint::chest), body.at(skatepark::Joint::pelvis), 0.2f));
