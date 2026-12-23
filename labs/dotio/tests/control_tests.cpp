@@ -1,4 +1,5 @@
 #include "dotio/control.h"
+#include "dotio/testing/worlds.h"
 #include "kinetra_lab/record.h"
 
 #include <kinetra/control/interpreter.h>
@@ -521,6 +522,68 @@ TEST_CASE("observe names the ally with its state and health, and the cages near 
     CHECK(ally.at("health").integer() == dotio::Ally::full_hits - 1);
     CHECK(ally.at("max_health").integer() == dotio::Ally::full_hits);
     CHECK(after.at("cages").array().front().at("empty").boolean());
+}
+
+TEST_CASE("observe tells where an announced hunter comes from and in how many seconds, then the hunter "
+          "itself (#479)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    const auto seen = [&] { return kinetra::parse_json(*control.execute("observe")).at("data"); };
+    CHECK(seen().at("hunter").is_null());
+    world.get_player().body.position.x += 4000;
+    REQUIRE(world.stream_around_player().x != 0);
+    world.get_player().body.position = world.cages().all().front().position;
+    dotio::testing::call_hunter(world);
+    const auto from = dotio::to_world(world.place_of(world.hunts().call()->from) + world.world_offset());
+    const auto called = seen().at("hunter");
+    CHECK(called.at("x").number() == doctest::Approx(from.x));
+    CHECK(called.at("y").number() == doctest::Approx(from.y));
+    CHECK(called.at("seconds").number() == doctest::Approx(12));
+    dotio::testing::send_hunter(world, world.get_player().body.position + kinetra::Vec2{300, 0});
+    const auto after = seen();
+    CHECK(after.at("hunter").is_null());
+    const auto &enemies = after.at("enemies").array();
+    const auto hunter = std::ranges::find_if(
+        enemies, [](const auto &enemy) { return enemy.at("state").text() == "HUNT"; });
+    REQUIRE(hunter != enemies.end());
+    CHECK(hunter->at("hits").integer() == 6 * dotio::difficulty_presets[2].enemy_hits);
+    CHECK(hunter->at("radius").number() == doctest::Approx(1.08));
+}
+
+TEST_CASE("a round that the hunter ends has the reason hunter (#479)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    auto &world = run.application().simulation();
+    world.end_round(dotio::DeathCause::hunter, {1, 0});
+    CHECK(dotio::round_outcome(world).reason == "hunter");
+}
+
+TEST_CASE("a branch keeps an announced hunter and a living one, and its search plays on as the run's "
+          "(#479)") {
+    for (const bool lives : {false, true}) {
+        CAPTURE(lives);
+        dotio::ControlledRun run(42, dotio::Difficulty::hard);
+        run.application().debug = run.application().invulnerable = true;
+        kinetra::ControlInterpreter control(run.target());
+        control.execute("view 1280 720");
+        auto &world = run.application().simulation();
+        dotio::testing::call_hunter(world);
+        if (lives)
+            dotio::testing::send_hunter(world, world.place_of(world.hunts().call()->from)).hits_remaining = 4;
+        const auto branch = run.branch(77);
+        auto &copied = branch->application().simulation();
+        CHECK(copied.hunts().call() == world.hunts().call());
+        CHECK(copied.hunts().slot() == world.hunts().slot());
+        CHECK(bool(copied.hunter()) == lives);
+        CHECK(copied.hunter() == (lives ? &copied.get_enemies()[*copied.hunts().slot()] : nullptr));
+        world.roll_anew(77);
+        for (int frame = 0; frame < 900; ++frame) {
+            run.frame();
+            branch->frame();
+        }
+        CHECK(world.hunter());
+        CHECK(branch->fingerprint() == run.fingerprint());
+    }
 }
 
 TEST_CASE("observe and a held shoot stay in one frame when the world recenters under the player") {

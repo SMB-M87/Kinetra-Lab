@@ -50,6 +50,7 @@ std::unique_ptr<Simulation> spawning_world(std::uint32_t seed, Difficulty diffic
     world->initialize(seed, difficulty);
     world->settings().first_elite_share = first;
     world->settings().later_elite_share = later;
+    world->settings().first_hunter_seconds = 1e9f;
     return world;
 }
 

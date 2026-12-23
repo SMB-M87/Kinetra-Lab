@@ -2,6 +2,7 @@
 #include "dotio/difficulty.h"
 #include "dotio/killcam.h"
 #include "dotio/round.h"
+#include "dotio/testing/worlds.h"
 
 #include <kinetra/view/camera.h>
 
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 using namespace dotio;
@@ -271,6 +273,29 @@ TEST_CASE("the killcam shows the player free an ally again, in the same tick (#4
     CHECK(shown_free >= freed);
     CHECK(shown_free <= freed + 2);
     CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
+}
+
+TEST_CASE("the killcam shows the hunter come and the touch that ends the round (#479)") {
+    std::optional<Run> run;
+    for (std::uint32_t seed = 1; seed < 40; ++seed) {
+        run.emplace(seed, Difficulty::hard);
+        auto &world = run->application.simulation();
+        world.settings().active_spawn_limit = 0;
+        world.settings().first_hunter_seconds = 13;
+        world.get_player().health = 25;
+        if (run->until_death(60 * 60) && world.round_over()->cause == DeathCause::hunter)
+            break;
+    }
+    REQUIRE(run->application.simulation().round_over());
+    REQUIRE(run->application.simulation().round_over()->cause == DeathCause::hunter);
+    REQUIRE(run->killcam.start(run->application));
+    int seen = 0;
+    while (run->killcam.progress() < 1) {
+        run->killcam.advance(1.0 / 60);
+        seen += run->killcam.shown()->simulation().hunter() != nullptr;
+    }
+    CHECK(seen > 30);
+    CHECK(run->killcam.shown()->fingerprint() == run->application.fingerprint());
 }
 
 TEST_CASE("starting and playing the killcam leaves the live run as it was at the death (#477)" *

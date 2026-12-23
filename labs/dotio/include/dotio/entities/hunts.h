@@ -25,6 +25,7 @@ class Hunts {
     struct Call {
         math::GridEntry from;
         double arrives{};
+        friend bool operator==(const Call &, const Call &) = default;
     };
 
     const std::optional<Call> &call() const { return call_; }

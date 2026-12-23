@@ -60,20 +60,10 @@ void quiet(Simulation &world) {
 }
 
 Enemy &hunted(Simulation &world, Vec2 from) {
-    const auto [first, later] =
-        std::pair{world.settings().first_hunter_seconds, world.settings().later_hunter_seconds};
-    world.settings().first_hunter_seconds = 0;
-    while (!world.hunter())
-        stream(world, 4);
-    world.settings().first_hunter_seconds = first;
-    world.settings().later_hunter_seconds = later;
-    world.clear_moments();
-    auto &hunter = *world.hunter();
+    auto &hunter = testing::send_hunter(world, from);
     for (auto &enemy : world.get_enemies())
         if (&enemy != &hunter)
             enemy.is_active = false;
-    hunter.body.position = from;
-    hunter.target = world.get_player().body.position;
     return hunter;
 }
 
@@ -672,6 +662,31 @@ TEST_CASE("the window that follows a running player never drops the hunter (#479
             REQUIRE(std::abs(away.y) < viewport.y * 5);
         }
         CHECK(shifts >= 2);
+    }
+}
+
+TEST_CASE("a full table of enemies takes no hunter away to make room, and one still comes (#479)") {
+    auto world = seeded();
+    testing::open_map(world->grid());
+    const auto player = world->get_player().body.position;
+    const auto park = [&](float away) {
+        for (std::size_t slot = 0; slot < world->get_enemies().get_capacity(); ++slot)
+            if (auto &enemy = world->get_enemies()[slot]; !enemy.hunter()) {
+                testing::wake(*world, slot, player + Vec2{away, float(slot)});
+                enemy.frozen = true;
+            }
+    };
+    park(5900);
+    auto &hunter = testing::send_hunter(*world, player + Vec2{7000, 0});
+    const auto generation = hunter.generation();
+    for (int spawn = 0; spawn < 40; ++spawn) {
+        park(5900);
+        hunter.body.position = player + Vec2{7000, 0};
+        hunter.frozen = true;
+        stream(*world, 2);
+        REQUIRE(world->hunter() == &hunter);
+        REQUIRE(hunter.generation() == generation);
+        REQUIRE_FALSE(hunter.frozen);
     }
 }
 

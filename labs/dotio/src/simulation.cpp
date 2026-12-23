@@ -163,7 +163,7 @@ void Simulation::make_room_for_spawn(kinetra::Vec2 center, kinetra::Vec2 active_
             continue;
         }
         const auto offset = enemy.body.position - center;
-        if (enemy.frozen && (std::abs(offset.x) > active_half.x || std::abs(offset.y) > active_half.y))
+        if (enemy.frozen && !enemy.hunter() && (std::abs(offset.x) > active_half.x || std::abs(offset.y) > active_half.y))
             parked.push_back({kinetra::length(offset), slot});
     }
     table_filled_ = table_filled_ || room == 0;

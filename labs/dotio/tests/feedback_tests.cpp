@@ -240,6 +240,15 @@ TEST_CASE("a freed ally rings where its cage stands, and a fallen one says ALLY 
     CHECK_FALSE(arena.feedback.pop().started());
 }
 
+TEST_CASE("an announced hunter gives no ring where it waits, and a fallen one its kill ring (#479)") {
+    Arena arena;
+    dotio::testing::call_hunter(*arena.world);
+    REQUIRE(arena.kinds() == Kinds{MomentKind::hunter_called});
+    arena.frame();
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.pop().started());
+}
+
 TEST_CASE("ALLY DOWN does not take the place of ROUND OVER (#480)") {
     Arena arena;
     arena.world->free_ally({.cell = {1, 1}, .position = arena.player() + Vec2{200, 0}});

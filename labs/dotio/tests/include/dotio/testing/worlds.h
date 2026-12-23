@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dotio/entities/enemy.h"
+#include "dotio/entities/hunts.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/simulation.h"
 
@@ -128,6 +129,28 @@ inline std::unique_ptr<Simulation> walled_world(std::uint32_t seed = 42) {
     carve(world->grid(), 150, 150, 150, 150);
     world->get_player().body.position = cell_center(150, 150);
     return world;
+}
+
+inline void call_hunter(Simulation &world, kinetra::Vec2 half = {640, 360}) {
+    const float first = world.settings().first_hunter_seconds;
+    world.settings().first_hunter_seconds = 0;
+    world.stream_enemies(world.get_player().body.position, half, half * 9, half * 12.5f, 0);
+    world.settings().first_hunter_seconds = first;
+    if (!world.hunts().call())
+        throw std::logic_error("No hunter was announced");
+}
+
+inline Enemy &send_hunter(Simulation &world, kinetra::Vec2 position, kinetra::Vec2 half = {640, 360}) {
+    call_hunter(world, half);
+    const float wait = float(Hunts::notice_seconds) + 1;
+    world.stream_enemies(world.get_player().body.position, half, half * 9, half * 12.5f, wait);
+    if (!world.hunter())
+        throw std::logic_error("No hunter came");
+    auto &hunter = *world.hunter();
+    hunter.body.position = position;
+    hunter.target = world.get_player().body.position;
+    world.clear_moments();
+    return hunter;
 }
 
 inline Enemy &wake(Simulation &world, std::size_t slot, kinetra::Vec2 position) {
