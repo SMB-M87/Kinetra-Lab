@@ -182,6 +182,25 @@ void BlueprintSession::restart() {
         awaiting_start_ = !simulation_->running();
 }
 
+bool BlueprintSession::change_floor(Blueprint floor) {
+    if (scenario_) {
+        show_for_a_while("A run with a scenario keeps its floor");
+        return false;
+    }
+    try {
+        auto changed = changed_floor(*simulation_, std::move(floor));
+        const bool differs = changed.floor_changes().size() != simulation_->floor_changes().size();
+        simulation_ = std::move(changed);
+        if (differs)
+            ++generation_;
+        clear_message();
+        return true;
+    } catch (const std::exception &e) {
+        show_for_a_while(e.what());
+        return false;
+    }
+}
+
 bool BlueprintSession::restart_when_due() {
     if (!scenario_ || scenario_->repeat != ScenarioRepeat::restart || !restart_timer_.due(*simulation_))
         return false;
