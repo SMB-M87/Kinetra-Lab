@@ -217,6 +217,30 @@ foreach(option carcasses growth)
     endif()
 endforeach()
 
+foreach(name plain off)
+    set(switched)
+    if(name STREQUAL off)
+        set(switched --carcasses off --growth off)
+    endif()
+    execute_process(COMMAND "${PROGRAM}" --unschooled --settle --seed 4 ${switched} --seconds 20
+            --save-world "${TEST_DIR}/bodies-${name}.world"
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0 OR output MATCHES "Carcasses: on|Growth: on")
+        message(FATAL_ERROR "The world without carcasses and growth (${name}) failed:\n${output}")
+    endif()
+endforeach()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${TEST_DIR}/bodies-plain.world"
+        "${TEST_DIR}/bodies-off.world" RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "Carcasses and growth that are switched off changed the world")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/bodies-plain.world" --carcasses on --growth on
+        --seconds 1
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nCarcasses: on, " OR NOT output MATCHES "\nGrowth: on, ")
+    message(FATAL_ERROR "A stored world did not take carcasses and growth:\n${output}")
+endif()
+
 execute_process(COMMAND "${PROGRAM}" --open-world --ground on --seasons on --seconds 1
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 if(NOT result EQUAL 0 OR NOT output MATCHES "\nGround: on, " OR NOT output MATCHES "\nSeasons: on, ")
