@@ -535,7 +535,7 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 29);
+    REQUIRE(header.size() == 30);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
     CHECK(row[1] == "30");
@@ -552,6 +552,8 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     CHECK(header[28] == "slot_error");
     CHECK(std::stod(row[25]) == result.slot_error());
     CHECK(result.slot_error() > 0);
+    CHECK(header[29] == "clearance_shortfall");
+    CHECK(std::stof(row[26]) == result.clearance_shortfall);
     CHECK(std::stod(row[6]) == result.contact_seconds());
     CHECK(row[7] == std::to_string(result.contact_episodes));
     CHECK(row[8] == std::to_string(result.agent_contact_episodes));
@@ -578,19 +580,18 @@ TEST_CASE("the statistics give the mean of each variant and scenario over its se
     std::istringstream csv(read(directory / "statistics.csv"));
     std::string header, line;
     REQUIRE(std::getline(csv, header));
-    CHECK(
-        header ==
-        "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,contact_episodes,"
-        "agent_contact_episodes,player_contact_episodes,prop_contact_episodes,legs_per_min,"
-        "formation_error,slot_error,waiting_agent_s,legs_timed_out,deepest_overlap,avoidance_limited_agent_s,"
-        "turning_per_unit,peak_curvature,path_length_ratio,tick_us");
+    CHECK(header ==
+          "variant,scenario,runs,deep_overlaps,sweep_exhausted,contact_pair_s,contact_episodes,"
+          "agent_contact_episodes,player_contact_episodes,prop_contact_episodes,clearance_shortfall,"
+          "legs_per_min,formation_error,slot_error,waiting_agent_s,legs_timed_out,deepest_overlap,"
+          "avoidance_limited_agent_s,turning_per_unit,peak_curvature,path_length_ratio,tick_us");
     REQUIRE(std::getline(csv, line));
     const auto chaos = fields(line);
     REQUIRE(chaos.size() == fields(header).size());
     CHECK(chaos[0] == "reciprocal");
     CHECK(chaos[1] == "chaos");
     CHECK(chaos[2] == "2");
-    CHECK(std::stod(chaos[10]) ==
+    CHECK(std::stod(chaos[11]) ==
           doctest::Approx((results[0].legs_per_minute() + results[1].legs_per_minute()) / 2).epsilon(1e-3));
     REQUIRE(std::getline(csv, line));
     CHECK(fields(line)[1] == "doorway");
@@ -646,6 +647,7 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
                           .agent_contact_episodes = 9,
                           .player_contact_episodes = 3,
                           .prop_contact_episodes = 5,
+                          .clearance_shortfall = 0.03125f,
                           .legs = 30,
                           .legs_timed_out = 1,
                           .formation_distance = 360,
@@ -662,8 +664,8 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     const BenchMetrics metrics;
     const auto read = metrics.values(line);
     REQUIRE(read.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{5,  2, 30, 5, 0.5,  3,   2,     1, 0.25, 1, 5000,
-                                       17, 9, 3,  5, 0.75, 2.5, 1.125, 4, 0,    0};
+    const std::vector<double> expected{5, 2, 30, 5,    0.5, 3,     2, 1, 0.25, 1, 5000,   17,
+                                       9, 3, 5,  0.75, 2.5, 1.125, 4, 0, 0,    0, 0.03125};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(read[m] == doctest::Approx(expected[m]));
@@ -893,7 +895,7 @@ TEST_CASE("the guarantee experiment gates agent pairs at zero in every run") {
         {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}])"));
 }
 
-TEST_CASE("the mutation check runs the guarantee's contact gate beside two faults in the guarantee") {
+TEST_CASE("the mutation check gates the clearance and contacts beside two faults in the guarantee") {
     const auto read = [](const char *name) {
         std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
         return nlohmann::json::parse(in);
@@ -904,7 +906,8 @@ TEST_CASE("the mutation check runs the guarantee's contact gate beside two fault
     for (const char *name : {"guarantee-mutation.json", "guarantee-mutation-smoke.json"}) {
         CAPTURE(name);
         const auto json = read(name);
-        CHECK(json.at("gates") == nlohmann::json::array({guarantee.at("gates").at(0)}));
+        const nlohmann::json clearance{{"metric", "clearance_shortfall"}, {"rule", "at_most"}, {"limit", 0}};
+        CHECK(json.at("gates") == nlohmann::json::array({clearance, guarantee.at("gates").at(0)}));
         CHECK(json.at("baseline") == "reciprocal");
         CHECK(json.at("variants").at("reciprocal") == guarantee.at("variants").at("reciprocal"));
         CHECK(json.at("variants").at("guaranteed") == guarantee.at("variants").at("guaranteed"));
@@ -921,6 +924,39 @@ TEST_CASE("the mutation check runs the guarantee's contact gate beside two fault
             CHECK(json.at("seeds") == guarantee.at("seeds"));
             CHECK(json.at("seconds") == guarantee.at("seconds"));
         }
+    }
+}
+
+TEST_CASE("the clearance shortfall is the clearance once two agents touch, and never more") {
+    const auto bench = adapter({"bottleneck"},
+                               {{"usual", "{}"},
+                                {"wide", R"({"motion": {"clearance": 0.1}})"},
+                                {"none", R"({"motion": {"clearance": 0}})"}},
+                               20);
+    const auto [runs, results] = run_all(bench, {1});
+    for (const auto &result : results)
+        CHECK(result.agent_contact_episodes > 0);
+    CHECK(results[0].clearance_shortfall == 0.05f);
+    CHECK(results[1].clearance_shortfall == 0.1f);
+    CHECK(results[2].clearance_shortfall == 0);
+}
+
+TEST_CASE("each fault in the guarantee falls short of the clearance in every seed of the smoke" *
+          doctest::test_suite("long")) {
+    std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / "guarantee-mutation-smoke.json");
+    const auto json = nlohmann::json::parse(in);
+    std::vector<std::pair<std::string, std::string>> variants;
+    for (const char *name : {"guaranteed", "drop-hard-constraint", "minimax-relaxation"})
+        variants.emplace_back(name, json.at("variants").at(name).dump());
+    const auto bench =
+        adapter(json.at("scenarios").get<std::vector<std::string>>(), variants, json.at("seconds"));
+    const auto [runs, results] = run_all(bench, json.at("seeds").get<std::vector<std::uint32_t>>());
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        const auto &variant = bench.variants()[runs[i].variant];
+        CAPTURE(variant.name);
+        CAPTURE(runs[i].seed);
+        const bool fault = variant.geometry.guarantee_mutation != kinetra::GuaranteeMutation::none;
+        CHECK((results[i].clearance_shortfall > 0) == fault);
     }
 }
 
