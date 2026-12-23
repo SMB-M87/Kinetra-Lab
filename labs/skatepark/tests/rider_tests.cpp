@@ -133,6 +133,21 @@ TEST_CASE("Left and right steer to the rider's left and right, forward and backw
     }
 }
 
+TEST_CASE("The faster the board rolls, the less a rider leans into a turn") {
+    const auto lean = [](float speed) {
+        Ride ride({ground()});
+        ride.roll(speed);
+        ride.go(0.3f, left);
+        return std::abs(ride.rider.state().board.axle_lean.front());
+    };
+    const float slow = lean(feel::turn_speed_slow);
+    const float between = lean((feel::turn_speed_slow + feel::turn_speed_fast) / 2);
+    const float fast = lean(feel::turn_speed_fast);
+    CHECK(slow > between + 0.05f);
+    CHECK(between > fast + 0.05f);
+    CHECK(fast > 0.05f);
+}
+
 TEST_CASE("Riding backwards, up pushes on in the way the rider goes") {
     Ride ride({ground()}, {.place = {10, 0}});
     ride.roll(-2);
