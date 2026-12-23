@@ -916,6 +916,38 @@ TEST_CASE("a run on a memory store, as a capture's, lists no scene of a person")
     CHECK(mine->text.find("No scene files yet") == 0);
 }
 
+TEST_CASE("MY SCENES starts a version 1 scene and one with waves, and says when a file is newer (#911)") {
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    options.store = store;
+    const auto file = [](int version, std::string_view name, const nlohmann::json &rules) {
+        return kinetra_lab::encode_scene(demo::scene_format, version, name, "",
+                                         {{"agents", {{-8, 0}}}, {"rules", rules}});
+    };
+    const nlohmann::json wave{
+        {"enter", {{"agents", 3}, {"area", {{-21, -6}, {-17, 0}}}, {"stops", {{19, -2}}}}}};
+    (void)store->write(
+        "demo/scenes/a.json",
+        R"({"format": "demo.scene", "version": 1, "name": "A", "data": {"agents": [[-8, 0]]}})");
+    (void)store->write("demo/scenes/b.json", file(2, "B", nlohmann::json::array({wave})));
+    (void)store->write("demo/scenes/c.json", file(3, "C", nlohmann::json::array()));
+    (void)store->write("demo/scenes/d.json", file(2, "D", nlohmann::json::array({{{"at", 2}}})));
+    const auto registrations = launcher::applications(options);
+    const auto *mine = row_named(demo_build(registrations), launcher::my_scenes_row);
+    REQUIRE(mine);
+    REQUIRE(mine->entries.size() == 4);
+    for (std::size_t scene = 0; scene < 2; ++scene) {
+        CAPTURE(mine->entries[scene].text);
+        REQUIRE(mine->entries[scene].configuration);
+        CHECK_FALSE(notice(start(registrations[demo_row], *mine->entries[scene].configuration)));
+    }
+    CHECK_FALSE(mine->entries[2].configuration);
+    CHECK(mine->entries[2].text.find("3 is newer than this build reads (2)") != std::string::npos);
+    CHECK_FALSE(mine->entries[3].configuration);
+    CHECK(mine->entries[3].text.find("/data/rules/0: needs an action") != std::string::npos);
+}
+
 TEST_CASE("a scene file given to the launcher starts its lab") {
     launcher::Options options{0, 42, 0};
     CHECK_THROWS_AS(launcher::scene_selection(options, launcher::applications(options)),
@@ -1592,8 +1624,8 @@ TEST_CASE("MY DATA's IMPORT puts a scene file of Demo under its scenes (#502, st
     CHECK(again.added == std::vector<std::string>{"demo/scenes/big-maze-2-2.json"});
     CHECK(store.read("demo/scenes/big-maze-2.json") == demo_text);
 
-    const auto demo_scenes =
-        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    const auto demo_scenes = kinetra_lab::user_scenes(store, "demo", demo::scene_format,
+                                                      demo::scene_migrations(), demo::read_scene_data);
     REQUIRE(demo_scenes.size() == 2);
     CHECK(demo_scenes[0].problems.empty());
 
@@ -1803,8 +1835,8 @@ TEST_CASE("MY DATA's IMPORT takes a file that starts with a byte-order mark (#47
     const auto scene = demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Marked", "");
     CHECK(launcher::import_file(store, mark + scene).added ==
           std::vector<std::string>{"demo/scenes/marked.json"});
-    const auto scenes =
-        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    const auto scenes = kinetra_lab::user_scenes(store, "demo", demo::scene_format, demo::scene_migrations(),
+                                                 demo::read_scene_data);
     REQUIRE(scenes.size() == 1);
     CHECK(scenes[0].problems.empty());
 

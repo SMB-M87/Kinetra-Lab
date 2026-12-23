@@ -1,0 +1,21 @@
+{
+  "format": "demo.scene",
+  "version": 2,
+  "name": "Waves",
+  "summary": "Groups come in on the left and leave on the right, past two who stay.",
+  "data": {
+    "agents": [],
+    "player": [-20, -12],
+    "props": false,
+    "radius": 0.45,
+    "rules": [
+      {"every": 7, "enter": {"agents": 10, "area": [[-21, -6.5], [-17, 0.5]], "stops": [[0, 0], [19, -2]]}},
+      {"at": 2, "every": 4.5, "times": 3, "enter": {"agents": 4, "area": [[-21, 4], [-17, 8]], "stops": [[19, 6]]}},
+      {"at": 0.5, "enter": {"agents": 2, "area": [[-4, 9], [4, 12]], "stops": [[0, 9]], "leave": false}}
+    ],
+    "walls": [
+      {"box": [0, -6.25], "half": [0.35, 2.25]},
+      {"circle": [6, 2], "radius": 1.5}
+    ]
+  }
+}
