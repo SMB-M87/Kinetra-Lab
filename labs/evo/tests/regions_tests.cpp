@@ -639,7 +639,7 @@ TEST_CASE("a stored large world of another layout, version or habitat is refused
           std::string::npos);
     CHECK(refusal(swapped("habitat regions", "habitat open")).find("must be the large world") !=
           std::string::npos);
-    CHECK(refusal(swapped("evo-world 11", "evo-world 12")).find("versions 2 to 11") != std::string::npos);
+    CHECK(refusal(swapped("evo-world 11", "evo-world 13")).find("versions 2 to 12") != std::string::npos);
 }
 
 TEST_CASE("the chronicle tells once when a grazer comes in sight of a place, and never of its start") {
