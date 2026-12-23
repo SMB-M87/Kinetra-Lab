@@ -4,7 +4,9 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <random>
 #include <vector>
 
 using skatepark::DetailLevel;
@@ -274,4 +276,87 @@ TEST_CASE("A window that holds the end of shading does not count towards a step"
     CHECK(device.levels.empty());
     device.run(always(0.100), 1.5);
     CHECK(device.levels == Levels{DetailLevel::low});
+}
+
+TEST_CASE("A frame time on a limit is not over it") {
+    const auto after = [](double time, bool shading) {
+        Device device;
+        device.shading = shading;
+        while (device.levels.empty() && device.seconds < 60)
+            device.frame(time);
+        return device.detail.level();
+    };
+    CHECK(after(0.0300, false) == DetailLevel::full);
+    CHECK(after(0.0301, false) == DetailLevel::mid);
+    CHECK(after(0.0450, false) == DetailLevel::mid);
+    CHECK(after(0.0451, false) == DetailLevel::low);
+    CHECK(after(0.0470, true) == DetailLevel::full);
+    CHECK(after(0.0471, true) == DetailLevel::low);
+}
+
+TEST_CASE("LOW stays when it is fifteen percent faster, and goes back when it is a little less") {
+    for (const bool shading : {false, true}) {
+        CAPTURE(shading);
+        Device helped;
+        helped.shading = shading;
+        helped.run({0.100, 0.100, 0.0849}, 120);
+        CHECK(helped.levels == Levels{DetailLevel::low});
+        Device wasted;
+        wasted.shading = shading;
+        wasted.run({0.100, 0.100, 0.0851}, 120);
+        CHECK(wasted.levels == Levels{DetailLevel::low, DetailLevel::full});
+    }
+}
+
+TEST_CASE("The time a hidden tab was away does not use up what the player is told") {
+    Device device;
+    while (device.levels.empty())
+        device.frame(0.040);
+    REQUIRE(device.detail.notice() == DetailNotice::lowered);
+    device.frame(steady);
+    device.frame(60);
+    CHECK(device.detail.notice() == DetailNotice::lowered);
+}
+
+TEST_CASE("Whatever the frames do, the picture goes up once at most, only to take a descent back") {
+    std::mt19937 random(1511);
+    const auto below = [&random](std::uint32_t limit) {
+        return static_cast<std::uint32_t>(random()) % limit;
+    };
+    std::size_t lowered = 0, taken_back = 0;
+    for (int run = 0; run < 400; ++run) {
+        CAPTURE(run);
+        PictureDetail detail;
+        double usual = 0.040;
+        bool counts = true, shading = false, went_back = false;
+        for (int frame = 0; frame < 3000; ++frame) {
+            if (below(150) == 0)
+                usual = 0.010 + 0.001 * below(120);
+            if (below(200) == 0)
+                counts = !counts;
+            if (below(400) == 0)
+                shading = !shading;
+            const double elapsed = below(40) == 0 ? 0.1 * below(30) : usual;
+            const auto before = detail.level();
+            detail.frame(elapsed, {.counts = counts, .shading = shading, .reads = true});
+            const auto after = detail.level();
+            if (after == before)
+                continue;
+            CAPTURE(frame);
+            CHECK(counts);
+            CHECK_FALSE(went_back);
+            if (after > before) {
+                CHECK(detail.notice() == DetailNotice::lowered);
+                CHECK((!shading || after == DetailLevel::low));
+                ++lowered;
+            } else {
+                CHECK(before == DetailLevel::low);
+                CHECK(detail.notice() == DetailNotice::put_back);
+                went_back = true;
+                ++taken_back;
+            }
+        }
+    }
+    CHECK(lowered > 100);
+    CHECK(taken_back > 20);
 }
