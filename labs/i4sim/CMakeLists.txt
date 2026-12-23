@@ -53,7 +53,8 @@ target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_lab_stor
 kinetra_i4sim_bundle_blueprints(kinetra_i4sim)
 kinetra_executable_icon(kinetra_i4sim)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/compare_view.cpp src/presentation/disruption_view.cpp src/presentation/end_report.cpp src/presentation/feedback.cpp src/presentation/hud.cpp
+    add_library(kinetra_i4sim_presentation src/presentation/blueprint_screen.cpp src/presentation/compare_view.cpp src/presentation/disruption_view.cpp src/presentation/end_report.cpp src/presentation/feedback.cpp
+        src/presentation/floor_editor.cpp src/presentation/floor_editor_view.cpp src/presentation/hud.cpp
         src/presentation/session.cpp src/presentation/world_view.cpp)
     target_link_libraries(kinetra_i4sim_presentation
         PUBLIC kinetra_i4sim_logic kinetra_lab kinetra_lab_storage Kinetra::Launcher)
@@ -132,7 +133,7 @@ if(KINETRA_LAB_FUZZ_TARGETS)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_i4sim_explain_tests PREFIX kinetra_i4sim_explain
-        SOURCES tests/explain_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
+        SOURCES tests/explain_tests.cpp tests/floor_editor_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_feedback_tests PREFIX kinetra_i4sim_feedback
         SOURCES tests/feedback_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
 endif()
@@ -215,7 +216,7 @@ if(BUILD_TESTING)
         find_package(SDL2 REQUIRED)
         find_package(OpenGL REQUIRED)
         kinetra_add_doctest(kinetra_i4sim_presentation_tests PREFIX kinetra_i4sim_graphics
-            SOURCES tests/presentation_tests.cpp tests/compare_view_tests.cpp tests/scene_view_tests.cpp
+            SOURCES tests/presentation_tests.cpp tests/compare_view_tests.cpp tests/floor_editor_view_tests.cpp tests/scene_view_tests.cpp
             LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing SDL2::SDL2 OpenGL::GL
             LABELS graphics)
         kinetra_i4sim_bundle_blueprints(kinetra_i4sim_presentation_tests)

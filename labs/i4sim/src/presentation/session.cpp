@@ -6,6 +6,7 @@
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/feedback.h"
+#include "i4sim/presentation/detail/floor_editor.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/end_report.h"
@@ -96,11 +97,15 @@ class FactorySession final : public kinetra_lab::Session {
     void advance(double elapsed, const Input &raw, Camera2D &camera) override {
         const Input pointer = settings_.visible() ? raw : kinetra_lab::pointer_only(raw);
         const bool on_blueprint_screen = !controller_.loaded();
-        if (!controller_.begin_frame(elapsed)) {
+        const bool running = controller_.begin_frame(elapsed);
+        renew_settings();
+        if (!running) {
             close_report();
             leave_compare();
             feedback_.clear();
-            if (on_blueprint_screen) {
+            if (editor_)
+                advance_editor(elapsed, pointer, camera);
+            else if (on_blueprint_screen) {
                 advance_screen(pointer, camera.viewport);
                 explain_blueprint_screen(pointer, camera.viewport);
             }
@@ -138,7 +143,10 @@ class FactorySession final : public kinetra_lab::Session {
         sound_.flush(runtime);
         controller_.frame_rate().apply(runtime.pacer());
         if (!controller_.loaded()) {
-            screen_.draw(runtime, controller_.message());
+            if (editor_)
+                render_editor(runtime);
+            else
+                screen_.draw(runtime, controller_.message());
             return;
         }
         const auto &simulation = controller_.simulation();
@@ -320,6 +328,8 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
     std::string status() override {
+        if (!controller_.loaded() && editor_)
+            return "Editing | " + editor_->draft().recorded().name;
         if (!controller_.loaded())
             return controller_.message().empty() ? "Loadscreen" : "Loadscreen | " + controller_.message();
         const auto &simulation = controller_.simulation();
@@ -335,10 +345,70 @@ class FactorySession final : public kinetra_lab::Session {
 
   private:
     SettingsOverlay settings_panel() {
-        return gif_.on(SettingsOverlay(settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_,
-                                                           sound_.settings(), my_data_.rows(),
-                                                           kinetra::view_row(*chosen_view_)),
-                                       &debug_, {"BLUEPRINTS", SessionRequest::configurations}));
+        auto rows = settings_panel_rows(statistics_, debug_, frame_times_, *accessibility_, sound_.settings(),
+                                        my_data_.rows(), kinetra::view_row(*chosen_view_));
+        const bool edits = place_ == Place::editor;
+        if (edits)
+            for (auto &row : rows)
+                if (auto *help = std::get_if<kinetra::HelpSection>(&row);
+                    help && help->label == "SIM CONTROLS")
+                    help->lines = editor_help();
+        return gif_.on(SettingsOverlay(
+            std::move(rows), edits ? nullptr : &debug_,
+            {place_ == Place::trial ? "EDITOR" : "BLUEPRINTS", SessionRequest::configurations}));
+    }
+    void renew_settings() {
+        const auto place = !editor_ ? Place::factory : controller_.loaded() ? Place::trial : Place::editor;
+        if (place == place_)
+            return;
+        place_ = place;
+        settings_ = settings_panel();
+    }
+    void advance_editor(double elapsed, const Input &pointer, Camera2D &camera) {
+        if (my_data_.renewed(settings_, pointer))
+            settings_ = settings_panel();
+        const Input world = guide_.world_input(pointer, settings_.visible());
+        const bool modal = settings_.update(editor_->for_settings(world), camera);
+        gif_.follow(settings_);
+        if (settings_.request() == SessionRequest::configurations) {
+            editor_.reset();
+            renew_settings();
+            explain_blueprint_screen(pointer, camera.viewport);
+            return;
+        }
+        const auto event = editor_->update(gif_.left_for_game(settings_, world), camera.viewport,
+                                           gif_.button(), elapsed, modal || guide_.explaining());
+        sound_.click_if(event.clicked);
+        if (event.run && !controller_.run(editor_->draft().recorded())) {
+            editor_->say(controller_.message());
+            controller_.clear_message();
+        }
+        editor_frame(pointer, camera, elapsed, nullptr);
+        guide_registered_ = true;
+        guide_.remember_shown(pointer);
+    }
+    void editor_frame(const Input &input, const Camera2D &camera, double elapsed, Runtime *runtime) {
+        guide_.keep_clear({});
+        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
+            editor_->explain(frame, camera.viewport, gif_.button());
+            settings_.explain(frame, camera.viewport, cards_of_settings());
+        });
+    }
+    void render_editor(Runtime &runtime) {
+        runtime.begin(world_background);
+        editor_->draw(runtime, gif_.button(),
+                      settings_.visible() ? std::nullopt : std::optional{guide_.shown_input().mouse});
+        settings_.draw(runtime);
+        editor_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
+        runtime.end();
+    }
+    SettingsCards cards_of_settings() const {
+        SettingsCards cards = settings_cards;
+        if (place_ == Place::editor)
+            cards.leave = "i4sim.editor.leave";
+        else if (place_ == Place::trial)
+            cards.leave = "i4sim.editor.back";
+        return cards;
     }
     HudContent hud_content() const {
         return {statistics_,
@@ -651,7 +721,7 @@ class FactorySession final : public kinetra_lab::Session {
                                     .close = "i4sim.inspector.close",
                                     .lock = "i4sim.inspector.lock"},
                                    "i4sim.hud.frame_times");
-        settings_.explain(frame, viewport, settings_cards);
+        settings_.explain(frame, viewport, cards_of_settings());
     }
     void explain_blueprint_screen(const Input &input, Vec2 viewport) {
         ui::Frame frame(input, theme_, kinetra::DebugMenu::scale(viewport), screen_state_);
@@ -680,6 +750,10 @@ class FactorySession final : public kinetra_lab::Session {
         case ScreenAction::load:
             controller_.load(event.blueprint);
             break;
+        case ScreenAction::new_floor:
+            controller_.clear_message();
+            editor_.emplace(starting_floor("MY FLOOR 1"));
+            break;
         case ScreenAction::rediscover:
             refresh_catalog();
             break;
@@ -705,7 +779,10 @@ class FactorySession final : public kinetra_lab::Session {
     std::uint64_t seen_message_{};
     double message_age_{};
     float density_{1};
+    enum class Place { factory, editor, trial };
     BlueprintScreen screen_;
+    std::optional<FloorEditor> editor_;
+    Place place_{Place::factory};
     bool leave_{}, exit_{};
     DebugMenu menu_;
     InspectorView inspector_;

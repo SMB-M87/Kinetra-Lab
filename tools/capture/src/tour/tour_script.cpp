@@ -601,6 +601,11 @@ std::size_t card_of(const std::vector<i4sim::CatalogCard> &cards, std::string_vi
     return static_cast<std::size_t>(found - cards.begin());
 }
 
+constexpr std::size_t shelf_place(std::size_t catalog_card) {
+    constexpr std::size_t new_floor_cards = 1;
+    return new_floor_cards + catalog_card;
+}
+
 void click_catalog_card(Tour &tour, std::size_t card, std::size_t cards, std::size_t page) {
     constexpr auto page_size = kinetra::MenuLayout::page_size;
     if (card / page_size < page)
@@ -652,7 +657,7 @@ void i4sim_part(Tour &tour) {
     tour.listen();
     tour.caption("BLUEPRINTS IN THE SETTINGS RETURNS TO THE CATALOG");
     i4sim_to_catalog(tour);
-    click_catalog_card(tour, yield, cards, 0);
+    click_catalog_card(tour, shelf_place(yield), shelf_place(cards), 0);
     const long yield_loaded = tour.frames();
     tour.wait(1.0);
     tour.caption("MAKE WAY: A PARKED MOVER YIELDS AND PARKS AGAIN");
@@ -667,7 +672,7 @@ void i4sim_part(Tour &tour) {
     tour.say("A real floor is read from a blueprint: a file that lists its size, its movers and its "
              "producers, the stations that work on a product. This floor has twenty-nine movers and "
              "eighteen producers.");
-    click_catalog_card(tour, floor, cards, yield / page_size);
+    click_catalog_card(tour, shelf_place(floor), shelf_place(cards), shelf_place(yield) / page_size);
     tour.wait(1.2);
     tour.toggle_debug_menu();
     tour.wait(0.6);
