@@ -230,6 +230,36 @@ TEST_CASE("noise moves the value of a pursuer's first move and nothing else") {
                     std::invalid_argument);
 }
 
+TEST_CASE("a capture found by the last move alone is the capture the whole position shows") {
+    auto world = loop_world(0);
+    const SearchWindow window(world->grid(), {top + 2, left + 5});
+    const auto evader = *window.vertex({top + 2, left + 5});
+    const std::array at{*window.vertex({top, left + 3}), *window.vertex({top, left + 4})};
+    std::mt19937 random(7);
+    for (const bool sight : {true, false}) {
+        const std::vector<std::uint32_t> speeds{kinetra::pursuit_equal_speed, kinetra::pursuit_max_speed};
+        const kinetra::PursuitGame game(
+            window.vertex_count(), window.links(), window.exits(),
+            pursuit_rules(speeds, sight ? window.capture() : kinetra::PursuitCapture{}));
+        const std::array<std::array<int, cell_moves>, 2> rows{};
+        const NoisyPursuitGame noisy(game, rows);
+        int caught = 0, open = 0;
+        for (int play = 0; play < 40; ++play) {
+            NoisyPursuitState state{.inner = game.start(evader, at)};
+            for (int step = 0; step < 60 && !noisy.terminal_value(state); ++step) {
+                std::vector<std::size_t> moves;
+                noisy.moves(state, moves);
+                const auto pick = std::size_t(kinetra::uniform_index(random, int(moves.size())));
+                state = noisy.apply(state, moves.at(pick));
+                REQUIRE(noisy.terminal_value(state) == game.terminal_value(state.inner));
+                ++(game.captured(state.inner) ? caught : open);
+            }
+        }
+        CHECK(caught > 0);
+        CHECK(open > 0);
+    }
+}
+
 TEST_CASE("at level 0 the planner does nothing, and the original game's pursuit runs") {
     auto world = loop_world(0);
     auto &enemy = pursuer(*world, 0, top, left + 3);
