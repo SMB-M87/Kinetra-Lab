@@ -9,17 +9,17 @@ class Pace {
     using Clock = std::chrono::steady_clock;
     static constexpr std::chrono::milliseconds longest_lag{100};
 
-    explicit Pace(Clock::duration tick) : tick_(tick) {}
+    explicit Pace(Clock::duration frame) : frame_(frame) {}
 
-    Clock::time_point after_frame(Clock::time_point now, bool ticked) {
-        due_ = std::max(due_.value_or(now), ticked ? now - longest_lag : now);
-        if (ticked)
-            *due_ += tick_;
+    Clock::time_point after_frame(Clock::time_point now, bool runs) {
+        due_ = std::max(due_.value_or(now), runs ? now - longest_lag : now);
+        if (runs)
+            *due_ += frame_;
         return *due_;
     }
 
   private:
-    Clock::duration tick_;
+    Clock::duration frame_;
     std::optional<Clock::time_point> due_;
 };
 }

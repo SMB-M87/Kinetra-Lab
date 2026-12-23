@@ -16,9 +16,10 @@
 #include "i4sim/presentation/session.h"
 #include "launcher/alone.h"
 #endif
-#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -64,6 +65,24 @@ std::chrono::steady_clock::duration real_time(std::uint64_t ticks, unsigned ups)
     return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
         std::chrono::duration<double>(double(ticks) / ups));
 }
+std::atomic<int> interrupted{0};
+static_assert(std::atomic<int>::is_always_lock_free);
+
+extern "C" void interrupt(int signal) {
+    interrupted = signal;
+    std::signal(signal, SIG_DFL);
+}
+
+void leave_when_interrupted() {
+    std::signal(SIGINT, interrupt);
+    std::signal(SIGTERM, interrupt);
+}
+
+int exit_code() {
+    constexpr int ended_by_signal = 128;
+    return interrupted ? ended_by_signal + interrupted : 0;
+}
+
 class ShownRun : public i4sim::ControlledRun {
   public:
     ShownRun(const std::filesystem::path &blueprint, std::uint32_t seed, unsigned ups, kinetra::Log *log,
@@ -71,11 +90,13 @@ class ShownRun : public i4sim::ControlledRun {
         : ControlledRun(blueprint, seed, ups, log), link_(link), pace_(real_time(1, ups)) {}
 
     void frame() {
-        const auto before = ticks();
+        if (interrupted)
+            return target().quit();
+        const bool runs = !time().paused() || time().step_pending();
         ControlledRun::frame();
         if (!link_ || quit())
             return;
-        const auto due = pace_.after_frame(std::chrono::steady_clock::now(), ticks() != before);
+        const auto due = pace_.after_frame(std::chrono::steady_clock::now(), runs);
         link_->update_until(due, &controller().simulation());
     }
 
@@ -205,6 +226,8 @@ int main(int argc, char **argv) {
                                 {"ups", static_cast<std::uint64_t>(ups)},
                                 {"port", *control_options.port}});
             open_link(run_log.log());
+            if (link)
+                leave_when_interrupted();
             ShownRun run(*blueprint, seed, ups, &run_log.log(), link);
             kinetra::RunRecord header{
                 .kind = std::string(i4sim::record_kind),
@@ -217,7 +240,7 @@ int main(int argc, char **argv) {
             if (link)
                 link->leave(run.controller().loaded() ? &run.controller().simulation() : nullptr);
             run_log.log().info("i4sim.run", "ended", {{"ticks", run.ticks()}});
-            return 0;
+            return exit_code();
         }
         if (inspect && !ticks)
             throw std::invalid_argument("--inspect requires --blueprint FILE --ticks N");
@@ -247,7 +270,10 @@ int main(int argc, char **argv) {
             simulation.run();
             const auto started = std::chrono::steady_clock::now();
             const auto first_tick = simulation.ticks();
-            for (std::uint64_t i = 0; i < ticks && simulation.running(); ++i) {
+            i4sim::network::Pace pace(real_time(1, ups));
+            if (link)
+                leave_when_interrupted();
+            for (std::uint64_t i = 0; i < ticks && simulation.running() && !interrupted; ++i) {
                 kinetra_lab::guarded_tick(
                     &run_log, [&simulation](std::ostream &out) { i4sim::store_snapshot(out, simulation); },
                     [&simulation] { simulation.tick(); });
@@ -265,14 +291,14 @@ int main(int argc, char **argv) {
                                                       &snapshot, simulation.systems_off());
                 }
                 if (link)
-                    link->update_until(started + real_time(i + 1, ups), &simulation);
+                    link->update_until(pace.after_frame(std::chrono::steady_clock::now(), true), &simulation);
             }
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
             if (link)
                 link->leave(&simulation);
             const auto ran = simulation.ticks() - first_tick;
             const auto rate = seconds.count() > 0 ? std::llround(double(ran) / seconds.count()) : 0;
-            if (output)
+            if (output && !interrupted)
                 write_summary(*output, simulation.summary());
             log.info("i4sim.run", "ended",
                      {{"ticks", simulation.ticks()},
@@ -281,7 +307,7 @@ int main(int argc, char **argv) {
             auto &summary = inspect ? std::cerr : std::cout;
             summary << "i4sim: " << simulation.ticks() << " ticks, " << simulation.production().completed()
                     << " completed products, " << rate << " ticks/s\n";
-            return 0;
+            return exit_code();
         }
 #ifdef I4SIM_RUNTIME
         const auto store = kinetra_lab::run_store(data);

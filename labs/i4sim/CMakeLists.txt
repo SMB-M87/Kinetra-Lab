@@ -94,6 +94,18 @@ kinetra_lab_add_record_session(kinetra_i4sim_control_record_session:slow-restart
     SESSION "input tap q|step 5|run-to 30|pause|input tap r|step 10|run-to 20" PART 40 WHOLE 50)
 kinetra_lab_add_record_session(kinetra_i4sim_control_record_session:mqtt kinetra_i4sim
     --blueprint labs/i4sim/blueprints/showcase/corridor-passing.json --mqtt 127.0.0.1:9)
+if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32 AND NOT EMSCRIPTEN)
+    foreach(mode ticks control-port)
+        set(run --ticks 1000000)
+        if(mode STREQUAL "control-port")
+            set(run --control-port 0)
+        endif()
+        add_test(NAME kinetra_i4sim_interrupted:${mode} COMMAND ${Python3_EXECUTABLE} -B
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/interrupted_run.py $<TARGET_FILE:kinetra_i4sim>
+            --blueprint ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json ${run})
+        set_tests_properties(kinetra_i4sim_interrupted:${mode} PROPERTIES LABELS unit TIMEOUT 60)
+    endforeach()
+endif()
 kinetra_lab_add_replay(kinetra_i4sim_control_replay:1680x960-5 kinetra_i4sim labs/i4sim/tests/records/1680x960-5.run 200)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:replay-missing kinetra_i4sim
     "Cannot read the run record" --replay missing.run)
@@ -104,7 +116,8 @@ kinetra_lab_add_argument_check(kinetra_i4sim_arguments:replay-elsewhere kinetra_
     "a relative blueprint is read from the directory the run was recorded in"
     --replay ${CMAKE_CURRENT_SOURCE_DIR}/tests/records/1680x960-5.run)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:mqtt-host kinetra_i4sim
-    "i4sim: MQTT client: the host is an IPv4 address such as 192.168.0.10, or localhost" --mqtt factory.example)
+    "i4sim: MQTT client: the host is an IPv4 address such as 192.168.0.10, or localhost" --mqtt factory.example
+    --blueprint ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json --ticks 3)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:mqtt-port kinetra_i4sim
     "i4sim: --mqtt takes an IPv4 address or localhost" --mqtt localhost:0)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:mqtt-name kinetra_i4sim

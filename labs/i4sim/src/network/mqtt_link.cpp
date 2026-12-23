@@ -18,7 +18,7 @@ kinetra::mqtt::ClientOptions client_options(const MqttSettings &settings) {
     kinetra::mqtt::ClientOptions options;
     options.host = settings.host;
     options.port = settings.port;
-    options.client_id = "kinetra-i4sim-" + settings.name;
+    options.client_id = "kinetra-i4sim-" + topic_part(settings.name);
     options.will = kinetra::mqtt::Will{.topic = gone.topic, .payload = gone.payload, .retain = gone.retain};
     return options;
 }

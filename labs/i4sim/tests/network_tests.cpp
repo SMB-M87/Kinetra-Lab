@@ -824,6 +824,20 @@ TEST_CASE("leaving goes on where the broker stopped taking, and says gone once")
     CHECK(std::ranges::count(narrow.taken, root + "status", &kinetra::mqtt::Message::topic) == 1);
 }
 
+TEST_CASE("the client's identifier has no character that a broker's rules read as a wildcard") {
+    Broker broker;
+    i4sim::network::MqttLink link(
+        i4sim::network::mqtt_settings("127.0.0.1:" + std::to_string(broker.port), "hall#1+/"));
+    const auto deadline = std::chrono::steady_clock::now() + 20s;
+    while (broker.packets.empty() && std::chrono::steady_clock::now() < deadline) {
+        link.update(nullptr);
+        broker.step();
+    }
+    const auto hello = broker.all<kinetra::mqtt::Connect>();
+    REQUIRE(hello.size() == 1);
+    CHECK(hello[0].client_id == "kinetra-i4sim-hall%231%2B%2F");
+}
+
 TEST_CASE("the pace counts from the start, makes up for a slow tick and not for a long pause") {
     using i4sim::network::Pace;
     const Pace::Clock::time_point start{1h};
