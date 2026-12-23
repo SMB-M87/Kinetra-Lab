@@ -6,7 +6,7 @@ A version starts with a tag, and the tag starts three workflows. One builds the 
 
 - [What a tag starts](#what-a-tag-starts)
 - [release.yml: the program](#releaseyml-the-program)
-- [tour.yml: the video](#touryml-the-video)
+- [video.yml: the video](#videoyml-the-video)
 - [shorts.yml: the short films](#shortsyml-the-short-films)
 - [Who waits for whom](#who-waits-for-whom)
 - [Starting one by hand](#starting-one-by-hand)
@@ -18,11 +18,11 @@ A version starts with a tag, and the tag starts three workflows. One builds the 
 ```mermaid
 flowchart LR
     Tag["a tag, such as v0.3.0"] --> Release["release.yml"]
-    Tag --> Tour["tour.yml"]
+    Tag --> Video["video.yml"]
     Tag --> Shorts["shorts.yml"]
     Release --> Public["the public release:<br/>zip, web page, text, discussion"]
     Release --> Site["the website"]
-    Tour --> Draft["a draft only we can see"]
+    Video --> Draft["a draft only we can see"]
     Shorts --> Draft
     Draft --> User["the user posts the films"]
 ```
@@ -46,9 +46,9 @@ Some of its lines look superfluous and are not:
 
 If the tagged commit has no text for this version, the workflow takes it from `main`. If there is none either, the release gets GitHub's list of pull requests. A release that already exists keeps a text that somebody typed there, unless the version has a text of its own.
 
-## tour.yml: the video
+## video.yml: the video
 
-[tour.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/tour.yml), called *Tour*, renders the [version's video](Tools-capture-video) with its voice, title, description and thumbnail, in about forty minutes. It puts them in the draft release *Video vX.Y.Z*.
+[video.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/video.yml), called *Video*, renders the [version's video](Tools-capture-video) and puts it in the draft release *Video vX.Y.Z*, with its title, description and thumbnail. A finished video with a voice, as that of v0.2.0, takes about forty minutes; the loose shots of v0.3.0 take about ten.
 
 The usual order is this. While a version is prepared, someone starts the workflow by hand and names the version. The user watches the result in the draft. If something is wrong, it is repaired and rendered again. When it is right, the user sets the tag *on that same commit*.
 
@@ -58,7 +58,7 @@ For a version that is already out, rendering would show today's program and not 
 
 A draft is invisible to others, and its tag does not exist until it is published, which never happens.
 
-At present the script behind it knows only the video of v0.2.0. For any other version it renders the old general tour, which will be removed together with the workflow's name.
+Each version brings [its own film script](Tools-capture-video#the-film-script-of-a-version). If a version has none, the run fails before it renders anything and names the missing file. That holds for a tag too, so the script has to be on `main` before the version is tagged.
 
 ## shorts.yml: the short films
 
@@ -84,4 +84,4 @@ Go to *Actions*, choose the workflow and then *Run workflow*.
 - ***Release* on a branch** builds a zip of that branch and keeps it with the run.
 - ***Release* on a tag** publishes that version again, for instance because its text came later.
 - ***Release* on `main`, with a tag filled in,** builds the web page of that version and adds it to its release.
-- ***Tour* or *Shorts* on `main`, with a version,** renders for that version's draft. Without a version *Tour* writes a draft called *Video preview*.
+- ***Video* or *Shorts* on `main`, with a version,** renders for that version's draft. *Video* does not start without a version.

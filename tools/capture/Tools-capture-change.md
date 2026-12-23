@@ -24,7 +24,8 @@ A picture in the documentation should show how the program looks today. When it 
 | Film another factory floor | `i4sim_capture_blueprint` and `i4sim_motion_clicks`; the busiest stretch is found again by itself |
 | Follow a renamed menu row | Its name in the script or in `scenes.h` |
 | Reframe a card in the launcher | `framing()` in `stills.cpp` |
-| Change the thumbnail | `moments` in `tour_thumbnail.sh` |
+| Change a video's thumbnail | The version's own script, such as `releases/v0_2_0/thumbnail.py` |
+| Change how a name is pronounced | `PRONUNCIATIONS` in `speech.py` |
 
 Then record what you changed and **look at it**. No test judges how a picture looks, so an ugly or unclear one passes every check. For a clip, look at the first and the last frame too, since it has to loop.
 
@@ -69,14 +70,14 @@ flowchart LR
 
 *Takeaway:* the scripts know the labs' buttons; everything below them only knows how to run a session and save a picture.
 
-In the source, `scenes/` holds the scripts and the two measurements of i4sim. `tour/` holds the pointer, the captions and the pressed keys that are drawn over the launcher clips. The shell scripts beside them call the tool and turn its pictures into GIFs and videos.
+In the source, `scenes/` holds the scripts and the two measurements of i4sim. `walkthrough/` operates the launcher for its clips and draws the pointer and the pressed keys over them. `speech.py` is the voice of the videos. The shell scripts beside them call the tool and turn its pictures into GIFs and videos.
 
 ## Tests
 
 | Test | Holds | Needs |
 | --- | --- | --- |
 | `kinetra_capture` | Pictures written and read back; the list of scenes against files and guides; clicks against the labs' real rows; Dotio's player; i4sim's measurements | Nothing |
-| `kinetra_capture_tour_tools` | The texts for the upload, the timing of the voice with a stand-in, and every version's list of shots | Python 3 |
+| `kinetra_capture_video_tools` | Every version's folder can be filmed, and a film without a video is an error; the text of the draft; how names are pronounced; every version's list of shots. It runs in every build, also `headless` | Python 3 |
 | `kinetra_capture_arguments` | Wrong options end with a message before a window opens | Nothing |
 | `kinetra_capture_smoke` | A few real captures, two of them twice with equal pictures | Graphics |
 | `kinetra_capture_flash` | In calm mode no lab flashes more often than allowed, in its first three seconds | Graphics |
@@ -96,6 +97,5 @@ A *flash* in `kinetra_capture_flash` is a rise and a fall of the whole picture's
 
 ## Open points
 
-- A version's video is only checked by a person, when one is asked for. A few of its shots have a test; for the others, a change to a lab can break them without anyone noticing until then. The thumbnail is taken at fixed moments, so it can drift onto another scene.
-- Whether voice and picture belong together is judged by ear and eye. The tools only prove that a line fits its time, not that it describes what you see.
-- The general tour's code and workflow are still there. The launcher clips borrow its pointer and captions, so those have to stay or move when the tour goes.
+- A version's video is only checked by a person, when one is asked for. A few of its shots have a test; for the others, a change to a lab can break them without anyone noticing until then. A thumbnail is taken at a fixed moment, so it can drift onto another scene.
+- Whether voice and picture belong together is judged by ear and eye. No tool proves that a line describes what you see.

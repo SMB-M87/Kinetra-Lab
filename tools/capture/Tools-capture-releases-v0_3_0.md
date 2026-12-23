@@ -32,8 +32,16 @@ Both are described in [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/mai
 
 ## Make it
 
+All shots at once, into `.docs/video/v0.3.0`:
+
 ```sh
 cmake --preset graphics
+tools/capture/capture_video.sh v0.3.0
+```
+
+The [*Video* workflow](Tools-capture-video#in-the-workflow) runs the same script. Until the video has its story, voice and edit, the draft calls the result footage. While you work on one shot, call the scripts below it yourself. Evo's shots:
+
+```sh
 cmake --build --preset graphics --target kinetra_evo
 tools/capture/releases/v0_3_0/footage.sh build-graphics .docs/v0.3.0          # all shots
 tools/capture/releases/v0_3_0/footage.sh build-graphics .docs/v0.3.0 stream   # one

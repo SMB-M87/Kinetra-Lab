@@ -52,7 +52,7 @@ Now at [Work-ci: release.yml](Work-ci#releaseyml).
 
 ## tour.yml
 
-Now at [Work-ci: tour.yml](Work-ci-release#touryml-the-video).
+Now at [Work-ci: video.yml](Work-ci-release#videoyml-the-video).
 
 ## shorts.yml
 
