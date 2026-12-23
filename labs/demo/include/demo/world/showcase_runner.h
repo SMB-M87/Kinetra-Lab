@@ -17,8 +17,10 @@ class ShowcaseRunner {
   public:
     const std::optional<Showcase> &showcase() const { return showcase_; }
 
-    void start(Showcase showcase, std::span<Agent> agents, PassingAdapter &passing);
+    void start(Showcase showcase, std::span<Agent> agents, PassingAdapter &passing,
+               std::size_t undirected = 0);
     void stop() { showcase_.reset(); }
+    bool directs(std::size_t index) const { return showcase_ && index < showcase_->agent_count(); }
     void release(std::size_t index);
 
     void run(TickContext &tick);

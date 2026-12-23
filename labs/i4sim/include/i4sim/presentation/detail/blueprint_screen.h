@@ -17,6 +17,7 @@ enum class ScreenAction {
     leave,
     exit,
     load,
+    new_floor,
     rediscover,
     dismiss,
 };

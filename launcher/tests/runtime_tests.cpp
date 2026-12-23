@@ -39,6 +39,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -59,7 +60,8 @@ std::size_t showcase_scenes() {
 Input first_blueprint(Session &session, SyntheticInput &input, Camera2D &camera) {
     constexpr std::size_t page = MenuLayout::page_size;
     const MenuLayout shelf(camera.viewport, 2 * page);
-    const std::size_t card = showcase_scenes();
+    constexpr std::size_t new_floor = 1;
+    const std::size_t card = new_floor + showcase_scenes();
     for (std::size_t turned = 0; turned < card / page; ++turned)
         session.advance(0, input.move_to(shelf.next_page.center()).click().next_frame(), camera);
     return input.move_to(shelf.card(card % page).center()).next_frame();
@@ -1501,7 +1503,8 @@ constexpr std::array gif_labs{std::pair{Variant::demo, std::string_view("-demo.g
                               std::pair{Variant::dotio, std::string_view("-dotio.gif")},
                               std::pair{Variant::i4sim, std::string_view("-i4sim.gif")},
                               std::pair{Variant::evo, std::string_view("-evo.gif")},
-                              std::pair{Variant::reversi, std::string_view("-reversi.gif")}};
+                              std::pair{Variant::reversi, std::string_view("-reversi.gif")},
+                              std::pair{Variant::skatepark, std::string_view("-skatepark.gif")}};
 const Vec2 gif_place = SettingsOverlay::gif_cell(GifButton::shown).center();
 }
 
@@ -1576,6 +1579,33 @@ TEST_CASE("F9 saves a GIF in every lab, also with the settings panel open, and a
         REQUIRE(folder.gifs().size() == 1);
         CHECK(folder.gifs().front().ends_with(ending));
     }
+}
+
+TEST_CASE("the frames Skatepark keeps for a GIF show its 3D ride while it moves (#1521)") {
+    Runtime runtime("GIF of a ride", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    const GifFolder folder;
+    GifRun run(runtime, folder, Variant::skatepark);
+    run.device.press(Key::w);
+    run.steps(30);
+    const auto kept = runtime.history().frames();
+    REQUIRE(kept.size() >= 10);
+    const auto pixels = [](const auto &frame) {
+        const auto bytes = frame->rgba();
+        std::vector<std::array<int, 3>> colors;
+        for (std::size_t at = 0; at + 3 < bytes.size(); at += 4)
+            colors.push_back({int(bytes[at]), int(bytes[at + 1]), int(bytes[at + 2])});
+        return colors;
+    };
+    const auto first = pixels(kept.front()), last = pixels(kept.back());
+    REQUIRE(first.size() == last.size());
+    CHECK(std::set(last.begin(), last.end()).size() > 100);
+    std::size_t moved = 0;
+    for (std::size_t at = 0; at < last.size(); ++at)
+        moved += first[at] != last[at];
+    CHECK(moved > last.size() / 10);
 }
 
 TEST_CASE("the GIF note is drawn over the lab and goes away by itself (#498)") {
