@@ -49,7 +49,7 @@ configure_file(src/agent/committed_weights.cpp.in committed_weights.cpp @ONLY)
 file(READ agent/check.jsonl DOTIO_COMMITTED_CHECK)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS agent/check.jsonl)
 configure_file(src/agent/committed_check.cpp.in committed_check.cpp @ONLY)
-add_library(kinetra_dotio_agent_logic src/agent/episode.cpp src/agent/policies.cpp src/agent/training.cpp
+add_library(kinetra_dotio_agent_logic src/agent/episode.cpp src/agent/lookahead.cpp src/agent/policies.cpp src/agent/training.cpp
     src/agent/check.cpp ${CMAKE_CURRENT_BINARY_DIR}/committed_weights.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/committed_check.cpp)
 target_link_libraries(kinetra_dotio_agent_logic PUBLIC kinetra_dotio_replay Kinetra::Control PRIVATE Kinetra::Experiment)
@@ -74,6 +74,7 @@ if(BUILD_TESTING)
     kinetra_lab_label_long(kinetra_dotio_tests kinetra_dotio --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
+    kinetra_lab_label_long(kinetra_dotio_control_tests kinetra_dotio_control --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_agent_tests PREFIX kinetra_dotio_agent
         SOURCES tests/agent_tests.cpp LIBRARIES kinetra_dotio_agent_logic kinetra_lab)
     kinetra_lab_label_long(kinetra_dotio_agent_tests kinetra_dotio_agent --test-suite=long)

@@ -77,6 +77,7 @@ class Enemy final : public PhysicsObject {
     float state_force();
     float steering_limit();
 
+    void join(Simulation &world) { simulation_ = &world; }
     void update(float delta);
 
     void tick();

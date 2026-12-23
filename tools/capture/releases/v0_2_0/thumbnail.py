@@ -50,7 +50,7 @@ def main() -> None:
     draw.rounded_rectangle((90, 760, 640, 860), 18, fill=rgba(ACCENT, 1))
     spaced(draw, (120, 810), "AI LIFE  ·  v0.2.0", font(52, "Black", True), rgba((12, 20, 14), 1), 3, "lm")
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    img.convert("RGB").resize((1280, 720), Image.LANCZOS).save(OUTPUT / "kinetra-lab-tour-thumbnail.png")
+    img.convert("RGB").resize((1280, 720), Image.LANCZOS).save(OUTPUT / "kinetra-lab-video-thumbnail.png")
 
 
 if __name__ == "__main__":

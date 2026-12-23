@@ -426,3 +426,67 @@ TEST_CASE("a gift taken before a snapshot stays away in the restored round, unti
     CHECK(lies() == 1);
     CHECK(kept.gifts().size() == left + 1);
 }
+
+TEST_CASE("a copy of a dotio run goes on as the run does, and still does when the run is gone" *
+          doctest::test_suite("long")) {
+    for (const int strength : {0, 2})
+        for (const int at : {0, 91, 240}) {
+            CAPTURE(strength);
+            CAPTURE(at);
+            auto run = busy_run(42, strength);
+            auto view = camera();
+            for (int i = 0; i < at; ++i)
+                frame(*run, view, i);
+            auto copy = run->copy();
+            auto copy_view = view;
+            CHECK(state_of(*copy) == state_of(*run));
+            for (int i = at; i < at + 60; ++i) {
+                frame(*run, view, i);
+                frame(*copy, copy_view, i);
+            }
+            CHECK(state_of(*copy) == state_of(*run));
+            auto second = copy->copy();
+            auto second_view = copy_view;
+            for (int i = at + 60; i < at + 120; ++i)
+                frame(*run, view, i);
+            const auto expected = state_of(*run);
+            run.reset();
+            copy.reset();
+            for (int i = at + 60; i < at + 120; ++i)
+                frame(*second, second_view, i);
+            CHECK(state_of(*second) == expected);
+        }
+}
+
+TEST_CASE("what happens in a copy of a dotio run leaves the run alone") {
+    auto run = busy_run(7, 2);
+    auto view = camera();
+    for (int i = 0; i < 120; ++i)
+        frame(*run, view, i);
+    const auto before = state_of(*run);
+    auto copy = run->copy();
+    auto copy_view = view;
+    for (int i = 120; i < 240; ++i)
+        frame(*copy, copy_view, i);
+    CHECK(state_of(*copy) != before);
+    CHECK(state_of(*run) == before);
+}
+
+TEST_CASE("a copy that rolls its dice anew plays another future in the same maze") {
+    auto run = busy_run(7, 0);
+    auto view = camera();
+    for (int i = 0; i < 60; ++i)
+        frame(*run, view, i);
+    const auto future = [&](std::uint32_t dice) {
+        auto copy = run->copy();
+        copy->simulation().roll_anew(dice);
+        CHECK(copy->simulation().seed() == run->simulation().seed());
+        CHECK(copy->simulation().terrain_cell(40, 40) == run->simulation().terrain_cell(40, 40));
+        auto copy_view = view;
+        for (int i = 60; i < 240; ++i)
+            frame(*copy, copy_view, i);
+        return copy->fingerprint();
+    };
+    CHECK(future(1) == future(1));
+    CHECK(future(1) != future(2));
+}

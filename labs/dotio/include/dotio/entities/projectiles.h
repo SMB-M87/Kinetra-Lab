@@ -25,10 +25,6 @@ struct BoltHits {
 
 class Projectiles {
   public:
-    Projectiles() = default;
-    Projectiles(const Projectiles &) = delete;
-    Projectiles &operator=(const Projectiles &) = delete;
-
     Tracker<Arrow> &arrows() { return arrows_.get_tracker(); }
     Tracker<Bolt> &bolts() { return bolts_.get_tracker(); }
     const TrackerData<Arrow, 666> &arrow_pool() const { return arrows_; }
