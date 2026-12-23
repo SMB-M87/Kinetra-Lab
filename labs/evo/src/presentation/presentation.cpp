@@ -941,9 +941,8 @@ void draw_tool_column(Runtime &runtime, const Application &application, const Ha
     });
 }
 
-bool pointer_on_world(Runtime &runtime, const Application &application, const HandControls *controls,
-                      bool brain_shown) {
-    const auto mouse = runtime.input().mouse;
+bool pointer_on_world(Runtime &runtime, const Application &application, Vec2 mouse,
+                      const HandControls *controls, bool brain_shown) {
     const kinetra::Aabb pointer{mouse, mouse};
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const auto sheet = statistics_sheet(application, runtime.camera.viewport, controls, theme);
@@ -1047,9 +1046,9 @@ bool pointer_known(const kinetra::Input &input) {
 }
 
 void draw_hand_preview(Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
-                       const HandControls *controls, bool brain_shown) {
-    const auto mouse = runtime.input().mouse;
-    if (!pointer_known(runtime.input()) || !pointer_on_world(runtime, application, controls, brain_shown))
+                       const kinetra::Input &input, const HandControls *controls, bool brain_shown) {
+    const auto mouse = input.mouse;
+    if (!pointer_known(input) || !pointer_on_world(runtime, application, mouse, controls, brain_shown))
         return;
     const auto preview = application.hand_preview(eye.ground(mouse));
     const auto color =
@@ -1408,7 +1407,8 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
 
 void render(Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
             const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-            kinetra::ui::FrameState &census, std::optional<std::string_view> name_draft, bool explaining,
+            kinetra::ui::FrameState &census, const kinetra::Input &input,
+            std::optional<std::string_view> name_draft, bool explaining,
             const std::function<void(const kinetra::Camera2D &)> &on_top, const HandControls *controls,
             std::optional<LiveRule> chosen_rule) {
     runtime.begin(background);
@@ -1423,7 +1423,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
     draw_drought_mark(runtime, application,
                       hand_shown && application.hand_tool == HandTool::drought &&
                           application.world().drought_ticks() == 0 &&
-                          pointer_on_world(runtime, application, controls, whole != nullptr));
+                          pointer_on_world(runtime, application, input.mouse, controls, whole != nullptr));
     const bool toolbar = !touch_shown(controls);
     if (application.statistics && toolbar)
         draw_statistics(runtime, application, controls, census);
@@ -1432,7 +1432,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
     draw_lab_panel(runtime, application, controls, name_draft);
     draw_rule_panel(runtime, application, controls, chosen_rule);
     if (hand_shown)
-        draw_hand_preview(runtime, application, eye, controls, whole != nullptr);
+        draw_hand_preview(runtime, application, eye, input, controls, whole != nullptr);
     if (!settings.visible()) {
         draw_stats_button(runtime, application);
         draw_rules_button(runtime, application, controls);
