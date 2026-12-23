@@ -1,0 +1,13 @@
+{
+  "name": "rift",
+  "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "rift", "--ground", "watch"],
+  "seeds": "1-8",
+  "seconds": 2400,
+  "sweep": {
+    "measure": "grazers",
+    "settings": {
+      "--ground": ["on"],
+      "--seasons": ["on"]
+    }
+  }
+}

@@ -21,6 +21,9 @@ struct Recorded {
 constexpr std::array<Recorded, 2> native_open_world{
     {{36060, 13966168700396375879U}, {36600, 14056167553921737635U}}};
 
+constexpr std::uint64_t native_layered_world = 18098372406199639121U,
+                        native_turning_world = 4292678029309211415U, native_large_world = 491955238074850076U;
+
 std::string stored(const evo::World &world) {
     std::ostringstream out;
     world.store(out);
@@ -59,6 +62,26 @@ bool open_world_goes_on_as_native() {
     return holds;
 }
 
+bool layered_world_goes_on_as_native(evo::World world, std::uint64_t native, const std::string &name) {
+    run(world, 600);
+    auto again = restored(stored(world), {});
+    run(world, 600);
+    run(again, 600);
+    const bool holds = passed(stored(again) == stored(world), "a stored " + name + " goes on");
+    const auto played = world.fingerprint();
+    const bool same = passed(played == native, "the " + name + " at tick " + std::to_string(world.ticks()) +
+                                                   " is the native build's");
+    if (!same)
+        std::cout << "        recorded " << native << ", played " << played << '\n';
+    return same && holds;
+}
+
+evo::WorldSettings with_layers(evo::WorldSettings settings, bool seasons) {
+    settings.ground.mode = evo::GroundMode::on;
+    settings.climate.seasons = seasons;
+    return settings;
+}
+
 std::vector<evo::Founder> founders_of(std::uint32_t seed) {
     std::mt19937 random(seed);
     std::vector<evo::Founder> founders;
@@ -66,6 +89,15 @@ std::vector<evo::Founder> founders_of(std::uint32_t seed) {
     founders.push_back({evo::Brain::random(random, 0.6f), 1});
     founders.push_back({evo::Brain::random(random, 0.6f), 2, evo::Role::hunter});
     return founders;
+}
+
+evo::World large_world_with_layers() {
+    constexpr std::uint32_t seed = 3;
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::regions;
+    settings.start = evo::Region::maze;
+    settings.settling = true;
+    return {with_layers(settings, true), seed, founders_of(seed)};
 }
 
 bool meadow_goes_on(int before) {
@@ -152,6 +184,16 @@ bool meadow_stored_again_and_again_goes_on() {
 int main() {
     try {
         bool holds = open_world_goes_on_as_native();
+        holds = layered_world_goes_on_as_native(evo::stored_open_world(with_layers({}, false)),
+                                                native_layered_world, "open world with a ground") &&
+                holds;
+        holds =
+            layered_world_goes_on_as_native(evo::stored_open_world(with_layers({}, true)),
+                                            native_turning_world, "open world with a ground and seasons") &&
+            holds;
+        holds = layered_world_goes_on_as_native(large_world_with_layers(), native_large_world,
+                                                "large world with a ground and seasons") &&
+                holds;
         for (const int before : {0, 50, 900})
             holds = meadow_goes_on(before) && holds;
         for (const unsigned drawn : {0U, 1U, 624U, 1000U})
