@@ -363,6 +363,7 @@ void FlowFields::restore_state(StateReader &in) {
     raster_ = std::move(raster);
     raster_extent_ = extent;
     fields_ = std::move(fields);
+    settled_.reset();
 }
 
 void PassingAdapter::store_state(StateWriter &out) const {

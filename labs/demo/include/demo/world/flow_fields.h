@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace demo {
@@ -60,11 +61,17 @@ class FlowFields {
     void restore_state(kinetra::StateReader &in);
 
   private:
+    std::size_t assign(const kinetra::Navigation &navigation, kinetra::CorridorGrid grid, kinetra::Aabb area,
+                       std::span<const FlowTraveller> travellers, int agents, float radius);
+
     std::optional<kinetra::WeightedGrid> raster_;
     kinetra::Vec2 raster_extent_{};
     kinetra::Vec2 origin_{};
     std::optional<std::uint64_t> revision_;
     std::vector<FlowField> fields_;
+    std::vector<kinetra::Vec2> goals_;
+    std::vector<std::optional<std::size_t>> field_of_;
+    std::optional<std::pair<int, float>> settled_;
 };
 
 }
