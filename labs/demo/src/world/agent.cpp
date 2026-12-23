@@ -144,7 +144,8 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, con
             on_field_ = true;
             steers_without_route_ = true;
             const kinetra::Vec2 seen = kinetra::route_target(body.position, ahead, planning.navigation, 0);
-            return body.position + kinetra::normalized(seen - body.position) * (2 * length_scale_);
+            field_heading_ = kinetra::normalized(seen - body.position);
+            return along_field(body.position);
         }
     }
     if (was_on_field)
@@ -159,6 +160,8 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, con
 }
 
 kinetra::Vec2 Agent::steering_point(kinetra::Vec2 position, const RoutePlanning &planning) const {
+    if (active_ && on_field_)
+        return along_field(position);
     if (trip_.route().empty())
         return goal();
     std::vector<kinetra::Vec2> ahead(trip_.route().begin(), trip_.route().end());

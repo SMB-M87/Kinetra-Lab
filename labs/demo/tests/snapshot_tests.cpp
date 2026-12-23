@@ -258,6 +258,9 @@ TEST_CASE("a demo snapshot taken while agents steer by a flow field goes on as t
     REQUIRE(simulation.route_searches() > 0);
     auto again = restored(snapshot_of(simulation, std::uint64_t(at)));
     CHECK(on_field(again) == on_field(simulation));
+    for (std::size_t i = 0; i < simulation.population().agents().size(); ++i)
+        CHECK(again.steering_point(again.population().agents()[i]) ==
+              simulation.steering_point(simulation.population().agents()[i]));
     CHECK(again.route_searches() == simulation.route_searches());
     CHECK(simulation.route_searches() <= simulation.route_plans());
     const auto before = simulation.route_searches();
