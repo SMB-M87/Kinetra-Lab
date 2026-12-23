@@ -4,6 +4,8 @@
 #include "dotio/ai/state.h"
 #include "dotio/application.h"
 #include "dotio/difficulty.h"
+#include "dotio/entities/ally.h"
+#include "dotio/entities/cages.h"
 #include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
 #include "dotio/entities/pickups.h"
@@ -298,9 +300,64 @@ void Pickups::restore_state(StateReader &in) {
     taken_ = std::move(taken);
 }
 
+void Cages::store_state(StateWriter &out) const {
+    out.count("cages", cages_.size());
+    for (const auto &cage : cages_) {
+        out.line("cage") << cage.position << cage.opened;
+        write(out, cage.cell);
+    }
+    out.count("cages.opened", opened_.size());
+    for (const auto &cell : opened_)
+        write(out.line("opened"), cell);
+}
+void Cages::restore_state(StateReader &in) {
+    std::vector<Cage> cages(in.count("cages"));
+    for (auto &cage : cages) {
+        in.line("cage") >> cage.position >> cage.opened;
+        cage.cell = read_cell(in);
+    }
+    std::vector<math::GridEntry> opened(in.count("cages.opened"));
+    for (auto &cell : opened)
+        cell = read_cell(in.line("opened"));
+    cages_ = std::move(cages);
+    opened_ = std::move(opened);
+}
+
+void Ally::store_state(StateWriter &out) const {
+    store_object(out, *this);
+    const auto *fall = states_.get_if<Fall>();
+    out.line("ally") << states_.index() << (fall ? fall->ticks_left : 0) << hits_left_ << shot_wait_
+                     << gift_wait_ << facing_;
+    route_.store_state(out);
+}
+void Ally::restore_state(StateReader &in) {
+    restore_object(in, *this);
+    const auto state = in.line("ally").value<std::size_t>();
+    const auto ticks_left = in.value<int>();
+    switch (state) {
+    case AllyStates::index_of<Held>:
+        states_ = AllyStates{Held{}};
+        break;
+    case AllyStates::index_of<Follow>:
+        states_ = AllyStates{Follow{}};
+        break;
+    case AllyStates::index_of<Fight>:
+        states_ = AllyStates{Fight{}};
+        break;
+    case AllyStates::index_of<Fall>:
+        states_ = AllyStates{Fall{ticks_left}};
+        break;
+    default:
+        invalid("the ally's state");
+    }
+    in >> hits_left_ >> shot_wait_ >> gift_wait_ >> facing_;
+    route_.restore_state(in);
+}
+
 void Projectiles::store_state(StateWriter &out) const {
     store_pool(out, "arrows", arrows_);
     store_pool(out, "bolts", bolts_);
+    store_pool(out, "bolts.ally", ally_bolts_);
     out.line("projectiles") << enemies_moved_;
     if (enemies_moved_)
         out.list("projectiles.previous",
@@ -309,6 +366,7 @@ void Projectiles::store_state(StateWriter &out) const {
 void Projectiles::restore_state(StateReader &in) {
     restore_pool(in, "arrows", arrows_);
     restore_pool(in, "bolts", bolts_);
+    restore_pool(in, "bolts.ally", ally_bolts_);
     in.line("projectiles") >> enemies_moved_;
     if (enemies_moved_) {
         const auto previous =
@@ -438,12 +496,15 @@ void Simulation::store(std::ostream &out) const {
     kinetra::store_state(state, "random.search", random_.search);
     kinetra::store_state(state, "random.gifts", random_.gifts);
     kinetra::store_state(state, "random.elites", random_.elites);
+    kinetra::store_state(state, "random.allies", random_.allies);
     player_.store_state(state);
     ghost_.store_state(state);
     store_pool(state, "enemies", enemies_);
     grid_.store_state(state);
     crates_.store_state(state);
     pickups_.store_state(state);
+    cages_.store_state(state);
+    ally_.store_state(state);
     projectiles_.store_state(state);
     passing_.store_state(state);
     pursuit_.store_state(state);
@@ -490,12 +551,15 @@ void Simulation::restore(std::istream &in) {
     kinetra::restore_state(state, "random.search", random_.search);
     kinetra::restore_state(state, "random.gifts", random_.gifts);
     kinetra::restore_state(state, "random.elites", random_.elites);
+    kinetra::restore_state(state, "random.allies", random_.allies);
     player_.restore_state(state);
     ghost_.restore_state(state);
     restore_pool(state, "enemies", enemies_);
     grid_.restore_state(state);
     crates_.restore_state(state);
     pickups_.restore_state(state);
+    cages_.restore_state(state);
+    ally_.restore_state(state);
     projectiles_.restore_state(state);
     passing_.restore_state(state);
     pursuit_.restore_state(state, grid_, decltype(enemies_)::capacity);
@@ -538,6 +602,31 @@ std::uint64_t Simulation::fingerprint() const {
             hash.add(gift.large);
     }
     for (const auto &cell : pickups_.taken()) {
+        hash.add(cell.row);
+        hash.add(cell.column);
+    }
+    for (const auto &crate : crates_.all())
+        if (crate.hits > 0) {
+            hash.add(crate.row);
+            hash.add(crate.column);
+            hash.add(crate.hits);
+        }
+    for (const auto &cell : crates_.broken()) {
+        hash.add(cell.row);
+        hash.add(cell.column);
+    }
+    if (ally_.is_active) {
+        add_object(ally_);
+        hash.add(ally_.states().index());
+        hash.add(ally_.hits_left());
+        hash.add(ally_.shot_wait());
+        hash.add(ally_.gift_wait());
+    }
+    const auto &ally_bolts = projectiles_.ally_bolt_pool();
+    for (std::size_t i = 0; i < std::remove_cvref_t<decltype(ally_bolts)>::capacity; ++i)
+        if (ally_bolts.at(i).is_active)
+            add_object(ally_bolts.at(i));
+    for (const auto &cell : cages_.opened()) {
         hash.add(cell.row);
         hash.add(cell.column);
     }

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -45,6 +46,7 @@ struct DeadEnd {
     std::optional<GiftKind> gift;
 };
 std::optional<DeadEnd> dead_end_at(const Grid &grid, std::uint32_t seed, math::GridEntry cell);
+std::vector<DeadEnd> dead_ends_of(const Grid &grid, std::uint32_t seed, math::GridEntry corner);
 
 struct Gift {
     GiftKind kind{};
@@ -78,7 +80,7 @@ class Pickups {
     void drop(GiftKind kind, kinetra::Vec2 at, bool large = false);
     void drop_from_kill(kinetra::Vec2 at, float chance, std::mt19937 &random);
     void drop_from_elite(kinetra::Vec2 at, std::mt19937 &random);
-    void populate(const Grid &grid, std::uint32_t seed, math::GridEntry corner);
+    void populate(std::span<const DeadEnd> ends, math::GridEntry corner);
     void shift(kinetra::Vec2 shift);
     void take(Player &player, Moments &moments);
     void run_out();

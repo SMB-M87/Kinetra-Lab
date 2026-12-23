@@ -1,4 +1,5 @@
 add_library(kinetra_dotio_logic
+    src/ai/ally_state.cpp
     src/ai/fuzzy.cpp
     src/ai/passing.cpp
     src/ai/pursuit_search.cpp
@@ -11,8 +12,10 @@ add_library(kinetra_dotio_logic
     src/frame/tick.cpp
     src/ai/wander.cpp
     src/difficulty.cpp
+    src/entities/ally.cpp
     src/entities/arrow.cpp
     src/entities/bolt.cpp
+    src/entities/cages.cpp
     src/entities/crates.cpp
     src/entities/enemy.cpp
     src/entities/moving_object.cpp
@@ -69,7 +72,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_dotio_tests PREFIX kinetra_dotio
         SOURCES tests/dotio_tests.cpp tests/explored_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
             tests/round_tests.cpp tests/game_over_tests.cpp tests/spawn_room_tests.cpp
-            tests/picking_tests.cpp tests/pickups_tests.cpp tests/elites_tests.cpp
+            tests/picking_tests.cpp tests/pickups_tests.cpp tests/elites_tests.cpp tests/allies_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     kinetra_lab_label_long(kinetra_dotio_tests kinetra_dotio --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control

@@ -80,6 +80,10 @@ void Feedback::advance(double elapsed, Simulation &simulation, const kinetra::ui
     gift_.left -= std::max(elapsed, 0.0);
     if (gift_.left <= 0)
         gift_.pop.stop();
+    cage_.pop.advance(elapsed);
+    cage_.left -= std::max(elapsed, 0.0);
+    if (cage_.left <= 0)
+        cage_.pop.stop();
     const auto offset = simulation.world_offset();
     for (const auto &moment : simulation.moments()) {
         const auto at = moment.at + offset;
@@ -106,6 +110,20 @@ void Feedback::advance(double elapsed, Simulation &simulation, const kinetra::ui
             gift_.taken[static_cast<std::size_t>(moment.gift)] += moment.portions;
             gift_.left = gift_text_seconds;
             gift_.pop.start();
+            break;
+        case MomentKind::ally_freed:
+            ring(at, moment.color, moment.size);
+            break;
+        case MomentKind::ally_fallen:
+            ring(at, moment.color, moment.size);
+            if (!simulation.round_over())
+                show(ally_down_text, wave_text_seconds);
+            break;
+        case MomentKind::cage_closed:
+            cage_.at = at;
+            cage_.left = cage_text_seconds;
+            if (!cage_.pop.started())
+                cage_.pop.start();
             break;
         case MomentKind::death:
             shake_.add(1);

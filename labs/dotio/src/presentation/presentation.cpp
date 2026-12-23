@@ -106,6 +106,13 @@ constexpr float elite_dot_radius = 0.22f, spent_dot_radius = 0.12f, elite_dot_ga
 constexpr float elite_mark_height = 0.2f;
 constexpr float elite_ring_reach = elite_ring_gap + elite_ring_width / 2;
 constexpr float elite_dot_reach = elite_ring_gap + elite_ring_width + elite_dot_gap + elite_dot_radius;
+constexpr float cage_ring_width = 0.16f, cage_bar_width = 0.12f, cage_rim_height = 0.1f;
+constexpr float held_radius = 16, held_height = 0.6f;
+constexpr std::array<Vec2, 5> cage_bars{Vec2{-28, 25.7f}, Vec2{-14, 35.3f}, Vec2{0, 38}, Vec2{14, 35.3f},
+                                        Vec2{28, 25.7f}};
+constexpr SolidHeight cage_rise{0, solid_height::cage};
+constexpr float ally_ring_radius = 24, ally_ring_width = 0.12f, ally_ring_height = 0.2f, ally_mark_reach = 9;
+constexpr float ally_mark_turn = 2.26f;
 constexpr kinetra::Color crate_color{0.65f, 0.45f, 0.2f, 1};
 constexpr float arrow_width = 0.06f, arrow_length = 30, arrow_height = 0.1f;
 constexpr SolidHeight gift_rise{0, 0.2f};
@@ -215,6 +222,40 @@ class RuntimeRenderer {
         solids.circle(at, gift_disc_radius * size, gift_rise, dim);
         draw_gift_mark(gift.kind, at, gift_mark_reach * size,
                        {gift_rise.base, gift_rise.height + distinct_step()});
+    }
+    void draw_cage(const dotio::Cage &cage) const {
+        const auto at = to_world(cage.position);
+        const float radius = world_length(dotio::Cages::radius), outer = radius + cage_ring_width / 2;
+        if (!visible(at, {outer, outer}))
+            return;
+        const auto solids = runtime_.solids();
+        const SolidHeight base{0, cage_rim_height}, rim{cage_rise.top() - cage_rim_height, cage_rim_height};
+        solids.ring(at, radius, cage_ring_width, {}, base, ally_color::cage);
+        if (cage.opened)
+            return;
+        solids.circle(at, world_length(held_radius), {0, held_height}, ally_color::held);
+        solids.ring(at, radius, cage_ring_width, {}, rim, ally_color::cage);
+        for (const Vec2 bar : cage_bars)
+            solids.line(at + Vec2{bar.x, -bar.y} / world_units, at + bar / world_units, cage_bar_width, rim,
+                        ally_color::cage);
+    }
+    void draw_ally(const dotio::Ally &ally) const {
+        const auto *fall = ally.states().get_if<dotio::Fall>();
+        const float standing = fall ? float(fall->ticks_left) / float(dotio::Fall::ticks) : 1;
+        const float top = solid_height::ally * standing;
+        draw_circle(ally.body.position, ally.body.radius * standing, {0, top}, ally_color::ally);
+        const auto at = to_world(ally.body.position);
+        const float outer = world_length(ally_ring_radius) + ally_ring_width / 2;
+        if (fall || !visible(at, {outer, outer}))
+            return;
+        const auto solids = runtime_.solids();
+        solids.ring(at, world_length(ally_ring_radius), ally_ring_width,
+                    {kinetra::quarter_turn, -ally.health()}, {top - ally_ring_height, ally_ring_height},
+                    ally_color::ally);
+        const Vec2 tip = to_world(ally.facing()) * ally_mark_reach;
+        const std::array<Vec2, 3> mark{at + tip, at + kinetra::rotated(tip, ally_mark_turn),
+                                       at + kinetra::rotated(tip, -ally_mark_turn)};
+        solids.polygon(mark, {top, distinct_step()}, dotio::state_color::floor);
     }
     void draw_cracks(const Crates::Crate &crate) const {
         const auto at = to_world(crate.body.position);
@@ -374,6 +415,7 @@ class WorldDrawing {
                 draw_walls(run);
                 if (run.floor)
                     draw_under_bodies();
+                draw_cages(run);
                 draw_gifts(run);
                 draw_crates(run);
                 if (ghost_ && run.floor)
@@ -491,6 +533,13 @@ class WorldDrawing {
         }
     }
 
+    void draw_cages(Run run) const {
+        if (!run.solids)
+            return;
+        for (const auto &cage : world_.cages().all())
+            renderer_.draw_cage(cage);
+    }
+
     void draw_gifts(Run run) const {
         if (!run.solids)
             return;
@@ -556,6 +605,11 @@ class WorldDrawing {
             if (bolt.is_active)
                 renderer_.draw_circle(bolt.body.position, dotio::Bolt::radius, bolt_rise,
                                       {1.0f, 0.3f, 0.0f, 1.0f});
+        for (auto &bolt : world_.get_ally_bolts())
+            if (bolt.is_active)
+                renderer_.draw_circle(bolt.body.position, dotio::Bolt::radius, bolt_rise, ally_color::ally);
+        if (world_.ally().is_active)
+            renderer_.draw_ally(world_.ally());
         const auto &player = world_.get_player();
         renderer_.draw_circle(player.body.position, player.body.radius * player_scale_,
                               {0, solid_height::player}, player_color);
@@ -581,6 +635,12 @@ class WorldDrawing {
                     draw_arrow(enemy.body.position, enemy_arrow(enemy, enemy.body.velocity),
                                layer_color::vectors, kinetra::velocity_arrow);
                 }
+            if (const auto &ally = world_.ally(); ally.is_active) {
+                const auto on_top = runtime_.raised(solid_height::ally);
+                draw_arrow(ally.body.position,
+                           share_arrow(ally.body.velocity, ally.settling_speed(dotio::Ally::force)),
+                           layer_color::vectors, kinetra::velocity_arrow);
+            }
             const auto &player = world_.get_player();
             const auto on_top = runtime_.raised(solid_height::player);
             draw_arrow(player.body.position, share_arrow(player.body.velocity, player_top_speed_),
@@ -655,11 +715,17 @@ class WorldDrawing {
                 draw_debug_circle(runtime_, to_world(player.body.position), world_length(player.body.radius),
                                   layer_color::collisions);
             }
+            if (const auto &ally = world_.ally(); ally.is_active) {
+                const auto on_top = runtime_.raised(solid_height::ally);
+                draw_debug_circle(runtime_, to_world(ally.body.position), world_length(ally.body.radius),
+                                  layer_color::collisions);
+            }
             const auto on_top = runtime_.raised(bolt_rise.top());
-            for (const auto &bolt : world_.get_bolts())
-                if (bolt.is_active)
-                    draw_debug_circle(runtime_, to_world(bolt.body.position),
-                                      world_length(dotio::Bolt::radius), {1, 1, 0});
+            for (auto *bolts : {&world_.get_bolts(), &world_.get_ally_bolts()})
+                for (const auto &bolt : *bolts)
+                    if (bolt.is_active)
+                        draw_debug_circle(runtime_, to_world(bolt.body.position),
+                                          world_length(dotio::Bolt::radius), {1, 1, 0});
         }
         if (!layers_.selected(Layer::hiding_hits))
             return;
@@ -736,19 +802,39 @@ void draw_moments(Runtime &runtime, Simulation &world, const Feedback &feedback,
     }
 }
 
+struct LabelPlace {
+    Vec2 line;
+    float scale;
+};
+std::optional<LabelPlace> label_above(Runtime &runtime, const Simulation &world, SceneView view, Vec2 place,
+                                      float reach) {
+    const SceneCamera eye{runtime.camera, view};
+    const Vec3 at = kinetra::at_height(to_world(place - world.world_offset()), 0);
+    const auto on_screen = eye.screen(at);
+    if (!on_screen)
+        return std::nullopt;
+    const auto &viewport = runtime.camera.viewport;
+    return LabelPlace{*on_screen - Vec2{0, world_length(reach) * eye.pixels_per_unit(at)},
+                      std::min({2.f, viewport.x / 270, viewport.y / 240})};
+}
+
+void draw_cage_label(Runtime &runtime, const Simulation &world, const Feedback &feedback, SceneView view) {
+    const auto &label = feedback.cage();
+    if (!label.pop.started())
+        return;
+    if (const auto place = label_above(runtime, world, view, label.at, 1.5f * Cages::radius))
+        kinetra::draw_text_pop(runtime, one_ally_text, place->line, place->scale, ally_color::ally, label.pop,
+                               {.outline = dotio::state_color::floor});
+}
+
 void draw_gift_label(Runtime &runtime, const Simulation &world, const Feedback &feedback, SceneView view) {
     const auto &label = feedback.gift();
     if (!label.pop.started())
         return;
-    const SceneCamera eye{runtime.camera, view};
-    const Vec3 at = kinetra::at_height(to_world(label.at - world.world_offset()), 0);
-    const auto on_screen = eye.screen(at);
-    if (!on_screen)
+    const auto place = label_above(runtime, world, view, label.at, 2 * Pickups::radius);
+    if (!place)
         return;
-    const auto &viewport = runtime.camera.viewport;
-    const float scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
-    const float above = world_length(2 * Pickups::radius) * eye.pixels_per_unit(at);
-    Vec2 line = *on_screen - Vec2{0, above};
+    auto [line, scale] = *place;
     for (const auto kind : dotio::gift_kinds) {
         const int gifts = label.taken[static_cast<std::size_t>(kind)];
         if (gifts == 0)
@@ -796,6 +882,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         hurt.a = kinetra::feedback_playful.flash_opacity;
         kinetra::draw_flash(runtime, feedback->flash(), hurt, {{0, 0}, runtime.camera.viewport});
         draw_gift_label(runtime, world, *feedback, view);
+        draw_cage_label(runtime, world, *feedback, view);
         if (feedback->pop().started()) {
             const auto place = moment_text_layout(application, theme, runtime.camera,
                                                   kinetra::drawn_text_width(runtime, feedback->text()),
@@ -1034,6 +1121,8 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
                    gift.large                    ? "dotio.object.large_gift"
                    : gift.kind == GiftKind::mana ? "dotio.object.gift_mana"
                                                  : "dotio.object.gift_health");
+        for (const auto &cage : world.cages().all())
+            circle(cage.position, Cages::radius, cage_rise, "dotio.object.cage");
         for (const auto &prop : world.get_objects())
             circle(prop.body.position, prop.body.radius, {0, solid_height::crate},
                    prop.gift ? "dotio.object.cracked_crate" : "dotio.object.crate");
@@ -1058,6 +1147,11 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         for (auto &bolt : world.get_bolts())
             if (bolt.is_active)
                 circle(bolt.body.position, dotio::Bolt::radius, bolt_rise, "dotio.object.bolt");
+        for (auto &bolt : world.get_ally_bolts())
+            if (bolt.is_active)
+                circle(bolt.body.position, dotio::Bolt::radius, bolt_rise, "dotio.object.ally_bolt");
+        if (const auto &ally = world.ally(); ally.is_active)
+            circle(ally.body.position, ally_ring_radius, {0, solid_height::ally}, "dotio.object.ally");
         const auto &player = world.get_player();
         circle(player.body.position, player.body.radius, {0, solid_height::player}, "dotio.object.player");
     }

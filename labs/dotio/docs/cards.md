@@ -15,7 +15,7 @@ The explain cards of everything Dotio draws, as `card` blocks: Kinetra's [make_c
 
 ## The objects
 
-The maze holds the player, the enemies, the crates, the gifts and the projectiles. An enemy's card is that of its AI state.
+The maze holds the player, the ally, the enemies, the crates, the gifts, the cages and the projectiles. An enemy's card is that of its AI state.
 
 ```card id=dotio.object.player
 title: Player
@@ -33,7 +33,7 @@ try: Switch PATHS on in LAYERS and see the routes bend around the walls.
 
 ```card id=dotio.object.crate
 title: Crate
-what: A loose body that anyone pushes and any shot hits.
+what: A loose body that you and enemies push and any shot hits; your ally walks through it.
 why: It is simulated like the others but steers by nothing, so it moves only when hit.
 try: Push a crate into a corridor and hide behind it.
 ```
@@ -41,7 +41,7 @@ try: Push a crate into a corridor and hide behind it.
 ```card id=dotio.object.gift_mana
 title: Mana gift
 what: Walk over it for 30 mana; with a full mana bar it waits for you.
-why: Dead ends hold gifts; enemies and cracked crates drop them, until their ring has run out.
+why: Dead ends hold gifts; enemies, cracked crates and your ally drop them till their ring runs out.
 try: Spend some mana, then look for a blue ring at the end of a corridor.
 ```
 
@@ -71,6 +71,27 @@ title: Large gift
 what: What an elite leaves: twice a gift, so 60 mana for a diamond or 50 health for a cross.
 why: It is larger, so you reach it sooner. It lies 15 seconds; the ring shows how much is left.
 try: Beat an elite near you and walk over its gift before the ring runs out.
+```
+
+```card id=dotio.object.cage
+title: Cage
+what: A creature held in a dead end: walk up to the cage and it becomes your ally.
+why: You have one ally at a time; until it falls, every other cage stays closed.
+try: Look for a round gray cage in dead ends without a gift. An empty one was opened this round.
+```
+
+```card id=dotio.object.ally
+title: Ally
+what: Follows you and shoots at the nearest enemy it sees, once in three seconds.
+why: Its ring shows its health: the tenth arrow fells it. Enemies aim at you, not at it.
+try: Keep it beside you: it stops arrows, and now and then it leaves a gift.
+```
+
+```card id=dotio.object.ally_bolt
+title: Ally's bolt
+what: Your ally's shot: one hit on the first enemy it meets. It never hurts you.
+why: Its kills count for you, but give no health or mana back, and it breaks no crates.
+try: Let your ally start on an enemy and finish it yourself for the health.
 ```
 
 ```card id=dotio.object.bolt
@@ -548,15 +569,15 @@ try: Switch it off and click.
 
 ```card id=dotio.menu.decide
 title: Decide
-what: The system in which enemies look, decide and plan, every third update.
-why: Off, every enemy keeps its state and route.
+what: The system in which enemies and your ally look, decide and plan, every third update.
+why: Off, each keeps its state and route, and no cage opens.
 try: Switch it off in a fight.
 ```
 
 ```card id=dotio.menu.move_enemies
 title: Move enemies
-what: The system that moves the enemies by their state's force.
-why: Off, the enemies stand but still decide.
+what: The system that moves the enemies by their state's force, and your ally.
+why: Off, they stand but still decide, and your ally's wait for a shot or gift stops.
 try: Switch it off and watch the state labels change on standing enemies.
 ```
 
@@ -569,7 +590,7 @@ try: Switch it off and push a crate.
 
 ```card id=dotio.menu.move_bolts
 title: Move bolts
-what: The system that flies your bolts and finds their hits.
+what: The system that flies your bolts and your ally's, and finds their hits.
 why: Off, bolts hang in the air.
 try: Switch it off, shoot, and switch it on again.
 ```

@@ -63,6 +63,15 @@ std::optional<DeadEnd> dead_end_at(const Grid &grid, std::uint32_t seed, math::G
     return DeadEnd{cell, gift_of(seed, cell)};
 }
 
+std::vector<DeadEnd> dead_ends_of(const Grid &grid, std::uint32_t seed, math::GridEntry corner) {
+    std::vector<DeadEnd> ends;
+    for (int row = 0; row < Grid::rows; ++row)
+        for (int column = 0; column < Grid::columns; ++column)
+            if (const auto end = dead_end_at(grid, seed, {row + corner.row, column + corner.column}))
+                ends.push_back(*end);
+    return ends;
+}
+
 void Pickups::clear() {
     gifts_.clear();
     taken_.clear();
@@ -84,16 +93,16 @@ void Pickups::drop_from_elite(kinetra::Vec2 at, std::mt19937 &random) {
     drop(draw_gift_kind(random), at, true);
 }
 
-void Pickups::populate(const Grid &grid, std::uint32_t seed, math::GridEntry corner) {
+void Pickups::populate(std::span<const DeadEnd> ends, math::GridEntry corner) {
     std::erase_if(gifts_, [](const Gift &gift) { return gift.dead_end.has_value(); });
-    for (int row = 0; row < Grid::rows; ++row)
-        for (int column = 0; column < Grid::columns; ++column) {
-            const auto end = dead_end_at(grid, seed, {row + corner.row, column + corner.column});
-            if (!end || !end->gift || std::ranges::find(taken_, end->cell) != taken_.end())
-                continue;
-            gifts_.push_back(
-                {.kind = *end->gift, .position = Grid::center_of({row, column}), .dead_end = end->cell});
-        }
+    for (const auto &end : ends) {
+        if (!end.gift || std::ranges::find(taken_, end.cell) != taken_.end())
+            continue;
+        gifts_.push_back(
+            {.kind = *end.gift,
+             .position = Grid::center_of({end.cell.row - corner.row, end.cell.column - corner.column}),
+             .dead_end = end.cell});
+    }
 }
 
 void Pickups::shift(kinetra::Vec2 shift) {

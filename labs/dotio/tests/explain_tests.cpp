@@ -185,6 +185,32 @@ TEST_CASE("an elite has its card around the card of its state, and a large gift 
     CHECK(cards() == std::vector{std::string_view("dotio.object.large_gift"), elite, state});
 }
 
+TEST_CASE("a cage, the ally and its bolt each have their card (#480)") {
+    auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &world = session->application().simulation();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 1);
+    session->application().time().set_paused(true);
+    const auto shown = [&](std::string_view card) {
+        run(*session, input, camera, 1);
+        CHECK(unexplained(*session) == 0);
+        return std::ranges::count_if(session->explained().entries(),
+                                     [card](const auto &entry) { return entry.world && entry.card == card; });
+    };
+    REQUIRE_FALSE(world.cages().all().empty());
+    CHECK(shown("dotio.object.cage") == std::ssize(world.cages().all()));
+    CHECK(shown("dotio.object.ally") == 0);
+    CHECK(shown("dotio.object.ally_bolt") == 0);
+    world.ally().free(world.get_player().body.position + Vec2{60, 0});
+    world.add_ally_bolt(world.get_player().body.position + Vec2{0, 60}, {});
+    CHECK(shown("dotio.object.ally") == 1);
+    CHECK(shown("dotio.object.ally_bolt") == 1);
+    world.ally().leave();
+    CHECK(shown("dotio.object.ally") == 0);
+}
+
 TEST_CASE("a first start shows neither a tour nor a hint strip, and the world runs (#938)") {
     auto session =
         dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());

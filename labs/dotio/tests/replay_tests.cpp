@@ -1,5 +1,6 @@
 #include "dotio/application.h"
 #include "dotio/difficulty.h"
+#include "dotio/ghost.h"
 #include "dotio/navigation/route.h"
 #include "dotio/replay.h"
 #include "dotio/round.h"
@@ -14,6 +15,7 @@
 #include <fstream>
 #include <limits>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 
@@ -605,6 +607,80 @@ TEST_CASE("a run in which an elite falls and leaves its gift replays to its end 
     CHECK_FALSE(player.divergence());
     CHECK(player.shown().fingerprint() == live.application.fingerprint());
     CHECK(large(player.shown().simulation()));
+}
+
+TEST_CASE("a run that frees an ally replays to its end, also after a jump back over it, and the ghost of it "
+          "shows the player's bolts only (#480)") {
+    Live live(6, Difficulty::easy);
+    live.camera.viewport = {1280, 720};
+    auto &world = live.application.simulation();
+    const auto ally_shoots = [](Simulation &shown) {
+        return std::ranges::any_of(
+            std::span(shown.get_ally_bolts().get_instances(), shown.get_ally_bolts().get_size()),
+            &Bolt::is_active);
+    };
+    std::uint64_t freed = 0, shot = 0;
+    while (shot == 0 || live.application.ticks_total() < shot + 5) {
+        REQUIRE(live.application.ticks_total() < 14400);
+        const auto from = world.get_player().body.position;
+        Commands commands;
+        if (!freed) {
+            const auto far = [from](const Cage &cage) { return kinetra::length(cage.position - from); };
+            auto route =
+                plan_route(world.grid(), from, std::ranges::min(world.cages().all(), {}, far).position);
+            REQUIRE_FALSE(route.empty());
+            commands.direction = kinetra::flip_y(kinetra::normalized(PassWithin{30}(from, route) - from));
+            commands.shoot = true;
+            commands.aim = to_world(from + kinetra::Vec2{100, 0});
+            float nearest = 900;
+            for (const auto &enemy : world.get_enemies())
+                if (const float away = kinetra::length(enemy.body.position - from);
+                    enemy.is_active && !enemy.frozen && away < nearest) {
+                    nearest = away;
+                    commands.aim = to_world(enemy.body.position);
+                }
+        }
+        live.recorder.before_frame(live.application, live.seed, live.difficulty);
+        live.application.advance(1.0 / 60, commands, live.camera);
+        live.recorder.after_frame(live.application);
+        REQUIRE_FALSE(world.round_over());
+        if (!freed && world.ally().is_active)
+            freed = live.application.ticks_total();
+        if (!shot && ally_shoots(world))
+            shot = live.application.ticks_total();
+    }
+    REQUIRE(ally_shoots(world));
+    const auto text = live.recorder.finish(live.application, "2026-12-23");
+    REQUIRE(text);
+    ReplayPlayer player(opened(*text));
+    play_to_end(player);
+    CHECK_FALSE(player.divergence());
+    CHECK(player.finished());
+    CHECK(player.shown().simulation().cages().opened() == world.cages().opened());
+    CHECK(player.shown().simulation().ally().body.position == world.ally().body.position);
+    player.seek(freed - 1);
+    while (player.seeking())
+        player.advance(0);
+    CHECK_FALSE(player.shown().simulation().ally().is_active);
+    CHECK(player.shown().simulation().cages().opened().empty());
+    play_to_end(player);
+    CHECK_FALSE(player.divergence());
+    CHECK(player.shown().fingerprint() == live.application.fingerprint());
+
+    Ghost ghost;
+    ghost.start(opened(*text));
+    Application beside(live.seed, Balance(live.difficulty));
+    beside.simulation().set_after_death(AfterDeath::wait);
+    auto view = live.camera;
+    while (beside.ticks_total() < live.application.ticks_total()) {
+        beside.advance(1.0 / 60, {}, view);
+        ghost.follow(beside);
+    }
+    REQUIRE(ghost.shown());
+    CHECK(kinetra::length(ghost.position() - world.get_player().body.position - world.world_offset()) < 0.1f);
+    const auto own = std::ranges::count_if(
+        std::span(world.get_bolts().get_instances(), world.get_bolts().get_size()), &Bolt::is_active);
+    CHECK(ghost.bolts().size() == std::size_t(own));
 }
 
 TEST_CASE("a run with gifts from kills and emergency aid replays to its end, also from between them (#478)") {

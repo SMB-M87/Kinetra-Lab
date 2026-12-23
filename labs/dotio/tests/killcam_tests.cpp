@@ -247,6 +247,32 @@ TEST_CASE("the killcam runs a dropped gift out again, tick by tick (#478)") {
     CHECK(left(run.killcam.shown()->simulation()) == 0);
 }
 
+TEST_CASE("the killcam shows the player free an ally again, in the same tick (#480)") {
+    Run run(42, Difficulty::medium);
+    auto &world = run.application.simulation();
+    const auto cage = world.cages().all().front();
+    world.get_player().body.position = cage.position;
+    std::uint64_t freed = 0;
+    while (run.application.ticks_total() < 200) {
+        run.step();
+        if (!freed && world.ally().is_active)
+            freed = run.application.ticks_total();
+    }
+    REQUIRE(freed > 0);
+    REQUIRE(run.killcam.start(run.application));
+    CHECK_FALSE(run.killcam.shown()->simulation().cages().all().front().opened);
+    std::uint64_t shown_free = 0;
+    while (run.killcam.progress() < 1) {
+        run.killcam.advance(1.0 / 60);
+        const auto &shown = run.killcam.shown()->simulation();
+        if (!shown_free && shown.ally().is_active)
+            shown_free = run.killcam.shown()->ticks_total();
+    }
+    CHECK(shown_free >= freed);
+    CHECK(shown_free <= freed + 2);
+    CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
+}
+
 TEST_CASE("starting and playing the killcam leaves the live run as it was at the death (#477)" *
           doctest::test_suite("long")) {
     Run run(42, Difficulty::medium);

@@ -29,6 +29,7 @@ constexpr std::uint32_t placement_stream = 0x504C4345;
 constexpr std::uint32_t search_stream = 0x53524348;
 constexpr std::uint32_t drop_stream = 0x44524F50;
 constexpr std::uint32_t elite_stream = 0x454C4954;
+constexpr std::uint32_t ally_stream = 0x414C4C59;
 constexpr int spawn_attempts = 8;
 
 }
@@ -47,6 +48,8 @@ void RandomStreams::seed(std::uint32_t seed) {
     gifts.seed(gift_seed);
     std::seed_seq elite_seed{seed, elite_stream};
     elites.seed(elite_seed);
+    std::seed_seq ally_seed{seed, ally_stream};
+    allies.seed(ally_seed);
 }
 
 std::unique_ptr<Simulation> Simulation::copy() const {
@@ -55,6 +58,7 @@ std::unique_ptr<Simulation> Simulation::copy() const {
     made->ghost_.join(*made);
     for (auto &enemy : made->get_enemies())
         enemy.join(*made);
+    made->ally_.join(*made);
     made->pursuit_.join(made->grid_);
     made->neighbors_ = {};
     return made;
@@ -77,7 +81,9 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     crates_.clear();
     crates_.populate(grid_, seed_, window_corner());
     pickups_.clear();
-    pickups_.populate(grid_, seed_, window_corner());
+    cages_.clear();
+    ally_.leave();
+    lay_dead_ends();
 
     set_player(dotio::Player(this, {Grid::cell_size * 80.5f, Grid::cell_size * 80.5f}, 0.0f));
     set_ghost(dotio::Player(this, grid_.generate_position(random_.placement), 0.0f));
@@ -126,7 +132,8 @@ kinetra::Vec2 Simulation::stream_around_player() {
     crates_.shift(shift);
     crates_.populate(grid_, seed_, window_corner());
     pickups_.shift(shift);
-    pickups_.populate(grid_, seed_, window_corner());
+    lay_dead_ends();
+    ally_.shift(shift);
     return shift;
 }
 
@@ -268,6 +275,26 @@ void Simulation::update_objects(float delta) {
     crates_.update(delta, player_, get_enemies(), grid_);
 }
 
+void Simulation::lay_dead_ends() {
+    const auto ends = dead_ends_of(grid_, seed_, window_corner());
+    pickups_.populate(ends, window_corner());
+    cages_.populate(ends, window_corner());
+}
+
+void Simulation::free_ally(const Cage &cage) {
+    const auto at = cage.position;
+    cages_.open(cage.cell);
+    ally_.free(at);
+    moments_.add({.kind = MomentKind::ally_freed,
+                  .at = at,
+                  .color = ally_color::ally,
+                  .size = Cages::radius / Enemy::radius});
+}
+
+void Simulation::drop_ally_gift(kinetra::Vec2 at, float chance) {
+    pickups_.drop_from_kill(at, chance, random_.allies);
+}
+
 void Simulation::take_gifts() {
     if (!waiting_)
         pickups_.take(player_, moments_);
@@ -356,7 +383,9 @@ void Simulation::reset() {
     projectiles_.clear();
     crates_.mend(grid_, seed_, window_corner());
     pickups_.clear();
-    pickups_.populate(grid_, seed_, window_corner());
+    cages_.clear();
+    ally_.leave();
+    lay_dead_ends();
     get_player().body.velocity = {};
     get_player().cooldown = 0;
 
@@ -404,6 +433,10 @@ void Simulation::add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velo
     projectiles_.add_bolt(position, velocity);
 }
 
+void Simulation::add_ally_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
+    projectiles_.add_ally_bolt(position, velocity);
+}
+
 void Simulation::set_passing(bool passing) {
     passing_.set(passing, get_enemies(), grid_);
 }
@@ -435,8 +468,8 @@ Tracker<Enemy> &Simulation::get_enemies() {
 
 void Simulation::update_arrows(const float delta, const bool invulnerable) {
     invulnerable_used_ = invulnerable_used_ || (invulnerable && !waiting_);
-    if (const auto lethal =
-            projectiles_.update_arrows(delta, invulnerable, waiting_, player_, grid_, crates_, moments_))
+    if (const auto lethal = projectiles_.update_arrows(delta, invulnerable, waiting_, player_, ally_, grid_,
+                                                       crates_, moments_))
         end_round(DeathCause::arrow, -*lethal);
 }
 
@@ -459,6 +492,10 @@ Tracker<Arrow> &Simulation::get_arrows() {
 
 Tracker<Bolt> &Simulation::get_bolts() {
     return projectiles_.bolts();
+}
+
+Tracker<Bolt> &Simulation::get_ally_bolts() {
+    return projectiles_.ally_bolts();
 }
 
 }
