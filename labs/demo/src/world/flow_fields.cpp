@@ -6,12 +6,22 @@
 
 namespace demo {
 
+const kinetra::DistanceField &FlowField::marched(const kinetra::WeightedGrid &raster, kinetra::Vec2 origin) {
+    if (!distances) {
+        std::vector<kinetra::Vec2> local;
+        for (const auto goal : goals)
+            local.push_back(goal - origin);
+        distances.emplace(raster, std::span<const kinetra::Vec2>(local));
+    }
+    return *distances;
+}
+
 bool FlowGuide::reached(kinetra::Vec2 position) const {
     return kinetra::length(anchor - position) <= reach;
 }
 
 bool FlowGuide::bottom(kinetra::Vec2 position) const {
-    return std::any_of(goals->begin(), goals->end(),
+    return std::any_of(field->goals.begin(), field->goals.end(),
                        [&](kinetra::Vec2 goal) { return kinetra::length(goal - position) <= cell; });
 }
 
@@ -38,7 +48,7 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
         return kinetra::length(goal - anchor) <= radius;
     };
     std::vector<std::optional<std::size_t>> field_of(travellers.size());
-    std::vector<Field> kept;
+    std::vector<FlowField> kept;
     for (auto &field : fields_) {
         bool members = false;
         for (std::size_t i = 0; i < travellers.size(); ++i)
@@ -80,21 +90,16 @@ std::size_t FlowFields::update(const kinetra::Navigation &navigation, kinetra::C
             goals.push_back(travellers[member].goal);
             reach = std::max(reach, radius + kinetra::length(travellers[member].goal - goal));
         }
-        std::vector<kinetra::Vec2> local;
-        for (const auto source : goals)
-            local.push_back(source - origin_);
         for (const auto member : members)
             field_of[member] = fields_.size();
-        fields_.push_back(
-            {goal, goals, reach, kinetra::DistanceField(*raster_, std::span<const kinetra::Vec2>(local))});
+        fields_.push_back({goal, std::move(goals), reach, std::nullopt});
         ++built;
     }
     guides.assign(travellers.size(), std::nullopt);
     for (std::size_t i = 0; i < travellers.size(); ++i)
         if (field_of[i]) {
-            const auto &field = fields_[*field_of[i]];
-            guides[i] =
-                FlowGuide{&field.field, origin_, field.anchor, &field.goals, field.reach, grid.cell.x};
+            auto &field = fields_[*field_of[i]];
+            guides[i] = FlowGuide{&field, &*raster_, origin_, field.anchor, field.reach, grid.cell.x};
         }
     return built;
 }

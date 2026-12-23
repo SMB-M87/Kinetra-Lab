@@ -19,17 +19,28 @@ struct FlowTraveller {
     kinetra::Vec2 position, goal;
 };
 
+struct FlowField {
+    kinetra::Vec2 anchor;
+    std::vector<kinetra::Vec2> goals;
+    float reach;
+    std::optional<kinetra::DistanceField> distances;
+
+    const kinetra::DistanceField &marched(const kinetra::WeightedGrid &raster, kinetra::Vec2 origin);
+};
+
 struct FlowGuide {
-    const kinetra::DistanceField *field{};
+    FlowField *field{};
+    const kinetra::WeightedGrid *raster{};
     kinetra::Vec2 origin{};
     kinetra::Vec2 anchor{};
-    const std::vector<kinetra::Vec2> *goals{};
     float reach{};
     float cell{};
 
-    kinetra::Vec2 direction(kinetra::Vec2 position) const { return field->direction(position - origin); }
+    kinetra::Vec2 direction(kinetra::Vec2 position) const {
+        return field->marched(*raster, origin).direction(position - origin);
+    }
     void walk(kinetra::Vec2 position, float length, std::vector<kinetra::Vec2> &route) const {
-        field->walk(position - origin, length, cell / 2, route);
+        field->marched(*raster, origin).walk(position - origin, length, cell / 2, route);
         for (auto &point : route)
             point += origin;
     }
@@ -49,17 +60,11 @@ class FlowFields {
     void restore_state(kinetra::StateReader &in);
 
   private:
-    struct Field {
-        kinetra::Vec2 anchor;
-        std::vector<kinetra::Vec2> goals;
-        float reach;
-        kinetra::DistanceField field;
-    };
     std::optional<kinetra::WeightedGrid> raster_;
     kinetra::Vec2 raster_extent_{};
     kinetra::Vec2 origin_{};
     std::optional<std::uint64_t> revision_;
-    std::vector<Field> fields_;
+    std::vector<FlowField> fields_;
 };
 
 }

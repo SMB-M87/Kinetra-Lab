@@ -166,7 +166,8 @@ class BenchMetrics {
                Pooling::difference, Zero::none},
         Metric{"route_plans_per_min", "routes planned per simulated minute", true,
                Pooling::log_ratio_where_defined, Zero::none},
-        Metric{"field_builds", "flow fields built", true, Pooling::difference, Zero::none},
+        Metric{"field_builds", "flow fields given to a group of goals", true, Pooling::difference,
+               Zero::none},
         Metric{"slot_error", "mean distance of a formation's agent to its slot now, in units", true,
                Pooling::difference, Zero::not_measured},
     };

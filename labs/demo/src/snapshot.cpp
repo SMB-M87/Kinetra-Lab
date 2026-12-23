@@ -342,7 +342,7 @@ void FlowFields::restore_state(StateReader &in) {
     } else {
         in.end_line();
     }
-    std::vector<Field> fields;
+    std::vector<FlowField> fields;
     const auto count = in.count("flow.fields");
     if (count > 0 && !raster)
         invalid("flow fields without their raster");
