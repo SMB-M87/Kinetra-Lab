@@ -1,7 +1,10 @@
 #include "i4sim/presentation/detail/floor_editor.h"
+#include "i4sim/presentation/detail/floor_panel.h"
 #include "i4sim/presentation/detail/world_view.h"
+#include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
+#include "i4sim/testing/floor_screen.h"
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/engine.h>
@@ -10,8 +13,10 @@
 #include <doctest/doctest.h>
 #include <glad/glad.h>
 
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,6 +30,16 @@ using kinetra::SyntheticInput;
 namespace {
 Vec2 cell(int column, int row) {
     return {float(column) * 240 + 120, float(row) * 240 + 120};
+}
+
+bool shows_color(Runtime &runtime, Vec2 point, Color color) {
+    const auto &frame = runtime.reader().frame();
+    const auto pixel =
+        (std::size_t(point.y) * std::size_t(frame.width) + std::size_t(point.x)) * std::size_t{4};
+    const auto close = [&](std::size_t channel, float wanted) {
+        return std::abs(float(frame.rgba.at(pixel + channel)) - wanted * 255) < 4;
+    };
+    return close(0, color.r) && close(1, color.g) && close(2, color.b);
 }
 
 struct Picture {
@@ -52,15 +67,7 @@ struct Picture {
         input.move_to(point).click();
         draw();
     }
-    bool shows(Vec2 point, Color color) {
-        const auto &frame = runtime.reader().frame();
-        const auto pixel =
-            (std::size_t(point.y) * std::size_t(frame.width) + std::size_t(point.x)) * std::size_t{4};
-        const auto close = [&](std::size_t channel, float wanted) {
-            return std::abs(float(frame.rgba.at(pixel + channel)) - wanted * 255) < 4;
-        };
-        return close(0, color.r) && close(1, color.g) && close(2, color.b);
-    }
+    bool shows(Vec2 point, Color color) { return shows_color(runtime, point, color); }
 };
 }
 
@@ -141,5 +148,47 @@ TEST_CASE("the editor and its run draw through the session at both sizes") {
         frames(3);
         click("i4sim.editor.back");
         CHECK(session->status() == "Editing | MY FLOOR 1");
+    }
+}
+
+TEST_CASE("the start screen shows a picture of your floor, on its card and in its panel, at both sizes") {
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        Runtime runtime("i4sim your floors", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        FloorFiles files(store);
+        auto file = files.fresh(starting_floor("ANY"));
+        REQUIRE(files.save(file, starting_floor("ANY")));
+        i4sim::testing::Screen screen(size, store);
+        const auto draw = [&] {
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            CHECK(glGetError() == GL_NO_ERROR);
+        };
+        const auto shown_in = [&](kinetra::ui::Rect rect, Color color) {
+            for (float y = rect.top(); y < rect.bottom(); y += 2)
+                for (float x = rect.left(); x < rect.right(); x += 2)
+                    if (shows_color(runtime, {x, y}, color))
+                        return true;
+            return false;
+        };
+        draw();
+        const auto card = kinetra_lab::testing::rect_of(*screen.session, "i4sim.screen.own");
+        REQUIRE(card.has_value());
+        const std::array pieces{producer_color::kuka, producer_color::staubli, producer_color::manual,
+                                mover_color::normal, plan_color::floor};
+        for (const Color color : pieces)
+            CHECK(shown_in(*card, color));
+        screen.open("i4sim.screen.own");
+        draw();
+        const FloorPanelLayout panel(size, 3);
+        for (const Color color : pieces)
+            CHECK(shown_in(panel.picture, color));
+        CHECK(shown_in(panel.rows[0], i4sim::theme().colors.accent));
+        CHECK_FALSE(shown_in(panel.rows[1], i4sim::theme().colors.accent));
     }
 }

@@ -26,7 +26,6 @@ using i4sim::testing::phone;
 using i4sim::testing::Screen;
 using kinetra::Key;
 using kinetra_lab::testing::count_shown;
-using kinetra_lab::testing::rect_of;
 using kinetra_lab::testing::shows;
 using kinetra_lab::testing::unexplained;
 
@@ -285,7 +284,7 @@ TEST_CASE("the panel's rows stay in the window, apart and large enough for a fin
 TEST_CASE("the launcher's ways in open the editor, the panel of one floor, or a run") {
     const auto store = memory_store();
     keep_floor(store);
-    const auto start = [&](FloorStart how) {
+    const auto start = [&](const FloorStart &how) {
         Screen screen(desktop, store);
         screen.session =
             create_floor_session(how, 42, KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR, 200, screen.memory);

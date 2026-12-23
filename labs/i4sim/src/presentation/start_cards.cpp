@@ -35,20 +35,26 @@ class Canvas {
 
     template <class Inside> void paint(Box box, Color color, const Inside &inside) {
         const std::array bytes{byte(color.r), byte(color.g), byte(color.b), std::uint8_t{255}};
-        for (int y = std::max(0, box.top); y < std::min(picture_height, box.bottom); ++y)
-            for (int x = std::max(0, box.left); x < std::min(picture_width, box.right); ++x)
+        const Box seen = visible(box);
+        for (int y = seen.top; y < seen.bottom; ++y)
+            for (int x = seen.left; x < seen.right; ++x)
                 if (inside(x, y))
-                    std::ranges::copy(bytes,
-                                      pixels_.begin() + (std::ptrdiff_t(y) * picture_width + x) * channels);
+                    std::ranges::copy(bytes, at(x, y));
     }
     void fill(Box box, Color color) {
-        paint(box, color, [](int, int) { return true; });
+        const Box seen = visible(box);
+        if (seen.left >= seen.right)
+            return;
+        paint({seen.left, seen.top, seen.right, std::min(seen.top + 1, seen.bottom)}, color,
+              [](int, int) { return true; });
+        for (int y = seen.top + 1; y < seen.bottom; ++y)
+            std::copy(at(seen.left, seen.top), at(seen.right, seen.top), at(seen.left, y));
     }
     void outline(Box box, int width, Color color) {
-        paint(box, color, [&](int x, int y) {
-            return x < box.left + width || x >= box.right - width || y < box.top + width ||
-                   y >= box.bottom - width;
-        });
+        fill({box.left, box.top, box.right, box.top + width}, color);
+        fill({box.left, box.bottom - width, box.right, box.bottom}, color);
+        fill({box.left, box.top, box.left + width, box.bottom}, color);
+        fill({box.right - width, box.top, box.right, box.bottom}, color);
     }
     void circle(Box box, Color color) {
         const int across = box.right - box.left, down = box.bottom - box.top;
@@ -73,6 +79,13 @@ class Canvas {
   private:
     static constexpr int channels = 4;
     static std::uint8_t byte(float channel) { return std::uint8_t(channel * 255); }
+    static Box visible(Box box) {
+        return {std::max(0, box.left), std::max(0, box.top), std::min(picture_width, box.right),
+                std::min(picture_height, box.bottom)};
+    }
+    std::vector<std::uint8_t>::iterator at(int x, int y) {
+        return pixels_.begin() + (std::ptrdiff_t(y) * picture_width + x) * channels;
+    }
 
     std::vector<std::uint8_t> pixels_;
 };

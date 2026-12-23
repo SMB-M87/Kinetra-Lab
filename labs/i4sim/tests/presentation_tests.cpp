@@ -175,6 +175,7 @@ Input open_card(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &
     constexpr std::size_t page = kinetra::MenuLayout::page_size;
     const std::size_t card = new_floor_card + blueprint;
     const kinetra::MenuLayout shelf(camera.viewport, 2 * page);
+    session.advance(0, input.next_frame(), camera);
     for (std::size_t turned = 0; turned < card / page; ++turned)
         session.advance(0, click_at(input, shelf.next_page.center()), camera);
     session.advance(0, input.move_to(shelf.card(card % page).center()).next_frame(), camera);
@@ -689,6 +690,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
                                repaired_catalog / "factory.json");
     session->advance(0, choose(), runtime.camera);
     CHECK_MESSAGE(session->status() == "Loadscreen", "Enter did not rediscover a repaired catalog");
+    session->advance(0, input.next_frame(), runtime.camera);
     session->advance(
         0, input.move_to(MenuLayout(runtime.camera.viewport, 2).card(new_floor_card).center()).next_frame(),
         runtime.camera);
