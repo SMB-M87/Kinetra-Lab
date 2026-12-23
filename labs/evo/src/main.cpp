@@ -963,9 +963,7 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     auto next_report = report, next_keep = keep_every;
     std::uint64_t kept = 0;
     bool rift_reported = false;
-    const auto configuration = evo::configuration_of(world.settings());
-    const bool one_line = configuration == evo::Configuration::one_line ||
-                          configuration == evo::Configuration::river || world.has_regions();
+    const bool one_line = evo::tells_one_line(world.settings());
     evo::Ladder ladder;
     ladder.observe(world);
     evo::NewcomerWatch newcomers;

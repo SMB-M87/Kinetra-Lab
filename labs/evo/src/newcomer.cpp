@@ -2,6 +2,7 @@
 
 #include "evo/application.h"
 #include "evo/code.h"
+#include "evo/configuration.h"
 
 #include <algorithm>
 #include <iterator>
@@ -112,6 +113,8 @@ std::uint8_t World::admit_line(const Founder &founder, const std::string &name) 
         refuse("its name is not one of letters, digits, spaces and hyphens");
     if (founder.role != Role::grazer)
         refuse("only a grazer walks in");
+    if (tells_one_line(settings_))
+        refuse("this world tells the story of one line, so no second line walks in");
     static_cast<void>(kind_of_world(founder.brain));
     const auto free = [this](std::uint8_t tribe) {
         const auto same = [tribe](const auto &each) { return each.tribe == tribe; };
@@ -145,12 +148,11 @@ std::uint8_t World::admit_line(const Founder &founder, const std::string &name) 
         return std::nullopt;
     };
     next.arrivals_[tribe - first_newcomer_tribe] = Arrival{ticks_, next.next_id_, name};
-    const auto toward = has_regions() ? region_place(settings_.start).start : kinetra::Vec2{};
     for (std::size_t member = 0; member < newcomer_count; ++member) {
         const auto point = place();
         if (!point)
             refuse("this world has no free place outside its camps");
-        next.creatures_.push_back(next.make_founder_creature(family, false, point, toward));
+        next.creatures_.push_back(next.make_founder_creature(family, false, point));
     }
     next.tally_.newcomers += newcomer_count;
     *this = std::move(next);

@@ -1201,6 +1201,18 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.materials_ = std::move(materials);
     world.camps_ = std::move(camps);
     world.chronicle_ = std::move(chronicle);
+    for (std::size_t slot = 0; slot < arrivals.size(); ++slot)
+        if (const auto &arrival = arrivals[slot]) {
+            const auto tribe = static_cast<std::uint8_t>(first_newcomer_tribe + slot);
+            if (arrival->first > next_id || next_id - arrival->first < newcomer_count ||
+                std::ranges::any_of(
+                    world.creatures_,
+                    [&](const Creature &creature) {
+                        return creature.id == arrival->first && creature.tribe != tribe;
+                    }))
+                record::refuse(kind, "names a creature that did not walk in as the first of '" +
+                                         arrival_name(slot) + "'");
+        }
     world.arrivals_ = std::move(arrivals);
     if (with_regions)
         world.explore_around();

@@ -1,4 +1,5 @@
 #include "evo/code.h"
+#include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/newcomer.h"
 #include "evo/open_world.h"
@@ -208,6 +209,14 @@ TEST_CASE("a stored world with a damaged arrival is refused (#615)") {
     says("newcomer_8 1 1 Yara", "names no count of the hand");
     says(said + ' ' + said, "names 'newcomer_4' twice");
     says("", "without their arrival");
+
+    const auto at = "newcomer_4 " + std::to_string(arrival.tick) + ' ';
+    const auto native = std::ranges::find_if(
+        world.creatures(), [](const evo::Creature &creature) { return creature.tribe != 4; });
+    REQUIRE(native != world.creatures().end());
+    says(at + std::to_string(native->id) + " Yara", "did not walk in as the first of 'newcomer_4'");
+    says(at + std::to_string(arrival.first + 1) + " Yara", "did not walk in as the first of 'newcomer_4'");
+    says(at + "4294967295 Yara", "did not walk in as the first of 'newcomer_4'");
 }
 
 TEST_CASE("four lines walk in, and a fifth, a hunter, a mind or a full world is refused unchanged (#615)") {
@@ -227,6 +236,19 @@ TEST_CASE("four lines walk in, and a fifth, a hunter, a mind or a full world is 
     full.population_limit = static_cast<int>(evo::stored_open_world().creatures().size()) + 7;
     auto crowded = evo::stored_open_world(full);
     refused(crowded, founder, "Yara", "no room for 8 more");
+}
+
+TEST_CASE("a world that tells one line refuses a second, unchanged and also once stored (#615)") {
+    std::vector<evo::WorldSettings> told{evo::one_line_settings(), evo::river_settings()};
+    for (const auto start : {evo::Region::meadow, evo::Region::maze, evo::Region::rift, evo::Region::river})
+        told.push_back(evo::regions_settings(start));
+    const std::vector<evo::Founder> founders{graduate()};
+    for (const auto &settings : told) {
+        evo::World world(settings, 3, founders);
+        refused(world, graduate(), "Yara", "tells the story of one line");
+        auto again = restored(stored(world), settings);
+        refused(again, graduate(), "Yara", "tells the story of one line");
+    }
 }
 
 TEST_CASE("the heaviest brain a file may hold leaves every creature at a finite place (#615)") {
