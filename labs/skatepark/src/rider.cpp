@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 
 namespace skatepark {
@@ -365,19 +366,26 @@ bool Rider::meets_an_edge(const kinetra::SolidScene &scene) const {
     const float reach = std::max(0.f, dot(board.velocity, ahead)) * feel::tick_seconds + feel::edge_seen;
     const std::array<std::size_t, 2> leading =
         state_.travel > 0 ? std::array<std::size_t, 2>{0, 1} : std::array<std::size_t, 2>{2, 3};
+    const auto steep = [&](const std::optional<kinetra::SceneHit> &hit, float steepness) {
+        return hit && dot(hit->surface.normal, board.up()) < steepness &&
+               dot(hit->surface.normal, ahead) < -feel::edge_facing;
+    };
     return std::ranges::any_of(leading, [&](std::size_t index) {
         const Vec3 wheel = body_.wheel(index);
-        const auto hit = scene.sweep(wheel, wheel + ahead * reach, feel::edge_feeler);
-        return hit && dot(hit->surface.normal, board.up()) < feel::edge_steepness &&
-               dot(hit->surface.normal, ahead) < -feel::edge_facing;
+        const auto met = scene.sweep(wheel, wheel + ahead * reach, feel::edge_feeler);
+        return steep(met, feel::edge_steepness) ||
+               (steep(met, feel::edge_corner) &&
+                steep(scene.cast({wheel, ahead}, reach + 2 * feel::edge_feeler), feel::edge_steepness));
     });
 }
 
 void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideControls &controls) {
     const bool rolls = state_.stance == Stance::riding || state_.stance == Stance::crouching;
     auto &board = state_.board;
-    if (!rolls || state_.backing != 0 || grinding() ||
-        board.wheels_touching() < kinetra::RollingState::wheel_count ||
+    const bool stands = state_.stance == Stance::crouching
+                            ? state_.air_seconds < feel::edge_crouch_lift
+                            : board.wheels_touching() == kinetra::RollingState::wheel_count;
+    if (!rolls || !stands || state_.backing != 0 || grinding() ||
         nose_rise_rate(board, state_.travel) < -feel::edge_tipping)
         return;
     const float along = board.forward_speed() * state_.travel;
