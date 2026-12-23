@@ -86,7 +86,7 @@ A *suite* is a group of tests with one name in CTest. The name in the second col
 | --- | --- |
 | Standard rounds come out the same on every system, number for number | `kinetra_dotio_bench_standard` |
 | A round of more than 100,000 updates runs to its end | `kinetra_dotio_bench_soak` |
-| Group hunting leaves at least half the speed | `kinetra_dotio_strength_speed` |
+| Group hunting [stays within its limit of computing time](Dotio-tests-search#what-it-costs) | `kinetra_dotio_strength_speed` |
 
 If the main suite fails with a *fingerprint*, the game now goes otherwise than when it was recorded. [One seed, one run](Dotio-ticks#a-fingerprint-and-a-snapshot) tells what that means and what to do.
 

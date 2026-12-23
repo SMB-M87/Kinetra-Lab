@@ -56,12 +56,26 @@ Is the other way of searching worth having? With three enemies it caught the pla
 
 ## What it costs
 
+Measured on 5 December 2026:
+
 | Level | Speed left on HARD, compared with level 0 |
 | --- | --- |
 | 2 | 75% |
 | 3 | 63 to 72% |
 | 4 | 57 to 64% |
 
-An earlier measurement of level 2, on a computer that was doing other work as well, gave 56 to 65 percent. The slowest single decision took up to 20 milliseconds there, longer than a frame lasts, against at most 15 at level 0. A [test](Dotio-tests#suites) guards that every level keeps at least half the speed.
+An earlier measurement of level 2, on a computer that was doing other work as well, gave 56 to 65 percent. The slowest single decision took up to 20 milliseconds there, longer than a frame lasts, against at most 15 at level 0.
+
+These shares say as much about the rest of the game as about the search. When the rest gets faster, the same search takes a larger part of a shorter run. That has happened: after the crates became much cheaper to update, level 4 kept only about 47 percent, while its search had not become slower.
+
+So the [test](Dotio-tests#suites) that guards the cost does not look at the share. It takes the time a level adds to level 0 and compares it with a fixed piece of computing that contains no code of the game. Both are timed on the same machine, so a faster game does not move the result.
+
+| Level | Most time it may add, as a share of the fixed work |
+| --- | --- |
+| 2 | 35% |
+| 3 | 70% |
+| 4 | 95% |
+
+A level that adds less than 5 percent fails too, because then it is probably not searching at all. Whoever makes the search several times faster has to lower that bound. The test is a coarse guard: a search that does half as much work again can still pass, and a slower level 0 goes unnoticed. It is in [strength_speed.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/tests/strength_speed.cpp), and only a build with optimization measures anything.
 
 All tables, with the date and the machine, are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-dotio-measurements#levels-3-and-4-2026-12-05). The experiments are listed under [the experiments](Dotio-tests-experiments#the-experiments).
