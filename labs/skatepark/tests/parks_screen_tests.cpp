@@ -162,6 +162,44 @@ TEST_CASE("Opening another park or leaving asks first when something is not save
     }
 }
 
+TEST_CASE("Leaving from WATCH asks about the unsaved park too, and nothing is lost") {
+    for (const auto way : ways) {
+        CAPTURE(static_cast<int>(way));
+        Player player(way, way == Way::finger ? phone : desktop);
+        player.build_something();
+        const auto built = player.session->park();
+        const auto watch = [&] {
+            player.session->open_watch();
+            player.touch.frames(5);
+            REQUIRE(player.session->watch());
+        };
+        player.tap(Key::b);
+        REQUIRE_FALSE(player.session->build().open());
+        watch();
+        player.leave();
+        CHECK(player.session->request() == kinetra::SessionRequest::none);
+        CHECK_FALSE(player.session->watch());
+        REQUIRE(player.parks().visible());
+        REQUIRE(player.parks().page() == ParksPage::question);
+        player.session->open_watch();
+        CHECK_FALSE(player.session->watch());
+        player.press(ParksButton::no);
+        CHECK_FALSE(player.parks().visible());
+        CHECK(player.session->park() == built);
+        CHECK(player.session->request() == kinetra::SessionRequest::none);
+
+        watch();
+        player.leave();
+        REQUIRE(player.parks().page() == ParksPage::question);
+        player.press(ParksButton::yes);
+        player.name("Mine");
+        CHECK(player.session->request() == kinetra::SessionRequest::menu);
+        const std::string mine =
+            player.types() ? "skatepark/scenes/mine.json" : "skatepark/scenes/park-1.json";
+        CHECK(skatepark::load_park(*player.store, mine).kept.park == built);
+    }
+}
+
 TEST_CASE("Without a change nobody is asked, and leaving without saving keeps the file as it was") {
     Player calm;
     calm.leave();

@@ -104,8 +104,10 @@ void stage_card(Stage &stage, const StillCard &card, const Framing &look) {
         stage.step();
         play_reversi_until(stage, moves);
     }
-    if (card.variant == launcher::Variant::skatepark)
+    if (card.variant == launcher::Variant::skatepark && card.configuration == 0)
         ride_skatepark(stage);
+    else if (card.variant == launcher::Variant::skatepark)
+        stage.wait(6);
     stage.wait(look.seconds);
     stage.render();
     auto &camera = stage.runtime().camera;

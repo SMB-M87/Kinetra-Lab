@@ -358,6 +358,26 @@ TEST_CASE("SKATEPARK is on the menu's second page, and its card starts the ride"
     const auto *ride = dynamic_cast<const skatepark::RideSession *>(session.get());
     REQUIRE(ride);
     CHECK(ride->view() == skatepark::RideView::behind);
+    CHECK_FALSE(ride->watch());
+}
+
+TEST_CASE("The card beside the ride opens Skatepark with its riders to watch") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const kinetra::Vec2 viewport{1280, 800};
+    kinetra::LaunchMenu menu(kinetra::SessionHost(launcher::applications(options)).choices());
+    kinetra::SyntheticInput input;
+    CHECK_FALSE(pick(menu, input, viewport, skatepark_row));
+    const auto picked = pick(menu, input, viewport, 1);
+    REQUIRE(picked);
+    CHECK(picked->application == skatepark_row);
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    const auto session = registrations[skatepark_row].create(camera, picked->configuration);
+    const auto *ride = dynamic_cast<const skatepark::RideSession *>(session.get());
+    REQUIRE(ride);
+    REQUIRE(ride->watch());
+    CHECK(ride->watch()->riders().count() > 0);
 }
 
 TEST_CASE("REVERSI plays the seed the launcher was given, with Black for you, at every start") {

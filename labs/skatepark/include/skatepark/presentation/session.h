@@ -6,6 +6,7 @@
 #include "skatepark/presentation/build_mode.h"
 #include "skatepark/presentation/parks_screen.h"
 #include "skatepark/presentation/ride_sound.h"
+#include "skatepark/presentation/watch_session.h"
 #include "skatepark/rider.h"
 #include "skatepark/riders.h"
 
@@ -36,6 +37,8 @@ class RideSession : public kinetra_lab::Session {
     virtual const Park &park() const = 0;
     virtual const ParkScene &place() const = 0;
     virtual const ParkModel &model() const = 0;
+    virtual void open_watch() = 0;
+    virtual const WatchSession *watch() const = 0;
 };
 
 std::unique_ptr<RideSession> create_session(Park park, const Spot &start = {},
