@@ -429,6 +429,8 @@ int fingerprint_code(AiState state) {
         return 4;
     case AiState::kamikaze:
         return 8;
+    case AiState::hunt:
+        return 16;
     }
     throw std::invalid_argument("Unknown Dotio AI state");
 }

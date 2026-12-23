@@ -245,8 +245,11 @@ void Hunt::decide(Enemy &enemy) {
         return;
     }
     follow_target(enemy);
-    if (!enemy.route.following())
-        enemy.frozen = true;
+    if (!enemy.route.following()) {
+        enemy.pursuit_goal.reset();
+        follow_target(enemy);
+    }
+    enemy.frozen = !enemy.route.following();
 }
 
 void Kamikaze::execute(Enemy &enemy, const float delta) const {
