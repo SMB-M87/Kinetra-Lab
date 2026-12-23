@@ -76,6 +76,16 @@ void BlueprintScreen::refresh(std::vector<StartCard> own) {
     if (shipped_.empty())
         throw std::runtime_error("No JSON blueprints found in " + directory_.string());
     show(std::move(own), 0);
+    unpainted_ = true;
+}
+
+void BlueprintScreen::paint_shipped() {
+    if (!std::exchange(unpainted_, false))
+        return;
+    for (auto &card : shipped_)
+        card.picture = shipped_picture(card);
+    std::ranges::copy(shipped_, cards_.end() - std::ssize(shipped_));
+    menu_->replace_choice(0, choice_of(cards_));
 }
 
 void BlueprintScreen::show(std::vector<StartCard> own, std::size_t selected) {
@@ -272,8 +282,9 @@ kinetra::ui::MessageCardLayout load_error_card(const kinetra::ui::Theme &theme, 
                                             load_error_scale(viewport));
 }
 
-void BlueprintScreen::draw(Runtime &runtime, std::string_view message) const {
+void BlueprintScreen::draw(Runtime &runtime, std::string_view message) {
     if (menu_) {
+        paint_shipped();
         menu_->draw(runtime, message, {}, [this](Runtime &frame) {
             if (panel_)
                 panel_->draw(frame);

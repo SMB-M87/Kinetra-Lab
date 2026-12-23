@@ -298,7 +298,7 @@ TEST_CASE("the page without blueprints draws its whole key line and no red text,
         CAPTURE(width);
         Runtime runtime("i4sim without blueprints", width, height);
         runtime.reader().read_back(true);
-        const i4sim::BlueprintScreen screen(missing);
+        i4sim::BlueprintScreen screen(missing);
         screen.draw(runtime, "No JSON blueprints found");
         const auto &frame = runtime.reader().frame();
         REQUIRE(frame.width == width);
