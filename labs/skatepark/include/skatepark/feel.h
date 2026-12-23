@@ -30,7 +30,7 @@ inline constexpr float lean_back = 0.3f, nose_down = 0.5f;
 
 inline constexpr float pump_low = 0.45f, pump_high = 0.75f;
 inline constexpr float pump_turning = 0.8f;
-inline constexpr float pump_speed = 3, pump_acceleration = 26;
+inline constexpr float pump_speed = 3, pump_acceleration = 50;
 
 inline constexpr float air_turn = 5, left_the_ground = 0.15f;
 
