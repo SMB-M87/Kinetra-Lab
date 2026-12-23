@@ -14,7 +14,9 @@
 #include "evo/open_world.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
+#include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
+#include "i4sim/presentation/start_cards.h"
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/session.h"
@@ -353,6 +355,95 @@ kinetra::LaunchChoice demo_choice(const Options &options, DemoScenes &scenes) {
     return demo;
 }
 
+struct FactoryFloors {
+    std::vector<i4sim::CatalogCard> shipped;
+    std::vector<std::string> own;
+
+    std::size_t new_floor() const { return shipped.size() + 1; }
+    std::size_t configuration_of(const std::string &entry) {
+        auto found = std::ranges::find(own, entry);
+        if (found == own.end())
+            found = own.insert(own.end(), entry);
+        return new_floor() + 1 + static_cast<std::size_t>(std::distance(own.begin(), found));
+    }
+    const std::string &entry_of(std::size_t configuration) const {
+        return own.at(configuration - new_floor() - 1);
+    }
+};
+
+kinetra::LaunchChoice i4sim_choice(FactoryFloors &floors, const std::shared_ptr<kinetra_lab::Store> &store) {
+    kinetra::LaunchChoice choice{
+        "I4SIM", "Watch mobile robots carry products through a factory and compare traffic policies.", {}, 0};
+    if (floors.shipped.empty()) {
+        attach_stills(choice, "i4sim", "1680x960+");
+        return choice;
+    }
+    choice.configurations.emplace_back("BLUEPRINTS");
+    for (const auto &card : floors.shipped) {
+        choice.entries.push_back({.configuration = choice.configurations.size(), .text = card.text});
+        choice.configurations.push_back(card.name);
+    }
+    attach_stills(choice, "i4sim", "1680x960+");
+    i4sim::FloorFiles files(store);
+    std::vector<kinetra::LaunchEntry> own;
+    for (auto &card : i4sim::own_cards(files)) {
+        kinetra::LaunchEntry entry{
+            .name = std::move(card.name), .text = std::move(card.text), .preview = std::move(card.picture)};
+        if (card.kind == i4sim::StartCardKind::new_floor)
+            entry.configuration = floors.new_floor();
+        else if (card.kind == i4sim::StartCardKind::own)
+            entry.configuration = floors.configuration_of(card.floor->entry);
+        if (entry.configuration) {
+            choice.configurations.resize(std::max(choice.configurations.size(), *entry.configuration + 1));
+            choice.configurations[*entry.configuration] = entry.name;
+        }
+        own.push_back(std::move(entry));
+    }
+    choice.entries.insert(choice.entries.begin(), std::make_move_iterator(own.begin()),
+                          std::make_move_iterator(own.end()));
+    return choice;
+}
+
+kinetra::ApplicationRegistration i4sim_registration(const Options &options,
+                                                    const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    auto floors = std::make_shared<FactoryFloors>();
+    try {
+        floors->shipped = i4sim::catalog_cards(i4sim::default_blueprint_directory());
+    } catch (const std::exception &) {
+        floors->shipped.clear();
+    }
+    auto store = guide->store;
+    auto choice = [floors, store] { return i4sim_choice(*floors, store); };
+    auto create = [seed = options.seed, guide, floors](
+                      kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+        const auto directory = i4sim::default_blueprint_directory();
+        reset(camera, i4sim::initial_zoom);
+        if (!floors->shipped.empty() && index >= floors->new_floor())
+            return i4sim::create_floor_session(
+                {.entry = index == floors->new_floor() ? std::string() : floors->entry_of(index)}, seed,
+                directory, 200, guide);
+        std::optional<std::filesystem::path> blueprint;
+        if (index > 0)
+            blueprint = floors->shipped.at(index - 1).path;
+        return i4sim::create_session(seed, directory, blueprint, false, 200, guide);
+    };
+    auto preview = [seed = options.seed, guide = kinetra_lab::preview_memory(guide), floors, store](
+                       kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
+        if (index == 0 || index == floors->new_floor())
+            return nullptr;
+        const auto directory = i4sim::default_blueprint_directory();
+        reset(camera, i4sim::initial_zoom);
+        if (index < floors->new_floor())
+            return i4sim::create_session(seed, directory, floors->shipped.at(index - 1).path, true, 200,
+                                         guide);
+        auto floor = i4sim::FloorFiles(store).open(floors->entry_of(index));
+        if (!floor)
+            return nullptr;
+        return i4sim::create_floor_session({.run = std::move(floor)}, seed, directory, 200, guide);
+    };
+    return {choice(), std::move(create), i4sim::theme(), std::move(preview), choice};
+}
+
 kinetra::LaunchChoice reversi_choice(reversi::Opponent start, kinetra_lab::Store &store) {
     kinetra::LaunchChoice choice{
         "REVERSI",
@@ -517,46 +608,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                           return dotio::create_session(options.seed, index, guide);
                       },
                       dotio::theme(), std::move(dotio_preview)});
-    kinetra::LaunchChoice i4sim{
-        "I4SIM",
-        "Watch mobile robots carry products through a factory and compare traffic policies.",
-        {"BLUEPRINTS"},
-        0};
-    std::vector<std::filesystem::path> i4sim_files;
-    try {
-        for (auto &card : i4sim::catalog_cards(i4sim::default_blueprint_directory())) {
-            i4sim.entries.push_back({.configuration = i4sim.configurations.size(), .text = card.text});
-            i4sim.configurations.push_back(std::move(card.name));
-            i4sim_files.push_back(std::move(card.path));
-        }
-    } catch (const std::exception &) {
-        i4sim.entries.clear();
-        i4sim.configurations.resize(1);
-        i4sim_files.clear();
-    }
-    if (i4sim.entries.empty())
-        i4sim.configurations.clear();
-    attach_stills(i4sim, "i4sim", "1680x960+");
-    auto i4sim_preview = [options, guide = kinetra_lab::preview_memory(memory("i4sim")),
-                          files = i4sim_files](kinetra::Camera2D &camera,
-                                               std::size_t index) -> std::unique_ptr<kinetra::Session> {
-        if (index == 0)
-            return nullptr;
-        reset(camera, i4sim::initial_zoom);
-        return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(), files.at(index - 1),
-                                     true, 200, guide);
-    };
-    result.push_back({std::move(i4sim),
-                      [options, guide = memory("i4sim"), files = std::move(i4sim_files)](
-                          kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
-                          reset(camera, i4sim::initial_zoom);
-                          std::optional<std::filesystem::path> blueprint;
-                          if (index > 0)
-                              blueprint = files.at(index - 1);
-                          return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(),
-                                                       blueprint, false, 200, guide);
-                      },
-                      i4sim::theme(), std::move(i4sim_preview)});
+    result.push_back(i4sim_registration(options, memory("i4sim")));
     std::vector<std::string> habitats;
     for (const auto &start : evo_starts)
         habitats.emplace_back(start.label);

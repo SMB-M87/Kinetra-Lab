@@ -1,0 +1,72 @@
+#include "i4sim/presentation/detail/floor_desk.h"
+
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/blueprint/scenario.h"
+
+#include <utility>
+#include <variant>
+
+namespace i4sim {
+void FloorDesk::open(std::optional<FloorEditor> &editor, FloorFile file) {
+    file_ = std::move(file);
+    editor.emplace(*file_.floor);
+    seen_changes_ = editor->draft().changes();
+    editor->label(label());
+}
+
+void FloorDesk::open_new(std::optional<FloorEditor> &editor) {
+    open(editor, files_.fresh(starting_floor("MY FLOOR 1")));
+}
+
+void FloorDesk::open_own(std::optional<FloorEditor> &editor, const FloorFile &file) {
+    open(editor, file);
+}
+
+std::optional<std::string> FloorDesk::open_copy(std::optional<FloorEditor> &editor,
+                                                const std::filesystem::path &shipped) {
+    auto copy = open_floor(load_blueprint(shipped));
+    if (const auto *refusal = std::get_if<EditRefusal>(&copy))
+        return refusal_message(*refusal);
+    open(editor, files_.fresh(std::get<Edit>(std::move(copy)).floor));
+    if (load_scenario(shipped))
+        editor->say("This copy leaves the scenario out");
+    return std::nullopt;
+}
+
+void FloorDesk::follow(FloorEditor &editor) {
+    if (editor.draft().changes() == seen_changes_)
+        return;
+    seen_changes_ = editor.draft().changes();
+    const auto before = file_;
+    if (!files_.save(file_, editor.draft().recorded()))
+        files_.keep_unsaved(file_);
+    editor.label(label());
+    if (!before.entry.empty() && before.entry != file_.entry)
+        editor.say(before.name + " changed in another window: yours goes on as " + file_.name);
+}
+
+void FloorDesk::put_away(FloorEditor &editor) {
+    follow(editor);
+}
+
+Blueprint FloorDesk::named(Blueprint floor) const {
+    floor.name = file_.name;
+    return floor;
+}
+
+FloorLabel FloorDesk::label() const {
+    switch (file_.state) {
+    case FloorState::saved:
+        if (!files_.lasting())
+            return {file_.name, "saved until you close the program", FloorKept::lost};
+        return {file_.name, "saved", FloorKept::saved};
+    case FloorState::unsaved:
+        return {file_.name, "not saved: " + file_.trouble, FloorKept::lost};
+    case FloorState::fresh:
+    case FloorState::newer:
+    case FloorState::unreadable:
+        break;
+    }
+    return {file_.name, "saved at your first change", FloorKept::untouched};
+}
+}

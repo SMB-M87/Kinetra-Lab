@@ -15,10 +15,19 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace i4sim {
-inline constexpr std::string_view floor_not_kept = "not kept: gone when you leave";
+enum class FloorKept {
+    untouched,
+    saved,
+    lost,
+};
+struct FloorLabel {
+    std::string name{}, note{};
+    FloorKept kept{FloorKept::untouched};
+};
 
 enum class EditorButton {
     tool,
@@ -80,6 +89,12 @@ std::optional<ProblemList> problem_list(const FloorEditorLayout &layout, const F
 std::string_view tool_card(FloorTool tool);
 std::vector<std::string> editor_help();
 
+enum class PlanLook {
+    editor,
+    picture,
+};
+void draw_plan(kinetra::Runtime &runtime, const Blueprint &floor, PlanLook look, float unit);
+
 struct EditorEvent {
     bool run{}, clicked{};
 };
@@ -89,6 +104,8 @@ class FloorEditor {
     explicit FloorEditor(Blueprint floor);
 
     const FloorDraft &draft() const { return draft_; }
+    const FloorLabel &label() const { return label_; }
+    void label(FloorLabel label) { label_ = std::move(label); }
     void say(std::string message) { draft_.say(std::move(message)); }
 
     EditorEvent update(const kinetra::Input &input, kinetra::Vec2 viewport, kinetra::GifButton gif,
@@ -122,6 +139,7 @@ class FloorEditor {
     std::vector<EditorControl> controls(const FloorEditorLayout &layout) const;
 
     FloorDraft draft_;
+    FloorLabel label_;
     std::optional<kinetra::Camera2D> moved_camera_;
     std::optional<Hold> hold_;
     std::optional<kinetra::Vec2> panned_from_;

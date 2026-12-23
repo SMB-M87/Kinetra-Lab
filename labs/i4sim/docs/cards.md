@@ -227,7 +227,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Open BLUEPRINTS and pick another scene: the showcase scenes come right after NEW FLOOR.
+try: Pick another in BLUEPRINTS: the showcase scenes come after NEW FLOOR and your own floors.
 ```
 
 ```card id=i4sim.hud.run
@@ -810,7 +810,7 @@ try: Close the panel with Ctrl too.
 ```card id=i4sim.settings.exit
 title: Exit
 what: Ends the program.
-why: Nothing is saved: a blueprint and a seed give the same run again.
+why: A run is not saved: a blueprint and a seed give the same run again.
 try: Restart with the same seed and see the same run.
 ```
 
@@ -882,9 +882,9 @@ try: Change one thing, press RUN and look.
 
 ```card id=i4sim.editor.name
 title: The floor's name
-what: The floor you are making. It is not kept yet: it is gone when you leave the editor.
-why: Coming back from a run keeps it; BLUEPRINTS and a restart of i4sim do not.
-try: Press RUN and come back: your floor is still here.
+what: The floor you are making, and whether it is saved.
+why: Every change saves it by itself. When that fails, this line says why, and i4sim tries again.
+try: Make one change and read what stands beside the name.
 ```
 
 ```card id=i4sim.editor.pieces
@@ -1057,9 +1057,9 @@ try: Copy a mover and watch the number.
 
 ```card id=i4sim.editor.leave
 title: Blueprints
-what: Back to the list of floors. The floor you are making is lost.
-why: i4sim does not keep your own floors yet.
-try: Press RUN first when you want to see it once more.
+what: Back to the list of floors. Your floor stays in it once you changed something.
+why: A floor you only looked at is not saved, so the list holds no copies of the first floor.
+try: Go back and find your floor right after NEW FLOOR.
 ```
 
 ```card id=i4sim.editor.back
@@ -1071,9 +1071,9 @@ try: Move the station with the longest queue and run again.
 
 ```card id=i4sim.editor.exit
 title: Exit
-what: Ends the program. The floor you are making is lost.
-why: i4sim does not keep your own floors yet.
-try: Look at your floor once more before you press it.
+what: Ends the program. A floor that is saved is there again the next time.
+why: A floor that is not saved is lost. The line beside its name in the editor says which it is.
+try: Read that line before you press it.
 ```
 
 ## The rest of the screen
@@ -1099,18 +1099,102 @@ why: You start from something that works and change it, instead of from an empty
 try: Open it and press RUN before you change anything.
 ```
 
+```card id=i4sim.screen.own
+title: Your floor
+what: A floor you made, the one you changed last first.
+why: Every change saves it, so it is as you left it. When that fails, its card says why.
+try: Open it, then run it or go on editing.
+```
+
+```card id=i4sim.screen.broken
+title: A floor that cannot be opened
+what: A saved floor that i4sim cannot read, with the reason and its file.
+why: i4sim never changes or deletes such a file, so nothing is lost.
+try: Open it with the newer Kinetra-Lab that made it.
+```
+
+```card id=i4sim.floor.panel
+title: One floor
+what: The floor as it is now, and what you can do with it.
+why: Looking before you start saves you a run of the wrong floor.
+try: Compare the pictures of two floors.
+```
+
+```card id=i4sim.floor.run
+title: Run
+what: Loads this floor in the factory.
+why: A run shows how many orders the floor finishes.
+try: Run it and read the workload.
+```
+
+```card id=i4sim.floor.edit
+title: Edit
+what: Opens this floor of yours in the editor.
+why: Each change is saved in the same floor.
+try: Move one station and run it again.
+```
+
+```card id=i4sim.floor.copy
+title: Edit a copy
+what: Makes a floor of your own from this one and opens it in the editor.
+why: The floors that come with i4sim never change. A scenario stays out of the copy.
+try: Copy a large floor and close one of its aisles.
+```
+
+```card id=i4sim.floor.rename
+title: Rename
+what: Gives your floor another name. This needs a keyboard.
+why: MY FLOOR 7 says little once you have ten of them.
+try: Name it after what you are trying.
+```
+
+```card id=i4sim.floor.name
+title: The new name
+what: Type the name, at most 30 characters. Enter keeps it, Esc does not.
+why: Two of your floors cannot have the same name.
+try: Name it after what you changed.
+```
+
+```card id=i4sim.floor.delete
+title: Delete
+what: Asks whether this floor of yours may go. This press deletes nothing yet.
+why: A deleted floor cannot come back, so KEEP IT takes this place.
+try: Press it, then KEEP IT.
+```
+
+```card id=i4sim.floor.delete_it
+title: Delete it
+what: Deletes this floor for good and goes back to the list.
+why: Your other floors and the floors that come with i4sim stay.
+try: Delete a copy you no longer need.
+```
+
+```card id=i4sim.floor.keep
+title: Keep it
+what: Keeps the floor and brings the other rows back.
+why: It stands where DELETE was, so a double press never deletes.
+try: Press the same place twice: the floor stays.
+```
+
+```card id=i4sim.floor.close
+title: Close
+what: Back to the list, with nothing changed.
+why: Esc does the same.
+try: Close it and open another floor.
+```
+
 ```card id=i4sim.screen.blueprint
 title: Blueprint
 what: A factory layout: floor, grid, movers, producers and forbidden zones.
-why: It loads paused behind RUN, so you can set layers and policies first.
-try: Load 3840x2400 and press RUN.
+why: It loads paused behind RUN, so you can set layers and policies first. You can also edit a copy.
+try: Open 3840x2400, then press RUN twice.
 ```
 
 ```card id=i4sim.screen.scene
 title: Showcase scene
 what: A small blueprint whose scenario plays and repeats as soon as it loads.
-why: Its description on the HUD says what to watch.
-try: Load it and read the line above the statistics.
+why: Its description on the HUD says what to watch. You can also edit a copy of its floor.
+try: Press RUN and read the line above the statistics.
 ```
 
 ```card id=i4sim.screen.launcher
@@ -1123,7 +1207,7 @@ try: Go back and start Demo.
 ```card id=i4sim.screen.exit
 title: Exit
 what: Ends the program.
-why: Nothing is saved between runs.
+why: Your saved floors stay. A floor whose card says that it is not saved is lost.
 try: Start i4sim again with the same seed.
 ```
 

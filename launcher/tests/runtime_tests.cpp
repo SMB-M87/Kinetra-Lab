@@ -63,7 +63,8 @@ Input first_blueprint(Session &session, SyntheticInput &input, Camera2D &camera)
     const std::size_t card = new_floor + showcase_scenes();
     for (std::size_t turned = 0; turned < card / page; ++turned)
         session.advance(0, input.move_to(shelf.next_page.center()).click().next_frame(), camera);
-    return input.move_to(shelf.card(card % page).center()).next_frame();
+    session.advance(0, input.move_to(shelf.card(card % page).center()).next_frame(), camera);
+    return input.tap(Key::enter).next_frame();
 }
 
 std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
@@ -413,7 +414,7 @@ TEST_CASE("every launch creates a clean session with its own camera") {
         const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
         const auto &i4sim_lab = registrations.at(std::size_t(Variant::i4sim));
         REQUIRE(i4sim_lab.choice.entries.size() > 1);
-        session = i4sim_lab.create(runtime.camera, *i4sim_lab.choice.entries.front().configuration);
+        session = i4sim_lab.create(runtime.camera, *i4sim_lab.choice.entries.at(1).configuration);
         session->advance(0, input.next_frame(), runtime.camera);
         CHECK_MESSAGE(status(*session).find("RUNNING") != std::string::npos,
                       "the card of i4sim's first scene did not load it running");
