@@ -60,13 +60,13 @@ class Ground {
 
     void enrich(kinetra::Vec2 point, float amount);
     void wear(kinetra::Vec2 point, float amount);
-    void graze(kinetra::Vec2 point) { wear(point, meal_); }
+    void graze(kinetra::Vec2 point, float food_share) { wear(point, meal(food_share)); }
     void tread(kinetra::Vec2 point) { wear(point, second_ * settings_.feet); }
     void feed_ash(kinetra::Vec2 fire) { enrich(fire, second_ * settings_.ash); }
     void smoke(kinetra::Vec2 kiln, float reach);
     void recover();
 
-    float meal() const { return meal_; }
+    float meal(float food_share) const { return food_share > 0 ? meal_ / food_share : 0; }
     const GroundState &state() const { return state_; }
 
     struct Survey {

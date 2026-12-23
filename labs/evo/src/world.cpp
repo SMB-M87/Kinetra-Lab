@@ -1301,7 +1301,7 @@ void World::eat(Creature &creature) {
                                level_of(creature.role));
         }
         if (ground_ && food_by_hand_[piece] == 0)
-            ground_->graze(food_[piece]);
+            ground_->graze(food_[piece], rules_.food_share);
         ++creature.eaten;
         ++tally_.eaten;
         const auto last = food_.size() - 1;

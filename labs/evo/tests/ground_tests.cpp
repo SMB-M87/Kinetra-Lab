@@ -166,8 +166,8 @@ TEST_CASE("a grazed cell gets poorer and returns to its own richness in the stat
             ground.recover();
         return seconds;
     };
-    ground.graze(here);
-    CHECK(ground.richness(here) == doctest::Approx(1 - ground.meal()));
+    ground.graze(here, 1);
+    CHECK(ground.richness(here) == doctest::Approx(1 - ground.meal(1)));
     CHECK(ground.richness({7.9f, 0.1f}) == ground.richness(here));
     CHECK(ground.richness(there) == 1);
     CHECK(ground.state().cells.size() == 1);
@@ -190,19 +190,22 @@ TEST_CASE("a change that brings a cell back to its own richness leaves nothing s
 }
 
 TEST_CASE("food that follows the ground holds it at the balance when it is grazed evenly (#632)") {
-    for (const float balance : {0.5f, 0.8f}) {
-        CAPTURE(balance);
-        evo::GroundSettings settings;
-        settings.balance = balance;
-        constexpr float food = 14, cells = 4 * 32 * 20 / 64.f;
-        auto ground = fresh(settings, food);
-        for (int second = 0; second < 3000; ++second) {
-            ground.wear(here, ground.meal() * food / cells * ground.richness(here));
-            ground.recover();
+    for (const float balance : {0.5f, 0.8f})
+        for (const float share : {0.5f, 1.f, 2.5f}) {
+            CAPTURE(balance);
+            CAPTURE(share);
+            evo::GroundSettings settings;
+            settings.balance = balance;
+            constexpr float food = 14, cells = 4 * 32 * 20 / 64.f;
+            auto ground = fresh(settings, food);
+            for (int second = 0; second < 3000; ++second) {
+                ground.wear(here, ground.meal(share) * share * food / cells * ground.richness(here));
+                ground.recover();
+            }
+            CHECK(ground.richness(here) == doctest::Approx(balance).epsilon(0.02));
         }
-        CHECK(ground.richness(here) == doctest::Approx(balance).epsilon(0.02));
-    }
-    CHECK(fresh({}, 0).meal() == 0);
+    CHECK(fresh({}, 0).meal(1) == 0);
+    CHECK(fresh().meal(0) == 0);
 }
 
 TEST_CASE("the share of the food that falls on a cell follows its richness, and only poor ground loses food "
@@ -580,6 +583,71 @@ TEST_CASE(
         CHECK(worn == doctest::Approx(static_cast<double>(world.tally().eaten) / (300 * food_in_a_cell * 0.5))
                           .epsilon(1e-4));
     }
+}
+
+TEST_CASE("a meal wears by the live share of the food, a drought does not change it, and a share of 0 wears "
+          "nothing (#632)") {
+    const auto meals = [](float share, bool drought) {
+        auto settings = untouched(with_ground(bare(12, 0), evo::GroundMode::on));
+        settings.half_extents = {24, 20};
+        settings.food_at_start = 200;
+        settings.food_per_second = 6;
+        evo::World world(settings, 8, grazers());
+        auto rules = world.rules();
+        rules.food_share = share;
+        world.set_rules(rules);
+        if (drought)
+            REQUIRE(world.start_drought());
+        run(world, 59);
+        REQUIRE(world.tally().eaten > 5);
+        double worn = 0;
+        for (const auto &[cell, richness] : world.ground()->state().cells)
+            worn += 1 - richness;
+        constexpr double food_in_a_cell = 6. * 64 / (48 * 40);
+        return worn * 300 * food_in_a_cell / static_cast<double>(world.tally().eaten);
+    };
+    for (const bool drought : {false, true}) {
+        CAPTURE(drought);
+        CHECK(meals(1, drought) == doctest::Approx(1).epsilon(1e-4));
+        CHECK(meals(2, drought) == doctest::Approx(0.5).epsilon(1e-4));
+        CHECK(meals(0.5f, drought) == doctest::Approx(2).epsilon(1e-4));
+        CHECK(meals(0, drought) == 0);
+    }
+}
+
+TEST_CASE(
+    "a grazed meadow settles at the same richness for two shares of the food, and twice the share feeds "
+    "twice as much (#632)") {
+    auto settings = untouched(with_ground(bare(16, 0), evo::GroundMode::on));
+    settings.half_extents = {16, 16};
+    settings.food_per_second = 4;
+    settings.rescue_below = 8;
+    settings.ground.balance = 0.5f;
+    settings.ground.recovery_seconds = 120;
+    evo::World world(settings, 8, grazers());
+    struct Settled {
+        double richness{}, eaten{};
+    };
+    const auto settled = [&](float share) {
+        auto rules = world.rules();
+        rules.food_share = share;
+        world.set_rules(rules);
+        run(world, 300 * 60);
+        const auto before = world.tally().eaten;
+        constexpr int seconds = 300;
+        double richness = 0;
+        for (int second = 0; second < seconds; ++second) {
+            run(world, 60);
+            for (const float x : {-12.f, -4.f, 4.f, 12.f})
+                for (const float y : {-12.f, -4.f, 4.f, 12.f})
+                    richness += world.ground()->richness({x, y}) / (16. * seconds);
+        }
+        return Settled{richness, static_cast<double>(world.tally().eaten - before)};
+    };
+    const auto once = settled(1), twice = settled(2);
+    CHECK(once.richness == doctest::Approx(0.5).epsilon(0.1));
+    CHECK(twice.richness == doctest::Approx(once.richness).epsilon(0.1));
+    CHECK(twice.eaten == doctest::Approx(2 * once.eaten).epsilon(0.1));
 }
 
 TEST_CASE("every creature in a cell treads it, a hunter as much as a grazer (#632)") {
