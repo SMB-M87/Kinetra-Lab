@@ -3,7 +3,7 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
     add_test(NAME kinetra_capture_video_tools
         COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     set_tests_properties(kinetra_capture_video_tools PROPERTIES LABELS unit TIMEOUT 120)
-    if(TARGET kinetra_evo)
+    if(KINETRA_LAB_BUILD_RUNTIME AND TARGET kinetra_evo)
         add_test(NAME kinetra_capture_release_stream
             COMMAND ${Python3_EXECUTABLE} -B -m unittest
                 test_release_shots.ReleaseShots.test_the_stream_starts_with_a_group_passing_its_rock
@@ -17,6 +17,10 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
         set_tests_properties(kinetra_capture_release_energy PROPERTIES LABELS "unit;release-shot" TIMEOUT 600
             ENVIRONMENT "KINETRA_EVO=$<TARGET_FILE:kinetra_evo>")
     endif()
+endif()
+
+if(NOT KINETRA_LAB_BUILD_RUNTIME)
+    return()
 endif()
 
 find_package(ZLIB)
