@@ -8,7 +8,7 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/over_budget.cmake" "${script}")
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${CMAKE_CURRENT_BINARY_DIR}/over_budget.cmake")
 
 find_package(Python3 COMPONENTS Interpreter)
-if(Python3_Interpreter_FOUND AND NOT WIN32)
+if(Python3_Interpreter_FOUND AND NOT WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.25)
     add_test(NAME kinetra_quick_budget
         COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     set_tests_properties(kinetra_quick_budget PROPERTIES LABELS "unit;long" TIMEOUT 120)
