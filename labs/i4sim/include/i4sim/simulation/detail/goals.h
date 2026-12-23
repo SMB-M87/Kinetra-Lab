@@ -11,6 +11,14 @@
 #include <vector>
 
 namespace i4sim::detail {
+struct PlaceOrder {
+    bool by_travel{};
+    float same{};
+    Vec2 ahead{};
+
+    bool prefers(Vec2 candidate, float score, Vec2 chosen, float chosen_score) const;
+};
+
 struct Goals {
     const FloorPlan &floor;
     Fleet &fleet;
@@ -31,7 +39,7 @@ struct Goals {
 
     void coordinate_parking();
 
-  private:
     Vec2 approach(const Mover &mover, Vec2 destination) const;
+    PlaceOrder place_order(Vec2 approach) const;
 };
 }

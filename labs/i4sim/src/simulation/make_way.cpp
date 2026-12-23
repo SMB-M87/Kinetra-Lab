@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <exception>
+#include <iterator>
 #include <utility>
 
 namespace i4sim::detail {
@@ -141,9 +143,13 @@ std::vector<Vec2> passing_route(const Goals &goals, std::size_t index, Vec2 targ
         obstacles.push_back(&body);
     if (squared) {
         const Vec2 position = m.body.position;
-        for (const Vec2 corner : {Vec2{target.x, position.y}, Vec2{position.x, target.y}}) {
+        std::array corners{Vec2{target.x, position.y}, Vec2{position.x, target.y}};
+        const auto order = goals.place_order(target - position);
+        if (order.by_travel && order.prefers(corners[1], 0, corners[0], 0))
+            std::swap(corners[0], corners[1]);
+        for (const Vec2 corner : corners) {
             const std::vector<Vec2> route{corner, target};
-            if (corner != position && corner != target &&
+            if (distance(corner, position) > order.same && distance(corner, target) > order.same &&
                 goals.floor.grid().clear(position, corner, m.body.half_extents, ties) &&
                 goals.floor.grid().clear(corner, target, m.body.half_extents, ties) &&
                 !goals.floor.crosses_closed(position, route, goals.floor.closed_aisles_at(position)) &&
@@ -190,19 +196,60 @@ bool refuge_free(const Goals &goals, std::size_t index, Vec2 center) {
     return true;
 }
 
-std::vector<Vec2> refuge_candidates(const Goals &goals, std::size_t index, int origin, int radius) {
+std::vector<Vec2> refuge_candidates(const Goals &goals, std::size_t index, Vec2 around, int radius) {
     const auto &grid = goals.floor.grid();
+    const auto order = goals.place_order({});
+    const int origin = grid.cell(around);
     if (origin < 0)
         return {};
     const int column = origin % grid.width(), row = origin / grid.width();
+    const int searched = order.by_travel ? radius + 1 : radius;
+    const Vec2 reach = grid.cell_size() * (float(radius) + 0.5f) + Vec2{order.same, order.same};
+    const auto within_reach = [&](Vec2 center) {
+        return !order.by_travel ||
+               (std::abs(center.x - around.x) <= reach.x && std::abs(center.y - around.y) <= reach.y);
+    };
     std::vector<Vec2> candidates;
-    for (int y = std::max(0, row - radius); y <= std::min(grid.height() - 1, row + radius); ++y)
-        for (int x = std::max(0, column - radius); x <= std::min(grid.width() - 1, column + radius); ++x) {
-            const int cell = y * grid.width() + x;
-            if (refuge_free(goals, index, grid.center(cell)))
-                candidates.push_back(grid.center(cell));
+    for (int y = std::max(0, row - searched); y <= std::min(grid.height() - 1, row + searched); ++y)
+        for (int x = std::max(0, column - searched); x <= std::min(grid.width() - 1, column + searched);
+             ++x) {
+            const auto center = grid.center(y * grid.width() + x);
+            if (within_reach(center) && refuge_free(goals, index, center))
+                candidates.push_back(center);
         }
     return candidates;
+}
+
+Vec2 travel_past(const MakeWayWorld &world, const Goals &goals, std::size_t blocker) {
+    const auto &movers = goals.fleet.movers;
+    const auto approach = [&](std::size_t index) {
+        return goals.approach(movers[index], movers[index].destination);
+    };
+    if (const auto own = approach(blocker); length(own) > goals.floor.same_point())
+        return own;
+    for (std::size_t waiting = 0; waiting < movers.size(); ++waiting)
+        if (waiting != blocker && world.stall(waiting))
+            if (const auto held_by = world.blocker(waiting); held_by && held_by->mover == blocker)
+                return approach(waiting);
+    return {};
+}
+
+void sort_by_travel(const PlaceOrder &order, Vec2 position, std::vector<Vec2> &places) {
+    float previous = 0;
+    for (auto next = places.begin(); next != places.end(); ++next) {
+        auto chosen = next;
+        float nearest = distance(position, *next);
+        for (auto place = std::next(next); place != places.end(); ++place)
+            if (const float score = distance(position, *place);
+                order.prefers(*place, score, *chosen, nearest)) {
+                nearest = std::min(nearest, score);
+                chosen = place;
+            }
+        std::iter_swap(next, chosen);
+        if (distance(position, *next) < previous)
+            *next = position + normalized(*next - position) * (previous + order.same);
+        previous = distance(position, *next);
+    }
 }
 
 void install_route(Goals &goals, std::size_t index, std::vector<Vec2> route, GoalKind kind) {
@@ -280,8 +327,11 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     }
 
     std::vector<Vec2> refuges(std::size_t index) const override {
-        return refuge_candidates(goals_, index, goals_.floor.grid().cell(goals_.fleet.movers[index].parking),
-                                 refuge_cell_radius + widened(index));
+        const auto &m = goals_.fleet.movers[index];
+        auto found = refuge_candidates(goals_, index, m.parking, refuge_cell_radius + widened(index));
+        if (route_ties(goals_.motion.settings) == RouteTies::travel)
+            sort_by_travel(goals_.place_order(travel_past(*this, goals_, index)), m.body.position, found);
+        return found;
     }
 
     std::vector<Vec2> route(std::size_t index, Vec2 target, MakeWayRoute purpose,
@@ -407,16 +457,18 @@ class CycleWorld : public MakeWayWorld {
     std::vector<Vec2> refuges(std::size_t index) const override {
         const auto &m = goals_.fleet.movers[index];
         const int rounds = waits_[index] ? int(std::min(waits_[index]->round, most_widening)) : 0;
-        auto found = refuge_candidates(goals_, index, goals_.floor.grid().cell(m.body.position),
-                                       refuge_cell_radius + rounds);
+        auto found = refuge_candidates(goals_, index, m.body.position, refuge_cell_radius + rounds);
         const Vec2 step = goals_.floor.cell_size() / 2;
         for (const Vec2 way : {Vec2{-step.x, 0}, Vec2{step.x, 0}, Vec2{0, -step.y}, Vec2{0, step.y}})
             for (int steps = 1; steps <= 2 * (refuge_cell_radius + rounds); ++steps)
                 if (const Vec2 spot = m.body.position + way * float(steps); refuge_free(goals_, index, spot))
                     found.push_back(spot);
-        std::stable_sort(found.begin(), found.end(), [&](Vec2 a, Vec2 b) {
-            return distance(a, m.body.position) < distance(b, m.body.position);
-        });
+        if (route_ties(goals_.motion.settings) == RouteTies::travel)
+            sort_by_travel(goals_.place_order(travel_past(*this, goals_, index)), m.body.position, found);
+        else
+            std::stable_sort(found.begin(), found.end(), [&](Vec2 a, Vec2 b) {
+                return distance(a, m.body.position) < distance(b, m.body.position);
+            });
         return found;
     }
 
