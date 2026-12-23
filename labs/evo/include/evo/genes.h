@@ -29,6 +29,7 @@ struct BodyScale {
     float length{1}, width{1};
     float grown{1};
 };
+float lifetime_of(const Body &body);
 BodyScale scale_of(const Body &body);
 
 struct GrowthSettings {

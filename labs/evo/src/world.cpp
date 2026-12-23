@@ -372,7 +372,7 @@ float grown_up(const Creature &creature, const WorldSettings &settings) {
     if (!settings.growth.on || creature.parent == creature.id ||
         creature.age >= youth * std::max(1.f, creature.body.size))
         return 1;
-    return std::min(1.f, creature.age / (youth * scale_of(creature.body).lifetime));
+    return std::min(1.f, creature.age / (youth * lifetime_of(creature.body)));
 }
 
 BodyScale scale_of(const Creature &creature, const WorldSettings &settings) {

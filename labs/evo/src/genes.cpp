@@ -69,9 +69,13 @@ std::optional<LineGenes> genes_from(std::span<const float> genes) {
     return read;
 }
 
+float lifetime_of(const Body &body) {
+    return std::sqrt(body.size);
+}
+
 BodyScale scale_of(const Body &body) {
-    const float root = std::sqrt(body.size), stretch = std::sqrt(body.elongation);
-    const float slower = 1 / root, length = std::sqrt(stretch);
+    const float stretch = std::sqrt(body.elongation), length = std::sqrt(stretch);
+    const float root = lifetime_of(body), slower = 1 / root;
     const float speed = slower * length, forward = slower * length;
     const float forward_drag = forward / speed;
     return {.mass = body.size * body.size,
