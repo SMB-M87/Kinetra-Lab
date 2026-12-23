@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -62,14 +63,18 @@ void validate(const GroundSettings &settings) {
                                         std::string(region_name(region)) + "_richness'");
 }
 
-GroundPlace ground_place(const GroundSettings &settings, kinetra::Vec2 point) {
-    const auto of = [&](Region region) { return settings.places.at(static_cast<std::size_t>(region)); };
+std::optional<Region> ground_region(const GroundSettings &settings, kinetra::Vec2 point) {
     if (region_in_sight(Region::river, point, settings.river_reach))
-        return of(Region::river);
+        return Region::river;
     for (const auto region : {Region::meadow, Region::maze, Region::rift})
         if (region_in_sight(region, point, 0))
-            return of(region);
-    return ordinary_ground;
+            return region;
+    return std::nullopt;
+}
+
+GroundPlace ground_place(const GroundSettings &settings, kinetra::Vec2 point) {
+    const auto region = ground_region(settings, point);
+    return region ? settings.places.at(static_cast<std::size_t>(*region)) : ordinary_ground;
 }
 
 Ground::Ground(const GroundSettings &settings, float food_per_second, kinetra::Vec2 half_extents,
@@ -174,6 +179,17 @@ Ground::Survey Ground::survey() const {
 }
 
 float Ground::mean_richness(kinetra::Aabb area) const {
+    return mean_richness(area, std::nullopt).value_or(richness(area.center()));
+}
+
+float Ground::mean_richness(Region region) const {
+    auto area = region_place(region).area;
+    if (region == Region::river)
+        area = area.merged(region_place(Region::meadow).area);
+    return mean_richness(area, region).value_or(std::numeric_limits<float>::quiet_NaN());
+}
+
+std::optional<float> Ground::mean_richness(kinetra::Aabb area, std::optional<Region> only) const {
     const auto first = kinetra::grid_cell(area.min, settings_.cell),
                last = kinetra::grid_cell(area.max, settings_.cell);
     double sum = 0;
@@ -181,12 +197,12 @@ float Ground::mean_richness(kinetra::Aabb area) const {
     for (int column = first.column; column <= last.column; ++column)
         for (int row = first.row; row <= last.row; ++row) {
             const auto center = kinetra::grid_cell_center({.row = row, .column = column}, settings_.cell);
-            if (!area.overlaps({center, center}))
+            if (!area.overlaps({center, center}) || (only && ground_region(settings_, center) != only))
                 continue;
             sum += static_cast<double>(richness(center));
             ++cells;
         }
-    return cells > 0 ? static_cast<float>(sum / static_cast<double>(cells)) : richness(area.center());
+    return cells > 0 ? std::optional(static_cast<float>(sum / static_cast<double>(cells))) : std::nullopt;
 }
 
 }

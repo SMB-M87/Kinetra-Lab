@@ -46,6 +46,7 @@ struct GroundSettings {
 
 void validate(const GroundSettings &settings);
 
+std::optional<Region> ground_region(const GroundSettings &settings, kinetra::Vec2 point);
 GroundPlace ground_place(const GroundSettings &settings, kinetra::Vec2 point);
 
 struct GroundState {
@@ -85,11 +86,13 @@ class Ground {
     };
     Survey survey() const;
     float mean_richness(kinetra::Aabb area) const;
+    float mean_richness(Region region) const;
 
   private:
     using Cell = std::pair<int, int>;
     Cell cell_at(kinetra::Vec2 point) const;
     GroundPlace own(Cell cell) const;
+    std::optional<float> mean_richness(kinetra::Aabb area, std::optional<Region> only) const;
     void change(Cell cell, float amount);
 
     GroundSettings settings_;

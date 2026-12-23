@@ -685,12 +685,11 @@ void Observatory::ground(const World &world) {
     }
     if (world.has_regions())
         for (const auto region : all_regions) {
-            const auto &area = region_place(region).area;
             auto line = line_of("place");
             line.text("place", region_name(region));
             if (ground)
-                line.number("richness", ground->mean_richness(area));
-            if (const auto season = world.season(area.center()))
+                line.number("richness", ground->mean_richness(region));
+            if (const auto season = world.season(region_place(region).area.center()))
                 line.number("season", *season);
             write(*sink_, ground_file, line);
         }

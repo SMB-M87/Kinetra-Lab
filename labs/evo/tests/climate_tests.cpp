@@ -586,6 +586,55 @@ TEST_CASE("the mean richness of an area counts each of its cells once (#632)") {
     CHECK(ground.mean_richness({{1, 1}, {2, 2}}) == 0.5f);
 }
 
+TEST_CASE("the line of a place counts the cells that belong to it, the near bank in the river's (#632)") {
+    constexpr std::array<std::string_view, 1> schools{"meadow"};
+    constexpr kinetra::Vec2 near_bank{12, 4}, far_bank{28, 4}, inland{4, 4}, up_the_bank{12, 100};
+    auto settings = large_world();
+    settings.ground.mode = evo::GroundMode::watch;
+    settings.ground.feet = 0;
+    settings.ground.places[static_cast<std::size_t>(evo::Region::river)].richness = 1.3f;
+    const auto text = stored(evo::World(settings, 3, still()));
+    const auto line_of = [&](const std::string &world, std::string_view place) {
+        const auto one = restored(world, {});
+        Lines sink;
+        evo::Observatory observatory(sink, one, schools);
+        observatory.close(one);
+        const auto lines = sink.of("place");
+        const auto found = std::ranges::find_if(lines, [&](const std::string &line) {
+            return line.find("\"place\":\"" + std::string(place) + '"') != std::string::npos;
+        });
+        REQUIRE(found != lines.end());
+        return *found;
+    };
+    const auto richness = [&](const std::string &world, std::string_view place) {
+        return real_after(line_of(world, place), "richness");
+    };
+    CHECK(richness(text, "meadow") == doctest::Approx(1));
+    CHECK(richness(text, "maze") == doctest::Approx(0.6));
+    CHECK(richness(text, "rift") == doctest::Approx(1.5));
+    CHECK(richness(text, "river") == doctest::Approx(1.3));
+
+    constexpr int rows = 6, river_columns = 4, meadow_columns = 5;
+    const auto with_worn = [&](kinetra::Vec2 point) {
+        const auto cell = std::to_string(static_cast<int>(std::floor(point.x / 8))) + ' ' +
+                          std::to_string(static_cast<int>(std::floor(point.y / 8)));
+        return changed(text, "\nground 0\n", "\nground 1\ng " + cell + ' ' + hex(0) + '\n');
+    };
+    for (const auto shore : {near_bank, far_bank}) {
+        const auto worn = with_worn(shore);
+        CAPTURE(shore.x);
+        CHECK(richness(worn, "meadow") == doctest::Approx(1));
+        CHECK(richness(worn, "river") == doctest::Approx(1.3 - 1.3 / (rows * river_columns)));
+    }
+    CHECK(richness(with_worn(inland), "meadow") == doctest::Approx(1 - 1. / (rows * meadow_columns)));
+    CHECK(richness(with_worn(inland), "river") == doctest::Approx(1.3));
+    CHECK(richness(with_worn(up_the_bank), "river") == doctest::Approx(1.3));
+
+    const auto all_river = changed(text, "reach " + hex(16), "reach " + hex(1000));
+    CHECK(line_of(all_river, "meadow").find("\"richness\":null") != std::string::npos);
+    CHECK(richness(all_river, "river") == doctest::Approx(1.3));
+}
+
 TEST_CASE("the maze stands at 1.2 when the meadow is leanest, and a season repeats every 320 units and every "
           "year, however far (#632)") {
     const evo::Climate climate(seasons(), per_second);
