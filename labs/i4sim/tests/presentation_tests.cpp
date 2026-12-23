@@ -2586,8 +2586,8 @@ TEST_CASE("a press on `?` above the run report opens explain mode and leaves the
         auto session = running_factory("1680x960+.json");
         kinetra::SyntheticInput input;
         int finger = 0;
-        const auto press = [&, touch = touch](kinetra::Vec2 point) {
-            if (touch)
+        const auto press = [&, by_touch = touch](kinetra::Vec2 point) {
+            if (by_touch)
                 input.touch_tap(++finger, point);
             else
                 input.move_to(point).click();
