@@ -914,7 +914,8 @@ TEST_CASE("in whole rounds the ally keeps its rules from cage to cage, tick by t
                     }
             if (ally.standing() && tick % 60 == 0)
                 world.add_arrow(ally.body.position, {8, 0});
-            const float angle = float(tick / 90) * 2.4f;
+            const int leg = tick / 90;
+            const float angle = float(leg) * 2.4f;
             Commands commands;
             commands.direction = {std::cos(angle), std::sin(angle)};
             game.advance(1.0 / 60, commands, view);
