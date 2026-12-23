@@ -199,6 +199,14 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "labs/skatepark/docs/cards.md#the-park",
         },
         kinetra::ui::ExplainCard{
+            "skatepark.ride.rider",
+            "The rider",
+            "The person on the board: crouches, leans, pushes, falls and gets up.",
+            "Bent knees and spread arms show what the ride does; the figure never moves the board.",
+            "Hold POP to see the knees bend, then let go.",
+            "labs/skatepark/docs/cards.md#the-rider",
+        },
+        kinetra::ui::ExplainCard{
             "skatepark.settings.calm_mode",
             "Calm mode",
             "Shows every lab without flashes, shake or quick fades; here the lens stays the same.",
@@ -239,11 +247,27 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "skatepark.settings.fine_grain",
+            "Fine grain",
+            "Draws the small grains of concrete, asphalt, wood and metal.",
+            "They cost work for each pixel; the first touch on a phone turns them off.",
+            "Turn it off and look at the asphalt beside the board.",
+            "labs/skatepark/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "skatepark.settings.frame_times",
             "Frame times",
             "Shows the graph of how long each frame took.",
             "A steady line under 17 ms is 60 pictures a second; a spike is a late one.",
             "Turn it on and ride through the bowl.",
+            "labs/skatepark/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "skatepark.settings.hour",
+            "Hour",
+            "Sets the time of day: morning, noon, late in the afternoon or evening.",
+            "A low sun throws long shadows and turns the concrete warm; the ride is the same at any hour.",
+            "Choose 20 and look at the houses beyond the trees.",
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
@@ -284,6 +308,14 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "Opens the settings panel; Ctrl does the same.",
             "Calm mode, the frame times and the way back to the launcher are in it.",
             "Open it and read the controls.",
+            "labs/skatepark/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "skatepark.settings.shadows",
+            "Shadows",
+            "Sets how sharp the shadows of the sun are, or turns them off.",
+            "HALF costs a phone less memory; without them a soft spot shows what the board is above.",
+            "Turn them off and jump: the spot stays straight below the board.",
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

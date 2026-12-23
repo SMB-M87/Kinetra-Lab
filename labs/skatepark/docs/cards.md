@@ -5,6 +5,7 @@ The explain cards of everything the skatepark draws, as `card` blocks: Kinetra's
 ## Table of contents
 
 - [The park](#the-park)
+- [The rider](#the-rider)
 - [The screen](#the-screen)
 - [The settings panel](#the-settings-panel)
 
@@ -124,6 +125,15 @@ why: Going over it slowly is a roll, going over it fast is a jump.
 try: Ride over it twice, at 5 and at 15 km/h.
 ```
 
+## The rider
+
+```card id=skatepark.ride.rider
+title: The rider
+what: The person on the board: crouches, leans, pushes, falls and gets up.
+why: Bent knees and spread arms show what the ride does; the figure never moves the board.
+try: Hold POP to see the knees bend, then let go.
+```
+
 ## The screen
 
 ```card id=skatepark.hud.help
@@ -224,6 +234,27 @@ title: Frame times
 what: Shows the graph of how long each frame took.
 why: A steady line under 17 ms is 60 pictures a second; a spike is a late one.
 try: Turn it on and ride through the bowl.
+```
+
+```card id=skatepark.settings.hour
+title: Hour
+what: Sets the time of day: morning, noon, late in the afternoon or evening.
+why: A low sun throws long shadows and turns the concrete warm; the ride is the same at any hour.
+try: Choose 20 and look at the houses beyond the trees.
+```
+
+```card id=skatepark.settings.shadows
+title: Shadows
+what: Sets how sharp the shadows of the sun are, or turns them off.
+why: HALF costs a phone less memory; without them a soft spot shows what the board is above.
+try: Turn them off and jump: the spot stays straight below the board.
+```
+
+```card id=skatepark.settings.fine_grain
+title: Fine grain
+what: Draws the small grains of concrete, asphalt, wood and metal.
+why: They cost work for each pixel; the first touch on a phone turns them off.
+try: Turn it off and look at the asphalt beside the board.
 ```
 
 ```card id=skatepark.settings.data_folder

@@ -1,6 +1,7 @@
 #include "skatepark/presentation/skateboard.h"
 
 #include "skatepark/look.h"
+#include "skatepark/presentation/murals.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/solid3.h>
@@ -24,7 +25,7 @@ using Outline = std::vector<Vec3>;
 constexpr float half_length = 0.40f, half_width = 0.105f, flat_half = 0.255f, kick = 2.9f, hollow = 0.007f;
 constexpr float deck_bottom = 0.052f, underside_top = 0.0025f, plies_top = 0.0095f, grip_top = 0.0115f;
 constexpr float narrowest = 0.12f;
-constexpr int cap_rows = 9, straight_rows = 14, across = 10;
+constexpr int cap_rows = 6, straight_rows = 6, across = 4;
 
 constexpr float truck_reach = kinetra::RollingSettings{}.wheelbase / 2,
                 wheel_reach = kinetra::RollingSettings{}.track / 2;
@@ -213,7 +214,7 @@ SkateboardModel::SkateboardModel()
                          {0.012f, wheel_radius},
                          {0.017f, 0.022f},
                          {0.017f, 0.014f}},
-                        24, 0.9f))),
+                        14, 0.9f))),
       hub_(lit(turned({{-0.0185f, 0.012f}, {0.0185f, 0.012f}}, 5))) {
     for (int slice = 0; slice <= shadow_slices / 2; ++slice)
         for (std::size_t ring = 0; ring < look::shadow_strengths.size(); ++ring)
@@ -228,6 +229,8 @@ void SkateboardModel::show(const SeenBoard &board, float sky, std::vector<kinetr
     add(grip_, look::grip, {});
     add(plies_, look::plies, {});
     add(underside_, look::underside, {});
+    pieces.back().surface.mural = mural(Art::board, {0, 0, deck_bottom}, {2 * half_length, 0, 0},
+                                        {0, -2 * half_width, 0}, 2 * half_width);
     for (std::size_t axle = 0; axle < board.axle_lean.size(); ++axle) {
         const float end = axle == 0 ? 1.f : -1.f, lean = board.axle_lean[axle];
         const Vec3 at{end * truck_reach, 0, 0};

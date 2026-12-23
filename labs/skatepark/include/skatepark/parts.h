@@ -101,6 +101,7 @@ struct Part {
     int turn{};
     Sizes sizes{};
     HeightGrid grid{};
+    friend bool operator==(const Part &, const Part &) = default;
 };
 
 struct SizeLimit {
@@ -117,6 +118,8 @@ float top(const Part &part);
 kinetra::Aabb extent(const Part &part);
 kinetra::Vec2 heading(int turn);
 kinetra::Vec2 in_park(const Part &part, kinetra::Vec2 local);
+kinetra::Vec2 in_part(const Part &part, kinetra::Vec2 place);
+kinetra::ConvexShape outline(const Part &part, const kinetra::Aabb &box);
 kinetra::ConvexShape footprint(const Part &part);
 
 struct Piece {

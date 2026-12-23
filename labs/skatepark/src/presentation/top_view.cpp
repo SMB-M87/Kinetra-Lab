@@ -1,5 +1,7 @@
 #include "skatepark/presentation/top_view.h"
 
+#include "skatepark/look.h"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -249,6 +251,20 @@ void draw_from_above(Renderer &renderer, const Park &park, float pixel) {
     });
     for (const auto *part : order)
         draw(renderer, *part, pixel);
+}
+
+void draw_around(Renderer &renderer, const Surroundings &around, float pixel) {
+    for (const auto &tree : around.trees)
+        renderer.circle({tree.foot.x, tree.foot.y}, tree.crown,
+                        tree.slender ? look::dark_leaves : look::leaves);
+    for (const auto &tree : around.trees)
+        renderer.circle({tree.foot.x, tree.foot.y}, std::max(tree.trunk_radius(), thinnest * pixel),
+                        look::bark);
+    for (const auto &house : around.houses) {
+        const auto along = kinetra::rotated({1, 0, 0}, house.pose.rotation);
+        renderer.box({house.pose.position.x, house.pose.position.y}, {house.half.x, house.half.y},
+                     kinetra::signed_angle({1, 0}, {along.x, along.y}), look::walls);
+    }
 }
 
 void draw_rider(Renderer &renderer, const Rider &rider, Vec2 at, float above, float pixel, Color color) {

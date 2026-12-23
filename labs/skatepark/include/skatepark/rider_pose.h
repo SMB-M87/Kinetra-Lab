@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 
 namespace skatepark {
 
@@ -74,9 +75,12 @@ struct RiderMoves {
     bool feet_free{};
 };
 
+RiderMoves moves_of(const RiderState &ride);
+
 struct RiderPose {
     std::array<kinetra::Vec3, joint_count> joints{};
     kinetra::Quaternion pelvis{}, chest{}, head{};
+    std::array<kinetra::Quaternion, 2> feet{};
     bool left_foot_on_board{}, right_foot_on_board{};
 
     kinetra::Vec3 at(Joint joint) const { return joints[static_cast<std::size_t>(joint)]; }
@@ -116,6 +120,7 @@ class RiderFigure {
 
     Posture wanted(const RiderState &ride, const RiderMoves &moves) const;
     static void ease(Posture &posture, const Posture &to, float share);
+    void feel_the_ground(const kinetra::RollingState &board, float share);
     void follow_push(const RiderState &ride);
     float come_nearer(float seconds);
     Aim fall(const kinetra::SolidScene &scene, const kinetra::RollingState &board);
@@ -129,6 +134,8 @@ class RiderFigure {
     bool strokes(std::size_t foot) const;
     static RiderPose joined(const Aim &aim, std::array<kinetra::Vec3, 2> &elbow_sides);
     static float room(const kinetra::SolidScene &scene, const Aim &aim);
+    static Aim on_its_feet(const kinetra::SolidScene &scene, std::optional<kinetra::Vec3> weight, Aim aim,
+                           float most);
     static Aim kept_out(const kinetra::SolidScene &scene, kinetra::Vec3 weight, Aim aim);
     static Bed lie_down(const kinetra::SolidScene &scene, kinetra::Vec3 from, float first,
                         const kinetra::Pose *level = nullptr);
@@ -141,7 +148,7 @@ class RiderFigure {
     bool push_broken_{};
     float way_{1}, heading_{}, turn_wait_{};
     bool was_fallen_{};
-    kinetra::Vec3 weight_{};
+    kinetra::Vec3 weight_{}, ground_{0, 0, 1};
     Aim aim_;
     std::array<kinetra::Vec3, 2> elbow_sides_{};
     RiderPose pose_;
