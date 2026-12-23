@@ -601,13 +601,11 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
 
 void ParksScreen::go_back() {
     note_ = {};
-    if (page_ == ParksPage::list) {
-        visible_ = false;
-    } else if (page_ == ParksPage::name && then_ != Then::nothing) {
+    if (page_ == ParksPage::name && then_ != Then::nothing) {
         ask(then_ == Then::leave ? Question::leave : Question::open);
     } else if (page_ == ParksPage::question && question_ == Question::replace) {
         go_to(ParksPage::name, {ParksButton::keep});
-    } else if (then_ == Then::leave) {
+    } else if (page_ == ParksPage::list || then_ == Then::leave) {
         visible_ = false;
     } else {
         to_list({ParksButton::park, row_of(selected_)});

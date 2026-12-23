@@ -578,7 +578,8 @@ TEST_CASE("A park with more shapes than a phone can draw is not opened" * doctes
     CHECK(player.session->park() == field());
 }
 
-TEST_CASE("With many parks the list scrolls by wheel, finger, button and key, on every screen") {
+TEST_CASE("With many parks the list scrolls by wheel, finger, button and key, on every screen" *
+          doctest::test_suite("long")) {
     for (const Vec2 viewport : screens) {
         CAPTURE(viewport.x);
         for (const auto way : ways) {
