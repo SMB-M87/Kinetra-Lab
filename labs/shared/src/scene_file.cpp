@@ -46,6 +46,10 @@ std::string kind_of(const nlohmann::json &value) {
     return (vowel ? "an " : "a ") + name;
 }
 
+std::string brief(const nlohmann::json &value) {
+    return value.is_structured() ? kind_of(value) : value.dump();
+}
+
 std::string parse_message(const std::exception &error) {
     std::string message = error.what();
     if (const auto tag = message.find("] ");
@@ -306,7 +310,7 @@ DecodedScene decode_scene(std::string_view text, std::string_view format,
     const auto named = envelope.field("format");
     if (!named.present() || !named.raw()->is_string() ||
         named.raw()->get_ref<const std::string &>() != format) {
-        named.problem(named.present() ? named.raw()->dump() + " is not " + expected
+        named.problem(named.present() ? brief(*named.raw()) + " is not " + expected
                                       : "is missing, expected " + expected);
         return scene;
     }
@@ -314,7 +318,7 @@ DecodedScene decode_scene(std::string_view text, std::string_view format,
     const auto numbered = envelope.field("version");
     const auto version = numbered.present() ? version_of(*numbered.raw()) : std::nullopt;
     if (!version || *version < 1) {
-        numbered.problem(numbered.present() ? numbered.raw()->dump() + " is not a version (1 or more)"
+        numbered.problem(numbered.present() ? brief(*numbered.raw()) + " is not a version (1 or more)"
                                             : "is missing");
         return scene;
     }
