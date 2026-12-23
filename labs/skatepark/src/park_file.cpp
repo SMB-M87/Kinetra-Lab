@@ -157,6 +157,14 @@ bool starts_in(const Park &park, kinetra::Vec2 place) {
     });
 }
 
+std::optional<Refusal> start_refusal(const KeptPark &kept) {
+    if (kept.start.turn < 0 || kept.start.turn >= turns)
+        return Refusal{"/data/start", "its start has an unknown turn"};
+    if (!starts_in(kept.park, kept.start.place))
+        return Refusal{"/data/start", "its start is beside the park"};
+    return std::nullopt;
+}
+
 std::optional<Refusal> refusal(const KeptPark &kept) {
     if (auto many = too_many(kept.park.size()))
         return many;
@@ -167,11 +175,7 @@ std::optional<Refusal> refusal(const KeptPark &kept) {
                                                                  std::to_string(*first.other + 1) + ")"
                                                            : first.text + " (part " + number + ")"};
     }
-    if (kept.start.turn < 0 || kept.start.turn >= turns)
-        return Refusal{"/data/start", "its start has an unknown turn"};
-    if (!starts_in(kept.park, kept.start.place))
-        return Refusal{"/data/start", "its start is beside the park"};
-    return std::nullopt;
+    return start_refusal(kept);
 }
 
 bool nested_too_deep(std::string_view text) {
@@ -235,14 +239,12 @@ ParkFile refused_file(std::vector<SceneProblem> problems, std::string message) {
     return {.kept = {}, .message = std::move(message), .problems = std::move(problems)};
 }
 
-}
-
-ParkText write_park(const KeptPark &kept) {
+ParkText written(const KeptPark &kept, const std::optional<Refusal> &reason) {
     if (kept.name.empty())
         return {{}, "A park needs a name"};
     if (kept.name.size() > kinetra_lab::scene_name_longest || !kinetra_lab::valid_utf8(kept.name))
         return {{}, "The name of this park is too long or has unreadable letters"};
-    if (const auto reason = refusal(kept))
+    if (reason)
         return {{}, std::string(refused) + reason->text};
     auto parts = json::array();
     for (const auto &part : kept.park)
@@ -253,6 +255,17 @@ ParkText write_park(const KeptPark &kept) {
     if (text.size() > park_file_limit)
         return {{}, "This park is too large to keep"};
     return {std::move(text), {}};
+}
+
+}
+
+ParkText write_park(const KeptPark &kept) {
+    return written(kept, refusal(kept));
+}
+
+ParkText write_built_park(const KeptPark &kept) {
+    auto many = too_many(kept.park.size());
+    return written(kept, many ? many : start_refusal(kept));
 }
 
 ParkFile read_park(std::string_view text) {
