@@ -27,7 +27,7 @@ Three things do not warn you:
 - **The measurements** in the [findings](Evo-findings) describe the world of their date.
 - **The explain cards** describe the rules in a player's words. Change the [card](Evo-docs-cards) with the rule.
 
-Two tests do warn you. `kinetra_bench_standard:evo` fails until you [record the standard experiment again](Evo-tests-experiments#checking-that-nothing-changed). And another fails when the stored open world can no longer be read. Either let the reader accept the old version too, or [found the world anew](Evo-schools-and-duels-world#on-to-the-next-release).
+Two things do warn you. The recording of the standard experiment no longer matches until you [record it again](Evo-tests-experiments#checking-that-nothing-changed). A pull request's CI compares only its first seed, so run `kinetra_evo_bench_standard`, which plays them all, before you push. And a test fails when the stored open world can no longer be read. Either let the reader accept the old version too, or [found the world anew](Evo-schools-and-duels-world#on-to-the-next-release).
 
 ## A new rule for a world
 

@@ -73,7 +73,18 @@ If you tidy up the code and mean to change nothing, compare with the recording o
     --recorded labs/evo/experiments/standard.recording.csv
 ```
 
-Seed 1 of it is a test on every platform (`kinetra_bench_standard:evo`). It fails after any change of Evo's world, of a random draw or of a line the observatory writes. If you meant that change, record it again: the same run writes a new `recording.csv` in its output folder.
+It has to end with `Every run equals the recording`. A change of Evo's world, of a random draw or of a line the observatory writes shows up as a difference.
+
+Two tests make this comparison for you. A change may show in only a few of the sixty runs: a rule about fords, for example, can matter in two of the twelve river seeds and nowhere else. So the quick test alone is not enough:
+
+| Test | Plays | In CI |
+| --- | --- | --- |
+| `kinetra_bench_standard:evo` | Seed 1 of each world | On a pull request too |
+| `kinetra_evo_bench_standard` | Every seed; about a minute in Debug | Only on `main` and in runs started by hand, because of its label `soak` |
+
+Run the second one yourself before you push a change of Evo's logic; [`verify_impact.py --run`](Tools-verify) does so. Otherwise a difference in another seed only turns up on `main`.
+
+If you meant the change, record it again: the same run writes a new `recording.csv` in its output folder. Copy it over the old file in the same commit, and say in the pull request which runs changed and why.
 
 ## The harness or the scripts?
 

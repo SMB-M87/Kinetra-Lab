@@ -23,7 +23,7 @@ cmake --build --preset graphics --target kinetra_evo_presentation_tests kinetra_
 ctest --preset graphics -R 'kinetra_evo_graphics|kinetra_smoke:evo'
 ```
 
-The first pair needs no window. The second draws, and needs OpenGL.
+The first pair needs no window. It includes `kinetra_evo_bench_standard`, which takes about a minute and which a pull request's CI [leaves out](Evo-tests-experiments#checking-that-nothing-changed). The second draws, and needs OpenGL.
 
 ## Six ways to test a living world
 
