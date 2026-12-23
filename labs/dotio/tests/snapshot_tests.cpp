@@ -542,6 +542,36 @@ TEST_CASE("a dotio snapshot keeps an announced hunter, a living one and the wait
     goes_on(10);
 }
 
+TEST_CASE("a dotio snapshot keeps the wait between two touches of a hunter (#479)") {
+    Application run(42);
+    auto &world = run.simulation();
+    auto &hunter =
+        dotio::testing::send_hunter(world, world.get_player().body.position + kinetra::Vec2{30, 0});
+    hunter.tick();
+    const float struck = world.get_player().health;
+    REQUIRE(struck < world.get_player().max_health);
+    const auto again = restored(snapshot_of(run));
+    auto &kept = again->simulation();
+    kept.hunter()->tick();
+    CHECK(kept.get_player().health == struck);
+}
+
+TEST_CASE("a dotio snapshot refuses a hunter in a slot that does not exist (#479)") {
+    Application run(42);
+    auto &world = run.simulation();
+    dotio::testing::send_hunter(world, world.get_player().body.position + kinetra::Vec2{300, 0});
+    const auto text = snapshot_of(run);
+    const auto line = text.find("\nhunts ") + 1;
+    REQUIRE(line != 0);
+    const auto slot = std::to_string(*world.hunts().slot());
+    const auto from = text.find(" 1 " + slot + ' ', line);
+    REQUIRE(from < text.find('\n', line));
+    auto wrong = text;
+    wrong.replace(from + 3, slot.size(), std::to_string(world.get_enemies().get_capacity()));
+    CHECK_NOTHROW(restored(text));
+    CHECK_THROWS_WITH_AS(restored(wrong), doctest::Contains("the hunter's slot"), std::runtime_error);
+}
+
 TEST_CASE("the dotio fingerprint tells an announced hunter, a living one, its hits and its wait (#479)") {
     const auto of = [](auto &&change) {
         Application run(42);

@@ -799,3 +799,446 @@ TEST_CASE("a player with a hunter that lives has it near within a minute, in pla
         CHECK(ticks < 60 * 60);
     }
 }
+
+namespace {
+float hunting_speed(Simulation &world) {
+    return world.hunter()->settling_speed(world.enemy_tuning().hunt_force *
+                                          world.difficulty_settings().movement_multiplier);
+}
+
+struct RoundTheBlock {
+    std::unique_ptr<Simulation> world{arena()};
+    float side;
+    float at;
+
+    explicit RoundTheBlock(int size) : side(float(size + 1) * 100), at(side / 2) {
+        world->set_after_death(AfterDeath::wait);
+        auto &grid = world->grid();
+        testing::carve(grid, 40, 40, 41 + size, 41 + size);
+        for (int row = 41; row <= 40 + size; ++row)
+            for (int column = 41; column <= 40 + size; ++column)
+                grid.set_cell(row, column, 1);
+        world->get_player().body.position = place(at);
+        world->hunter()->body.position = place(at + 2 * side);
+    }
+
+    float around() const { return 4 * side; }
+    float wrapped(float way) const { return std::fmod(std::fmod(way, around()) + around(), around()); }
+
+    Vec2 place(float way) const {
+        const float left = wrapped(way), along = std::fmod(left, side);
+        const std::array<Vec2, 4> corners{{{0, 0}, {side, 0}, {side, side}, {0, side}}};
+        const auto edge = std::min<std::size_t>(std::size_t(left / side), 3);
+        const auto from = corners[edge], to = corners[(edge + 1) % 4];
+        return cell_center(40, 40) + from + (to - from) * (along / side);
+    }
+
+    float way_of(Vec2 position) const {
+        float best = 0, nearest = 1e9f;
+        for (float way = 0; way < around(); way += 5)
+            if (const float off = kinetra::length(place(way) - position); off < nearest) {
+                nearest = off;
+                best = way;
+            }
+        return best;
+    }
+
+    void run_away() {
+        auto &player = world->get_player();
+        const float ahead = wrapped(way_of(world->hunter()->body.position) - at);
+        at = wrapped(at + player.settling_speed(player.speed) * (ahead < around() / 2 ? -1.f : 1.f));
+        player.body.velocity = place(at) - player.body.position;
+        player.body.position = place(at);
+    }
+
+    bool touched_in(int tick) {
+        auto &player = world->get_player();
+        auto &hunter = *world->hunter();
+        player.health = player.max_health;
+        if (tick % 3 == 0) {
+            hunter.weapon().start_cooldown(1e6f);
+            hunter.target = player.body.position;
+            world->plan_pursuits();
+            hunter.tick();
+        }
+        world->update_enemies(1, false);
+        return player.health < player.max_health;
+    }
+};
+}
+
+TEST_CASE(
+    "a player who keeps running around a block outruns a hunter, and is caught once standing still (#479)") {
+    for (const int size : {1, 3, 5}) {
+        CAPTURE(size);
+        RoundTheBlock chase(size);
+        int tick = 0;
+        for (; tick < a_minute / 3; ++tick) {
+            chase.run_away();
+            REQUIRE_FALSE(chase.touched_in(tick));
+        }
+        chase.world->get_player().body.velocity = {};
+        const int half_way = int(chase.around() / 2 / hunting_speed(*chase.world));
+        const int stopped = tick;
+        while (tick < stopped + 2 * half_way && !chase.touched_in(tick))
+            ++tick;
+        CHECK(tick - stopped < half_way + 60);
+    }
+}
+
+TEST_CASE("a hunter walks from where it was announced up to a player who stands still, in any maze (#479)") {
+    for (std::uint32_t seed = 1; seed <= 16; ++seed) {
+        CAPTURE(seed);
+        auto world = seeded(seed, Difficulty::medium);
+        world->set_after_death(AfterDeath::wait);
+        world->settings().first_hunter_seconds = 12;
+        next_hunter(*world, 0.5f);
+        auto &player = world->get_player();
+        auto &hunter = *world->hunter();
+        for (auto &enemy : world->get_enemies())
+            if (&enemy != &hunter)
+                enemy.is_active = false;
+        const auto from = hunter.body.position;
+        const auto path = world->grid().navigation().path(from, player.body.position);
+        REQUIRE_FALSE(path.empty());
+        float way = kinetra::length(path.front() - from);
+        for (std::size_t i = 1; i < path.size(); ++i)
+            way += kinetra::length(path[i] - path[i - 1]);
+        const int wanted = int(way / hunting_speed(*world));
+        int tick = 0;
+        const auto touched = [&] {
+            player.health = player.max_health;
+            if (tick % 3 == 0) {
+                hunter.weapon().start_cooldown(1e6f);
+                testing::decision_tick(*world);
+            }
+            world->update_enemies(1, false);
+            return player.health < player.max_health;
+        };
+        while (tick < 2 * wanted + 240 && !touched())
+            ++tick;
+        CHECK(tick <= wanted + 60);
+    }
+}
+
+TEST_CASE("a hunter shoots a quarter as often as an ordinary enemy that sees the player (#479)") {
+    const auto decisions_between_shots = [](bool hunts) {
+        auto world = arena();
+        testing::carve(world->grid(), 20, 20, 24, 40);
+        auto &hunter = *world->hunter();
+        world->get_player().body.position = cell_center(22, 22);
+        auto &shooter = hunts ? hunter : testing::wake(*world, 100, cell_center(22, 27));
+        hunter.body.position = cell_center(22, hunts ? 27 : 39);
+        if (!hunts) {
+            shooter.reset();
+            testing::enter(shooter, testing::AiState::attack);
+        }
+        shooter.target = world->get_player().body.position;
+        std::vector<int> shots;
+        for (int decision = 0; decision < 4000 && shots.size() < 5; ++decision) {
+            const int fired = shooter.weapon().arrows_fired();
+            shooter.tick();
+            if (shooter.weapon().arrows_fired() > fired)
+                shots.push_back(decision);
+        }
+        REQUIRE(shots.size() == 5);
+        return double(shots.back() - shots.front()) / 4;
+    };
+    CHECK(decisions_between_shots(true) == doctest::Approx(4 * decisions_between_shots(false)).epsilon(0.05));
+}
+
+TEST_CASE("an announced hunter waits just off the screen, not at the far side of the maze (#479)") {
+    for (const Vec2 half : {desktop, phone})
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            CAPTURE(half.x);
+            CAPTURE(seed);
+            auto world = seeded(seed);
+            testing::call_hunter(*world, half);
+            const auto away =
+                world->place_of(world->hunts().call()->from) - world->get_player().body.position;
+            CHECK(std::abs(away.x) < 2 * half.x);
+            CHECK(std::abs(away.y) < 2 * half.y);
+        }
+}
+
+TEST_CASE("a hunter that is due when the round ends is not called over the end screen (#479)") {
+    auto world = seeded();
+    world->set_after_death(AfterDeath::wait);
+    world->end_round(DeathCause::arrow, {1, 0});
+    world->settings().first_hunter_seconds = 0;
+    stream(*world, 1);
+    CHECK_FALSE(world->hunts().call());
+    CHECK(calls(*world) == 0);
+}
+
+TEST_CASE("a hunter that finds a full table takes the place of the farthest enemy, also of an elite (#479)") {
+    auto world = seeded();
+    testing::open_map(world->grid());
+    const auto player = world->get_player().body.position;
+    auto &enemies = world->get_enemies();
+    const std::size_t farthest = enemies.get_capacity() / 2;
+    const auto fill = [&] {
+        for (std::size_t slot = 0; slot < enemies.get_capacity(); ++slot) {
+            auto &enemy = testing::wake(*world, slot, player + Vec2{slot == farthest ? 900.f : 300.f, 0});
+            enemy.set_elite(true);
+            enemy.reset();
+        }
+    };
+    fill();
+    testing::call_hunter(*world);
+    stream(*world, 13);
+    REQUIRE(world->hunter());
+    CHECK(world->hunter() == &enemies[farthest]);
+    CHECK_FALSE(world->hunter()->elite());
+    CHECK(world->hunter()->body.radius == 27);
+    CHECK(world->hunter()->full_hits() == 6 * difficulty_presets[2].enemy_hits);
+    for (std::size_t slot = 0; slot < enemies.get_capacity(); ++slot)
+        if (slot != farthest)
+            CHECK((enemies[slot].is_active && enemies[slot].elite()));
+}
+
+TEST_CASE("a hunter whose plan leads nowhere goes straight for the player, not away (#479)") {
+    auto world = arena();
+    testing::carve(world->grid(), 20, 20, 20, 26);
+    testing::carve(world->grid(), 20, 20, 26, 20);
+    testing::carve(world->grid(), 30, 30, 30, 30);
+    auto &hunter = *world->hunter();
+    world->get_player().body.position = hunter.target = cell_center(26, 20);
+    hunter.body.position = cell_center(20, 26);
+    hunter.pursuit_goal = cell_center(30, 30);
+    hunter.tick();
+    CHECK_FALSE(hunter.frozen);
+    REQUIRE(hunter.route.following());
+    CHECK(Grid::cell_of(*hunter.route.goal()) == Grid::cell_of(world->get_player().body.position));
+}
+
+TEST_CASE("a crate in a corridor is pushed along and costs a hunter no time at all (#479)") {
+    const auto walk = [](bool crate) {
+        auto world = arena();
+        REQUIRE_FALSE(world->crates().all().empty());
+        const auto cell = Grid::cell_of(world->crates().all().front().body.position);
+        const Vec2 stood = world->crates().all().front().body.position;
+        testing::carve(world->grid(), cell.row, cell.column - 8, cell.row, cell.column + 4);
+        const auto player = cell_center(cell.row, cell.column - 8);
+        auto &hunter = *world->hunter();
+        hunter.body.position = cell_center(cell.row, cell.column + 4);
+        std::vector<Vec2> way;
+        for (int tick = 0; tick < 420; ++tick) {
+            world->get_player().body.position = player;
+            world->get_player().health = world->get_player().max_health;
+            if (tick % 3 == 0)
+                testing::decision_tick(*world);
+            testing::enemy_update(*world);
+            if (crate)
+                world->update_objects(1);
+            way.push_back(hunter.body.position);
+        }
+        if (crate)
+            CHECK(world->crates().all().front().body.position.x < stood.x - 100);
+        return way;
+    };
+    const auto free = walk(false), blocked = walk(true);
+    CHECK(free.back().x < free.front().x - 600);
+    CHECK(free == blocked);
+}
+
+TEST_CASE("a hunter and an enemy that meet head-on in a corridor walk on as if alone (#479)") {
+    const auto meet = [](bool hunts, bool pursues) {
+        auto world = arena();
+        world->set_passing(true);
+        testing::carve(world->grid(), 20, 20, 20, 40);
+        testing::carve(world->grid(), 60, 60, 60, 60);
+        world->get_player().body.position = cell_center(60, 60);
+        auto &hunter = *world->hunter();
+        hunter.body.position = cell_center(20, hunts ? 38 : 40);
+        if (hunts)
+            hunter.route.follow({cell_center(20, 21)});
+        auto &other = testing::wake(*world, 100, cell_center(20, 21));
+        other.reset();
+        testing::enter(other, testing::AiState::pursue);
+        if (pursues)
+            other.route.follow({cell_center(20, 39)});
+        else
+            other.is_active = false;
+        if (!hunts)
+            hunter.is_active = false;
+        std::pair<std::vector<Vec2>, std::vector<Vec2>> ways;
+        for (int tick = 0; tick < 600; ++tick) {
+            testing::enemy_update(*world);
+            ways.first.push_back(hunter.body.position);
+            ways.second.push_back(other.body.position);
+        }
+        return ways;
+    };
+    const auto both = meet(true, true);
+    CHECK(both.first.back().x < both.second.back().x);
+    CHECK(both.first == meet(true, false).first);
+    CHECK(both.second == meet(false, true).second);
+}
+
+namespace {
+std::unique_ptr<Simulation> block_between(int strength) {
+    auto world = arena();
+    auto &grid = world->grid();
+    testing::carve(grid, 20, 20, 26, 26);
+    for (int row = 21; row <= 25; ++row)
+        for (int column = 21; column <= 25; ++column)
+            grid.set_cell(row, column, 1);
+    world->enemy_tuning().strength = strength;
+    world->get_player().body.position = cell_center(20, 20);
+    world->hunter()->body.position = cell_center(26, 26);
+    return world;
+}
+}
+
+TEST_CASE("a hunter searches further when the horde is stronger than level 2, never less far (#479)") {
+    const auto nodes = [](int strength) {
+        auto world = block_between(strength);
+        world->plan_pursuits();
+        REQUIRE(world->hunter_search());
+        return world->hunter_search()->nodes;
+    };
+    const auto level_2 = nodes(2);
+    CHECK(nodes(0) == level_2);
+    CHECK(nodes(1) == level_2);
+    CHECK(nodes(3) > level_2);
+    CHECK(nodes(4) > nodes(3));
+}
+
+TEST_CASE("a hunter that searches anew or sees the player leaves the horde's plan alone (#479)") {
+    auto world = block_between(2);
+    auto &hunter = *world->hunter();
+    auto &other = testing::wake(*world, 100, cell_center(26, 23));
+    other.reset();
+    testing::enter(other, testing::AiState::pursue);
+    world->plan_pursuits();
+    REQUIRE(hunter.pursuit_goal);
+    REQUIRE(other.pursuit_goal);
+    hunter.body.position = cell_center(23, 26);
+    world->plan_pursuits();
+    CHECK(hunter.pursuit_goal);
+    CHECK(other.pursuit_goal);
+    hunter.line_of_sight = true;
+    world->plan_pursuits();
+    CHECK_FALSE(hunter.pursuit_goal);
+    CHECK(other.pursuit_goal);
+    hunter.line_of_sight = false;
+    testing::enter(other, testing::AiState::wander);
+    world->plan_pursuits();
+    CHECK(hunter.pursuit_goal);
+    CHECK_FALSE(other.pursuit_goal);
+}
+
+TEST_CASE("the hunter's search counts on the hunter's own pace, not on a pursuer's (#479)") {
+    const auto goals = [](float hunt, float pursue) {
+        std::vector<std::pair<int, int>> chosen;
+        for (int way = 0; way < 24; ++way) {
+            auto world = block_between(0);
+            world->enemy_tuning().hunt_force = hunt;
+            world->enemy_tuning().pursue_force = pursue;
+            const int along = way % 6;
+            const std::array cells{cell_center(20, 20 + along), cell_center(20 + along, 26),
+                                   cell_center(26, 26 - along), cell_center(26 - along, 20)};
+            world->get_player().body.position = cells[std::size_t(way / 6)];
+            world->plan_pursuits();
+            const auto &goal = world->hunter()->pursuit_goal;
+            const auto cell = goal ? Grid::cell_of(*goal) : math::GridEntry{-1, -1};
+            chosen.emplace_back(cell.row, cell.column);
+        }
+        return chosen;
+    };
+    CHECK(goals(0.25f, 0.85f) == goals(0.25f, 0.4f));
+    CHECK(goals(0.25f, 0.85f) != goals(1, 0.85f));
+}
+
+TEST_CASE("a hunter drops the plan it made before the maze's window shifted (#479)") {
+    auto world = arena();
+    auto &grid = world->grid();
+    testing::carve(grid, 70, 107, 76, 113);
+    for (int row = 71; row <= 75; ++row)
+        for (int column = 108; column <= 112; ++column)
+            grid.set_cell(row, column, 1);
+    auto &hunter = *world->hunter();
+    world->get_player().body.position = cell_center(70, 107);
+    hunter.body.position = cell_center(76, 113);
+    world->plan_pursuits();
+    REQUIRE(hunter.pursuit_goal);
+    REQUIRE(world->hunter_search());
+    REQUIRE(world->stream_around_player().x > 0);
+    REQUIRE(world->hunter() == &hunter);
+    CHECK_FALSE(hunter.pursuit_goal);
+    CHECK_FALSE(world->hunter_search());
+}
+
+TEST_CASE("a hunter that does not see the player keeps its arrows (#479)") {
+    auto world = block_between(0);
+    auto &hunter = *world->hunter();
+    hunter.weapon().start_cooldown(0);
+    for (int decision = 0; decision < 200; ++decision) {
+        hunter.tick();
+        REQUIRE_FALSE(hunter.line_of_sight);
+        for (const auto &arrow : world->get_arrows())
+            REQUIRE_FALSE(arrow.is_active);
+    }
+}
+
+TEST_CASE("a new run in the same world starts without the hunter, its call and its plan (#479)") {
+    for (const bool lives : {false, true}) {
+        CAPTURE(lives);
+        auto world = lives ? block_between(0) : seeded();
+        if (lives) {
+            world->plan_pursuits();
+            REQUIRE(world->hunter_search());
+        } else {
+            testing::call_hunter(*world);
+        }
+        world->initialize(43, Difficulty::hard);
+        CHECK_FALSE(world->hunts().call());
+        CHECK_FALSE(world->hunts().slot());
+        CHECK(hunters(*world) == 0);
+        CHECK_FALSE(world->hunter_search());
+        CHECK(next_hunter(*world, 0.25f).came == doctest::Approx(180));
+    }
+}
+
+TEST_CASE("a restart leaves no plan of the last round's hunter behind (#479)") {
+    auto world = block_between(0);
+    world->plan_pursuits();
+    REQUIRE(world->hunter_search());
+    world->reset();
+    CHECK_FALSE(world->hunter_search());
+}
+
+TEST_CASE("two enemies pass each other the same way with a hunter between them as without (#479)") {
+    const auto pass = [](bool hunts) {
+        auto world = arena();
+        world->set_passing(true);
+        testing::carve(world->grid(), 20, 20, 22, 40);
+        testing::carve(world->grid(), 60, 60, 60, 60);
+        world->get_player().body.position = cell_center(60, 60);
+        auto &hunter = *world->hunter();
+        hunter.body.position = cell_center(21, 30);
+        hunter.is_active = hunts;
+        const std::array ends{cell_center(21, 21), cell_center(21, 39)};
+        std::array<Enemy *, 2> enemies{};
+        for (std::size_t i = 0; i < 2; ++i) {
+            enemies[i] = &testing::wake(*world, 100 + i, ends[i]);
+            enemies[i]->reset();
+            testing::enter(*enemies[i], testing::AiState::pursue);
+            enemies[i]->route.follow({ends[1 - i]});
+        }
+        std::vector<Vec2> way;
+        bool passed = false;
+        for (int tick = 0; tick < 900; ++tick) {
+            testing::enemy_update(*world);
+            for (const auto *enemy : enemies) {
+                passed = passed || enemy->passing_target;
+                way.push_back(enemy->body.position);
+            }
+        }
+        CHECK(passed);
+        CHECK(enemies[0]->body.position.x > enemies[1]->body.position.x);
+        return way;
+    };
+    CHECK(pass(true) == pass(false));
+}

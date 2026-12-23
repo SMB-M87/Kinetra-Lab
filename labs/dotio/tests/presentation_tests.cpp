@@ -1704,6 +1704,24 @@ TEST_CASE("Dotio's sound moments: a hit, a catch, a death and a new kamikaze eac
     CHECK_MESSAGE(moments_of(moments, world, 3.0).empty(), "an unfrozen kamikaze beeps not");
 }
 
+TEST_CASE("Dotio warns with a sound once when a hunter is announced, also right after a kamikaze's (#479)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    dotio::SoundMoments moments;
+    CHECK(moments_of(moments, world).empty());
+    auto &enemy = world.get_enemies()[0];
+    enemy.reset();
+    enemy.frozen = false;
+    enter(enemy, AiState::kamikaze);
+    REQUIRE(moments_of(moments, world).size() == 1);
+    dotio::testing::call_hunter(world);
+    const auto cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::warning()));
+    world.clear_moments();
+    CHECK(moments_of(moments, world).empty());
+}
+
 TEST_CASE("Dotio's hit sounds also when a health gift gives back more than the hit took (#479)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
@@ -5924,6 +5942,24 @@ TEST_CASE("COLLISION SHAPES outlines a Dotio hunter and VELOCITY shows where it 
             scene.application.layers.deselect(layer);
         }
     }
+}
+
+TEST_CASE("the layer of the pursuers' paths shows a Dotio hunter's route too (#479)") {
+    HunterScene scene({1280, 720});
+    scene.application.debug = true;
+    auto &hunter = scene.send(scene.player() - Vec2{200, 110});
+    hunter.target = hunter.body.position + Vec2{400, 0};
+    const auto route_shown = [&] {
+        hunter.route.stop();
+        const auto without = scene.pixels();
+        hunter.route.follow({hunter.target});
+        return scene.pixels() != without;
+    };
+    scene.application.layers.select(dotio::Layer::paths);
+    scene.application.layers.deselect(dotio::Layer::pursue_paths);
+    CHECK_FALSE(route_shown());
+    scene.application.layers.select(dotio::Layer::pursue_paths);
+    CHECK(route_shown());
 }
 
 TEST_CASE("the mark on a Dotio hunter points where it walks (#479)") {
