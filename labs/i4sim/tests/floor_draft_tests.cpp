@@ -5,7 +5,7 @@
 
 #include <kinetra/simulation/random.h>
 #include <kinetra/view/camera.h>
-#include <kinetra/view/input.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -116,6 +116,57 @@ TEST_CASE("a tap on a piece selects it, and a tap beside it lets go") {
     tap(draft, kuka);
     tap(draft, {-500, -500});
     CHECK_FALSE(draft.selected().has_value());
+}
+
+TEST_CASE("each tool of the list places its own piece") {
+    const auto placed = [](FloorTool tool) {
+        auto draft = fresh();
+        draft.choose(tool);
+        tap(draft, cell(6, 2));
+        return name_of(draft);
+    };
+    CHECK(placed(FloorTool::kuka) == "Kuka_2");
+    CHECK(placed(FloorTool::staubli) == "Staubli_2");
+    CHECK(placed(FloorTool::viper) == "Viper_2");
+    CHECK(placed(FloorTool::manuel) == "Manuel_2");
+    auto draft = fresh();
+    draft.choose(FloorTool::mover);
+    tap(draft, cell(6, 2));
+    CHECK(draft.recorded().movers.size() == 4);
+    draft.choose(FloorTool::wall);
+    tap(draft, cell(6, 3));
+    CHECK(draft.recorded().zones.size() == 1);
+}
+
+TEST_CASE("a press that slips into the next cell and comes back still places the piece") {
+    auto draft = fresh();
+    draft.choose(FloorTool::kuka);
+    drag(draft, {cell(6, 2), cell(5, 2), cell(6, 2)});
+    CHECK(draft.recorded().producers.size() == 5);
+    CHECK(name_of(draft) == "Kuka_2");
+    auto away = fresh();
+    away.choose(FloorTool::kuka);
+    drag(away, {cell(6, 2), cell(5, 2)});
+    CHECK(away.recorded().producers.size() == 4);
+}
+
+TEST_CASE("a refused edit looks for no problems, and undo and redo each look once") {
+    auto draft = fresh();
+    const auto checks = draft.problem_checks();
+    draft.choose(FloorTool::wall);
+    tap(draft, cell(1, 1));
+    CHECK(draft.message() == "A mover stops there for a station.");
+    draft.choose(std::nullopt);
+    drag(draft, {kuka, cell(5, 0)});
+    CHECK(draft.message() == "Something already stands there.");
+    CHECK(draft.problem_checks() == checks);
+    tap(draft, viper);
+    draft.remove();
+    CHECK(draft.problem_checks() == checks + 1);
+    draft.undo();
+    CHECK(draft.problem_checks() == checks + 2);
+    draft.redo();
+    CHECK(draft.problem_checks() == checks + 3);
 }
 
 TEST_CASE("a tap with a piece from the list places it and selects it") {
@@ -264,7 +315,7 @@ TEST_CASE("turn, copy, delete and a new size each undo and redo") {
     }
 }
 
-TEST_CASE("a copy lands on the nearest free cell and is selected") {
+TEST_CASE("a copy lands on a free cell nearby and is selected") {
     auto draft = selected(viper);
     draft.copy();
     CHECK(draft.recorded().producers.size() == 5);
@@ -328,6 +379,13 @@ TEST_CASE("every refusal has its own short line") {
         EditRefusal::no_such_piece, EditRefusal::outside_floor,      EditRefusal::cell_occupied,
         EditRefusal::station_stop,  EditRefusal::too_large_for_cell, EditRefusal::no_free_side,
         EditRefusal::not_a_station, EditRefusal::floor_size,         EditRefusal::too_many_units};
+    CHECK(refusal_message(EditRefusal::no_such_piece) == "That piece is gone.");
+    CHECK(refusal_message(EditRefusal::outside_floor) == "That is outside the floor.");
+    CHECK(refusal_message(EditRefusal::cell_occupied) == "Something already stands there.");
+    CHECK(refusal_message(EditRefusal::station_stop) == "A mover stops there for a station.");
+    CHECK(refusal_message(EditRefusal::too_large_for_cell) == "That is too large for one cell.");
+    CHECK(refusal_message(EditRefusal::no_free_side) == "No free cell beside it for a mover to stop.");
+    CHECK(refusal_message(EditRefusal::not_a_station) == "Only a station can turn.");
     std::set<std::string> lines;
     for (const auto refusal : refusals) {
         const auto line = refusal_message(refusal);
@@ -590,8 +648,9 @@ TEST_CASE("a floor with a station and a wall added finishes orders after RUN") {
     REQUIRE(controller.run(draft.recorded()));
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
+    kinetra::SyntheticInput input;
     for (int i = 0; i < 2400; ++i)
-        controller.run_frame(0.1, kinetra::Input{}, camera, {});
+        controller.run_frame(0.1, input.next_frame(), camera, {});
     CHECK(controller.simulation().time() > 200);
     CHECK(run_report(controller.simulation()).completed > 0);
 }
@@ -607,9 +666,11 @@ TEST_CASE("a floor from memory runs as the same floor from a file does") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 720};
     auto other = camera;
+    kinetra::SyntheticInput input;
     for (int i = 0; i < 120; ++i) {
-        memory.run_frame(1.0 / 60, kinetra::Input{}, camera, {});
-        loaded.run_frame(1.0 / 60, kinetra::Input{}, other, {});
+        const auto frame = input.next_frame();
+        memory.run_frame(1.0 / 60, frame, camera, {});
+        loaded.run_frame(1.0 / 60, frame, other, {});
     }
     CHECK(memory.simulation().ticks() > 0);
     CHECK(memory.simulation().ticks() == loaded.simulation().ticks());

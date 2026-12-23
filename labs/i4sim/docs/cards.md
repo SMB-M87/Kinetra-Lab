@@ -227,7 +227,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Open BLUEPRINTS and pick another scene: the showcase scenes are the first cards.
+try: Open BLUEPRINTS and pick another scene: the showcase scenes come right after NEW FLOOR.
 ```
 
 ```card id=i4sim.hud.run
@@ -960,7 +960,7 @@ try: Drag a station to another cell.
 ```card id=i4sim.editor.columns
 title: Width of the floor
 what: Takes one column of cells away on the right, or adds one.
-why: A wider floor gives movers room to pass, and makes every drive longer.
+why: A wider floor gives movers room to pass and stations room to stand apart.
 try: Take a column away: what no longer fits goes, and UNDO brings it back.
 ```
 
@@ -973,7 +973,7 @@ try: Add two rows and draw a corridor in them.
 
 ```card id=i4sim.editor.size
 title: Size of the floor
-what: How large the floor is: its columns and rows, and its size in millimeters.
+what: How large the floor is: its columns and rows of cells. A wide window also gives millimeters.
 why: A floor has at most 10000 cells.
 try: Make it one column wider.
 ```
@@ -981,7 +981,7 @@ try: Make it one column wider.
 ```card id=i4sim.editor.undo
 title: Undo
 what: Takes back your last change; a whole drag or wall line is one change. Ctrl+Z does the same.
-why: You can try anything, because every change comes back.
+why: You can try anything: the last 100 changes come back.
 try: Delete a station and press UNDO.
 ```
 
@@ -1050,7 +1050,7 @@ try: Click it and look for the red cell.
 
 ```card id=i4sim.editor.status
 title: What is on the floor
-what: How many stations, movers, walls and problems the floor has.
+what: What stands on the floor: the stations, the movers and, in a wide window, the walls.
 why: The numbers explain a run: one Viper for six movers is soon a queue.
 try: Copy a mover and watch the number.
 ```
@@ -1067,6 +1067,13 @@ title: Editor
 what: Back to the editor, with the same floor, the same selection and everything you can undo.
 why: Change, run, look, change again: that is how a floor gets better.
 try: Move the station with the longest queue and run again.
+```
+
+```card id=i4sim.editor.exit
+title: Exit
+what: Ends the program. The floor you are making is lost.
+why: i4sim does not keep your own floors yet.
+try: Look at your floor once more before you press it.
 ```
 
 ## The rest of the screen
