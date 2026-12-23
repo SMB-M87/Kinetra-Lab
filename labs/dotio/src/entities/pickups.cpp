@@ -48,8 +48,8 @@ float Gift::radius() const {
 }
 
 std::string taken_text(GiftKind kind, int gifts) {
-    const auto &traits = traits_of(kind);
-    return "+" + std::to_string(static_cast<int>(traits.amount) * gifts) + " " + std::string(traits.given);
+    const auto &gift = traits_of(kind);
+    return "+" + std::to_string(static_cast<int>(gift.amount) * gifts) + " " + std::string(gift.given);
 }
 
 GiftKind draw_gift_kind(std::mt19937 &random) {
