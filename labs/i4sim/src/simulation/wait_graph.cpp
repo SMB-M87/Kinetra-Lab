@@ -10,8 +10,14 @@
 namespace i4sim::detail {
 using namespace kinetra;
 
+namespace {
+bool stands_with_a_goal(const Mover &mover, const PerTickSettings &motion) {
+    return mover.moving() && !mover.operator_held && length(mover.body.velocity) < motion.stop_speed;
+}
+}
+
 bool stands_on_its_way(const Mover &mover, const PerTickSettings &motion) {
-    return mover.moving() && !mover.operator_held && length(mover.body.velocity) < motion.stop_speed &&
+    return stands_with_a_goal(mover, motion) &&
            distance(mover.body.position, mover.destination) > motion.scaled(final_approach_mm);
 }
 
@@ -68,7 +74,7 @@ WaitForGraph wait_graph(const Fleet &fleet, const Traffic &traffic, const Predic
             wait_for(plan->partner);
     }
     for (const auto &wait : motion_step.bound_by())
-        if (stands_on_its_way(fleet.movers[wait.from], motion))
+        if (stands_with_a_goal(fleet.movers[wait.from], motion))
             graph.add_wait(wait.from, wait.to);
     for (const auto &wait : traffic.waits()) {
         const auto &mover = fleet.movers[wait.from];
