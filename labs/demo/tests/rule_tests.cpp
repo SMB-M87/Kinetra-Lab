@@ -616,7 +616,7 @@ TEST_CASE("each repeat enters on its own second while the tick rate changes, and
     auto scene = scene_of(layout_with({rule}));
     scene.set_reciprocal_avoidance(false);
     std::set<BodyKey> seen;
-    std::size_t entered = 0;
+    std::size_t groups = 0;
     double second = 0;
     for (int part = 0; part < 80; ++part) {
         const int rate = std::vector{60, 240, 120}[std::size_t(part % 3)];
@@ -624,16 +624,16 @@ TEST_CASE("each repeat enters on its own second while the tick rate changes, and
             run(scene, 1, 1.f / float(rate));
             for (const auto &traveller : scene.rules().travellers())
                 seen.insert(key(traveller.body));
-            if (seen.size() > entered) {
-                CAPTURE(entered);
-                CHECK(seen.size() == entered + 2);
-                CHECK(std::abs(second - (0.7 + double(entered / 2) * 1.013)) < 0.6 / rate);
-                entered = seen.size();
+            if (seen.size() > 2 * groups) {
+                CAPTURE(groups);
+                CHECK(std::abs(second - (0.7 + double(groups) * 1.013)) < 0.6 / rate);
+                ++groups;
+                CHECK(seen.size() == 2 * groups);
             }
             second += 1.0 / rate;
         }
     }
-    CHECK(entered == 60);
+    CHECK(groups == 30);
 }
 
 TEST_CASE("a rule far in the future never starts, and of two on one tick the earlier goes first (#911)") {
