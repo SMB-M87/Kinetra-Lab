@@ -498,6 +498,16 @@ class WorldDrawing {
             return background;
         case PartKind::beam:
             return part.working ? wood_color : wheel_color;
+        case PartKind::spark:
+            return flame_color;
+        case PartKind::held_wedge:
+            return wedge_color;
+        case PartKind::held_stone:
+            return stone_color;
+        case PartKind::load_wood:
+            return wood_color;
+        case PartKind::load_stone:
+            return cobble_color;
         case PartKind::engine_wheel:
         case PartKind::cart_wheel:
             break;
@@ -597,45 +607,9 @@ class WorldDrawing {
     }
 
     void draw_belongings(const Creature &creature, const CreatureShape &shape) const {
-        const float radius = shape.radius;
-        const auto [back, behind] = shape.back;
-        if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
-            solid_disc(back + behind * (radius * parts::spark_behind), radius * parts::spark,
-                       shape.rise.spark, flame_color);
-        if (creature.cart)
-            for (const auto &part :
-                 cart_parts(back + behind * (parts::cart_behind * radius), -behind, radius))
-                draw_part(part);
-        const Vec2 above = flat_ ? Vec2{0, parts::carried_above * radius} : Vec2{};
-        draw_carried(creature.crafting.materials, shape.pose.position + above, shape);
-        draw_load(creature, shape.pose.position + above, shape);
-    }
-
-    void draw_carried(Materials materials, Vec2 at, const CreatureShape &shape) const {
-        if (materials == Materials::empty)
-            return;
-        const float radius = shape.radius;
-        const auto rise = shape.rise.carried;
-        if (materials == Materials::wedge) {
-            runtime_.solids().box(at, parts::wedge * radius, 0, rise, wedge_color);
-            return;
-        }
-        const Vec2 aside{parts::stone_side * radius, 0};
-        solid_detail(at - aside, parts::stone * radius, rise, stone_color);
-        if (materials == Materials::two_stones)
-            solid_detail(at + aside, parts::stone * radius, rise, stone_color);
-    }
-
-    void draw_load(const Creature &creature, Vec2 at, const CreatureShape &shape) const {
-        const float radius = shape.radius;
-        at = at + Vec2{-parts::load_start * radius, 0};
-        for (const auto kind : {Material::wood, Material::stone})
-            for (int piece = 0; piece < creature.carried[static_cast<std::size_t>(kind)]; ++piece) {
-                const bool wood = kind == Material::wood;
-                runtime_.solids().box(at, (wood ? parts::load_wood : parts::load_stone) * radius, 0,
-                                      shape.rise.load, wood ? wood_color : cobble_color);
-                at.x += parts::load_step * radius;
-            }
+        for (const auto &part :
+             belongings(creature, shape, flat_ ? CampLook::from_above : CampLook::standing))
+            draw_part(part);
     }
 
     void draw_debug_layers(Run run) const {

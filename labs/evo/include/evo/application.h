@@ -14,6 +14,7 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/timing.h>
 #include <kinetra/view/zoom_control.h>
@@ -34,13 +35,20 @@
 
 namespace evo {
 
+struct Choice {
+    std::optional<std::uint32_t> creature{};
+};
+
 struct Commands {
     std::optional<kinetra::Vec2> select{};
+    std::optional<Choice> choose{};
     std::optional<kinetra::Vec2> hand{};
     std::optional<HandTool> pick{};
     float zoom_steps{};
     kinetra::Vec2 pan{};
     kinetra::Vec2 drag{};
+    kinetra::Vec2 drag_at{};
+    kinetra::SceneView view{};
     bool toggle_camera_lock{};
     bool next_cluster{};
     std::optional<kinetra::Vec2> look_at{};
@@ -188,6 +196,7 @@ class Application {
         following_line_ = false;
     }
     void follow(std::uint32_t id);
+    std::optional<std::uint32_t> creature_near(kinetra::Vec2 point) const;
 
     bool one_line() const;
     bool following_line() const { return following_line_; }
@@ -272,7 +281,7 @@ class Application {
     };
     std::vector<Stride> gait_, gait_spare_;
 
-    void select(kinetra::Vec2 point);
+    void choose(Choice choice);
     void sample();
     void remember_poses();
     void forget_poses();

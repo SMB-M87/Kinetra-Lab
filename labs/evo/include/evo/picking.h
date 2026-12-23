@@ -135,7 +135,12 @@ enum class PartKind : std::uint8_t {
     engine_wheel,
     engine_hub,
     cart_bed,
-    cart_wheel
+    cart_wheel,
+    spark,
+    held_wedge,
+    held_stone,
+    load_wood,
+    load_stone
 };
 struct CampPart {
     PartKind kind{PartKind::pile_wood};
@@ -143,10 +148,33 @@ struct CampPart {
     kinetra::SolidHeight rise;
     bool is_round{}, working{};
     float detail_radius{};
+    std::size_t camp{};
+    bool of_engine{};
 };
 enum class CampLook : std::uint8_t { from_above, standing };
 std::vector<CampPart> camp_parts(const World &world, CampLook look, float flicker = 1);
 std::array<CampPart, 3> cart_parts(kinetra::Vec2 center, kinetra::Vec2 along, float unit);
 void stand(kinetra::SolidPicker &picker, const CampPart &part);
+std::vector<CampPart> belongings(const Creature &creature, const CreatureShape &shape, CampLook look);
+
+template <class Solids> void each_solid(Solids &&solids, const CreatureShape &shape) {
+    const auto layer = [&](float half, kinetra::SolidHeight rise) {
+        if (shape.core <= 0)
+            solids.disc(shape.spine.front(), half, rise);
+        else
+            for (std::size_t bead = 1; bead < shape.spine.size(); ++bead)
+                solids.bar(shape.spine[bead - 1], shape.spine[bead], half, rise);
+    };
+    for (const auto limb : shape.limbs)
+        solids.disc(limb, shape.radius * footprint_in_radii::limb, shape.rise.limb);
+    layer(shape.outer(), shape.rise.rim);
+    layer(shape.outer() * footprint_in_radii::body_fill, shape.rise.body);
+    if (shape.hunter)
+        layer(shape.radius * footprint_in_radii::hunter_hollow, shape.rise.hollow);
+    solids.disc(shape.eye(), shape.radius * footprint_in_radii::eye, shape.rise.eye);
+}
+
+std::optional<std::uint32_t> creature_at(const Application &application, TerrainLook &look,
+                                         const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
 
 }
