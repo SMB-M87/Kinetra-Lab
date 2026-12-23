@@ -300,6 +300,44 @@ TEST_CASE("A rider on the grass begins at the start when a tree arrives beside t
     CHECK(arrived > 5);
 }
 
+TEST_CASE(
+    "A rider beside a tree that stays rides on when a part arrives elsewhere, on every side of the tree") {
+    const auto start = skatepark::reference_start();
+    const auto park = skatepark::reference_park();
+    auto fuller = park;
+    fuller.push_back(block({0, 0}));
+    const auto change = skatepark::park_change(park, fuller);
+    REQUIRE_FALSE(change.around);
+    auto after = skatepark::park_scene(park);
+    skatepark::change_scene(after, fuller, change);
+    skatepark::testing::Ride ride(park, start);
+    constexpr float beside = 0.7f, a_metre = 1;
+    int stayed = 0;
+    for (const auto &tree : skatepark::surroundings(park).trees) {
+        if (tree.ring != 0)
+            continue;
+        for (int turn = 0; turn < skatepark::turns; ++turn) {
+            const auto out = skatepark::heading(turn);
+            const Vec2 at = Vec2{tree.foot.x, tree.foot.y} + out * beside;
+            CAPTURE(at.x);
+            CAPTURE(at.y);
+            const auto grass = ride.place.scene.cast({kinetra::at_height(at, 50), {0, 0, -1}}, 100);
+            REQUIRE(grass);
+            skatepark::testing::fly_at(ride, grass->point() + kinetra::Vec3{0, 0, 0.05f}, out, 0);
+            ride.go(0.5f);
+            const auto before = ride.rider.state();
+            REQUIRE(before.stance == skatepark::Stance::riding);
+            const auto room = skatepark::room_around(park, ride.place, before);
+            REQUIRE(room.at_head < a_metre);
+            const auto next = skatepark::ride_on(fuller, after, ride.rider, start, room).state();
+            CHECK(next.board == before.board);
+            CHECK(next.ticks == before.ticks);
+            ++stayed;
+        }
+    }
+    CHECK(stayed > 0);
+}
+
 TEST_CASE("A park that is the same again carries the ride on, rolling and in a grind") {
     const skatepark::Spot start{.place = {-8, 0}};
     constexpr float rail_height = 0.4f;
