@@ -1,6 +1,6 @@
 {
   "lab": "demo",
-  "description": "The experiment behind tuning/motion-paths.json (#248, step 4): every showcase with the new paths as they are decided, smoothed routes and assigned slots, and today's MotionTuning; flow fields stay off. Its gates judge the tuning's own validation, against the same paths with today's values, on seeds no verdict uses. The verdict against today's game is in verdict-motion.json and verdict-motion-paths.json. Every variant names the paths and the motion of the day it was written, because smoothed routes and assigned slots are the default since #247's step 8a",
+  "description": "The experiment behind tuning/motion-paths.json (#248, step 4): every showcase with smoothed routes and assigned slots, and today's MotionTuning; flow fields stay off. Its gates judge the tuning's own validation, against the same paths with today's values, on seeds no verdict uses. The verdict against today's game is in verdict-motion.json and verdict-motion-paths.json. The round's values were not taken: today's MotionTuning stayed, and so did the default paths after the verdict of 2026-12-23 (run 51402481928). Every variant names its paths and motion, so a later default does not move them",
   "seconds": 60,
   "budgetSeconds": 600,
   "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "rally"],
