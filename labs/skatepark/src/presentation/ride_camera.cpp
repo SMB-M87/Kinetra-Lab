@@ -7,11 +7,6 @@
 namespace skatepark {
 namespace {
 
-float lens_for(float lens, kinetra::Vec2 viewport) {
-    const float shape = viewport.x / viewport.y;
-    return std::min(lens + look::upright_lens * std::max(0.f, 1 - shape), look::widest_lens);
-}
-
 kinetra::FollowSettings settings(bool calm, kinetra::Vec2 viewport) {
     return {.back = look::camera_back,
             .above = look::camera_above_board - look::middle,
@@ -30,6 +25,15 @@ kinetra::Followed followed(const Filmed &filmed) {
     return {filmed.point, filmed.velocity, kinetra::length(filmed.velocity)};
 }
 
+}
+
+float lens_for(float lens, kinetra::Vec2 viewport) {
+    const float shape = viewport.x / viewport.y;
+    return std::min(lens + look::upright_lens * std::max(0.f, 1 - shape), look::widest_lens);
+}
+
+kinetra::EyeCamera eye_camera(const kinetra::EyeView &view, kinetra::Vec2 viewport) {
+    return {view, viewport, {.nearest = look::nearest_sight, .farthest = look::farthest_sight}};
 }
 
 RideCamera::RideCamera() : camera_(settings(false, {1, 1})) {
@@ -52,10 +56,6 @@ void RideCamera::advance(const kinetra::SolidScene &scene, const Filmed &filmed,
     }
     camera_.advance(scene, followed(filmed), seconds);
     last_ = filmed.point;
-}
-
-kinetra::EyeCamera RideCamera::eye(kinetra::Vec2 viewport) const {
-    return {camera_.view(), viewport, {.nearest = look::nearest_sight, .farthest = look::farthest_sight}};
 }
 
 }
