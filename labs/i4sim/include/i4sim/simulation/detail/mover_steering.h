@@ -39,6 +39,7 @@ class MoverSteering {
     std::size_t avoidance_limited() const { return avoidance_limited_; }
     std::uint64_t infeasible_solves() const { return infeasible_solves_; }
     std::uint64_t unguarded_solves() const { return unguarded_solves_; }
+    void carry_over(const MoverSteering &before);
     void keep_inputs(bool keep) { keep_inputs_ = keep; }
     bool keeps_inputs() const { return keep_inputs_; }
     void diagnose_forces(bool enabled) { record_.record_forces(enabled); }
