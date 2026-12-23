@@ -71,7 +71,7 @@ A survival game and AI experiment: the player walks a seeded, endless maze and s
 
 ### i4sim
 
-A local factory simulation: movers carry products between the stations of a floor read from a JSON blueprint, under motion profiles, path planners and traffic policies that can be switched while the factory runs. Its blueprint screen lists the floors and a SHOWCASE page of small scenes that each show one policy at work. [i4sim guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim), [architecture](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim-architecture)
+A local factory simulation: movers carry products between the stations of a floor read from a JSON blueprint, under motion profiles, path planners and traffic policies that can be switched while the factory runs. Its blueprint screen lists your own floors, small scenes that each show one policy at work, and the factory floors. [i4sim guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim), [architecture](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim-architecture)
 
 The `4320x2400` floor, 29 movers and 18 producers, under the Reciprocal profile:
 
