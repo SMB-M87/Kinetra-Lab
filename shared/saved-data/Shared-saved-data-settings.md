@@ -23,7 +23,7 @@ If you turned the sound off yesterday you do not want to do it again today. But 
 | Where the displays stand | Dotio | `dotio/hud.json` |
 | Your last color | Reversi | `reversi/settings.json` |
 
-Everything else starts fresh: STATISTICS, DEBUG MODE, FRAME TIMES, the choice of frame rate, the hour and shadows of Skatepark, and all rows and cheats of the debug menu. A run you want to investigate should not depend on what you switched on last week.
+Everything else starts fresh: STATISTICS, DEBUG MODE, FRAME TIMES, the choice of frame rate, what you chose for [the picture of Skatepark](Skatepark-look#what-you-can-choose), and all rows and cheats of the debug menu. A run you want to investigate should not depend on what you switched on last week.
 
 ## Where it is written
 

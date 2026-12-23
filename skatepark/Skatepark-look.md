@@ -5,6 +5,7 @@ The park is concrete, asphalt, wood and metal in the light of a low sun, with pa
 ## Table of contents
 
 - [What you can choose](#what-you-can-choose)
+- [When the picture is slow](#when-the-picture-is-slow)
 - [The camera](#the-camera)
 - [Materials](#materials)
 - [Murals and wear](#murals-and-wear)
@@ -19,13 +20,37 @@ The park is concrete, asphalt, wood and metal in the light of a low sun, with pa
 
 ## What you can choose
 
-Three rows in the settings change the picture and never the ride:
+Four rows in the settings change the picture and never the ride:
 
 - **HOUR** sets the sun: 08, 12, 17 or 20. The park opens at 17. A low sun shows the shape of the ramps, and at 20 the windows of the houses are lit.
+- **DETAIL** says how many pixels the park is drawn with. FULL draws every pixel, MID three quarters of the width and of the height, and LOW half of each. The words and buttons stay sharp, and edges stay [calm](https://github.com/SMB-M87/Kinetra/wiki/Engine-ui-camera-views-lit-resolution#what-it-does-to-the-picture), because each pixel still looks for them four times.
 - **SHADOWS** are FULL, HALF or OFF. HALF draws them coarser and takes less memory.
-- **FINE GRAIN** draws the small grains of concrete, asphalt, wood and metal, which costs work for every pixel.
+- **FINE GRAIN** draws the small grains of concrete, asphalt, wood and metal, which costs work for every pixel. On the ground it no longer shows at MID and LOW, because a grain is then smaller than a drawn pixel.
 
-A phone should get the lighter version without anyone looking for it. So the first input decides: if it is a touch, SHADOWS goes to HALF and FINE GRAIN off. That happens once, and whatever you choose afterwards stays. The three rows start afresh each time you open the lab.
+A phone should get the lighter version without anyone looking for it. So the first input decides: if it is a touch, SHADOWS goes to HALF and FINE GRAIN off. That happens once, and whatever you choose afterwards stays. The four rows start afresh each time you open the lab, and [WATCH](Skatepark-watch) shares them with the ride.
+
+## When the picture is slow
+
+The number of pixels costs the most, and the kind of device does not say how fast it is. So the lab measures how long frames take, and lowers DETAIL by itself when they stay slow. The strip then says "Slow picture: DETAIL is now LOW".
+
+It looks at the median of a *window*, which lasts at least 2 seconds and 12 frames, so one hitch never counts. Two slow windows in a row lower the picture:
+
+| Median of a frame | What happens |
+| --- | --- |
+| Over 30 ms | One step down |
+| Over 45 ms | Straight to LOW |
+| Over 47 ms while the [soft shade](#light-and-shadow) is still being worked out | Straight to LOW; anything faster waits until the shade is done |
+
+It never goes up again to try, because the picture would flicker between two levels. There is one exception. If LOW is not at least 15% faster, fewer pixels do not help this device. The level from before then comes back, the strip says so, and the lab leaves DETAIL alone.
+
+Choose a level yourself, and it stays for the session. Only frames that show the park in 3D count, so not the map, the settings or the list of parks. Replays, captures and tests always keep their picture. The rules are in [picture_detail.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/src/picture_detail.cpp), without a clock or a window.
+
+Know its limits:
+
+- **The numbers are a trial.** Only drawing in software in a browser was measured, where LOW is more than twice as fast as FULL. No phone or graphics card was.
+- **Saving a GIF makes frames slow,** and those count too.
+- **With keys or a controller you cannot fix the level that is already shown.** Choose another one first, and then go back.
+- **On a screen narrower than 372 pixels** the buttons BUILD and WATCH lie over the graph of FRAME TIMES.
 
 ## The camera
 
@@ -77,7 +102,7 @@ Rolling and grinding are two [held tones](https://github.com/SMB-M87/Kinetra/wik
 
 ## The budget
 
-The park has to run on a phone, also with eight riders in it. A test counts one such frame and refuses more than 40 draw calls, 150,000 triangles or 16 MiB. The frame is nearly full: at the last count only about 1,500 triangles were left. So something new has to take the place of something else, or share a shape that is already drawn. A park you build yourself may hold [at most 124,000 of those triangles](Skatepark-build#how-full-a-park-can-be).
+The park has to run on a phone, also with eight riders in it. A test counts one such frame and refuses more than 40 draw calls, 150,000 triangles or 16 MiB. The frame is nearly full: at the last count fewer than 1,000 triangles were left. So something new has to take the place of something else, or share a shape that is already drawn. A park you build yourself may hold [at most 124,000 of those triangles](Skatepark-build#how-full-a-park-can-be), and [WATCH](Skatepark-watch#how-many-riders) shows fewer riders in a large one.
 
 One rule is easy to break. **Every mesh of the surroundings must be wider than the haze, 320 m.** The engine leaves such large meshes out of the park's shadow picture. A smaller one would be included, the picture would have to cover more ground, and all shadows in the park would become coarse. That is why all trunks together are one mesh, and all roofs another.
 
@@ -91,9 +116,9 @@ One rule is easy to break. **Every mesh of the surroundings must be wider than t
 
 ## Tests
 
-`look_tests.cpp` checks murals, grain and surroundings without a window, `ride_sound_tests.cpp` the sounds, and `presentation_tests.cpp` the settings and the budget in a drawn picture.
+`look_tests.cpp` checks murals, grain and surroundings without a window, `picture_detail_tests.cpp` when DETAIL goes down, `ride_sound_tests.cpp` the sounds, and `presentation_tests.cpp` the settings and the budget in a drawn picture.
 
 ```sh
-ctest --preset dev -R '^kinetra_skatepark_play:'
+ctest --preset dev -R '^kinetra_skatepark(_play)?:'
 ctest --preset graphics -R 'kinetra_skatepark_graphics'
 ```

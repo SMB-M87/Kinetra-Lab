@@ -17,7 +17,7 @@ Skatepark is a lab in which you ride a skateboard in 3D through a park of ramps,
 
 [Labs](Labs) · [Documentation index](Home)
 
-Subpages: [Riding the skatepark](Skatepark-riding) · [Tricks and grinding](Skatepark-tricks) · [The rider's body](Skatepark-rider) · [Look and sound](Skatepark-look) · [The BUILD screen](Skatepark-build) · [The rules of building](Skatepark-building) · [Keeping your parks](Skatepark-parks) · [The park file](Skatepark-park-file)
+Subpages: [Riding the skatepark](Skatepark-riding) · [Tricks and grinding](Skatepark-tricks) · [The rider's body](Skatepark-rider) · [Other riders](Skatepark-riders) · [Watching them](Skatepark-watch) · [Look and sound](Skatepark-look) · [The BUILD screen](Skatepark-build) · [The rules of building](Skatepark-building) · [Keeping your parks](Skatepark-parks) · [The park file](Skatepark-park-file)
 
 ## Looking at the park
 
@@ -28,7 +28,10 @@ cmake --build --preset graphics --target kinetra_skatepark
 build-graphics/kinetra_skatepark
 ```
 
-You see the park from behind the board. C shows it as a map, and B lets you [change it](Skatepark-build). With `--parts` the program opens no window: it prints every part with its place and sizes, and ends.
+You see the park from behind the board. C shows it as a map, B lets you [change it](Skatepark-build), and V shows [others riding it](Skatepark-watch). The program takes a few options:
+
+- `--watch` starts with those others, and `--riders 8` puts them [in your own ride](Skatepark-riders#seeing-them).
+- `--parts` opens no window: it prints every part with its place and sizes, and ends.
 
 ## A park is a list of parts
 

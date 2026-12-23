@@ -1,6 +1,6 @@
 # Keeping the parks you build in Skatepark
 
-A park you built should still be there tomorrow, and you may want more than one. The PARKS screen keeps them: you save the park you are building under a name, and open, copy, rename or remove the ones you have. You can also give a park to a friend as a file, and open one you were given. This page tells how that works, what happens to names and broken files, and which code does it.
+A park you built should still be there tomorrow, and you may want more than one. The PARKS screen keeps them: you save the park you are building under a name, and open, copy, rename or remove the ones you have. What you did not save is not lost either: the lab keeps a copy and offers it at the next start. This page tells how that works, what happens to names and broken files, and which code does it. You can also [share a park as a file](Skatepark-parks-sharing).
 
 ## Table of contents
 
@@ -8,8 +8,7 @@ A park you built should still be there tomorrow, and you may want more than one.
 - [The list](#the-list)
 - [Names](#names)
 - [Changes you did not save](#changes-you-did-not-save)
-- [Giving a park to somebody else](#giving-a-park-to-somebody-else)
-- [Opening a park you were given](#opening-a-park-you-were-given)
+- [After closing without saving](#after-closing-without-saving)
 - [When something goes wrong](#when-something-goes-wrong)
 - [Where the files are](#where-the-files-are)
 - [Who does what](#who-does-what)
@@ -18,6 +17,8 @@ A park you built should still be there tomorrow, and you may want more than one.
 - [Tests](#tests)
 
 [Skatepark](Skatepark) · [The BUILD screen](Skatepark-build) · [The park file](Skatepark-park-file) · [Documentation index](Home)
+
+Subpage: [Sharing a park as a file](Skatepark-parks-sharing)
 
 ## Saving a park
 
@@ -37,7 +38,7 @@ Choose a park, then what to do with it:
 - **OPEN** puts it in the builder. You stand at its flag, and UNDO starts empty, because it would otherwise bring back parts of the park before.
 - **RENAME** gives it another name.
 - **COPY** keeps a second one, with "copy" behind the name.
-- **SHARE** saves it as a file [for somebody else](#giving-a-park-to-somebody-else).
+- **SHARE** saves it as a file [for somebody else](Skatepark-parks-sharing).
 - **REMOVE** asks first, because a removed park cannot be brought back. If it is the park in the builder, it stays there, not saved, and you can still save it again.
 
 ## Names
@@ -55,7 +56,7 @@ A renamed park keeps its file, and only the name inside changes. So there is nev
 
 ## Changes you did not save
 
-You are asked whether to save first when you open another park, and when you leave Skatepark with LAUNCHER or EXIT in the settings. Going back to the ride asks nothing, because the park stays in the builder.
+You are asked whether to save first when you open another park, and when you leave Skatepark with LAUNCHER or EXIT in the settings. Going back to the ride asks nothing, because the park stays in the builder. When you leave from [WATCH](Skatepark-watch), you first return to your ride and get the question there.
 
 ```mermaid
 flowchart TD
@@ -71,65 +72,56 @@ flowchart TD
 
 *Takeaway:* a change disappears only when you say so.
 
-## Giving a park to somebody else
+## After closing without saving
 
-Choose one of your parks and press **SHARE**. The park is saved in your downloads as a file such as `skatepark-big-line.json`, and the screen names it. Send that file any way you like: it holds the parts and the start, and opens on any phone or computer with Skatepark.
+Closing the window or the browser tab asks nothing, and a phone may stop the page by itself. So while the park has changes that are not saved, the lab keeps a copy of it. It writes the first change at once, then at most once every 3 seconds, and once more when the session closes. A page that is stopped without warning loses at most the last 3 seconds.
 
-SHARE is off in three cases, and the screen says why:
+At the next start you read "Go on with the changes you did not save in ...?", with three answers:
 
-- **The standard park.** Everybody has it already. COPY it, and share the copy.
-- **The park in the builder, while it has changes that are not saved.** Your friend would get something else than you see. SAVE it first.
-- **A park that cannot be opened.**
+- **GO ON WITH IT** opens the park in the builder, where you left off. UNDO starts empty. SAVE still writes to the park the copy came from. If that one is gone or has another name by then, SAVE makes a new park.
+- **THROW IT AWAY** removes the copy.
+- **NOT NOW**, or Escape, lets you ride, and the copy stays. BUILD asks again before anything can be built over it.
 
-## Opening a park you were given
+A saved park is never touched before you press SAVE. The copy goes when nothing is left that is not saved: after SAVE, after OPEN or LEAVE WITHOUT SAVING, or when UNDO brings you back to the saved park.
 
-Press **OPEN FILE** and choose the file. On a desktop you can also drop it on the window, even while you ride or build. The park is kept in your list first, and then opens in the builder. If the park there is not saved, you get [the same question](#changes-you-did-not-save) as always. BACK then leaves the new park in the list, for later.
-
-Nothing of yours is ever replaced:
-
-- **You already have a park of that name.** The new one gets a number: "Big line 2".
-- **You already have this very park,** with the same name, parts and start. It is not kept twice, also when it got a number the first time.
-- **You changed the park since, and open its file again.** SAVE FIRST keeps your changes under a new name, which the question tells you. Then the file opens as it came.
-- **The file has no name for the park, or "Standard park".** It becomes the first free "Park 1", or "Standard park copy".
-
-A file that is broken, comes from a newer version, is over 2 MB or [is too much to draw](#when-something-goes-wrong) is refused with the reason, and nothing is kept. Drop one file at a time, because several at once are refused together. A file you drop while a question is open waits for its turn.
+A copy that is damaged, too much to draw or from a newer version is not opened. You read why, and only you can throw it away. Two windows share the one copy, and the last one to build wins.
 
 ## When something goes wrong
 
 - **A file is broken, or from a newer version.** It stays in the list with "cannot be opened". Choose it to read [the reason](Skatepark-park-file#what-a-refusal-says). Only REMOVE works on it. The lab never deletes it by itself, because an update or a small repair may bring it back.
-- **The disk is full or refuses.** The screen says so. The park stays in the builder and the old file as it was.
+- **The disk is full or refuses.** The screen says so. The park stays in the builder and the old file as it was. When the copy of your changes cannot be written, PARKS says that too, and you can build on.
+- **The copy could not be read at the start.** Nothing is offered then, and nothing is written over it. PARKS says that the park you are building is not kept, so save it.
 - **The park has no floor left under its start.** It cannot be saved until there is one.
 - **A park is too much to draw:** more than 200 parts or 124,000 triangles, or a terrain too large for one mesh. It is not opened, because [a phone could not draw it](Skatepark-build#how-full-a-park-can-be).
 
 ## Where the files are
 
-Each park is one [park file](Skatepark-park-file) in your [data folder](Shared-saved-data#where-it-is), under `skatepark/scenes/`. On the web page they are in the browser's storage, which [a browser may clear](Shared-saved-data#does-your-browser-keep-it). An [export](Shared-saved-data-moving#from-or-to-the-web-page) of your data takes them along.
+Each park is one [park file](Skatepark-park-file) in your [data folder](Shared-saved-data#where-it-is), under `skatepark/scenes/`. The copy of what you did not save is `skatepark/unsaved.json` beside that folder, so it never shows up in the list. On the web page they are in the browser's storage, which [a browser may clear](Shared-saved-data#does-your-browser-keep-it). An [export](Shared-saved-data-moving#from-or-to-the-web-page) of your data takes them along.
 
 ## Who does what
 
-Three types share the work. `ParkShelf` ([park_shelf.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/park_shelf.h)) knows files and names and no window. `ParksScreen` ([parks_screen.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/presentation/parks_screen.h)) knows buttons, questions and which park is in the builder. `ParkFiles` ([park_files.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/presentation/park_files.h)) lets files in and out, with the [file picker](Shared-saved-data-moving#taking-a-file-in) and the [download](Shared-saved-data-moving#handing-out-a-file) that all labs share. It listens in every frame, so a dropped file opens the PARKS screen by itself.
+Three types share the work. `ParkShelf` ([park_shelf.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/park_shelf.h)) knows files and names and no window. `ParksScreen` ([parks_screen.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/presentation/parks_screen.h)) knows buttons, questions and which park is in the builder. `UnsavedPark` ([unsaved_park.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/unsaved_park.h)) writes the copy and offers it. What lets files in and out is on [the page about sharing](Skatepark-parks-sharing#who-does-what).
 
 A long list must not stop the picture. So `look()` only lists the files, and `read_next()` reads one of them in each frame. Until its turn a park shows "...". Checking whether a name is free needs all names, so that reads the rest at once.
 
 ## Invariants and contracts
 
 - **`keep` never replaces a file;** it takes a free file name. `replace` does, so ask the player first.
-- **`bring` is for a park from outside.** It answers with the park you already have when that is the same one, and otherwise keeps the new one under a free name.
 - **A `Shelved` that is not `done()` changed nothing,** and its `message` is a sentence for the player.
 - **`open` reads the file again,** so a file that changed since it was listed is checked as it is now.
 - **`unsaved` compares the parts** with those last saved or opened.
+- **Call `follow` in every frame and `close` at the end.** While a copy waits for an answer, `follow` writes nothing.
+- **The copy is written without the full check of a save,** because that takes too long for a frame. Reading it back does the full check.
+- **Previews and sessions without a store** read, write and offer no copy.
 
 ## Known limits
 
-- **Dropping a file on the web page does not open it.** Use OPEN FILE there.
-- **OPEN FILE does nothing with a controller in a browser,** which shows its list of files only after a click, a tap or a key.
-- **SHARE does not open a phone's own share menu.** Send the file from your downloads.
 - **No other name without a keyboard.** On a phone a park keeps the name it got.
-- **Closing the window or the browser tab does not ask** about changes that are not saved. Save first.
+- **A saved park that cannot be read for a moment counts as gone.** If that happens at GO ON WITH IT, SAVE makes a second park beside the old one.
 
 ## Tests
 
-`park_shelf_tests.cpp` tries names and files, also with a store that is full or refuses. `parks_screen_tests.cpp` does everything by keys, controller, mouse and finger, and `parks_sharing_tests.cpp` hands a park from one player to another.
+`park_shelf_tests.cpp` tries names and files, also with a store that is full or refuses. `parks_screen_tests.cpp` does everything by keys, controller, mouse and finger. `unsaved_park_tests.cpp` and `unsaved_offer_tests.cpp` close a session without saving and look for the park at the next start.
 
 ```sh
 ctest --preset dev -R '^kinetra_skatepark_(park_file|play):'

@@ -37,7 +37,7 @@ Ctrl or the SETTINGS button opens the panel. The first button leads [back to the
 - **DATA FOLDER**, or in the browser **EXPORT**, **IMPORT** and **THIS BROWSER**, only in the launcher ([scenes and data](Launcher-files)).
 - **SIM CONTROLS** and **DEBUG CONTROLS** fold open and list the keys. The first differs per lab. The second starts with the same lines everywhere: Shift+Ctrl for the debug menu, the wheel for zooming, and the three keys for time.
 
-Reversi has no statistics, no debug mode and no frame times, so those rows and DEBUG CONTROLS are missing there, and its keys are under CONTROLS. A switch that does nothing would only mislead. Skatepark leaves out the same rows but keeps FRAME TIMES, and adds HOUR, SHADOWS and FINE GRAIN for [its look](Skatepark-look#what-you-can-choose).
+Reversi has no statistics, no debug mode and no frame times, so those rows and DEBUG CONTROLS are missing there, and its keys are under CONTROLS. A switch that does nothing would only mislead. Skatepark leaves out the same rows but keeps FRAME TIMES, and adds HOUR, DETAIL, SHADOWS and FINE GRAIN for [its look](Skatepark-look#what-you-can-choose), and RIDERS while you [watch](Skatepark-watch#how-many-riders).
 
 Calm mode and sound count for the whole run and survive a restart; the view does too, for each lab apart. STATISTICS, DEBUG MODE and FRAME TIMES start afresh every time ([saved settings](Shared-saved-data-settings)).
 

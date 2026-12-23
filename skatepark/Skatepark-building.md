@@ -85,7 +85,7 @@ The rules behind the first four are in [What may stand where](Skatepark#what-may
 
 `undo` takes back the last step, and can be repeated until the park is as the builder got it. One step is one thing you did: when a platform goes with three rails on it, one undo brings all four back.
 
-A step keeps only the parts it changed, as they were before, and their numbers. That makes undo exact, and small in a long session. A refused step, or a move to the place where the part already was, leaves nothing to undo.
+A step keeps only the parts it changed, as they were before, and their numbers. That makes undo exact, and small in a long session. A refused step, or a move to the place where the part already was, leaves nothing to undo. The steps go with the session: a park that [comes back at the next start](Skatepark-parks#after-closing-without-saving) begins without any.
 
 ## Invariants and contracts
 
