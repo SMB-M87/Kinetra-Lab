@@ -589,7 +589,7 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
                               }));
         ++files;
     }
-    CHECK(files == 21);
+    CHECK(files == 22);
 }
 
 namespace {
@@ -645,8 +645,8 @@ TEST_CASE(
 TEST_CASE("the verdict files name one variant per level, on the seeds held out for them (#248)") {
     std::vector<std::pair<std::string, nlohmann::json>> levels;
     for (const char *name :
-         {"search-tuning", "presets-sweep", "verdict-hard", "verdict-capture", "verdict-band",
-          "verdict-paths", "verdict-speed", "verdict-strength", "verdict-strength-agreed"}) {
+         {"search-tuning", "presets-sweep", "verdict-hard", "verdict-pursuits", "verdict-capture",
+          "verdict-band", "verdict-paths", "verdict-speed", "verdict-strength", "verdict-strength-agreed"}) {
         CAPTURE(name);
         const auto experiment = bundled(name);
         for (const auto &[variant, settings] : experiment.at("variants").items()) {
@@ -664,9 +664,9 @@ TEST_CASE("the verdict files name one variant per level, on the seeds held out f
         if (!std::string(name).starts_with("verdict-"))
             continue;
         const auto &seeds = experiment.at("seeds");
-        const bool capture = std::string(name) == "verdict-capture";
-        CHECK(seeds.at("from") == (std::string(name) == "verdict-strength-agreed" ? 1 : capture ? 301 : 101));
-        CHECK(seeds.at("count") == (capture ? 200 : 30));
+        const bool many = std::string(name) == "verdict-capture" || std::string(name) == "verdict-pursuits";
+        CHECK(seeds.at("from") == (std::string(name) == "verdict-strength-agreed" ? 1 : many ? 301 : 101));
+        CHECK(seeds.at("count") == (many ? 200 : 30));
     }
     CHECK(levels.size() == 4);
 }
