@@ -335,6 +335,94 @@ TEST_CASE("things that overlap and look different never have equal tops") {
     CHECK(overlapping > 10);
 }
 
+namespace {
+struct Top {
+    std::string name, look;
+    float height;
+};
+
+std::string look_of(evo::PartKind kind) {
+    using enum evo::PartKind;
+    if (kind == pile_wood || kind == pile_stone || kind == pile_metal)
+        return "pile";
+    return "part " + std::to_string(static_cast<int>(kind));
+}
+
+std::vector<Top> tops_of_things() {
+    std::vector<Top> tops;
+    std::set<std::pair<std::string, float>> seen;
+    const auto add = [&](const std::string &name, float height) {
+        if (seen.insert({name, height}).second)
+            tops.push_back({name, name, height});
+    };
+    const auto add_all = [&](const evo::World &world, Aabb area) {
+        for (const auto &part : evo::camp_parts(world, evo::CampLook::standing))
+            add(look_of(part.kind), part.rise.top());
+        evo::TerrainLook look;
+        for (const auto &solid : evo::ground_solids(world, look, area))
+            if (solid.kind != evo::GroundKind::rock)
+                add("ground " + std::to_string(static_cast<int>(solid.kind)), solid.rise.top());
+    };
+    for (const auto &[name, world, middle] : places())
+        add_all(world, Aabb{middle, middle}.expanded({200, 200}));
+    auto industry = evo::testing::industry();
+    for (int tick = 0; tick < 60; ++tick) {
+        add_all(industry, industry.bounds());
+        industry.tick();
+    }
+    return tops;
+}
+
+std::vector<Top> tops_of_creature(float size, std::uint32_t id) {
+    const evo::WorldSettings settings;
+    evo::Creature creature;
+    creature.id = id;
+    creature.body.size = size;
+    const auto rise = evo::creature_rise(creature, settings);
+    const std::string who = " of creature " + std::to_string(id);
+    std::vector<Top> tops;
+    for (const auto &[layer, height] :
+         {std::pair{"limb", rise.limb}, std::pair{"rim", rise.rim}, std::pair{"body", rise.body},
+          std::pair{"dark core", rise.hollow}, std::pair{"mark", rise.mark}, std::pair{"spark", rise.spark},
+          std::pair{"eye", rise.eye}, std::pair{"carried", rise.carried}, std::pair{"load", rise.load}})
+        tops.push_back({layer + who, layer, height.top()});
+    for (const auto &part : evo::cart_parts({}, {1, 0}, settings.creature_radius * size)) {
+        const auto look = look_of(part.kind);
+        tops.push_back({look + who, look, part.rise.top()});
+    }
+    return tops;
+}
+
+void check_apart(const std::vector<Top> &some, const std::vector<Top> &others, float least) {
+    for (const auto &one : some)
+        for (const auto &other : others) {
+            if (one.look == other.look || std::abs(one.height - other.height) > least)
+                continue;
+            CAPTURE(one.name);
+            CAPTURE(other.name);
+            CHECK(std::abs(one.height - other.height) > least);
+        }
+}
+}
+
+TEST_CASE("no two kinds of things have equal tops, and no layer of a creature is as high as any of them") {
+    const auto things = tops_of_things();
+    std::set<std::string> looks;
+    for (const auto &thing : things)
+        looks.insert(thing.look);
+    CHECK(looks.size() == 24);
+    check_apart(things, things, 0.009f);
+    std::vector<Top> first_size;
+    for (std::uint32_t id = 0; id < evo::solid_height::creature_steps; ++id) {
+        const auto tops = tops_of_creature(1, id);
+        first_size.insert(first_size.end(), tops.begin(), tops.end());
+        for (const float drifted_to_the_end : evo::size_range)
+            check_apart(tops_of_creature(drifted_to_the_end, id), things, 0.0004f);
+    }
+    check_apart(first_size, things, 0.0009f);
+    check_apart(first_size, first_size, 0.0009f);
+}
+
 TEST_CASE("no layer of a creature of the first size is exactly as high as a thing it can stand on") {
     auto world = evo::testing::industry();
     world.scatter_food(world.camps()[0].center);

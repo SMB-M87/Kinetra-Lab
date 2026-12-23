@@ -27,6 +27,7 @@ constexpr float lean_shift = 0.3f, tail_bend = 0.8f;
 CreatureRise creature_rise(const Creature &creature, const WorldSettings &settings) {
     const float radius = settings.creature_radius * creature.body.size * scale_of(creature.body).width;
     const float step =
+        solid_height::lowest_creature_step +
         solid_height::between_creatures * static_cast<float>(creature.id % solid_height::creature_steps);
     const auto up_to = [&](float share) { return SolidHeight{0, share * radius + step}; };
     return {
