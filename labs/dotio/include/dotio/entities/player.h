@@ -31,6 +31,7 @@ class Player final : public PhysicsObject {
 
     explicit Player(Simulation *world, kinetra::Vec2 position, float direction);
 
+    void join(Simulation &world) { simulation_ = &world; }
     void update(float delta);
 
     void shoot(const kinetra::Vec2 mouse, const bool invulnerable);

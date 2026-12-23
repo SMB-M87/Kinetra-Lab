@@ -14,5 +14,14 @@
     "urgency": 3,
     "calm": 0.05,
     "shot_range": 16,
-    "aim_lead": 1
+    "aim_lead": 1,
+    "blind_range": 16,
+    "wounded_first": 0,
+    "mana_reserve": 0,
+    "cover_push": 0,
+    "cover_low": 0,
+    "recover_pull": 0,
+    "path_push": 0,
+    "path_margin": 0,
+    "path_ticks": 0
 }
