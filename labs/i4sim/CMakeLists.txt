@@ -134,7 +134,7 @@ if(KINETRA_LAB_FUZZ_TARGETS)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_i4sim_explain_tests PREFIX kinetra_i4sim_explain
-        SOURCES tests/explain_tests.cpp tests/floor_editor_tests.cpp tests/floor_files_tests.cpp tests/floor_running_tests.cpp tests/floor_start_tests.cpp
+        SOURCES tests/explain_tests.cpp tests/floor_editor_tests.cpp tests/floor_files_tests.cpp tests/floor_running_tests.cpp tests/floor_share_tests.cpp tests/floor_start_tests.cpp
         LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_feedback_tests PREFIX kinetra_i4sim_feedback
         SOURCES tests/feedback_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)

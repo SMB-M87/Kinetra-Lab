@@ -21,15 +21,19 @@ using namespace kinetra;
 
 namespace {
 constexpr std::string_view heading = "I4SIM";
+constexpr std::string_view without_scenario = "without its scenario";
 
 bool has_panel(const StartCard &card) {
-    return card.kind != StartCardKind::new_floor && card.kind != StartCardKind::broken;
+    return card.kind == StartCardKind::own || card.kind == StartCardKind::scene ||
+           card.kind == StartCardKind::blueprint;
 }
 
 std::string_view card_of(StartCardKind kind) {
     switch (kind) {
     case StartCardKind::new_floor:
         return "i4sim.screen.new_floor";
+    case StartCardKind::open_file:
+        return "i4sim.screen.open_file";
     case StartCardKind::own:
         return "i4sim.screen.own";
     case StartCardKind::broken:
@@ -133,16 +137,35 @@ void BlueprintScreen::renamed(std::vector<StartCard> own, const FloorFile &floor
 
 void BlueprintScreen::refuse(std::string reason) {
     if (panel_)
-        panel_->refuse(std::move(reason));
+        panel_->say(PanelRow::rename, std::move(reason), true);
 }
 
-bool BlueprintScreen::open_floor(std::string_view entry) {
+void BlueprintScreen::saved_file(const kinetra_lab::HandedOut &handed) {
+    if (panel_)
+        panel_->say(PanelRow::save_file, handed.note, handed.refused);
+}
+
+void BlueprintScreen::opened(std::vector<StartCard> own, const OpenedFloor &opened, Vec2 mouse) {
+    renew(std::move(own));
+    if (!open_floor(opened.file->entry, mouse))
+        return;
+    if (opened.left_scenario_out)
+        panel_->say(PanelRow::run, std::string(without_scenario), false);
+}
+
+void BlueprintScreen::light_open_file() {
+    const auto card = std::ranges::find(cards_, StartCardKind::open_file, &StartCard::kind);
+    if (menu_ && card != cards_.end())
+        menu_->show_configurations({0, std::size_t(card - cards_.begin())});
+}
+
+bool BlueprintScreen::open_floor(std::string_view entry, Vec2 mouse) {
     if (!menu_)
         return false;
     for (std::size_t card = 0; card < cards_.size(); ++card)
         if (cards_[card].kind == StartCardKind::own && cards_[card].floor->entry == entry) {
             menu_->show_configurations({0, card});
-            open_panel(card, {-1, -1}, false);
+            open_panel(card, mouse, false);
             return true;
         }
     return false;
@@ -152,20 +175,25 @@ void BlueprintScreen::open_panel(std::size_t card, Vec2 mouse, bool touched) {
     const auto &chosen = cards_.at(card);
     opened_ = card;
     if (chosen.kind == StartCardKind::own)
-        panel_.emplace(chosen.name, *chosen.floor->floor,
-                       chosen.floor->state == FloorState::saved
-                           ? std::vector{PanelRow::run, PanelRow::edit, PanelRow::rename, PanelRow::remove}
-                           : std::vector{PanelRow::run, PanelRow::edit, PanelRow::remove},
-                       std::string{}, mouse, touched);
+        panel_.emplace(
+            chosen.name, *chosen.floor->floor,
+            chosen.floor->state == FloorState::saved
+                ? std::vector{PanelRow::run, PanelRow::edit, PanelRow::rename, PanelRow::save_file,
+                              PanelRow::remove}
+                : std::vector{PanelRow::run, PanelRow::edit, PanelRow::save_file, PanelRow::remove},
+            std::string{}, mouse, touched);
     else
         panel_.emplace(chosen.name, load_blueprint(chosen.path), std::vector{PanelRow::run, PanelRow::copy},
-                       chosen.kind == StartCardKind::scene ? "without its scenario" : "", mouse, touched);
+                       chosen.kind == StartCardKind::scene ? std::string(without_scenario) : std::string{},
+                       mouse, touched);
 }
 
 ScreenEvent BlueprintScreen::choose(std::size_t card, const Input &input) {
     menu_->show_configurations({0, card});
     if (cards_.at(card).kind == StartCardKind::new_floor)
         return {.action = ScreenAction::new_floor, .clicked = true};
+    if (cards_.at(card).kind == StartCardKind::open_file)
+        return {.action = ScreenAction::open_file, .clicked = true};
     try {
         open_panel(card, input.mouse, !input.fingers.empty());
     } catch (const std::exception &) {
@@ -188,6 +216,8 @@ ScreenEvent BlueprintScreen::read_panel(const Input &input, Vec2 viewport) {
         return {.clicked = event.clicked};
     if (event.pressed == PanelRow::confirm_remove)
         return {.action = ScreenAction::remove, .floor = card.floor, .clicked = event.clicked};
+    if (event.pressed == PanelRow::save_file)
+        return {.action = ScreenAction::save_file, .floor = card.floor, .clicked = event.clicked};
     panel_.reset();
     ScreenEvent result{.blueprint = card.path, .floor = card.floor, .clicked = event.clicked};
     switch (*event.pressed) {
@@ -201,6 +231,7 @@ ScreenEvent BlueprintScreen::read_panel(const Input &input, Vec2 viewport) {
         result.action = ScreenAction::edit_copy;
         break;
     case PanelRow::rename:
+    case PanelRow::save_file:
     case PanelRow::remove:
     case PanelRow::confirm_remove:
     case PanelRow::keep:

@@ -115,7 +115,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Blueprints",
             "Back to the list of floors. Your floor stays in it once you changed something.",
             "A floor you only looked at is not saved, so the list holds no copies of the first floor.",
-            "Go back and find your floor right after NEW FLOOR.",
+            "Go back and find your floor right after OPEN A FILE.",
             "labs/i4sim/docs/cards.md#the-floor-editor",
         },
         kinetra::ui::ExplainCard{
@@ -356,6 +356,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Loads this floor in the factory.",
             "A run shows how many orders the floor finishes.",
             "Run it and read the workload.",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.floor.save_file",
+            "Save as file",
+            "Saves this floor as a blueprint file in your Downloads folder.",
+            "Anyone with i4sim can drop the file on this screen and has your floor.",
+            "Send the file to somebody and compare your runs.",
             "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
@@ -1148,6 +1156,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Opens the editor with a small floor that already runs.",
             "You start from something that works and change it, instead of from an empty floor.",
             "Open it and press RUN before you change anything.",
+            "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.screen.open_file",
+            "Open a file",
+            "Makes a floor of your own from a blueprint file. You can also drop the file here.",
+            "SAVE AS FILE on a floor's panel makes such a file, so you can swap floors.",
+            "Save a floor as a file and open it again.",
             "labs/i4sim/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{

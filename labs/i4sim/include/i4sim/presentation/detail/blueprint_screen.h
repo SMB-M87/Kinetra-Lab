@@ -23,10 +23,12 @@ enum class ScreenAction {
     exit,
     load,
     new_floor,
+    open_file,
     run_own,
     edit_own,
     edit_copy,
     rename,
+    save_file,
     remove,
     rediscover,
     dismiss,
@@ -50,10 +52,13 @@ class BlueprintScreen {
     void refresh(std::vector<StartCard> own);
     void renew(std::vector<StartCard> own);
     bool available() const { return menu_ != nullptr; }
-    bool open_floor(std::string_view entry);
+    bool open_floor(std::string_view entry, kinetra::Vec2 mouse = {-1, -1});
+    void light_open_file();
     bool panel_open() const { return panel_.has_value(); }
     void renamed(std::vector<StartCard> own, const FloorFile &floor);
     void refuse(std::string reason);
+    void saved_file(const kinetra_lab::HandedOut &handed);
+    void opened(std::vector<StartCard> own, const OpenedFloor &opened, kinetra::Vec2 mouse);
     void removed(std::vector<StartCard> own);
     void still_there(std::vector<StartCard> own, const FloorFile &floor, std::string reason);
 

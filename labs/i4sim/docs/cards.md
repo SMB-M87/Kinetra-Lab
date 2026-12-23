@@ -1073,7 +1073,7 @@ try: Copy a mover and watch the number.
 title: Blueprints
 what: Back to the list of floors. Your floor stays in it once you changed something.
 why: A floor you only looked at is not saved, so the list holds no copies of the first floor.
-try: Go back and find your floor right after NEW FLOOR.
+try: Go back and find your floor right after OPEN A FILE.
 ```
 
 ```card id=i4sim.editor.back
@@ -1104,6 +1104,13 @@ title: New floor
 what: Opens the editor with a small floor that already runs.
 why: You start from something that works and change it, instead of from an empty floor.
 try: Open it and press RUN before you change anything.
+```
+
+```card id=i4sim.screen.open_file
+title: Open a file
+what: Makes a floor of your own from a blueprint file. You can also drop the file here.
+why: SAVE AS FILE on a floor's panel makes such a file, so you can swap floors.
+try: Save a floor as a file and open it again.
 ```
 
 ```card id=i4sim.screen.own
@@ -1160,6 +1167,13 @@ title: The new name
 what: Type the name, at most 30 characters. Enter keeps it, Esc does not.
 why: Two of your floors cannot have the same name.
 try: Name it after what you changed.
+```
+
+```card id=i4sim.floor.save_file
+title: Save as file
+what: Saves this floor as a blueprint file in your Downloads folder.
+why: Anyone with i4sim can drop the file on this screen and has your floor.
+try: Send the file to somebody and compare your runs.
 ```
 
 ```card id=i4sim.floor.delete

@@ -6,6 +6,7 @@
 #include "i4sim/presentation/theme.h"
 #include "i4sim/testing/failing_store.h"
 #include "i4sim/testing/floor_screen.h"
+#include "i4sim/testing/page.h"
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/engine.h>
@@ -203,7 +204,8 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
         FloorFiles files(store);
         auto file = files.fresh(starting_floor("ANY"));
         REQUIRE(files.save(file, starting_floor("ANY")));
-        i4sim::testing::Screen screen(size, store);
+        const auto page = std::make_shared<i4sim::testing::Page>();
+        i4sim::testing::Screen screen(size, store, page);
         const auto draw = [&] {
             for (int i = 0; i < 2; ++i) {
                 REQUIRE(runtime.poll(false));
@@ -228,26 +230,36 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
             CHECK(shown_in(*card, color));
         screen.open("i4sim.screen.own");
         draw();
-        const FloorPanelLayout panel(size, 4);
+        const FloorPanelLayout panel(size, 5);
         for (const Color color : pieces)
             CHECK(shown_in(panel.picture, color));
         CHECK(shown_in(panel.rows[0], i4sim::theme().colors.accent));
         CHECK_FALSE(shown_in(panel.rows[1], i4sim::theme().colors.accent));
         const auto &colors = i4sim::theme().colors;
-        CHECK(shown_in(panel.rows[3], colors.danger));
-        CHECK_FALSE(shown_in(panel.rows[2], colors.danger));
+        CHECK(shown_in(panel.rows[4], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.warning));
+        screen.click("i4sim.floor.save_file");
+        draw();
+        CHECK(shown_in(panel.rows[3], colors.text));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.warning));
+        page->refuses = true;
+        screen.click("i4sim.floor.save_file");
+        draw();
+        CHECK(shown_in(panel.rows[3], colors.warning));
+        CHECK_FALSE(shown_in(panel.rows[4], colors.warning));
         FloorPanelLayout asked = panel;
         asked.ask();
         screen.click("i4sim.floor.delete");
         draw();
         CHECK(shown_in(asked.question, colors.bright));
-        CHECK(shown_in(panel.rows[2], colors.danger));
-        CHECK_FALSE(shown_in(panel.rows[3], colors.danger));
-        CHECK(shown_in(panel.rows[3], colors.accent));
+        CHECK(shown_in(panel.rows[3], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[4], colors.danger));
+        CHECK(shown_in(panel.rows[4], colors.accent));
         store->fault = i4sim::testing::FailingStore::Fault::throws;
         screen.click("i4sim.floor.delete_it");
         draw();
-        CHECK(shown_in(panel.rows[3], colors.danger));
-        CHECK(shown_in(panel.rows[3], colors.warning));
+        CHECK(shown_in(panel.rows[4], colors.danger));
+        CHECK(shown_in(panel.rows[4], colors.warning));
     }
 }

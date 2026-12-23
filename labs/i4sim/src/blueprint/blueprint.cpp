@@ -99,9 +99,9 @@ bool supports(Model m, Interaction i) {
     }
 }
 namespace {
-constexpr std::uintmax_t largest_blueprint_file = std::uintmax_t{8} * 1024 * 1024;
-
 Blueprint read_floor(const Json &root) {
+    if (!root.is_object() || !root.contains("dimension"))
+        throw std::runtime_error("This is not a blueprint");
     Blueprint b;
     b.name = root.at("name").get<std::string>();
     if (b.name.empty())

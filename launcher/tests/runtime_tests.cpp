@@ -59,8 +59,8 @@ std::size_t showcase_scenes() {
 Input first_blueprint(Session &session, SyntheticInput &input, Camera2D &camera) {
     constexpr std::size_t page = MenuLayout::page_size;
     const MenuLayout shelf(camera.viewport, 2 * page);
-    constexpr std::size_t new_floor = 1;
-    const std::size_t card = new_floor + showcase_scenes();
+    constexpr std::size_t before_the_floors = 2;
+    const std::size_t card = before_the_floors + showcase_scenes();
     for (std::size_t turned = 0; turned < card / page; ++turned)
         session.advance(0, input.move_to(shelf.next_page.center()).click().next_frame(), camera);
     session.advance(0, input.move_to(shelf.card(card % page).center()).next_frame(), camera);

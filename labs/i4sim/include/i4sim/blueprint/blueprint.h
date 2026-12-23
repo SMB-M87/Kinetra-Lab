@@ -70,6 +70,7 @@ struct Blueprint {
     bool operator==(const Blueprint &) const = default;
 };
 inline constexpr std::size_t most_units = 10000;
+inline constexpr std::size_t largest_blueprint_file = std::size_t{8} * 1024 * 1024;
 Blueprint load_blueprint(const std::filesystem::path &path);
 Blueprint parse_blueprint(std::string_view text, std::string_view where);
 std::string format_blueprint(const Blueprint &blueprint);

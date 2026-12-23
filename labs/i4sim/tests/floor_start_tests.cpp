@@ -447,7 +447,7 @@ TEST_CASE("a floor that cannot be opened stands on the start screen and does not
 TEST_CASE("the panel's rows stay in the window, apart and large enough for a finger") {
     for (const Vec2 viewport :
          {desktop, phone, Vec2{844, 390}, Vec2{568, 320}, Vec2{320, 568}, Vec2{2560, 1440}})
-        for (const std::size_t rows : {std::size_t{2}, std::size_t{3}, std::size_t{4}}) {
+        for (const std::size_t rows : {std::size_t{2}, std::size_t{3}, std::size_t{4}, std::size_t{5}}) {
             CAPTURE(viewport.x);
             CAPTURE(viewport.y);
             CAPTURE(rows);

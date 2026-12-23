@@ -20,6 +20,7 @@ using kinetra::RgbaImage;
 
 constexpr int picture_width = 384, picture_height = 216, picture_margin = 7;
 constexpr int plus_reach = 24, plus_half_width = 3;
+constexpr int sheet_half_width = 19, sheet_half_height = 25, sheet_fold = 13, sheet_line = 3;
 constexpr int hatch_step = 5, smallest_hatched_wall = 10;
 constexpr Color picture_background{8.f / 255, 8.f / 255, 8.f / 255};
 
@@ -98,6 +99,27 @@ std::shared_ptr<const RgbaImage> new_floor_picture() {
     canvas.fill({x - plus_half_width, y - plus_reach, x + plus_half_width, y + plus_reach}, accent);
     return canvas.image();
 }
+
+std::shared_ptr<const RgbaImage> open_file_picture() {
+    Canvas canvas;
+    const int x = picture_width / 2, y = picture_height / 2;
+    const Box sheet{x - sheet_half_width, y - sheet_half_height, x + sheet_half_width, y + sheet_half_height};
+    const Box fold{sheet.right - sheet_fold, sheet.top, sheet.right, sheet.top + sheet_fold};
+    const auto accent = theme().colors.accent;
+    canvas.outline(sheet, sheet_line, accent);
+    canvas.fill(fold, picture_background);
+    canvas.paint(fold, accent, [&fold](int px, int py) {
+        const int from_left = px - fold.left, down = py - fold.top;
+        return down >= from_left &&
+               (from_left < sheet_line || down >= sheet_fold - sheet_line || down - from_left < sheet_line);
+    });
+    for (int row = 0; row < 3; ++row) {
+        const int top = fold.bottom + 5 + row * 3 * sheet_line;
+        canvas.fill({sheet.left + 3 * sheet_line, top, sheet.right - 3 * sheet_line, top + sheet_line},
+                    accent);
+    }
+    return canvas.image();
+}
 }
 
 std::shared_ptr<const RgbaImage> floor_picture(const Blueprint &floor) {
@@ -148,12 +170,17 @@ std::string floor_card_text(const FloorFile &file, FloorTime now) {
 
 std::vector<StartCard> own_cards(FloorFiles &files) {
     std::vector<StartCard> cards;
-    cards.push_back({.kind = StartCardKind::new_floor,
-                     .name = "NEW FLOOR",
-                     .text = files.full() ? "You have " + std::to_string(most_kept_floors) +
-                                                " floors, the most there can be: a new one is not saved."
-                                          : "Start from a small floor that already runs.",
-                     .picture = new_floor_picture()});
+    const bool full = files.full();
+    const auto most = "You have " + std::to_string(most_kept_floors) + " floors, the most there can be: ";
+    cards.push_back(
+        {.kind = StartCardKind::new_floor,
+         .name = "NEW FLOOR",
+         .text = full ? most + "a new one is not saved." : "Start from a small floor that already runs.",
+         .picture = new_floor_picture()});
+    cards.push_back({.kind = StartCardKind::open_file,
+                     .name = "OPEN A FILE",
+                     .text = full ? most + "delete one first." : "A floor that somebody saved as a file.",
+                     .picture = open_file_picture()});
     auto list = files.list();
     if (!list.trouble.empty())
         cards.push_back({.kind = StartCardKind::broken, .name = "YOUR FLOORS", .text = list.trouble});

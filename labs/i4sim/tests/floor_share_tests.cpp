@@ -1,0 +1,627 @@
+#include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/blueprint/scenario.h"
+#include "i4sim/presentation/floor_files.h"
+#include "i4sim/testing/failing_store.h"
+#include "i4sim/testing/floor_screen.h"
+#include "i4sim/testing/floors.h"
+#include "i4sim/testing/page.h"
+#include "kinetra_lab/testing/explain_session.h"
+
+#include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace i4sim;
+using i4sim::testing::desktop;
+using i4sim::testing::FailingStore;
+using i4sim::testing::Page;
+using i4sim::testing::phone;
+using i4sim::testing::Screen;
+using kinetra_lab::testing::rect_of;
+using kinetra_lab::testing::shows;
+using kinetra_lab::testing::unexplained;
+
+namespace {
+namespace fs = std::filesystem;
+
+struct Hand {
+    Vec2 viewport;
+    bool touch{};
+};
+constexpr std::array hands{Hand{desktop, false}, Hand{desktop, true}, Hand{phone, false}, Hand{phone, true}};
+
+struct Folder {
+    Folder() = default;
+    Folder(const Folder &) = delete;
+    Folder &operator=(const Folder &) = delete;
+    ~Folder() {
+        std::error_code ignored;
+        fs::remove_all(path, ignored);
+    }
+    std::string put(const std::string &name, std::string_view text) const {
+        fs::create_directories(path);
+        std::ofstream(path / name, std::ios::binary) << text;
+        return kinetra_lab::utf8_text((path / name).u8string());
+    }
+    std::ptrdiff_t files() const {
+        return fs::exists(path) ? std::distance(fs::directory_iterator(path), fs::directory_iterator()) : 0;
+    }
+
+    fs::path path =
+        fs::temp_directory_path() /
+        ("i4sim-share-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+};
+
+std::string text_of(const fs::path &path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+Blueprint named(Blueprint floor, std::string_view name) {
+    floor.name = name;
+    return floor;
+}
+
+Blueprint edited_floor() {
+    auto floor = std::get<Edit>(place_wall(starting_floor("LINE A"), 0)).floor;
+    return std::get<Edit>(delete_piece(floor, {PieceKind::station, 1})).floor;
+}
+
+std::vector<FloorFile> kept_in(const std::shared_ptr<kinetra_lab::Store> &store) {
+    return FloorFiles(store).list().floors;
+}
+
+FloorFile keep_floor(const std::shared_ptr<kinetra_lab::Store> &store) {
+    FloorFiles files(store);
+    auto file = files.fresh(starting_floor("ANY"));
+    REQUIRE(files.save(file, edited_floor()));
+    return file;
+}
+
+std::string floor_named(std::string_view name) {
+    return format_blueprint(named(starting_floor("ANY"), name));
+}
+}
+
+TEST_CASE("a floor saved as a file is a blueprint, and opened again it is the same floor") {
+    std::vector floors{starting_floor("MY FLOOR 1"), edited_floor()};
+    for (const auto &shipped : test::shipped_floors())
+        floors.push_back(load_blueprint(shipped));
+    REQUIRE(floors.size() > 8);
+    for (const auto &floor : floors) {
+        CAPTURE(floor.name);
+        const Folder folder;
+        const auto handed = hand_out_floor(floor, {nullptr, folder.path, "the Downloads folder"});
+        REQUIRE_FALSE(handed.refused);
+        CHECK(handed.path == folder.path / floor_file_name(floor.name));
+        CHECK(handed.note.find(floor_file_name(floor.name)) != std::string::npos);
+        CHECK(load_blueprint(handed.path) == floor);
+        CHECK(discover_blueprints(folder.path) == std::vector{handed.path});
+        const auto store = std::make_shared<FailingStore>();
+        FloorFiles files(store);
+        const auto opened = files.take_in(text_of(handed.path), "shared.json");
+        CHECK(opened.refusal.empty());
+        REQUIRE(opened.file.has_value());
+        CHECK(opened.file->state == FloorState::saved);
+        CHECK(opened.file->floor == floor);
+        REQUIRE(kept_in(store).size() == 1);
+        CHECK(kept_in(store)[0].floor == floor);
+    }
+}
+
+TEST_CASE("a second save of a floor leaves the first file as it was") {
+    const Folder folder;
+    const kinetra_lab::HandoutPlace place{nullptr, folder.path, "the Downloads folder"};
+    const auto first = hand_out_floor(edited_floor(), place);
+    const auto second = hand_out_floor(starting_floor("LINE A"), place);
+    CHECK(first.path != second.path);
+    CHECK(load_blueprint(first.path) == edited_floor());
+    CHECK(load_blueprint(second.path) == starting_floor("LINE A"));
+}
+
+TEST_CASE("a file that cannot be saved says so") {
+    const Folder folder;
+    const auto file = folder.put("taken", "a file, no folder");
+    const auto floor = starting_floor("LINE A");
+    const auto nowhere =
+        hand_out_floor(floor, {nullptr, kinetra_lab::utf8_path(file), "the Downloads folder"});
+    CHECK(nowhere.refused);
+    CHECK(nowhere.note == "Could not save i4sim-line-a.json in the Downloads folder.");
+    Page page;
+    page.refuses = true;
+    CHECK(hand_out_floor(floor, {&page, {}, {}}).refused);
+    page.refuses = false;
+    auto unwritable = floor;
+    unwritable.origin = {1, 0};
+    const auto broken = hand_out_floor(unwritable, {&page, {}, {}});
+    CHECK(broken.refused);
+    CHECK(broken.note == "Could not save i4sim-line-a.json.");
+    CHECK(page.names.empty());
+}
+
+TEST_CASE("the file name comes from the floor's name and is safe on every system") {
+    CHECK(floor_file_name("MY FLOOR 2") == "i4sim-my-floor-2.json");
+    CHECK(floor_file_name("a/b\\c:*?\"<>|") == "i4sim-a-b-c.json");
+    CHECK(floor_file_name("../../etc") == "i4sim-etc.json");
+    CHECK(floor_file_name("CON") == "i4sim-con.json");
+    CHECK(floor_file_name("LINE A. ") == "i4sim-line-a.json");
+    CHECK(floor_file_name("工場") == "i4sim.json");
+    CHECK(floor_file_name(std::string(longest_floor_name, 'W')) ==
+          "i4sim-" + std::string(longest_floor_name, 'w') + ".json");
+}
+
+TEST_CASE("a file that is no floor is refused with its reason, and nothing is kept") {
+    auto kept =
+        nlohmann::json{{"format", "i4sim.floor"}, {"version", 99}, {"data", nlohmann::json::object()}};
+    const auto newer = kept.dump();
+    kept["version"] = 1;
+    kept["data"]["blueprint"] = {{"name", "x"}, {"dimension", 3}};
+    const auto broken_floor = kept.dump();
+    auto unknown = floor_named("X");
+    unknown.replace(unknown.find("\"Kuka\""), 6, "\"Kukla\"");
+    auto large = starting_floor("X");
+    large.dimension = {240 * 200, 240 * 200};
+    const std::size_t deep = 1 << 20;
+    const std::string nested = R"({"format":"i4sim.floor","version":1,"data":{"blueprint":)" +
+                               std::string(deep, '[') + std::string(deep, ']') + "}}";
+    const std::vector<std::pair<std::string, std::string>> files{
+        {"", "empty input"},
+        {"{ broken", "parse error"},
+        {"\xff\xfe\x01", "parse error"},
+        {"[]", "This is not a blueprint"},
+        {"{}", "This is not a blueprint"},
+        {R"({"name": "package", "version": "1.0"})", "This is not a blueprint"},
+        {std::string(largest_blueprint_file + 1, ' '), "Blueprint exceeds 8 MiB"},
+        {unknown, "Unknown unit model: Kukla"},
+        {format_blueprint(large), "A floor has 1 to 10000 cells."},
+        {newer, "A newer Kinetra-Lab made this file"},
+        {broken_floor, "cannot use at() with number"},
+        {nested, "shared.json: "}};
+    for (const auto &[text, reason] : files) {
+        CAPTURE(reason);
+        const auto store = std::make_shared<FailingStore>();
+        FloorFiles floors(store);
+        const auto opened = floors.take_in(text, "shared.json");
+        CHECK_FALSE(opened.file.has_value());
+        CAPTURE(opened.refusal);
+        CHECK(opened.refusal.starts_with("shared.json: "));
+        CHECK(opened.refusal.find("shared.json", 1) == std::string::npos);
+        CHECK(opened.refusal.find(reason) != std::string::npos);
+        CHECK(store->kept.empty());
+        CHECK(floors.list().floors.empty());
+    }
+}
+
+TEST_CASE("a floor's own file from the data folder opens too, and so does a file with a byte order mark") {
+    const auto store = std::make_shared<FailingStore>();
+    const auto mine = keep_floor(store);
+    FloorFiles files(store);
+    const auto copy = files.take_in(mine.text, "my-floor-1.json");
+    REQUIRE(copy.file.has_value());
+    CHECK(copy.file->floor == named(*mine.floor, "MY FLOOR 2"));
+    const auto marked = files.take_in("\xEF\xBB\xBF" + floor_named("LINE A"), "line.json");
+    REQUIRE(marked.file.has_value());
+    CHECK(marked.file->name == "LINE A");
+}
+
+TEST_CASE("an opened floor gets a free name of at most 30 characters and never takes another's file") {
+    const auto store = std::make_shared<FailingStore>();
+    FloorFiles files(store);
+    const auto name_of = [&](std::string_view name) {
+        const auto before = store->kept;
+        const auto opened = files.take_in(floor_named(name), "shared.json");
+        REQUIRE(opened.file.has_value());
+        CHECK(store->kept.size() == before.size() + 1);
+        for (const auto &[entry, text] : before)
+            CHECK(store->kept.at(entry) == text);
+        CHECK(kept_in(store).size() == store->kept.size());
+        return opened.file->name;
+    };
+    CHECK(name_of("LINE A") == "LINE A");
+    CHECK(name_of("line a") == "line a 2");
+    CHECK(name_of("LINE A") == "LINE A 3");
+    CHECK(name_of("MY FLOOR 7") == "MY FLOOR 7");
+    CHECK(name_of("MY FLOOR 7") == "MY FLOOR 8");
+    CHECK(name_of("ORDER 123456789") == "ORDER 123456789");
+    CHECK(name_of("ORDER 123456789") == "ORDER 123456789 2");
+    CHECK(name_of("   ") == "MY FLOOR 1");
+    CHECK(name_of(" two\nlines\t") == "two lines");
+    CHECK(name_of(std::string(40, 'W')) == std::string(30, 'W'));
+    CHECK(name_of(std::string(40, 'W')) == std::string(28, 'W') + " 2");
+    std::string accents, thirty;
+    for (int i = 0; i < 40; ++i) {
+        accents += "é";
+        if (i < 30)
+            thirty += "é";
+    }
+    CHECK(name_of(accents) == thirty);
+    CHECK(name_of("工場") == "工場");
+    CHECK(name_of("車庫") == "車庫");
+    auto first = kept_in(store).back();
+    REQUIRE(first.name == "LINE A");
+    REQUIRE_FALSE(files.rename(first, "LINE B"));
+    CHECK(name_of("LINE A") == "LINE A");
+}
+
+TEST_CASE("a full list or a full storage refuses the file and keeps no half floor") {
+    const auto store = std::make_shared<FailingStore>();
+    FloorFiles files(store);
+    const std::vector<std::pair<FailingStore::Fault, std::string>> faults{
+        {FailingStore::Fault::full, "there is no room left"},
+        {FailingStore::Fault::lost, "there is no room left"},
+        {FailingStore::Fault::throws, "the file cannot be written"},
+        {FailingStore::Fault::unlisted, "the file cannot be written"}};
+    for (const auto &[fault, reason] : faults) {
+        store->fault = fault;
+        const auto opened = files.take_in(floor_named("LINE A"), "shared.json");
+        CHECK_FALSE(opened.file.has_value());
+        CHECK(opened.refusal == "shared.json: Not saved: " + reason);
+        store->fault = FailingStore::Fault::none;
+        CHECK(files.list().floors.empty());
+        CHECK(store->kept.empty());
+    }
+    for (std::size_t i = 0; i < most_kept_floors; ++i)
+        store->kept["i4sim/floors/kept-" + std::to_string(i) + ".json"] = "not a floor";
+    const auto before = store->kept;
+    CHECK(files.take_in(floor_named("LINE A"), "shared.json").refusal ==
+          "shared.json: Not saved: 100 floors is the most");
+    CHECK(store->kept == before);
+    CHECK(files.list().floors.size() == most_kept_floors);
+}
+
+TEST_CASE("a scenario is left out and said, and pieces off the grid stay where they are") {
+    std::size_t scenes = 0;
+    for (const auto &shipped : test::shipped_floors()) {
+        CAPTURE(shipped.string());
+        const auto store = std::make_shared<FailingStore>();
+        const auto opened = FloorFiles(store).take_in(text_of(shipped), "shared.json");
+        REQUIRE(opened.file.has_value());
+        const bool scene = load_scenario(shipped).has_value();
+        scenes += scene ? 1 : 0;
+        CHECK(opened.left_scenario_out == scene);
+        CHECK(opened.file->floor == load_blueprint(shipped));
+        CHECK(opened.file->text.find("scenario") == std::string::npos);
+    }
+    CHECK(scenes > 0);
+    auto off = starting_floor("OFF THE GRID");
+    off.movers[0].position += {13, 7};
+    off.zones.push_back({"half", {300, 420}, {130, 90}});
+    const auto store = std::make_shared<FailingStore>();
+    const auto opened = FloorFiles(store).take_in(format_blueprint(off), "off.json");
+    REQUIRE(opened.file.has_value());
+    CHECK(opened.file->floor == off);
+}
+
+TEST_CASE("SAVE AS FILE stands between RENAME and DELETE and downloads the floor on a page") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = std::make_shared<FailingStore>();
+        const auto mine = keep_floor(store);
+        const auto before = store->kept;
+        const auto page = std::make_shared<Page>();
+        Screen screen(hand.viewport, store, page);
+        screen.touch = hand.touch;
+        screen.open("i4sim.screen.own");
+        const auto rename = rect_of(*screen.session, "i4sim.floor.rename"),
+                   save = rect_of(*screen.session, "i4sim.floor.save_file"),
+                   remove = rect_of(*screen.session, "i4sim.floor.delete");
+        REQUIRE(rename);
+        REQUIRE(save);
+        REQUIRE(remove);
+        CHECK(rename->bottom() < save->top());
+        CHECK(save->bottom() < remove->top());
+        CHECK(unexplained(*screen.session) == 0);
+        screen.click("i4sim.floor.save_file");
+        REQUIRE(page->names == std::vector<std::string>{"i4sim-my-floor-1.json"});
+        CHECK(page->media_types[0] == "application/json");
+        CHECK(parse_blueprint(page->texts[0], "page") == *mine.floor);
+        CHECK(rect_of(*screen.session, "i4sim.floor.save_file") == save);
+        CHECK(rect_of(*screen.session, "i4sim.floor.delete") == remove);
+        CHECK(unexplained(*screen.session) == 0);
+        page->refuses = true;
+        screen.click("i4sim.floor.save_file");
+        CHECK(page->names.size() == 1);
+        CHECK(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(store->kept == before);
+        screen.click("i4sim.floor.run");
+        CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+    }
+}
+
+TEST_CASE("the keys reach SAVE AS FILE") {
+    const auto store = std::make_shared<FailingStore>();
+    keep_floor(store);
+    const auto page = std::make_shared<Page>();
+    Screen screen(desktop, store, page);
+    screen.open("i4sim.screen.own");
+    screen.input.move_to({2, 2});
+    for (const auto key : {kinetra::Key::up, kinetra::Key::up, kinetra::Key::enter}) {
+        screen.input.tap(key);
+        screen.frames();
+    }
+    CHECK(page->names.size() == 1);
+    CHECK(shows(*screen.session, "i4sim.floor.panel"));
+}
+
+TEST_CASE("a floor there is no room for can still be saved as a file, and a shipped one has no such row") {
+    const auto store = std::make_shared<FailingStore>();
+    store->fault = FailingStore::Fault::full;
+    const auto page = std::make_shared<Page>();
+    Screen screen(phone, store, page);
+    screen.touch = true;
+    screen.open_editor();
+    screen.click("i4sim.editor.viper");
+    screen.click("i4sim.editor.delete");
+    screen.leave_editor();
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.save_file");
+    REQUIRE(page->texts.size() == 1);
+    CHECK(parse_blueprint(page->texts[0], "page").producers.size() == 3);
+    screen.click("i4sim.floor.close");
+    screen.open("i4sim.screen.scene");
+    CHECK(shows(*screen.session, "i4sim.floor.copy"));
+    CHECK_FALSE(shows(*screen.session, "i4sim.floor.save_file"));
+}
+
+#ifndef _WIN32
+TEST_CASE("on a computer SAVE AS FILE writes in the Downloads folder, and a second one beside it") {
+    const Folder folder;
+    struct Downloads {
+        explicit Downloads(const fs::path &path) {
+            if (const char *old = std::getenv("XDG_DOWNLOAD_DIR"))
+                previous = old;
+            ::setenv("XDG_DOWNLOAD_DIR", path.c_str(), 1);
+        }
+        ~Downloads() {
+            if (previous)
+                ::setenv("XDG_DOWNLOAD_DIR", previous->c_str(), 1);
+            else
+                ::unsetenv("XDG_DOWNLOAD_DIR");
+        }
+        Downloads(const Downloads &) = delete;
+        Downloads &operator=(const Downloads &) = delete;
+        std::optional<std::string> previous;
+    };
+    const Downloads downloads(folder.path);
+    const auto store = std::make_shared<FailingStore>();
+    const auto mine = keep_floor(store);
+    Screen screen(desktop, store);
+    screen.open("i4sim.screen.own");
+    CHECK(folder.files() == 0);
+    screen.click("i4sim.floor.save_file");
+    screen.click("i4sim.floor.save_file");
+    CHECK(folder.files() == 2);
+    for (const auto *name : {"i4sim-my-floor-1.json", "i4sim-my-floor-1-2.json"})
+        CHECK(load_blueprint(folder.path / name) == *mine.floor);
+}
+#endif
+
+TEST_CASE("a file dropped on the start screen opens the panel of a new floor of yours") {
+    const Folder folder;
+    const auto path = folder.put("friend.json", format_blueprint(edited_floor()));
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = std::make_shared<FailingStore>();
+        const auto mine = keep_floor(store);
+        const auto text = store->kept.at(mine.entry);
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.delete");
+        screen.input.drop(path);
+        screen.frames();
+        CHECK(shows(*screen.session, "i4sim.floor.run"));
+        CHECK(shows(*screen.session, "i4sim.floor.save_file"));
+        CHECK(unexplained(*screen.session) == 0);
+        REQUIRE(store->kept.size() == 2);
+        CHECK(store->kept.at(mine.entry) == text);
+        screen.click("i4sim.floor.edit");
+        CHECK(screen.session->status() == "Editing | LINE A");
+        screen.input.drop(path);
+        screen.frames();
+        CHECK_MESSAGE(store->kept.size() == 2, "a file dropped on the editor opens nothing");
+        CHECK(screen.session->status() == "Editing | LINE A");
+    }
+}
+
+TEST_CASE("a dropped file that cannot be opened says why and changes nothing") {
+    const Folder folder;
+    const auto broken = folder.put("broken.json", "{ broken"),
+               good = folder.put("good.json", floor_named("GOOD"));
+    const auto large = folder.put("large.json", "");
+    fs::resize_file(folder.path / "large.json", largest_blueprint_file + 1);
+    const auto store = std::make_shared<FailingStore>();
+    Screen screen(desktop, store);
+    const auto status_after = [&screen](std::initializer_list<std::string> paths) {
+        for (const auto &path : paths)
+            screen.input.drop(path);
+        screen.frames();
+        return screen.session->status();
+    };
+    CHECK(status_after({broken}).starts_with("Loadscreen | broken.json: "));
+    CHECK(status_after({large}) == "Loadscreen | large.json is larger than 8 MB.");
+    CHECK(status_after({good + ".gone"}) == "Loadscreen | Could not read good.json.gone.");
+    CHECK(store->kept.empty());
+    CHECK(status_after({broken, good, large}).ends_with("\nlarge.json is larger than 8 MB."));
+    CHECK(store->kept.size() == 1);
+    CHECK(status_after({good}) == "Loadscreen");
+    CHECK(store->kept.size() == 2);
+    CHECK(shows(*screen.session, "i4sim.floor.panel"));
+}
+
+TEST_CASE("a floor with walls off the grid runs as it came and is edited in whole cells") {
+    fs::path scene;
+    for (const auto &shipped : test::shipped_floors())
+        if (shipped.filename() == "corridor-passing.json")
+            scene = shipped;
+    REQUIRE_FALSE(scene.empty());
+    const auto store = std::make_shared<FailingStore>();
+    Screen screen(desktop, store);
+    screen.input.drop(kinetra_lab::utf8_text(scene.u8string()));
+    screen.frames();
+    REQUIRE(store->kept.size() == 1);
+    const auto before = store->kept;
+    const auto floor = load_blueprint(scene);
+    screen.click("i4sim.floor.edit");
+    CHECK(screen.session->status() == "Editing | " + floor.name);
+    CHECK(store->kept == before);
+    screen.click("i4sim.editor.mover");
+    screen.click("i4sim.editor.delete");
+    const auto kept = kept_in(store);
+    REQUIRE(kept.size() == 1);
+    CHECK(kept[0].floor->movers.size() + 1 == floor.movers.size());
+    const auto cells = std::get<Edit>(open_floor(floor)).floor.zones;
+    CHECK(cells != floor.zones);
+    CHECK(kept[0].floor->zones == cells);
+}
+
+TEST_CASE("OPEN A FILE stands right after NEW FLOOR and opens a floor through the page's one dialog") {
+    using State = kinetra_lab::TakenIn::State;
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = std::make_shared<FailingStore>();
+        keep_floor(store);
+        const auto before = store->kept;
+        const auto page = std::make_shared<Page>();
+        Screen screen(hand.viewport, store, page);
+        screen.touch = hand.touch;
+        const auto &shown = screen.session->explained().entries();
+        REQUIRE(shown.size() > 2);
+        CHECK(shown[0].card == "i4sim.screen.new_floor");
+        CHECK(shown[1].card == "i4sim.screen.open_file");
+        CHECK(shown[2].card == "i4sim.screen.own");
+        CHECK(unexplained(*screen.session) == 0);
+        const auto ask = [&] {
+            const auto asked = page->wanted.size();
+            screen.click("i4sim.screen.open_file");
+            if (page->wanted.size() == asked)
+                screen.click("i4sim.screen.open_file");
+            CHECK(page->wanted.size() == asked + 1);
+        };
+        ask();
+        CHECK(kinetra_lab::accepted_files(page->wanted[0]) == ".json,application/json");
+        CHECK(page->wanted[0].limit == largest_blueprint_file);
+        screen.frames(20);
+        CHECK_MESSAGE(page->wanted.size() == 1, "the dialog opens once");
+        page->pick = {State::cancelled};
+        screen.frames();
+        CHECK(screen.session->status() == "Loadscreen");
+        CHECK(screen.session->request() == kinetra::SessionRequest::none);
+        CHECK(shows(*screen.session, "i4sim.screen.open_file"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(store->kept == before);
+        ask();
+        page->pick = {State::chosen, "broken.json", "{ broken"};
+        screen.frames();
+        CHECK(screen.session->status().starts_with("Loadscreen | broken.json: "));
+        CHECK(store->kept == before);
+        screen.input.tap(kinetra::Key::escape);
+        screen.frames();
+        ask();
+        page->pick = {State::chosen, "friend.json", floor_named("FRIEND")};
+        screen.frames(10);
+        CHECK(shows(*screen.session, "i4sim.floor.rename"));
+        CHECK(unexplained(*screen.session) == 0);
+        CHECK(store->kept.size() == 2);
+        screen.click("i4sim.floor.close");
+        screen.input.move_to({2, 2});
+        screen.input.tap(kinetra::Key::enter);
+        screen.frames();
+        CHECK_MESSAGE(shows(*screen.session, "i4sim.floor.rename"), "the opened floor is the lit card");
+        screen.click("i4sim.floor.edit");
+        CHECK(screen.session->status() == "Editing | FRIEND");
+    }
+}
+
+TEST_CASE("a file chosen while a floor is open waits for the start screen") {
+    const auto store = std::make_shared<FailingStore>();
+    const auto page = std::make_shared<Page>();
+    Screen screen(desktop, store, page);
+    screen.click("i4sim.screen.open_file");
+    screen.open_editor();
+    page->pick = {kinetra_lab::TakenIn::State::chosen, "friend.json", floor_named("FRIEND")};
+    screen.frames();
+    CHECK(screen.editing());
+    CHECK(store->kept.empty());
+    screen.leave_editor();
+    screen.frames();
+    CHECK(shows(*screen.session, "i4sim.floor.rename"));
+    CHECK(store->kept.size() == 1);
+}
+
+TEST_CASE(
+    "on a computer the dialog's answer opens too, and without a dialog the screen says to drop the file") {
+    const Folder folder;
+    const auto path = folder.put("friend.json", floor_named("FRIEND"));
+    const auto store = std::make_shared<FailingStore>();
+    Screen screen(desktop, store);
+    screen.click("i4sim.screen.open_file");
+    CHECK(screen.session->status() ==
+          "Loadscreen | No file dialog can open here: drop the file on this window instead.");
+    screen.input.fail_file("no dialog");
+    screen.frames();
+    CHECK(screen.session->status() ==
+          "Loadscreen | The file dialog failed: drop the file on the window instead.");
+    screen.input.choose_file(path);
+    screen.frames();
+    CHECK(screen.session->status() == "Loadscreen");
+    CHECK(shows(*screen.session, "i4sim.floor.rename"));
+    CHECK(store->kept.size() == 1);
+    screen.input.cancel_file();
+    screen.frames();
+    CHECK(shows(*screen.session, "i4sim.floor.rename"));
+    CHECK(screen.session->request() == kinetra::SessionRequest::none);
+}
+
+TEST_CASE("OPEN A FILE in the launcher asks at once, and a cancel goes back to the launcher's list") {
+    using State = kinetra_lab::TakenIn::State;
+    const auto store = std::make_shared<FailingStore>();
+    const auto page = std::make_shared<Page>();
+    const auto start = [&](kinetra_lab::TakenIn pick) {
+        Screen screen(desktop, store, page);
+        page->wanted.clear();
+        screen.session = create_floor_session({.open_file = true}, 42, KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR,
+                                              200, screen.memory);
+        screen.frames(5);
+        CHECK(page->wanted.size() == 1);
+        CHECK(screen.session->status() == "Loadscreen");
+        CHECK(screen.session->request() == kinetra::SessionRequest::none);
+        page->pick = std::move(pick);
+        screen.frames();
+        return screen;
+    };
+    const auto back = start({State::cancelled});
+    CHECK(back.session->request() == kinetra::SessionRequest::configurations);
+    const auto broken = start({State::chosen, "broken.json", "{ broken"});
+    CHECK(broken.session->request() == kinetra::SessionRequest::none);
+    CHECK(broken.session->status().starts_with("Loadscreen | broken.json: "));
+    CHECK(store->kept.empty());
+    auto opened = start({State::chosen, "friend.json", floor_named("FRIEND")});
+    CHECK(shows(*opened.session, "i4sim.floor.rename"));
+    opened.click("i4sim.floor.close");
+    opened.click("i4sim.screen.open_file");
+    page->pick = {State::cancelled};
+    opened.frames();
+    CHECK_MESSAGE(opened.session->request() == kinetra::SessionRequest::none, "a later cancel stays here");
+}

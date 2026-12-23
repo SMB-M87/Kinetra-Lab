@@ -22,7 +22,7 @@ class FloorDesk {
     std::vector<StartCard> cards() { return own_cards(files_); }
 
     void open_new(std::optional<FloorEditor> &editor);
-    void open_own(std::optional<FloorEditor> &editor, const FloorFile &file);
+    std::optional<std::string> open_own(std::optional<FloorEditor> &editor, FloorFile file);
     std::optional<std::string> open_copy(std::optional<FloorEditor> &editor,
                                          const std::filesystem::path &shipped);
     std::optional<std::string> open_copy(std::optional<FloorEditor> &editor, const Blueprint &shipped,

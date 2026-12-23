@@ -35,10 +35,20 @@ struct FloorFile {
     std::string text{};
 };
 
+struct OpenedFloor {
+    std::optional<FloorFile> file{};
+    bool left_scenario_out{};
+    std::string refusal{};
+};
+
 struct FloorList {
     std::vector<FloorFile> floors;
     std::string trouble;
 };
+
+kinetra_lab::FileWanted floor_wanted();
+std::string floor_file_name(std::string_view floor_name);
+kinetra_lab::HandedOut hand_out_floor(const Blueprint &floor, const kinetra_lab::HandoutPlace &place);
 
 std::string changed_text(const std::optional<FloorTime> &changed, FloorTime now);
 
@@ -56,6 +66,7 @@ class FloorFiles {
     FloorFile fresh(Blueprint floor) const;
     bool full() const;
     bool save(FloorFile &file, const Blueprint &floor);
+    OpenedFloor take_in(std::string_view text, std::string_view file_name);
     void keep_unsaved(FloorFile file);
     void take_back(const FloorFile &file);
     std::optional<std::string> rename(FloorFile &file, std::string_view name);
@@ -65,6 +76,7 @@ class FloorFiles {
     std::vector<FloorFile> read_all() const;
     bool changed_elsewhere(const FloorFile &file) const;
     bool name_taken(std::string_view name, const std::vector<FloorFile> &floors) const;
+    std::string free_name(std::string name, const std::vector<FloorFile> &floors) const;
     void take_free_name(FloorFile &file, const std::vector<FloorFile> &floors) const;
     bool write(FloorFile &file, std::optional<FloorTime> changed);
 

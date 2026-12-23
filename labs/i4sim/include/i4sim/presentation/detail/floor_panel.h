@@ -20,6 +20,7 @@ enum class PanelRow {
     edit,
     copy,
     rename,
+    save_file,
     remove,
     confirm_remove,
     keep,
@@ -53,7 +54,7 @@ class FloorPanel {
     bool naming() const { return field_.has_value(); }
     void renamed(std::string name);
     bool asking() const { return asking_; }
-    void refuse(std::string reason);
+    void say(PanelRow row, std::string text, bool warning);
     void still_there(std::string name, Blueprint floor, std::string reason);
 
     PanelEvent update(const kinetra::Input &input, kinetra::Vec2 viewport);
@@ -72,8 +73,9 @@ class FloorPanel {
     std::string copy_note_;
     std::size_t selected_{};
     std::optional<kinetra::ui::TextFieldState> field_;
-    std::string refusal_;
-    PanelRow refused_{PanelRow::rename};
+    PanelRow said_on_{PanelRow::rename};
+    std::string said_;
+    bool warning_{};
     bool asking_{};
     bool touched_{};
     kinetra::Vec2 pointer_{-1, -1};
