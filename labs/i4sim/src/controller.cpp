@@ -80,7 +80,15 @@ FactoryController::FactoryController(std::uint32_t seed, bool running, unsigned 
 }
 
 bool FactoryController::load(const std::filesystem::path &path) {
-    if (!blueprint_.load(path))
+    return show_from_the_start(blueprint_.load(path));
+}
+
+bool FactoryController::run(const Blueprint &blueprint) {
+    return show_from_the_start(blueprint_.run(blueprint));
+}
+
+bool FactoryController::show_from_the_start(bool loaded) {
+    if (!loaded)
         return false;
     view_.forget_selection();
     view_.fit_later();

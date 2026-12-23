@@ -18,6 +18,11 @@
 namespace i4sim {
 inline constexpr kinetra::Color world_background{0.045f, 0.055f, 0.07f};
 
+namespace plan_color {
+inline constexpr kinetra::Color floor{0.13f, 0.15f, 0.18f}, blocked_cell{0.065f, 0.075f, 0.09f},
+    grid_line{0.3f, 0.35f, 0.4f}, border{1, 0.4f, 0.1f};
+}
+
 namespace force_color {
 inline constexpr auto categories = kinetra::ui::default_theme().colors.categories;
 inline constexpr kinetra::Color seek = categories[2], collision = categories[5], border = categories[0],
@@ -64,6 +69,8 @@ inline constexpr std::array all{blocked, freed, order_done};
 }
 
 kinetra::Color heatmap_color(float share);
+kinetra::Color station_color(Model model);
+kinetra::Color stop_color(kinetra::Color station);
 
 inline constexpr float arrow_reference_extents = 1;
 inline float arrow_reference(const Simulation &simulation) {
