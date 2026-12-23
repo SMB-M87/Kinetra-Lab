@@ -50,7 +50,7 @@ class CheckTests(unittest.TestCase):
 
 
 class FilmTests(unittest.TestCase):
-    def film(self, lines: str) -> tuple[int, str, str, list[str]]:
+    def film(self, lines: str, left_over: str | None = None) -> tuple[int, str, str, list[str]]:
         with tempfile.TemporaryDirectory() as directory:
             capture = Path(directory) / "tools" / "capture"
             film = capture / "releases" / "v1_2_0" / "film.sh"
@@ -60,6 +60,9 @@ class FilmTests(unittest.TestCase):
             programs, build, output = (Path(directory) / name for name in ("programs", "build", "out"))
             programs.mkdir()
             build.mkdir()
+            if left_over:
+                output.mkdir()
+                (output / left_over).write_text("an earlier render", encoding="utf-8")
             (programs / "ffmpeg").write_text("#!/bin/sh\n", encoding="utf-8")
             (programs / "ffmpeg").chmod(0o755)
             status, out, err = run(capture / "capture_video.sh", "v1.2.0", str(build), str(output), "voice",
@@ -76,6 +79,11 @@ class FilmTests(unittest.TestCase):
         self.assertIn("wrote no video", err)
         self.assertEqual(self.film("exit 3\n")[0], 3)
 
+    def test_a_video_left_by_an_earlier_run_does_not_pass_for_the_one_this_film_did_not_write(self):
+        status, _, err, _ = self.film("true\n", left_over="kinetra-lab-video.mp4")
+        self.assertEqual(status, 1)
+        self.assertIn("wrote no video", err)
+
 
 class DraftTests(unittest.TestCase):
     def test_a_section_replaces_itself_and_keeps_the_other(self):
@@ -91,6 +99,16 @@ class DraftTests(unittest.TestCase):
         body = video_draft.splice(old, "v0.2.0", "shorts", "ccc", "new cuts")
         self.assertEqual(video_draft.sections(body), {"video": ("aaa", "the film"), "shorts": ("ccc", "new cuts")})
         self.assertNotIn("tour", body)
+
+    def test_a_new_video_takes_the_place_of_the_old_named_section(self):
+        old = "head\n\n<!-- tour aaa -->\nthe film\n<!-- /tour -->\n\n<!-- shorts bbb -->\ncuts\n<!-- /shorts -->\n"
+        body = video_draft.splice(old, "v0.2.0", "video", "ddd", "a new film")
+        self.assertEqual(video_draft.sections(body), {"video": ("ddd", "a new film"), "shorts": ("bbb", "cuts")})
+        self.assertNotIn("the film", body)
+
+    def test_a_section_outside_the_two_is_refused(self):
+        with self.assertRaises(SystemExit):
+            video_draft.splice("", "v0.3.0", "tour", "aaa", "text")
 
 
 if __name__ == "__main__":
