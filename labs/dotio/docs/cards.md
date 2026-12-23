@@ -33,7 +33,7 @@ try: Switch PATHS on in LAYERS and see the routes bend around the walls.
 
 ```card id=dotio.object.crate
 title: Crate
-what: A loose body that anyone pushes and any shot hits.
+what: A loose body that you and enemies push and any shot hits; your ally walks through it.
 why: It is simulated like the others but steers by nothing, so it moves only when hit.
 try: Push a crate into a corridor and hide behind it.
 ```
@@ -41,7 +41,7 @@ try: Push a crate into a corridor and hide behind it.
 ```card id=dotio.object.gift_mana
 title: Mana gift
 what: Walk over it for 30 mana; with a full mana bar it waits for you.
-why: Dead ends hold gifts; enemies and cracked crates drop them, until their ring has run out.
+why: Dead ends hold gifts; enemies, cracked crates and your ally drop them till their ring runs out.
 try: Spend some mana, then look for a blue ring at the end of a corridor.
 ```
 
@@ -569,15 +569,15 @@ try: Switch it off and click.
 
 ```card id=dotio.menu.decide
 title: Decide
-what: The system in which enemies look, decide and plan, every third update.
-why: Off, every enemy keeps its state and route.
+what: The system in which enemies and your ally look, decide and plan, every third update.
+why: Off, each keeps its state and route, and no cage opens.
 try: Switch it off in a fight.
 ```
 
 ```card id=dotio.menu.move_enemies
 title: Move enemies
-what: The system that moves the enemies by their state's force.
-why: Off, the enemies stand but still decide.
+what: The system that moves the enemies by their state's force, and your ally.
+why: Off, they stand but still decide, and your ally's wait for a shot or gift stops.
 try: Switch it off and watch the state labels change on standing enemies.
 ```
 
@@ -590,7 +590,7 @@ try: Switch it off and push a crate.
 
 ```card id=dotio.menu.move_bolts
 title: Move bolts
-what: The system that flies your bolts and finds their hits.
+what: The system that flies your bolts and your ally's, and finds their hits.
 why: Off, bolts hang in the air.
 try: Switch it off, shoot, and switch it on again.
 ```
