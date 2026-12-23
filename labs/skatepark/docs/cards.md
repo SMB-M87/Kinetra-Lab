@@ -7,6 +7,8 @@ The explain cards of everything the skatepark draws, as `card` blocks: Kinetra's
 - [The park](#the-park)
 - [The rider](#the-rider)
 - [The screen](#the-screen)
+- [The builder](#the-builder)
+- [Your parks](#your-parks)
 - [The settings panel](#the-settings-panel)
 
 [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
@@ -38,7 +40,7 @@ try: Roll down one of the banks beside it without pushing.
 title: Bowl
 what: A pool with round walls and a metal edge, the coping.
 why: The walls turn speed into height and back, so a ride can go on without a push.
-try: Drop in and hold up: the rider pumps the walls to keep the height.
+try: Drop in and hold up: the rider pumps the walls and gains height each time, up to the edge.
 ```
 
 ```card id=skatepark.park.bank
@@ -188,8 +190,201 @@ try: Hold it on the way to a ledge and let go just before the edge.
 ```card id=skatepark.hud.trick
 title: TRICK
 what: In the air, hold it with left, right or down for a flip, or with up for a grab.
-why: The board turns under your feet; the trick counts once it is round before the wheels land.
+why: The board turns under your feet; the trick counts if the turn is done before the wheels land.
 try: Pop at speed, then hold TRICK and left; land too early and you fall.
+```
+
+```card id=skatepark.hud.build
+title: Build
+what: Opens the builder, where you place, move, turn and remove parts; B does the same.
+why: The ride waits where it is and goes on in the park you changed.
+try: Place a kicker in front of you and ride over it.
+```
+
+## The builder
+
+```card id=skatepark.build.strip
+title: What you hold and how full the park is
+what: The part in your hand, the number of parts, how full the park is, and why a place is refused.
+why: A phone can only draw so much, so a park has room for a limited number of parts and shapes.
+try: Hold a part over another one and read why it cannot stand there.
+```
+
+```card id=skatepark.build.move
+title: Move
+what: Picks up a part that already stands in the park; put it down in another place.
+why: What stands on a part goes along, so a platform keeps its rail.
+try: Pick up a platform with a rail on it and turn it before you put it down.
+```
+
+```card id=skatepark.build.parts
+title: More parts
+what: Shows the parts that do not fit on the screen; Q and E go through all of them.
+why: There are more parts than a small screen can show at once.
+try: Go on until you reach the bowl.
+```
+
+```card id=skatepark.build.place
+title: Place
+what: Puts the part where you see it; a click in the park or SPACE does the same.
+why: Blue fits, red does not, and the line above the buttons says why.
+try: Place a bank against a platform of the same height.
+```
+
+```card id=skatepark.build.turn
+title: Turn
+what: Turns the part 45 degrees; R does the same.
+why: Eight directions are enough to build corners, and the parts still line up.
+try: Turn a quarter pipe until it faces another one.
+```
+
+```card id=skatepark.build.remove
+title: Remove
+what: Takes the part you point at out of the park; G does the same.
+why: What stood on it goes along, because nothing can hang in the air.
+try: Remove a platform, then bring all of it back with UNDO.
+```
+
+```card id=skatepark.build.undo
+title: Undo
+what: Takes back your last change; U does the same.
+why: Every change since you opened the park can be taken back, one at a time.
+try: Press it until it turns grey: the park is as it was.
+```
+
+```card id=skatepark.build.view
+title: Turn the view
+what: Turns the camera 45 degrees around the place you look at; C does the same.
+why: A high part can hide what stands behind it.
+try: Look at your park from all eight sides.
+```
+
+```card id=skatepark.build.zoom
+title: Zoom
+what: Goes from near to far in three steps; V, the wheel and two fingers zoom as well.
+why: Near is for placing exactly, far is for the plan of the whole park.
+try: Zoom out before you place a bowl.
+```
+
+```card id=skatepark.build.parks
+title: Parks
+what: Opens the list with your parks, where you save this one and open another; P does the same.
+why: A park you save is still there the next time you play.
+try: Save your park, change it, then open the saved one again.
+```
+
+```card id=skatepark.build.ride
+title: Ride
+what: Closes the builder and rides on in the park as it is now; B does the same.
+why: When a part now stands where you were, you begin at the flag, the start.
+try: Change one part and ride the same line again.
+```
+
+## Your parks
+
+```card id=skatepark.parks.panel
+title: Your parks
+what: Here you save the park in the builder and open, rename, copy or remove the parks you kept.
+why: They are files on this device, or in this browser when you play on a web page.
+try: Save a park before you try something wild in it.
+```
+
+```card id=skatepark.parks.save
+title: Save
+what: Keeps the park in the builder under the name it has; a new park gets a name of its own.
+why: Riding never saves by itself, so you decide which version stays.
+try: Save, change one part, and see that SAVE lights up again.
+```
+
+```card id=skatepark.parks.save_as
+title: Save as
+what: Keeps the park in the builder as a second park, with another name.
+why: The park you opened stays as it was.
+try: Open a park, change it, and keep both.
+```
+
+```card id=skatepark.parks.list
+title: A park
+what: A park you can choose: the one that comes with Skatepark, or one of yours.
+why: A file that cannot be opened stays in the list, because only you decide what goes.
+try: Choose one and read below the list what it holds.
+```
+
+```card id=skatepark.parks.told
+title: About this park
+what: What you just did, or what the chosen park holds and why it cannot be opened.
+why: A park from a newer version of Skatepark opens once this one is up to date.
+try: Choose another park and watch this line.
+```
+
+```card id=skatepark.parks.open
+title: Open
+what: Puts the chosen park in the builder; the ride begins at its flag.
+why: It takes the place of the park you have now, so you are asked first when that one is not saved.
+try: Open the park that comes with Skatepark and ride it as new.
+```
+
+```card id=skatepark.parks.rename
+title: Rename
+what: Gives the chosen park another name.
+why: It needs a keyboard; on a phone or with a controller a park keeps the name it got.
+try: Name a park after the line you like most in it.
+```
+
+```card id=skatepark.parks.copy
+title: Copy
+what: Keeps a second one of the chosen park, with copy behind its name.
+why: You can change the copy freely; the first stays as it is.
+try: Copy the park that comes with Skatepark and rebuild it.
+```
+
+```card id=skatepark.parks.remove
+title: Remove
+what: Takes the chosen park off this device, after a question.
+why: It cannot be brought back; the park in the builder stays where it is.
+try: Remove a copy you no longer need.
+```
+
+```card id=skatepark.parks.more
+title: More parks
+what: Shows the parks that do not fit in the list; the wheel or a drag does the same.
+why: A small screen shows only a few parks at once.
+try: Drag the list with your finger.
+```
+
+```card id=skatepark.parks.back
+title: Back
+what: Goes back to the builder; P, ESC or B on a controller do the same.
+why: Nothing in your park changes by looking here.
+try: Press P twice: you are back where you were.
+```
+
+```card id=skatepark.parks.name
+title: The name
+what: The name this park gets.
+why: Every park gets a name by itself, such as Park 3; with a keyboard you can choose another.
+try: Type the name of the line you like most in it.
+```
+
+```card id=skatepark.parks.keep
+title: Keep
+what: Saves the park under this name; ENTER does the same.
+why: When you already have a park with this name, you are asked first.
+try: Type nothing, and the park gets the name you see in the field.
+```
+
+```card id=skatepark.parks.cancel
+title: Cancel
+what: Goes back without a new name; ESC or B on a controller do the same.
+why: Nothing is saved or changed.
+try: Press it and see that your park is as it was.
+```
+
+```card id=skatepark.parks.question
+title: A question
+what: Something could be lost here, so nothing happens before you choose.
+why: A park that is gone cannot be brought back.
+try: Take the first answer when you are not sure.
 ```
 
 ## The settings panel
@@ -290,6 +485,13 @@ title: Controls
 what: The keys, buttons and touches of the ride.
 why: The controller has a stick and two buttons here; the rest are keys and screen buttons.
 try: Open it and read the lines.
+```
+
+```card id=skatepark.settings.building
+title: Building
+what: The keys and controller buttons that change the park.
+why: Everything has its own key, so building goes fast once you know them.
+try: Open the row, close the panel and press R while a part follows the pointer.
 ```
 
 ```card id=skatepark.settings.launcher
