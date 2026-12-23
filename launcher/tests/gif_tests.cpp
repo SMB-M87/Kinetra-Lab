@@ -366,8 +366,8 @@ TEST_CASE("a lab gets the wrapper only in a run that has the button (#498)") {
 
 TEST_CASE("every lab started alone has the wrapper, at its first start and at a later one (#498)") {
     using launcher::Variant;
-    for (const auto variant :
-         {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi}) {
+    for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi,
+                               Variant::skatepark}) {
         CAPTURE(static_cast<int>(variant));
         const auto store = std::make_shared<kinetra_lab::MemoryStore>();
         const launcher::Options options{
