@@ -99,7 +99,7 @@ The same seed and the same input therefore always give exactly the same round. T
 
 ## An agent that plays
 
-Dotio can be played by a program too, without a window: it sends lines such as `go 0.6 -0.8` and asks what there is to see. There is a [ready-made player](Dotio-agent) that way. It survives EASY and usually MEDIUM until its limit of twenty minutes, but on LEGENDARY no longer than half a minute.
+Dotio can be played by a program too, without a window: it sends lines such as `go 0.6 -0.8` and asks what there is to see. There is a [ready-made player](Dotio-agent) that way. It survives EASY and usually MEDIUM until its limit of twenty minutes, but on LEGENDARY it usually lasts about half a minute. A slower player that [tries its moves first](Dotio-agent#looking-ahead) gets much further there.
 
 If you want to write your own, begin with [steering Dotio from a program](Dotio-agent-channel).
 

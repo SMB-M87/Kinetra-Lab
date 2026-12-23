@@ -58,7 +58,9 @@ How do you know that two rounds are the same? By comparing a **fingerprint**: on
 
 A **snapshot** goes further. It is the whole state of a round as text, from which the round can continue as if nothing had happened. When it is restored, the fingerprint is computed again and compared; if it differs, the snapshot is refused. The [killcam](Dotio-killcam) uses this to jump back a few seconds.
 
-A snapshot only works if it is complete. If you give a part of the world a new value that changes during play, that part must store it as well. When you forget, a test fails: it lets the original and the restored round run on side by side and compares everything. [Snapshots](Shared-diagnostics#snapshots) explains how the labs share this.
+The agent player that [looks ahead](Dotio-agent#looking-ahead) needs more than a hundred copies for each second it plays, and text is too slow for that. `Application::copy` copies the round in memory instead, in 0.04 milliseconds.
+
+A snapshot only works if it is complete. If you give a part of the world a new value that changes during play, that part must store it as well, and `copy` must take it along. When you forget, a test fails: it lets the original and the restored round run on side by side and compares everything. [Snapshots](Shared-diagnostics#snapshots) explains how the labs share this.
 
 ## Two units of length
 
