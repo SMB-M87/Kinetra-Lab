@@ -92,8 +92,11 @@ class Application {
     ExploredMap explored_;
     std::uint64_t explored_life_{};
     FrameInput last_frame_;
+    bool shown_{true};
 
     void explore(kinetra::Vec2 viewport);
+    explicit Application(std::unique_ptr<dotio::Simulation> simulation)
+        : simulation_(std::move(simulation)), shown_(false) {}
 
   public:
     bool debug{}, ghost{};
@@ -132,6 +135,7 @@ class Application {
     }
     void restart(std::uint32_t seed, const dotio::Balance &balance) noexcept;
 
+    std::unique_ptr<Application> copy() const;
     void store(std::ostream &out) const;
     static std::unique_ptr<Application> restored(std::istream &in);
     std::uint64_t fingerprint() const;

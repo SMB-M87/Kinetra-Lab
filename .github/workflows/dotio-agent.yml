@@ -3,8 +3,13 @@ name: Dotio agent
 on:
   workflow_dispatch:
     inputs:
+      player:
+        description: "rules: train the rules player and evaluate it. lookahead: evaluate the player that looks ahead, with the committed weights, its seeds split over eight jobs"
+        type: choice
+        options: [rules, lookahead]
+        default: rules
       difficulty:
-        description: "Difficulty to train, or all four"
+        description: "Difficulty to train, or all four; with the player lookahead, all plays only legendary"
         type: choice
         options: [legendary, hard, medium, easy, all]
         default: legendary
@@ -13,9 +18,13 @@ on:
         required: true
         default: "60"
       seeds:
-        description: "Training seeds, A-B (the evaluation always plays 1001-1032)"
+        description: "Training seeds, A-B (keep them apart from the evaluation seeds)"
         required: true
         default: "1-16"
+      evaluation_seeds:
+        description: "Evaluation seeds, A-B: 1001-1032 give the table's score, other seeds compare two versions without looking at it"
+        required: true
+        default: "1001-1032"
       cap_seconds:
         description: "Seconds a training episode runs at most (the evaluation runs to 1200)"
         required: true
@@ -30,11 +39,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: dotio-agent-${{ github.ref }}-${{ inputs.difficulty }}
+  group: dotio-agent-${{ github.ref }}-${{ inputs.player }}-${{ inputs.difficulty }}
   cancel-in-progress: true
 
 jobs:
   train:
+    if: inputs.player == 'rules'
     name: train (${{ matrix.difficulty }})
     runs-on: ubuntu-24.04
     timeout-minutes: 300
@@ -46,6 +56,7 @@ jobs:
       DIFFICULTY: ${{ matrix.difficulty }}
       GENERATIONS: ${{ inputs.generations }}
       SEEDS: ${{ inputs.seeds }}
+      EVALUATION_SEEDS: ${{ inputs.evaluation_seeds }}
       CAP_SECONDS: ${{ inputs.cap_seconds }}
       START: ${{ inputs.start }}
       OUT: dist/dotio-agent-${{ matrix.difficulty }}
@@ -76,21 +87,22 @@ jobs:
             --seeds "$SEEDS" --cap-seconds "$CAP_SECONDS" --start "$START" --jobs "$(nproc)" --out "$OUT"
           echo "TRAIN_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
-      - name: Evaluate the tuned weights against idle and flee on seeds 1001-1032
+      - name: Evaluate the tuned weights against idle and flee on the evaluation seeds
         run: |
           for policy in idle flee; do
-            build-headless/kinetra_dotio_agent --policy "$policy" --difficulty "$DIFFICULTY" --jobs "$(nproc)" \
-              --out "$OUT/evaluation" | tail -n 1
+            build-headless/kinetra_dotio_agent --policy "$policy" --difficulty "$DIFFICULTY" \
+              --seeds "$EVALUATION_SEEDS" --jobs "$(nproc)" --out "$OUT/evaluation" | tail -n 1
           done
           build-headless/kinetra_dotio_agent --policy rules --weights "$OUT/weights-$DIFFICULTY.json" \
-            --difficulty "$DIFFICULTY" --jobs "$(nproc)" --out "$OUT/evaluation" | tail -n 1
+            --difficulty "$DIFFICULTY" --seeds "$EVALUATION_SEEDS" --jobs "$(nproc)" \
+            --out "$OUT/evaluation" | tail -n 1
 
       - name: Table
         run: |
-          python3 - "$OUT" "$DIFFICULTY" "$TRAIN_SECONDS" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          python3 - "$OUT" "$DIFFICULTY" "$TRAIN_SECONDS" "$EVALUATION_SEEDS" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
           import json, sys
-          out, difficulty, seconds = sys.argv[1:4]
-          print(f"### Dotio agent, {difficulty}: trained in {seconds} s\n")
+          out, difficulty, seconds, seeds = sys.argv[1:5]
+          print(f"### Dotio agent, {difficulty}: trained in {seconds} s, evaluated on seeds {seeds}\n")
           print("| Policy | Median s | 10th percentile s | Best s | Best seed | Capped |")
           print("| --- | ---: | ---: | ---: | ---: | ---: |")
           for policy in ("idle", "flee", "rules"):
@@ -99,10 +111,71 @@ jobs:
               print(f"| {policy} | {s['median']:.1f} | {s['p10']:.1f} | {s['best']:.1f} | {s['best_seed']} | {s['capped']} of {s['episodes']} |")
           EOF
 
+      - name: Notices with the scores and the weights, which the API answers without the artifact
+        run: |
+          for policy in idle flee rules; do
+            echo "::notice title=$policy on $DIFFICULTY::$(cat "$OUT/evaluation/$policy-$DIFFICULTY-summary.json")"
+          done
+          echo "::notice title=weights for $DIFFICULTY::$(tr -d '\n' < "$OUT/weights-$DIFFICULTY.json")"
+
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: dotio-agent-${{ matrix.difficulty }}
           path: ${{ env.OUT }}
           if-no-files-found: error
+          retention-days: 30
+
+  look-ahead:
+    if: inputs.player == 'lookahead'
+    name: look ahead (part ${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      DIFFICULTY: ${{ inputs.difficulty == 'all' && 'legendary' || inputs.difficulty }}
+      EVALUATION_SEEDS: ${{ inputs.evaluation_seeds }}
+      PART: ${{ matrix.part }}
+      OUT: dist/dotio-look-ahead-${{ matrix.part }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Install Ubuntu's packages
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ccache ninja-build nlohmann-json3-dev
+
+      - name: Build the agent, Release
+        run: |
+          cmake --preset headless
+          cmake --build --preset headless --target kinetra_dotio_agent
+
+      - name: Play this part of the evaluation seeds
+        run: |
+          first=${EVALUATION_SEEDS%-*} last=${EVALUATION_SEEDS#*-}
+          size=$(( (last - first + 8) / 8 ))
+          from=$(( first + PART * size )) to=$(( first + (PART + 1) * size - 1 ))
+          to=$(( to < last ? to : last ))
+          if [ "$from" -gt "$to" ]; then echo "No seeds for this part"; exit 0; fi
+          build-headless/kinetra_dotio_agent --policy lookahead --difficulty "$DIFFICULTY" \
+            --seeds "$from-$to" --jobs "$(nproc)" --out "$OUT" > "$RUNNER_TEMP/scores.jsonl"
+          head -n -1 "$RUNNER_TEMP/scores.jsonl" | while read -r line; do
+            echo "::notice title=lookahead on $DIFFICULTY::$line"
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: dotio-look-ahead-${{ matrix.part }}
+          path: ${{ env.OUT }}
+          if-no-files-found: ignore
           retention-days: 30
