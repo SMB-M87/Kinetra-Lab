@@ -341,3 +341,51 @@ TEST_CASE("A copy that another window removed is written again, while building a
         CHECK(UnsavedPark(bench.store, false).waiting()->file.kept.park == bench.park);
     }
 }
+
+TEST_CASE("Going back to the kept park takes the message away at once, whatever refused the change") {
+    using Mood = MoodyStore::Mood;
+    for (const auto mood : {Mood::fine, Mood::full, Mood::refuses_writing}) {
+        CAPTURE(static_cast<int>(mood));
+        Bench bench;
+        UnsavedPark copy(bench.store, false);
+        copy.follow(bench.now(), 0);
+        const auto text = bench.text();
+        bench.store->feels(mood);
+        if (mood == Mood::fine)
+            bench.start.place = {100, 100};
+        else
+            bench.park = field(2);
+        copy.follow(bench.now(), unsaved_seconds);
+        REQUIRE_FALSE(copy.message().empty());
+        bench.park = field(1);
+        bench.start = field_start;
+        copy.follow(bench.now(), 0.01);
+        CHECK(copy.message().empty());
+        CHECK(bench.text() == text);
+    }
+}
+
+TEST_CASE("A copy that another window removed and that cannot be written again keeps its message") {
+    Bench bench;
+    UnsavedPark copy(bench.store, false);
+    copy.follow(bench.now(), 0);
+    UnsavedPark(bench.store, false).drop();
+    bench.store->feels(MoodyStore::Mood::full);
+    copy.follow(bench.now(), unsaved_seconds);
+    CHECK(copy.message().find("no room") != std::string::npos);
+    copy.follow(bench.now(), 0.01);
+    CHECK(copy.message().find("no room") != std::string::npos);
+    bench.store->feels(MoodyStore::Mood::fine);
+    copy.follow(bench.now(), unsaved_seconds);
+    CHECK(copy.message().empty());
+    CHECK(UnsavedPark(bench.store, false).waiting()->file.kept.park == bench.park);
+}
+
+TEST_CASE("A copy that is too large is refused too when the folder cannot be listed") {
+    Bench bench;
+    bench.store->write(unsaved_entry, std::string(2 * skatepark::park_file_limit + 1, ' '));
+    bench.store->feels(MoodyStore::Mood::refuses_listing);
+    const UnsavedPark copy(bench.store, false);
+    REQUIRE(copy.waiting());
+    CHECK(copy.waiting()->file.message.find("too large") != std::string::npos);
+}

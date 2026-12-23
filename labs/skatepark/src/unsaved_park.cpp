@@ -53,13 +53,14 @@ UnsavedPark::UnsavedPark(std::shared_ptr<kinetra_lab::Store> store, bool silent)
         throw std::invalid_argument("The park that is not saved needs a store");
     if (silent_)
         return;
+    constexpr auto large = "The park you did not save is too large to open";
     if (too_large(*store_)) {
-        waiting_ = refused("The park you did not save is too large to open");
+        waiting_ = refused(large);
         return;
     }
     try {
         if (const auto text = store_->read(unsaved_entry))
-            waiting_ = read_unsaved(*text);
+            waiting_ = text->size() > unsaved_file_limit ? refused(large) : read_unsaved(*text);
     } catch (const std::runtime_error &) {
         unread_ = true;
     }
@@ -111,8 +112,11 @@ void UnsavedPark::follow(const UnsavedNow &now, double elapsed) {
             message_.clear();
         else if (due || !stuck_)
             drop();
-    } else if (due && (!written(now) || removed_elsewhere())) {
-        write(now);
+    } else {
+        if (!message_.empty() && written(now))
+            message_.clear();
+        if (due && (!written(now) || removed_elsewhere()))
+            write(now);
     }
 }
 
@@ -126,7 +130,8 @@ bool UnsavedPark::removed_elsewhere() {
         return false;
     looked_ = 0;
     try {
-        return !store_->read(unsaved_entry);
+        here_ = store_->read(unsaved_entry).has_value();
+        return !here_;
     } catch (const std::runtime_error &) {
         return false;
     }
