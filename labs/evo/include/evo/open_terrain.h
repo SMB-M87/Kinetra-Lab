@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -37,7 +38,7 @@ class OpenTerrain {
     const OpenTile *at(kinetra::Vec2 point) const;
     const OpenTile &reveal_at(kinetra::Vec2 point);
     std::size_t size() const { return tiles_.size(); }
-    std::uint32_t seed() const { return seed_; }
+    std::uint32_t seed() const { return layout_.seed; }
     std::vector<kinetra::GridCell> revealed() const;
     void explore(kinetra::GridCell cell);
 
@@ -51,10 +52,19 @@ class OpenTerrain {
     }
 
   private:
-    std::uint32_t seed_;
-    float clearance_, smallest_rock_, largest_rock_;
-    bool with_regions_;
-    std::map<std::pair<int, int>, OpenTile> tiles_;
+    friend class TerrainLook;
+    struct Layout {
+        std::uint32_t seed{};
+        float clearance{}, smallest_rock{}, largest_rock{};
+        bool with_regions{};
+        bool operator==(const Layout &) const = default;
+    };
+    struct Cells {
+        kinetra::GridCell first, last;
+    };
+    using Tiles = std::map<std::pair<int, int>, OpenTile>;
+    Layout layout_;
+    Tiles tiles_;
     struct Recent {
         std::array<const OpenTile *, 64> slots{};
         Recent() = default;
@@ -67,8 +77,33 @@ class OpenTerrain {
     Recent recent_;
 
     static kinetra::GridCell cell(kinetra::Vec2 point);
+    static std::optional<Cells> cells_near_middle(kinetra::Aabb area, float farthest);
     template <class Visit> void reveal_each(kinetra::Aabb area, Visit visit);
     OpenTile generate(kinetra::GridCell cell) const;
+};
+
+class TerrainLook {
+  public:
+    static constexpr float farthest = 1024;
+    static constexpr std::size_t kept_tiles = 4096;
+
+    template <class Visit> void each(const OpenTerrain &terrain, kinetra::Aabb area, Visit visit) {
+        const auto cells = OpenTerrain::cells_near_middle(area, farthest);
+        if (!cells)
+            return;
+        prepare(terrain, *cells);
+        for (int x = cells->first.column; x <= cells->last.column; ++x)
+            for (int y = cells->first.row; y <= cells->last.row; ++y)
+                visit(tile(terrain, {.row = y, .column = x}));
+    }
+    std::size_t kept() const { return unrevealed_.size(); }
+
+  private:
+    void prepare(const OpenTerrain &terrain, const OpenTerrain::Cells &cells);
+    const OpenTile &tile(const OpenTerrain &terrain, kinetra::GridCell cell);
+
+    OpenTerrain::Layout layout_;
+    OpenTerrain::Tiles unrevealed_;
 };
 
 }

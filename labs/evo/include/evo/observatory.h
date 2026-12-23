@@ -65,6 +65,7 @@ class Observatory {
     void chronicle(const World &world);
     void trips(const World &world);
     void observation(const World &world);
+    void ground(const World &world);
     std::string_view tribe_name(std::uint8_t tribe) const;
 
     ObservationSink *sink_;

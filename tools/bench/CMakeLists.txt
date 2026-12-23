@@ -50,7 +50,7 @@ add_test(NAME kinetra_bench_unmeasured COMMAND ${CMAKE_COMMAND}
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unmeasured.cmake")
 set_tests_properties(kinetra_bench_unmeasured PROPERTIES LABELS unit TIMEOUT 120)
 
-foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|agent_contact_episodes")
+foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|clearance_shortfall")
     string(REPLACE "|" ";" parts "${check}")
     list(GET parts 0 lab)
     list(GET parts 1 metric)

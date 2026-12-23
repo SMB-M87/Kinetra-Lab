@@ -63,6 +63,10 @@ bool lies_on_the_weight(const kinetra::RollingState &board) {
            board.weight_contact->normal.z > feel::hung_up_flatness;
 }
 
+bool rests_on_the_board(const kinetra::RollingState &board) {
+    return board.wheels_touching() == 0 && board.board_contact.has_value();
+}
+
 bool holds_an_edge(const kinetra::RollingState &board) {
     return std::ranges::any_of(board.wheels, [&board](const auto &wheel) {
         return wheel && std::ranges::any_of(board.wheels, [&wheel](const auto &other) {
@@ -75,7 +79,7 @@ bool holds_an_edge(const kinetra::RollingState &board) {
 bool noses_down(const kinetra::RollingState &board, float travel) {
     const auto touches = [&board](std::size_t wheel) { return board.wheels[wheel].has_value(); };
     const bool front = touches(0) || touches(1), back = touches(2) || touches(3);
-    return front != back && board.forward().z * travel < -feel::nose_down;
+    return (front != back || board.board_contact) && board.forward().z * travel < -feel::nose_down;
 }
 
 float nose_rise_rate(const kinetra::RollingState &board, float travel) {
@@ -221,9 +225,10 @@ void Rider::lie() {
 
 void Rider::notice_ground() {
     const auto &board = state_.board;
-    const bool in_the_air = board.wheels_touching() == 0 && !board.sliding();
+    const bool in_the_air = board.wheels_touching() == 0 && !board.sliding() && !board.board_contact;
     const bool hangs =
-        (in_the_air || lies_on_the_weight(board) || holds_an_edge(board)) && speed() < feel::hung_up_speed;
+        (in_the_air || rests_on_the_board(board) || lies_on_the_weight(board) || holds_an_edge(board)) &&
+        speed() < feel::hung_up_speed;
     state_.still_seconds = hangs ? state_.still_seconds + feel::tick_seconds : 0;
     if (in_the_air) {
         state_.air_seconds += feel::tick_seconds;
@@ -309,8 +314,9 @@ void Rider::judge_tricks(const RiderState &before, RideEvents &events) {
     if (airborne())
         return;
     const auto wheel = std::ranges::find_if(board.wheels, [](const auto &each) { return each.has_value(); });
-    if (before.air_seconds > feel::landing_air_seconds && wheel != board.wheels.end())
-        events.landing_speed = std::max(0.f, -dot(before.board.velocity, (*wheel)->normal));
+    const auto &down = wheel != board.wheels.end() ? *wheel : board.board_contact;
+    if (before.air_seconds > feel::landing_air_seconds && down)
+        events.landing_speed = std::max(0.f, -dot(before.board.velocity, down->normal));
     const bool grinds = grinding(), rolls = board.wheels_touching() == kinetra::RollingState::wheel_count;
     if (state_.tricks.misses(help_)) {
         fall();

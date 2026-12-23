@@ -916,6 +916,38 @@ TEST_CASE("a run on a memory store, as a capture's, lists no scene of a person")
     CHECK(mine->text.find("No scene files yet") == 0);
 }
 
+TEST_CASE("MY SCENES starts a version 1 scene and one with waves, and says when a file is newer (#911)") {
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    options.store = store;
+    const auto file = [](int version, std::string_view name, const nlohmann::json &rules) {
+        return kinetra_lab::encode_scene(demo::scene_format, version, name, "",
+                                         {{"agents", {{-8, 0}}}, {"rules", rules}});
+    };
+    const nlohmann::json wave{
+        {"enter", {{"agents", 3}, {"area", {{-21, -6}, {-17, 0}}}, {"stops", {{19, -2}}}}}};
+    (void)store->write(
+        "demo/scenes/a.json",
+        R"({"format": "demo.scene", "version": 1, "name": "A", "data": {"agents": [[-8, 0]]}})");
+    (void)store->write("demo/scenes/b.json", file(2, "B", nlohmann::json::array({wave})));
+    (void)store->write("demo/scenes/c.json", file(3, "C", nlohmann::json::array()));
+    (void)store->write("demo/scenes/d.json", file(2, "D", nlohmann::json::array({{{"at", 2}}})));
+    const auto registrations = launcher::applications(options);
+    const auto *mine = row_named(demo_build(registrations), launcher::my_scenes_row);
+    REQUIRE(mine);
+    REQUIRE(mine->entries.size() == 4);
+    for (std::size_t scene = 0; scene < 2; ++scene) {
+        CAPTURE(mine->entries[scene].text);
+        REQUIRE(mine->entries[scene].configuration);
+        CHECK_FALSE(notice(start(registrations[demo_row], *mine->entries[scene].configuration)));
+    }
+    CHECK_FALSE(mine->entries[2].configuration);
+    CHECK(mine->entries[2].text.find("3 is newer than this build reads (2)") != std::string::npos);
+    CHECK_FALSE(mine->entries[3].configuration);
+    CHECK(mine->entries[3].text.find("/data/rules/0: needs an action") != std::string::npos);
+}
+
 TEST_CASE("a scene file given to the launcher starts its lab") {
     launcher::Options options{0, 42, 0};
     CHECK_THROWS_AS(launcher::scene_selection(options, launcher::applications(options)),
@@ -1592,8 +1624,8 @@ TEST_CASE("MY DATA's IMPORT puts a scene file of Demo under its scenes (#502, st
     CHECK(again.added == std::vector<std::string>{"demo/scenes/big-maze-2-2.json"});
     CHECK(store.read("demo/scenes/big-maze-2.json") == demo_text);
 
-    const auto demo_scenes =
-        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    const auto demo_scenes = kinetra_lab::user_scenes(store, "demo", demo::scene_format,
+                                                      demo::scene_migrations(), demo::read_scene_data);
     REQUIRE(demo_scenes.size() == 2);
     CHECK(demo_scenes[0].problems.empty());
 
@@ -1803,8 +1835,8 @@ TEST_CASE("MY DATA's IMPORT takes a file that starts with a byte-order mark (#47
     const auto scene = demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Marked", "");
     CHECK(launcher::import_file(store, mark + scene).added ==
           std::vector<std::string>{"demo/scenes/marked.json"});
-    const auto scenes =
-        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    const auto scenes = kinetra_lab::user_scenes(store, "demo", demo::scene_format, demo::scene_migrations(),
+                                                 demo::read_scene_data);
     REQUIRE(scenes.size() == 1);
     CHECK(scenes[0].problems.empty());
 
@@ -2059,6 +2091,10 @@ kinetra_lab::Session *lab_session(kinetra::Session &session) {
     return dynamic_cast<kinetra_lab::Session *>(lab);
 }
 
+bool has_views(std::string_view lab) {
+    return lab == "demo" || lab == "dotio" || lab == "i4sim" || lab == "evo";
+}
+
 const std::vector<std::tuple<std::size_t, std::size_t, std::string>> lab_starts{
     {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"},     {i4sim_row, 1, "i4sim"},
     {evo_row, 0, "evo"},   {reversi_row, 0, "reversi"}, {skatepark_row, 0, "skatepark"}};
@@ -2089,8 +2125,7 @@ TEST_CASE("every lab has an explain card for each row of its settings panel, VOL
             CAPTURE(label);
             CHECK(shown.contains(lab + ".settings." + label));
         }
-        CHECK(shown.contains(lab + ".settings.view") ==
-              (row == demo_row || row == dotio_row || row == i4sim_row));
+        CHECK(shown.contains(lab + ".settings.view") == has_views(lab));
         const auto debug_rows = {"statistics", "debug_mode", "frame_times", "sim_controls", "debug_controls"};
         for (const auto *label : debug_rows) {
             CAPTURE(label);
@@ -2382,10 +2417,6 @@ std::vector<std::string> help_sections(std::string_view lab) {
 }
 
 namespace {
-bool has_views(std::string_view lab) {
-    return lab == "demo" || lab == "dotio" || lab == "i4sim";
-}
-
 kinetra::Vec2 view_option(const LabPage &page, std::size_t option) {
     kinetra::ViewSettings view;
     const kinetra::SettingsOverlay row({kinetra::view_row(view)});
@@ -2406,6 +2437,11 @@ RunState run_state(const LabPage &page) {
         return {demo->application().simulation().fingerprint(), 0, page.camera, {}};
     if (auto *dotio = dynamic_cast<dotio::Session *>(lab))
         return {dotio->application().fingerprint(), dotio->application().ticks_run(), page.camera, {}};
+    if (auto *played = dynamic_cast<evo::Session *>(lab))
+        return {played->application().world().fingerprint(),
+                played->application().world().ticks(),
+                page.camera,
+                {}};
     return {0, 0, page.camera, lab->explained().world_points()};
 }
 }
@@ -2571,6 +2607,7 @@ TEST_CASE("with the settings panel open a lab's own keys move neither its camera
         page.toggle_with_the_key();
         REQUIRE(page.shown("panel"));
         const auto before = run_state(page);
+        const std::uint64_t still_ticks = page.lab == "evo" ? before.ticks : 0;
         using kinetra::Key;
         for (const Key key :
              {Key::left, Key::right, Key::up, Key::down, Key::w, Key::a, Key::s, Key::d, Key::f, Key::g,
@@ -2584,7 +2621,7 @@ TEST_CASE("with the settings panel open a lab's own keys move neither its camera
             const auto now = run_state(page);
             CHECK(page.shown("panel"));
             CHECK(now.fingerprint == before.fingerprint);
-            CHECK(now.ticks == 0);
+            CHECK(now.ticks == still_ticks);
             CHECK(now.camera.position == before.camera.position);
             CHECK(now.camera.pixels_per_unit == before.camera.pixels_per_unit);
             CHECK(std::ranges::equal(now.movers, before.movers));
