@@ -48,11 +48,20 @@ std::uint32_t speed_quarters(float pursuer_speed, float player_speed) {
     return std::uint32_t(std::clamp<long>(quarters, 1, long(kinetra::pursuit_max_speed)));
 }
 
-kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::PursuitCapture capture) {
+bool valid_weights(const kinetra::PursuitWeights &weights) {
+    const auto in_range = [](kinetra::GameValue weight) {
+        return weight >= 0 && weight <= most_pursuit_weight;
+    };
+    return in_range(weights.territory) && in_range(weights.exits) && in_range(weights.distance) &&
+           weights.territory + weights.exits + weights.distance > 0;
+}
+
+kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::PursuitCapture capture,
+                                    const kinetra::PursuitWeights &weights) {
     kinetra::PursuitRules rules;
     rules.pursuer_speeds = std::move(speeds);
     rules.capture = std::move(capture);
-    rules.weights = pursuit_weights;
+    rules.weights = weights;
     rules.distance_cap = pursuit_distance_cap;
     return rules;
 }
@@ -268,6 +277,13 @@ void PursuitPlanner::clear_goals(Simulation &world) {
     goals_set_ = false;
 }
 
+void PursuitPlanner::join(const Grid &grid) {
+    if (window_)
+        window_.emplace(grid, window_->center(), window_->revision());
+    ranking_.reset();
+    search_ = {};
+}
+
 void PursuitPlanner::forget(Simulation &world) {
     ring_.clear();
     shift(world);
@@ -431,7 +447,7 @@ void PursuitPlanner::plan(Simulation &world) {
             return std::find(path.begin(), path.end(), c.vertex) != path.end();
         });
     if (!on_line) {
-        const auto game = ranking_->with_rules(pursuit_rules(speeds, window_->capture()));
+        const auto game = ranking_->with_rules(pursuit_rules(speeds, window_->capture(), level.weights()));
         plan_ = search_.search(game, game.start(*player_vertex, vertices), level, world.search_random());
         key_ = key;
         planned_slots_.clear();

@@ -10,10 +10,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <random>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace dotio {
 float Simulation::get_tick_rate() const {
@@ -25,6 +27,7 @@ constexpr std::uint32_t wander_stream = 0x57414E44;
 constexpr std::uint32_t behavior_stream = 0x42485652;
 constexpr std::uint32_t placement_stream = 0x504C4345;
 constexpr std::uint32_t search_stream = 0x53524348;
+constexpr int spawn_attempts = 8;
 
 }
 
@@ -38,6 +41,17 @@ void RandomStreams::seed(std::uint32_t seed) {
     placement.seed(placement_seed);
     std::seed_seq search_seed{seed, search_stream};
     search.seed(search_seed);
+}
+
+std::unique_ptr<Simulation> Simulation::copy() const {
+    std::unique_ptr<Simulation> made(new Simulation(*this));
+    made->player_.join(*made);
+    made->ghost_.join(*made);
+    for (auto &enemy : made->get_enemies())
+        enemy.join(*made);
+    made->pursuit_.join(made->grid_);
+    made->neighbors_ = {};
+    return made;
 }
 
 void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
@@ -105,6 +119,39 @@ kinetra::Vec2 Simulation::stream_around_player() {
     return shift;
 }
 
+void Simulation::make_room_for_spawn(kinetra::Vec2 center, kinetra::Vec2 active_half) {
+    struct Parked {
+        float distance;
+        std::size_t slot;
+    };
+    auto &enemies = get_enemies();
+    std::vector<Parked> parked;
+    int room = 0;
+    for (std::size_t slot = 0; slot < enemies.get_capacity(); ++slot) {
+        const auto &enemy = enemies[slot];
+        if (!enemy.is_active) {
+            ++room;
+            continue;
+        }
+        const auto offset = enemy.body.position - center;
+        if (enemy.frozen && (std::abs(offset.x) > active_half.x || std::abs(offset.y) > active_half.y))
+            parked.push_back({kinetra::length(offset), slot});
+    }
+    table_filled_ = table_filled_ || room == 0;
+    if (!table_filled_ || room >= spawn_attempts)
+        return;
+    const auto leaving = std::min(parked.size(), std::size_t(spawn_attempts - room));
+    std::partial_sort(parked.begin(), parked.begin() + std::ptrdiff_t(leaving), parked.end(),
+                      [](const Parked &a, const Parked &b) {
+                          return a.distance != b.distance ? a.distance > b.distance : a.slot < b.slot;
+                      });
+    for (std::size_t i = 0; i < leaving; ++i) {
+        auto &enemy = enemies[parked[i].slot];
+        enemy.is_active = false;
+        enemy.route.stop();
+    }
+}
+
 void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half, kinetra::Vec2 active_half,
                                 kinetra::Vec2 retained_half, float elapsed) {
     if (!std::isfinite(elapsed) || elapsed < 0)
@@ -154,8 +201,10 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
             : 0;
     spawn_credit_ = spawn_rate > 0 ? std::min(1.f, spawn_credit_ + elapsed * spawn_rate) : 0;
     bool spawn_due = elapsed > 0 && spawn_credit_ >= 1;
-    if (spawn_due)
+    if (spawn_due) {
         spawn_credit_ = 0;
+        make_room_for_spawn(center, active_half);
+    }
     int attempts = 0;
     for (auto &enemy : get_enemies()) {
         if (enemy.is_active && outside(enemy.body.position, retained_half)) {
@@ -164,7 +213,7 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
             enemy.frozen = true;
             continue;
         }
-        if (!enemy.is_active && spawn_due && attempts++ < 8) {
+        if (!enemy.is_active && spawn_due && attempts++ < spawn_attempts) {
             const auto unit = [&]() { return kinetra::uniform_unit(random_.population); };
             const kinetra::Vec2 position{center.x + (unit() * 2 - 1) * placement_half.x,
                                          center.y + (unit() * 2 - 1) * placement_half.y};
@@ -219,6 +268,7 @@ void Simulation::start_round() {
     trace_count_ = 0;
     invulnerable_used_ = false;
     balance_changed_ = false;
+    table_filled_ = false;
 }
 
 void Simulation::end_round(DeathCause cause, kinetra::Vec2 from) {

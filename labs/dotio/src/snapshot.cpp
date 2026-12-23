@@ -43,7 +43,7 @@ using kinetra::StateWriter;
 namespace {
 
 constexpr std::string_view state_tag = "dotio-state";
-constexpr std::uint32_t state_version = 2;
+constexpr std::uint32_t state_version = 3;
 
 [[noreturn]] void invalid(const std::string &what) {
     throw std::runtime_error("Invalid dotio state: " + what);
@@ -94,14 +94,29 @@ void restore_pool(StateReader &in, std::string_view tag, TrackerData<T, Size> &p
         pool[i].restore_state(in);
 }
 
+enum class StoredLevel { none, usual_weights, own_weights };
+
+StoredLevel stored_level(const std::optional<StrengthLevel> &level) {
+    if (!level)
+        return StoredLevel::none;
+    auto usual = *level;
+    usual.set_weights(pursuit_weights);
+    return *level == usual ? StoredLevel::usual_weights : StoredLevel::own_weights;
+}
 void store_level(StateWriter &out, const StrengthLevel &level) {
     out << level.group_size << level.budget << level.monte_carlo_from << level.noise
         << level.reaction_decisions;
+    if (stored_level(level) == StoredLevel::own_weights)
+        out << level.territory_weight << level.exits_weight << level.distance_weight;
 }
-StrengthLevel read_level(StateReader &in) {
+StrengthLevel read_level(StateReader &in, StoredLevel stored) {
     StrengthLevel level{};
     in >> level.group_size >> level.budget >> level.monte_carlo_from >> level.noise >>
         level.reaction_decisions;
+    if (stored == StoredLevel::own_weights)
+        in >> level.territory_weight >> level.exits_weight >> level.distance_weight;
+    if (!valid_weights(level.weights()))
+        invalid("pursuit weights");
     return level;
 }
 
@@ -298,7 +313,7 @@ void PursuitPlanner::store_state(StateWriter &out) const {
     out.line("pursuit") << ring_.size();
     for (const auto &cell : ring_)
         write(out, cell);
-    out << goals_set_ << override_.has_value();
+    out << goals_set_ << stored_level(override_);
     if (override_)
         store_level(out, *override_);
     out << window_.has_value();
@@ -306,7 +321,7 @@ void PursuitPlanner::store_state(StateWriter &out) const {
         write(out, window_->center());
         out << window_->revision();
     }
-    out << key_.has_value();
+    out << stored_level(key_ ? std::optional(key_->level) : std::nullopt);
     if (key_) {
         out << key_->player;
         store_level(out, key_->level);
@@ -335,18 +350,18 @@ void PursuitPlanner::restore_state(StateReader &in, const Grid &grid, std::size_
         cell = read_optional_cell(in);
     const auto goals_set = in.value<bool>();
     std::optional<StrengthLevel> level;
-    if (in.value<bool>())
-        level = read_level(in);
+    if (const auto stored = in.choice(StoredLevel::own_weights); stored != StoredLevel::none)
+        level = read_level(in, stored);
     std::optional<SearchWindow> window;
     if (in.value<bool>()) {
         const auto center = read_cell(in);
         window.emplace(grid, center, in.value<std::uint64_t>());
     }
     std::optional<Key> key;
-    if (in.value<bool>()) {
+    if (const auto stored = in.choice(StoredLevel::own_weights); stored != StoredLevel::none) {
         Key read;
         in >> read.player;
-        read.level = read_level(in);
+        read.level = read_level(in, stored);
         read.members = in.list<std::size_t>("pursuit.members");
         key = std::move(read);
     }
@@ -408,7 +423,8 @@ void Simulation::store(std::ostream &out) const {
     store_balance(state, balance_);
     state.line("world") << spawn_credit_ << survival_seconds_ << resets_ << smoothing_fallbacks_
                         << offset_row_ << offset_column_ << waiting_ << round_kills_ << highest_bolt_speed_
-                        << round_ticks_ << trace_count_ << invulnerable_used_ << balance_changed_;
+                        << round_ticks_ << trace_count_ << invulnerable_used_ << balance_changed_
+                        << table_filled_;
     state.list("resident", std::vector(resident_cells_.begin(), resident_cells_.end()));
     state.list("trace", std::vector(trace_.begin(), trace_.end()));
     state.line("round") << last_round_.has_value();
@@ -447,7 +463,7 @@ void Simulation::restore(std::istream &in) {
     balance_ = restore_balance(state);
     state.line("world") >> spawn_credit_ >> survival_seconds_ >> resets_ >> smoothing_fallbacks_ >>
         offset_row_ >> offset_column_ >> waiting_ >> round_kills_ >> highest_bolt_speed_ >> round_ticks_ >>
-        trace_count_ >> invulnerable_used_ >> balance_changed_;
+        trace_count_ >> invulnerable_used_ >> balance_changed_ >> table_filled_;
     const auto resident = state.list<int>("resident", resident_cells_.size());
     const auto trace = state.list<float>("trace", trace_.size());
     if (resident.size() != resident_cells_.size() || trace.size() != trace_.size())
@@ -544,6 +560,23 @@ std::unique_ptr<Application> Application::restored(std::istream &in) {
     application->simulation_->restore(in);
     application->before_tick_ = application->after_tick_ = application->moving_positions();
     return application;
+}
+
+std::unique_ptr<Application> Application::copy() const {
+    std::unique_ptr<Application> made(new Application(simulation_->copy()));
+    made->ticks_total_ = ticks_total_;
+    made->tick_ = tick_;
+    made->run_ = run_;
+    made->time_ = time_;
+    made->selected_enemy_ = selected_enemy_;
+    made->camera_locked = camera_locked;
+    made->debug = debug;
+    made->ghost = ghost;
+    made->invulnerable = invulnerable;
+    made->ups = ups;
+    made->tick_limit = tick_limit;
+    made->run_factor = run_factor;
+    return made;
 }
 
 std::uint64_t Application::fingerprint() const {

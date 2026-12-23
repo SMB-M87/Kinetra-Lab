@@ -224,6 +224,8 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "Unknown property in variants.a.numerics: relativeGuards");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"preferredResponse": true}})"}}),
            "Unknown property in variants.a.numerics: preferredResponse");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"routeTiesByTravel": 1}})"}}),
+           "variants.a.numerics.routeTiesByTravel must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": true})"}}),
            "variants.a.geometry must be a JSON object");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"rotationalSweep": true}})"}}),
@@ -277,8 +279,15 @@ TEST_CASE("a variant's geometry object turns #245's switches on apart from its m
 }
 
 TEST_CASE("a variant's numerics object is read apart from its motion settings") {
-    const auto bench = adapter({"test-environment"}, {{"with", R"({"numerics": {}, "stepsPerSecond": 400})"},
-                                                      {"without", R"({"stepsPerSecond": 400})"}});
+    const auto bench =
+        adapter({"test-environment"}, {{"with", R"({"numerics": {}, "stepsPerSecond": 400})"},
+                                       {"without", R"({"stepsPerSecond": 400})"},
+                                       {"on", R"({"numerics": {"routeTiesByTravel": true}})"},
+                                       {"off", R"({"numerics": {"routeTiesByTravel": false}})"}});
+    CHECK_FALSE(bench.variants()[0].settings.numerics.route_ties_by_travel);
+    CHECK_FALSE(bench.variants()[1].settings.numerics.route_ties_by_travel);
+    CHECK(bench.variants()[2].settings.numerics.route_ties_by_travel);
+    CHECK_FALSE(bench.variants()[3].settings.numerics.route_ties_by_travel);
     CHECK(bench.variants()[0].settings.steps_per_second == 400);
     CHECK(bench.variants()[0].transform.identity());
     const auto parts = split_variant(R"({"numerics": {}, "transform": {"rotate": 180}, "speed": 300})");
@@ -526,9 +535,8 @@ TEST_CASE("the metrics that are zero without data, where less is better, do not 
     for (const auto &metric : BenchMetrics::metrics)
         if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
             not_measured.push_back(metric.name);
-    CHECK(not_measured == std::vector<std::string_view>{"waiting_s_per_goal_h", "acceleration_change",
-                                                        "turning_per_meter", "peak_curvature",
-                                                        "path_length_ratio"});
+    CHECK(not_measured == std::vector<std::string_view>{"acceleration_change", "turning_per_meter",
+                                                        "peak_curvature", "path_length_ratio"});
 }
 
 TEST_CASE("the comparison's metrics are read from a line of runs.csv at each variant's step") {
@@ -586,6 +594,13 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     auto idle = line("default");
     idle[20] = "0";
     CHECK(metrics.values(idle)[2] == 0);
+    CHECK_FALSE(metrics.has_data("waiting_s_per_goal_h", idle));
+    CHECK(metrics.has_data("waiting_mover_s", idle));
+    auto flowing = line("default");
+    flowing[19] = "0";
+    CHECK(metrics.values(flowing)[2] == 0);
+    CHECK(metrics.has_data("waiting_s_per_goal_h", flowing));
+    CHECK(BenchMetrics::metrics[2].zero == BenchMetrics::Zero::none);
 
     auto unknown = line("other");
     CHECK_THROWS_AS(metrics.values(unknown), std::runtime_error);

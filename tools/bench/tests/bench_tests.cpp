@@ -303,6 +303,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "convergence-profiles.json",
                              "metamorphic.json",
                              "metamorphic-quarter.json",
+                             "metamorphic-ties.json",
                              "guarantee.json",
                              "guarantee-1600.json",
                              "guarantee-mutation.json",
@@ -311,16 +312,17 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
-    for (const char *name : {"original-reciprocal.json", "departure-check.json",
-                             "departure-check-improved.json", "metamorphic.json", "metamorphic-quarter.json",
-                             "convergence.json", "convergence-reciprocal.json", "convergence-200.json",
-                             "convergence-reciprocal-200.json", "guarantee.json", "guarantee-1600.json"}) {
+    for (const char *name :
+         {"original-reciprocal.json", "departure-check.json", "departure-check-improved.json",
+          "metamorphic.json", "metamorphic-quarter.json", "metamorphic-ties.json", "convergence.json",
+          "convergence-reciprocal.json", "convergence-200.json", "convergence-reciprocal-200.json",
+          "guarantee.json", "guarantee-1600.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
         CHECK(file.seconds == 600);
         CHECK(file.warmup_seconds == 60);
     }
-    for (const char *name : {"metamorphic.json", "metamorphic-quarter.json"}) {
+    for (const char *name : {"metamorphic.json", "metamorphic-quarter.json", "metamorphic-ties.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
         REQUIRE(file.gates.size() == 1);

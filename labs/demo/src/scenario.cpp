@@ -45,6 +45,16 @@ std::vector<std::string> scenario_labels() {
     return labels;
 }
 
+std::string scenario_choices() {
+    std::string choices;
+    for (const auto &entry : entries) {
+        if (!choices.empty())
+            choices += '|';
+        choices += entry.name;
+    }
+    return choices;
+}
+
 std::string_view scenario_label(Scenario scenario) {
     return entries.at(static_cast<std::size_t>(scenario)).label;
 }

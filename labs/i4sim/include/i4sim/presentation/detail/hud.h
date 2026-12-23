@@ -52,6 +52,9 @@ struct HudLines {
 
 HudLines hud_lines(int statistics_lines);
 
+std::vector<std::string> description_lines(kinetra::Vec2 viewport, const HudPlace &place,
+                                           const HudContent &content, const HudLines &lines);
+
 kinetra::ui::StatusMessage hud_message(std::string_view message);
 
 std::optional<kinetra::ui::StatusMeter>

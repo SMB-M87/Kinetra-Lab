@@ -855,6 +855,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "dotio.settings.gif_button",
+            "GIF",
+            "Saves the last ten seconds on screen as a GIF; F9 does the same.",
+            "The lab keeps those frames while you play, so you press after a good shot, not before it.",
+            "Press it and read in the note where the file is.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.settings.import",
             "Import",
             "Takes a file of EXPORT, or a scene file of Demo, from your computer.",

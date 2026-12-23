@@ -18,24 +18,29 @@ template <class Shortcut = AnyShortcut> struct PassWithinReach {
     const kinetra::WeightedGrid &grid;
     kinetra::Vec2 half_extents;
     float reach;
+    kinetra::RouteTies ties;
     Shortcut shortcut{};
 
     kinetra::Vec2 operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const {
         while (route.size() > 1 && kinetra::distance(position, route.front()) < reach &&
-               grid.clear(position, route[1], half_extents) &&
+               grid.clear(position, route[1], half_extents, ties) &&
                shortcut(std::span<const kinetra::Vec2>(route).subspan(1)))
             route.erase(route.begin());
         return route.front();
     }
 };
 template <class Shortcut>
-PassWithinReach(const kinetra::WeightedGrid &, kinetra::Vec2, float, Shortcut) -> PassWithinReach<Shortcut>;
+PassWithinReach(const kinetra::WeightedGrid &, kinetra::Vec2, float, kinetra::RouteTies, Shortcut)
+    -> PassWithinReach<Shortcut>;
+
+kinetra::RouteTies route_ties(const MotionSettings &settings);
 
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 destination, bool require_departure = false);
 
 std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &mover, Vec2 target,
-                                  std::span<const kinetra::Body *const> obstacles, bool planning);
+                                  std::span<const kinetra::Body *const> obstacles, bool planning,
+                                  kinetra::RouteTies ties = kinetra::RouteTies::index);
 
 bool enclosed(const FloorPlan &floor, const Fleet &fleet, std::size_t mover, std::span<const Vec2> goals);
 void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion, std::size_t mover);

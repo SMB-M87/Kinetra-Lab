@@ -1577,7 +1577,7 @@ int main(int argc, char **argv) {
         }
 #ifdef EVO_RUNTIME
         const auto store = kinetra_lab::run_store(data);
-        const auto guide = record ? nullptr : kinetra_lab::guide_memory(store, "evo");
+        const auto guide = record ? nullptr : kinetra_lab::window_guide_memory(store, "evo");
         kinetra::Runtime runtime("Evo", kinetra_lab::window_width, kinetra_lab::window_height,
                                  &run_log.log());
         auto hunter = founder_of_hand();

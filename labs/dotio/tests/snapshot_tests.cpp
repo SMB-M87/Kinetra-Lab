@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -221,7 +222,7 @@ TEST_CASE("a dotio snapshot refuses a hunting group that its plan does not know"
     }
 }
 
-TEST_CASE("a dotio snapshot refuses an older version and an expected line that fits no plan") {
+TEST_CASE("a dotio snapshot refuses an expected line that fits no plan") {
     auto view = camera();
     const auto run = hunted_run(view);
     REQUIRE(run);
@@ -232,10 +233,6 @@ TEST_CASE("a dotio snapshot refuses an older version and an expected line that f
         REQUIRE(at != std::string::npos);
         return changed.replace(at, from.size(), to);
     };
-    CHECK_THROWS_WITH_AS(restored(replaced(" dotio 2 ", " dotio 1 ")), doctest::Contains("version 1"),
-                         std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("dotio-state 2 ", "dotio-state 1 ")),
-                         doctest::Contains("version 1"), std::runtime_error);
     const auto start = text.find("pursuit.move ");
     REQUIRE(start != std::string::npos);
     const auto first = text.substr(start, text.find('\n', start) - start);
@@ -258,6 +255,103 @@ TEST_CASE("a dotio snapshot refuses a path smoothing that does not exist (#1273)
         const auto reason = "Unknown choice " + std::to_string(value) + " on state line 'tuning'";
         CHECK_THROWS_WITH_AS(restored(text), doctest::Contains(reason.c_str()), std::runtime_error);
     }
+}
+
+TEST_CASE("a dotio snapshot keeps the search's weights, and today's weights leave its text as it was (#248)" *
+          doctest::test_suite("long")) {
+    const auto words = [](const std::string &text) {
+        const auto from = text.find("\npursuit ") + 1;
+        std::istringstream line(text.substr(from, text.find('\n', from) - from));
+        std::size_t count = 0;
+        for (std::string word; line >> word;)
+            ++count;
+        return count;
+    };
+    const auto played = [](std::optional<kinetra::PursuitWeights> weights, int frames) {
+        auto run = busy_run(7, 3);
+        auto level = strength_levels[3];
+        if (weights)
+            level.set_weights(*weights);
+        run->simulation().override_strength_level(level);
+        auto view = camera();
+        for (int at = 0; at < frames; ++at)
+            frame(*run, view, at);
+        return run;
+    };
+    const kinetra::PursuitWeights other{.territory = 4, .exits = 16, .distance = 1};
+    CHECK(snapshot_of(*played(pursuit_weights, 600)) == snapshot_of(*played(std::nullopt, 600)));
+    CHECK(words(snapshot_of(*played(other, 0))) == words(snapshot_of(*played(std::nullopt, 0))) + 3);
+    const auto own = played(other, 600);
+    const auto text = snapshot_of(*own, 600);
+    auto again = restored(text);
+    REQUIRE(state_of(*again) == state_of(*own));
+    auto view = camera();
+    auto again_view = view;
+    for (int at = 600; at < 1200; ++at) {
+        frame(*own, view, at);
+        frame(*again, again_view, at);
+    }
+    CHECK(again->fingerprint() == own->fingerprint());
+    CHECK(state_of(*again) == state_of(*own));
+
+    for (const std::string damaged : {" 0 0 0", " -1 16 1", " 4 1001 1"}) {
+        CAPTURE(damaged);
+        auto broken = text;
+        broken.replace(broken.find(" 4 16 1", broken.find("\npursuit ")), 7, damaged);
+        CHECK_THROWS_WITH_AS(restored(broken), doctest::Contains("pursuit weights"), std::runtime_error);
+    }
+}
+
+TEST_CASE(
+    "a dotio snapshot writes a level without weights of its own as before weights could be set (#248)") {
+    const auto line = [](const std::optional<StrengthLevel> &level) {
+        auto run = busy_run(5, 2);
+        run->simulation().override_strength_level(level);
+        const auto text = snapshot_of(*run);
+        CHECK(state_of(*restored(text)) == state_of(*run));
+        const auto from = text.find("\npursuit ") + 1;
+        return text.substr(from, text.find('\n', from) - from);
+    };
+    auto level = strength_levels[4];
+    CHECK(line(std::nullopt).ends_with(" 0 0 0 0"));
+    CHECK(line(level).ends_with(" 0 1 4 3000 3 0 0 0 0"));
+    level.set_weights({.territory = 0, .exits = 0, .distance = 7});
+    CHECK(line(level).ends_with(" 0 2 4 3000 3 0 0 0 0 7 0 0"));
+}
+
+TEST_CASE("a dotio snapshot keeps the weights a plan was made with apart from those set since (#248)" *
+          doctest::test_suite("long")) {
+    auto run = busy_run(7, 3);
+    auto planned = strength_levels[3];
+    planned.set_weights({.territory = 4, .exits = 16, .distance = 1});
+    run->simulation().override_strength_level(planned);
+    auto view = camera();
+    for (int at = 0; at < 600; ++at)
+        frame(*run, view, at);
+    auto next = planned;
+    next.set_weights({.territory = 0, .exits = 0, .distance = 1000});
+    for (const auto &level :
+         {std::optional<StrengthLevel>{}, std::optional(strength_levels[3]), std::optional(next)}) {
+        CAPTURE(level.has_value());
+        run->simulation().override_strength_level(level);
+        const auto text = snapshot_of(*run, 600);
+        REQUIRE(text.find(" 4 16 1", text.find("\npursuit ")) != std::string::npos);
+        auto live = restored(text);
+        auto again = restored(snapshot_of(*live, 600));
+        CHECK(state_of(*live) == state_of(*run));
+        auto live_view = view;
+        auto again_view = view;
+        for (int at = 600; at < 900; ++at) {
+            frame(*live, live_view, at);
+            frame(*again, again_view, at);
+        }
+        CHECK(state_of(*again) == state_of(*live));
+    }
+    auto unknown = snapshot_of(*run, 600);
+    const auto at = unknown.find(" 2 3 2000 3 0 0 0 0 1000", unknown.find("\npursuit "));
+    REQUIRE(at != std::string::npos);
+    unknown.replace(at, 2, " 3");
+    CHECK_THROWS_WITH_AS(restored(unknown), doctest::Contains("Unknown choice 3"), std::runtime_error);
 }
 
 TEST_CASE("the dotio fingerprint changes with what decides how the run goes on") {
@@ -291,14 +385,38 @@ TEST_CASE("a dotio snapshot refuses what is not one, and a state that does not f
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
                                      "kinetra-snapshot 1 demo 1 tick 200 fingerprint 0000000000000000")),
                     std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 1")), std::runtime_error);
+    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 999 9 0")), std::runtime_error);
     CHECK_THROWS_AS(restored(text.substr(0, text.size() / 2)), std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
-                                     "kinetra-snapshot 1 dotio 2 tick 200 fingerprint 0123456789abcdef")),
-                    std::runtime_error);
+    CHECK_THROWS_WITH_AS(
+        restored(changed("kinetra-snapshot", "kinetra-snapshot 1 dotio " + std::to_string(snapshot_version) +
+                                                 " tick 200 fingerprint 0123456789abcdef")),
+        "Restored dotio state at tick 200 does not match its stored fingerprint", std::runtime_error);
     CHECK_THROWS_AS(restored(changed("decide", "decide 3 0")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("arrows", "arrows 666")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("pursuit.line", "pursuit.line 1 999999")), std::runtime_error);
+}
+
+TEST_CASE("a dotio snapshot without both the full-table flag and the hunting group is refused by its version "
+          "(#1411)") {
+    const Application run(9);
+    const auto text = snapshot_of(run);
+    const auto as_version = [&](std::uint32_t older, const std::string &tag) {
+        const auto version = text.find(tag);
+        REQUIRE(version != std::string::npos);
+        const auto from = version + tag.size();
+        return text.substr(0, from) + std::to_string(older) + text.substr(text.find(' ', from));
+    };
+    CHECK_NOTHROW(restored(text));
+    REQUIRE(snapshot_version == 3);
+    for (const std::uint32_t older : {1u, 2u}) {
+        CAPTURE(older);
+        const auto refusal = "version " + std::to_string(older) + " is not supported, only 3";
+        CHECK_THROWS_WITH_AS(restored(as_version(older, "kinetra-snapshot 1 dotio ")),
+                             doctest::Contains(("Dotio snapshot " + refusal).c_str()), std::runtime_error);
+        CHECK_THROWS_WITH_AS(restored(as_version(older, "dotio-state ")),
+                             doctest::Contains(("Invalid dotio state: " + refusal).c_str()),
+                             std::runtime_error);
+    }
 }
 
 namespace {
@@ -393,4 +511,68 @@ TEST_CASE("a dotio snapshot after a restart keeps the new seed and difficulty") 
     CHECK(again->simulation().seed() == 1234);
     CHECK(again->simulation().difficulty_settings().name == "HARD");
     run_on_beside(*run, *again, view, 150, 150, 1.0 / 60);
+}
+
+TEST_CASE("a copy of a dotio run goes on as the run does, and still does when the run is gone" *
+          doctest::test_suite("long")) {
+    for (const int strength : {0, 2})
+        for (const int at : {0, 91, 240}) {
+            CAPTURE(strength);
+            CAPTURE(at);
+            auto run = busy_run(42, strength);
+            auto view = camera();
+            for (int i = 0; i < at; ++i)
+                frame(*run, view, i);
+            auto copy = run->copy();
+            auto copy_view = view;
+            CHECK(state_of(*copy) == state_of(*run));
+            for (int i = at; i < at + 60; ++i) {
+                frame(*run, view, i);
+                frame(*copy, copy_view, i);
+            }
+            CHECK(state_of(*copy) == state_of(*run));
+            auto second = copy->copy();
+            auto second_view = copy_view;
+            for (int i = at + 60; i < at + 120; ++i)
+                frame(*run, view, i);
+            const auto expected = state_of(*run);
+            run.reset();
+            copy.reset();
+            for (int i = at + 60; i < at + 120; ++i)
+                frame(*second, second_view, i);
+            CHECK(state_of(*second) == expected);
+        }
+}
+
+TEST_CASE("what happens in a copy of a dotio run leaves the run alone") {
+    auto run = busy_run(7, 2);
+    auto view = camera();
+    for (int i = 0; i < 120; ++i)
+        frame(*run, view, i);
+    const auto before = state_of(*run);
+    auto copy = run->copy();
+    auto copy_view = view;
+    for (int i = 120; i < 240; ++i)
+        frame(*copy, copy_view, i);
+    CHECK(state_of(*copy) != before);
+    CHECK(state_of(*run) == before);
+}
+
+TEST_CASE("a copy that rolls its dice anew plays another future in the same maze") {
+    auto run = busy_run(7, 0);
+    auto view = camera();
+    for (int i = 0; i < 60; ++i)
+        frame(*run, view, i);
+    const auto future = [&](std::uint32_t dice) {
+        auto copy = run->copy();
+        copy->simulation().roll_anew(dice);
+        CHECK(copy->simulation().seed() == run->simulation().seed());
+        CHECK(copy->simulation().terrain_cell(40, 40) == run->simulation().terrain_cell(40, 40));
+        auto copy_view = view;
+        for (int i = 60; i < 240; ++i)
+            frame(*copy, copy_view, i);
+        return copy->fingerprint();
+    };
+    CHECK(future(1) == future(1));
+    CHECK(future(1) != future(2));
 }

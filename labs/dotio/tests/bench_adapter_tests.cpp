@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -130,6 +131,176 @@ TEST_CASE("an adapter reads its difficulties and variants as written") {
     CHECK(game.variants()[4].level == tree);
 }
 
+TEST_CASE("a variant sets the search's weights, and the ones it leaves out keep today's values (#248)") {
+    const auto bench = adapter(
+        {"hard"},
+        {{"all", R"({"strength": 2, "weights": {"territory": 4, "exits": 16, "distance": 1}})"},
+         {"one", R"({"strength": 4, "weights": {"exits": 1000}})"},
+         {"none", R"({"strength": 3, "weights": {}})"},
+         {"budget", R"({"strength": 3, "budget": 500, "weights": {"distance": 0, "territory": 1}})"}});
+    const auto expected = [](int strength, const kinetra::PursuitWeights &weights) {
+        auto level = strength_levels.at(std::size_t(strength));
+        level.set_weights(weights);
+        return level;
+    };
+    CHECK(bench.variants()[0].level == expected(2, {.territory = 4, .exits = 16, .distance = 1}));
+    CHECK(bench.variants()[1].level == expected(4, {.territory = 0, .exits = 1000, .distance = 8}));
+    CHECK(bench.variants()[2].level == strength_levels[3]);
+    auto budget = expected(3, {.territory = 1, .exits = 0, .distance = 0});
+    budget.budget = 500;
+    CHECK(bench.variants()[3].level == budget);
+
+    const auto refused = [](const std::string &weights, int strength = 2) {
+        return fault({"hard"}, {{"a", "{\"strength\": " + std::to_string(strength) +
+                                          ", \"weights\": " + weights + "}"}});
+    };
+    CHECK(refused("[]") == "variants.a.weights must be a JSON object");
+    CHECK(refused(R"({"speed": 1})") == "Unknown property in variants.a.weights: speed");
+    for (const char *value : {"-1", "1001", "0.5", "\"4\"", "null", "18446744073709551615"}) {
+        CAPTURE(value);
+        CHECK(refused(std::string("{\"territory\": ") + value + "}") ==
+              "variants.a.weights.territory must be a whole number from 0 to 1000");
+    }
+    CHECK(refused(R"({"distance": 0})") == "variants.a.weights must hold a weight above 0");
+    CHECK(refused("{}", 0) == "variants.a: search, budget and weights need a strength of 1 or more");
+}
+
+TEST_CASE("a variant sets a difficulty's movement and pursuit cycles, and leaves the others alone (#248)") {
+    const auto bench = adapter(
+        {"easy"}, {{"plain", "{}"},
+                   {"easy", R"({"presets": {"easy": {"movement": 0.9, "pursuitCycles": 8}}})"},
+                   {"two", R"({"presets": {"medium": {"pursuitCycles": 9}, "hard": {"movement": 4}}})"}});
+    CHECK(bench.variants()[0].presets == difficulty_presets);
+    auto easy = difficulty_presets;
+    easy[0].movement_multiplier = 0.9f;
+    easy[0].pursuit_cycles = 8;
+    CHECK(bench.variants()[1].presets == easy);
+    auto two = difficulty_presets;
+    two[1].pursuit_cycles = 9;
+    two[2].movement_multiplier = 4;
+    CHECK(bench.variants()[2].presets == two);
+
+    const auto refused = [](const std::string &presets) {
+        return fault({"easy"}, {{"a", "{\"presets\": " + presets + "}"}});
+    };
+    CHECK(refused("1") == "variants.a.presets must be a JSON object");
+    CHECK(refused(R"({"nightmare": {}})") == "Unknown property in variants.a.presets: nightmare");
+    CHECK(refused(R"({"easy": 1})") == "variants.a.presets.easy must be a JSON object");
+    CHECK(refused(R"({"easy": {"prediction": 1}})") ==
+          "Unknown property in variants.a.presets.easy: prediction");
+    for (const char *value : {"0", "-1", "4.5", "\"fast\""}) {
+        CAPTURE(value);
+        CHECK(refused(std::string("{\"easy\": {\"movement\": ") + value + "}}") ==
+              "variants.a.presets.easy.movement must be a number above 0 and at most 4");
+    }
+    for (const char *value : {"0", "1001", "2.5", "\"6\""}) {
+        CAPTURE(value);
+        CHECK(refused(std::string("{\"medium\": {\"pursuitCycles\": ") + value + "}}") ==
+              "variants.a.presets.medium.pursuitCycles must be a whole number from 1 to 1000");
+    }
+}
+
+TEST_CASE("a preset written out plays as none, and a changed one only changes its own difficulty (#248)" *
+          doctest::test_suite("long")) {
+    const auto bench =
+        adapter({"easy", "medium"},
+                {{"plain", "{}"},
+                 {"written", R"({"presets": {"easy": {"movement": 0.85, "pursuitCycles": 6}}})"},
+                 {"cycles", R"({"presets": {"easy": {"pursuitCycles": 1}}})"},
+                 {"movement", R"({"presets": {"easy": {"movement": 1.2}}})"}},
+                60);
+    const auto play = [&](std::size_t variant, std::size_t scenario) {
+        return bench.run({.variant = variant, .scenario = scenario, .seed = 2}, std::nullopt).fingerprint;
+    };
+    CHECK(play(1, 0) == play(0, 0));
+    for (const std::size_t changed : {std::size_t{2}, std::size_t{3}}) {
+        CAPTURE(changed);
+        CHECK(play(changed, 0) != play(0, 0));
+        CHECK(play(changed, 1) == play(0, 1));
+    }
+}
+
+TEST_CASE("today's weights written out play as none, and other weights play another game (#248)" *
+          doctest::test_suite("long")) {
+    for (const std::string level : {"2", "4"}) {
+        CAPTURE(level);
+        const auto variant = [&](const std::string &weights) {
+            return "{\"strength\": " + level + weights + "}";
+        };
+        const auto bench =
+            adapter({"hard", "hard:mixed", "capture-2", "capture-3"},
+                    {{"plain", variant("")},
+                     {"written", variant(R"(, "weights": {"territory": 0, "exits": 0, "distance": 8})")},
+                     {"scaled", variant(R"(, "weights": {"distance": 32})")},
+                     {"territory", variant(R"(, "weights": {"territory": 8})")}},
+                    20);
+        bool differs = false;
+        for (std::size_t scenario = 0; scenario < bench.scenarios().size(); ++scenario) {
+            CAPTURE(scenario);
+            const auto play = [&](std::size_t variant_index) {
+                return values(bench, bench.run({.variant = variant_index, .scenario = scenario, .seed = 3},
+                                               std::nullopt));
+            };
+            const auto plain = play(0);
+            CHECK(play(1) == plain);
+            CHECK(play(2) == plain);
+            differs = differs || play(3) != plain;
+        }
+        CHECK(differs);
+    }
+}
+
+TEST_CASE("the capture game's weights are the pursuers' alone: the evader answers as it does today (#248)" *
+          doctest::test_suite("long")) {
+    const auto played = [](std::uint32_t seed, std::size_t pursuers, const StrengthLevel &level) {
+        const auto run = play_capture(seed, pursuers, 0, level);
+        return std::tuple(run.ticks, run.capture_gap, run.uncaptured, run.capture_optimal);
+    };
+    for (const std::size_t pursuers : {std::size_t{1}, std::size_t{3}})
+        for (std::uint32_t seed = 41; seed <= 44; ++seed)
+            for (const kinetra::PursuitWeights weights :
+                 {kinetra::PursuitWeights{.territory = 1000, .exits = 0, .distance = 0},
+                  kinetra::PursuitWeights{.territory = 32, .exits = 256, .distance = 64}}) {
+                CAPTURE(pursuers);
+                CAPTURE(seed);
+                CAPTURE(weights.territory);
+                auto level = strength_levels[0];
+                level.set_weights(weights);
+                CHECK(played(seed, pursuers, level) == played(seed, pursuers, strength_levels[0]));
+            }
+}
+
+TEST_CASE("the largest weights a variant may set play every kind of scenario (#248)" *
+          doctest::test_suite("long")) {
+    const auto most = std::to_string(most_pursuit_weight);
+    const auto bench = adapter({"hard:mixed", "capture-1", "capture-3"},
+                               {{"most", R"({"strength": 4, "weights": {"territory": )" + most +
+                                             R"(, "exits": )" + most + R"(, "distance": )" + most + "}}"}},
+                               20);
+    for (std::size_t scenario = 0; scenario < bench.scenarios().size(); ++scenario) {
+        CAPTURE(scenario);
+        CHECK(bench.run({.variant = 0, .scenario = scenario, .seed = 41}, std::nullopt).ticks > 0);
+    }
+}
+
+TEST_CASE("a run with an event log plays its variant's weights and preset too (#248)" *
+          doctest::test_suite("long")) {
+    const auto bench = adapter(
+        {"hard:mixed"},
+        {{"weights", R"({"strength": 2, "weights": {"territory": 8}})"},
+         {"preset", R"({"strength": 2, "presets": {"hard": {"movement": 1.3, "pursuitCycles": 1}}})"}},
+        10);
+    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_variant_log";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    for (std::size_t variant = 0; variant < bench.variants().size(); ++variant) {
+        CAPTURE(variant);
+        const kinetra::ExperimentRun run{.variant = variant, .scenario = 0, .seed = 41};
+        CHECK(bench.run(run, directory / "log.csv").fingerprint == bench.run(run, std::nullopt).fingerprint);
+    }
+    std::filesystem::remove_all(directory);
+}
+
 TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, rounded up") {
     CHECK(adapter({"easy"}, {{"a", "{}"}}, 180).ticks() == 10800);
     CHECK(adapter({"easy"}, {{"a", "{}"}}, 10).ticks() == 600);
@@ -152,9 +323,9 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fault({"easy"}, {{"a", R"({"strength": 1})"}}) == "");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 4})"}}) == "");
     CHECK(fault({"easy"}, {{"a", R"({"search": "alpha-beta"})"}}) ==
-          "variants.a: search and budget need a strength of 1 or more");
+          "variants.a: search, budget and weights need a strength of 1 or more");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 0, "budget": 10})"}}) ==
-          "variants.a: search and budget need a strength of 1 or more");
+          "variants.a: search, budget and weights need a strength of 1 or more");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 3, "search": "minimax"})"}}) ==
           R"(variants.a.search must be "alpha-beta" or "monte-carlo")");
     CHECK(fault({"easy"}, {{"a", R"({"strength": 3, "budget": 0})"}}) ==
@@ -338,7 +509,30 @@ TEST_CASE("the metrics that are zero without data, where less is better, do not 
         if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
             not_measured.push_back(metric.name);
     CHECK(not_measured == std::vector<std::string_view>{"pursuit_s", "turning_per_cell", "peak_curvature",
-                                                        "path_length_ratio", "capture_gap"});
+                                                        "path_length_ratio"});
+}
+
+TEST_CASE("a capture gap of zero is perfect play in a capture game, and no data outside one (#248)") {
+    const auto gap = std::find_if(BenchMetrics::metrics.begin(), BenchMetrics::metrics.end(),
+                                  [](const auto &metric) { return metric.name == "capture_gap"; });
+    REQUIRE(gap != BenchMetrics::metrics.end());
+    CHECK(gap->zero == BenchMetrics::Zero::none);
+    const auto bench = adapter({"easy", "capture-1", "capture-3"}, {{"level-2", R"({"strength": 2})"}}, 0.5);
+    const BenchMetrics metrics;
+    const auto line = [&](const BehaviorRun &result) {
+        return fields("level-2,x,1," + values(bench, result) + ",900,12000,kinetra_bench run x.json");
+    };
+    const auto play = [&](std::size_t scenario) {
+        return line(bench.run({.variant = 0, .scenario = scenario, .seed = 1}, std::nullopt));
+    };
+    const auto at = std::size_t(gap - BenchMetrics::metrics.begin());
+    const auto pursuit = play(0), perfect = play(1), three = play(2);
+    CHECK(metrics.values(pursuit).at(at) == 0);
+    CHECK_FALSE(metrics.has_data("capture_gap", pursuit));
+    CHECK(metrics.has_data("overlap_ticks", pursuit));
+    CHECK(metrics.values(perfect).at(at) == 0);
+    CHECK(metrics.has_data("capture_gap", perfect));
+    CHECK(metrics.has_data("capture_gap", three));
 }
 
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
@@ -447,7 +641,86 @@ TEST_CASE("every bundled Dotio experiment builds an adapter") {
                               }));
         ++files;
     }
-    CHECK(files == 12);
+    CHECK(files == 22);
+}
+
+namespace {
+nlohmann::json bundled(const std::string &name) {
+    std::ifstream in(std::filesystem::path(KINETRA_DOTIO_EXPERIMENT_DIR) / (name + ".json"));
+    REQUIRE(in);
+    return nlohmann::json::parse(in);
+}
+
+bool holds_seed(const nlohmann::json &seeds, std::uint32_t first, std::uint32_t last) {
+    const auto from = seeds.at("from").get<std::uint32_t>();
+    return from <= last && first < from + seeds.at("count").get<std::uint32_t>();
+}
+}
+
+TEST_CASE(
+    "the search tunings set one level each, by valid variants, on seeds no verdict is given on (#248)") {
+    for (const int level : {2, 3, 4}) {
+        CAPTURE(level);
+        const auto tuning = bundled("tuning/level-" + std::to_string(level));
+        REQUIRE(tuning.at("experiment") == "../search-tuning.json");
+        const auto experiment = bundled("search-tuning");
+        const auto &baseline = experiment.at("variants").at(tuning.at("baseline").get<std::string>());
+        CHECK(baseline.at("strength") == (level == 2 ? 0 : 2));
+        CHECK(baseline.at("paths") ==
+              nlohmann::json::parse(R"({"pathSmoothing": "fillet", "pathFollowing": "pursuit"})"));
+        const auto &parameters = tuning.at("parameters");
+        REQUIRE(parameters.size() == 4);
+        for (std::size_t corner = 0; corner < (std::size_t{1} << parameters.size()); ++corner) {
+            auto variant = baseline;
+            for (std::size_t i = 0; i < parameters.size(); ++i) {
+                const auto &parameter = parameters[i];
+                CHECK(parameter.at("integer") == true);
+                const double end = parameter.at((corner >> i) & 1 ? "max" : "min").get<double>();
+                variant[nlohmann::json::json_pointer(parameter.at("path").get<std::string>())] = int(end);
+            }
+            CAPTURE(variant.dump());
+            const auto bench = adapter(tuning.at("scenarios").get<std::vector<std::string>>(),
+                                       {{"candidate", variant.dump()}});
+            CHECK(bench.variants()[0].strength == level);
+            CHECK(valid_weights(bench.variants()[0].level.value().weights()));
+        }
+        for (const char *seeds : {"seeds", "validationSeeds"}) {
+            CAPTURE(seeds);
+            CHECK_FALSE(holds_seed(tuning.at(seeds), 1, 30));
+            CHECK_FALSE(holds_seed(tuning.at(seeds), 101, 500));
+        }
+    }
+    CHECK_FALSE(holds_seed(bundled("search-tuning").at("seeds"), 1, 500));
+    CHECK_FALSE(holds_seed(bundled("presets-sweep").at("seeds"), 1, 500));
+}
+
+TEST_CASE("the verdict files name one variant per level, on the seeds held out for them (#248)") {
+    std::vector<std::pair<std::string, nlohmann::json>> levels;
+    for (const char *name :
+         {"search-tuning", "presets-sweep", "verdict-hard", "verdict-pursuits", "verdict-capture",
+          "verdict-band", "verdict-paths", "verdict-speed", "verdict-strength", "verdict-strength-agreed"}) {
+        CAPTURE(name);
+        const auto experiment = bundled(name);
+        for (const auto &[variant, settings] : experiment.at("variants").items()) {
+            CAPTURE(variant);
+            if (!variant.starts_with("level-"))
+                continue;
+            CHECK(settings.at("strength").get<int>() == variant.back() - '0');
+            const auto same = std::find_if(levels.begin(), levels.end(),
+                                           [&](const auto &level) { return level.first == variant; });
+            if (same == levels.end())
+                levels.emplace_back(variant, settings);
+            else
+                CHECK(settings == same->second);
+        }
+        if (!std::string(name).starts_with("verdict-"))
+            continue;
+        const auto &seeds = experiment.at("seeds");
+        const bool many = std::string(name) == "verdict-capture" || std::string(name) == "verdict-pursuits";
+        CHECK(seeds.at("from") == (std::string(name) == "verdict-strength-agreed" ? 1 : many ? 301 : 101));
+        CHECK(seeds.at("count") == (many ? 200 : 30));
+    }
+    CHECK(levels.size() == 4);
 }
 
 TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)" *

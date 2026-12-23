@@ -60,6 +60,7 @@ struct BenchVariant {
     int strength{};
     EnemyTuning forces;
     std::optional<StrengthLevel> level;
+    std::array<DifficultySettings, difficulty_count> presets{difficulty_presets};
 };
 
 class BenchAdapter {
@@ -134,18 +135,21 @@ class BenchMetrics {
         Metric{"ticks_per_second", "updates per wall-clock second", false, Pooling::log_ratio,
                Zero::not_measured},
         Metric{"capture_gap", "rounds to capture beyond the exact value", true, Pooling::difference,
-               Zero::not_measured},
+               Zero::none},
         Metric{"uncaptured", "starts not captured within the cap", true, Pooling::difference, Zero::none},
     };
     static constexpr std::array<Tier, 0> objective{};
 
     std::vector<double> values(std::span<const std::string> fields) const;
+
+    bool has_data(std::string_view metric, std::span<const std::string> fields) const;
 };
 
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,
                           const PathSettings &paths = {}, std::ostream *events = nullptr,
                           PlayerStrategy player = PlayerStrategy::walker, const EnemyTuning &forces = {},
-                          int strength = 0, const std::optional<StrengthLevel> &level = std::nullopt);
+                          int strength = 0, const std::optional<StrengthLevel> &level = std::nullopt,
+                          const std::optional<DifficultySettings> &preset = std::nullopt);
 
 struct CaptureArena {
     std::vector<std::pair<int, int>> cells;

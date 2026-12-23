@@ -422,7 +422,7 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
             return materials_[*piece].position;
     }
     if (river_)
-        if (const auto way = way_across(creature, home, carrying, demand[stone]))
+        if (const auto way = way_across(creature, carrying, demand[stone]))
             return way;
     if (carrying > 0)
         if (const auto camp = camp_for(creature))
