@@ -50,10 +50,6 @@ struct Key {
     Vec3 place;
 };
 
-float mix(float a, float b, float share) {
-    return kinetra::lerp(Vec2{a, 0}, Vec2{b, 0}, share).x;
-}
-
 float share_between(float value, float low, float high) {
     return std::clamp((value - low) / (high - low), 0.f, 1.f);
 }
@@ -89,8 +85,9 @@ Vec3 foot_place(std::size_t foot) {
 
 float hip_height(float weight) {
     return weight < feel::stand
-               ? mix(hips_crouched, hips_standing, share_between(weight, feel::crouch, feel::stand))
-               : mix(hips_standing, hips_stretched, share_between(weight, feel::stand, feel::stretch));
+               ? kinetra::lerp(hips_crouched, hips_standing, share_between(weight, feel::crouch, feel::stand))
+               : kinetra::lerp(hips_standing, hips_stretched,
+                               share_between(weight, feel::stand, feel::stretch));
 }
 
 std::size_t grabbing_arm(Grab grab, float toward) {
@@ -231,8 +228,8 @@ RiderFigure::Posture RiderFigure::wanted(const RiderState &ride, const RiderMove
     to.pushing = pushing ? 1.f : 0.f;
     to.lift = moves.feet_free ? free_feet_lift : 0;
     to.toe_lean = leading(footing_, -ride.board.axle_lean.front());
-    to.pitch =
-        mix(pitch_crouched, pitch_standing, share_between(ride.board.weight.z, feel::crouch, feel::stand));
+    to.pitch = kinetra::lerp(pitch_crouched, pitch_standing,
+                             share_between(ride.board.weight.z, feel::crouch, feel::stand));
     for (std::size_t arm = 0; arm < to.arms.size(); ++arm) {
         to.arms[arm].rest = resting_hand(ride, (toward > 0) == (arm == 0), pushing);
         to.arms[arm].hold = coming_.arms[arm].hold;
@@ -250,12 +247,12 @@ RiderFigure::Posture RiderFigure::wanted(const RiderState &ride, const RiderMove
 void RiderFigure::ease(Posture &posture, const Posture &to, float share) {
     for (const auto part : {&Posture::toward, &Posture::pitch, &Posture::sit, &Posture::toe_lean,
                             &Posture::pushing, &Posture::lift})
-        posture.*part = mix(posture.*part, to.*part, share);
+        posture.*part = kinetra::lerp(posture.*part, to.*part, share);
     for (std::size_t i = 0; i < to.arms.size(); ++i) {
         auto &arm = posture.arms[i];
         arm.rest = kinetra::lerp(arm.rest, to.arms[i].rest, share);
         arm.hold = kinetra::lerp(arm.hold, to.arms[i].hold, share);
-        arm.reach = mix(arm.reach, to.arms[i].reach, share);
+        arm.reach = kinetra::lerp(arm.reach, to.arms[i].reach, share);
     }
 }
 
@@ -429,11 +426,11 @@ RiderFigure::Aim RiderFigure::riding(const RiderState &ride) const {
                                          kinetra::conjugate(side_on(footing_)));
     const float yaw = posture.toward;
     const float pitch = posture.pitch + posture.pushing * push_pitch - posture.toe_lean * pitch_per_lean;
-    const Vec3 pelvis{weight.x - hips_back - posture.pitch * hips_back_per_pitch +
-                          posture.toe_lean * hips_per_lean,
-                      weight.y,
-                      mix(hip_height(ride.board.weight.z), hips_grabbing + posture.lift, posture.sit) -
-                          posture.pushing * push_drop};
+    const Vec3 pelvis{
+        weight.x - hips_back - posture.pitch * hips_back_per_pitch + posture.toe_lean * hips_per_lean,
+        weight.y,
+        kinetra::lerp(hip_height(ride.board.weight.z), hips_grabbing + posture.lift, posture.sit) -
+            posture.pushing * push_drop};
     Aim aim;
     aim.pelvis = kinetra::to_world(frame, pelvis);
     aim.pelvis_turn = frame.rotation * turned(yaw * (pelvis_turn + posture.pushing * push_turn), pitch / 2);

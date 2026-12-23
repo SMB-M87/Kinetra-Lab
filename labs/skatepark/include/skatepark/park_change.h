@@ -12,7 +12,7 @@ namespace skatepark {
 
 struct ParkChange {
     std::vector<std::optional<std::size_t>> kept;
-    bool land{};
+    bool land{}, around{};
 };
 
 ParkChange park_change(const Park &before, const Park &after);

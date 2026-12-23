@@ -1,5 +1,7 @@
 #include "skatepark/park_change.h"
 
+#include "skatepark/surroundings.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -32,6 +34,11 @@ bool land_differs(const Park &before, const Park &after) {
              was.max.y == is.max.y);
 }
 
+bool surroundings_differ(const Park &before, const Park &after) {
+    const auto old = surroundings(before), now = surroundings(after);
+    return !std::ranges::equal(old.trees, now.trees, {}, &Tree::foot, &Tree::foot);
+}
+
 std::optional<kinetra::SceneHit> below(const ParkScene &place, Vec2 at) {
     return place.scene.cast({kinetra::at_height(at, above_everything), {0, 0, -1}}, 2 * above_everything);
 }
@@ -52,15 +59,16 @@ class StartSearch {
         taken_.reserve(park.size());
         for (const auto &part : park)
             taken_.push_back(places(part));
-        grass_ = place.land;
+        outside_ = place.land;
+        outside_.insert(outside_.end(), place.around.begin(), place.around.end());
         for (std::size_t part = 0; part < park.size(); ++part)
             if (park[part].kind == PartKind::terrain)
-                grass_.insert(grass_.end(), place.parts[part].begin(), place.parts[part].end());
+                outside_.insert(outside_.end(), place.parts[part].begin(), place.parts[part].end());
     }
 
     bool fits(Vec2 at) const {
         const auto floor = below(place_, at);
-        if (!floor || std::ranges::find(grass_, floor->solid) != grass_.end() ||
+        if (!floor || std::ranges::find(outside_, floor->solid) != outside_.end() ||
             floor->surface.normal.z <= straight_up)
             return false;
         const float height = floor->point().z;
@@ -83,7 +91,7 @@ class StartSearch {
     const Park &park_;
     const ParkScene &place_;
     std::vector<std::vector<Place>> taken_;
-    std::vector<kinetra::SolidHandle> grass_;
+    std::vector<kinetra::SolidHandle> outside_;
 };
 
 Vec2 closest_inside(const Part &part, Vec2 at) {
@@ -138,7 +146,8 @@ void hold_again(kinetra::RollingState &board, const kinetra::SolidScene &scene, 
 
 ParkChange park_change(const Park &before, const Park &after) {
     ParkChange change{.kept = std::vector<std::optional<std::size_t>>(after.size()),
-                      .land = land_differs(before, after)};
+                      .land = land_differs(before, after),
+                      .around = surroundings_differ(before, after)};
     std::size_t old = 0;
     for (std::size_t now = 0; now < after.size() && old < before.size();) {
         const auto left = before.size() - old, coming = after.size() - now;
@@ -169,12 +178,16 @@ void change_scene(ParkScene &place, const Park &after, const ParkChange &change)
             for (auto &each : solids(after[now]))
                 parts[now].push_back(place.scene.insert(std::move(each.solid)));
     place.parts = std::move(parts);
-    if (!change.land)
-        return;
-    for (const auto solid : std::exchange(place.land, {}))
-        place.scene.remove(solid);
-    for (auto &each : land_around(after))
-        place.land.push_back(place.scene.insert(std::move(each)));
+    const auto renew = [&](std::vector<kinetra::SolidHandle> &old, std::vector<kinetra::Solid> now) {
+        for (const auto solid : std::exchange(old, {}))
+            place.scene.remove(solid);
+        for (auto &each : now)
+            old.push_back(place.scene.insert(std::move(each)));
+    };
+    if (change.land)
+        renew(place.land, land_around(after));
+    if (change.around)
+        renew(place.around, solids(surroundings(after)));
 }
 
 std::optional<std::size_t> part_of(const ParkScene &place, kinetra::SolidHandle solid) {
