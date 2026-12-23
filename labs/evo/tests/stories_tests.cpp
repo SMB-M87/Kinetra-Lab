@@ -317,7 +317,7 @@ evo::World line(const evo::WorldSettings &settings, std::uint32_t seed) {
     return {settings, seed, evo::graduate_founders(evo::stored_schools())};
 }
 
-evo::World settling_line() {
+evo::WorldSettings settling_settings() {
     evo::WorldSettings settings;
     settings.settling = true;
     settings.founders = 8;
@@ -328,7 +328,20 @@ evo::World settling_line() {
     settings.night.on = true;
     settings.night.day_seconds = 44;
     settings.night.night_seconds = 2;
-    return line(settings, 339);
+    return settings;
+}
+
+evo::World settling_line() {
+    return line(settling_settings(), 339);
+}
+
+evo::WorldSettings nights_with_a_pack() {
+    auto settings = evo::one_line_settings();
+    settings.night.shelter = false;
+    settings.night.pack = 3;
+    settings.night.day_seconds = 20;
+    settings.night.night_seconds = 10;
+    return settings;
 }
 
 double expected_score(std::span<const evo::Story> earlier, const evo::Story &story, std::uint64_t memory) {
@@ -421,6 +434,54 @@ evo::WorldSettings hunting_ground() {
     auto settings = bare(60, 20);
     settings.population_limit = 200;
     return settings;
+}
+
+evo::WorldSettings with_layers(evo::WorldSettings settings) {
+    settings.carcasses.on = settings.growth.on = true;
+    return settings;
+}
+
+struct ToldWithLayers {
+    Told told;
+    std::size_t laid{}, young{}, catches{};
+};
+
+void check_laid(const evo::World &world, const evo::Stories &stories, ToldWithLayers &layers) {
+    for (const auto &carcass : world.carcasses()->lying()) {
+        if (carcass.tick + 1 != world.ticks())
+            continue;
+        const bool caught = carcass.cause == evo::Cause::caught;
+        const auto story = std::ranges::find_if(stories.recent(), [&](const evo::Story &one) {
+            return one.tick == world.ticks() &&
+                   (caught ? one.kind == StoryKind::caught && one.other == carcass.id
+                           : (one.kind == StoryKind::starved || one.kind == StoryKind::old_age) &&
+                                 one.subject == carcass.id);
+        });
+        REQUIRE(story != stories.recent().end());
+        CHECK(kinetra::distance(story->place, carcass.position) < world.settings().creature_radius);
+        ++layers.laid;
+        if (carcass.grown < 1)
+            ++layers.young;
+    }
+}
+
+ToldWithLayers watch_with_layers(evo::World &world, double seconds) {
+    REQUIRE(world.carcasses());
+    REQUIRE(world.settings().growth.on);
+    evo::Stories stories;
+    stories.observe(world);
+    ToldWithLayers layers;
+    while (world.seconds() < seconds) {
+        watch_tick(world, stories, layers.told);
+        check_laid(world, stories, layers);
+        for (const auto &death : world.deaths())
+            if (death.role == evo::Role::hunter)
+                layers.catches += death.eaten;
+    }
+    for (const auto &creature : world.creatures())
+        if (creature.role == evo::Role::hunter)
+            layers.catches += creature.eaten;
+    return layers;
 }
 
 evo::World hunt(const evo::WorldSettings &settings, std::uint32_t seed) {
@@ -530,12 +591,7 @@ TEST_CASE("a camp is founded, lit, burnt out and left, each at its hearth and by
 
 TEST_CASE("a catch shows its hunter beside its prey, a line the night took outdoes it, and hunters that "
           "leave at dawn are no story (#647)") {
-    auto settings = evo::one_line_settings();
-    settings.night.shelter = false;
-    settings.night.pack = 3;
-    settings.night.day_seconds = 20;
-    settings.night.night_seconds = 10;
-    auto world = line(settings, 4);
+    auto world = line(nights_with_a_pack(), 4);
     const auto told =
         watch(world, 30, [](const Told &so_far) { return so_far.count(StoryKind::died_in_night) > 0; });
     CHECK(told.count(StoryKind::caught) > 0);
@@ -579,6 +635,59 @@ TEST_CASE("a hunter is named for no more catches than it ate in a tick (#647)") 
     auto world = hunt(hunting_ground(), 12);
     const auto told = watch(world, 5);
     CHECK(told.count(StoryKind::caught) > 0);
+}
+
+TEST_CASE(
+    "with carcasses and growth on, each birth, catch and death is told where it was, also of the young, "
+    "and a meal from a carcass is no catch (#647)") {
+    auto settings = with_layers(bare(24, 6));
+    settings.population_limit = 60;
+    settings.breed_energy = 2.5f;
+    settings.birth_energy = 1;
+    settings.rest_cost = 0.4f;
+    settings.food_per_second = 20;
+    settings.food_at_start = 60;
+    settings.lifespan = 5;
+    auto world = hunt(settings, 1);
+    const auto [told, laid, young, catches] = watch_with_layers(world, 6);
+    CHECK(told.count(StoryKind::birth) > 0);
+    CHECK(told.count(StoryKind::old_age) > 0);
+    CHECK(told.count(StoryKind::starved) > 0);
+    CHECK(told.count(StoryKind::caught) == static_cast<std::size_t>(world.tally().caught));
+    CHECK(catches == world.tally().caught);
+    CHECK(laid == world.tally().caught + world.tally().starved + world.tally().aged);
+    CHECK(young > 0);
+    CHECK(world.carcasses()->account().eaten_by_hunters > 0);
+    CHECK(world.carcasses()->account().eaten_by_grazers > 0);
+}
+
+TEST_CASE(
+    "with carcasses and growth on, a settling world tells every event at the camp it happened to (#647)") {
+    auto world = line(with_layers(settling_settings()), 394);
+    const auto told = watch_with_layers(world, 45).told;
+    CHECK(told.most_camps > 1);
+    CHECK(told.count(StoryKind::camp_founded) > 1);
+    CHECK(told.count(StoryKind::craft_found) > 0);
+    CHECK(told.count(StoryKind::fire_lit) > 1);
+    CHECK(told.count(StoryKind::built) > 0);
+    CHECK(told.count(StoryKind::night_lit) > 0);
+    CHECK(told.count(StoryKind::birth) > 0);
+}
+
+TEST_CASE(
+    "with carcasses and growth on, a line the night takes is told at its last catch, also when a young one "
+    "was caught (#647)") {
+    auto world = line(with_layers(nights_with_a_pack()), 19);
+    const auto [told, laid, young, catches] = watch_with_layers(world, 30);
+    CHECK(laid == told.count(StoryKind::caught));
+    CHECK(catches == laid);
+    CHECK(young > 0);
+    const auto *last = told.first(StoryKind::died_in_night);
+    REQUIRE(last);
+    CHECK(std::ranges::any_of(told.stories, [&](const evo::Story &story) {
+        return story.kind == StoryKind::caught && story.other == last->other &&
+               story.subject == last->subject && story.place == last->place;
+    }));
 }
 
 TEST_CASE("a night without a fire is told at the tribe's cold camp, or at its oldest grazer without one "
