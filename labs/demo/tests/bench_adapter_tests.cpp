@@ -10,11 +10,13 @@
 
 #include <kinetra/experiment/runner.h>
 #include <kinetra/experiment/statistics.h>
+#include <kinetra/simulation/geometry.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -957,6 +959,127 @@ TEST_CASE("each fault in the guarantee falls short of the clearance in every see
         CAPTURE(runs[i].seed);
         const bool fault = variant.geometry.guarantee_mutation != kinetra::GuaranteeMutation::none;
         CHECK((results[i].clearance_shortfall > 0) == fault);
+    }
+}
+
+std::vector<float> smallest_agent_gaps(const BenchScenario &scenario, const BenchVariant &variant,
+                                       std::uint32_t seed, std::uint64_t ticks) {
+    Simulation scene(scenario.agents, seed, scenario.scenario);
+    scene.set_reciprocal_avoidance(variant.reciprocal);
+    scene.set_passing(variant.passing);
+    scene.tuning().motion = variant.motion;
+    scene.tuning().motion.geometry = variant.geometry;
+    offset_starts(scene, seed);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = initial_zoom;
+    std::vector<float> gaps;
+    for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        scene.follow(camera);
+        scene.stream(camera);
+        scene.update(float(1.0 / variant.ticks_per_second), PlayerControl{});
+        scene.refill_record();
+        const auto agents = scene.population().agents();
+        float smallest = std::numeric_limits<float>::infinity();
+        for (std::size_t a = 0; a < agents.size(); ++a)
+            for (std::size_t b = a + 1; b < agents.size(); ++b) {
+                const auto &one = scene.bodies().body(agents[a].body());
+                const auto &other = scene.bodies().body(agents[b].body());
+                if (kinetra::length(one.position - other.position) <=
+                    kinetra::bounding_radius(one) + kinetra::bounding_radius(other) + 1)
+                    smallest = std::min(smallest, kinetra::distance(one, other).distance);
+            }
+        gaps.push_back(smallest);
+    }
+    return gaps;
+}
+
+TEST_CASE("the clearance shortfall is that of the closest two agents over every pair and tick") {
+    const auto bench = adapter(
+        {"bottleneck", "chaos"},
+        {{"usual", "{}"},
+         {"wide", R"({"motion": {"clearance": 0.1}})"},
+         {"fault",
+          R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}})"}},
+        3);
+    std::size_t partial = 0;
+    for (std::size_t s = 0; s < bench.scenarios().size(); ++s)
+        for (std::size_t v = 0; v < bench.variants().size(); ++v) {
+            const auto &variant = bench.variants()[v];
+            CAPTURE(bench.scenarios()[s].name);
+            CAPTURE(variant.name);
+            const auto run = bench.run({.variant = v, .scenario = s, .seed = 5}, std::nullopt);
+            const auto gaps = smallest_agent_gaps(bench.scenarios()[s], variant, 5, bench.ticks(variant));
+            const float smallest = *std::min_element(gaps.begin(), gaps.end());
+            CHECK(run.clearance_shortfall == std::max(0.f, variant.motion.clearance - smallest));
+            partial += run.clearance_shortfall > 0 && run.clearance_shortfall < variant.motion.clearance;
+        }
+    CHECK(partial >= 3);
+}
+
+TEST_CASE("the clearance shortfall counts a run's last tick and keeps the most of the ticks before") {
+    const auto bench = adapter(
+        {"bottleneck"},
+        {{"fault",
+          R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}})"}},
+        5);
+    const auto &variant = bench.variants()[0];
+    const auto &scenario = bench.scenarios()[0];
+    const float clearance = variant.motion.clearance;
+    const auto gaps = smallest_agent_gaps(scenario, variant, 5, bench.ticks(variant));
+    const auto short_of = [&](float gap) { return gap < clearance; };
+    const auto first = std::find_if(gaps.begin(), gaps.end(), short_of);
+    REQUIRE(first != gaps.end());
+    const auto before = std::uint64_t(first - gaps.begin());
+    REQUIRE(before > 0);
+    CHECK(play_crowd(scenario, variant, 5, before).clearance_shortfall == 0);
+    CHECK(play_crowd(scenario, variant, 5, before + 1).clearance_shortfall == clearance - *first);
+    const auto closest = std::min_element(gaps.begin(), gaps.end());
+    const auto apart = std::find_if(closest, gaps.end(), [&](float gap) { return gap > *closest; });
+    REQUIRE(apart != gaps.end());
+    const auto after = std::uint64_t(apart - gaps.begin()) + 1;
+    CHECK(play_crowd(scenario, variant, 5, after).clearance_shortfall == clearance - *closest);
+}
+
+TEST_CASE("props that touch each other are no clearance shortfall") {
+    const auto bench = adapter({"terrain-24"}, {{"usual", "{}"}}, 4);
+    const auto run = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(run.prop_contact_episodes > 0);
+    CHECK(run.agent_contact_episodes == 0);
+    CHECK(run.clearance_shortfall == 0);
+}
+
+TEST_CASE("the guarantee keeps the variant's own clearance at every tick rate, and a fault in it does not") {
+    const auto bench =
+        adapter({"bottleneck"},
+                {{"60", R"({"geometry": {"guaranteedAvoidance": true}, "ticksPerSecond": 60})"},
+                 {"240", R"({"geometry": {"guaranteedAvoidance": true}, "ticksPerSecond": 240})"},
+                 {"wide", R"({"geometry": {"guaranteedAvoidance": true}, "motion": {"clearance": 0.1}})"},
+                 {"fault 60", R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation":
+             "drop_hard_constraint"}, "ticksPerSecond": 60})"},
+                 {"fault 240", R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation":
+             "drop_hard_constraint"}, "ticksPerSecond": 240})"},
+                 {"fault wide", R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation":
+             "drop_hard_constraint"}, "motion": {"clearance": 0.1}})"}},
+                10);
+    const auto [runs, results] = run_all(bench, {5});
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        const auto &variant = bench.variants()[runs[i].variant];
+        CAPTURE(variant.name);
+        const bool fault = variant.geometry.guarantee_mutation != kinetra::GuaranteeMutation::none;
+        CHECK((results[i].clearance_shortfall > 0) == fault);
+    }
+}
+
+TEST_CASE("a clearance shortfall far below a thousandth of a unit reaches the gate through runs.csv") {
+    const auto bench = adapter({"chaos"}, {{"usual", "{}"}});
+    for (const float shortfall : {1e-9f, 5.58793545e-08f}) {
+        const CrowdRun run{.clearance_shortfall = shortfall};
+        const auto line =
+            fields("usual,chaos,1," + values(bench, run) + ",240,5000,kinetra_bench run x.json");
+        const auto read = BenchMetrics{}.values(line);
+        CHECK(read.back() == double(shortfall));
+        CHECK(statistic("clearance_shortfall").value(run) == double(shortfall));
     }
 }
 
