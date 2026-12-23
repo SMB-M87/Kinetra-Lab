@@ -9,7 +9,7 @@ set(options
     --night --night-pack --settle --crafts --diligence --drift --handicap --frames --seconds --report --record
     --speed --brain --load --save --save-every --observe --code --data --log --log-level --tournament
     --hold-school --classes --exam-seconds --hold-hunter --school-exam --stored-schools --speed-table
-    --load-world --open-world --save-world --admit-graduates --control-port --replay --to)
+    --load-world --open-world --save-world --admit-graduates --control-port --replay --to --send)
 set(value--seed 3)
 set(value--school dotio)
 set(value--school-cells 2)
@@ -51,6 +51,7 @@ set(value--load-world absent.world)
 set(value--control-port 0)
 set(value--replay absent.run)
 set(value--to 5)
+set(value--send absent.evo)
 
 set(failures "")
 
@@ -107,7 +108,7 @@ endforeach()
 
 set(stored_world_takes --seconds --report --save --save-every --save-world --admit-graduates --observe --code
     --frames --record --speed --brain --imitation --experience --no-bodies --body-drift --temperament-drift
-    --evolve-mutation --brain-kind --reward --movement --ecology --data --log --log-level --control-port)
+    --evolve-mutation --brain-kind --reward --movement --ecology --data --log --log-level --control-port --send)
 refuses_the_rest(COMMAND --open-world --seconds 1 TAKES ${stored_world_takes})
 refuses_the_rest(COMMAND --load-world absent.world --seconds 1 TAKES ${stored_world_takes})
 refuses_the_rest(COMMAND --tournament a b c --seconds 1
@@ -144,6 +145,8 @@ takes_up_to("Cannot read absent.world" --load-world absent.world ${rules} --seco
 takes_up_to("(Cannot read absent.world|This build has no window)" --load-world absent.world --record film.gif
     --seconds 1 --speed 4 --brain)
 takes_up_to("(Cannot read absent.world|This build has no window)" --load-world absent.world --frames 1)
+takes_up_to("Cannot read absent.evo" --open-world --send absent.evo --seconds 1)
+takes_up_to("--send FILE sends a creature into a stored world" --send absent.evo --seconds 1)
 takes_up_to("--tournament needs at least three" --tournament a b --seconds 1 --seed 3 --habitat rift --imitation
     --experience --tools --patches)
 takes_up_to("--reward needs --brain-kind mind" --speed-table --seed 3 --seconds 1 --brain-kind reflex --reward 0.05

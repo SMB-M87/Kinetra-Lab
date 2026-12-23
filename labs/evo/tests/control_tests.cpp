@@ -197,6 +197,30 @@ TEST_CASE("a run with every tool and every rule replays frame by frame on the st
     replays(played(open_world), open_world);
 }
 
+TEST_CASE("a newcomer sent by a command walks in, and the run replays with it (#615)") {
+    const auto made = open_world();
+    const auto code = evo::newcomer_text("", made->application().world().creatures().front());
+    const auto newcomer = evo::read_newcomer("Yara II " + code);
+    Session session(open_world);
+    session.done("step 7");
+    session.done(evo::send_command(newcomer));
+    REQUIRE(session.world().arrivals()[0]);
+    CHECK(session.world().arrivals()[0]->name == "Yara II");
+    CHECK(session.world().tally().newcomers == evo::newcomer_count);
+    session.done("step 120");
+    const auto recorded = session.end();
+    REQUIRE(recorded.record.commands.size() >= 3);
+    const auto again = open_world();
+    CHECK(kinetra_lab::replay_run(*again, recorded.record, std::nullopt, nullptr).passed());
+    CHECK(again->fingerprint() == recorded.run->fingerprint());
+
+    refused(*made, "send Yara", "usage: send <name> <code>");
+    refused(*made, "send Yara EVO1-abc", "Invalid creature code");
+    for (std::size_t line = 0; line < evo::newcomer_lines; ++line)
+        made->application().send(newcomer);
+    refused(*made, evo::send_command(newcomer), "no tribe left");
+}
+
 TEST_CASE("each command Evo cannot obey is refused with its reason and changes nothing (#1203)") {
     const auto run = settlers();
     for (const auto &[line, reason] : std::vector<std::pair<std::string, std::string_view>>{

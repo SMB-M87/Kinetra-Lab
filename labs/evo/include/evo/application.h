@@ -4,6 +4,7 @@
 #include "evo/hand.h"
 #include "evo/ladder.h"
 #include "evo/lineage.h"
+#include "evo/newcomer.h"
 #include "evo/observatory.h"
 #include "evo/overlays.h"
 #include "evo/rules.h"
@@ -181,6 +182,7 @@ class Application {
     std::string_view name_of(std::uint32_t id) const;
     std::string_view selected_name() const;
     void rename_selected(std::string_view text);
+    void send(const Newcomer &newcomer);
     bool camera_locked() const { return camera_locked_; }
     void clear_selection() {
         selected_.reset();
