@@ -31,6 +31,8 @@
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
+#include "skatepark/presentation/session.h"
+#include "skatepark/presentation/theme.h"
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/log.h>
@@ -79,6 +81,7 @@ constexpr std::size_t dotio_row = static_cast<std::size_t>(Variant::dotio);
 constexpr std::size_t demo_row = static_cast<std::size_t>(Variant::demo);
 constexpr std::size_t evo_row = static_cast<std::size_t>(Variant::evo);
 constexpr std::size_t reversi_row = static_cast<std::size_t>(Variant::reversi);
+constexpr std::size_t skatepark_row = static_cast<std::size_t>(Variant::skatepark);
 constexpr std::size_t i4sim_row = static_cast<std::size_t>(Variant::i4sim);
 kinetra::Vec2 card_point(const kinetra::LaunchMenu &menu, kinetra::Vec2 viewport, std::size_t slot) {
     return menu.layout(viewport).card(slot).center();
@@ -101,17 +104,19 @@ bool same(kinetra::Color first, kinetra::Color second) {
 
 TEST_CASE("the registrations follow the variant order") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    REQUIRE(registrations.size() == 5);
+    REQUIRE(registrations.size() == 6);
     CHECK(registrations[std::size_t(Variant::demo)].choice.name == "DEMO");
     CHECK(registrations[std::size_t(Variant::dotio)].choice.name == "DOTIO");
     CHECK(registrations[std::size_t(Variant::i4sim)].choice.name == "I4SIM");
     CHECK(registrations[std::size_t(Variant::evo)].choice.name == "EVO");
     CHECK(registrations[std::size_t(Variant::reversi)].choice.name == "REVERSI");
+    CHECK(registrations[std::size_t(Variant::skatepark)].choice.name == "SKATEPARK");
 }
 
 TEST_CASE("every lab registers its own look, Calm with an accent of its own") {
     namespace ui = kinetra::ui;
-    const std::array looks{demo::theme(), dotio::theme(), i4sim::theme(), evo::theme(), reversi::theme()};
+    const std::array looks{demo::theme(), dotio::theme(),   i4sim::theme(),
+                           evo::theme(),  reversi::theme(), skatepark::theme()};
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     REQUIRE(registrations.size() == looks.size());
     std::array<kinetra::Color, looks.size()> accents{};
@@ -227,7 +232,7 @@ void check_card_stills(const kinetra::LaunchChoice &choice, std::string_view lab
 
 TEST_CASE("every card of a lab's pages shows its own still, and every still has a card") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    constexpr std::array<std::string_view, 5> labs{"demo", "dotio", "i4sim", "evo", "reversi"};
+    constexpr std::array<std::string_view, 6> labs{"demo", "dotio", "i4sim", "evo", "reversi", "skatepark"};
     std::vector<std::string> names;
     for (std::size_t lab = 0; lab < labs.size(); ++lab) {
         const auto &choice = registrations.at(lab).choice;
@@ -333,6 +338,26 @@ TEST_CASE("REVERSI is on the menu's second page, and its page starts a game agai
     const auto session = registrations[reversi_row].create(camera, picked->configuration);
     REQUIRE(session);
     CHECK(session->title() == "Reversi");
+}
+
+TEST_CASE("SKATEPARK is on the menu's second page, and its card starts the ride") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const kinetra::Vec2 viewport{1280, 800};
+    kinetra::LaunchMenu menu(kinetra::SessionHost(launcher::applications(options)).choices());
+    kinetra::SyntheticInput input;
+    CHECK_FALSE(pick(menu, input, viewport, skatepark_row));
+    CHECK(menu.page_title() == "SKATEPARK");
+    const auto picked = pick(menu, input, viewport, 0);
+    REQUIRE(picked);
+    CHECK(picked->application == skatepark_row);
+    CHECK(launcher::selection(Variant::skatepark, options).application == skatepark_row);
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    const auto session = registrations[skatepark_row].create(camera, picked->configuration);
+    const auto *ride = dynamic_cast<const skatepark::RideSession *>(session.get());
+    REQUIRE(ride);
+    CHECK(ride->view() == skatepark::RideView::behind);
 }
 
 TEST_CASE("REVERSI plays the seed the launcher was given, with Black for you, at every start") {
@@ -551,7 +576,7 @@ TEST_CASE("the place that is filled on the map from the start is the one its car
 
 TEST_CASE("every card of a lab's page starts a configuration and says what") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    for (const auto app : {demo_row, dotio_row, i4sim_row, evo_row, reversi_row}) {
+    for (const auto app : {demo_row, dotio_row, i4sim_row, evo_row, reversi_row, skatepark_row}) {
         const auto &choice = registrations[app].choice;
         CAPTURE(choice.name);
         REQUIRE_FALSE(choice.entries.empty());
@@ -1819,8 +1844,8 @@ TEST_CASE("MY DATA's EXPORT names the file a browser refused, keeps the data and
     CHECK(files->downloads[0].second == kinetra_lab::export_bundle(*store).text);
 }
 
-TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo and Reversi keep "
-          "their stills" *
+TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo, Reversi "
+          "and Skatepark keep their stills" *
           doctest::test_suite("long")) {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
@@ -1830,7 +1855,7 @@ TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing,
         demo::scene_json(demo::builtin_layout(demo::Scenario::gravity), "Mine", "A person's scene"));
     const auto before = options.store->entries();
     const auto registrations = launcher::applications(options);
-    REQUIRE(registrations.size() == reversi_row + 1);
+    REQUIRE(registrations.size() == skatepark_row + 1);
     kinetra::SyntheticInput input;
     for (std::size_t application = 0; application < registrations.size(); ++application) {
         const auto &registration = registrations[application];
@@ -1982,7 +2007,7 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
     launcher::Options options{0, 42, 0};
     options.my_data = true;
     auto registrations = launcher::applications(options);
-    REQUIRE(registrations.size() == 5);
+    REQUIRE(registrations.size() == 6);
     const std::vector<std::pair<std::size_t, std::size_t>> starts{{std::size_t(Variant::demo), 0},
                                                                   {std::size_t(Variant::dotio), 0},
                                                                   {std::size_t(Variant::i4sim), 1},
@@ -2034,11 +2059,9 @@ kinetra_lab::Session *lab_session(kinetra::Session &session) {
     return dynamic_cast<kinetra_lab::Session *>(lab);
 }
 
-const std::vector<std::tuple<std::size_t, std::size_t, std::string>> lab_starts{{demo_row, 0, "demo"},
-                                                                                {dotio_row, 0, "dotio"},
-                                                                                {i4sim_row, 1, "i4sim"},
-                                                                                {evo_row, 0, "evo"},
-                                                                                {reversi_row, 0, "reversi"}};
+const std::vector<std::tuple<std::size_t, std::size_t, std::string>> lab_starts{
+    {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"},     {i4sim_row, 1, "i4sim"},
+    {evo_row, 0, "evo"},   {reversi_row, 0, "reversi"}, {skatepark_row, 0, "skatepark"}};
 }
 
 TEST_CASE("every lab has an explain card for each row of its settings panel, VOLUME included (#355)") {
@@ -2071,7 +2094,9 @@ TEST_CASE("every lab has an explain card for each row of its settings panel, VOL
         const auto debug_rows = {"statistics", "debug_mode", "frame_times", "sim_controls", "debug_controls"};
         for (const auto *label : debug_rows) {
             CAPTURE(label);
-            CHECK(shown.contains(lab + ".settings." + label) == (row != reversi_row));
+            const bool has =
+                row == skatepark_row ? std::string_view(label) == "frame_times" : row != reversi_row;
+            CHECK(shown.contains(lab + ".settings." + label) == has);
         }
     }
 }
@@ -2350,7 +2375,7 @@ struct LabPage {
 };
 
 std::vector<std::string> help_sections(std::string_view lab) {
-    if (lab == "reversi")
+    if (lab == "reversi" || lab == "skatepark")
         return {"controls"};
     return {"sim_controls", "debug_controls"};
 }
@@ -2887,7 +2912,11 @@ TEST_CASE("every lab's cards page explains MY DATA's rows") {
     options.my_data = true;
     auto registrations = launcher::applications(options);
     const std::vector<std::tuple<std::size_t, std::size_t, std::string>> labs{
-        {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"}, {i4sim_row, 1, "i4sim"}, {reversi_row, 0, "reversi"}};
+        {demo_row, 0, "demo"},
+        {dotio_row, 0, "dotio"},
+        {i4sim_row, 1, "i4sim"},
+        {reversi_row, 0, "reversi"},
+        {skatepark_row, 0, "skatepark"}};
     for (const auto &[lab, configuration, name] : labs) {
         CAPTURE(name);
         kinetra::Camera2D camera;

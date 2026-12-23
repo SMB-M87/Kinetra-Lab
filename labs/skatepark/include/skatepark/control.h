@@ -48,6 +48,9 @@ inline kinetra::ControlValue observation(const Rider &rider) {
                                   {"airborne", rider.airborne()},
                                   {"backwards", state.travel < 0},
                                   {"stance", std::string(name(state.stance))},
+                                  {"grinding", rider.grinding()},
+                                  {"trick", name(state.tricks.last)},
+                                  {"tricks", static_cast<double>(state.tricks.landed)},
                                   {"pops", static_cast<double>(state.pops)},
                                   {"falls", static_cast<double>(state.falls)}};
 }

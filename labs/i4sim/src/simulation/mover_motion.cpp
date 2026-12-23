@@ -1,4 +1,5 @@
 #include "i4sim/simulation/detail/mover_motion.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <kinetra/simulation/math.h>
@@ -60,7 +61,9 @@ void Arrive::run(MoverStep &step) const {
     if (!controlled && m.route.route().size() == 1 &&
         distance(m.body.position, m.destination) < goals.motion.scaled(arrival_distance_mm) &&
         length(m.body.velocity) < goals.motion.stop_speed &&
-        goals.floor.grid().clear(m.body.position, m.destination, m.body.half_extents) && [&] {
+        goals.floor.grid().clear(m.body.position, m.destination, m.body.half_extents,
+                                 route_ties(goals.motion.settings)) &&
+        [&] {
             Body parked = m.body;
             parked.position = m.destination;
             auto touches = [&](const Body &other) {

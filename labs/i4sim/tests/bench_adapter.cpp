@@ -70,9 +70,14 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
     const auto object = nlohmann::json::parse(json, nullptr, false);
     if (!object.is_object())
         throw std::runtime_error(context + " must be a JSON object");
-    for (const auto &item : object.items())
-        throw std::runtime_error("Unknown property in " + context + ": " + item.key());
     NumericsSettings settings;
+    for (const auto &item : object.items()) {
+        if (item.key() != "routeTiesByTravel")
+            throw std::runtime_error("Unknown property in " + context + ": " + item.key());
+        if (!item.value().is_boolean())
+            throw std::runtime_error(context + "." + item.key() + " must be true or false");
+        settings.route_ties_by_travel = item.value().get<bool>();
+    }
     return settings;
 }
 
