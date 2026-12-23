@@ -63,7 +63,7 @@ Four things decide which variant is better; they are in [the comparison](#the-co
 
 The others help to understand a result.
 
-**Who touched whom.** `agent_contact_episodes`, `player_contact_episodes` and `prop_contact_episodes` split the contacts. `contact_pair_s` is how long they lasted, and `deepest_overlap` how deep the worst one was.
+**Who touched whom.** `agent_contact_episodes`, `player_contact_episodes` and `prop_contact_episodes` split the contacts. `contact_pair_s` is how long they lasted, and `deepest_overlap` how deep the worst one was. `clearance_shortfall` looks at agents that come too close, touching or not: the most, in units, that the gap between two of them fell short of the clearance ([what it is for](Demo-tests-checks#does-the-check-itself-work)).
 
 **How trips went.** `legs_timed_out` counts those that did not arrive within 20 seconds. `formation_error` and `slot_error` tell how far the agents of Fleet and Swarm are from their place. `turning_per_unit`, `peak_curvature`, `path_length_ratio` with its count `measured_legs`, and `smoothing_fallbacks` describe [how smooth the paths are](Demo-tests-paths#smoother-paths).
 

@@ -79,13 +79,15 @@ Dotio and Evo have no usual verdict, so their experiments compare only when they
 
 ## Checking that a gate can fail
 
-A gate that never fails proves nothing. It might be measuring the wrong thing. So the gates that guard the promise "bodies do not touch" are tested with the promise broken on purpose.
+A gate that never fails proves nothing. It might be measuring the wrong thing. So the gates that guard the promise of the guaranteed avoidance, that bodies stay apart, are tested with the promise broken on purpose.
 
 Each of i4sim and Demo has a `guarantee-mutation.json`. It runs the lab's guaranteed avoidance beside two deliberate faults in it, switched on by `guaranteeMutation` in the variant:
 
 - **`drop_hard_constraint`** forgets the most urgent rule each time a body picks its speed.
 - **`minimax_relaxation`** lets all rules bend equally when they cannot all be kept, instead of holding the hard ones.
 
-The correct version must pass the contact gate, and each fault must fail it. So the experiment as a whole ends with exit code 1, and that is the result you want.
+The correct version must pass every gate that guards the promise, and each fault must fail the one that measures it most directly. In i4sim that is the time in contact, `steering_contact_s`. In Demo it is `clearance_shortfall`: how far the gap between two agents falls short of the room they promise each other. A fault can eat into that room long before anybody touches, so a gate on contacts alone can miss it. Demo keeps its contact gate beside it.
+
+Either way the experiment as a whole ends with exit code 1, and that is the result you want.
 
 The full check takes thirty seeds and is run by hand. CTest runs a short form of it, `kinetra_bench_guarantee_mutation:<lab>`. That takes a few seconds in a release build and minutes under the sanitizers, which is why its time limit is 900 seconds. These tests carry the label `gate`, so that the [coverage](Tools-coverage#what-it-counts) run can leave them out. What the guarantee itself is, is on the labs' pages: [i4sim](I4sim-tests-checks#guarantee-check) and [Demo](Demo-tests-checks#the-guarantee).
