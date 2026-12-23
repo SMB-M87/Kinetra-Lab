@@ -37,11 +37,16 @@ std::uint32_t dotio_seed(std::uint64_t seed) {
 class AgentEpisode final : public kinetra::EpisodeRun {
   public:
     AgentEpisode(std::uint64_t seed, Difficulty difficulty, AgentPolicy policy)
-        : run_(dotio_seed(seed), difficulty), seed_(seed), difficulty_(difficulty), policy_(policy) {}
+        : AgentEpisode(std::make_unique<ControlledRun>(dotio_seed(seed), difficulty), seed, difficulty,
+                       policy) {}
 
-    kinetra::ControlTarget target() override { return run_.target(); }
-    void frame() override { run_.frame(); }
-    std::uint64_t fingerprint() const override { return run_.fingerprint(); }
+    kinetra::ControlTarget target() override { return run_->target(); }
+    void frame() override { run_->frame(); }
+    std::uint64_t fingerprint() const override { return run_->fingerprint(); }
+    std::unique_ptr<kinetra::EpisodeRun> branch(std::uint64_t dice) const override {
+        return std::unique_ptr<kinetra::EpisodeRun>(
+            new AgentEpisode(run_->branch(static_cast<std::uint32_t>(dice)), seed_, difficulty_, policy_));
+    }
     kinetra::RunRecord header() const override {
         return {.kind = std::string(record_kind),
                 .version = record_version,
@@ -52,7 +57,11 @@ class AgentEpisode final : public kinetra::EpisodeRun {
     }
 
   private:
-    ControlledRun run_;
+    AgentEpisode(std::unique_ptr<ControlledRun> run, std::uint64_t seed, Difficulty difficulty,
+                 AgentPolicy policy)
+        : run_(std::move(run)), seed_(seed), difficulty_(difficulty), policy_(policy) {}
+
+    std::unique_ptr<ControlledRun> run_;
     std::uint64_t seed_;
     Difficulty difficulty_;
     AgentPolicy policy_;
