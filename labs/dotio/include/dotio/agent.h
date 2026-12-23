@@ -105,7 +105,7 @@ AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weight
 
 struct LookAhead {
     std::size_t dice = 1;
-    std::uint64_t hold_ticks = 6;
+    std::uint64_t hold_ticks = agent_decision_ticks;
     std::uint64_t horizon_ticks = 60;
     std::size_t shots = 2;
     double health_worth = 1;

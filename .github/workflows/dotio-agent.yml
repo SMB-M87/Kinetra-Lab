@@ -9,7 +9,7 @@ on:
         options: [rules, lookahead]
         default: rules
       difficulty:
-        description: "Difficulty to train, or all four"
+        description: "Difficulty to train, or all four; with the player lookahead, all plays only legendary"
         type: choice
         options: [legendary, hard, medium, easy, all]
         default: legendary

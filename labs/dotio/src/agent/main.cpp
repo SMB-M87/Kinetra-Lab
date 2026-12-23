@@ -112,8 +112,9 @@ int run(const Options &options) {
         seeds.push_back(seed);
     const auto settings =
         dotio::agent_settings(seeds, options.cap_seconds, options.jobs, options.decision_ticks);
-    const auto results = kinetra::run_episodes(dotio::dotio_episodes(options.difficulty, options.policy),
-                                               dotio::agent_policy(options.policy, weights), settings);
+    const auto results = kinetra::run_episodes(
+        dotio::dotio_episodes(options.difficulty, options.policy),
+        dotio::agent_policy(options.policy, weights, {.hold_ticks = options.decision_ticks}), settings);
 
     std::vector<dotio::AgentScore> scores;
     std::ostringstream lines;

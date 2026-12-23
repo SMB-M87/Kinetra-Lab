@@ -1017,7 +1017,8 @@ TEST_CASE("looking ahead plays each future to its horizon and no further, the tr
         std::vector<std::uint64_t> steps;
     };
     for (const auto &each : {Lengths{6, 60, std::vector<std::uint64_t>(10, 6)}, Lengths{6, 20, {6, 6, 6, 2}},
-                             Lengths{30, 10, {10}}, Lengths{1, 1, {1}}, Lengths{12, 18, {12, 6}}}) {
+                             Lengths{30, 10, {10}}, Lengths{1, 1, {1}}, Lengths{12, 18, {12, 6}},
+                             Lengths{12, 42, {12, 12, 12, 6}}, Lengths{3, 10, {3, 3, 3, 1}}}) {
         CAPTURE(each.hold);
         CAPTURE(each.horizon);
         const ToyRound round([](const ToyFirst &, std::uint64_t, std::uint64_t) { return ToyState{}; }, {});

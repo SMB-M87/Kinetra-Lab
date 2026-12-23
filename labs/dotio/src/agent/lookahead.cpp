@@ -54,7 +54,7 @@ double played_worth(const kinetra::EpisodeChannel &channel, const kinetra::Contr
     auto seen = observed(*branch);
     while (branch->tick() < end && !over(seen)) {
         send(*branch, rule_turn(seen, weights, held->go), held);
-        branch->ask("step " + std::to_string(std::min(agent_decision_ticks, end - branch->tick())));
+        branch->ask("step " + std::to_string(std::min(look.hold_ticks, end - branch->tick())));
         seen = observed(*branch);
     }
     return branch_worth(before, seen, branch->tick() - start, look);
