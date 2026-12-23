@@ -1,6 +1,6 @@
 # Making your own scenes for Demo
 
-You can make a scene for Demo yourself, in a text editor, without building anything. A scene is a small file that says where the walls are, where you start, and where the agents walk. Change a number, start it again, and you see what it does. This page gives an example, all the fields, and what to do if the file does not work.
+You can make a scene for Demo yourself, in a text editor, without building anything. A scene is a small file that says where the walls are, where you start, and where the agents walk. Change a number, start it again, and you see what it does. A scene can also let groups of agents come in, walk and leave; that has [a page of its own](Demo-scenes-waves). This page gives an example, all the fields, and what to do if the file does not work.
 
 ## Table of contents
 
@@ -12,6 +12,8 @@ You can make a scene for Demo yourself, in a text editor, without building anyth
 - [Where your scenes live](#where-your-scenes-live)
 
 [Demo](Demo) · [Launcher](Launcher) · [Labs](Labs) · [Documentation index](Home)
+
+Subpage: [Waves in a Demo scene file](Demo-scenes-waves)
 
 ## Start from an example
 
@@ -69,7 +71,7 @@ Read it like this. There are eight agents, four at the left (`x` is -8) and four
 
 Positions are `[x, y]` in units of the world, with the middle of the field at `[0, 0]`. The field runs from `[-22, -14]` to `[22, 14]`, with a wall around it that you do not have to make. An agent of the usual size is a little over one unit wide.
 
-`format` and `version` have to be there as in the example. `name` and `summary` are shown to whoever plays it.
+`format` and `version` have to be there. The newest version is 2, the one with [waves](Demo-scenes-waves); a file of version 1, like this one, works as well. `name` and `summary` are shown to whoever plays it.
 
 ## All fields
 
@@ -77,12 +79,13 @@ These go inside `data`. Leave out what you do not need.
 
 | Field | Meaning | Limits |
 | --- | --- | --- |
-| `agents` | Where each agent begins | At most 200, inside the field |
+| `agents` | Where each agent begins; not needed in a scene that only has waves | At most 200, inside the field |
 | `player` | Where you begin | Inside the field; `[-20, -12]` if you leave it out |
 | `radius` | How large every agent is, from its middle to its edge | 0.2 to 2; 0.55 if you leave it out |
 | `props` | `true` for the ramps and falling shapes of the scene Gravity | `false` if you leave it out |
 | `walls` | A list of boxes and circles | At most 200, with their middle inside the field |
 | `script` | What the agents do; without it they wait for you to send them | One of the three below |
+| `rules` | The [waves](Demo-scenes-waves): groups that enter, walk past their stops and leave | At most 32 |
 
 A wall is a box, `{"box": [x, y], "half": [w, h]}`, or a circle, `{"circle": [x, y], "radius": r}`. Notice `half`: it is the distance from the middle to the edge, so a box with `[0.5, 6.25]` is 1 wide and 12.5 high. `half` goes from 0.01 to 44 by 28, `radius` from 0.01 to 28.
 
@@ -117,10 +120,11 @@ A problem begins with its place in the file, and then says what is wrong. Counti
 | `/data/agents/3: [30,0] is outside the field` | The fourth agent (counting from 0) is placed outside the field |
 | `/data/warp: is not a known field` | A name the format does not have, often a typo; a misspelt name is never silently ignored |
 | `/data/script/shuttle/stops: ...` | The script and the agents do not match, such as a list of stops per agent |
+| `/data/rules/0/enter/stops: is missing` | The first wave has no stops ([more on waves](Demo-scenes-waves#mistakes-in-a-wave)) |
 | `line 4, column 12: ...` | The file is no valid JSON there, such as a missing comma |
 | `/format: ...` | The file is not a Demo scene, such as Dotio's balance file of an older version |
 
-You get all problems at once, so you can solve them in one go. A misspelled name is never skipped in silence: you would only wonder why nothing changes. A file made for a newer version of the program is refused too. The program never changes your file.
+You get all problems at once, so you can solve them in one go. A misspelled name is never skipped in silence: you would only wonder why nothing changes. A file made for a newer version of the program is refused too, with `/version: 3 is newer than this build reads (2)`. The program never changes your file.
 
 ## Where your scenes live
 
