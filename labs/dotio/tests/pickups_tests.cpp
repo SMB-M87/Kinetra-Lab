@@ -928,7 +928,7 @@ TEST_CASE(
                crate.body.position.x < 11000;
     });
     REQUIRE(found != crates.end());
-    const auto struck = *found;
+    const math::GridEntry struck{found->row, found->column};
     const auto index_of = [&] {
         return std::size_t(std::ranges::find_if(crates,
                                                 [&](const Crates::Crate &crate) {
