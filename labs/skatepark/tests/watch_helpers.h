@@ -8,6 +8,7 @@
 #include "skatepark/presentation/appearance.h"
 #include "skatepark/presentation/crowd.h"
 #include "skatepark/presentation/park_model.h"
+#include "skatepark/presentation/session.h"
 #include "skatepark/presentation/surroundings_model.h"
 #include "skatepark/presentation/watch_screen.h"
 #include "skatepark/presentation/watch_session.h"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <random>
 #include <string_view>
@@ -106,6 +108,37 @@ struct Viewer {
 
     Lent lent;
     std::unique_ptr<WatchSession> session;
+    kinetra_lab::testing::TouchSession touch;
+};
+
+struct Player {
+    explicit Player(kinetra::Vec2 viewport = desktop)
+        : session(create_session(watched_park(), {.place = {-9, 0}})), touch{*session, {}} {
+        touch.camera.viewport = viewport;
+        touch.frames();
+    }
+    void tap(kinetra::Key key) {
+        touch.input.tap(key);
+        touch.frames();
+    }
+    void press(std::initializer_list<kinetra::Key> keys) {
+        for (const kinetra::Key key : keys)
+            touch.input.press(key);
+        touch.frames(2);
+        for (const kinetra::Key key : keys)
+            touch.input.release(key);
+        touch.frames(2);
+    }
+    void press(kinetra::Vec2 at, bool by_finger) {
+        if (by_finger)
+            touch.input.touch_tap(5, at);
+        else
+            touch.input.move_to(at).click();
+        touch.frames();
+    }
+    bool watching() const { return session->watch() != nullptr; }
+
+    std::unique_ptr<RideSession> session;
     kinetra_lab::testing::TouchSession touch;
 };
 
