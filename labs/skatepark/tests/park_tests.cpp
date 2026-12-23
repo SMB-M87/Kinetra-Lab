@@ -3,6 +3,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstddef>
+#include <string>
 
 using namespace skatepark;
 
@@ -209,8 +211,9 @@ TEST_CASE("A part cannot run through a bench that is the highest piece of its fu
     auto through = beside;
     through.push_back(ledge({-2.25f, 0}, 0.5f));
     const auto problems = park_problems(through);
-    REQUIRE(problems.size() == 1);
+    REQUIRE(problems.size() == 2);
     CHECK(problems.front().text == "funbox and ledge take the same place");
+    CHECK(problems.back().text == "ledge hangs over the edge of the platform");
 }
 
 TEST_CASE("The ground beside the bench and the ledge of a funbox is free, and the pieces are not") {
@@ -244,7 +247,9 @@ TEST_CASE("A raised funbox stands on what is under one of its pieces, not under 
     REQUIRE(problems.size() == 1);
     CHECK(problems.front().text == "funbox stands on nothing");
     below.place = {-1.75f, 0};
-    CHECK(park_problems({below, raised}).empty());
+    const auto on_its_bench = park_problems({below, raised});
+    REQUIRE(on_its_bench.size() == 1);
+    CHECK(on_its_bench.front().text == "funbox hangs over the edge of the platform");
 }
 
 TEST_CASE("A down ledge from a pad on a platform may end exactly on the ground, whatever the rounding") {
@@ -264,4 +269,125 @@ TEST_CASE("A down ledge from a pad on a platform may end exactly on the ground, 
                                     {Size::drop, 0.23f}}};
     CHECK(down_ledge.base < 0.23f);
     CHECK(park_problems({ground(), low, pad, down_ledge}).empty());
+}
+
+TEST_CASE("A part that hangs partly over an edge is refused, on every side and at every turn") {
+    for (int turn = 0; turn < turns; ++turn) {
+        CAPTURE(turn);
+        auto floor = platform({0, 0});
+        floor.turn = turn;
+        const auto ledge_at = [&](kinetra::Vec2 local) {
+            auto upper = ledge(in_park(floor, local), 1);
+            upper.turn = turn;
+            return park_problems({floor, upper});
+        };
+        for (const kinetra::Vec2 inside : {kinetra::Vec2{2, 0}, {-2, 0}, {0, 2.75f}, {0, -2.75f}, {2, 2.75f}})
+            CHECK(ledge_at(inside).empty());
+        for (const kinetra::Vec2 over :
+             {kinetra::Vec2{2.1f, 0}, {-2.1f, 0}, {0, 2.85f}, {0, -2.85f}, {2.1f, 2.85f}}) {
+            const auto problems = ledge_at(over);
+            REQUIRE(problems.size() == 1);
+            CHECK(problems.front().part == 1);
+            CHECK(problems.front().other == 0);
+            CHECK(problems.front().text == "ledge hangs over the edge of the platform");
+        }
+    }
+    auto across = ledge({2.4f, 2.4f}, 1);
+    CHECK(park_problems({platform({0, 0}), across}).size() == 1);
+    across.turn = 1;
+    CHECK(park_problems({platform({0, 0}), across}).size() == 1);
+    across.place = {2, 2};
+    CHECK(park_problems({platform({0, 0}), across}).empty());
+}
+
+TEST_CASE("A part may stand on two platforms that touch, and not over the gap between two") {
+    for (int turn = 0; turn < turns; ++turn) {
+        CAPTURE(turn);
+        auto across = ledge({3, 0}, 1);
+        across.turn = turn;
+        CHECK(park_problems({platform({0, 0}), platform({6, 0}), across}).empty());
+        CHECK(park_problems({platform({0, 0}), platform({6.2f, 0}), across}).size() == 1);
+    }
+    auto large = platform({3, 0}, 1);
+    CHECK(park_problems({platform({0, 0}), platform({6, 0}), large}).empty());
+    large.place = {3, 3};
+    CHECK(park_problems({platform({0, 0}), platform({6, 0}), large}).size() == 1);
+    CHECK(park_problems({platform({0, 0}), platform({6, 0}), platform({0, 6}), platform({6, 6}), large})
+              .empty());
+}
+
+TEST_CASE("A down rail that is shifted along or off its slope, longer or shorter is refused") {
+    const Part stairs{.kind = PartKind::stairs,
+                      .sizes = {{Size::length, 2}, {Size::width, 4}, {Size::height, 1}, {Size::steps, 5}}};
+    for (const auto &slope : {bank({0, 0}), stairs})
+        for (int turn = 0; turn < turns; ++turn) {
+            CAPTURE(name(slope.kind));
+            CAPTURE(turn);
+            auto turned = slope;
+            turned.turn = turn;
+            const auto rail_at = [&](kinetra::Vec2 local, float run) {
+                auto rail = down_rail(in_park(turned, local), 1);
+                rail.turn = turn;
+                rail.sizes[Size::run] = run;
+                return park_problems({ground(), turned, rail});
+            };
+            CHECK(rail_at({0, 0}, 2).empty());
+            CHECK(rail_at({0, 1.9f}, 2).empty());
+            for (const float along : {-1.f, -0.1f, 0.1f, 1.f}) {
+                const auto problems = rail_at({along, 0}, 2);
+                REQUIRE_FALSE(problems.empty());
+                CHECK(problems.front().part == 1);
+                CHECK(problems.front().other == 2);
+                CHECK(problems.front().text ==
+                      "down rail does not follow the " + std::string(name(slope.kind)));
+            }
+            CHECK_FALSE(rail_at({0, 0}, 2.5f).empty());
+            CHECK_FALSE(rail_at({0.25f, 0}, 2.5f).empty());
+            CHECK_FALSE(rail_at({-0.25f, 0}, 1.5f).empty());
+            const auto beside = rail_at({0, 2}, 2);
+            REQUIRE_FALSE(beside.empty());
+            CHECK(beside.front().text ==
+                  "down rail hangs over the edge of the " + std::string(name(slope.kind)));
+        }
+}
+
+TEST_CASE("A down rail follows the slope of a bank with a deck, and not its deck") {
+    auto decked = bank({0, 0});
+    decked.sizes[Size::deck] = 1;
+    CHECK(park_problems({decked, down_rail({0.5f, 0}, 1)}).empty());
+    CHECK_FALSE(park_problems({decked, down_rail({0, 0}, 1)}).empty());
+}
+
+TEST_CASE("A down ledge needs its floor below its flat part and may not end in the air") {
+    const Part down_ledge{
+        .kind = PartKind::down_ledge,
+        .place = {3, 0},
+        .base = 1,
+        .sizes = {
+            {Size::length, 2}, {Size::run, 2}, {Size::width, 0.5f}, {Size::height, 0.5f}, {Size::drop, 1}}};
+    CHECK(park_problems({platform({0, 0}), bank({4, 0}), down_ledge}).empty());
+    const auto no_floor = park_problems({bank({4, 0}), down_ledge});
+    REQUIRE(no_floor.size() == 1);
+    CHECK(no_floor.front().text == "down ledge hangs over the edge of the bank");
+    auto high = platform({0, 0});
+    high.sizes[Size::height] = 2;
+    auto raised = down_ledge;
+    raised.base = 2;
+    const auto in_the_air = park_problems({high, raised});
+    REQUIRE(in_the_air.size() == 1);
+    CHECK(in_the_air.front().text == "down ledge ends in the air");
+    CHECK(park_problems({high, platform({6, 0}), raised}).empty());
+}
+
+TEST_CASE("A park with more parts than the budget is refused, and one with as many is not") {
+    Park park;
+    for (int at = 0; park.size() < most_parts; ++at) {
+        const int row = at / 20;
+        park.push_back(ledge({static_cast<float>(at % 20) * 3, static_cast<float>(row) * 3}));
+    }
+    CHECK(park_problems(park).empty());
+    park.push_back(ledge({0, 90}));
+    const auto problems = park_problems(park);
+    REQUIRE(problems.size() == 1);
+    CHECK(problems.front().text == "the park is full: it holds at most 200 parts");
 }

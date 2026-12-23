@@ -49,7 +49,7 @@ struct ReportStall {
     StallReason reason{StallReason::unknown};
     std::optional<std::size_t> blocker{};
     Vec2 position{};
-    std::string near;
+    std::string near{};
 };
 
 struct RunReport {

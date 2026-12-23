@@ -23,7 +23,9 @@ inline constexpr std::string_view report_button_card = "i4sim.report.button";
 inline constexpr std::string_view report_button_label = "REPORT";
 
 std::string clock_text(double seconds);
-kinetra::ui::EndScreen end_report_screen(const RunReport &report);
+kinetra::ui::EndScreen end_report_screen(const RunReport &report, bool stall_causes = true);
+kinetra::ui::EndScreen fitted_report_screen(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
+                                            const RunReport &report);
 kinetra::ui::Rect report_button_rect(kinetra::GifButton gif = kinetra::GifButton::hidden);
 std::optional<kinetra::ui::Rect> busiest_view(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
                                               const kinetra::ui::EndScreen &screen);

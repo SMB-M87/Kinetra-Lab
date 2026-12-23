@@ -24,18 +24,18 @@ inline constexpr float share_of_rock = 0.2f, share_of_food = 1;
 
 namespace in_radii {
 inline constexpr float tool_stone = 0.28f, loose_wood = 0.3f, loose_stone = 0.32f;
-inline constexpr float pile = 0.5f, hearth = 0.4f, flame = 0.9f, flame_core = 1;
-inline constexpr float hut = 1.6f, roof = 0.7f, kiln = 1.8f, kiln_mouth = 0.9f;
-inline constexpr float mine = 1.1f, shaft = 1.2f, post = 0.5f, mine_beam = 0.3f;
-inline constexpr float engine = 1.2f, engine_wheel = 0.76f, engine_hub = 0.86f;
+inline constexpr float pile = 0.54f, hearth = 0.42f, flame = 0.9f, flame_core = 0.96f;
+inline constexpr float hut = 1.6f, roof = 0.7f, kiln = 1.8f, kiln_mouth = 0.88f;
+inline constexpr float mine = 1.12f, shaft = 1.2f, post = 0.5f, mine_beam = 0.3f;
+inline constexpr float engine = 1.24f, engine_wheel = 0.76f, engine_hub = 0.86f;
 inline constexpr float smoke_above = 0.5f, highest_smoke = 5.1f;
-inline constexpr float cart = 0.6f, cart_wheel = 0.4f;
-inline constexpr float limb = 0.25f, rim = 0.5f, body = 0.85f, hollow = 0.93f, mark = 0.97f;
-inline constexpr float spark = 1, eye_base = 0.84f, eye = 1.1f;
+inline constexpr float cart = 0.63f, cart_wheel = 0.4f;
+inline constexpr float limb = 0.248f, rim = 0.504f, body = 0.848f, hollow = 0.924f, mark = 0.97f;
+inline constexpr float spark = 1, eye_base = 0.84f, eye = 1.108f;
 inline constexpr float carried_above = 0.25f, carried = 0.3f, load = 0.3f;
 }
 
-inline constexpr float between_creatures = 0.004f;
+inline constexpr float lowest_creature_step = 0.001f, between_creatures = 0.004f;
 inline constexpr std::uint32_t creature_steps = 16;
 }
 
@@ -108,7 +108,7 @@ struct GroundSolid {
     bool is_round() const { return kind == GroundKind::rock || kind == GroundKind::food; }
 };
 std::vector<GroundSolid> ground_solids(const World &world, TerrainLook &look, kinetra::Aabb floor);
-std::vector<GroundSolid> revealed_solids(const World &world, kinetra::Aabb floor);
+std::vector<GroundSolid> revealed_solids(const World &world, kinetra::Aabb floor, float margin = 0);
 void stand(kinetra::SolidPicker &picker, const GroundSolid &solid);
 
 std::optional<kinetra::Aabb> pile_box(const Camp &camp, const WorldSettings &settings);

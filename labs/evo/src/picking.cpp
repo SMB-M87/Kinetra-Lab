@@ -28,6 +28,7 @@ constexpr float lean_shift = 0.3f, tail_bend = 0.8f;
 CreatureRise creature_rise(const Creature &creature, const WorldSettings &settings) {
     const float radius = settings.creature_radius * creature.body.size * scale_of(creature.body).width;
     const float step =
+        solid_height::lowest_creature_step +
         solid_height::between_creatures * static_cast<float>(creature.id % solid_height::creature_steps);
     const auto up_to = [&](float share) { return SolidHeight{0, share * radius + step}; };
     return {
@@ -134,12 +135,12 @@ Aabb visible_floor(const kinetra::SceneCamera &eye, float tallest) {
 
 namespace {
 template <class EachTile>
-std::vector<GroundSolid> solids_on(const World &world, Aabb floor, EachTile each_tile) {
+std::vector<GroundSolid> solids_on(const World &world, Aabb floor, float margin, EachTile each_tile) {
     const auto &settings = world.settings();
     const float unit = settings.creature_radius;
     std::vector<GroundSolid> solids;
     const auto add = [&](GroundKind kind, Vec2 center, Vec2 half_extents, float top) {
-        if (floor.expanded(half_extents).overlaps({center, center}))
+        if (floor.expanded(half_extents + Vec2{margin, margin}).overlaps({center, center}))
             solids.push_back({kind, center, half_extents, {0, top}});
     };
     const auto add_rock = [&](const Neighbor &rock) {
@@ -179,13 +180,13 @@ std::vector<GroundSolid> solids_on(const World &world, Aabb floor, EachTile each
 }
 
 std::vector<GroundSolid> ground_solids(const World &world, TerrainLook &look, Aabb floor) {
-    return solids_on(world, floor, [&](const OpenTerrain &terrain, const auto &visit) {
+    return solids_on(world, floor, 0, [&](const OpenTerrain &terrain, const auto &visit) {
         look.each(terrain, floor, visit);
     });
 }
 
-std::vector<GroundSolid> revealed_solids(const World &world, Aabb floor) {
-    return solids_on(world, floor,
+std::vector<GroundSolid> revealed_solids(const World &world, Aabb floor, float margin) {
+    return solids_on(world, floor, margin,
                      [&](const OpenTerrain &terrain, const auto &visit) { terrain.each(floor, visit); });
 }
 

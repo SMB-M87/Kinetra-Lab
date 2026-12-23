@@ -57,7 +57,7 @@ constexpr float glow_by_night = 1.4f;
 constexpr Color warm_glow{0.34f, 0.17f, 0.05f}, hearth_glow{0.48f, 0.24f, 0.06f};
 constexpr Color poor_soil{0.17f, 0.15f, 0.10f}, plant_color{0.10f, 0.34f, 0.09f};
 constexpr float night_share = 0.45f;
-constexpr float smallest_detail = 1, smallest_beads = 4;
+constexpr float smallest_detail = 1, smallest_beads = 4, soft_edge = 2;
 constexpr float selection_ring = 1.5f;
 
 Color by_night(const World &world, Vec2 point, Color color) {
@@ -205,7 +205,8 @@ class WorldDrawing {
           flat_(eye.view().mode == kinetra::ViewMode::flat),
           floor_(visible_floor(eye, flat_ ? 0 : tallest_solid(settings_))), look_(look), overlays_(overlays),
           layers_(shown_layers(application)), inspected_(application.inspected()),
-          solids_(flat_ ? revealed_solids(world_, floor_) : ground_solids(world_, look, floor_)),
+          solids_(flat_ ? revealed_solids(world_, floor_, pixels(soft_edge))
+                        : ground_solids(world_, look, floor_)),
           camp_parts_(camp_parts(world_, flat_ ? CampLook::from_above : CampLook::standing,
                                  flame_flicker(world_.ticks(), runtime.theme().motion.flashes))) {}
 
@@ -238,7 +239,7 @@ class WorldDrawing {
   private:
     float pixels(float count) const { return count / runtime_.camera.pixels_per_unit; }
     bool in_view(Vec2 center, float radius) const {
-        const float reach = radius + pixels(2);
+        const float reach = radius + pixels(soft_edge);
         return floor_.expanded({reach, reach}).overlaps({center, center});
     }
     bool shows_detail(float radius) const {

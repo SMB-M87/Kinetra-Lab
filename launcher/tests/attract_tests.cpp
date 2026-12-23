@@ -43,15 +43,18 @@ kinetra_lab::Session &lab_of(kinetra::Session &scene) {
 
 std::vector<kinetra::ApplicationRegistration>
 labs_that_play_alone(std::vector<kinetra::ApplicationRegistration> labs) {
+    labs.erase(labs.begin() + static_cast<std::ptrdiff_t>(Variant::skatepark));
     labs.erase(labs.begin() + static_cast<std::ptrdiff_t>(Variant::reversi));
     return labs;
 }
 }
 
-TEST_CASE("attract mode has a scene of each lab but Reversi, in the menu's order, named and in its look") {
+TEST_CASE("attract mode has a scene of each lab but Reversi and Skatepark, in the menu's order, named and in "
+          "its look") {
     const auto options = run_options();
     const auto all = launcher::applications(options);
     REQUIRE(all.at(static_cast<std::size_t>(Variant::reversi)).choice.name == "REVERSI");
+    REQUIRE(all.at(static_cast<std::size_t>(Variant::skatepark)).choice.name == "SKATEPARK");
     const auto settings = launcher::attract(options, all);
     const auto registrations = labs_that_play_alone(all);
     CHECK(settings.idle_seconds == 60);

@@ -34,6 +34,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <utility>
@@ -632,6 +633,216 @@ TEST_CASE("a creature's name stands above its drawn top in every view") {
             CHECK(std::abs(gap - gap_in_2d) < 8);
         }
     }
+}
+
+TEST_CASE("food that lies on a stockpile covers it or lies under it, and never speckles through") {
+    auto world = evo::testing::industry();
+    const auto pile = evo::pile_box(world.camps()[0], world.settings());
+    REQUIRE(pile);
+    for (int handful = 0; handful < 30; ++handful)
+        world.scatter_food(pile->center());
+    const std::map<evo::PartKind, Color> pile_colors{{evo::PartKind::pile_wood, {0.66f, 0.44f, 0.24f}},
+                                                     {evo::PartKind::pile_stone, {0.72f, 0.74f, 0.78f}},
+                                                     {evo::PartKind::pile_metal, {0.66f, 0.72f, 0.80f}}};
+    const Color green{0.45f, 0.85f, 0.30f};
+    Window window;
+    for (const auto &[view_name, view] : tilted_views) {
+        CAPTURE(view_name);
+        Played played(world, view);
+        played.pause();
+        const float food_radius = played.world().settings().food_radius;
+        const auto parts = evo::camp_parts(played.world(), evo::CampLook::standing);
+        int covered = 0, speckled = 0;
+        for (const auto &part : parts) {
+            const auto color = pile_colors.find(part.kind);
+            if (color == pile_colors.end())
+                continue;
+            const auto near = [&](Vec2 point) {
+                return std::ranges::any_of(played.world().food(), [&](Vec2 piece) {
+                    return kinetra::distance(piece, point) < food_radius - 0.02f;
+                });
+            };
+            played.look_at(part.center, 300);
+            static_cast<void>(played.picture(window.runtime));
+            const SceneCamera eye{played.camera, view};
+            int food = 0, stock = 0;
+            for (int column = -8; column <= 8; ++column)
+                for (int row = -8; row <= 8; ++row) {
+                    const Vec2 at = part.center + Vec2{part.half_extents.x * float(column) / 10,
+                                                       part.half_extents.y * float(row) / 10};
+                    if (!near(at))
+                        continue;
+                    const Vec2 pixel = eye.screen(kinetra::at_height(at, part.rise.top())).value();
+                    food += window.shows(pixel, green);
+                    stock += window.shows(pixel, color->second);
+                }
+            covered += food + stock > 0;
+            speckled += food > 0 && stock > 0;
+        }
+        CHECK(covered > 3);
+        CHECK(speckled == 0);
+    }
+}
+
+TEST_CASE("the attention line runs from the top of the chosen creature to the floor where its food lies") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {9, 9};
+    settings.food_at_start = 1;
+    settings.brain_kind = evo::BrainKind::mind;
+    std::mt19937 random(7);
+    const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f, evo::BrainKind::mind), 0}};
+    std::optional<evo::World> world;
+    for (std::uint32_t seed = 0; seed < 60 && !world; ++seed) {
+        evo::World tried(settings, seed, founders);
+        evo::testing::run(tried, 1);
+        if (tried.food().size() != 1)
+            continue;
+        const auto &creature = tried.creatures()[0];
+        const float apart = kinetra::distance(creature.position, tried.food()[0]);
+        if (evo::filled(creature.seen[0]) && apart > 2 && apart < 4)
+            world = std::move(tried);
+    }
+    REQUIRE(world);
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(*world, view);
+        played.pause();
+        auto &application = played.application();
+        application.debug = true;
+        application.layers = {false, false, false, false};
+        const auto &creature = played.world().creatures()[0];
+        const Vec2 food = played.world().food()[0];
+        application.follow(creature.id);
+        played.camera.position = kinetra::lerp(creature.position, food, 0.5f);
+        played.camera.pixels_per_unit = 70;
+        played.run(1, 0);
+        REQUIRE(application.inspected());
+        static_cast<void>(played.picture(window.runtime));
+        const SceneCamera eye{played.camera, view};
+        const float top = evo::creature_rise(creature, played.world().settings()).top();
+        const Vec2 from = eye.screen(kinetra::at_height(creature.position, top)).value();
+        const Vec2 edge = food + kinetra::normalized(creature.position - food) * settings.food_radius;
+        const Vec2 to = eye.screen(kinetra::at_height(edge, 0)).value();
+        for (const float share : {0.05f, 0.3f, 0.5f, 0.7f, 0.95f}) {
+            CAPTURE(share);
+            CHECK(window.shows(kinetra::lerp(from, to, share), white));
+        }
+    }
+}
+
+TEST_CASE("the first child's ring lies at its top in every view, with its words above") {
+    Played played(evo::World{evo::one_line_settings(), 1, evo::graduate_founders(evo::stored_schools())});
+    auto &application = played.application();
+    for (int frame = 0; frame < 60 * 240 && !application.first_child(); ++frame)
+        played.run(1);
+    REQUIRE(application.first_child());
+    played.run(6);
+    played.pause();
+    const auto birth = *application.first_child();
+    const auto &world = played.world();
+    const auto child = std::ranges::find(world.creatures(), birth.id, &evo::Creature::id);
+    REQUIRE(child != world.creatures().end());
+    const float top = evo::creature_rise(*child, world.settings()).top();
+    const float age = float(double(world.ticks() - birth.tick) * world.settings().tick_seconds / 2.5);
+    REQUIRE(age < 0.5f);
+    const float radius = world.settings().creature_radius * (1.5f + 4 * age);
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        played.memory->view = view;
+        played.look_at(birth.at, 200);
+        static_cast<void>(played.picture(window.runtime));
+        const auto accent = window.runtime.theme().colors.accent;
+        const Color faded{accent.r * (1 - age), accent.g * (1 - age), accent.b * (1 - age)};
+        const SceneCamera eye{played.camera, view};
+        constexpr int corners = 32;
+        const auto teal = [&](Vec2 pixel) {
+            const auto drawn = window.runtime.reader().frame().pixel(int(pixel.x), int(pixel.y));
+            return int(drawn[1]) - int(drawn[0]) > 40;
+        };
+        int ringed = 0, letters = 0;
+        for (int corner = 0; corner < corners; ++corner) {
+            const Vec2 at = birth.at + kinetra::rotated(Vec2{radius, 0}, float(corner) * 0.19634954f);
+            ringed += window.shows_near(eye.screen(kinetra::at_height(at, top)).value(), faded);
+        }
+        CHECK(ringed > corners * 3 / 4);
+        const Vec2 above = eye.screen(kinetra::at_height(birth.at, top)).value();
+        for (int y = 38; y <= 68; ++y)
+            for (int x = -40; x <= 40; ++x)
+                letters += teal(above + Vec2{float(x), -float(y)});
+        CHECK(letters > 60);
+    }
+}
+
+TEST_CASE("what stands below the window's edge is drawn as far as it reaches into the window") {
+    Window window;
+    const auto world = evo::testing::industry();
+    const Color grey{0.52f, 0.52f, 0.56f}, thatch{0.36f, 0.22f, 0.11f};
+    for (const auto &[view_name, view] : tilted_views) {
+        CAPTURE(view_name);
+        Played played(world, view);
+        played.pause();
+        const auto parts = evo::camp_parts(played.world(), evo::CampLook::standing);
+        kinetra::SolidPicker picker;
+        for (const auto &part : parts)
+            evo::stand(picker, part);
+        int looked = 0;
+        for (std::size_t index = 0; index < parts.size(); ++index) {
+            const auto &part = parts[index];
+            const bool smoke = part.kind == evo::PartKind::smoke;
+            if (!smoke && part.kind != evo::PartKind::roof)
+                continue;
+            played.look_at(part.center, 60);
+            constexpr float step = 0.05f;
+            const auto place = [&](float height) {
+                return SceneCamera{played.camera, view}
+                    .screen(kinetra::at_height(part.center, height))
+                    .value();
+            };
+            while (place(part.rise.top()).y < desktop.y - 14)
+                played.camera.position.y += step;
+            played.run(1, 0);
+            const Vec2 pixel = place(part.rise.top());
+            if (place(0).y < desktop.y || picker.nearest(SceneCamera{played.camera, view}, pixel) != index)
+                continue;
+            CAPTURE(int(part.kind));
+            static_cast<void>(played.picture(window.runtime));
+            CHECK(window.shows_near(pixel, smoke ? grey : thatch));
+            ++looked;
+        }
+        CHECK(looked > 2);
+    }
+}
+
+TEST_CASE("in 2D a rock or a piece of food that ends at the window's edge still softens the edge's pixels") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.rocks = 1;
+    evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::chaser(), 0}});
+    world.scatter_food({});
+    REQUIRE(world.rocks().size() == 1);
+    REQUIRE_FALSE(world.food().empty());
+    const auto boulder = world.rocks()[0];
+    const Vec2 food = *std::ranges::max_element(world.food(), {}, &Vec2::x);
+    Window window;
+    Played played(std::move(world));
+    played.pause();
+    const auto softened = [&](Vec2 center, float radius) {
+        constexpr float radius_in_pixels = 1.5f;
+        const float zoom = radius_in_pixels / radius;
+        const auto green_beside = [&](float gap_in_pixels) {
+            const Vec2 pixel{0, desktop.y / 2 + 0.5f};
+            played.camera.position = {};
+            played.camera.pixels_per_unit = zoom;
+            const Vec2 edge = played.camera.screen_to_world(pixel);
+            played.camera.position = center + Vec2{radius + gap_in_pixels / zoom, 0} - edge;
+            static_cast<void>(played.picture(window.runtime));
+            return int(window.runtime.reader().frame().pixel(int(pixel.x), int(pixel.y))[1]);
+        };
+        return green_beside(0.01f) - green_beside(1);
+    };
+    CHECK(softened(food, settings.food_radius) > 0);
+    CHECK(softened(boulder.position, boulder.radius) > 0);
 }
 
 TEST_CASE("TAB goes through Evo's three views in PLAY and in LAB, and a held TAB goes one on") {
