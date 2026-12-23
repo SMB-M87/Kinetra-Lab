@@ -33,6 +33,7 @@ class StallDetector {
     std::optional<StallDetails> details(std::size_t mover) const;
     const std::vector<StallRecord> &records() const { return records_; }
     std::uint64_t stall_count() const { return stall_count_; }
+    void carry_over(const StallDetector &before, std::uint64_t tick);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);

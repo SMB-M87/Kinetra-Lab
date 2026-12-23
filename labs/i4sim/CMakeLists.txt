@@ -3,7 +3,7 @@ add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session
     src/blueprint/blueprint.cpp src/blueprint/blueprint_format.cpp src/blueprint/floor_edit.cpp
     src/blueprint/floor_problems.cpp src/blueprint/scenario.cpp
     src/simulation/contact_resolver.cpp src/simulation/floor_plan.cpp
-    src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
+    src/simulation/floor_change.cpp src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
     src/simulation/inspector.cpp src/simulation/make_way.cpp src/simulation/model.cpp
     src/simulation/motion_step.cpp
     src/simulation/mover_motion.cpp src/simulation/mover_steering.cpp
