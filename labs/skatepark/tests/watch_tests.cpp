@@ -1177,6 +1177,50 @@ TEST_CASE("On a phone the strip that tells of the detail stays off the stick and
         }
 }
 
+TEST_CASE("The longest line of the detail stays on a narrow and a wide screen, off the buttons") {
+    for (const Vec2 viewport : {Vec2{320, 568}, desktop, Vec2{2560, 1080}})
+        for (const bool watches : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(watches);
+            Player player(viewport);
+            player.touch.step = 0;
+            while (!player.session->model().shaded())
+                player.touch.frames(1);
+            if (watches)
+                player.tap(Key::v);
+            REQUIRE(player.watching() == watches);
+            const auto told = [&] {
+                const auto rows = watches ? player.session->watch()->strip() : player.session->strip();
+                for (const auto &row : rows)
+                    for (const auto &item : row)
+                        if (item.value == "Less was no faster: DETAIL is FULL again")
+                            return true;
+                return false;
+            };
+            player.touch.step = 0.100;
+            for (int frame = 0; frame < 200 && !told(); ++frame)
+                player.touch.frames(1);
+            REQUIRE(told());
+            const auto &entries = player.session->explained().entries();
+            const auto strip =
+                std::ranges::find(entries, watches ? "skatepark.watch.strip" : "skatepark.hud.strip",
+                                  &kinetra::ui::ExplainEntry::card);
+            REQUIRE(strip != entries.end());
+            const kinetra::ui::Rect screen{{0, 0}, viewport};
+            CHECK(screen.contains(strip->rect.corner));
+            CHECK(screen.contains(strip->rect.corner + strip->rect.size));
+            std::vector<kinetra::ui::Rect> buttons;
+            if (watches)
+                for (const auto action : skatepark::watch_buttons)
+                    buttons.push_back(skatepark::watch_button_rect(action, viewport));
+            else
+                for (const auto action : skatepark::screen_actions)
+                    buttons.push_back(skatepark::button_rect(action, viewport));
+            for (const auto &button : buttons)
+                CHECK_FALSE(kinetra_lab::testing::covers(strip->rect, button));
+        }
+}
+
 TEST_CASE("Watching at sixty frames a second keeps the full picture") {
     Viewer viewer(desktop, watched_park(), {.riders = 1});
     viewer.touch.step = 0;
