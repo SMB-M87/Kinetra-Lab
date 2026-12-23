@@ -14,7 +14,7 @@ namespace evo {
 
 inline constexpr std::size_t newcomer_text_limit = 4096;
 inline constexpr float newcomer_weight_limit = 1e6f;
-inline constexpr std::uint64_t newcomer_line_seconds = 30 * 60;
+inline constexpr std::uint64_t newcomer_line_seconds = 1800;
 
 struct Newcomer {
     std::string name;

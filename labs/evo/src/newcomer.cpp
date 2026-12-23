@@ -147,7 +147,7 @@ std::uint8_t World::admit_line(const Founder &founder, const std::string &name) 
         const auto point = place();
         if (!point)
             refuse("this world has no free place outside its camps");
-        next.creatures_.push_back(next.make_founder_creature(family, false, *point, toward));
+        next.creatures_.push_back(next.make_founder_creature(family, false, point, toward));
     }
     next.tally_.newcomers += newcomer_count;
     *this = std::move(next);
