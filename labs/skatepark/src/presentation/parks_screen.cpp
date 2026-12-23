@@ -98,8 +98,9 @@ void add_text(ParksPicture &picture, const ui::Theme &theme, ui::Rect inside, st
 }
 
 ParksScreen::ParksScreen(std::shared_ptr<kinetra_lab::Store> store,
-                         std::shared_ptr<kinetra_lab::PageFiles> page, Park standard, const Spot &start)
-    : shelf_(std::move(store)), files_(std::move(page)),
+                         std::shared_ptr<kinetra_lab::PageFiles> page, Park standard, const Spot &start,
+                         bool silent)
+    : shelf_(store), files_(std::move(page)), copy_(std::move(store), silent),
       standard_{std::string(standard_name), std::move(standard), start}, kept_(standard_.park) {
 }
 
@@ -123,6 +124,8 @@ void ParksScreen::begin(const Park &now, const kinetra::Input &input, kinetra::D
 void ParksScreen::show(const Park &now, const kinetra::Input &input, kinetra::Device device) {
     begin(now, input, device);
     to_list({ParksButton::park, row_of(selected_)});
+    if (note_.text.empty() && !copy_.message().empty())
+        tell(copy_.message() + '.', true);
 }
 
 void ParksScreen::ask_to_leave(const Park &now, const kinetra::Input &input, kinetra::Device device) {
@@ -170,6 +173,11 @@ std::string ParksScreen::told() const {
             [[fallthrough]];
         case Question::leave:
             return "The park in the builder has changes that are not saved. Save them first?";
+        case Question::resume:
+            return !waiting()                        ? std::string()
+                   : copy_.waiting()->file.ridable() ? "Go on with the changes you did not save in " +
+                                                           in_quotes(copy_.waiting()->file.kept.name) + '?'
+                                                     : copy_.waiting()->file.message + '.';
         }
     }
     const auto *park = shelf_.at(selected_);
@@ -301,7 +309,8 @@ void ParksScreen::name_page(ParksPicture &picture, const ui::Theme &theme) const
 }
 
 void ParksScreen::question_page(ParksPicture &picture, const ui::Theme &theme) const {
-    const float height = actions_.device == kinetra::Device::touch ? touch_height : mouse_height;
+    const bool for_fingers = question_ == Question::resume || actions_.device == kinetra::Device::touch;
+    const float height = for_fingers ? touch_height : mouse_height;
     const float padding = theme.metrics.padding, line = theme.metrics.row_height;
     const float left = picture.panel.left() + padding, width = picture.panel.size.x - 2 * padding;
     const float told_height = static_cast<float>(told_lines) * line;
@@ -310,7 +319,8 @@ void ParksScreen::question_page(ParksPicture &picture, const ui::Theme &theme) c
     add_text(picture, theme, picture.told, told(), told_lines, note_.refused);
     top += told_height + gap;
     std::vector<Choice> answers;
-    constexpr std::string_view card = "skatepark.parks.question";
+    const std::string_view card =
+        question_ == Question::resume ? "skatepark.parks.unsaved" : "skatepark.parks.question";
     switch (question_) {
     case Question::replace:
         answers = {{ParksButton::no, "CHOOSE ANOTHER NAME", card}, {ParksButton::yes, "REPLACE", card}};
@@ -327,6 +337,13 @@ void ParksScreen::question_page(ParksPicture &picture, const ui::Theme &theme) c
         answers = {{ParksButton::yes, "SAVE FIRST", card},
                    {ParksButton::other, "LEAVE WITHOUT SAVING", card},
                    {ParksButton::no, "STAY", card}};
+        break;
+    case Question::resume:
+        if (waiting() && copy_.waiting()->file.ridable())
+            answers.push_back({ParksButton::yes, "GO ON WITH IT", card});
+        if (waiting())
+            answers.push_back({ParksButton::other, "THROW IT AWAY", card});
+        answers.push_back({ParksButton::no, waiting() ? "NOT NOW" : "CLOSE", card});
         break;
     }
     for (const auto &answer : answers) {
@@ -589,11 +606,17 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
 
 void ParksScreen::go_back() {
     note_ = {};
-    if (page_ == ParksPage::name && then_ != Then::nothing) {
+    const bool offered = page_ == ParksPage::question && question_ == Question::resume;
+    if (offered && brought()) {
+        files_.let_go();
+        refused_.clear();
+        tell("The file was not opened. Choose what happens to this park first, then open the file again.",
+             true);
+    } else if (page_ == ParksPage::name && then_ != Then::nothing) {
         ask(then_ == Then::leave ? Question::leave : Question::open);
     } else if (page_ == ParksPage::question && question_ == Question::replace) {
         go_to(ParksPage::name, {ParksButton::keep});
-    } else if (page_ == ParksPage::list || then_ == Then::leave) {
+    } else if (page_ == ParksPage::list || then_ == Then::leave || offered) {
         visible_ = false;
     } else {
         to_list({ParksButton::park, row_of(selected_)});
@@ -859,17 +882,96 @@ void ParksScreen::answer(ParksButton button, const ParkNow &now, ParksStep &done
         go_back();
         return;
     }
+    if (question_ == Question::resume) {
+        answer_offer(button, done);
+        return;
+    }
     if (question_ == Question::replace) {
         kept(shelf_.replace(replaced_, {field_.text, now.park, now.start}), now, done);
     } else if (question_ == Question::remove) {
         removed(shelf_.remove(selected_));
     } else if (button == ParksButton::other) {
+        if (then_ == Then::leave)
+            copy_.leave();
         go_on(done);
     } else if (then_ == Then::open && !apart_.empty()) {
         kept(shelf_.keep({apart_, now.park, now.start}), now, done);
     } else {
         save(now, done);
     }
+}
+
+bool ParksScreen::offer(const Park &now, const kinetra::Input &input, kinetra::Device device) {
+    if (!waiting())
+        return false;
+    begin(now, input, device);
+    if (const auto &found = *copy_.waiting(); found.file.ridable()) {
+        const auto saved = saved_before(found);
+        if (saved && saved->kept.park == found.file.kept.park) {
+            copy_.drop();
+            visible_ = false;
+            return false;
+        }
+    }
+    ask(Question::resume);
+    if (copy_.waiting()->file.ridable())
+        focus_ = ParksPress{ParksButton::yes};
+    return true;
+}
+
+UnsavedNow ParksScreen::unsaved_now(const ParkNow &now) const {
+    return {now.park, now.start, name_, entry_, unsaved(now.park)};
+}
+
+void ParksScreen::follow(const ParkNow &now, double elapsed) {
+    copy_.follow(unsaved_now(now), elapsed);
+}
+
+void ParksScreen::close(const ParkNow &now) {
+    copy_.close(unsaved_now(now));
+}
+
+std::optional<ParkFile> ParksScreen::saved_before(const UnsavedFile &found) {
+    if (!shelf_.at(found.entry))
+        return std::nullopt;
+    auto saved = shelf_.open(found.entry);
+    if (!saved.ridable() || saved.kept.name != found.file.kept.name)
+        return std::nullopt;
+    return saved;
+}
+
+void ParksScreen::answer_offer(ParksButton button, ParksStep &done) {
+    if (button == ParksButton::yes) {
+        resume(done);
+        return;
+    }
+    copy_.drop();
+    if (copy_.message().empty()) {
+        visible_ = false;
+    } else {
+        tell(copy_.message() + '.', true);
+        focus_ = ParksPress{ParksButton::no};
+    }
+}
+
+void ParksScreen::resume(ParksStep &done) {
+    auto model = drawable(copy_.waiting()->file.kept.park);
+    if (!model) {
+        tell(too_many_shapes(copy_.waiting()->file.kept.name), true);
+        return;
+    }
+    auto found = copy_.resume();
+    const auto saved = saved_before(found);
+    entry_ = saved ? found.entry : std::string();
+    name_ = found.file.kept.name;
+    kept_.reset();
+    if (saved)
+        kept_ = saved->kept.park;
+    else if (name_ == standard_name)
+        kept_ = standard_.park;
+    unsaved_ = true;
+    visible_ = false;
+    done.opened = OpenedPark{std::move(found.file.kept.park), found.file.kept.start, std::move(*model)};
 }
 
 }
