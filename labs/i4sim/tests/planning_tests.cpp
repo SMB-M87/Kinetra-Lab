@@ -1960,11 +1960,19 @@ TEST_CASE("a search of the floor that ends in an even round without a place asid
 }
 
 TEST_CASE("a search for any place goes on in the next round too, past places that no way leads to") {
-    auto scene = search_of_the_floor({1100, 300});
-    scene.place(3, {1500, 300});
-    scene.send(4, {1300, 300});
-    REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 8 * scene.retry()));
-    CHECK(scene.refuge(1) == end_of_the_corridor);
+    for (const bool restored : {false, true}) {
+        CAPTURE(restored);
+        auto scene = search_of_the_floor({1100, 300});
+        scene.place(3, {1500, 300});
+        scene.send(4, {1300, 300});
+        for (int round = 0; round < 8 && !scene.yields(1); ++round) {
+            if (restored)
+                scene.store_and_restore();
+            yields_along({{0, 1}, {1, 0}}, scene, 1, scene.retry());
+        }
+        REQUIRE(scene.yields(1));
+        CHECK(scene.refuge(1) == end_of_the_corridor);
+    }
 }
 
 TEST_CASE("a search of the floor that found nothing starts again, and finds a place once the way is free") {
