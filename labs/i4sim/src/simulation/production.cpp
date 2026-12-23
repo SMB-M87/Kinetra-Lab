@@ -218,12 +218,12 @@ bool Production::can_be_brought(const Product &product, const Goals &goals) cons
         return false;
     const Vec2 stop =
         goals.floor.processing_goal(producers_[*product.producer].definition.processing_position);
-    if (goals.floor.any_closed() &&
-        goals.floor.closed_aisles_at(m.previous_position) != goals.floor.closed_aisles_at(m.body.position))
+    const bool left_aisle = goals.floor.any_closed() && goals.floor.closed_aisles_at(m.previous_position) !=
+                                                            goals.floor.closed_aisles_at(m.body.position);
+    if (reach_changed_ || left_aisle)
         return goals.reaches(m, stop);
-    if (distance(m.destination, stop) <= goals.motion.same_point(m.destination, stop))
-        return m.lifecycle != MoverLifecycle::unreachable;
-    return !reach_changed_ || goals.reaches(m, stop);
+    return m.lifecycle != MoverLifecycle::unreachable ||
+           distance(m.destination, stop) > goals.motion.same_point(m.destination, stop);
 }
 
 bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2> &departure) {
