@@ -608,6 +608,24 @@ TEST_CASE("EDIT tells your unsaved floor from another window's version with the 
     CHECK(store->read(theirs.entry) == theirs.text);
 }
 
+TEST_CASE("EXIT's card in a run of your own floor says what is lost, and a shipped run keeps its own card") {
+    const auto store = memory_store();
+    keep_floor(store);
+    Screen screen(desktop, store);
+    const auto check_exit = [&](std::string_view card, std::string_view other) {
+        screen.input.tap(Key::control);
+        screen.frames();
+        CHECK(shows(*screen.session, card));
+        CHECK_FALSE(shows(*screen.session, other));
+        screen.input.tap(Key::control);
+        screen.frames();
+    };
+    run_own(screen);
+    check_exit("i4sim.editor.exit", "i4sim.settings.exit");
+    run_shipped(screen, plain);
+    check_exit("i4sim.settings.exit", "i4sim.editor.exit");
+}
+
 TEST_CASE("a floor that another window deleted while it ran is kept again at your next change") {
     const auto store = memory_store();
     keep_floor(store);

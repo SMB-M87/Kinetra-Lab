@@ -441,7 +441,7 @@ class FactorySession final : public kinetra_lab::Session {
             cards.leave = "i4sim.editor.leave";
         else if (place_ == Place::trial)
             cards.leave = "i4sim.editor.back";
-        if (place_ != Place::factory)
+        if (place_ != Place::factory || own_run_)
             cards.exit = "i4sim.editor.exit";
         return cards;
     }
