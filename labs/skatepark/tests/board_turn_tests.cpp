@@ -42,7 +42,12 @@ struct Shown {
         ride.go(feel::tick_seconds, controls);
         const auto &state = ride.rider.state();
         motion.ticked(state.board, feel::tick_seconds);
-        turn.ticked(state.tricks, clearance_under(ride.place.scene, state.board.pose()));
+        const float under = clearance_under(ride.place.scene, state.board.pose());
+        asked = false;
+        turn.ticked(state.tricks, [&] {
+            asked = true;
+            return under;
+        });
         figure.step(ride.place.scene, state, moves_of(state));
     }
     SeenBoard plain() const { return motion.seen(1); }
@@ -55,6 +60,7 @@ struct Shown {
     BoardMotion motion;
     BoardTurn turn;
     RiderFigure figure;
+    bool asked{};
 };
 
 std::vector<Vec3> skin_of(const Pieces &board) {
@@ -228,6 +234,9 @@ TEST_CASE("A trick cut short by the ground never draws the board through it, wit
                     shown.tick(tick < until_landing - early ? RideControls{} : asking(trick));
                     started = started || shown.ride.rider.state().tricks.now.kind == trick;
                     most_turned = std::max(most_turned, 1 - std::abs(shown.turned().w));
+                    if (!shown.asked)
+                        CHECK(kinetra::length(shown.board().pose.position - shown.plain().pose.position) <
+                              0.001f);
                     if (shown.ride.rider.state().stance == Stance::fallen && tick > until_landing + 12)
                         break;
                     for (const float share : {0.5f, 1.f}) {
@@ -280,5 +289,62 @@ TEST_CASE("The drawn board turns without a jump, from one tick to the next and b
         CHECK(turned > 0.2f);
         CHECK(shown.ride.rider.state().tricks.landed == 1);
         CHECK(shown.board().pose == shown.plain().pose);
+    }
+}
+
+TEST_CASE("The height under the board is asked for only while a trick turns it") {
+    const auto tricks_at = [](Trick kind, float share) {
+        TrickState tricks;
+        tricks.now = {kind, false};
+        tricks.seconds = share * feel::flip_seconds;
+        return tricks;
+    };
+    int asked = 0;
+    const auto count = [&](BoardTurn &turn, const TrickState &tricks, float clearance) {
+        const int before = asked;
+        turn.ticked(tricks, [&] {
+            ++asked;
+            return clearance;
+        });
+        return asked - before;
+    };
+    BoardTurn turn;
+    CHECK(count(turn, {}, 0) == 0);
+    CHECK(count(turn, tricks_at(Trick::grab, 0.5f), 0) == 0);
+    for (const auto trick : turning) {
+        CAPTURE(static_cast<int>(trick));
+        CHECK(count(turn, tricks_at(trick, 0.3f), 1) == 1);
+        CHECK(count(turn, tricks_at(trick, 1), 0) == 0);
+        CHECK(count(turn, {}, 0) == 0);
+        CHECK(count(turn, tricks_at(trick, 0.3f), 1) == 1);
+        int turning_out = 0;
+        while (count(turn, {}, 0) > 0)
+            REQUIRE(++turning_out < 60);
+        CHECK(turning_out > 0);
+        CHECK(count(turn, {}, 0) == 0);
+        CHECK(turn.shown({}, 1).pose == SeenBoard{}.pose);
+    }
+}
+
+TEST_CASE("A trick that is done draws the same board whatever lies under it") {
+    for (const auto trick : turning) {
+        CAPTURE(name({trick, false}));
+        for (const float height : {0.6f, 1.5f}) {
+            Shown shown(height, 4);
+            int done = 0;
+            for (int tick = 0; tick < 150; ++tick) {
+                shown.tick(asking(trick));
+                const auto &tricks = shown.ride.rider.state().tricks;
+                if (tricks.now.kind == trick && tricks.share() >= 1 - feel::catch_help) {
+                    ++done;
+                    CHECK_FALSE(shown.asked);
+                    CHECK(kinetra::length(shown.board().pose.position - shown.plain().pose.position) <
+                          0.001f);
+                } else if (tricks.now.kind == trick) {
+                    CHECK(shown.asked);
+                }
+            }
+            CHECK((done > 0 || height < 1));
+        }
     }
 }
