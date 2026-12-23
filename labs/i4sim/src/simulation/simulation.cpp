@@ -53,7 +53,7 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
         goals.push_back(floor_.processing_goal(p.processing_position));
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
         fleet_.enclosed.push_back(enclosed(floor_, fleet_, i, goals));
-    floor_.update_heatmap(fleet_.movers, motion_.heatmap);
+    floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
 }
 Simulation::MoverWait Simulation::waiting(std::size_t index) const {
     if (index >= waiting_.agents())
@@ -112,7 +112,8 @@ void Simulation::configure_motion(MotionSettings settings) {
     if (!(step.speed > 0) || !(step.acceleration_limit > 0) || !std::isfinite(step.speed) ||
         !std::isfinite(step.acceleration_limit))
         throw std::invalid_argument("Invalid motion settings");
-    const bool heatmap_changes = settings.heatmap != motion_.heatmap;
+    const bool heatmap_changes =
+        settings.heatmap != motion_.heatmap || route_ties(settings) != route_ties(motion_);
     const bool routes_change = heatmap_changes || settings.path_planning != motion_.path_planning;
     const bool passing_ends = PredictivePassing::enabled(motion_) && !PredictivePassing::enabled(settings);
     const auto right_of_way_runs = [](const MotionSettings &motion) {
@@ -143,7 +144,7 @@ void Simulation::configure_motion(MotionSettings settings) {
     motion_ = settings;
     step_ = step;
     if (heatmap_changes)
-        floor_.update_heatmap(fleet_.movers, motion_.heatmap);
+        floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     if (passing_ends)
         passing_.disable(floor_, fleet_, step_, ticks_, log_);
     if (right_of_way_ends)
@@ -251,7 +252,7 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     const auto goal = fitting_point(grid, target, m.body.half_extents);
     if (!goal)
         return {GoalRejection::no_room};
-    if (grid.path(m.body.position, *goal, m.body.half_extents).empty())
+    if (grid.path(m.body.position, *goal, m.body.half_extents, route_ties(motion_)).empty())
         return {GoalRejection::unreachable};
     if (floor_.closed_cell(grid.cell(*goal)))
         return {GoalRejection::aisle_closed};
@@ -273,7 +274,7 @@ void Simulation::tick() {
     if (workload_ && (ticks_ - 1) % step_.generation == 0)
         production_.generate(fleet_.movers.size(), ticks_);
     if ((ticks_ - 1) % step_.heatmap_period == 0)
-        floor_.update_heatmap(fleet_.movers, motion_.heatmap);
+        floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     auto goals_now = goals();
     goals_now.coordinate_parking();
     motion_step_.run(goals_now, production_);

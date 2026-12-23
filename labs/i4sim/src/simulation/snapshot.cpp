@@ -23,7 +23,7 @@ using namespace detail;
 
 namespace {
 
-constexpr std::string_view state_heading = "i4sim-state 5";
+constexpr std::string_view state_heading = "i4sim-state 6";
 
 constexpr std::size_t most_units = 10000;
 
@@ -83,7 +83,7 @@ void write_motion(kinetra::StateWriter &out, const MotionSettings &motion) {
                        << motion.horizon << motion.steps_per_second << motion.make_way
                        << motion.departure_check << motion.right_of_way << motion.safety_stop
                        << motion.geometry.exact_predicates << motion.geometry.guaranteed_avoidance
-                       << motion.geometry.guarantee_mutation;
+                       << motion.geometry.guarantee_mutation << motion.numerics.route_ties_by_travel;
 }
 
 MotionSettings read_motion(kinetra::StateReader &in) {
@@ -94,6 +94,7 @@ MotionSettings read_motion(kinetra::StateReader &in) {
         motion.steps_per_second >> motion.make_way >> motion.departure_check >> motion.right_of_way >>
         motion.safety_stop >> motion.geometry.exact_predicates >> motion.geometry.guaranteed_avoidance;
     motion.geometry.guarantee_mutation = in.choice(kinetra::GuaranteeMutation::minimax_relaxation);
+    in >> motion.numerics.route_ties_by_travel;
     in.end_line();
     return motion;
 }
@@ -171,7 +172,7 @@ Simulation Simulation::restored(std::istream &in) {
     {
         std::string heading;
         if (!std::getline(in, heading) || heading != state_heading)
-            throw std::runtime_error("Not an i4sim state of version 5: '" + heading + "'");
+            throw std::runtime_error("Not an i4sim state of version 6: '" + heading + "'");
     }
     kinetra::StateReader state(in);
     const auto seed = state.line("seed").value<std::uint32_t>();

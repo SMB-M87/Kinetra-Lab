@@ -1,4 +1,5 @@
-add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session.cpp src/control/compare.cpp src/control/controller_menu.cpp src/control/view_control.cpp
+add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session.cpp src/control/compare.cpp src/control/controller_menu.cpp
+    src/control/picking.cpp src/control/view_control.cpp
     src/blueprint/blueprint.cpp src/blueprint/scenario.cpp
     src/simulation/contact_resolver.cpp src/simulation/floor_plan.cpp
     src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
@@ -197,7 +198,8 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_i4sim_metamorphic_tests PREFIX kinetra_i4sim_metamorphic
         SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter LABELS long)
     kinetra_add_doctest(kinetra_i4sim_controller_tests PREFIX kinetra_i4sim_controller
-        SOURCES tests/controller_tests.cpp tests/compare_tests.cpp LIBRARIES kinetra_i4sim_testing)
+        SOURCES tests/controller_tests.cpp tests/compare_tests.cpp tests/picking_tests.cpp
+        LIBRARIES kinetra_i4sim_testing)
     kinetra_lab_label_long(kinetra_i4sim_controller_tests kinetra_i4sim_controller --test-suite=long)
     kinetra_add_doctest(kinetra_i4sim_control_tests PREFIX kinetra_i4sim_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_i4sim_testing Kinetra::Control)
@@ -210,7 +212,7 @@ if(BUILD_TESTING)
         find_package(SDL2 REQUIRED)
         find_package(OpenGL REQUIRED)
         kinetra_add_doctest(kinetra_i4sim_presentation_tests PREFIX kinetra_i4sim_graphics
-            SOURCES tests/presentation_tests.cpp tests/compare_view_tests.cpp
+            SOURCES tests/presentation_tests.cpp tests/compare_view_tests.cpp tests/scene_view_tests.cpp
             LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing SDL2::SDL2 OpenGL::GL
             LABELS graphics)
         kinetra_i4sim_bundle_blueprints(kinetra_i4sim_presentation_tests)

@@ -16,15 +16,17 @@ void require_length_scale(float length_scale) {
 }
 }
 
-Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale)
+Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale,
+                       const GeometrySettings &geometry)
     : length_scale_(length_scale), bodies_(length_scale), scenario_(scenario),
       name_(scenario_label(scenario)), streamer_(seed, length_scale), walker_(length_scale),
       population_(length_scale) {
     require_length_scale(length_scale);
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
+    tuning_.motion.geometry = geometry;
     if (scenario != Scenario::terrain) {
-        arrange_layout(builtin_layout(scenario), seed);
+        arrange_layout(builtin_layout(scenario, geometry), seed);
         return;
     }
     population_.populate_initial(count, seed, bodies_);
@@ -99,10 +101,20 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
     steering_inputs_ = {};
 }
 
-void Simulation::stream(const Camera2D &camera) {
+std::vector<Body> Simulation::unloaded_terrain() const {
+    return scenario_ == Scenario::terrain ? streamer_.unloaded(view_) : std::vector<Body>{};
+}
+
+void Simulation::see(Aabb visible_floor) {
+    view_ = visible_floor;
+    if (scenario_ == Scenario::terrain)
+        streamer_.sample_preview(view_);
+}
+
+void Simulation::stream(const Camera2D &camera, std::optional<Aabb> visible_floor) {
     camera.validate();
     const Vec2 half_view = camera.viewport / (2 * camera.pixels_per_unit);
-    view_ = {camera.position - half_view, camera.position + half_view};
+    view_ = visible_floor.value_or(Aabb{camera.position - half_view, camera.position + half_view});
     if (scenario_ != Scenario::terrain)
         return;
     bool rebased = false;
@@ -114,7 +126,7 @@ void Simulation::stream(const Camera2D &camera) {
         rebase({from.x + chunk.x, from.y + chunk.y});
         rebased = true;
     }
-    if (!following_)
+    if (!following_ || visible_floor)
         streamer_.sample_preview(view_);
     const auto center = bodies_.body(bodies_.player()).position;
     const Vec2 active_half = camera.viewport * (1.75f / (2 * 17.f));
@@ -224,6 +236,15 @@ bool Simulation::select_or_target(Vec2 destination) {
         }
         selection_.clear();
     }
+    return false;
+}
+
+bool Simulation::select(BodyHandle body) {
+    for (const auto &agent : population_.agents())
+        if (agent.active() && agent.body() == body) {
+            selection_.choose(agent);
+            return true;
+        }
     return false;
 }
 

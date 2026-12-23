@@ -100,8 +100,8 @@ std::vector<Vec2> checked_route(const Goals &goals, std::size_t index, Vec2 targ
             obstacles.push_back(&movers[other].body);
         }
     }
-    auto route =
-        clearance_route(goals.floor, movers[index], target, obstacles, goals.motion.settings.path_planning);
+    auto route = clearance_route(goals.floor, movers[index], target, obstacles,
+                                 goals.motion.settings.path_planning, route_ties(goals.motion.settings));
     if (purpose == MakeWayRoute::yielding &&
         !i4sim::detail::MakeWay::traffic_clear(goals, movers[index], route))
         return {};

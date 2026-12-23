@@ -68,7 +68,7 @@ int main(int argc, char **argv) {
         std::cout << "Game seed: " << match.seed << '\n';
         const launcher::Options options{.seed = match.seed,
                                         .reversi_opponent = opponent,
-                                        .guide = kinetra_lab::guide_memory(store, "reversi"),
+                                        .guide = kinetra_lab::window_guide_memory(store, "reversi"),
                                         .store = store,
                                         .log = &run_log.log()};
         run_log.log().info("reversi.session", "started", {{"name", name}, {"seed", match.seed}});
