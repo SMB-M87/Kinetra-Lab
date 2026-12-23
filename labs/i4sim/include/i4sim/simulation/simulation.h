@@ -18,6 +18,7 @@
 #include "i4sim/simulation/motion_aids.h"
 #include <istream>
 #include <kinetra/simulation/clock.h>
+#include <kinetra/simulation/graph.h>
 #include <kinetra/simulation/progress_windows.h>
 #include <kinetra/simulation/state_text.h>
 #include <kinetra/simulation/steering.h>
@@ -71,6 +72,7 @@ class Simulation {
         double total{};
     };
     MoverWait waiting(std::size_t index) const;
+    kinetra::WaitForGraph wait_graph() const;
     const detail::EventLog &event_log() const { return log_; }
     const detail::Shuttle &shuttle() const { return shuttle_; }
 

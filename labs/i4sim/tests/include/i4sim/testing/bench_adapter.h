@@ -49,7 +49,13 @@ class BenchAdapter {
         "safety_stop_ticks,ticks,safety_cuts,negligible_cuts,products_per_hour,waiting_mover_s,"
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
         "first_violation_tick,border_stop_ticks,infeasible_stop_ticks,border_contact_ticks,"
-        "infeasible_solves,unguarded_solves,plan_goals,plan_goals_without,plans,plans_start_taken,"
+        "infeasible_solves,unguarded_solves,longest_standstill_s,wait_cycles,late_wait_cycles,"
+        "longest_wait_cycle_s,seals,late_seals,longest_seal_s,cycle_wait_mover_s,seal_wait_mover_s,"
+        "turn_wait_mover_s,processing_wait_mover_s,congestion_wait_mover_s,unnamed_wait_mover_s,replan_"
+        "timers,"
+        "route_recovery_timers,corridor_recovery_timers,right_of_way_timers,make_way_timers,"
+        "stranded_timers,passing_timers,departure_timers,measured_products,empty_travel_m,"
+        "plan_goals,plan_goals_without,plans,plans_start_taken,"
         "plans_goal_taken,plans_no_route,planned_conflicts,plan_arrivals,plan_promised_s,plan_driven_s,"
         "plan_error_s,plans_new_goal,plans_left,plans_retried,plans_extended,plans_displaced,"
         "plans_extend_failed,plans_start_tight,plans_goal_tight,plan_ends_taken";
@@ -126,6 +132,30 @@ class BenchMetrics {
                true, false, false},
         Metric{"unguarded_solve_mover_s", "mover-seconds with a pair outside the guarantee", true, false,
                false},
+        Metric{"longest_standstill_s", "longest time one mover with a goal stands, in seconds", true, false,
+               false},
+        Metric{"wait_cycles", "wait-for cycles that closed", true, false, false},
+        Metric{"longest_wait_cycle_s", "longest time from a wait-for cycle closing to progress, in seconds",
+               true, false, false},
+        Metric{"seals", "waits that ended at a free, held or broken mover that stands", true, false, false},
+        Metric{"longest_seal_s", "longest time from a seal closing to progress, in seconds", true, false,
+               false},
+        Metric{"cycle_wait_mover_s", "mover-seconds waiting in or behind a wait-for cycle", true, false,
+               false},
+        Metric{"seal_wait_mover_s", "mover-seconds waiting behind a free, held or broken mover that stands",
+               true, false, false},
+        Metric{"turn_wait_mover_s",
+               "mover-seconds waiting behind a mover with a product that waits for its turn or for a free "
+               "producer",
+               true, false, false},
+        Metric{"processing_wait_mover_s", "mover-seconds waiting behind a mover being processed", true, false,
+               false},
+        Metric{"congestion_wait_mover_s", "mover-seconds waiting behind a mover on its way", true, false,
+               false},
+        Metric{"unnamed_wait_mover_s", "mover-seconds waiting for no other mover", true, false, false},
+        Metric{"remedy_timers", "timers that fired a remedy", true, false, false},
+        Metric{"products_per_empty_km", "finished products per kilometer driven without a product", false,
+               false, false},
         Metric{"planned_conflicts", "pairs of planned trajectories within the clearance", true, false, true},
     };
     static constexpr std::array objective{

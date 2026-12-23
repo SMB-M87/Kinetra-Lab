@@ -230,6 +230,18 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
         out << *result.first_violation_tick;
     out << ',' << result.border_stop_ticks << ',' << result.infeasible_stop_ticks << ','
         << result.border_contact_ticks << ',' << result.infeasible_solves << ',' << result.unguarded_solves;
+    const auto &planning = result.planning;
+    const auto waiting = [&](WaitCause cause) { return planning.waiting_seconds[std::size_t(cause)]; };
+    out << std::setprecision(10) << ',' << planning.longest_standstill;
+    for (const auto &standstills : {planning.cycles, planning.seals})
+        out << ',' << standstills.found << ',' << standstills.late << ',' << standstills.longest_seconds;
+    out << ',' << waiting(WaitCause::cycle) << ',' << waiting(WaitCause::seal) << ','
+        << waiting(WaitCause::turn) << ',' << waiting(WaitCause::processing) << ','
+        << waiting(WaitCause::congestion) << ',' << waiting(WaitCause::unnamed) << ',' << planning.replans
+        << ',' << planning.route_recoveries << ',' << planning.corridor_recoveries << ','
+        << planning.right_of_ways << ',' << planning.make_ways << ',' << planning.stranded << ','
+        << planning.passing_timeouts << ',' << planning.departures << ',' << planning.products << ','
+        << planning.empty_travel << std::setprecision(6);
     const auto &plan = result.plan_only;
     out << ',' << plan.counts.goals << ',' << plan.counts.goals_without_plan << ',' << plan.counts.plans
         << ',' << plan.counts.start_taken << ',' << plan.counts.goal_taken << ',' << plan.counts.no_route
@@ -295,6 +307,12 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
     const double goal_hours = field("active_goal_mover_s") / 3600;
     const double steering_contact_ticks =
         field("safety_cuts") - field("negligible_cuts") + field("contact_ticks");
+    const double empty_kilometers = field("empty_travel_m") / 1000;
+    double timers = 0;
+    for (const auto name :
+         {"replan_timers", "route_recovery_timers", "corridor_recovery_timers", "right_of_way_timers",
+          "make_way_timers", "stranded_timers", "passing_timers", "departure_timers"})
+        timers += field(name);
     const std::array<double, metrics.size()> values{
         steering_contact_ticks / rate,
         field("products_per_hour"),
@@ -318,6 +336,19 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("border_contact_ticks") / rate,
         field("infeasible_solves") / rate,
         field("unguarded_solves") / rate,
+        field("longest_standstill_s"),
+        field("wait_cycles"),
+        field("longest_wait_cycle_s"),
+        field("seals"),
+        field("longest_seal_s"),
+        field("cycle_wait_mover_s"),
+        field("seal_wait_mover_s"),
+        field("turn_wait_mover_s"),
+        field("processing_wait_mover_s"),
+        field("congestion_wait_mover_s"),
+        field("unnamed_wait_mover_s"),
+        timers,
+        empty_kilometers > 0 ? field("measured_products") / empty_kilometers : 0,
         field("planned_conflicts"),
     };
     return {values.begin(), values.end()};

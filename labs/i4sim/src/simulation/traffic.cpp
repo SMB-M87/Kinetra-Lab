@@ -71,6 +71,18 @@ std::size_t Traffic::corridor_recoveries() const {
                                      [](const ZoneState &zone) { return zone.recovery.has_value(); }));
 }
 
+std::optional<std::size_t> Traffic::recovery_partner(std::size_t mover) const {
+    for (const auto &zone : zones_)
+        if (zone.recovery) {
+            const auto &recovery = *zone.recovery;
+            if (recovery.passing == mover && !recovery.yielded)
+                return recovery.yielding;
+            if (recovery.yielding == mover && recovery.yielded)
+                return recovery.passing;
+        }
+    return std::nullopt;
+}
+
 std::optional<Vec2> Traffic::retreat_target(std::size_t mover) const {
     for (const auto &zone : zones_)
         if (zone.recovery && zone.recovery->yielding == mover)
@@ -105,8 +117,11 @@ void Traffic::recover_corridors(const FloorPlan &floor, Fleet &fleet, std::uint6
         corridor.half_extents = shape.half_extents + floor.clearance();
         if (zones_[j].recovery)
             release_corridor_recovery(j, fleet, tick, corridor);
-        if (!zones_[j].recovery && tick >= zones_[j].retry_at)
+        if (!zones_[j].recovery && tick >= zones_[j].retry_at) {
             start_corridor_recovery(floor, j, fleet, tick, index, corridor);
+            if (zones_[j].recovery)
+                ++fleet.timers.corridor_recoveries;
+        }
         if (zones_[j].recovery)
             steer_corridor_recovery(floor, j, fleet);
     }
@@ -247,6 +262,7 @@ void Traffic::steer_corridor_recovery(const FloorPlan &floor, std::size_t j, Fle
 
 void Traffic::admit(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion,
                     const SpatialGrid &index, std::span<const Aabb> bodies) {
+    waits_.clear();
     if (!motion.settings.junction_traffic && !motion.settings.corridor_traffic)
         return;
     const float reach = 2 * std::max(floor.cell_size().x, floor.cell_size().y) +
@@ -372,17 +388,25 @@ void Traffic::admit_zone(const FloorPlan &floor, std::size_t j, const Requests &
             mover.coordination.corridor_waiting = true;
         else
             mover.coordination.junction_waiting = true;
+        if (admission.agent)
+            waits_.push_back({slot, static_cast<std::size_t>(*admission.agent)});
+        for (const auto occupant : requests.occupants[j])
+            waits_.push_back({slot, static_cast<std::size_t>(occupant)});
         mover.coordination.exit_waiting = std::find(blocked.begin(), blocked.end(), id) != blocked.end();
     }
 }
 
 bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet &fleet,
                         const PerTickSettings &motion, const SpatialGrid &index,
-                        std::span<const Aabb> bodies) const {
+                        std::span<const Aabb> bodies) {
     const auto pocket = box_body(exit);
     const float stopping = motion.speed * (motion.speed / motion.acceleration_limit + motion.reaction);
     const Vec2 padding{stopping, stopping};
     bool available = true;
+    const auto held_by = [&](std::size_t holder) {
+        available = false;
+        waits_.push_back({mover, holder});
+    };
     for (auto other : index.query(exit.expanded(padding))) {
         if (other == mover)
             continue;
@@ -392,17 +416,17 @@ bool Traffic::exit_free(std::size_t j, std::size_t mover, Aabb exit, const Fleet
                            velocity * (length(velocity) / motion.acceleration_limit + motion.reaction);
         if (in_pocket(bodies[other], exit, pocket_depth_mm * length_scale_) ||
             swept_box_overlaps(moving.body.position, coast, moving.body.half_extents, pocket))
-            available = false;
+            held_by(other);
     }
     for (std::size_t k = 0; k < zones_.size(); ++k)
         if (k != j && zones_[k].exit && zones_[k].exit->area.overlaps(exit))
-            available = false;
+            held_by(static_cast<std::size_t>(zones_[k].exit->agent));
     return available;
 }
 
 void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const PerTickSettings &motion,
                             const SpatialGrid &index, std::span<const Aabb> bodies, float reach,
-                            const FloorPlan &floor) const {
+                            const FloorPlan &floor) {
     for (std::size_t j = 0; j < zones_.size(); ++j) {
         if (!zones_[j].exit)
             continue;
@@ -423,6 +447,7 @@ void Traffic::protect_exits(const Requests &requests, Fleet &fleet, const PerTic
                 !swept_box_overlaps(m.body.position, coast, m.body.half_extents, pocket))
                 continue;
             fleet.stops[id].push_back(stop_before(m.body, exit.area));
+            waits_.push_back({id, static_cast<std::size_t>(exit.agent)});
             if (floor.zones()[j].corridor)
                 m.coordination.corridor_waiting = true;
             else

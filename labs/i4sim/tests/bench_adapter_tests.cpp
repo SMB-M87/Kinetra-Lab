@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <numeric>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -382,7 +383,8 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     std::ostringstream out;
     bench.write_values(out, result);
     CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,"
-                       "0,0,0,0,0,0,0,0,0,0,0");
+                       "0,0,0,0,0,0,0,0,0,0,0,0,0,0"
+                       ",0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
     CHECK_FALSE(bench.violation(result));
     result.safety_cuts = 9;
     result.negligible_cuts = 4;
@@ -397,6 +399,20 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.border_contact_ticks = 1;
     result.infeasible_solves = 11;
     result.unguarded_solves = 5;
+    result.planning = {.longest_standstill = 12.5,
+                       .cycles = {7, 2, 3.25},
+                       .seals = {4, 1, 1.5},
+                       .waiting_seconds = {0.5, 0.4, 0.3, 0.25, 0.2, 0.1},
+                       .replans = 21,
+                       .route_recoveries = 22,
+                       .corridor_recoveries = 23,
+                       .right_of_ways = 24,
+                       .make_ways = 25,
+                       .stranded = 26,
+                       .passing_timeouts = 27,
+                       .departures = 28,
+                       .products = 4,
+                       .empty_travel = 24.5};
     result.plan_only.counts = {.goals = 21,
                                .goals_without_plan = 22,
                                .plans = 23,
@@ -415,8 +431,9 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.plan_only.ends_taken = 39;
     out.str("");
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5,21,"
-                       "22,23,24,25,26,28,27,1.5,2.5,0.5,31,32,33,34,35,36,37,38,39");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5,12."
+                       "5,7,2,3.25,4,1,1.5,0.1,0.2,0.25,0.3,0.4,0.5,21,22,23,24,25,26,27,28,4,24.5"
+                       ",21,22,23,24,25,26,28,27,1.5,2.5,0.5,31,32,33,34,35,36,37,38,39");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
     std::size_t columns = 1, values = 1;
@@ -540,64 +557,50 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     const std::vector<std::string> variants{"default", "fine"};
     const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
     const auto line = [](const std::string &variant) {
-        return std::vector<std::string>{variant,
-                                        "test-environment",
-                                        "1",
-                                        "18",
-                                        "3",
-                                        "100",
-                                        "2.5",
-                                        "1",
-                                        "4",
-                                        "0",
-                                        "0",
-                                        "0",
-                                        "6",
-                                        "2",
-                                        "50",
-                                        "72000",
-                                        "57",
-                                        "7",
-                                        "150",
-                                        "36",
-                                        "720",
-                                        "0",
-                                        "0",
-                                        "1",
-                                        "9000",
-                                        "10",
-                                        "20",
-                                        "40",
-                                        "400",
-                                        "60",
-                                        "21",
-                                        "22",
-                                        "23",
-                                        "24",
-                                        "25",
-                                        "26",
-                                        "28",
-                                        "27",
-                                        "1.5",
-                                        "2.5",
-                                        "0.5",
-                                        "31",
-                                        "32",
-                                        "33",
-                                        "34",
-                                        "35",
-                                        "36",
-                                        "37",
-                                        "38",
-                                        "39",
-                                        "250",
-                                        "288000",
-                                        "kinetra_bench run x.json"};
+        return std::vector<std::string>{variant,  "test-environment",
+                                        "1",      "18",
+                                        "3",      "100",
+                                        "2.5",    "1",
+                                        "4",      "0",
+                                        "0",      "0",
+                                        "6",      "2",
+                                        "50",     "72000",
+                                        "57",     "7",
+                                        "150",    "36",
+                                        "720",    "0",
+                                        "0",      "1",
+                                        "9000",   "10",
+                                        "20",     "40",
+                                        "400",    "60",
+                                        "12.5",   "7",
+                                        "2",      "3.25",
+                                        "4",      "1",
+                                        "1.5",    "0.1",
+                                        "0.2",    "0.25",
+                                        "0.3",    "0.4",
+                                        "0.5",    "1",
+                                        "2",      "3",
+                                        "4",      "5",
+                                        "6",      "7",
+                                        "8",      "4",
+                                        "24.5",   "21",
+                                        "22",     "23",
+                                        "24",     "25",
+                                        "26",     "28",
+                                        "27",     "1.5",
+                                        "2.5",    "0.5",
+                                        "31",     "32",
+                                        "33",     "34",
+                                        "35",     "36",
+                                        "37",     "38",
+                                        "39",     "250",
+                                        "288000", "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{0.75, 150, 180,    36,  1,    3,   57,  7,   2, 0.25, 0.5, 6,
-                                       4,    2.5, 288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2, 0.3,  28};
+    const std::vector<double> expected{
+        0.75, 150, 180, 36,  1,    3, 57,   7, 2,   0.25, 0.5, 6,    4,   2.5, 288000, 0.2, 0.05,       0.1,
+        0.3,  0.2, 2,   0.3, 12.5, 7, 3.25, 4, 1.5, 0.1,  0.2, 0.25, 0.3, 0.4, 0.5,    36,  163.265306, 28};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
@@ -625,6 +628,16 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     auto idle = line("default");
     idle[20] = "0";
     CHECK(metrics.values(idle)[2] == 0);
+    auto gridlocked = line("default");
+    REQUIRE(gridlocked[51] == "4");
+    gridlocked[51] = "0";
+    const auto per_empty = std::size_t(
+        std::ranges::find(BenchMetrics::metrics, "products_per_empty_km", &BenchMetrics::Metric::name) -
+        BenchMetrics::metrics.begin());
+    REQUIRE(per_empty < BenchMetrics::metrics.size());
+    CHECK(at_default[per_empty] > 0);
+    CHECK(metrics.values(gridlocked)[per_empty] == 0);
+    CHECK_FALSE(BenchMetrics::metrics[per_empty].lower_is_better);
 
     auto unknown = line("other");
     CHECK_THROWS_AS(metrics.values(unknown), std::runtime_error);
@@ -655,6 +668,9 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
         CHECK(result.active_goal_seconds <= 4.0 * double(bench.floors()[0].blueprint.movers.size()));
         CHECK(result.waiting_seconds <= result.active_goal_seconds);
         CHECK(result.waiting_seconds * 10 == doctest::Approx(std::round(result.waiting_seconds * 10)));
+        const auto &causes = result.planning.waiting_seconds;
+        CHECK(std::accumulate(causes.begin(), causes.end(), 0.0) == doctest::Approx(result.waiting_seconds));
+        CHECK(result.planning.longest_standstill <= doctest::Approx(4));
         CHECK(result.safety_cuts - result.negligible_cuts == result.safety_stop_ticks);
         CHECK(result.violations == std::array<std::uint64_t, 3>{});
         CHECK_FALSE(result.first_violation_tick);
@@ -668,6 +684,61 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
           "The warm-up must be at least 0 and shorter than seconds");
     CHECK(fault({"test-environment"}, {{"a", "{}"}}, 1, -1) ==
           "The warm-up must be at least 0 and shorter than seconds");
+}
+
+namespace {
+MotionSettings planning_motion(bool policies) {
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.heatmap = false;
+    motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
+        motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = policies;
+    return motion;
+}
+}
+
+TEST_CASE("the measurements before and after a warm-up add up to those of the whole run") {
+    const auto motion = planning_motion(true);
+    const auto blueprint = load_blueprint(blueprint_directory() / "4320x2400.json");
+    const std::uint64_t half = 8000;
+    const auto before = run_motion(blueprint, 3, motion, {.ticks = half});
+    const auto after = run_motion(blueprint, 3, motion, {.ticks = 2 * half, .warmup_ticks = half});
+    const auto whole = run_motion(blueprint, 3, motion, {.ticks = 2 * half, .keep_events = true});
+    const auto sum = [&](auto field) {
+        CHECK(field(before.planning) + field(after.planning) == doctest::Approx(field(whole.planning)));
+        return field(whole.planning);
+    };
+    const auto events = [&](auto matches) { return double(std::ranges::count_if(whole.events, matches)); };
+    CHECK(sum([](const PlanningRun &run) { return double(run.replans); }) > 0);
+    CHECK(sum([](const PlanningRun &run) { return double(run.route_recoveries); }) > 0);
+    CHECK(sum([](const PlanningRun &run) { return double(run.right_of_ways); }) ==
+          events([](const SimulationEvent &event) { return event.kind == EventKind::right_of_way_granted; }));
+    CHECK(sum([](const PlanningRun &run) { return double(run.make_ways); }) ==
+          events([](const SimulationEvent &event) { return event.kind == EventKind::make_way_started; }));
+    CHECK(sum([](const PlanningRun &run) { return double(run.passing_timeouts); }) ==
+          events([](const SimulationEvent &event) { return event.end == PassingEnd::no_progress; }));
+    sum([](const PlanningRun &run) { return double(run.corridor_recoveries); });
+    sum([](const PlanningRun &run) { return double(run.stranded); });
+    sum([](const PlanningRun &run) { return double(run.departures); });
+    for (std::size_t cause = 0; cause < wait_cause_count; ++cause) {
+        CAPTURE(cause);
+        sum([&](const PlanningRun &run) { return run.waiting_seconds[cause]; });
+    }
+    CHECK(sum([](const PlanningRun &run) { return run.empty_travel; }) > 0);
+    CHECK(sum([](const PlanningRun &run) { return double(run.products); }) == double(whole.completed));
+}
+
+TEST_CASE("the causes add up to the waiting when a warm-up ends inside a waiting window") {
+    const auto blueprint = load_blueprint(blueprint_directory() / "4320x2400.json");
+    for (const std::uint64_t warmup : {4000U, 4010U}) {
+        CAPTURE(warmup);
+        const auto run =
+            run_motion(blueprint, 3, planning_motion(false), {.ticks = 6000, .warmup_ticks = warmup});
+        const auto &causes = run.planning.waiting_seconds;
+        CHECK(run.waiting_seconds > 0);
+        CHECK(std::accumulate(causes.begin(), causes.end(), 0.0) == doctest::Approx(run.waiting_seconds));
+    }
 }
 
 TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers first touch") {

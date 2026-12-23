@@ -276,6 +276,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "guarantee-1600.json",
                              "guarantee-mutation.json",
                              "guarantee-mutation-smoke.json",
+                             "planning.json",
+                             "planning-shut-in.json",
                              "plan-only.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
@@ -376,6 +378,30 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(faults == (smoke ? 2 : 6));
         }
     }
+    {
+        const auto [planning, planning_adapter] = load("planning.json");
+        CHECK(planning.matrix.scenarios ==
+              bench::load_experiment_file(experiments / "guarantee.json").matrix.scenarios);
+        CHECK(planning.matrix.seeds.size() == 30);
+        CHECK(planning.seconds - planning.warmup_seconds == 600);
+        REQUIRE(planning.baseline);
+        CHECK(planning.matrix.variants[*planning.baseline] == "astar");
+        REQUIRE(planning.gates.size() == 2);
+        CHECK(std::tuple(planning.gates[0].metric, planning.gates[0].rule, planning.gates[0].limit) ==
+              std::tuple("longest_standstill_s", bench::Rule::at_most, 10.0));
+        CHECK(std::tuple(planning.gates[1].metric, planning.gates[1].rule, planning.gates[1].limit) ==
+              std::tuple("longest_wait_cycle_s", bench::Rule::at_most, 1.0));
+        for (const auto &variant : planning_adapter.variants()) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(variant.settings.heatmap == (variant.name == "heat"));
+            CHECK(variant.settings.make_way == (variant.name == "policies"));
+        }
+        const auto [shut_in, shut_in_adapter] = load("planning-shut-in.json");
+        CHECK(shut_in.matrix.seeds == std::vector<std::uint32_t>{93, 107});
+        for (const auto &variant : shut_in_adapter.variants())
+            CHECK(variant.settings.steps_per_second == 1600);
+    }
     const auto [standard, standard_adapter] = load("standard.json");
     CHECK(standard.warmup_seconds == 0);
     {
@@ -390,18 +416,53 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         };
         REQUIRE(next());
         CHECK(bench::unrecorded_columns(i4sim::test::BenchAdapter::columns, line) ==
-              std::vector<std::string>{"border_stop_ticks",    "infeasible_stop_ticks",
-                                       "border_contact_ticks", "infeasible_solves",
-                                       "unguarded_solves",     "plan_goals",
-                                       "plan_goals_without",   "plans",
-                                       "plans_start_taken",    "plans_goal_taken",
-                                       "plans_no_route",       "planned_conflicts",
-                                       "plan_arrivals",        "plan_promised_s",
-                                       "plan_driven_s",        "plan_error_s",
-                                       "plans_new_goal",       "plans_left",
-                                       "plans_retried",        "plans_extended",
-                                       "plans_displaced",      "plans_extend_failed",
-                                       "plans_start_tight",    "plans_goal_tight",
+              std::vector<std::string>{"border_stop_ticks",
+                                       "infeasible_stop_ticks",
+                                       "border_contact_ticks",
+                                       "infeasible_solves",
+                                       "unguarded_solves",
+                                       "longest_standstill_s",
+                                       "wait_cycles",
+                                       "late_wait_cycles",
+                                       "longest_wait_cycle_s",
+                                       "seals",
+                                       "late_seals",
+                                       "longest_seal_s",
+                                       "cycle_wait_mover_s",
+                                       "seal_wait_mover_s",
+                                       "turn_wait_mover_s",
+                                       "processing_wait_mover_s",
+                                       "congestion_wait_mover_s",
+                                       "unnamed_wait_mover_s",
+                                       "replan_timers",
+                                       "route_recovery_timers",
+                                       "corridor_recovery_timers",
+                                       "right_of_way_timers",
+                                       "make_way_timers",
+                                       "stranded_timers",
+                                       "passing_timers",
+                                       "departure_timers",
+                                       "measured_products",
+                                       "empty_travel_m",
+                                       "plan_goals",
+                                       "plan_goals_without",
+                                       "plans",
+                                       "plans_start_taken",
+                                       "plans_goal_taken",
+                                       "plans_no_route",
+                                       "planned_conflicts",
+                                       "plan_arrivals",
+                                       "plan_promised_s",
+                                       "plan_driven_s",
+                                       "plan_error_s",
+                                       "plans_new_goal",
+                                       "plans_left",
+                                       "plans_retried",
+                                       "plans_extended",
+                                       "plans_displaced",
+                                       "plans_extend_failed",
+                                       "plans_start_tight",
+                                       "plans_goal_tight",
                                        "plan_ends_taken"});
         CHECK_NOTHROW(bench::compare_recordings(
             i4sim::test::BenchAdapter::columns, line + '\n',

@@ -24,6 +24,7 @@ bool follow_route(Goals &goals, std::size_t i) {
             tracking.best_remaining = polyline_length(m.body.position, m.route.route());
         }
         tracking.replan = 0;
+        ++goals.fleet.timers.replans;
     }
     if (m.route.route().empty()) {
         goals.set(m, m.destination);
@@ -36,6 +37,7 @@ bool follow_route(Goals &goals, std::size_t i) {
         goals.motion.settings.route_recovery && !temporary) {
         recover_route(goals.floor, goals.fleet, goals.motion, i);
         ++tracking.route_recovery_attempts;
+        ++goals.fleet.timers.route_recoveries;
     }
     if (finite(m.body.position))
         m.route.advance(

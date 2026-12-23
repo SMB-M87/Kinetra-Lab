@@ -94,10 +94,13 @@ class SearchWindow {
 
 inline constexpr std::size_t cell_moves = 9;
 
+enum class CaptureCheck : std::uint8_t { unknown, open, caught };
+
 struct NoisyPursuitState {
     kinetra::PursuitState inner;
     kinetra::GameValue noise{};
     std::uint8_t moved{};
+    CaptureCheck capture{};
 };
 
 class NoisyPursuitGame {
@@ -131,10 +134,13 @@ class NoisyPursuitGame {
   private:
     static constexpr int most_noise = int(kinetra::pursuit_max_pursuers) * most_offset;
 
+    bool caught_by_move(const State &before, const kinetra::PursuitState &after, std::size_t who) const;
+
     const kinetra::PursuitGame *game_;
     std::vector<std::array<int, cell_moves>> offsets_;
     kinetra::GameValue reward_scale_;
     kinetra::ZobristKeys keys_;
+    bool quiet_ = true;
 };
 
 struct PursuitPlan {
@@ -178,6 +184,7 @@ class PursuitPlanner {
     void shift(Simulation &world);
     const std::optional<PursuitGroup> &group() const { return group_; }
     void override_level(std::optional<StrengthLevel> level) { override_ = level; }
+    void join(const Grid &grid);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, const Grid &grid, std::size_t enemy_slots);

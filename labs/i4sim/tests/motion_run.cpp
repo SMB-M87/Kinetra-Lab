@@ -1,6 +1,7 @@
 #include "i4sim/testing/motion_run.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/flow_metrics.h"
+#include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/invariants.h"
 
@@ -19,6 +20,35 @@ void PlanOnlyRun::add(const detail::PlanCheck &check, std::span<const detail::Mo
         ends_taken += plans[index].planned && plans[index].tried == now && !check.can_wait[index];
 }
 
+namespace {
+PlanningRun planning_run(const PlanningMetrics &metrics, const Simulation &simulation,
+                         const detail::RemedyTimers &before, std::size_t first_event,
+                         std::uint64_t completed) {
+    PlanningRun run{.longest_standstill = metrics.longest_standstill(),
+                    .cycles = metrics.cycles(),
+                    .seals = metrics.seals()};
+    for (std::size_t cause = 0; cause < wait_cause_count; ++cause)
+        run.waiting_seconds[cause] = metrics.waiting_seconds(WaitCause(cause));
+    const auto &timers = simulation.fleet().timers;
+    run.replans = timers.replans - before.replans;
+    run.route_recoveries = timers.route_recoveries - before.route_recoveries;
+    run.corridor_recoveries = timers.corridor_recoveries - before.corridor_recoveries;
+    run.stranded = timers.stranded - before.stranded;
+    run.departures = timers.departures - before.departures;
+    for (const auto &event : simulation.event_log().events().subspan(first_event)) {
+        if (event.kind == EventKind::right_of_way_granted)
+            ++run.right_of_ways;
+        if (event.kind == EventKind::make_way_started)
+            ++run.make_ways;
+        if (event.end == PassingEnd::no_progress)
+            ++run.passing_timeouts;
+    }
+    run.products = completed;
+    run.empty_travel = metrics.empty_travel() / 1000;
+    return run;
+}
+}
+
 MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettings &settings,
                      const MotionRunOptions &options) {
     const auto floor = blueprint.dimension;
@@ -33,11 +63,15 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     simulation.record_events(true);
     simulation.run();
     FlowMetrics flow;
+    PlanningMetrics planning;
+    detail::RemedyTimers warm_timers;
+    std::size_t warm_events = 0;
+    std::chrono::steady_clock::duration planning_time{};
     std::optional<InvariantChecker> checker;
     if (options.check_invariants)
         checker.emplace(settings, floor);
     MotionRun result;
-    detail::Planning planning;
+    detail::Planning planner;
     const auto plan_settings = detail::per_tick_settings(settings, simulation.blueprint().length_scale);
     std::chrono::steady_clock::duration check_time{};
     std::uint64_t warm_completed = 0, warm_active = 0;
@@ -50,14 +84,17 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             warm_completed = simulation.production().completed();
             warm_active = flow.active_goal_ticks();
             warm_waiting = flow.waiting_by_displacement();
+            planning.start(simulation, flow.windows());
+            warm_timers = simulation.fleet().timers;
+            warm_events = simulation.event_log().events().size();
         }
         simulation.tick();
         if (options.plan_only) {
-            const auto plans_before = planning.counts().plans;
-            planning.update(simulation.floor_plan(), simulation.fleet(), plan_settings, simulation.time());
+            const auto plans_before = planner.counts().plans;
+            planner.update(simulation.floor_plan(), simulation.fleet(), plan_settings, simulation.time());
             const auto planned = std::chrono::steady_clock::now();
-            if (planning.counts().plans != plans_before)
-                result.plan_only.add(planning.check(simulation.fleet()), planning.plans(), simulation.time());
+            if (planner.counts().plans != plans_before)
+                result.plan_only.add(planner.check(simulation.fleet()), planner.plans(), simulation.time());
             check_time += std::chrono::steady_clock::now() - planned;
         }
         if (options.log) {
@@ -68,6 +105,11 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             events_logged = events.size();
         }
         flow.observe(simulation);
+        if (result.ticks >= options.warmup_ticks) {
+            const auto observing = std::chrono::steady_clock::now();
+            planning.observe(simulation, flow.windows());
+            planning_time += std::chrono::steady_clock::now() - observing;
+        }
         if (checker)
             checker->observe(simulation);
         for (std::size_t i = 0; i < previous.size(); ++i) {
@@ -76,7 +118,8 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             previous[i] = acceleration;
         }
     }
-    const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started - check_time;
+    const std::chrono::duration<double> seconds =
+        std::chrono::steady_clock::now() - started - planning_time - check_time;
     result.seconds = seconds.count();
     const double rate = settings.steps_per_second;
     if (result.ticks > options.warmup_ticks) {
@@ -85,6 +128,8 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
         result.products_per_hour = double(simulation.production().completed() - warm_completed) / hours;
         result.waiting_seconds = flow.waiting_by_displacement() - warm_waiting;
         result.active_goal_seconds = double(flow.active_goal_ticks() - warm_active) / rate;
+        result.planning = planning_run(planning, simulation, warm_timers, warm_events,
+                                       simulation.production().completed() - warm_completed);
     }
     if (checker) {
         for (std::size_t i = 0; i < invariants.size(); ++i)
@@ -113,7 +158,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.unguarded_solves = simulation.motion().unguarded_solves();
     if (options.keep_events)
         result.events.assign(events.begin(), events.end());
-    result.plan_only.counts = planning.counts();
+    result.plan_only.counts = planner.counts();
     result.disruptions = simulation.disruptions().size();
     return result;
 }
