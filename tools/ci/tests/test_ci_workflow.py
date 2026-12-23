@@ -423,15 +423,16 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                     ["build", "clang-tidy", "fuzz", "coverage", *sanitizer_entries()]))
         self.assertGreaterEqual(len(sanitizer_entries()), 2)
 
-    def test_a_full_asan_build_fits_their_cache_and_the_others_keep_the_small_one(self) -> None:
-        full_asan_build_in_mb = 290
+    def test_a_full_asan_or_coverage_build_fits_its_cache_and_the_others_keep_the_small_one(self) -> None:
+        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 282}
+        self.assertLessEqual(set(full_build_in_mb), set(main_linux_entries()))
         size = workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"]
         for entry in main_linux_entries():
             with self.subTest(entry=entry):
                 limit = str(for_entry(size, entry))
                 self.assertRegex(limit, r"^\d+M$")
-                if entry in sanitizer_entries():
-                    self.assertGreater(int(limit[:-1]), full_asan_build_in_mb)
+                if entry in full_build_in_mb:
+                    self.assertGreater(int(limit[:-1]), full_build_in_mb[entry])
                 else:
                     self.assertEqual(limit, "100M")
 
