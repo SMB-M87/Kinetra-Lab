@@ -17,6 +17,7 @@ using namespace kinetra;
 constexpr int refuge_cell_radius = 2;
 constexpr unsigned most_widening = 2;
 constexpr unsigned widest_round = 2;
+constexpr int routes_per_search = 32;
 constexpr unsigned remedies_before_rest = 6;
 constexpr unsigned longest_rest_doublings = 4;
 constexpr float touching_slack = 1.25f;
@@ -528,14 +529,7 @@ class CycleWorld : public MakeWayWorld {
             });
         if (waits_[beneficiary]->round < widest_round)
             return found;
-        const auto aside = std::ranges::find_if(found, [&](Vec2 place) {
-            return lets_pass(beneficiary, index, place) &&
-                   keeps_the_way_back(beneficiary, index,
-                                      route(index, place, MakeWayRoute::yielding, std::nullopt));
-        });
-        if (aside != found.end())
-            return {*aside};
-        return waits_[beneficiary]->round % 2 == 1 ? found : std::vector<Vec2>{};
+        return on_the_whole_floor(beneficiary, index, found);
     }
 
     std::vector<Vec2> route(std::size_t index, Vec2 target, MakeWayRoute purpose,
@@ -657,11 +651,52 @@ class CycleWorld : public MakeWayWorld {
         return !crosses_route(m, m.route.route(), body, goals_.motion.clearance());
     }
 
-    bool keeps_the_way_back(std::size_t beneficiary, std::size_t index, std::span<const Vec2> way) const {
-        auto parked = goals_.fleet.movers[beneficiary].body;
-        parked.position = goals_.fleet.movers[beneficiary].destination;
-        return !way.empty() &&
-               !crosses_route(goals_.fleet.movers[index], way, parked, goals_.motion.clearance());
+    std::vector<Vec2> on_the_whole_floor(std::size_t beneficiary, std::size_t index,
+                                         std::span<const Vec2> by_distance) const {
+        const auto &m = goals_.fleet.movers[index];
+        const Vec2 position = m.body.position, clearance = goals_.motion.clearance();
+        auto &searched = waits_[beneficiary]->searched;
+        const bool any_place = waits_[beneficiary]->round % 2 == 1 || searched.aside > 0 || searched.any > 0;
+        int routes = routes_per_search;
+        std::vector<Vec2> found;
+        const auto way = [&](Vec2 place) {
+            --routes;
+            return route(index, place, MakeWayRoute::yielding, std::nullopt);
+        };
+        const auto finished = [&](float &reached, const auto &suits) {
+            const float before = reached;
+            for (const Vec2 place : by_distance) {
+                const float away = distance(position, place);
+                if (away <= before)
+                    continue;
+                if (routes <= 0 && away > reached)
+                    return false;
+                reached = away;
+                if (suits(place)) {
+                    found = {place};
+                    break;
+                }
+            }
+            return true;
+        };
+
+        auto passed = goals_.fleet.movers[beneficiary].body;
+        passed.position = goals_.fleet.movers[beneficiary].destination;
+        const auto aside = [&](Vec2 place) {
+            if (!lets_pass(beneficiary, index, place))
+                return false;
+            const auto there = way(place);
+            return !there.empty() && !crosses_route(m, there, passed, clearance);
+        };
+        const bool shuts_the_way_back =
+            swept_box_overlaps(position, position, m.body.half_extents + clearance, passed);
+        if (!shuts_the_way_back && !finished(searched.aside, aside))
+            return {};
+        if (found.empty() && any_place &&
+            !finished(searched.any, [&](Vec2 place) { return !way(place).empty(); }))
+            return {};
+        searched = {};
+        return found;
     }
 
     Goals &goals_;
@@ -728,6 +763,8 @@ void MakeWay::observe(Goals &goals, const WaitForGraph &graph) {
                     if (std::ranges::binary_search(cycle, holder)) {
                         auto &wait = close(i);
                         wait.cycle = cycle.front();
+                        if (wait.holder != holder)
+                            wait.searched = {};
                         wait.holder = holder;
                         break;
                     }

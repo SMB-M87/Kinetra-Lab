@@ -14,6 +14,10 @@
 #include <vector>
 
 namespace i4sim::detail {
+struct Searched {
+    float aside{}, any{};
+};
+
 struct Wait {
     std::uint64_t since;
     Vec2 position, destination;
@@ -26,6 +30,7 @@ struct Wait {
     std::uint64_t moved{};
     unsigned remedies{};
     std::uint64_t rests_until{};
+    Searched searched{};
     bool open{}, sealed{};
 };
 

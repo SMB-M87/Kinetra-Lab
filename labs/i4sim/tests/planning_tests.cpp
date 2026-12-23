@@ -878,10 +878,11 @@ class SealedPassage {
     bool yields(std::size_t mover) const { return fleet_.yields_to_cycle(mover); }
     bool yields_still(std::size_t mover) const { return yields(mover) && fleet_.yields[mover]->arrived; }
     Vec2 refuge(std::size_t mover) const { return fleet_.yields[mover]->route.route().back(); }
-    void wait_for_each_other(std::uint64_t ticks) {
+    void wait_for_each_other(std::uint64_t ticks) { wait_along({{0, 1}, {1, 0}}, ticks); }
+    void wait_along(const std::vector<kinetra::DirectedEdge> &waits, std::uint64_t ticks) {
         kinetra::WaitForGraph graph(fleet_.movers.size());
-        graph.add_wait(0, 1);
-        graph.add_wait(1, 0);
+        for (const auto &wait : waits)
+            graph.add_wait(wait.from, wait.to);
         wait_in(graph, ticks);
     }
     std::string stored() const {
@@ -899,7 +900,15 @@ class SealedPassage {
                 break;
         std::istringstream words(line);
         const std::vector<std::string> word{std::istream_iterator<std::string>(words), {}};
-        return word.size() > 3 ? unsigned(std::stoul(word[word.size() - 3])) : 0;
+        return word.size() > 5 ? unsigned(std::stoul(word[word.size() - 5])) : 0;
+    }
+    void store_and_restore() {
+        std::istringstream in(stored());
+        kinetra::StateReader reader(in);
+        make_way_ = {};
+        fleet_.yields.clear();
+        make_way_.restore_state(reader, fleet_.movers.size());
+        make_way_.restore_waits(reader, fleet_);
     }
     void steer() {
         fleet_.controls.assign(fleet_.movers.size(), std::nullopt);
@@ -1480,6 +1489,13 @@ bool yields_within(SealedPassage &scene, std::size_t mover, std::uint64_t ticks)
     return false;
 }
 
+bool yields_along(const std::vector<kinetra::DirectedEdge> &waits, SealedPassage &scene, std::size_t mover,
+                  std::uint64_t ticks) {
+    for (std::uint64_t tick = 0; tick < ticks && !scene.yields(mover); ++tick)
+        scene.wait_along(waits, 1);
+    return scene.yields(mover);
+}
+
 void let_the_remedy_fail(SealedPassage &scene) {
     for (std::uint64_t tick = 0; scene.yields(1); ++tick) {
         REQUIRE(tick < 4 * scene.retry());
@@ -1563,6 +1579,101 @@ TEST_CASE("a yield is one remedy for each of the two, also once the mover that y
     REQUIRE(scene.yields_still(1));
     CHECK(scene.remedies(0) == 1);
     CHECK(scene.remedies(1) == 1);
+}
+
+namespace {
+constexpr Vec2 mouth_of_the_corridor{1300, 500}, end_of_the_corridor{1300, 1900};
+constexpr float far_side = 3300;
+
+SealedPassage search_of_the_floor(Vec2 goal) {
+    Blueprint floor;
+    floor.name = "a lane into a room, with a long corridor aside";
+    floor.dimension = {3400, 2000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"above the lane", {0, 0}, {1600, 200}},
+                   {"before the corridor", {0, 400}, {1200, 1600}},
+                   {"past the corridor", {1400, 400}, {200, 1600}}};
+    std::vector<Vec2> centers{{900, 300}, {1100, 300}, {far_side, mouth_of_the_corridor.y}};
+    for (float y = mouth_of_the_corridor.y + 200; y < end_of_the_corridor.y; y += 200)
+        centers.push_back({end_of_the_corridor.x, y});
+    for (std::size_t i = 0; i < centers.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4220, centers[i] - mover_spec(Model::apm4220).dimension / 2});
+    SealedPassage scene(floor, goal);
+    scene.send(1, {100, 300});
+    scene.send(2, mouth_of_the_corridor);
+    for (std::size_t i = 3; i < centers.size(); ++i)
+        scene.place(i, {far_side, centers[i].y});
+    return scene;
+}
+}
+
+TEST_CASE("a search of the floor that stops goes on in the next round, also after a snapshot") {
+    for (const bool restored : {false, true}) {
+        CAPTURE(restored);
+        auto scene = search_of_the_floor({1500, 300});
+        scene.wait_for_each_other(1 + 3 * scene.retry());
+        CHECK_FALSE(scene.yields(1));
+        if (restored)
+            scene.store_and_restore();
+        scene.wait_for_each_other(scene.retry() - 1);
+        CHECK_FALSE(scene.yields(1));
+        REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 1));
+        CHECK(scene.refuge(1) == end_of_the_corridor);
+    }
+}
+
+TEST_CASE("a search of the floor starts anew for another mover, and finds what has come free near it") {
+    auto scene = search_of_the_floor({1500, 300});
+    scene.wait_for_each_other(1 + 3 * scene.retry());
+    REQUIRE_FALSE(scene.yields(1));
+    scene.send(2, {far_side, mouth_of_the_corridor.y});
+    scene.place(1, {far_side, 1900});
+    scene.place(3, {1100, 300});
+    scene.send(3, {100, 300});
+    REQUIRE(yields_along({{0, 3}, {3, 0}}, scene, 3, 2 * scene.retry()));
+    CHECK(scene.refuge(3) == mouth_of_the_corridor);
+}
+
+TEST_CASE("a search of the floor that ends in an even round without a place aside takes any place") {
+    auto scene = search_of_the_floor({1500, 300});
+    scene.send(4, end_of_the_corridor);
+    scene.place(5, {700, 300});
+    scene.wait_for_each_other(1 + 3 * scene.retry());
+    REQUIRE_FALSE(scene.yields(1));
+    REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 8 * scene.retry()));
+    CHECK(scene.refuge(1) == Vec2{1200, 300});
+}
+
+TEST_CASE("a search for any place goes on in the next round too, past places that no way leads to") {
+    auto scene = search_of_the_floor({1100, 300});
+    scene.place(3, {1500, 300});
+    scene.send(4, {1300, 300});
+    REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 8 * scene.retry()));
+    CHECK(scene.refuge(1) == end_of_the_corridor);
+}
+
+TEST_CASE("a search of the floor that found nothing starts again, and finds a place once the way is free") {
+    auto scene = search_of_the_floor({1500, 300});
+    scene.place(3, {1300, 300});
+    scene.place(4, {700, 300});
+    for (std::uint64_t tick = 0; tick < 16 * scene.retry(); ++tick) {
+        scene.wait_for_each_other(1);
+        REQUIRE_FALSE((scene.yields(0) || scene.yields(1)));
+    }
+    scene.place(3, {far_side, 700});
+    CHECK(yields_along({{0, 1}, {1, 0}}, scene, 1, 16 * scene.retry()));
+}
+
+TEST_CASE("a mover that stands on the goal of the one it lets pass goes to any place in the next odd round") {
+    auto scene = search_of_the_floor({1100, 300});
+    scene.wait_for_each_other(3 * scene.retry());
+    CHECK_FALSE(scene.yields(1));
+    scene.wait_for_each_other(1);
+    REQUIRE(scene.yields(1));
+    CHECK(scene.refuge(1) == Vec2{1300, 300});
 }
 
 TEST_CASE("a remedy that fails puts none of the timers of the last resort back") {
