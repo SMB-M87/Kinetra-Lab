@@ -42,6 +42,9 @@ class MakeWay {
     static void steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion);
     void update(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
                 const StallDetector &stalls);
+    void cancel(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
+                const StallDetector &stalls);
+    void carry_over(const Fleet &fleet, std::uint64_t tick);
 
     enum class Regions { avoided, crossed };
     static bool traffic_clear(const Goals &goals, const Mover &mover, std::span<const Vec2> route,

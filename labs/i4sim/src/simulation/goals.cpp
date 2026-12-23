@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -30,6 +31,27 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     tracking.route_recovery_attempts = 0;
     tracking.make_way_braking = false;
 }
+void Goals::resume(Mover &m, Vec2 target) {
+    set(m, target);
+    if (m.lifecycle == MoverLifecycle::unreachable)
+        if (auto route = route_over_own_cell(m, target); !route.empty())
+            set(m, target, std::move(route));
+}
+std::vector<Vec2> Goals::route_over_own_cell(const Mover &m, Vec2 target) const {
+    const auto &grid = floor.grid();
+    const auto ties = route_ties(motion.settings);
+    const Vec2 position = m.body.position, extent = m.body.half_extents;
+    const Vec2 center = grid.center(grid.cell(position));
+    auto route = grid.path(center, target, extent, ties);
+    if (route.empty() || !grid.clear(position, center, extent, ties))
+        return {};
+    if (motion.settings.path_planning)
+        route.insert(route.begin(), center);
+    else
+        route = {target};
+    return floor.crosses_closed(position, route, floor.closed_aisles_at(position)) ? std::vector<Vec2>{}
+                                                                                   : route;
+}
 void Goals::redirect(std::size_t mover, std::vector<Vec2> route) {
     auto &m = fleet.movers[mover];
     const auto kind = m.goal_source;
@@ -48,7 +70,7 @@ std::vector<Vec2> Goals::onward_route(std::size_t mover) const {
         route.assign(m.route.route().begin(), m.route.route().end());
     return route;
 }
-void Goals::resume(std::size_t yielding) {
+void Goals::end_yield(std::size_t yielding) {
     auto &m = fleet.movers[yielding];
     if (fleet.yields_to_cycle(yielding) && fleet.yields[yielding]->cleared) {
         const auto kind = m.goal_source;

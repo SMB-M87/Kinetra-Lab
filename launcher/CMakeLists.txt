@@ -12,9 +12,10 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     if(BUILD_TESTING)
+        find_package(Threads REQUIRED)
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
             SOURCES tests/menu_tests.cpp tests/attract_tests.cpp tests/png_reader_tests.cpp
-            LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts)
+            LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts Threads::Threads)
         kinetra_add_doctest(kinetra_gif_tests PREFIX kinetra_gif
             SOURCES tests/gif_tests.cpp LIBRARIES kinetra_sessions Kinetra::Film)
         kinetra_i4sim_bundle_blueprints(kinetra_gif_tests)
@@ -51,6 +52,8 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     kinetra_lab_add_smoke(launcher-reversi-choice kinetra --opponent strategist --color white --seed 42)
     kinetra_lab_add_smoke(launcher-scene-demo kinetra --scene
         "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json" --seed 42)
+    kinetra_lab_add_smoke(launcher-scene-waves kinetra --scene
+        "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/waves.json" --seed 42)
     kinetra_lab_add_smoke(launcher-dotio-legendary kinetra --variant dotio --difficulty legendary --seed 42)
     kinetra_lab_add_smoke(launcher-seed kinetra --variant dotio --seed 4294967295)
     if(TEST kinetra_smoke:launcher-seed)

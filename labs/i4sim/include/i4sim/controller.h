@@ -22,6 +22,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace i4sim {
@@ -68,6 +69,7 @@ class FactoryController {
     FactoryController &operator=(const FactoryController &) = delete;
 
     bool load(const std::filesystem::path &path);
+    bool run(const Blueprint &blueprint);
     bool loaded() const { return blueprint_.loaded(); }
     const Simulation &simulation() const { return blueprint_.simulation(); }
     const BlueprintSession &blueprint() const { return blueprint_; }
@@ -95,6 +97,7 @@ class FactoryController {
     const std::string &message() const { return blueprint_.message(); }
     std::uint64_t message_revision() const { return blueprint_.message_revision(); }
     void report_error(const std::string &message) { blueprint_.report_error(message); }
+    void show_for_a_while(std::string message) { blueprint_.show_for_a_while(std::move(message)); }
     void clear_message() { blueprint_.clear_message(); }
 
     bool begin_frame(double elapsed);
@@ -117,6 +120,7 @@ class FactoryController {
   private:
     friend struct test::SessionAccess;
 
+    bool show_from_the_start(bool loaded);
     float tallest_solid() const;
     void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera, kinetra::SceneView settled);
     void handle_pointer(const FactoryActions &actions, const kinetra::SceneCamera &eye, bool start_shown);

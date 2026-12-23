@@ -1,5 +1,6 @@
 #pragma once
 
+#include "skatepark/look.h"
 #include "skatepark/rider_pose.h"
 
 #include <kinetra/runtime/lit_scene.h>
@@ -28,7 +29,8 @@ class RiderModel {
   public:
     RiderModel();
 
-    void show(const RiderPose &pose, float sky, std::vector<kinetra::LitPiece> &pieces) const;
+    void show(const RiderPose &pose, float sky, std::vector<kinetra::LitPiece> &pieces,
+              kinetra::Color shirt = look::shirt) const;
 
   private:
     using Shape = std::shared_ptr<const kinetra::LitMesh>;

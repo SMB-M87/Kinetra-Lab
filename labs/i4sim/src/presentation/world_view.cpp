@@ -19,10 +19,10 @@ namespace i4sim {
 namespace {
 using namespace kinetra;
 
-constexpr Color floor_color{0.13f, 0.15f, 0.18f};
-constexpr Color blocked_cell_color{0.065f, 0.075f, 0.09f};
-constexpr Color grid_line_color{0.3f, 0.35f, 0.4f};
+constexpr Color floor_color = plan_color::floor, blocked_cell_color = plan_color::blocked_cell,
+                grid_line_color = plan_color::grid_line;
 constexpr float full_heat_weight = 16;
+constexpr float stop_shade = 0.4f;
 constexpr Color mover_alert_color = mover_color::alert;
 constexpr Color selection_color = mover_color::selection;
 constexpr Color blocked_producer_color = producer_color::blocked;
@@ -30,7 +30,7 @@ constexpr Color route_color = target_color::route, retreat_target_color = target
                 passing_target_color = target_color::passing;
 constexpr Color junction_color = traffic_color::junction, corridor_color = traffic_color::corridor,
                 exit_reservation_color = traffic_color::exit_reservation;
-constexpr Color border_color{1, 0.4f, 0.1f};
+constexpr Color border_color = plan_color::border;
 constexpr Color detection_color{0.25f, 0.4f, 0.6f};
 constexpr Color seek_force_color = force_color::seek, collision_force_color = force_color::collision,
                 border_force_color = force_color::border, predictive_force_color = force_color::predictive,
@@ -39,19 +39,6 @@ constexpr Color limit_ring_color{1, 1, 1, 0.35f};
 constexpr Color encounter_color = aid_color::encounter, wanted_color = aid_color::wanted,
                 trail_color = aid_color::trail, sensing_color = aid_color::sensing;
 constexpr Color heat_color = force_color::categories[0];
-
-Color model_color(Model model) {
-    switch (model) {
-    case Model::kuka:
-        return producer_color::kuka;
-    case Model::staubli:
-        return producer_color::staubli;
-    case Model::viper:
-        return producer_color::viper;
-    default:
-        return producer_color::manual;
-    }
-}
 
 float producer_radius(const Blueprint &blueprint) {
     return std::max(blueprint.cell_size.x, blueprint.cell_size.y) / 2;
@@ -181,7 +168,7 @@ void draw_producers(Runtime &runtime, const Simulation &simulation, Run run) {
     const Vec2 extent{blueprint.mover_max_extent, blueprint.mover_max_extent};
     for (const auto &producer : simulation.production().producers()) {
         const auto &definition = producer.definition;
-        const Color color = producer.blocked ? blocked_producer_color : model_color(definition.model);
+        const Color color = producer.blocked ? blocked_producer_color : station_color(definition.model);
         const auto rise = on_blocked_cell(simulation, solid_share::producer);
         if (run.solids && definition.rectangular)
             runtime.solids().box(flip_y(definition.position), {radius, radius}, 0, rise, color);
@@ -189,8 +176,7 @@ void draw_producers(Runtime &runtime, const Simulation &simulation, Run run) {
             runtime.solids().circle(flip_y(definition.position), radius, rise, color);
         const auto processing = flip_y(definition.processing_position + extent / 2);
         if (run.floor)
-            runtime.renderer().box(processing, extent / 2, 0,
-                                   {color.r * 0.4f, color.g * 0.4f, color.b * 0.4f});
+            runtime.renderer().box(processing, extent / 2, 0, stop_color(color));
         if (run.solids && producer.product)
             runtime.solids().circle(processing, radius / 4, standing(simulation, solid_share::product),
                                     color);
@@ -423,6 +409,23 @@ void draw_traffic_zones(Runtime &runtime, const Simulation &simulation) {
                 draw_zone(runtime, *exit, exit_reservation_color);
         }
 }
+}
+
+Color station_color(Model model) {
+    switch (model) {
+    case Model::kuka:
+        return producer_color::kuka;
+    case Model::staubli:
+        return producer_color::staubli;
+    case Model::viper:
+        return producer_color::viper;
+    default:
+        return producer_color::manual;
+    }
+}
+
+Color stop_color(Color station) {
+    return {station.r * stop_shade, station.g * stop_shade, station.b * stop_shade};
 }
 
 void draw_selected_aisle(Runtime &runtime, const Simulation &simulation, int origin, SceneView view) {

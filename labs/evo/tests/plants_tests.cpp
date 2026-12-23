@@ -811,8 +811,8 @@ TEST_CASE("a stored flow world is refused with the reason when it is damaged") {
         };
     };
     SUBCASE("a version this program does not know") {
-        refused(with_line(text, "evo-world", [](const std::string &) { return std::string("evo-world 12"); }),
-                "reads versions 2 to 11");
+        refused(with_line(text, "evo-world", [](const std::string &) { return std::string("evo-world 13"); }),
+                "reads versions 2 to 12");
     }
     SUBCASE("kinds that are not a movement and flow") {
         refused(

@@ -606,7 +606,7 @@ class CycleWorld : public MakeWayWorld {
         yield.arrived = true;
     }
 
-    void returned(std::size_t blocker) override { goals_.resume(blocker); }
+    void returned(std::size_t blocker) override { goals_.end_yield(blocker); }
 
     void event(MakeWayEvent event) override {
         if (event.kind == MakeWayEvent::Kind::started) {
@@ -757,7 +757,7 @@ void MakeWay::observe(Goals &goals, const WaitForGraph &graph) {
                 wait->rests_until = 0;
             }
             if (!stands_anew && fleet.yields[i] && goals.tick - fleet.yields[i]->since >= motion.wait_retry) {
-                goals.resume(i);
+                goals.end_yield(i);
                 wait->failed_round = wait->round;
             }
         }
@@ -826,7 +826,7 @@ void MakeWay::resolve_cycles(Goals &goals) {
 void MakeWay::forget_waits(Goals &goals) {
     for (std::size_t i = 0; i < goals.fleet.yields.size(); ++i)
         if (goals.fleet.yields[i])
-            goals.resume(i);
+            goals.end_yield(i);
     goals.fleet.yields.clear();
     waits_.clear();
     yields_.clear();
@@ -936,5 +936,11 @@ void MakeWay::update(Goals &goals, std::span<const Product> products, const Shut
                     goals.motion.settings.make_way || on_graph(goals), settings(goals.motion));
     if (goals.motion.settings.planning.wait_for_graph)
         resolve_cycles(goals);
+}
+
+void MakeWay::cancel(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
+                     const StallDetector &stalls) {
+    FactoryMakeWayWorld world(goals, products, shuttle, stalls, waits_, ended_);
+    lifecycle_.step(world, goals.fleet.movers.size(), goals.tick, false, settings(goals.motion));
 }
 }

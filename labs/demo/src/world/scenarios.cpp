@@ -13,7 +13,6 @@ namespace demo {
 namespace {
 using kinetra::Body;
 using kinetra::box_body;
-using kinetra::circle_body;
 using kinetra::Motion;
 using kinetra::Shape;
 using kinetra::Vec2;
@@ -24,12 +23,7 @@ Body player_at(Vec2 position) {
     return player;
 }
 
-void add_gravity_props(std::vector<Body> &movers, std::vector<Body> &walls) {
-    auto left = box_body({-8, 1}, {5, 0.5f}, Motion::fixed);
-    left.angle = -0.22f;
-    auto right = box_body({8, -3}, {5, 0.5f}, Motion::fixed);
-    right.angle = 0.22f;
-    walls.insert(walls.end(), {left, right});
+void add_gravity_props(std::vector<Body> &movers) {
     for (int i = 0; i < 6; ++i) {
         const Vec2 position{-12.f + 4.8f * static_cast<float>(i), 6.f + static_cast<float>(i % 3)};
         Body prop = box_body(position, {0.8f, 0.65f}, Motion::dynamic);
@@ -340,30 +334,19 @@ void Simulation::arrange_layout(const SceneLayout &layout, std::uint32_t seed) {
     std::optional<Showcase> showcase;
     if (layout.script)
         showcase.emplace(build_showcase(*layout.script, layout.homes.size(), seed));
-    std::vector walls{
-        box_body({0, -14.5f}, {23, 0.5f}, Motion::fixed), box_body({0, 14.5f}, {23, 0.5f}, Motion::fixed),
-        box_body({-22.5f, 0}, {0.5f, 14}, Motion::fixed), box_body({22.5f, 0}, {0.5f, 14}, Motion::fixed)};
-    for (const auto &wall : layout.walls)
-        walls.push_back(wall.shape == Wall::Shape::box
-                            ? box_body(wall.center, wall.half_size, Motion::fixed)
-                            : circle_body(wall.center, wall.radius, Motion::fixed));
+    RuleRunner rules(layout.rules, layout.radius, seed);
     std::vector movers{player_at(layout.player)};
     if (layout.props)
-        add_gravity_props(movers, walls);
+        add_gravity_props(movers);
     const std::size_t first_agent = movers.size();
-    for (const auto home : layout.homes) {
-        Body mover;
-        mover.motion = Motion::controlled;
-        mover.position = home;
-        mover.radius = layout.radius;
-        mover.friction = 0;
-        movers.push_back(mover);
-    }
-    arrange(std::move(movers), 0, std::move(walls), scenario_area);
+    for (const auto home : layout.homes)
+        movers.push_back(agent_body(home, layout.radius));
+    arrange(std::move(movers), 0, scene_walls(layout), scenario_area);
     for (std::size_t i = 0; i < layout.homes.size(); ++i)
         population_.add(first_agent + i, layout.homes[i], seed, bodies_);
     population_.wake(scenario_area, bodies_);
     if (showcase)
         set_showcase(std::move(*showcase));
+    rules_ = std::move(rules);
 }
 }

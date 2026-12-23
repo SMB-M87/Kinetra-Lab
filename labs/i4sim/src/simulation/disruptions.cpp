@@ -47,20 +47,22 @@ std::size_t Simulation::reroute_for_aisles(bool opened) {
     std::size_t rerouted = 0;
     auto goals_now = goals();
     for (auto &m : fleet_.movers) {
-        if (m.operator_held)
-            continue;
         const auto crosses = [&](const kinetra::RouteFollower &route) {
             return m.moving() && route.following() && kinetra::finite(m.body.position) &&
                    floor_.crosses_closed(m.body.position, route.route(), {});
         };
         const auto index = fleet_.index(m);
         const bool crossing =
-            crosses(m.route) || (fleet_.yields_to_cycle(index) && crosses(fleet_.yields[index]->route));
+            !m.operator_held &&
+            (crosses(m.route) || (fleet_.yields_to_cycle(index) && crosses(fleet_.yields[index]->route)));
         const bool stranded = opened && m.lifecycle == MoverLifecycle::unreachable;
         if (!crossing && !stranded)
             continue;
         const auto kind = m.goal_source;
-        goals_now.set(m, m.destination);
+        if (stranded)
+            goals_now.resume(m, m.destination);
+        else
+            goals_now.set(m, m.destination);
         m.goal_source = kind;
         ++rerouted;
     }

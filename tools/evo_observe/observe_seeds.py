@@ -54,6 +54,8 @@ def parse_seeds(text: str) -> list[int]:
 def run_seed(program: Path, seed: int, seconds: int, world: list[str], output: Path, limit: float) -> Run:
     directory = output / f"seed-{seed}"
     directory.mkdir(parents=True, exist_ok=True)
+    for earlier in directory.glob("*.jsonl"):
+        earlier.unlink()
     command = [str(program), "--seed", str(seed), "--seconds", str(seconds), "--report", str(seconds),
                "--observe", str(directory), *world]
     start = time.monotonic()
@@ -158,6 +160,7 @@ def write_summary(output: Path, runs: list[Run]) -> None:
         summed = summarize_flows(output / f"seed-{run.seed}")
         if summed is not None:
             flows.append({"seed": run.seed, **summed})
+    (output / "flows.jsonl").unlink(missing_ok=True)
     if flows:
         with open(output / "flows.jsonl", "w", encoding="utf-8") as file:
             for row in flows:

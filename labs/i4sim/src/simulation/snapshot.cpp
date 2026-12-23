@@ -6,6 +6,7 @@
 #include <kinetra/simulation/snapshot.h>
 #include <kinetra/simulation/state_text.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -23,8 +24,8 @@ using namespace detail;
 
 namespace {
 
-constexpr std::string_view state_heading = "i4sim-state 6";
-constexpr std::string_view planning_heading = "i4sim-state 7";
+constexpr std::string_view state_heading = "i4sim-state 6", changed_state_heading = "i4sim-state 7",
+                           planning_state_heading = "i4sim-state 8";
 
 bool plans(const MotionSettings &motion) {
     return motion.planning.wait_for_graph || motion.planning.detour_clearance;
@@ -140,11 +141,20 @@ std::uint64_t Simulation::fingerprint() const {
             hash.add(producer.blocked);
         hash.add(next_scheduled_);
     }
+    for (const auto &change : floor_changes_) {
+        hash.add(change.tick);
+        hash.add(change.added);
+        hash.add(change.moved);
+        hash.add(change.removed);
+    }
     return hash.value();
 }
 
 void Simulation::store(std::ostream &out) const {
-    out << (plans(motion_) ? planning_heading : state_heading) << '\n';
+    out << (plans(motion_)           ? planning_state_heading
+            : floor_changes_.empty() ? state_heading
+                                     : changed_state_heading)
+        << '\n';
     kinetra::StateWriter state(out);
     state.line("seed") << seed_;
     write_blueprint(state, blueprint_);
@@ -167,6 +177,11 @@ void Simulation::store(std::ostream &out) const {
     make_way_.store_state(state);
     if (motion_.planning.wait_for_graph)
         make_way_.store_waits(state, fleet_);
+    if (plans(motion_) || !floor_changes_.empty()) {
+        state.line("floor_changes") << floor_changes_.size();
+        for (const auto &change : floor_changes_)
+            state.line("floor_change") << change.tick << change.added << change.moved << change.removed;
+    }
     state.line("disruptions") << disruptions_.size() << scheduled_.size() << next_scheduled_;
     for (const auto &applied : disruptions_)
         state.line("applied") << applied.disruption.kind << applied.disruption.target
@@ -179,8 +194,9 @@ void Simulation::store(std::ostream &out) const {
 
 Simulation Simulation::restored(std::istream &in) {
     std::string heading;
-    if (!std::getline(in, heading) || (heading != state_heading && heading != planning_heading))
-        throw std::runtime_error("Not an i4sim state of version 6 or 7: '" + heading + "'");
+    if (!std::getline(in, heading) ||
+        (heading != state_heading && heading != changed_state_heading && heading != planning_state_heading))
+        throw std::runtime_error("Not an i4sim state of version 6, 7 or 8: '" + heading + "'");
     kinetra::StateReader state(in);
     const auto seed = state.line("seed").value<std::uint32_t>();
     auto blueprint = read_blueprint(state);
@@ -188,7 +204,7 @@ Simulation Simulation::restored(std::istream &in) {
     Simulation simulation(std::move(blueprint), seed);
     auto &s = simulation;
     auto motion = read_motion(state);
-    if (heading == planning_heading) {
+    if (heading == planning_state_heading) {
         state.line("planning") >> motion.planning.wait_for_graph >> motion.planning.detour_clearance;
         state.end_line();
         if (!plans(motion))
@@ -233,10 +249,26 @@ Simulation Simulation::restored(std::istream &in) {
     s.make_way_.restore_state(state, s.fleet_.movers.size());
     if (motion.planning.wait_for_graph)
         s.make_way_.restore_waits(state, s.fleet_);
+    if (heading != state_heading)
+        s.restore_floor_changes(state);
+    if (heading == changed_state_heading && s.floor_changes_.empty())
+        throw std::runtime_error("i4sim state: a changed floor without a change");
     s.restore_disruptions(state);
     state.line("end");
     state.end_line();
     return simulation;
+}
+
+void Simulation::restore_floor_changes(kinetra::StateReader &state) {
+    const auto changes = state.count("floor_changes", std::size_t{1} << 20);
+    std::uint64_t previous = 0;
+    for (std::size_t i = 0; i < changes; ++i) {
+        auto &change = floor_changes_.emplace_back();
+        state.line("floor_change") >> change.tick >> change.added >> change.moved >> change.removed;
+        if (change.tick > ticks_ || change.tick < previous)
+            throw std::runtime_error("i4sim state: invalid floor change tick");
+        previous = change.tick;
+    }
 }
 
 void Simulation::restore_disruptions(kinetra::StateReader &state) {
@@ -256,7 +288,8 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
                                : std::numeric_limits<std::size_t>::max();
         if (disruption.target >= count)
             throw std::runtime_error("i4sim state: invalid disruption target");
-        if (disruption.kind == DisruptionKind::aisle_block && !floor_.aisle_origin(int(disruption.target)))
+        if (disruption.kind == DisruptionKind::aisle_block && floor_changes_.empty() &&
+            !floor_.aisle_origin(int(disruption.target)))
             throw std::runtime_error("i4sim state: invalid aisle");
         return disruption;
     };
@@ -289,21 +322,38 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
             production_.restore_rush(entry.disruption.target);
         }
     }
+    const auto exists = [this](int origin) { return floor_.aisle_origin(origin); };
+    const auto can_come = [&](const ScheduledDisruption &entry) {
+        return entry.disruption.kind != DisruptionKind::aisle_block || exists(int(entry.disruption.target));
+    };
+    if (!std::ranges::all_of(closed, exists) ||
+        !std::all_of(scheduled_.begin() + std::ptrdiff_t(next_scheduled_), scheduled_.end(), can_come))
+        throw std::runtime_error("i4sim state: invalid aisle");
     floor_.restore_closed(closed);
 }
 
+namespace {
+std::uint32_t version_of(const Simulation &simulation) {
+    return simulation.floor_changes().empty() ? snapshot_version : changed_snapshot_version;
+}
+}
+
 void store_snapshot(std::ostream &out, const Simulation &simulation) {
-    kinetra::write_snapshot_header(
-        out, {std::string(snapshot_kind), snapshot_version, simulation.ticks(), simulation.fingerprint()});
+    kinetra::write_snapshot_header(out, {std::string(snapshot_kind), version_of(simulation),
+                                         simulation.ticks(), simulation.fingerprint()});
     simulation.store(out);
 }
 
 Simulation restored_snapshot(std::istream &in) {
     const auto header = kinetra::read_snapshot_header(in, snapshot_kind);
-    if (header.version != snapshot_version)
+    if (header.version != snapshot_version && header.version != changed_snapshot_version)
         throw std::runtime_error("i4sim snapshot version " + std::to_string(header.version) +
-                                 " is not supported, only " + std::to_string(snapshot_version));
+                                 " is not supported, only " + std::to_string(snapshot_version) + " and " +
+                                 std::to_string(changed_snapshot_version));
     auto simulation = Simulation::restored(in);
+    if (header.version != version_of(simulation))
+        throw std::runtime_error("i4sim snapshot version " + std::to_string(header.version) +
+                                 " does not match its state");
     kinetra::check_restored(header, simulation);
     return simulation;
 }

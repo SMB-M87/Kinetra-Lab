@@ -1155,7 +1155,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "WORLD RULES",
             "Four rules of this world; the small mark on a track is the value the world began with.",
             "The rules shape who lives and breeds; the creatures' brains stay their own.",
-            "Drag a knob, press its track or turn the wheel over it. TAB picks one, Q and E move it.",
+            "Drag a knob, press its track or turn the wheel over it. R picks one, Q and E move it.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
@@ -1884,6 +1884,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Says whether this browser keeps your data or may clear it, and how much there is.",
             "A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.",
             "Press it to read what this browser answered, then EXPORT a copy.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.view",
+            "View",
+            "Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.",
+            "Only the camera moves; the creatures live the same run whichever view you choose.",
+            "Follow a creature and press TAB; the third press brings you back.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

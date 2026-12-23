@@ -7,6 +7,10 @@
 namespace skatepark {
 namespace {
 
+std::vector<std::string> detail_names() {
+    return {"FULL", "MID", "LOW"};
+}
+
 template <class Value>
 kinetra::ChoiceRow choice(const std::string &label, const std::vector<std::string> &options, Value &value) {
     return {.label = label,
@@ -51,14 +55,47 @@ kinetra::Shadows shadows(ShadowDetail detail) {
     return {.fixed_pixels = look::fixed_shadow_pixels, .moving_pixels = look::moving_shadow_pixels};
 }
 
+kinetra::Resolution resolution(DetailLevel level) {
+    switch (level) {
+    case DetailLevel::mid:
+        return {.scale = look::mid_picture_scale, .samples = look::picture_samples};
+    case DetailLevel::low:
+        return {.scale = look::low_picture_scale, .samples = look::picture_samples};
+    case DetailLevel::full:
+    case DetailLevel::count:
+        break;
+    }
+    return {.scale = 1, .samples = look::picture_samples};
+}
+
+std::string detail_notice(const PictureDetail &detail) {
+    const auto level = detail_names().at(static_cast<std::size_t>(detail.level()));
+    switch (detail.notice()) {
+    case DetailNotice::lowered:
+        return "Slow picture: DETAIL is now " + level;
+    case DetailNotice::put_back:
+        return "Less was no faster: DETAIL is " + level + " again";
+    case DetailNotice::none:
+        break;
+    }
+    return {};
+}
+
 void dress(kinetra::LitScene &scene, const Appearance &appearance) {
     scene.light = daylight(appearance.hour);
     scene.shadows = shadows(appearance.shadows);
+    scene.resolution = resolution(appearance.detail.level());
     scene.fine_grain = appearance.fine_grain;
 }
 
 std::vector<kinetra::SettingsRow> appearance_rows(Appearance &appearance) {
+    auto &detail = appearance.detail;
     return {choice("HOUR", {"08", "12", "17", "20"}, appearance.hour),
+            kinetra::ChoiceRow{
+                .label = "DETAIL",
+                .options = detail_names(),
+                .chosen = [&detail] { return static_cast<std::size_t>(detail.level()); },
+                .choose = [&detail](std::size_t option) { detail.choose(static_cast<DetailLevel>(option)); }},
             choice("SHADOWS", {"FULL", "HALF", "OFF"}, appearance.shadows),
             kinetra::ToggleRow{"FINE GRAIN", &appearance.fine_grain}};
 }
