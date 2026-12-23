@@ -603,7 +603,7 @@ TEST_CASE("a stored ground that names something unknown or out of range is refus
     check_refused(changed(text, ordinary, "balance " + hex(0)), "Invalid settings of the ground");
     check_refused(changed(text, "cell " + hex(8), "cell " + hex(0.5f)), "Invalid settings of the ground");
     check_refused(changed(text, "ground on", "ground off"), "is neither watch nor on");
-    check_refused(changed(text, "layers ground on", "layers"), "names neither a ground nor seasons");
+    check_refused(changed(text, "layers ground on", "layers"), "names no layer of the world");
     check_refused(changed(text, "\nground 0", "\nground 1\ng 0 0 " + hex(2)), "is no richness");
     check_refused(changed(text, "\nground 0", "\nground 1\ng 0 0 " + hex(-1)), "is no richness");
     check_refused(changed(text, "\nground 0", "\nground 2\ng 0 0 " + hex(0) + "\ng 0 0 " + hex(0)),
