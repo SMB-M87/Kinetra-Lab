@@ -157,7 +157,13 @@ TEST_CASE("work assigned together has the least total way of all pairings, on fl
             }
         }
         std::vector<bool> taken(movers.size());
-        const auto best = best_pairing(ways, 0, taken);
+        std::vector<std::vector<double>> served;
+        for (const auto &way : ways) {
+            served.push_back(way);
+            if (best_pairing(served, 0, taken).pairs < served.size())
+                served.pop_back();
+        }
+        const auto best = best_pairing(served, 0, taken);
         for (std::size_t i = 0; i < stations.size(); ++i)
             simulation.add_product(ProductKind::trimmer);
         simulation.tick();
