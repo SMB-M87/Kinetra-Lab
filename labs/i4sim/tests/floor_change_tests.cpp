@@ -57,6 +57,11 @@ int cell_at(const Blueprint &floor, Vec2 position) {
 Blueprint walled(const Blueprint &floor, Vec2 position) {
     return edited(place_wall(floor, cell_at(floor, position)));
 }
+Blueprint walled_anyway(Blueprint floor, Vec2 position) {
+    const Vec2 corner = position - floor.cell_size / 2;
+    floor.zones.push_back({"wall anyway", corner, floor.cell_size});
+    return floor;
+}
 
 Blueprint with_far_wall(const Simulation &run) {
     const auto draft = draft_of(run);
@@ -416,6 +421,150 @@ TEST_CASE("a mover halfway a bend of a one-lane way goes on after a change elsew
         CHECK(kinetra::distance(changed.fleet().movers[0].body.position, {1300, 500}) < 1);
         CHECK(changed.motion().contact_ticks() == 0);
     }
+    CHECK(bends > 0);
+}
+
+TEST_CASE(
+    "a change that makes an aisle longer or shorter is refused while it is still to be closed or opened") {
+    auto floor = hall({2400, 1200});
+    floor.zones = {{"end", {1200, 600}, {200, 200}}};
+    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
+    const auto origin = [](const Simulation &run) {
+        return std::size_t(run.floor_plan().grid().cell({1300, 1100}));
+    };
+    for (const bool closing : {true, false}) {
+        CAPTURE(closing);
+        auto run = hall_run(floor);
+        const auto aisle = origin(run);
+        const auto cells = run.floor_plan().aisle_cells(int(aisle));
+        run.schedule({{{DisruptionKind::aisle_block, aisle, closing}, 1}});
+        const std::string why = "still to be closed or opened";
+        auto station = floor;
+        station.producers = {{"KUKA_1", Model::kuka, {900, 1100}, {822.5f, 822.5f}, false}};
+        const auto &grid = run.floor_plan().grid();
+        const Vec2 end = grid.center(cells.front() == int(aisle) ? cells.back() : cells.front());
+        check_refused(run, walled(floor, end), why);
+        REQUIRE(std::ranges::count(cells, grid.cell({900, 1100})) == 1);
+        check_refused(run, station, why);
+        auto changed = changed_floor(run, walled(floor, {100, 1100}));
+        tick(changed, 300);
+        CHECK(changed.floor_plan().any_closed() == closing);
+        if (closing)
+            CHECK(changed.floor_plan().aisle_cells(int(aisle)) == cells);
+    }
+}
+
+TEST_CASE("a wall that makes room for a longer aisle by going away is refused before that aisle closes") {
+    auto floor = hall({2400, 200});
+    floor.zones = {{"end", {1600, 0}, {200, 200}}};
+    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
+    auto run = hall_run(floor);
+    const auto aisle = std::size_t(run.floor_plan().grid().cell({1300, 100}));
+    REQUIRE(run.floor_plan().aisle_cells(int(aisle)).size() == 4);
+    run.schedule({{{DisruptionKind::aisle_block, aisle, true}, 1}});
+    auto open = floor;
+    open.zones.clear();
+    check_refused(run, open, "still to be closed");
+}
+
+TEST_CASE("a wall is refused where a mover at a station's stop would stand partly") {
+    auto floor = hall();
+    floor.movers = {{"mover", Model::apm4330, {22.5f, 22.5f}}};
+    floor.producers = {{"KUKA_1", Model::kuka, {1100, 100}, {1080, 222.5f}, false}};
+    auto run = hall_run(floor);
+    check_refused(run, walled_anyway(floor, {1300, 300}), "a station's stop is there");
+    CHECK(refusal(run, walled_anyway(floor, {900, 300})).empty());
+}
+
+TEST_CASE("a mover on its way to a spot beside a new wall ends its trip in the same cell, on every side") {
+    auto floor = hall();
+    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
+    const Vec2 center{1500, 700};
+    for (const auto &motion : {MotionSettings{}, test::every_switch()})
+        for (const Vec2 side : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}, Vec2{1, 1}, Vec2{-1, 1}}) {
+            CAPTURE(side.x);
+            CAPTURE(side.y);
+            auto run = hall_run(floor);
+            run.configure_motion(motion);
+            const Vec2 goal = center + side * 90;
+            REQUIRE(run.move_to(0, goal));
+            tick(run, 100);
+            REQUIRE(run.fleet().movers[0].moving());
+            REQUIRE(run.fleet().movers[0].destination == goal);
+            auto elsewhere = changed_floor(run, walled(floor, {500, 1100}));
+            CHECK(elsewhere.fleet().movers[0].destination == goal);
+            auto changed = changed_floor(run, walled(floor, center + side * 200));
+            const auto &mover = changed.fleet().movers[0];
+            CHECK(mover.goal_source == GoalKind::manual);
+            CHECK(changed.floor_plan().grid().cell(mover.destination) ==
+                  changed.floor_plan().grid().cell(center));
+            const auto end = mover.destination;
+            tick(changed, 3000);
+            CHECK(mover.lifecycle == MoverLifecycle::idle);
+            CHECK(kinetra::distance(mover.body.position, end) < 1);
+            CHECK(changed.motion().border_contact_ticks() == 0);
+        }
+}
+
+TEST_CASE("a mover sent back and forth keeps both ends when a wall comes beside one") {
+    auto floor = hall();
+    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
+    auto run = hall_run(floor);
+    REQUIRE(run.shuttle(0, {1590, 100}));
+    tick(run, 200);
+    auto changed = changed_floor(run, walled(floor, {1700, 100}));
+    int turns = 0;
+    Vec2 heading = changed.fleet().movers[0].destination;
+    for (int i = 0; i < 12000; ++i) {
+        changed.tick();
+        turns += changed.fleet().movers[0].destination != heading;
+        heading = changed.fleet().movers[0].destination;
+    }
+    CHECK(turns >= 3);
+    CHECK(changed.shuttle().contains(0));
+    CHECK(changed.motion().border_contact_ticks() == 0);
+}
+
+TEST_CASE("a mover cut off by a closed aisle at a change goes on when it opens, failed or halfway a bend") {
+    auto floor = hall({1400, 1400});
+    floor.movers = {{"mover", Model::apm4330, {222.5f, 22.5f}}};
+    floor.zones = {
+        {"left", {0, 0}, {200, 800}}, {"right", {400, 0}, {600, 400}}, {"below", {200, 600}, {800, 200}}};
+    const Vec2 goal{1300, 500};
+    int bends = 0;
+    for (int ticks = 5; ticks < 300; ticks += 5)
+        for (const int fails : {0, 1, 2}) {
+            CAPTURE(ticks);
+            CAPTURE(fails);
+            auto run = hall_run(floor);
+            const auto aisle = std::size_t(run.floor_plan().grid().cell({1100, 300}));
+            REQUIRE(run.move_to(0, goal));
+            tick(run, ticks);
+            const auto &mover = run.fleet().movers[0];
+            if (run.floor_plan().grid().center(run.floor_plan().grid().cell(mover.body.position)).x > 900)
+                break;
+            bends += run.floor_plan()
+                         .grid()
+                         .path(mover.body.position, mover.destination, mover.body.half_extents)
+                         .empty();
+            if (fails == 1)
+                run.toggle_mover(0);
+            REQUIRE(run.disrupt({DisruptionKind::aisle_block, aisle, true}));
+            auto changed = changed_floor(run, walled(floor, {1300, 1300}));
+            CHECK(changed.fleet().movers[0].lifecycle == MoverLifecycle::unreachable);
+            if (fails == 2)
+                changed.toggle_mover(0);
+            tick(changed, 20);
+            REQUIRE(changed.disrupt({DisruptionKind::aisle_block, aisle, false}));
+            if (fails > 0) {
+                tick(changed, 20);
+                CHECK(changed.fleet().movers[0].body.position == mover.body.position);
+                changed.toggle_mover(0);
+            }
+            tick(changed, 2500);
+            CHECK(kinetra::distance(changed.fleet().movers[0].body.position, goal) < 1);
+            CHECK(changed.motion().contact_ticks() == 0);
+        }
     CHECK(bends > 0);
 }
 

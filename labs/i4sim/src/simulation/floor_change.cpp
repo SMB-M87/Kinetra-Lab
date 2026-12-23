@@ -3,6 +3,7 @@
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/simulation.h"
 
+#include <kinetra/simulation/box_route.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/pipeline.h>
 #include <kinetra/simulation/weighted_grid.h>
@@ -106,7 +107,8 @@ void check_covered(const Simulation &run, const FloorPlan &plan) {
             if (covered.overlaps(box_at(mover, mover.parking)))
                 refuse(mover.definition.id + " parks there");
         }
-        if (old >= 0 && run.floor_plan().processing_cell(old))
+        const float slack = run.floor_plan().same_point();
+        if (!run.floor_plan().processing_clear(cell_box(is, cell).expanded({-slack, -slack})))
             refuse("a station's stop is there");
     }
 }
@@ -124,20 +126,21 @@ void check_new_movers(const Simulation &run, const Blueprint &wanted) {
         }
     }
 }
+bool same_aisle(const FloorPlan &before, const FloorPlan &after, int origin) {
+    auto cells = before.aisle_cells(origin);
+    for (int &cell : cells)
+        cell = same_cell(before.grid(), cell, after.grid());
+    const int moved = same_cell(before.grid(), origin, after.grid());
+    return after.aisle_origin(moved) && after.aisle_cells(moved) == cells;
+}
 void check_aisles(const Simulation &run, const FloorPlan &plan, std::size_t next_scheduled) {
-    const auto &was = run.floor_plan().grid(), &is = plan.grid();
-    for (const int origin : run.floor_plan().closed_aisles()) {
-        auto cells = run.floor_plan().aisle_cells(origin);
-        for (int &cell : cells)
-            cell = same_cell(was, cell, is);
-        const int moved = same_cell(was, origin, is);
-        if (!plan.aisle_origin(moved) || plan.aisle_cells(moved) != cells)
+    for (const int origin : run.floor_plan().closed_aisles())
+        if (!same_aisle(run.floor_plan(), plan, origin))
             refuse("it would change an aisle that is closed; open it first");
-    }
     for (std::size_t i = next_scheduled; i < run.scheduled().size(); ++i) {
         const auto &disruption = run.scheduled()[i].disruption;
         if (disruption.kind == DisruptionKind::aisle_block &&
-            !plan.aisle_origin(same_cell(was, int(disruption.target), is)))
+            !same_aisle(run.floor_plan(), plan, int(disruption.target)))
             refuse("an aisle there is still to be closed or opened");
     }
 }
@@ -148,28 +151,12 @@ Disruption carried(Disruption disruption, const WeightedGrid &from, const Weight
     return disruption;
 }
 
-std::vector<Vec2> route_over_own_cell(const Goals &goals, const Mover &mover) {
-    const auto &floor = goals.floor;
-    const auto &grid = floor.grid();
-    const auto ties = route_ties(goals.motion.settings);
-    const Vec2 position = mover.body.position, extent = mover.body.half_extents;
-    const Vec2 center = grid.center(grid.cell(position));
-    auto route = grid.path(center, mover.destination, extent, ties);
-    if (route.empty() || !grid.clear(position, center, extent, ties))
-        return {};
-    if (goals.motion.settings.path_planning)
-        route.insert(route.begin(), center);
-    else
-        route = {mover.destination};
-    return floor.crosses_closed(position, route, floor.closed_aisles_at(position)) ? std::vector<Vec2>{}
-                                                                                   : route;
-}
 Vec2 destination_after(const Goals &goals, const Mover &mover, const Production &production) {
-    const auto &grid = goals.floor.grid();
-    if (!grid.blocked(grid.cell(mover.destination)))
+    const auto place = fitting_point(goals.floor.grid(), mover.destination, mover.body.half_extents);
+    if (place == mover.destination)
         return mover.destination;
     if (!mover.product)
-        return mover.parking;
+        return place.value_or(mover.parking);
     const auto order = std::ranges::find(production.products(), *mover.product, &Product::id);
     if (order == production.products().end() || !order->producer)
         return goals.holding_position(mover, mover.destination);
@@ -185,11 +172,9 @@ void go_on(Goals &goals, Mover &mover, const Production &production) {
         return;
     const Vec2 wanted = mover.destination;
     const Vec2 target = goes_home ? mover.parking : destination_after(goals, mover, production);
-    const auto kind = target == wanted ? mover.goal_source : GoalKind::automatic;
-    goals.set(mover, target);
-    if (mover.lifecycle == MoverLifecycle::unreachable)
-        if (auto route = route_over_own_cell(goals, mover); !route.empty())
-            goals.set(mover, target, std::move(route));
+    const auto &grid = goals.floor.grid();
+    const auto kind = grid.cell(target) == grid.cell(wanted) ? mover.goal_source : GoalKind::automatic;
+    goals.resume(mover, target);
     mover.goal_source = kind;
 }
 void carry_mover(Mover &mover, const Mover &before) {
