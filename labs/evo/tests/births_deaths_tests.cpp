@@ -3,6 +3,7 @@
 #include "evo/observatory.h"
 #include "evo/open_world.h"
 #include "evo/regions.h"
+#include "evo/tick_systems.h"
 #include "evo/world.h"
 
 #include "test_worlds.h"
@@ -606,4 +607,143 @@ TEST_CASE("an observatory over a stored world counts only the energy of the dead
     CHECK(sink.sum("eaten_by_grazers") ==
           doctest::Approx(now.eaten_by_grazers - before.eaten_by_grazers).epsilon(1e-3));
     CHECK(sink.sum("returned") == doctest::Approx(now.returned - before.returned).epsilon(1e-3));
+}
+
+TEST_CASE(
+    "a hunter that catches two in one tick leaves what it had no room for, and nothing is lost (#637)") {
+    auto world = placed(idle(3, 1), {{{0, 0}, 1}, {{0, 0}, 1}, {{0, 0}, 1}, {{0, 0}, 4.1f}});
+    world.tick();
+    REQUIRE(world.tally().caught == 2);
+    REQUIRE(world.creatures().size() == 2);
+    CHECK(world.creatures()[1].energy == doctest::Approx(5));
+    const auto lying = world.carcasses()->lying();
+    REQUIRE(lying.size() == 2);
+    CHECK(lying[0].laid + lying[1].laid == doctest::Approx(2 * 1.6 - 0.9));
+    CHECK(std::max(lying[0].laid, lying[1].laid) == doctest::Approx(1.3));
+}
+
+TEST_CASE("a body lies for its seconds and feeds once a second at another tick rate too (#637)") {
+    constexpr int ticks = 30;
+    auto settings = idle(2, 0);
+    settings.tick_seconds = 1.f / ticks;
+    auto world = placed(settings, {{{0, 0}, 0.5f}, {{0, 0}, 5, 2e6f}});
+    const auto eaten = [&] { return world.carcasses()->account().eaten_by_grazers; };
+    run(world, ticks - 1);
+    REQUIRE(world.carcasses()->lying().size() == 1);
+    CHECK(eaten() == 0);
+    world.tick();
+    CHECK(eaten() == doctest::Approx(1));
+    run(world, ticks - 1);
+    CHECK(eaten() == doctest::Approx(1));
+    world.tick();
+    CHECK(eaten() == doctest::Approx(2));
+    run(world, 58 * ticks);
+    REQUIRE(world.carcasses()->lying().size() == 1);
+    CHECK(world.carcasses()->lying()[0].left > 0);
+    world.tick();
+    CHECK(world.carcasses()->lying().empty());
+    CHECK(world.carcasses()->account().returned == doctest::Approx(5.6 - 2));
+}
+
+TEST_CASE("a body that lies for one second returns whole at its end (#637)") {
+    auto settings = idle(1, 0);
+    settings.carcasses.seconds = 1;
+    auto world = placed(settings, {{{0, 0}, 5, 2e6f}});
+    run(world, per_second);
+    REQUIRE(world.carcasses()->lying().size() == 1);
+    CHECK(world.carcasses()->account().returned == 0);
+    world.tick();
+    CHECK(world.carcasses()->lying().empty());
+    CHECK(world.carcasses()->account().returned == doctest::Approx(5.6));
+}
+
+TEST_CASE("bodies fade in their minute with every system of the menu switched off (#637)") {
+    auto world = placed(idle(1, 0), {{{0, 0}, 5, 2e6f}});
+    world.tick();
+    REQUIRE(world.carcasses()->lying().size() == 1);
+    std::size_t off = 0;
+    for (const auto &system : evo::tick_systems)
+        if (system.row) {
+            REQUIRE(kinetra::switch_system(world.tick_pipeline(), evo::tick_systems,
+                                           kinetra::system_name(system), false));
+            ++off;
+        }
+    REQUIRE(off > 0);
+    run(world, minute - 1);
+    CHECK(world.carcasses()->lying().size() == 1);
+    world.tick();
+    CHECK(world.carcasses()->lying().empty());
+    CHECK(world.carcasses()->account().returned == doctest::Approx(5.6));
+}
+
+TEST_CASE("a stored world keeps carcasses or growth when it has only the one (#637)") {
+    for (const bool carcasses : {true, false}) {
+        CAPTURE(carcasses);
+        evo::WorldSettings settings;
+        settings.hunters = 8;
+        settings.carcasses.on = carcasses;
+        settings.growth.on = !carcasses;
+        evo::World world(settings, 5,
+                         std::vector<evo::Founder>{{evo::testing::chaser(), 0},
+                                                   {evo::testing::chaser(), 1, evo::Role::hunter}});
+        run(world, 30 * per_second + 17);
+        const auto again = restored(stored(world), {});
+        CHECK((again.carcasses() != nullptr) == carcasses);
+        CHECK(again.settings().growth.on == !carcasses);
+        evo::testing::restore_and_compare(world, {}, 2, [](bool holds) { REQUIRE(holds); });
+    }
+}
+
+TEST_CASE("a stored world that takes growth makes only its children small, by their age (#637)") {
+    evo::WorldSettings settings;
+    evo::World plain(settings, 5, std::vector<evo::Founder>{{evo::testing::chaser(), 0}});
+    run(plain, 12 * per_second);
+    settings.growth.on = true;
+    const auto world = restored(stored(plain), settings);
+    REQUIRE(world.creatures().size() == plain.creatures().size());
+    std::size_t children = 0, young_founders = 0;
+    for (std::size_t index = 0; index < world.creatures().size(); ++index) {
+        const auto &creature = world.creatures()[index];
+        CHECK(creature.position == plain.creatures()[index].position);
+        CHECK(creature.energy == plain.creatures()[index].energy);
+        const bool founder = creature.parent == creature.id;
+        const float share = founder ? 1 : std::min(1.f, creature.age / 18);
+        children += founder ? 0U : 1U;
+        young_founders += founder && creature.age < 18 ? 1U : 0U;
+        CHECK(evo::body_radius(creature, world.settings()) == doctest::Approx(0.25f + 0.25f * share));
+    }
+    CHECK(children > 0);
+    CHECK(young_founders > 0);
+}
+
+TEST_CASE("in the large world with every layer each death leaves one body for a minute (#637)") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::regions;
+    settings.start = evo::Region::maze;
+    settings.settling = settings.night.on = true;
+    settings.hunter_rescue_below = 0;
+    settings.movement = evo::Movement::body;
+    settings.ground.mode = evo::GroundMode::on;
+    settings.climate.seasons = true;
+    settings.carcasses.on = settings.growth.on = true;
+    settings.body_drift = 0.05f;
+    evo::World world(settings, 5, std::vector<evo::Founder>{{evo::testing::chaser(), 0}});
+    std::vector<std::pair<std::uint32_t, std::uint64_t>> died;
+    std::size_t most = 0;
+    for (int tick = 0; tick < 3 * minute + 17; ++tick) {
+        const auto now = world.ticks();
+        world.tick();
+        std::erase_if(died, [&](const auto &one) { return now - one.second >= minute_of_ticks; });
+        for (const auto &death : world.deaths())
+            if (death.cause != evo::Cause::left)
+                died.emplace_back(death.id, now);
+        const auto lying = world.carcasses()->lying();
+        REQUIRE(std::ranges::equal(lying, died, {},
+                                   [](const evo::Carcass &one) { return std::pair{one.id, one.tick}; }));
+        REQUIRE(evo::balances(world.carcasses()->state()));
+        most = std::max(most, lying.size());
+    }
+    CHECK(most > 1);
+    CHECK(world.carcasses()->account().returned > 0);
+    evo::testing::restore_and_compare(world, settings, 2, [](bool holds) { REQUIRE(holds); });
 }
