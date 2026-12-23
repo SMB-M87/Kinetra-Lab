@@ -334,6 +334,8 @@ TEST_CASE("EDIT is there only where a single run stands in the window, and expla
         CHECK_FALSE(shows(*screen.session, "i4sim.hud.edit"));
         screen.input.tap(Key::escape);
         screen.frames(3);
+        screen.click("i4sim.compare.button");
+        REQUIRE(shows(*screen.session, "i4sim.compare.chooser"));
         screen.click("i4sim.hud.edit");
         CHECK(screen.editing());
     }
