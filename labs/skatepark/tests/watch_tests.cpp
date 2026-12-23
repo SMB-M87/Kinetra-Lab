@@ -833,6 +833,23 @@ TEST_CASE("The rolling sound of the ride stops while watching and comes back wit
     CHECK(rolls() > 0);
 }
 
+TEST_CASE("Going back with a finger shows the stick, POP and TRICK at once") {
+    Player player(phone);
+    const auto shown = [&](std::string_view card) {
+        return std::ranges::any_of(player.session->explained().entries(),
+                                   [&](const auto &entry) { return entry.card == card; });
+    };
+    player.press(skatepark::button_rect(skatepark::RideAction::watch, phone).center(), true);
+    REQUIRE(player.watching());
+    player.press(skatepark::watch_button_rect(WatchAction::ride, phone).center(), true);
+    REQUIRE_FALSE(player.watching());
+    player.touch.frames(10);
+    for (const std::string_view card : {"skatepark.hud.stick", "skatepark.hud.pop", "skatepark.hud.trick"}) {
+        CAPTURE(card);
+        CHECK(shown(card));
+    }
+}
+
 TEST_CASE("Watching from the ride runs every due tick when the ride was told to") {
     for (const bool every : {false, true}) {
         CAPTURE(every);

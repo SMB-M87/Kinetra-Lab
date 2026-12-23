@@ -219,8 +219,9 @@ class ParkSession final : public RideSession {
 
   private:
     void ride_again(kinetra::Vec2 viewport) {
-        watch_.reset();
         actions_ = {};
+        actions_.device = watch_->device();
+        watch_.reset();
         waiting_ = {};
         let_go_ = true;
         show_park();
