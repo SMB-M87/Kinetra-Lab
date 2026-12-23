@@ -1,6 +1,6 @@
 {
   "lab": "demo",
-  "description": "Flow fields in Bottleneck (#247, step 11): each agent's own route against one flow field per destination group, thirty seeds of a minute; it passes when deep overlaps and legs per minute are not worse and routes planned per minute are better beyond 10 %. Every variant names the paths and the motion of the day it was written, because smoothed routes and assigned slots are the default since #247's step 8a",
+  "description": "Flow fields in Bottleneck (#247, step 11): each agent's own route against one flow field per destination group, thirty seeds of a minute; it passes when deep overlaps and legs per minute are not worse and routes planned per minute are better beyond 10 %",
   "seconds": 60,
   "budgetSeconds": 60,
   "scenarios": ["bottleneck"],
@@ -12,7 +12,7 @@
     {"metric": "route_plans_per_min", "rule": "better", "margin": 0.1}
   ],
   "variants": {
-    "routes": {"paths": {"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false}, "motion": {"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05}},
-    "fields": {"paths": {"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false, "flowFields": true}, "motion": {"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05}}
+    "routes": {},
+    "fields": {"paths": {"flowFields": true}}
   }
 }

@@ -1,5 +1,6 @@
 #include "demo/application.h"
 #include "demo/testing/scenes.h"
+#include "demo/testing/smoothed_paths.h"
 
 #include <kinetra/simulation/physics.h>
 
@@ -619,8 +620,8 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
          {Expectation{Scenario::maze, 6, 2}, Expectation{Scenario::doorway, 6, 3},
           Expectation{Scenario::corridor, 12, 2}, Expectation{Scenario::crossing, 12, 2},
           Expectation{Scenario::circle, 16, 3}, Expectation{Scenario::bottleneck, 16, 2},
-          Expectation{Scenario::chaos, 40, 3}, Expectation{Scenario::fleet, 12, 1, 2},
-          Expectation{Scenario::swarm, 30, 1, 3}}) {
+          Expectation{Scenario::chaos, 40, 3}, Expectation{Scenario::fleet, 12, 2, 2},
+          Expectation{Scenario::swarm, 30, 2, 3}}) {
         CAPTURE(demo::scenario_label(scenario));
         Simulation scene(0, 42, scenario);
         REQUIRE(scene.population().agents().size() == agents);
@@ -628,8 +629,7 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
         std::vector<int> holds(agents);
         std::vector<bool> holding(agents);
         float deepest = 0, farthest_from_stop = 0, from_slots = 0;
-        int slot_samples = 0, held_samples = 0;
-        std::vector<float> travelled(agents);
+        int slot_samples = 0;
         bool active = true;
         for (int t = 0; t < 120 * 40; ++t) {
             scene.update(tick, {});
@@ -647,8 +647,6 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
                     from_slots +=
                         kinetra::length(position(scene, i) - scene.showcase().showcase()->slot_target(i));
                     ++slot_samples;
-                    held_samples += agent.holding();
-                    travelled[i] += kinetra::length(scene.bodies().body(agent.body()).velocity) * tick;
                 }
             }
             deepest = std::max(deepest, deepest_overlap(scene));
@@ -659,8 +657,37 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
         CHECK(deepest <= max_penetration);
         if (slot_distance > 0) {
             CHECK(from_slots / float(slot_samples) < slot_distance);
-            CHECK(held_samples == slot_samples);
-            CHECK(*std::ranges::min_element(travelled) > 50);
         }
+    }
+}
+
+TEST_CASE("Fleet and Swarm with assigned slots hold them for good and travel with them (#247)" *
+          doctest::test_suite("long")) {
+    for (const auto &[scenario, slot_distance] :
+         {std::pair{Scenario::fleet, 2.f}, std::pair{Scenario::swarm, 3.f}}) {
+        CAPTURE(demo::scenario_label(scenario));
+        Simulation scene(0, 42, scenario);
+        scene.tuning().paths = demo::testing::smoothed_paths;
+        const auto agents = scene.population().agents();
+        const auto &showcase = *scene.showcase().showcase();
+        std::vector<float> travelled(agents.size());
+        float deepest = 0, from_slots = 0;
+        int samples = 0, held = 0;
+        for (int t = 0; t < 120 * 40; ++t) {
+            scene.update(tick, {});
+            deepest = std::max(deepest, deepest_overlap(scene));
+            if (t < 120 * 5)
+                continue;
+            for (std::size_t i = 0; i < agents.size(); ++i) {
+                from_slots += kinetra::length(position(scene, i) - showcase.slot_target(i));
+                travelled[i] += kinetra::length(scene.bodies().body(agents[i].body()).velocity) * tick;
+                held += agents[i].holding();
+                ++samples;
+            }
+        }
+        CHECK(held == samples);
+        CHECK(from_slots / float(samples) < slot_distance);
+        CHECK(*std::ranges::min_element(travelled) > 50);
+        CHECK(deepest <= max_penetration);
     }
 }

@@ -1,4 +1,5 @@
 #include "demo/testing/bench_adapter.h"
+#include "demo/testing/smoothed_paths.h"
 
 #include "demo/application.h"
 #include "demo/zoom.h"
@@ -185,14 +186,13 @@ TEST_CASE("an adapter reads its scenarios and variants as written") {
           kinetra::GuaranteeMutation::minimax_relaxation);
     CHECK(mutated.variants()[2].geometry.guarantee_mutation == kinetra::GuaranteeMutation::none);
     for (const auto &variant : bench.variants()) {
-        CHECK(variant.paths == PathSettings{});
-        CHECK_FALSE(variant.paths.flow_fields);
+        CHECK(variant.paths.smoothing == kinetra::PathSmoothing::none);
+        CHECK_FALSE(variant.paths.pursuit);
     }
     const auto paths = adapter(
-        {"maze"},
-        {{"default", R"({"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "visible"}})"},
-         {"fillet", R"({"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}})"},
-         {"none", R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible"}})"}});
+        {"maze"}, {{"default", R"({"paths": {"pathSmoothing": "funnel_catmull_rom"}})"},
+                   {"fillet", R"({"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}})"},
+                   {"none", R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible"}})"}});
     CHECK(paths.variants()[0].paths.smoothing == kinetra::PathSmoothing::funnel_catmull_rom);
     CHECK_FALSE(paths.variants()[0].paths.pursuit);
     CHECK(paths.variants()[1].paths.smoothing == kinetra::PathSmoothing::fillet);
@@ -307,10 +307,7 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fields.variants()[0].paths.flow_field_walk == 1.5f);
     CHECK(fault({"fleet"}, {{"a", R"({"paths": {"slotAssignment": "on"}})"}}) ==
           "variants.a.paths.slotAssignment must be true or false");
-    CHECK(adapter({"fleet"}, {{"a", "{}"}}).variants()[0].paths.slot_assignment);
-    CHECK_FALSE(adapter({"fleet"}, {{"a", R"({"paths": {"slotAssignment": false}})"}})
-                    .variants()[0]
-                    .paths.slot_assignment);
+    CHECK_FALSE(adapter({"fleet"}, {{"a", "{}"}}).variants()[0].paths.slot_assignment);
     CHECK(adapter({"fleet"}, {{"a", R"({"paths": {"slotAssignment": true}})"}})
               .variants()[0]
               .paths.slot_assignment);
@@ -545,11 +542,7 @@ TEST_CASE("a run's event log lists the events it counted and does not change the
 }
 
 TEST_CASE("runs.csv holds a value for every result column, the fingerprint in sixteen digits") {
-    const auto bench = adapter(
-        {"swarm"},
-        {{"old",
-          R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false}})"}},
-        3);
+    const auto bench = adapter({"swarm"}, {{"reciprocal", "{}"}}, 3);
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
@@ -764,11 +757,7 @@ TEST_CASE("the path measure counts turning, peak curvature and path length per l
 }
 
 TEST_CASE("a run measures how its agents' paths look and changes nothing it counts (#247)") {
-    const auto bench = adapter(
-        {"maze", "fleet"},
-        {{"old",
-          R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false}})"}},
-        10);
+    const auto bench = adapter({"maze", "fleet"}, {{"reciprocal", "{}"}}, 10);
     for (std::size_t scenario = 0; scenario < 2; ++scenario) {
         CAPTURE(scenario);
         const auto result = bench.run({.variant = 0, .scenario = scenario, .seed = 1}, std::nullopt);
@@ -782,76 +771,19 @@ TEST_CASE("a run measures how its agents' paths look and changes nothing it coun
     CHECK(bench.run({.variant = 0, .scenario = 1, .seed = 1}, std::nullopt).measured_legs > 0);
 }
 
-TEST_CASE(
-    "smoothed routes are the default and turn less than the grid routes, which count no fallback (#247)") {
-    const auto bench = adapter(
-        {"maze"},
-        {{"default", "{}"},
-         {"old", R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible"}})"},
-         {"smoothed", R"({"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit"}})"}},
-        10);
-    const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
-    const auto old = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
-    const auto smoothed = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
-    CHECK(values(bench, smoothed) == values(bench, plain));
-    CHECK(old.smoothing_fallbacks == 0);
-    CHECK(smoothed.fingerprint != old.fingerprint);
-    CHECK(smoothed.turning_per_unit < old.turning_per_unit);
-}
-
-TEST_CASE(
-    "the default plays every scene bit for bit as smoothed routes and assigned slots without fields (#247)" *
-    doctest::test_suite("long")) {
-    const auto bench = adapter({"maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos",
-                                "fleet", "swarm", "rally", "terrain-24"},
+TEST_CASE("path smoothing off plays as before, and on smooths the routes it counts (#247)") {
+    const auto bench = adapter({"maze"},
                                {{"default", "{}"},
-                                {"switched-on", R"({"paths": {"pathSmoothing": "funnel_catmull_rom",
-                                    "pathFollowing": "pursuit", "slotAssignment": true, "flowFields": false}})"},
-                                {"old", R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible",
-                                    "slotAssignment": false}})"}},
+                                {"none", R"({"paths": {"pathSmoothing": "none"}})"},
+                                {"smoothed", R"({"paths": {"pathSmoothing": "funnel_catmull_rom"}})"}},
                                10);
-    CHECK(bench.variants()[0].paths == PathSettings{});
-    CHECK(bench.variants()[1].paths == PathSettings{});
-    CHECK(bench.variants()[2].paths == grid_paths);
-    CHECK_FALSE(PathSettings{}.flow_fields);
-    for (std::size_t scenario = 0; scenario < bench.scenarios().size(); ++scenario) {
-        const auto &name = bench.scenarios()[scenario].name;
-        CAPTURE(name);
-        const auto play = [&](std::size_t variant) {
-            return bench.run({.variant = variant, .scenario = scenario, .seed = 2}, std::nullopt);
-        };
-        const auto plain = play(0), old = play(2);
-        CHECK(values(bench, plain) == values(bench, play(1)));
-        CHECK(plain.field_builds == 0);
-        if (name != "terrain-24" && name != "crossing" && name != "circle")
-            CHECK(plain.fingerprint != old.fingerprint);
-    }
-}
-
-TEST_CASE(
-    "every Demo experiment of the old paths' day names its paths and motion, so no default moves it (#247)") {
-    const auto old = nlohmann::json::parse(
-        R"({"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false})");
-    const auto motion = nlohmann::json::parse(
-        R"({"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05})");
-    for (const std::string name :
-         {"flow-fields-all", "flow-fields-bottleneck", "flow-fields-rally", "formation-slots",
-          "motion-tuning", "paths", "paths-methods", "motion-paths-tuning", "verdict-motion",
-          "verdict-motion-paths", "verdict-motion-rally"}) {
-        CAPTURE(name);
-        std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / (name + ".json"));
-        const auto json = nlohmann::json::parse(in);
-        const auto &baseline = json.at("variants").at(json.at("baseline").get<std::string>());
-        if (name != "motion-paths-tuning")
-            CHECK(baseline.at("paths") == old);
-        CHECK(baseline.at("motion") == motion);
-        for (const auto &[variant, settings] : json.at("variants").items()) {
-            CAPTURE(variant);
-            for (const char *key : {"pathSmoothing", "pathFollowing", "slotAssignment"})
-                CHECK(settings.at("paths").contains(key));
-            CHECK(settings.contains("motion"));
-        }
-    }
+    const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto none = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto smoothed = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
+    CHECK(none.fingerprint == plain.fingerprint);
+    CHECK(none.smoothing_fallbacks == 0);
+    CHECK(smoothed.fingerprint != plain.fingerprint);
+    CHECK(smoothed.turning_per_unit < plain.turning_per_unit);
 }
 
 TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer routes (#247)" *
@@ -870,17 +802,12 @@ TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer
     CHECK(plain.route_searches < plain.route_plans);
     CHECK(off.route_searches == plain.route_searches);
     CHECK(fields.field_builds > 0);
+    CHECK(fields.route_plans < plain.route_plans);
     CHECK(fields.route_searches < plain.route_searches);
     CHECK(fields.deep_overlaps == 0);
-    auto plans = plain.route_plans, plans_with_fields = fields.route_plans;
-    for (const std::uint32_t seed : {2u, 3u, 4u}) {
-        plans += bench.run({.variant = 0, .scenario = 0, .seed = seed}, std::nullopt).route_plans;
-        plans_with_fields += bench.run({.variant = 2, .scenario = 0, .seed = seed}, std::nullopt).route_plans;
-    }
-    CHECK(plans_with_fields < plans);
 }
 
-TEST_CASE("assigned slots are the default and hold Swarm's slots closer without legs than fixed ones (#247)" *
+TEST_CASE("slot assignment off plays as before, and on holds Swarm's slots closer without legs (#247)" *
           doctest::test_suite("long")) {
     const auto bench = adapter({"swarm"},
                                {{"plain", "{}"},
@@ -890,11 +817,11 @@ TEST_CASE("assigned slots are the default and hold Swarm's slots closer without 
     const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto off = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
     const auto assigned = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
-    CHECK(values(bench, assigned) == values(bench, plain));
-    CHECK(assigned.fingerprint != off.fingerprint);
-    CHECK(assigned.slot_error() < off.slot_error());
-    CHECK(assigned.route_plans < off.route_plans);
-    CHECK(assigned.legs < off.legs);
+    CHECK(off.fingerprint == plain.fingerprint);
+    CHECK(assigned.fingerprint != plain.fingerprint);
+    CHECK(assigned.slot_error() < plain.slot_error());
+    CHECK(assigned.route_plans < plain.route_plans);
+    CHECK(assigned.legs < plain.legs);
     CHECK(assigned.deep_overlaps == 0);
 }
 
@@ -1142,15 +1069,14 @@ TEST_CASE("the clearance shortfall is that of the closest two agents over every 
          {"fault",
           R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}})"}},
         3);
-    constexpr std::uint32_t seed = 4;
     std::size_t partial = 0;
     for (std::size_t s = 0; s < bench.scenarios().size(); ++s)
         for (std::size_t v = 0; v < bench.variants().size(); ++v) {
             const auto &variant = bench.variants()[v];
             CAPTURE(bench.scenarios()[s].name);
             CAPTURE(variant.name);
-            const auto run = bench.run({.variant = v, .scenario = s, .seed = seed}, std::nullopt);
-            const auto gaps = smallest_agent_gaps(bench.scenarios()[s], variant, seed, bench.ticks(variant));
+            const auto run = bench.run({.variant = v, .scenario = s, .seed = 5}, std::nullopt);
+            const auto gaps = smallest_agent_gaps(bench.scenarios()[s], variant, 5, bench.ticks(variant));
             const float smallest = *std::min_element(gaps.begin(), gaps.end());
             CHECK(run.clearance_shortfall == std::max(0.f, variant.motion.clearance - smallest));
             partial += run.clearance_shortfall > 0 && run.clearance_shortfall < variant.motion.clearance;
@@ -1236,4 +1162,17 @@ TEST_CASE("Doorway at 60 ticks per second completes the rounds of 480" * doctest
         return play_crowd(doorway, variant, 1, std::uint64_t(60) * ticks_per_second, nullptr).legs;
     };
     CHECK(legs(60) == legs(480));
+}
+
+TEST_CASE("Doorway on smoothed routes completes 42 legs at 60 and at 480 ticks per second (#247)" *
+          doctest::test_suite("long")) {
+    const BenchScenario doorway{"doorway", Scenario::doorway, 0};
+    for (const unsigned ticks_per_second : {60u, 480u}) {
+        CAPTURE(ticks_per_second);
+        BenchVariant variant;
+        variant.name = "smoothed";
+        variant.paths = smoothed_paths;
+        variant.ticks_per_second = ticks_per_second;
+        CHECK(play_crowd(doorway, variant, 1, std::uint64_t(60) * ticks_per_second, nullptr).legs == 42);
+    }
 }

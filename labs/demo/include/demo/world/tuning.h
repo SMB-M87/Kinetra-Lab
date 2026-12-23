@@ -36,17 +36,14 @@ struct MotionTuning {
 };
 
 struct PathSettings {
-    kinetra::PathSmoothing smoothing{kinetra::PathSmoothing::funnel_catmull_rom};
-    bool pursuit{true};
+    kinetra::PathSmoothing smoothing{kinetra::PathSmoothing::none};
+    bool pursuit{};
     bool flow_fields{};
     int flow_field_agents{2};
     float flow_field_radius{3};
     float flow_field_walk{3};
-    bool slot_assignment{true};
-    friend bool operator==(const PathSettings &, const PathSettings &) = default;
+    bool slot_assignment{};
 };
-inline constexpr PathSettings grid_paths{
-    .smoothing = kinetra::PathSmoothing::none, .pursuit = false, .slot_assignment = false};
 
 struct WanderTuning {
     WanderMode mode{WanderMode::steering};

@@ -26,7 +26,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_demo_snapshot_tests PREFIX kinetra_demo_snapshot
         SOURCES tests/snapshot_tests.cpp LIBRARIES kinetra_demo_testing LABELS long)
     kinetra_add_doctest(kinetra_demo_terrain_tests PREFIX kinetra_demo_terrain
-        SOURCES tests/terrain_tests.cpp LIBRARIES kinetra_demo_logic)
+        SOURCES tests/terrain_tests.cpp LIBRARIES kinetra_demo_testing)
     kinetra_lab_label_long(kinetra_demo_terrain_tests kinetra_demo_terrain --test-suite=long)
     kinetra_add_doctest(kinetra_demo_tests PREFIX kinetra_demo
         SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/picking_tests.cpp tests/rule_tests.cpp tests/scenario_tests.cpp

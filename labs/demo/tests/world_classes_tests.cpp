@@ -1,5 +1,6 @@
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
+#include "demo/testing/smoothed_paths.h"
 #include "demo/world/agent.h"
 #include "demo/world/body_store.h"
 #include "demo/world/flow_fields.h"
@@ -151,7 +152,7 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     REQUIRE(route.size() > 1);
     int fallbacks = 0, expected_fallbacks = 0;
     const auto off =
-        demo::route_planning(navigation, grid, demo::grid_paths, demo::MotionTuning{}, 1, &fallbacks);
+        demo::route_planning(navigation, grid, demo::PathSettings{}, demo::MotionTuning{}, 1, &fallbacks);
     CHECK(demo::route_planner(off)(from, to) == route);
     CHECK(demo::route_planner(navigation)(from, to) == route);
     for (const auto method : {kinetra::PathSmoothing::shortcut, kinetra::PathSmoothing::funnel,
@@ -196,9 +197,9 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     CHECK(kinetra::length(target - from) <= 2.0001f);
 }
 
-TEST_CASE(
-    "an agent's steering point is where its next tick steers to, on the new and on the old routes (#1587)") {
-    for (const auto &paths : {demo::PathSettings{}, demo::grid_paths}) {
+TEST_CASE("an agent's steering point is where its next tick steers to, on smoothed and on cell-by-cell "
+          "routes (#1587)") {
+    for (const auto &paths : {demo::testing::smoothed_paths, demo::PathSettings{}}) {
         CAPTURE(paths.pursuit);
         demo::Simulation scene(0, 1, demo::Scenario::maze);
         scene.tuning().paths = paths;
@@ -272,6 +273,7 @@ TEST_CASE("an agent pressed against a doorway's wall steers off it and arrives a
         layout.homes = {{-1.25f, -3.6f}};
         layout.script = demo::ShuttlePlan{{{{-1.25f, -3.6f}, {9, -1.8f}}}, demo::Turn::alone, 0};
         demo::Simulation scene(layout, 1, "Pressed");
+        scene.tuning().paths = demo::testing::smoothed_paths;
         const auto &agent = scene.population().agents()[0];
         int ticks = 0;
         const auto position = [&] { return scene.bodies().body(agent.body()).position; };
@@ -310,7 +312,7 @@ TEST_CASE("a route counts as searched unless its goal is in sight of its start (
         }
     }
     const auto uncounted =
-        demo::route_planning(navigation, grid, demo::grid_paths, demo::MotionTuning{}, 1, nullptr);
+        demo::route_planning(navigation, grid, demo::PathSettings{}, demo::MotionTuning{}, 1, nullptr);
     CHECK(demo::route_planner(uncounted)(open, {6, 0}) == navigation.path(open, {6, 0}));
 }
 
@@ -1324,7 +1326,7 @@ TEST_CASE("a showcase that directs the first agents ends their passing plans for
 }
 
 TEST_CASE("an agent on its way to its slot follows where the slot goes, with assigned slots too (#247)") {
-    for (const auto &paths : {demo::PathSettings{}, demo::grid_paths}) {
+    for (const auto &paths : {demo::testing::smoothed_paths, demo::PathSettings{}}) {
         CAPTURE(paths.slot_assignment);
         demo::SceneLayout layout;
         layout.player = {0, 13};
