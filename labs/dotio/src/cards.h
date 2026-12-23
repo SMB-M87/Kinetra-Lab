@@ -745,7 +745,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.object.cracked_crate",
             "Cracked crate",
-            "A crate with a gift inside: two of your bolts break it, and the gift lies there for 15 seconds.",
+            "A crate with a gift inside: two of your bolts break it, and the gift lies 15 seconds.",
             "Its mark tells the gift: a diamond is mana, a cross is health. Other crates never break.",
             "Shoot it twice and walk over the gift.",
             "labs/dotio/docs/cards.md#the-objects",
@@ -786,7 +786,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "dotio.object.large_gift",
             "Large gift",
             "What an elite leaves: twice a gift, so 60 mana for a diamond or 50 health for a cross.",
-            "It is larger, so you reach it sooner. It lies there for 15 seconds, as its ring shows.",
+            "It is larger, so you reach it sooner. It lies 15 seconds; the ring shows how much is left.",
             "Beat an elite near you and walk over its gift before the ring runs out.",
             "labs/dotio/docs/cards.md#the-objects",
         },

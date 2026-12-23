@@ -54,7 +54,7 @@ try: Remember where one lies and come back for it when you are hurt.
 
 ```card id=dotio.object.cracked_crate
 title: Cracked crate
-what: A crate with a gift inside: two of your bolts break it, and the gift lies there for 15 seconds.
+what: A crate with a gift inside: two of your bolts break it, and the gift lies 15 seconds.
 why: Its mark tells the gift: a diamond is mana, a cross is health. Other crates never break.
 try: Shoot it twice and walk over the gift.
 ```
@@ -69,7 +69,7 @@ try: Keep your distance, count the dots, and collect the large gift it leaves.
 ```card id=dotio.object.large_gift
 title: Large gift
 what: What an elite leaves: twice a gift, so 60 mana for a diamond or 50 health for a cross.
-why: It is larger, so you reach it sooner. It lies there for 15 seconds, as its ring shows.
+why: It is larger, so you reach it sooner. It lies 15 seconds; the ring shows how much is left.
 try: Beat an elite near you and walk over its gift before the ring runs out.
 ```
 
