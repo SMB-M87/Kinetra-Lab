@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <vector>
@@ -26,6 +27,10 @@ struct RouteProgress {
     Vec2 carry{};
 };
 
+struct RemedyTimers {
+    std::uint64_t replans{}, route_recoveries{}, corridor_recoveries{}, departures{}, stranded{};
+};
+
 struct Fleet {
     std::vector<Mover> movers;
     std::vector<RouteProgress> progress;
@@ -33,6 +38,7 @@ struct Fleet {
     std::vector<std::vector<kinetra::Segment>> stops;
     std::vector<bool> enclosed;
     Vec2 max_half{};
+    RemedyTimers timers{};
 
     bool parks_enclosed(std::size_t index) const { return index < enclosed.size() && enclosed[index]; }
     std::size_t index(const Mover &mover) const { return std::size_t(&mover - movers.data()); }

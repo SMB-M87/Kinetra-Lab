@@ -1,0 +1,15 @@
+{
+  "lab": "i4sim",
+  "description": "Shut-in replays (#246): a free mover whose enclosed parking place a parked neighbor blocks waits in the aisle below; every policy at 1600 steps per second on test-environment for 1,500 seconds, the two seeds in which it once waited 89 and 150 seconds, with SAFETY STOP and with the guarantee; the gate is #246's longest standstill, at most 10 seconds in every run of the candidate, guaranteed; fullest, with SAFETY STOP, is the baseline and only the reference, which no gate judges.",
+  "seconds": 1500,
+  "scenarios": ["test-environment"],
+  "seeds": [93, 107],
+  "baseline": "fullest",
+  "gates": [
+    {"metric": "longest_standstill_s", "rule": "at_most", "limit": 10}
+  ],
+  "variants": {
+    "fullest": {"profile": "reciprocal", "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "stepsPerSecond": 1600},
+    "guaranteed": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "stepsPerSecond": 1600}
+  }
+}

@@ -22,6 +22,7 @@ class FlowMetrics {
     void observe(const Simulation &simulation);
     double waiting_by_displacement() const { return windows_.waiting_seconds(); }
     std::uint64_t active_goal_ticks() const { return active_goal_ticks_; }
+    const kinetra::ProgressWindows &windows() const { return windows_; }
     std::size_t stuck_movers() const;
     std::size_t stuck_now() const;
 

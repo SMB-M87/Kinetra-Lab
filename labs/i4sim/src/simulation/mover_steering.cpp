@@ -9,13 +9,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <ranges>
 #include <span>
+#include <utility>
 
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
 constexpr float border_correction_epsilons = 128;
+constexpr std::uint64_t border_agent_id = std::uint64_t{1} << 32;
 }
 
 void ChooseTarget::run(MoverStep &step) const {
@@ -47,6 +50,7 @@ void MoverSteering::begin_tick(std::size_t movers, const PerTickSettings &motion
         kept_.resize(movers);
     }
     valid_agents_.resize(movers);
+    bound_by_.clear();
 }
 
 void MoverSteering::run(MoverStep &step) {
@@ -67,6 +71,9 @@ void MoverSteering::run(MoverStep &step) {
     if (steered.unguarded)
         ++unguarded_solves_;
     step.infeasible = steered.infeasible;
+    for (const auto id : steered.bound_by)
+        if (id < border_agent_id)
+            bound_by_.push_back({index, static_cast<std::size_t>(id)});
 }
 
 void MoverSteering::replay(std::vector<Mover> &movers, std::span<const Surroundings> around) {
@@ -106,6 +113,7 @@ struct MoverSteering::Call {
     const ValidBody &agent;
     MoverAids *aids;
     bool infeasible{}, unguarded{};
+    std::vector<std::uint64_t> bound_by{};
 };
 
 MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const SteeringRead &read) {
@@ -133,7 +141,8 @@ MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const S
               .agent = valid_agents_[index],
               .aids = nullptr,
               .infeasible = false,
-              .unguarded = false};
+              .unguarded = false,
+              .bound_by = {}};
     if (record_.aided(index)) {
         call.aids = &record_.start_aids(index);
         call.aids->position = read.body.position;
@@ -144,7 +153,7 @@ MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const S
     }
     const bool limited = std::visit([&](const auto &profile) { return steer_as(profile, call); },
                                     profile_steering(motion.settings.profile));
-    return {limited, call.infeasible, call.unguarded};
+    return {limited, call.infeasible, call.unguarded, std::move(call.bound_by)};
 }
 
 bool MoverSteering::steer_as(const OriginalSteering &, Call &call) {
@@ -178,8 +187,6 @@ void MoverSteering::collision_force(Call &call) {
 }
 
 namespace {
-constexpr std::uint64_t border_agent_id = std::uint64_t{1} << 32;
-
 kinetra::AvoidanceAgent border_agent(std::size_t id, const Segment &edge, float gap) {
     const bool horizontal = edge.start.y == edge.end.y;
     const Vec2 half = (edge.end - edge.start) / 2;
@@ -309,10 +316,10 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     const auto preferred = start.velocity + seek;
     const kinetra::AvoidanceAgent self{call.index, start.position,    start.velocity, bounding_radius(start),
                                        true,       start.half_extents};
-    const auto result = avoid_collisions(self, preferred,
-                                         guaranteed ? guarded_agents(around, motion)
-                                                    : std::span<const kinetra::AvoidanceAgent>(around.agents),
-                                         1, avoidance);
+    auto result = avoid_collisions(self, preferred,
+                                   guaranteed ? guarded_agents(around, motion)
+                                              : std::span<const kinetra::AvoidanceAgent>(around.agents),
+                                   1, avoidance);
     if (call.aids)
         if (const auto contact = kinetra::first_contact(self, around.agents, avoidance))
             call.aids->encounter = encounter(*contact, std::size_t(around.agents[contact->neighbor].id));
@@ -320,6 +327,7 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     m.forces.predictive = result.acceleration - m.forces.seek;
     call.infeasible = !result.feasible;
     call.unguarded = result.unguarded > 0;
+    call.bound_by = std::move(result.bound_by);
     if (guaranteed && length(m.forces.collision) == 0)
         m.forces.border = seek - m.forces.seek;
     else

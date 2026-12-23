@@ -1,0 +1,652 @@
+#include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/scenario.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
+#include "i4sim/simulation/detail/stall_detector.h"
+#include "i4sim/simulation/detail/wait_graph.h"
+#include "i4sim/simulation/flow_metrics.h"
+#include "i4sim/simulation/planning_metrics.h"
+#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/showcase.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+using namespace i4sim;
+
+namespace {
+using Cycles = std::vector<std::vector<std::size_t>>;
+
+MotionSettings reciprocal(bool guaranteed) {
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.geometry.guaranteed_avoidance = guaranteed;
+    return motion;
+}
+
+Simulation corridor(const MotionSettings &motion, std::optional<float> parked = std::nullopt) {
+    auto blueprint = load_blueprint(test::showcase_blueprint("corridor-passing"));
+    if (parked)
+        blueprint.movers[0].position.x = *parked;
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    simulation.configure_motion(motion);
+    if (!parked)
+        REQUIRE(simulation.move_to(0, {1900, 700}));
+    REQUIRE(simulation.move_to(1, {300, 700}));
+    simulation.run();
+    return simulation;
+}
+
+bool stands(const Simulation &simulation, std::size_t mover) {
+    const auto step =
+        detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+    return detail::stands_on_its_way(simulation.fleet().movers[mover], step);
+}
+
+struct Observed {
+    FlowMetrics flow;
+    PlanningMetrics planning;
+
+    void tick(Simulation &simulation) {
+        if (simulation.ticks() == 0)
+            planning.start(simulation, flow.windows());
+        simulation.tick();
+        flow.observe(simulation);
+        planning.observe(simulation, flow.windows());
+    }
+};
+}
+
+TEST_CASE("a head-on pair in a corridor is a cycle in the tick both stand, until one of them moves on") {
+    for (const bool guaranteed : {false, true}) {
+        CAPTURE(guaranteed);
+        auto simulation = corridor(reciprocal(guaranteed));
+        Observed observed;
+        observed.tick(simulation);
+        while (!(stands(simulation, 0) && stands(simulation, 1))) {
+            CHECK(simulation.wait_graph().cycles().empty());
+            CHECK(observed.planning.cycles().found == 0);
+            REQUIRE(simulation.ticks() < 2000);
+            observed.tick(simulation);
+        }
+        const double closed = simulation.time();
+        CHECK(simulation.wait_graph().cycles() == Cycles{{0, 1}});
+        CHECK(observed.planning.cycles().found == 1);
+        CHECK(observed.planning.cycles().longest_seconds == 0);
+        if (!guaranteed)
+            continue;
+        for (int tick = 0; tick < 2400; ++tick)
+            observed.tick(simulation);
+        auto cycles = observed.planning.cycles();
+        CHECK(cycles.found == 1);
+        CHECK(cycles.late == 1);
+        CHECK(cycles.longest_seconds == doctest::Approx(simulation.time() - closed));
+        CHECK(observed.planning.seals().found == 0);
+        CHECK(observed.planning.waiting_seconds(WaitCause::cycle) ==
+              doctest::Approx(observed.flow.waiting_by_displacement()));
+        CHECK(observed.planning.longest_standstill() > 5);
+        CHECK(observed.planning.longest_standstill() <= simulation.time());
+        const auto length = cycles.longest_seconds;
+        simulation.toggle_mover(0);
+        observed.tick(simulation);
+        cycles = observed.planning.cycles();
+        CHECK(cycles.found == 1);
+        CHECK(cycles.longest_seconds == doctest::Approx(length + 0.005));
+        CHECK(simulation.wait_graph().cycles().empty());
+        for (int tick = 0; tick < 400; ++tick)
+            observed.tick(simulation);
+        CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(length + 0.005));
+    }
+}
+
+TEST_CASE("a mover before a parked one is a seal, whether steering or corridor traffic holds it") {
+    for (const bool traffic : {false, true}) {
+        CAPTURE(traffic);
+        auto motion = reciprocal(true);
+        motion.corridor_traffic = traffic;
+        auto simulation = corridor(motion, 1043.5f);
+        Observed observed;
+        while (!stands(simulation, 1) || simulation.ticks() < 5) {
+            REQUIRE(simulation.ticks() < 2000);
+            observed.tick(simulation);
+        }
+        const auto graph = simulation.wait_graph();
+        CHECK(graph.holders(1) == std::vector<std::size_t>{0});
+        CHECK(graph.holders(0).empty());
+        CHECK(graph.cycles().empty());
+        CHECK(simulation.fleet().movers[1].coordination.corridor_waiting == traffic);
+        CHECK(wait_causes(simulation, graph, {})[1] == WaitCause::seal);
+        CHECK(observed.planning.seals().found == 1);
+        for (int tick = 0; tick < 1000; ++tick)
+            observed.tick(simulation);
+        CHECK(observed.planning.seals().found == 1);
+        CHECK(observed.planning.seals().late == 1);
+        CHECK(observed.planning.cycles().found == 0);
+        CHECK(observed.planning.waiting_seconds(WaitCause::seal) ==
+              doctest::Approx(observed.flow.waiting_by_displacement()));
+        REQUIRE(simulation.move_to(0, {300, 900}));
+        for (int tick = 0; tick < 2000 && simulation.fleet().movers[1].moving(); ++tick)
+            observed.tick(simulation);
+        CHECK_FALSE(simulation.fleet().movers[1].moving());
+        CHECK(observed.planning.seals().longest_seconds < 7);
+    }
+}
+
+TEST_CASE("a wait takes the worst end of its chain: a cycle over a seal over a mover on its way") {
+    auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
+    REQUIRE(blueprint.movers.size() >= 6);
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    const auto &movers = simulation.fleet().movers;
+    std::size_t going = movers.size();
+    for (std::size_t i = 0; i < movers.size() && going == movers.size(); ++i)
+        for (std::size_t j = 0; j < movers.size() && going == movers.size(); ++j)
+            if (i != j && simulation.move_to(i, {movers[j].parking.x + 1, movers[j].parking.y}))
+                going = i;
+    REQUIRE(going < movers.size());
+    std::vector<std::size_t> others;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != going)
+            others.push_back(i);
+    kinetra::WaitForGraph graph(movers.size());
+    graph.add_wait(others[0], others[1]);
+    graph.add_wait(others[1], going);
+    const auto on_its_way = wait_causes(simulation, graph, graph.cycles());
+    CHECK(on_its_way[others[0]] == WaitCause::congestion);
+    CHECK(on_its_way[others[1]] == WaitCause::congestion);
+    CHECK(on_its_way[going] == WaitCause::unnamed);
+    graph.add_wait(others[1], others[2]);
+    CHECK(wait_causes(simulation, graph, graph.cycles())[others[0]] == WaitCause::seal);
+    graph.add_wait(others[2], others[3]);
+    graph.add_wait(others[3], others[2]);
+    const auto cycles = graph.cycles();
+    REQUIRE(cycles.size() == 1);
+    const auto behind = wait_causes(simulation, graph, cycles);
+    for (std::size_t i = 0; i < 4; ++i)
+        CHECK(behind[others[i]] == WaitCause::cycle);
+    CHECK(behind[others[4]] == WaitCause::unnamed);
+}
+
+TEST_CASE("asking for the wait-for graph every tick changes nothing in the run") {
+    for (const bool policies : {false, true}) {
+        CAPTURE(policies);
+        auto motion = reciprocal(true);
+        motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
+            motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way =
+                policies;
+        const auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
+        Simulation watched(blueprint, 3), alone(blueprint, 3);
+        for (auto *simulation : {&watched, &alone}) {
+            simulation->configure_motion(motion);
+            simulation->run();
+        }
+        Observed observed;
+        for (int tick = 0; tick < 4000; ++tick) {
+            observed.tick(watched);
+            alone.tick();
+        }
+        CHECK(watched.fingerprint() == alone.fingerprint());
+        double causes = 0;
+        for (std::size_t cause = 0; cause < wait_cause_count; ++cause)
+            causes += observed.planning.waiting_seconds(WaitCause(cause));
+        CHECK(causes == doctest::Approx(observed.flow.waiting_by_displacement()));
+    }
+}
+
+TEST_CASE("empty travel is the way to a product and back, not the way with one") {
+    Simulation simulation(load_blueprint(test::fixture_blueprint("test-environment")), 5);
+    simulation.configure_motion(reciprocal(true));
+    simulation.run();
+    Observed observed;
+    double with_product = 0;
+    std::vector<double> before(simulation.fleet().movers.size());
+    for (int tick = 0; tick < 12000; ++tick) {
+        observed.tick(simulation);
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            const auto &mover = simulation.fleet().movers[i];
+            for (const auto &product : simulation.production().products())
+                if (product.id == mover.product && product.step > 0)
+                    with_product += mover.distance - before[i];
+            before[i] = mover.distance;
+        }
+    }
+    double driven = 0;
+    for (const auto &mover : simulation.fleet().movers)
+        driven += mover.distance;
+    CHECK(with_product > 0);
+    CHECK(observed.planning.empty_travel() > 0);
+    CHECK(observed.planning.empty_travel() + with_product == doctest::Approx(driven));
+}
+
+TEST_CASE("each remedy's timer counts its firings, and only its own") {
+    auto motion = reciprocal(true);
+    auto plain = corridor(motion);
+    motion.route_recovery = true;
+    auto recovering = corridor(motion);
+    for (int tick = 0; tick < 3000; ++tick)
+        for (auto *simulation : {&plain, &recovering})
+            simulation->tick();
+    const auto &replanned = plain.fleet().timers;
+    CHECK(replanned.replans > 10);
+    CHECK(replanned.route_recoveries == 0);
+    CHECK(recovering.fleet().timers.route_recoveries > 0);
+    for (const auto *simulation : {&plain, &recovering}) {
+        CHECK(simulation->fleet().timers.corridor_recoveries == 0);
+        CHECK(simulation->fleet().timers.stranded == 0);
+        CHECK(simulation->fleet().timers.departures == 0);
+    }
+}
+
+TEST_CASE("planning metrics reject invalid limits and a simulation they did not start with") {
+    CHECK_THROWS_AS(PlanningMetrics({.progress_distance = 0}), std::invalid_argument);
+    CHECK_THROWS_AS(PlanningMetrics({.resolved_seconds = std::nan("")}), std::invalid_argument);
+    auto simulation = corridor(reciprocal(true));
+    FlowMetrics flow;
+    PlanningMetrics planning;
+    flow.observe(simulation);
+    CHECK_THROWS_AS(planning.observe(simulation, flow.windows()), std::invalid_argument);
+}
+
+namespace {
+MotionSettings every_policy() {
+    auto motion = reciprocal(true);
+    motion.heatmap = false;
+    motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
+        motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;
+    return motion;
+}
+
+Simulation factory(const MotionSettings &motion, std::uint32_t seed) {
+    Simulation simulation(load_blueprint(test::fixture_blueprint("test-environment")), seed);
+    simulation.configure_motion(motion);
+    simulation.run();
+    return simulation;
+}
+
+std::vector<std::vector<std::size_t>> holders_of_all(const Simulation &simulation) {
+    const auto graph = simulation.wait_graph();
+    std::vector<std::vector<std::size_t>> result;
+    for (std::size_t mover = 0; mover < graph.agents(); ++mover)
+        result.push_back(graph.holders(mover));
+    return result;
+}
+
+void drive_until_head_on(Simulation &simulation, Observed &observed) {
+    while (simulation.wait_graph().cycles().empty()) {
+        REQUIRE(simulation.ticks() < 2000);
+        observed.tick(simulation);
+    }
+}
+}
+
+TEST_CASE("only a mover that stands short of its goal waits, in its last 10 mm for one that holds it") {
+    std::size_t waits = 0;
+    for (const std::uint32_t seed : {1U, 2U, 3U}) {
+        CAPTURE(seed);
+        auto simulation = factory(every_policy(), seed);
+        for (int tick = 0; tick < 12000; ++tick) {
+            simulation.tick();
+            const auto graph = simulation.wait_graph();
+            const auto &movers = simulation.fleet().movers;
+            REQUIRE(graph.agents() == movers.size());
+            for (const auto &wait : graph.waits()) {
+                ++waits;
+                const auto &mover = movers[wait.from];
+                REQUIRE(wait.from != wait.to);
+                REQUIRE(mover.moving());
+                REQUIRE_FALSE(mover.operator_held);
+                if (kinetra::distance(mover.body.position, mover.destination) <= 10)
+                    REQUIRE(std::ranges::any_of(simulation.motion().bound_by(), [&](const auto &bound) {
+                        return bound.from == wait.from && bound.to == wait.to;
+                    }));
+                REQUIRE(kinetra::length(mover.body.velocity) * 200 < 10.001f);
+            }
+        }
+    }
+    CHECK(waits > 0);
+}
+
+TEST_CASE("a mover that traffic stops waits for the one that has the way, its recovery's partner included") {
+    for (const std::string_view name : {"corridor-passing", "junction-crossing", "corridor-recovery"}) {
+        CAPTURE(name);
+        const auto path = test::showcase_blueprint(name);
+        Simulation simulation(load_blueprint(path), 7);
+        const auto scenario = load_scenario(path);
+        REQUIRE(scenario);
+        apply_scenario(*scenario, simulation);
+        simulation.run();
+        std::size_t stopped = 0, recovering = 0;
+        for (int tick = 0; tick < 6000; ++tick) {
+            simulation.tick();
+            const auto graph = simulation.wait_graph();
+            for (std::size_t mover = 0; mover < 2; ++mover) {
+                if (!stands(simulation, mover))
+                    continue;
+                const std::vector<std::size_t> other{1 - mover};
+                const auto &coordination = simulation.fleet().movers[mover].coordination;
+                if (coordination.junction_waiting || coordination.corridor_waiting) {
+                    ++stopped;
+                    REQUIRE(graph.holders(mover) == other);
+                }
+                if (const auto partner = simulation.traffic().recovery_partner(mover)) {
+                    ++recovering;
+                    REQUIRE(*partner == other[0]);
+                    REQUIRE(graph.holders(mover) == other);
+                }
+            }
+        }
+        CHECK(stopped > 0);
+        CHECK((recovering > 0) == (name == "corridor-recovery"));
+    }
+}
+
+TEST_CASE("a mover held by the operator waits for nobody and seals the one behind it") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    simulation.toggle_mover(0);
+    observed.tick(simulation);
+    while (!stands(simulation, 1)) {
+        CHECK(simulation.wait_graph().waits().empty());
+        CHECK(observed.planning.seals().found == 0);
+        REQUIRE(simulation.ticks() < 4000);
+        observed.tick(simulation);
+    }
+    REQUIRE(simulation.fleet().movers[0].operator_held);
+    const auto graph = simulation.wait_graph();
+    CHECK(graph.holders(0).empty());
+    CHECK(graph.holders(1) == std::vector<std::size_t>{0});
+    CHECK(wait_causes(simulation, graph, graph.cycles())[1] == WaitCause::seal);
+    CHECK(observed.planning.seals().found == 1);
+}
+
+TEST_CASE("a wait behind a mover being processed is processing: over congestion, under a seal") {
+    auto simulation = factory(reciprocal(true), 5);
+    const auto &movers = simulation.fleet().movers;
+    std::optional<std::size_t> processed, going, idle;
+    while (!processed || !going || !idle) {
+        REQUIRE(simulation.ticks() < 40000);
+        simulation.tick();
+        processed = going = idle = std::nullopt;
+        for (const auto &product : simulation.production().products())
+            if (product.state == ProductState::processing && product.mover)
+                processed = product.mover;
+        for (std::size_t i = 0; i < movers.size(); ++i) {
+            if (movers[i].moving() && !movers[i].operator_held)
+                going = i;
+            if (movers[i].lifecycle == MoverLifecycle::idle && !movers[i].product)
+                idle = i;
+        }
+    }
+    std::vector<std::size_t> waiters;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != *processed && i != *going && i != *idle)
+            waiters.push_back(i);
+    REQUIRE(waiters.size() >= 3);
+    kinetra::WaitForGraph graph(movers.size());
+    graph.add_wait(waiters[2], waiters[1]);
+    graph.add_wait(waiters[1], waiters[0]);
+    graph.add_wait(waiters[0], *going);
+    CHECK(wait_causes(simulation, graph, {})[waiters[2]] == WaitCause::congestion);
+    graph.add_wait(waiters[0], *processed);
+    for (std::size_t i = 0; i < 3; ++i)
+        CHECK(wait_causes(simulation, graph, {})[waiters[i]] == WaitCause::processing);
+    graph.add_wait(waiters[1], *idle);
+    const auto causes = wait_causes(simulation, graph, {});
+    CHECK(causes[waiters[0]] == WaitCause::processing);
+    CHECK(causes[waiters[1]] == WaitCause::seal);
+    CHECK(causes[waiters[2]] == WaitCause::seal);
+    CHECK(causes[*processed] == WaitCause::unnamed);
+}
+
+TEST_CASE("a new goal ends a cycle, and the same pair standing on is a new one") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    for (int tick = 0; tick < 100; ++tick)
+        observed.tick(simulation);
+    REQUIRE(observed.planning.cycles().found == 1);
+    CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(0.5));
+    REQUIRE(simulation.move_to(1, {320, 700}));
+    for (int tick = 0; tick < 60; ++tick)
+        observed.tick(simulation);
+    REQUIRE(simulation.wait_graph().cycles() == Cycles{{0, 1}});
+    CHECK(observed.planning.cycles().found == 2);
+    CHECK(observed.planning.cycles().late == 0);
+    CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(0.505));
+}
+
+TEST_CASE("a cycle open for exactly the limit is not late, one tick more is, at whichever tick it closed") {
+    for (const int head_start : {0, 1, 2, 3, 5, 8, 13, 21, 34, 55}) {
+        CAPTURE(head_start);
+        auto simulation = corridor(reciprocal(true));
+        Observed observed;
+        drive_until_head_on(simulation, observed);
+        for (int tick = 0; tick < head_start; ++tick)
+            observed.tick(simulation);
+        observed.planning.start(simulation, observed.flow.windows());
+        for (int tick = 0; tick < 201; ++tick)
+            observed.tick(simulation);
+        REQUIRE(observed.planning.cycles().found == 1);
+        CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(1));
+        CHECK(observed.planning.cycles().late == 0);
+        observed.tick(simulation);
+        CHECK(observed.planning.cycles().late == 1);
+    }
+}
+
+TEST_CASE("the causes add up to the waiting wherever the measurement starts, inside a waiting window too") {
+    for (const int offset : {0, 1, 7, 10, 19}) {
+        CAPTURE(offset);
+        auto simulation = corridor(reciprocal(true));
+        Observed observed;
+        drive_until_head_on(simulation, observed);
+        while (simulation.ticks() % 20 != 0 || observed.flow.waiting_by_displacement() < 0.35)
+            observed.tick(simulation);
+        for (int tick = 0; tick < offset; ++tick)
+            observed.tick(simulation);
+        const double before = observed.flow.waiting_by_displacement();
+        observed.planning.start(simulation, observed.flow.windows());
+        for (int tick = 0; tick < 400; ++tick)
+            observed.tick(simulation);
+        double causes = 0;
+        for (std::size_t cause = 0; cause < wait_cause_count; ++cause)
+            causes += observed.planning.waiting_seconds(WaitCause(cause));
+        CHECK(observed.flow.waiting_by_displacement() - before > 1);
+        CHECK(causes == doctest::Approx(observed.flow.waiting_by_displacement() - before));
+    }
+}
+
+TEST_CASE("a measurement counts from its start: no standstill is longer than the time measured") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    while (simulation.ticks() % 20 != 0 || observed.planning.cycles().longest_seconds < 3)
+        observed.tick(simulation);
+    REQUIRE(observed.planning.longest_standstill() > 2);
+    observed.planning.start(simulation, observed.flow.windows());
+    CHECK(observed.planning.longest_standstill() == 0);
+    CHECK(observed.planning.cycles().found == 0);
+    CHECK(observed.planning.empty_travel() == 0);
+    for (int tick = 0; tick < 200; ++tick)
+        observed.tick(simulation);
+    CHECK(observed.planning.cycles().found == 1);
+    CHECK(observed.planning.cycles().longest_seconds <= 1);
+    CHECK(observed.planning.longest_standstill() >= 0.9);
+    CHECK(observed.planning.longest_standstill() <= doctest::Approx(1));
+}
+
+TEST_CASE(
+    "a copied and a restored simulation give the same wait-for graph, and count their timers from zero") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    while (simulation.fleet().timers.replans < 3)
+        simulation.tick();
+    std::stringstream stored;
+    simulation.store(stored);
+    auto restored = Simulation::restored(stored);
+    auto copied = simulation;
+    CHECK(restored.fingerprint() == simulation.fingerprint());
+    CHECK(restored.fleet().timers.replans == 0);
+    CHECK(holders_of_all(copied) == holders_of_all(simulation));
+    std::size_t waits = 0;
+    for (int tick = 0; tick < 200; ++tick) {
+        simulation.tick();
+        restored.tick();
+        copied.tick();
+        waits += simulation.wait_graph().waits().size();
+        REQUIRE(holders_of_all(restored) == holders_of_all(simulation));
+        REQUIRE(holders_of_all(copied) == holders_of_all(simulation));
+    }
+    CHECK(waits > 0);
+}
+
+TEST_CASE("planning metrics refuse every limit that is not positive and finite") {
+    for (const float distance : {-1.f, std::numeric_limits<float>::infinity(), std::nanf("")})
+        CHECK_THROWS_AS(PlanningMetrics({.progress_distance = distance}), std::invalid_argument);
+    for (const double seconds : {0.0, -1.0, std::numeric_limits<double>::infinity()})
+        CHECK_THROWS_AS(PlanningMetrics({.resolved_seconds = seconds}), std::invalid_argument);
+}
+
+TEST_CASE("a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle") {
+    const kinetra::Vec2 beside_the_corner{562.5f, 625}, past_the_corner{1835, 430};
+    const auto wedge = [&](float x, bool with_mover, bool with_wall) {
+        auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
+        blueprint.movers = {blueprint.movers[4], blueprint.movers[6]};
+        blueprint.movers[0].position = with_mover ? kinetra::Vec2{510, 490} : kinetra::Vec2{1200, 400};
+        blueprint.movers[1].position = {x, 605};
+        if (!with_wall)
+            REQUIRE(std::erase_if(blueprint.zones, [](const auto &zone) { return zone.id == "D3"; }) == 1);
+        Simulation simulation(blueprint);
+        simulation.set_workload(false);
+        simulation.configure_motion(every_policy());
+        if (with_mover)
+            REQUIRE(simulation.move_to(0, beside_the_corner));
+        REQUIRE(simulation.move_to(1, past_the_corner));
+        simulation.run();
+        return simulation;
+    };
+    for (const float x : {595.f, 598.f, 601.f}) {
+        CAPTURE(x);
+        for (const bool with_mover : {false, true}) {
+            CAPTURE(with_mover);
+            auto simulation = wedge(x, with_mover, !with_mover);
+            for (int tick = 0; tick < 3000; ++tick)
+                simulation.tick();
+            CHECK_FALSE(simulation.fleet().movers[1].moving());
+        }
+        auto simulation = wedge(x, true, true);
+        Observed observed;
+        std::size_t both_stand = 0;
+        for (int tick = 0; tick < 3000; ++tick) {
+            observed.tick(simulation);
+            if (!stands(simulation, 0) || !stands(simulation, 1))
+                continue;
+            ++both_stand;
+            REQUIRE(simulation.wait_graph().cycles() == Cycles{{0, 1}});
+        }
+        CHECK(both_stand > 2900);
+        CHECK(observed.planning.cycles().longest_seconds > 14.5);
+        CHECK(observed.planning.waiting_seconds(WaitCause::cycle) ==
+              doctest::Approx(observed.flow.waiting_by_displacement()));
+    }
+}
+
+TEST_CASE("a mover that another keeps from the last millimeters to its goal waits for it") {
+    for (const float short_of_it : {2.f, 5.f, 8.f}) {
+        CAPTURE(short_of_it);
+        Simulation simulation(load_blueprint(test::showcase_blueprint("corridor-passing")));
+        simulation.set_workload(false);
+        simulation.configure_motion(reciprocal(true));
+        REQUIRE(simulation.move_to(0, {900, 700}));
+        REQUIRE(simulation.move_to(1, {1015 - short_of_it, 700}));
+        simulation.run();
+        Observed observed;
+        for (int tick = 0; tick < 3000; ++tick)
+            observed.tick(simulation);
+        const auto &movers = simulation.fleet().movers;
+        REQUIRE(movers[0].moving());
+        REQUIRE_FALSE(movers[1].moving());
+        CHECK(movers[0].body.position.x == doctest::Approx(900 - short_of_it));
+        for (int tick = 0; tick < 100; ++tick) {
+            observed.tick(simulation);
+            REQUIRE(simulation.wait_graph().holders(0) == std::vector<std::size_t>{1});
+        }
+        CHECK(observed.planning.seals().found == 1);
+        CHECK(observed.planning.seals().late == 1);
+    }
+}
+
+TEST_CASE("a mover holds another on its route within the look-ahead, not at a corner past it") {
+    const auto simulation = corridor(reciprocal(true));
+    const auto motion =
+        detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+    const float reach = detail::stall_observation(motion).lookahead;
+    auto fleet = simulation.fleet();
+    const kinetra::Vec2 half = fleet.movers[1].body.half_extents;
+    const float touching = 2 * half.x + motion.clearance().x;
+    const auto holder = [&](kinetra::Vec2 from, kinetra::Vec2 corner, kinetra::Vec2 end,
+                            kinetra::Vec2 other) {
+        fleet.movers[1].body.position = from;
+        fleet.movers[1].route.follow({corner, end});
+        fleet.movers[0].body.position = other;
+        return detail::nearest_on_route(fleet, motion, 1);
+    };
+    for (int step = 0; step < 200; ++step) {
+        CAPTURE(step);
+        const kinetra::Vec2 from{300 + 1.37f * float(step), 400 + 0.73f * float(step)};
+        const kinetra::Vec2 past{from.x + reach + touching + 1, from.y};
+        CHECK_FALSE(holder(from, past, {past.x, past.y + 400}, past));
+        CHECK(holder(from, past, {past.x, past.y + 400}, {past.x - 2, past.y}) == 0);
+        const kinetra::Vec2 within{from.x + reach / 2, from.y};
+        const kinetra::Vec2 beside{within.x, within.y + touching + reach / 2 - 1};
+        CHECK(holder(from, within, {within.x, within.y + 400}, beside) == 0);
+        CHECK_FALSE(holder(from, within, {within.x, within.y + 400}, {beside.x, beside.y + 2}));
+    }
+}
+
+TEST_CASE("a wait behind a mover that waits for its turn is a turn, and a seal once the operator holds it") {
+    auto simulation = factory(reciprocal(true), 5);
+    const auto &movers = simulation.fleet().movers;
+    std::optional<std::size_t> processed, queued;
+    while (!processed || !queued) {
+        REQUIRE(simulation.ticks() < 40000);
+        simulation.tick();
+        processed = queued = std::nullopt;
+        for (const auto &product : simulation.production().products()) {
+            if (!product.mover || movers[*product.mover].moving())
+                continue;
+            (product.state == ProductState::processing ? processed : queued) = product.mover;
+        }
+    }
+    std::vector<std::size_t> waiters;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != *processed && i != *queued)
+            waiters.push_back(i);
+    REQUIRE(waiters.size() >= 2);
+    kinetra::WaitForGraph graph(movers.size());
+    graph.add_wait(waiters[1], waiters[0]);
+    graph.add_wait(waiters[0], *processed);
+    CHECK(wait_causes(simulation, graph, {})[waiters[1]] == WaitCause::processing);
+    graph.add_wait(waiters[0], *queued);
+    for (std::size_t i = 0; i < 2; ++i)
+        CHECK(wait_causes(simulation, graph, {})[waiters[i]] == WaitCause::turn);
+    for (const auto held : {*processed, *queued}) {
+        auto stopped = simulation;
+        stopped.toggle_mover(held);
+        REQUIRE(stopped.fleet().movers[held].operator_held);
+        CHECK(wait_causes(stopped, graph, {})[waiters[1]] == WaitCause::seal);
+    }
+}

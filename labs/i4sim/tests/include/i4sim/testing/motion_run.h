@@ -2,6 +2,7 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/events.h"
+#include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/simulation/log.h>
@@ -27,6 +28,16 @@ struct MotionRunOptions {
     std::vector<ScenarioDisruption> disruptions{};
 };
 
+struct PlanningRun {
+    double longest_standstill{};
+    StandstillCount cycles, seals;
+    std::array<double, wait_cause_count> waiting_seconds{};
+    std::uint64_t replans{}, route_recoveries{}, corridor_recoveries{}, right_of_ways{}, make_ways{},
+        stranded{}, passing_timeouts{}, departures{};
+    std::uint64_t products{};
+    double empty_travel{};
+};
+
 struct MotionRun {
     std::uint64_t completed{}, contacts{}, contact_ticks{};
     double acceleration_change{};
@@ -39,6 +50,7 @@ struct MotionRun {
     std::uint64_t unguarded_solves{};
     std::uint64_t measured_ticks{};
     double products_per_hour{}, waiting_seconds{}, active_goal_seconds{};
+    PlanningRun planning;
     std::array<std::uint64_t, 3> violations{};
     std::optional<std::uint64_t> first_violation_tick;
     std::string first_violation;
