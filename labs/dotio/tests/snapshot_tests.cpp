@@ -357,7 +357,7 @@ TEST_CASE("a dotio snapshot keeps the ally in each state, its bolts, the opened 
             frame(*run, view, at);
         REQUIRE(shooting());
         ally.hit();
-        for (int hit = 0; falls && hit < 4; ++hit)
+        for (int hit = 1; falls && hit < Ally::full_hits; ++hit)
             ally.hit();
         REQUIRE(ally.is<Fall>() == falls);
         if (falls)

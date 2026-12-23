@@ -516,8 +516,8 @@ TEST_CASE("observe names the ally with its state and health, and the cages near 
     CHECK(ally.at("x").number() == doctest::Approx(at.x));
     CHECK(ally.at("y").number() == doctest::Approx(at.y));
     CHECK(ally.at("state").text() == "FOLLOW");
-    CHECK(ally.at("health").integer() == 4);
-    CHECK(ally.at("max_health").integer() == 5);
+    CHECK(ally.at("health").integer() == dotio::Ally::full_hits - 1);
+    CHECK(ally.at("max_health").integer() == dotio::Ally::full_hits);
     CHECK(after.at("cages").array().front().at("empty").boolean());
 }
 

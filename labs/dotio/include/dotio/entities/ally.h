@@ -16,7 +16,7 @@ class Simulation;
 class Ally final : public PhysicsObject {
   public:
     static constexpr float radius = 18;
-    static constexpr int full_hits = 5;
+    static constexpr int full_hits = 10;
     static constexpr int ticks_per_shot = 3 * 60;
     static constexpr int ticks_per_gift = 45 * 60;
     static constexpr float gift_chance = 0.5f;

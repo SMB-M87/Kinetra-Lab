@@ -83,7 +83,7 @@ try: Look for a round gray cage in dead ends without a gift. An empty one was op
 ```card id=dotio.object.ally
 title: Ally
 what: Follows you and shoots at the nearest enemy it sees, once in three seconds.
-why: Its ring shows its health: the fifth arrow fells it. Enemies aim at you, not at it.
+why: Its ring shows its health: the tenth arrow fells it. Enemies aim at you, not at it.
 try: Keep it beside you: it stops arrows, and now and then it leaves a gift.
 ```
 

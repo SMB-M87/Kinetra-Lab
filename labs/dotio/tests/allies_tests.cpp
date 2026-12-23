@@ -130,7 +130,7 @@ TEST_CASE("the player's touch frees the ally of a cage, which follows from there
         if (off > 0)
             continue;
         CHECK(ally.body.position == cage.position);
-        CHECK(ally.hits_left() == 5);
+        CHECK(ally.hits_left() == Ally::full_hits);
         CHECK(ally.health() == 1);
     }
 }
@@ -182,7 +182,7 @@ TEST_CASE("while an ally lives every other cage stays closed and says so, then t
     CHECK_FALSE(world->cages().all()[1].opened);
     REQUIRE(count(*world, MomentKind::cage_closed) == 1);
     CHECK(world->moments().front().at == second.position);
-    for (int hit = 0; hit < 5; ++hit)
+    for (int hit = 0; hit < Ally::full_hits; ++hit)
         ally.hit();
     CHECK(ally.is<Fall>());
     world->clear_moments();
@@ -191,7 +191,7 @@ TEST_CASE("while an ally lives every other cage stays closed and says so, then t
     CHECK_FALSE(world->cages().all()[1].opened);
     live(*world, 33);
     CHECK(ally.is<Follow>());
-    CHECK(ally.hits_left() == 5);
+    CHECK(ally.hits_left() == Ally::full_hits);
     CHECK(world->cages().all()[1].opened);
     CHECK(world->cages().opened().size() == 2);
 }
@@ -232,7 +232,7 @@ TEST_CASE("an ally goes from held to follow, fight, follow and fall, and back to
     enemy.is_active = false;
     ally.tick();
     CHECK(ally.is<Follow>());
-    for (int hit = 0; hit < 5; ++hit) {
+    for (int hit = 0; hit < Ally::full_hits; ++hit) {
         CHECK(ally.standing());
         ally.hit();
     }
@@ -480,18 +480,18 @@ TEST_CASE("the player's bolts pass through an ally (#480)") {
     world->add_bolt(cell_center(20, 20), {500, 0});
     world->update_bolts(1);
     CHECK(enemy.hits_remaining == 2);
-    CHECK(ally.hits_left() == 5);
+    CHECK(ally.hits_left() == Ally::full_hits);
 }
 
-TEST_CASE("an arrow stops at an ally, which falls at the fifth (#480)") {
+TEST_CASE("an arrow stops at an ally, which falls at the tenth (#480)") {
     auto world = open_field();
     auto &ally = world->ally();
     ally.free(cell_center(20, 25));
-    for (int hit = 1; hit <= 5; ++hit) {
+    for (int hit = 1; hit <= 10; ++hit) {
         CHECK(ally.standing());
         shoot_at_ally(*world);
-        CHECK(ally.hits_left() == 5 - hit);
-        CHECK(ally.health() == doctest::Approx(float(5 - hit) / 5));
+        CHECK(ally.hits_left() == 10 - hit);
+        CHECK(ally.health() == doctest::Approx(float(10 - hit) / 10));
         for (const auto &arrow : world->get_arrows())
             CHECK_FALSE(arrow.is_active);
     }
@@ -500,7 +500,7 @@ TEST_CASE("an arrow stops at an ally, which falls at the fifth (#480)") {
     CHECK(world->moments().front().at == ally.body.position);
     world->add_arrow(ally.body.position - Vec2{60, 0}, {60, 0});
     world->update_arrows(1, false);
-    CHECK(world->get_arrows()[5].is_active);
+    CHECK(world->get_arrows()[10].is_active);
     CHECK(ally.is<Fall>());
 }
 
@@ -514,7 +514,7 @@ TEST_CASE("an arrow hits what it meets first: the ally, the player, a wall or a 
         world->add_arrow(start, {1000, 0});
         world->update_arrows(1, false);
         CHECK_FALSE(world->get_arrows()[0].is_active);
-        return std::pair{5 - world->ally().hits_left(), int(100 - world->get_player().health)};
+        return std::pair{Ally::full_hits - world->ally().hits_left(), int(100 - world->get_player().health)};
     };
     CHECK(hit_by([](Simulation &) {}) == std::pair{1, 0});
     CHECK(hit_by([](Simulation &world) { world.get_player().body.position = cell_center(20, 18); }) ==
@@ -528,9 +528,9 @@ TEST_CASE("arrows no longer hurt an ally after the player's death, but still sto
     world->set_after_death(AfterDeath::wait);
     world->ally().free(cell_center(20, 25));
     world->end_round(DeathCause::arrow, {1, 0});
-    for (int hit = 0; hit < 6; ++hit)
+    for (int hit = 0; hit <= Ally::full_hits; ++hit)
         shoot_at_ally(*world);
-    CHECK(world->ally().hits_left() == 5);
+    CHECK(world->ally().hits_left() == Ally::full_hits);
     for (const auto &arrow : world->get_arrows())
         CHECK_FALSE(arrow.is_active);
 }
@@ -552,7 +552,7 @@ TEST_CASE("enemies of every kind aim at the player, not at an ally, and pass thr
                         testing::decision_tick(*world);
                     testing::enemy_update(*world);
                 }
-                CHECK(world->ally().hits_left() == 5);
+                CHECK(world->ally().hits_left() == Ally::full_hits);
                 CHECK(enemy.is_active);
                 return std::pair{enemy.body.position, world->get_arrows()[0].body.velocity};
             };

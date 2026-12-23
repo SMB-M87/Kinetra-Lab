@@ -227,7 +227,7 @@ TEST_CASE("a freed ally rings where its cage stands, and a fallen one says ALLY 
     CHECK(arena.feedback.rings()[0].size == doctest::Approx(1.9));
     check_color(arena.feedback.rings()[0].color, ally_color::ally);
     CHECK_FALSE(arena.feedback.pop().started());
-    for (int hit = 0; hit < 5; ++hit)
+    for (int hit = 0; hit < Ally::full_hits; ++hit)
         arena.world->ally().hit();
     REQUIRE(arena.kinds() == Kinds{MomentKind::ally_fallen});
     arena.frame();
@@ -243,7 +243,7 @@ TEST_CASE("a freed ally rings where its cage stands, and a fallen one says ALLY 
 TEST_CASE("ALLY DOWN does not take the place of ROUND OVER (#480)") {
     Arena arena;
     arena.world->free_ally({.cell = {1, 1}, .position = arena.player() + Vec2{200, 0}});
-    for (int hit = 0; hit < 5; ++hit)
+    for (int hit = 0; hit < Ally::full_hits; ++hit)
         arena.world->ally().hit();
     arena.world->get_player().health = 5;
     arena.arrow();

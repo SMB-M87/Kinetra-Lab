@@ -5383,7 +5383,7 @@ TEST_CASE("a Dotio ally is drawn with its direction and a ring that shrinks with
         CHECK(place.size.x > 0.85f * ring);
         CHECK(place.size.x < 1.4f * ring);
         std::vector<int> shown{lit()};
-        for (int hit = 0; hit < 4; ++hit) {
+        for (int hit = 1; hit < dotio::Ally::full_hits; ++hit) {
             ally.hit();
             shown.push_back(lit());
             CHECK(shown[shown.size() - 1] < shown[shown.size() - 2]);

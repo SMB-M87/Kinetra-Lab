@@ -682,7 +682,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "dotio.object.ally",
             "Ally",
             "Follows you and shoots at the nearest enemy it sees, once in three seconds.",
-            "Its ring shows its health: the fifth arrow fells it. Enemies aim at you, not at it.",
+            "Its ring shows its health: the tenth arrow fells it. Enemies aim at you, not at it.",
             "Keep it beside you: it stops arrows, and now and then it leaves a gift.",
             "labs/dotio/docs/cards.md#the-objects",
         },
