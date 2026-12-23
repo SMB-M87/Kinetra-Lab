@@ -5,6 +5,7 @@
 #include "dotio/presentation/ghost_view.h"
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
+#include "dotio/presentation/hunter_view.h"
 #include "dotio/presentation/presentation.h"
 #include "dotio/presentation/record_file.h"
 #include "dotio/presentation/replay_file.h"
@@ -5703,6 +5704,218 @@ TEST_CASE("a closed Dotio cage says above it that there is one ally at a time, i
 }
 
 namespace {
+struct HunterScene : FeedbackScene {
+    HunterScene(Vec2 size, SceneView shown = {}) : FeedbackScene(size, false) {
+        view = shown;
+        clear();
+    }
+    void clear() {
+        for (auto &enemy : world().get_enemies())
+            enemy.is_active = enemy.hunter();
+        world().clear_moments();
+    }
+    void call() {
+        world().reset();
+        dotio::testing::call_hunter(world(), runtime.camera.viewport / 2);
+        clear();
+        application.advance(0, {}, runtime.camera);
+    }
+    dotio::Enemy &send(Vec2 at) {
+        auto &hunter = dotio::testing::send_hunter(world(), at, runtime.camera.viewport / 2);
+        clear();
+        return hunter;
+    }
+    Vec2 from() { return dotio::to_world(world().place_of(world().hunts().call()->from)); }
+    std::optional<dotio::HunterWarning> warning(const dotio::Feedback *shown = nullptr) {
+        const auto width = [this](std::string_view text) { return kinetra::drawn_text_width(runtime, text); };
+        return dotio::hunter_warning(application, runtime.theme(), runtime.camera, width, false, nullptr, {},
+                                     view, shown);
+    }
+};
+
+const std::array hunter_sizes{Vec2{1280, 720}, Vec2{390, 844}};
+}
+
+TEST_CASE("the arrow of an announced hunter lies at the edge of the screen and points to where it comes from, "
+          "on every side and in every view (#479)") {
+    for (const Vec2 size : hunter_sizes)
+        for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE(size.x);
+            CAPTURE(name);
+            HunterScene scene(size, view);
+            CHECK_FALSE(scene.warning());
+            const auto before = scene.pixels();
+            std::array<bool, 4> sides{};
+            for (int turn = 0; turn < 60 && std::ranges::count(sides, true) < 4; ++turn) {
+                scene.call();
+                const auto warning = scene.warning();
+                REQUIRE(warning);
+                const Vec2 place = warning->mark.place;
+                const kinetra::SceneCamera eye{scene.runtime.camera, view};
+                const auto target = kinetra::at_height(scene.from(), 0);
+                const auto pixel = eye.screen(target);
+                const Vec2 way = kinetra::normalized(pixel ? *pixel - size / 2 : eye.screen_direction(target));
+                CHECK(kinetra::dot(warning->mark.direction, way) > 0.999f);
+                const Vec2 off = place - size / 2;
+                CHECK(kinetra::dot(kinetra::normalized(off), way) > 0.999f);
+                const Vec2 gap{size.x / 2 - std::abs(off.x), size.y / 2 - std::abs(off.y)};
+                CHECK(std::min(gap.x, gap.y) > 24);
+                CHECK(std::min(gap.x, gap.y) < 45);
+                sides[0] |= gap.x < gap.y && off.x > 0;
+                sides[1] |= gap.x < gap.y && off.x < 0;
+                sides[2] |= gap.y < gap.x && off.y > 0;
+                sides[3] |= gap.y < gap.x && off.y < 0;
+                const auto corners = warning->corners();
+                CHECK(kinetra::dot(corners[0] - place, way) == doctest::Approx(warning->mark_size));
+                if (turn > 0)
+                    continue;
+                scene.pixels();
+                CHECK(pixels_of(scene.runtime, dotio::state_color::hunt) > 100);
+                CHECK(scene.pixels() != before);
+            }
+            CHECK(std::ranges::count(sides, true) == 4);
+        }
+}
+
+TEST_CASE("the text of an announced hunter counts down, clear of the edges and of the player, and goes when it "
+          "comes (#479)") {
+    for (const Vec2 size : hunter_sizes)
+        for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE(size.x);
+            CAPTURE(name);
+            HunterScene scene(size, view);
+            scene.call();
+            const auto warning = scene.warning();
+            REQUIRE(warning);
+            REQUIRE(warning->lines);
+            const auto &[title, time] = *warning->lines;
+            CHECK(title.text == "A HUNTER IS COMING");
+            CHECK(time.text == "12 S");
+            CHECK(title.area.size.y > 13);
+            CHECK(title.area.left() >= 4);
+            CHECK(title.area.right() <= size.x - 4);
+            CHECK(title.area.top() > kinetra::SettingsOverlay::toolbar_height);
+            CHECK(time.area.top() > title.area.bottom());
+            CHECK(time.area.center().x == doctest::Approx(size.x / 2));
+            const Vec2 player = scene.runtime.camera.world_to_screen(dotio::to_world(scene.player()));
+            CHECK(time.area.bottom() < player.y - 20);
+            scene.pixels();
+            CHECK(pixels_of(scene.runtime, dotio::hunter_text_color) > 200);
+            scene.world().stream_enemies(scene.player(), size / 2, size * 4.5f, size * 6.25f, 1.5f);
+            scene.clear();
+            CHECK(scene.warning()->lines->back().text == "11 S");
+            scene.send(scene.player() + Vec2{2000, 0});
+            CHECK_FALSE(scene.warning());
+            scene.pixels();
+            CHECK(pixels_of(scene.runtime, dotio::hunter_text_color) == 0);
+        }
+}
+
+TEST_CASE("a moment text such as ALLY DOWN, and ROUND OVER, take the place of the hunter's text, not of its arrow "
+          "(#479)") {
+    for (const Vec2 size : hunter_sizes) {
+        CAPTURE(size.x);
+        HunterScene scene(size);
+        scene.call();
+        CHECK(scene.warning(&scene.feedback)->lines);
+        scene.moment(dotio::MomentKind::ally_fallen, scene.player());
+        REQUIRE(scene.feedback.pop().started());
+        REQUIRE(scene.warning(&scene.feedback));
+        CHECK_FALSE(scene.warning(&scene.feedback)->lines);
+        scene.pixels();
+        CHECK(pixels_of(scene.runtime, dotio::hunter_text_color) == 0);
+        scene.advance(dotio::wave_text_seconds);
+        CHECK(scene.warning(&scene.feedback)->lines);
+        scene.world().set_after_death(dotio::AfterDeath::wait);
+        scene.world().end_round(dotio::DeathCause::arrow, {1, 0});
+        CHECK_FALSE(scene.warning());
+    }
+}
+
+TEST_CASE("a Dotio hunter has a glow, a ring that shrinks with its hits and a mark that points its way, in "
+          "every view and on a phone (#479)") {
+    for (const auto &[size, view] : cage_views()) {
+        CAPTURE(size.x);
+        CAPTURE(static_cast<int>(view.mode));
+        HunterScene scene(size, view);
+        const Vec2 at = scene.player() - Vec2{0, 110};
+        auto &hunter = scene.send(at);
+        hunter.is_active = false;
+        const auto before = scene.pixels();
+        hunter.is_active = true;
+        const auto shown = [&] {
+            auto drawn = scene.pixels();
+            CHECK(pixels_of(scene.runtime, dotio::state_color::hunt) > 300);
+            const auto wide = static_cast<std::size_t>(size.x);
+            for (std::size_t i = 0; i < drawn.size(); ++i)
+                if (i / wide < 185 || std::abs(float(i % wide) - size.x / 2) > 150)
+                    drawn[i] = before[i];
+            return scene.changed(before, drawn);
+        };
+        const auto place = shown();
+        const float unit = dotio::world_length(1) * scene.runtime.camera.pixels_per_unit;
+        CHECK(place.size.x > 2 * 50 * unit);
+        CHECK(place.size.x < 2 * 75 * unit);
+        const int full = pixels_of(scene.runtime, {1, 1, 1});
+        hunter.hits_remaining = hunter.full_hits() / 2;
+        shown();
+        const int half = pixels_of(scene.runtime, {1, 1, 1});
+        hunter.hits_remaining = 1;
+        shown();
+        const int last = pixels_of(scene.runtime, {1, 1, 1});
+        CHECK(full > half + 30);
+        CHECK(half > last + 30);
+        CHECK(last > 20);
+    }
+}
+
+TEST_CASE("the mark on a Dotio hunter points where it walks (#479)") {
+    HunterScene scene({1280, 720});
+    const Vec2 at = scene.player() - Vec2{0, 110};
+    auto &hunter = scene.send(at);
+    const Vec2 center = scene.runtime.camera.world_to_screen(dotio::to_world(at));
+    const auto white = [&](Vec2 off) {
+        const auto drawn = scene.pixels();
+        const Vec2 pixel = center + off;
+        return brightness(drawn, {std::round(pixel.x), std::round(pixel.y)}, {1280, 720}) > 600;
+    };
+    const float tip = 11 * dotio::world_length(1) * scene.runtime.camera.pixels_per_unit;
+    for (const Vec2 way : {Vec2{1, 0}, Vec2{-1, 0}, Vec2{0, 1}, Vec2{0, -1}}) {
+        CAPTURE(way.x);
+        CAPTURE(way.y);
+        hunter.target = at + way * 300;
+        CHECK(white(way * tip));
+        CHECK_FALSE(white(-way * tip));
+    }
+}
+
+TEST_CASE("the see-through glow of a Dotio hunter does not take a gift, an enemy or the player away (#479)") {
+    for (const auto &[size, view] : cage_views()) {
+        CAPTURE(size.x);
+        CAPTURE(static_cast<int>(view.mode));
+        HunterScene scene(size, view);
+        auto &enemy = dotio::testing::wake(scene.world(), 0, scene.player() + Vec2{45, 0});
+        enter(enemy, AiState::attack);
+        scene.world().add_gift(
+            {.kind = dotio::GiftKind::mana, .position = scene.player() + Vec2{-45, 0}, .large = true});
+        const std::array colors{dotio::state_color::attack, dotio::player_color, dotio::gift_color::mana};
+        std::array<int, 3> alone{};
+        scene.pixels();
+        for (std::size_t i = 0; i < colors.size(); ++i)
+            alone[i] = pixels_of(scene.runtime, colors[i]);
+        dotio::testing::send_hunter(scene.world(), scene.player() - Vec2{0, 65}, size / 2);
+        for (auto &other : scene.world().get_enemies())
+            other.is_active = other.hunter() || &other == &enemy;
+        scene.pixels();
+        for (std::size_t i = 0; i < colors.size(); ++i) {
+            CAPTURE(i);
+            REQUIRE(alone[i] > 40);
+            CHECK(pixels_of(scene.runtime, colors[i]) > 0.5 * alone[i]);
+        }
+    }
+}
+
+namespace {
 dotio::OpenedReplay walked_to_the_right() {
     dotio::Application application(42);
     application.simulation().set_after_death(dotio::AfterDeath::wait);
@@ -5763,6 +5976,18 @@ struct GhostScene : FeedbackScene {
     }
 };
 
+}
+
+TEST_CASE("the line of the best run makes place for the hunter's text (#479)") {
+    GhostScene scene({1280, 720}, false);
+    scene.kill();
+    REQUIRE(scene.ghost.kills_ahead() == 1);
+    scene.pixels(false, &scene.ghost);
+    CHECK(pixels_of(scene.runtime, dotio::ghost_ahead_color) > 50);
+    dotio::testing::call_hunter(scene.world());
+    scene.pixels(false, &scene.ghost);
+    CHECK(pixels_of(scene.runtime, dotio::ghost_ahead_color) == 0);
+    CHECK(pixels_of(scene.runtime, dotio::hunter_text_color) > 200);
 }
 
 TEST_CASE(
