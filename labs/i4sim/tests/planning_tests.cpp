@@ -1481,6 +1481,20 @@ void goes_on_after_a_snapshot(const Simulation &simulation) {
     }
     REQUIRE(stored(again) == stored(ran_on));
 }
+
+bool rests(const Simulation &simulation) {
+    std::istringstream lines(stored(simulation));
+    for (std::string line; std::getline(lines, line);) {
+        if (!line.starts_with("wait 1 "))
+            continue;
+        std::istringstream words(line);
+        const std::vector<std::string> word{std::istream_iterator<std::string>(words), {}};
+        REQUIRE(word.size() > 4);
+        if (std::stoull(word[word.size() - 4]) > simulation.ticks())
+            return true;
+    }
+    return false;
+}
 }
 
 TEST_CASE("a snapshot while two movers yield to one goes on as the run does") {
@@ -1492,6 +1506,34 @@ TEST_CASE("a snapshot while two movers yield to one goes on as the run does") {
             goes_on_after_a_snapshot(simulation);
     }
     CHECK(twice > 0);
+}
+
+TEST_CASE("a snapshot in the tick in which a yield has cleared goes on as the run does") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t cleared = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        if (std::ranges::any_of(simulation.fleet().yields,
+                                [](const auto &yield) { return yield && yield->cleared; })) {
+            ++cleared;
+            goes_on_after_a_snapshot(simulation);
+        }
+    }
+    CHECK(cleared > 0);
+}
+
+TEST_CASE("a snapshot while movers rest from their remedies goes on as the run does") {
+    auto simulation = on_two_lanes(1000, {{300, 100}, {900, 100}, {900, 300}, {500, 300}},
+                                   {{900, 100}, {100, 300}, {300, 100}, {500, 300}});
+    std::size_t resting = 0;
+    for (int tick = 0; tick < 6000 && resting < 4; ++tick) {
+        simulation.tick();
+        if (tick % 100 == 0 && rests(simulation)) {
+            ++resting;
+            goes_on_after_a_snapshot(simulation);
+        }
+    }
+    CHECK(resting > 0);
 }
 
 TEST_CASE("one member of each cycle yields in the tick the cycle closes, and all reach their goal") {
@@ -1710,6 +1752,24 @@ TEST_CASE("switching the wait-for graph off forgets the first and the second yie
     CHECK_FALSE(scene.yields(1));
     CHECK_FALSE(scene.yields(2));
     CHECK(scene.trips() == 0);
+}
+
+TEST_CASE("a seal whose remedies keep failing is left alone longer and longer") {
+    const Vec2 in_the_lane{1100, 300};
+    SealedPassage scene(passage(200, {{900, 300}, {1900, 100}, {2100, 100}}), {2100, 300});
+    scene.stage(1, in_the_lane);
+    std::vector<std::uint64_t> begun;
+    for (std::uint64_t tick = 0; tick < 12000; ++tick) {
+        scene.wait_for(1, 1);
+        if (!scene.makes_way(1))
+            continue;
+        begun.push_back(tick);
+        scene.arrive(1);
+        scene.stage(1, in_the_lane);
+    }
+    REQUIRE(begun.size() > 4);
+    CHECK(begun.size() < 14);
+    CHECK(begun.back() - begun[begun.size() - 2] > 10 * 200);
 }
 
 TEST_CASE("a mover that stands at its refuge stays there while the other has yet to pass") {

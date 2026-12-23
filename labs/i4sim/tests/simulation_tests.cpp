@@ -5315,6 +5315,70 @@ struct PassingBench {
 };
 }
 
+TEST_CASE("a mover that yields stops for an exit on the way it drives, not for one on the way it left") {
+    Simulation scenario(opposing_fixture());
+    REQUIRE(scenario.move_to(0, {1100, 700}));
+    REQUIRE(scenario.move_to(1, {700, 1100}));
+    const detail::FloorPlan floor(scenario.blueprint());
+    const Vec2 stands{875, 830}, through_the_exit{875, 700}, away{875, 1100};
+    for (const bool yields_through : {false, true}) {
+        CAPTURE(yields_through);
+        detail::Fleet fleet;
+        fleet.movers = scenario.fleet().movers;
+        fleet.progress.resize(fleet.movers.size());
+        fleet.yields.resize(fleet.movers.size());
+        fleet.movers[1].body.position = stands;
+        fleet.movers[1].route.follow({yields_through ? away : through_the_exit});
+        auto &yield = fleet.yields[1].emplace();
+        yield.origin = stands;
+        yield.route.follow({yields_through ? through_the_exit : away});
+        std::vector<kinetra::Aabb> boxes;
+        for (const auto &mover : fleet.movers) {
+            fleet.max_half = {std::max(fleet.max_half.x, mover.body.half_extents.x),
+                              std::max(fleet.max_half.y, mover.body.half_extents.y)};
+            boxes.push_back(kinetra::bounds(mover.body));
+        }
+        kinetra::SpatialGrid index(floor.cell_size().x);
+        index.rebuild(boxes);
+        detail::Traffic traffic(floor);
+        auto step = detail::per_tick_settings(scenario.motion_settings());
+        step.settings.junction_traffic = true;
+        traffic.configure(floor, step);
+        detail::Traffic::begin_tick(fleet);
+        traffic.admit(floor, fleet, step, index, boxes);
+        REQUIRE(traffic.exit_reservation(0));
+        CHECK(fleet.movers[1].coordination.exit_waiting == yields_through);
+        CHECK(fleet.stops[1].empty() != yields_through);
+    }
+}
+
+TEST_CASE("a new way for one of a passing pair leaves the timers of both, and a new goal does not") {
+    for (const bool same_goal : {true, false}) {
+        CAPTURE(same_goal);
+        PassingBench bench;
+        bench.coordinate(1);
+        bench.coordinate(2);
+        REQUIRE(bench.passing.pairs() == 1);
+        for (auto &progress : bench.fleet.progress) {
+            progress.no_progress = 70;
+            progress.route_recovery_attempts = 3;
+        }
+        auto step = detail::per_tick_settings(bench.scenario.motion_settings());
+        detail::Traffic traffic(*bench.floor);
+        detail::Goals goals{*bench.floor, bench.fleet, traffic, bench.passing, bench.log, step, 3};
+        auto &mover = bench.fleet.movers[0];
+        if (same_goal)
+            goals.redirect(0, {mover.destination});
+        else
+            goals.set(mover, mover.destination, {mover.destination});
+        REQUIRE(bench.passing.pairs() == 0);
+        for (const auto &progress : bench.fleet.progress)
+            CHECK(progress.no_progress == (same_goal ? 70 : 0));
+        CHECK(bench.fleet.progress[0].route_recovery_attempts == (same_goal ? 3 : 0));
+        CHECK(bench.fleet.progress[1].route_recovery_attempts == 3);
+    }
+}
+
 TEST_CASE("a participant that stops, is held or comes under traffic control ends its plan, in "
           "participant order") {
     struct Case {
