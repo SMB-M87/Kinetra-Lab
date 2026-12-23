@@ -65,6 +65,8 @@ constexpr const Sky &sky(Hour hour) {
 
 inline constexpr float haze_begins = 150, haze_full = 320;
 inline constexpr int fixed_shadow_pixels = 2048, moving_shadow_pixels = 1024;
+inline constexpr float mid_picture_scale = 0.75f, low_picture_scale = 0.5f;
+inline constexpr int picture_samples = 4;
 
 inline constexpr kinetra::Color asphalt{0.33f, 0.34f, 0.36f}, concrete{0.72f, 0.71f, 0.68f},
     metal{0.66f, 0.69f, 0.73f}, wood{0.68f, 0.48f, 0.29f}, grass{0.40f, 0.51f, 0.23f},

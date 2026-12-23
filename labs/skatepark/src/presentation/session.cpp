@@ -138,6 +138,9 @@ class ParkSession final : public RideSession {
             parks_.ask_to_leave(park_, input, guide_.device());
         }
         const bool live = !modal && !guide_.explaining();
+        appearance_.detail.frame(elapsed, {.counts = live && shows_lit_scene() && !runs_every_due_tick(),
+                                           .shading = !model_.shaded(),
+                                           .reads = live && !build_.open() && !parks_.visible()});
         actions_ =
             controls_.read(live ? input : nothing_pressed(input), bindings(), actions_, camera.viewport);
         const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);
@@ -288,6 +291,7 @@ class ParkSession final : public RideSession {
                                             .trick_is_new = trick_line_.is_new(),
                                             .paused = paused(),
                                             .started = started_,
+                                            .notice = detail_notice(appearance_.detail),
                                             .device = guide_.device()});
     }
     void open_watch() override {
@@ -312,6 +316,8 @@ class ParkSession final : public RideSession {
     kinetra::Device device() const override { return watch_ ? watch_->device() : guide_.device(); }
 
   private:
+    bool shows_lit_scene() const { return !parks_.visible() && (build_.open() || view_ == RideView::behind); }
+
     void ride_again(kinetra::Vec2 viewport) {
         actions_ = {};
         actions_.device = watch_->device();

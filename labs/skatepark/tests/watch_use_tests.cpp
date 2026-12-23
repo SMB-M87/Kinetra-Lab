@@ -763,7 +763,7 @@ TEST_CASE("Whatever keys, fingers and window come, watching keeps a rider chosen
     std::array<bool, 3> fingers{};
     float closest = 1;
     std::array<int, 3> views{};
-    std::array<int, 3> chosen{};
+    std::array<int, skatepark::look::rider_choices.front()> chosen{};
     std::set<Key> down;
     bool mouse = false;
     for (int frame = 0; frame < 4000; ++frame) {

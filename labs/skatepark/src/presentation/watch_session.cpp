@@ -92,6 +92,9 @@ class ParkWatch final : public WatchSession {
         const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
         const bool watches = live && !guide_.explaining();
+        watched_.appearance.detail.frame(elapsed, {.counts = watches && !runs_every_due_tick(),
+                                                   .shading = !watched_.model.shaded(),
+                                                   .reads = watches});
         if (!watches)
             controls = {};
         left_ = controls.ride || (watches && pressed == WatchAction::ride);
@@ -172,6 +175,7 @@ class ParkWatch final : public WatchSession {
                            .view = camera_.shows(),
                            .paused = paused(),
                            .explains = !knows_.at(static_cast<std::size_t>(camera_.shows())),
+                           .notice = detail_notice(watched_.appearance.detail),
                            .device = device()});
     }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
