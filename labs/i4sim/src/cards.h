@@ -895,6 +895,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.settings.gif_button",
+            "GIF button",
+            "Saves the last ten seconds on screen as a GIF; F9 does the same.",
+            "The lab keeps those frames while you watch, so you press after something has happened.",
+            "Press it and read in the note where the file is.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.settings.import",
             "Import",
             "Takes a file of EXPORT, or a scene file of Demo, from your computer.",
@@ -956,6 +964,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Says whether this browser keeps your data or may clear it, and how much there is.",
             "A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.",
             "Press it to read what this browser answered, then EXPORT a copy.",
+            "labs/i4sim/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.settings.view",
+            "View",
+            "Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.",
+            "Only the camera moves; the movers run the same in every view.",
+            "Press TAB to see a producer stand above the movers beside it.",
             "labs/i4sim/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

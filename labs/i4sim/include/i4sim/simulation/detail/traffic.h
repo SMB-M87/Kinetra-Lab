@@ -10,6 +10,7 @@
 #include <kinetra/simulation/spatial_grid.h>
 #include <kinetra/simulation/state_text.h>
 #include <kinetra/simulation/traffic.h>
+#include <kinetra/simulation/weighted_grid.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -72,6 +73,7 @@ class Traffic {
     std::uint64_t stall_steps_{}, retry_steps_{};
     float stop_speed_{};
     float length_scale_{1};
+    kinetra::RouteTies route_ties_{};
 
     void release_corridor_recovery(std::size_t zone, Fleet &fleet, std::uint64_t tick,
                                    const kinetra::Body &corridor);

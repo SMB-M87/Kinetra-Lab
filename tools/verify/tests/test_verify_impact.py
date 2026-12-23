@@ -125,16 +125,22 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(plan.level, "Full")
         self.assertEqual(
             [(r.area, r.preset) for r in plan.lab_rows()],
-            [("demo", "graphics"), ("demo", "dev"), ("launcher", "graphics")],
+            [("demo", "graphics"), ("demo", "dev"), ("launcher", "graphics"), ("launcher", "graphics")],
         )
         self.assertEqual(plan.lab_rows()[1].targets, ("kinetra_demo_explain_tests",))
+
+    def test_every_lab_session_runs_the_gif_button_tests(self):
+        for lab in ("demo", "dotio", "evo", "i4sim", "reversi"):
+            with self.subTest(lab=lab):
+                rows = plan_for([f"labs/{lab}/src/presentation/session.cpp"]).lab_rows()
+                self.assertIn("^kinetra_graphics:.*GIF", [row.regex for row in rows])
 
     def test_launcher_registrations_are_not_the_launcher_loop(self):
         plan = plan_for(["launcher/src/applications.cpp"])
         self.assertEqual(plan.level, "Targeted")
         self.assertEqual(
             plan.lab_rows()[0].targets,
-            ("kinetra_menu_tests", "kinetra_demo", "kinetra_dotio", "kinetra_i4sim", "kinetra_evo", "kinetra_reversi"),
+            ("kinetra_menu_tests", "kinetra_demo", "kinetra_dotio", "kinetra_i4sim", "kinetra_evo", "kinetra_reversi", "kinetra_skatepark"),
         )
         self.assertEqual(
             [(row.preset, row.regex) for row in plan.lab_rows()],
@@ -142,7 +148,7 @@ class ClassifyTests(unittest.TestCase):
                 ("dev", "^kinetra_menu:"),
                 (
                     "graphics",
-                    "^kinetra_graphics:(Evo starts|Evo's one line|an Evo card|.*alone)|^kinetra_smoke:(demo|dotio|i4sim|evo|reversi)$",
+                    "^kinetra_graphics:(Evo starts|Evo's one line|an Evo card|.*alone)|^kinetra_smoke:(demo|dotio|i4sim|evo|reversi|skatepark)$",
                 ),
             ],
         )
@@ -281,6 +287,25 @@ class ChangedPathTests(unittest.TestCase):
 
 
 KNOWN_TARGET = re.compile(r"(?:kinetra_add_doctest|add_executable)\(\s*([A-Za-z0-9_]+)")
+SUITE = re.compile(r"kinetra_add_doctest\(\s*([A-Za-z0-9_]+)\s+PREFIX\s+([A-Za-z0-9_]+)([^)]*)\)")
+
+
+def declared_suites(text: str) -> dict[str, tuple[str, str]]:
+    return {
+        target: (prefix, "graphics" if re.search(r"\bLABELS\b[^)]*\bgraphics\b", rest) else "dev")
+        for target, prefix, rest in SUITE.findall(text)
+    }
+
+
+def selected_but_not_built(row: vi.Row, suites: dict[str, tuple[str, str]]) -> list[str]:
+    return sorted(
+        target
+        for target, (prefix, preset) in suites.items()
+        if row.regex
+        and (row.preset == "graphics" or preset == row.preset)
+        and target not in row.targets
+        and any(re.search(row.regex, name) for name in (f"{prefix}:case", f"{target}_NOT_BUILT-0"))
+    )
 
 
 class LabTableTests(unittest.TestCase):
@@ -303,6 +328,70 @@ class LabTableTests(unittest.TestCase):
                     declared |= set(KNOWN_TARGET.findall(path.read_text(encoding="utf-8")))
         named = {target for row in LAB_ROWS for target in row.targets}
         self.assertEqual(sorted(declared - named), [])
+
+    def test_every_regex_selects_only_suites_its_row_builds(self):
+        suites = {}
+        calls = 0
+        for directory in ("labs", "launcher", "tools"):
+            for path in (ROOT / directory).rglob("*"):
+                if path.name == "CMakeLists.txt" or path.suffix == ".cmake":
+                    text = path.read_text(encoding="utf-8")
+                    suites |= declared_suites(text)
+                    calls += text.count("kinetra_add_doctest(")
+        self.assertEqual(len(suites), calls, "a kinetra_add_doctest call this test cannot read")
+        for row in LAB_ROWS:
+            with self.subTest(area=row.area, regex=row.regex):
+                self.assertEqual(selected_but_not_built(row, suites), [])
+
+    def test_a_suite_is_selected_by_its_cases_or_by_its_not_built_name(self):
+        suites = declared_suites(
+            "kinetra_add_doctest(a_control_tests PREFIX a_control SOURCES a.cpp)\n"
+            "kinetra_add_doctest(a_controller_tests PREFIX a_controller\n    SOURCES b.cpp LABELS slow)\n"
+            "kinetra_add_doctest(a_screen_tests PREFIX a_control_screen SOURCES c.cpp LABELS graphics)\n"
+        )
+
+        def missing(regex: str, targets: str = "a_control_tests") -> list[str]:
+            text = table(f"| a | `x` | Targeted | dev | `{targets}` | `{regex}` | |")
+            return selected_but_not_built(vi.parse_table(text)[0], suites)
+
+        self.assertEqual(missing("^a_control"), ["a_controller_tests"])
+        self.assertEqual(missing("^a_control", "a_control_tests a_controller_tests"), [])
+        self.assertEqual(missing("^a_control[:_]"), [])
+        self.assertEqual(missing("^a_control_", "a_program"), ["a_control_tests"])
+        self.assertEqual(missing("^a_controller:", "a_program"), ["a_controller_tests"])
+
+    def test_a_graphics_row_is_checked_against_the_suites_of_every_preset_its_tree_registers(self):
+        suites = declared_suites(
+            "kinetra_add_doctest(a_rules_tests PREFIX a SOURCES a.cpp)\n"
+            "kinetra_add_doctest(a_screen_tests PREFIX a_graphics SOURCES b.cpp LABELS graphics)\n"
+        )
+
+        def missing(preset: str, regex: str, target: str) -> list[str]:
+            text = table(f"| a | `x` | Full | {preset} | `{target}` | `{regex}` | |")
+            return selected_but_not_built(vi.parse_table(text)[0], suites)
+
+        self.assertEqual(missing("graphics", "^a_graphics:", "a_screen_tests"), [])
+        self.assertEqual(missing("graphics", "^a_", "a_screen_tests"), ["a_rules_tests"])
+        self.assertEqual(missing("dev", "^a_", "a_rules_tests"), [])
+
+    def test_control_rows_select_every_session_their_programs_register(self):
+        registered = re.compile(
+            r"(?:kinetra_lab_add_(?:control_session|record_session|replay)\(|add_test\(NAME )"
+            r"(kinetra_[a-z0-9]+_control_\S+)"
+        )
+        for source, labs in (
+            ("labs/shared/include/kinetra_lab/control.h", ("demo", "dotio", "evo", "i4sim")),
+            ("labs/evo/src/main.cpp", ("evo",)),
+            ("labs/skatepark/src/main.cpp", ("skatepark",)),
+        ):
+            rows = [row for row in plan_for([source]).lab_rows() if row.preset == "dev"]
+            for lab in labs:
+                names = registered.findall((ROOT / "labs" / lab / "CMakeLists.txt").read_text(encoding="utf-8"))
+                self.assertIn(f"kinetra_{lab}_control_session", names)
+                selecting = [row.regex for row in rows if f"kinetra_{lab}" in row.targets]
+                missed = [name for name in names if not any(re.search(regex, name) for regex in selecting)]
+                with self.subTest(source=source, lab=lab):
+                    self.assertEqual(missed, [])
 
     @unittest.skipUnless(os.environ.get("KINETRA_VERIFY_BUILD_DIR"), "needs KINETRA_VERIFY_BUILD_DIR")
     def test_lab_table_regexes_select_tests(self):

@@ -634,7 +634,8 @@ std::span<const CrowdStatistic> crowd_statistics() {
 
 CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, std::uint32_t seed,
                     std::uint64_t ticks, std::ostream *events) {
-    auto scene = std::make_unique<Simulation>(scenario.agents, seed, scenario.scenario);
+    auto scene =
+        std::make_unique<Simulation>(scenario.agents, seed, scenario.scenario, 1.f, variant.geometry);
     scene->tuning().wander.mode = variant.wander;
     scene->set_reciprocal_avoidance(variant.reciprocal);
     scene->set_passing(variant.passing);

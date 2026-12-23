@@ -28,7 +28,7 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const P
                              std::size_t mover, Vec2 target, bool require_departure) {
     const auto obstruction_steps = motion.obstruction;
     const auto &m = fleet.movers[mover];
-    auto route = floor.grid().path(m.body.position, target, m.body.half_extents);
+    auto route = floor.grid().path(m.body.position, target, m.body.half_extents, route_ties(motion.settings));
     if (route.empty() ||
         (!require_departure && distance(target, m.parking) > motion.same_point(target, m.parking) &&
          fleet.progress[mover].no_progress < obstruction_steps))
@@ -52,6 +52,9 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const P
     return refined;
 }
 }
+RouteTies route_ties(const MotionSettings &settings) {
+    return settings.numerics.route_ties_by_travel ? RouteTies::travel : RouteTies::index;
+}
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
     auto route = grid_route(floor, fleet, motion, mover, target, require_departure);
@@ -64,9 +67,10 @@ std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const P
 }
 namespace {
 std::vector<Vec2> unchecked_clearance_route(const FloorPlan &floor, const Mover &m, Vec2 target,
-                                            std::span<const Body *const> obstacles, bool planning) {
+                                            std::span<const Body *const> obstacles, bool planning,
+                                            RouteTies ties) {
     const auto &grid = floor.grid();
-    if (grid.clear(m.body.position, target, m.body.half_extents)) {
+    if (grid.clear(m.body.position, target, m.body.half_extents, ties)) {
         const std::vector<Vec2> direct{target};
         if (std::none_of(obstacles.begin(), obstacles.end(), [&](const Body *other) {
                 return swept_box_overlaps(m.body.position, target, m.body.half_extents + floor.clearance(),
@@ -76,15 +80,15 @@ std::vector<Vec2> unchecked_clearance_route(const FloorPlan &floor, const Mover 
     }
     if (!planning)
         return {};
-    const auto route = grid.path(m.body.position, target, m.body.half_extents);
+    const auto route = grid.path(m.body.position, target, m.body.half_extents, ties);
     if (route.empty())
         return {};
     return refine_route(floor, m, route, obstacles);
 }
 }
 std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &m, Vec2 target,
-                                  std::span<const Body *const> obstacles, bool planning) {
-    auto route = unchecked_clearance_route(floor, m, target, obstacles, planning);
+                                  std::span<const Body *const> obstacles, bool planning, RouteTies ties) {
+    auto route = unchecked_clearance_route(floor, m, target, obstacles, planning, ties);
     if (floor.crosses_closed(m.body.position, route, floor.closed_aisles_at(m.body.position)))
         return {};
     return route;

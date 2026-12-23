@@ -1,11 +1,13 @@
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/view/camera.h>
+#include <kinetra/view/view_mode.h>
 
 #include <doctest/doctest.h>
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -31,8 +33,14 @@ class ShownSession final : public kinetra_lab::Session {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    SettingsOverlay settings{
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}), &debug};
+    kinetra::ViewSettings view;
+    SettingsOverlay settings;
+
+    explicit ShownSession(bool with_view = false)
+        : settings{
+              kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {}, {},
+                                         with_view ? std::optional(kinetra::view_row(view)) : std::nullopt),
+              &debug} {}
 
     void advance(double elapsed, const kinetra::Input &input, kinetra::Camera2D &camera) override {
         steps.push_back(elapsed);
@@ -57,7 +65,7 @@ struct Fixture {
     kinetra::SyntheticInput input;
     kinetra::Camera2D camera;
 
-    Fixture() { camera.viewport = {1280, 800}; }
+    explicit Fixture(bool with_view = false) : session(with_view) { camera.viewport = {1280, 800}; }
 };
 
 void show_three_buttons(ShownSession &session) {
@@ -210,6 +218,24 @@ TEST_CASE("toggle_debug_mode switches only debug mode, closes the settings and r
         for (const bool on : {true, false}) {
             toggle_debug_mode(f.session, f.input, f.camera, rest);
             CHECK(f.session.debug == on);
+            CHECK_FALSE(f.session.statistics);
+            CHECK_FALSE(f.session.frame_times);
+            CHECK_FALSE(f.session.settings.visible());
+            REQUIRE_FALSE(f.session.frames.empty());
+            CHECK(f.session.frames.back().mouse == rest);
+        }
+    }
+}
+
+TEST_CASE("toggle_debug_mode finds its row below VIEW too, and leaves the view as it was") {
+    for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{1920, 1080}}) {
+        CAPTURE(viewport.x);
+        Fixture f(true);
+        f.camera.viewport = viewport;
+        for (const bool on : {true, false}) {
+            toggle_debug_mode(f.session, f.input, f.camera, rest, true);
+            CHECK(f.session.debug == on);
+            CHECK(f.session.view.mode == kinetra::ViewMode::flat);
             CHECK_FALSE(f.session.statistics);
             CHECK_FALSE(f.session.frame_times);
             CHECK_FALSE(f.session.settings.visible());

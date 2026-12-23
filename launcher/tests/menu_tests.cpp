@@ -1,3 +1,4 @@
+#include "demo/application.h"
 #include "demo/presentation/scene_file.h"
 #include "demo/presentation/session.h"
 #include "demo/presentation/theme.h"
@@ -30,12 +31,15 @@
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
+#include "skatepark/presentation/session.h"
+#include "skatepark/presentation/theme.h"
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/log.h>
 #include <kinetra/testing/failure_artifacts.h>
 #include <kinetra/view/color_vision.h>
 #include <kinetra/view/synthetic_input.h>
+#include <kinetra/view/view_mode.h>
 
 #include <doctest/doctest.h>
 
@@ -77,6 +81,7 @@ constexpr std::size_t dotio_row = static_cast<std::size_t>(Variant::dotio);
 constexpr std::size_t demo_row = static_cast<std::size_t>(Variant::demo);
 constexpr std::size_t evo_row = static_cast<std::size_t>(Variant::evo);
 constexpr std::size_t reversi_row = static_cast<std::size_t>(Variant::reversi);
+constexpr std::size_t skatepark_row = static_cast<std::size_t>(Variant::skatepark);
 constexpr std::size_t i4sim_row = static_cast<std::size_t>(Variant::i4sim);
 kinetra::Vec2 card_point(const kinetra::LaunchMenu &menu, kinetra::Vec2 viewport, std::size_t slot) {
     return menu.layout(viewport).card(slot).center();
@@ -99,17 +104,19 @@ bool same(kinetra::Color first, kinetra::Color second) {
 
 TEST_CASE("the registrations follow the variant order") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    REQUIRE(registrations.size() == 5);
+    REQUIRE(registrations.size() == 6);
     CHECK(registrations[std::size_t(Variant::demo)].choice.name == "DEMO");
     CHECK(registrations[std::size_t(Variant::dotio)].choice.name == "DOTIO");
     CHECK(registrations[std::size_t(Variant::i4sim)].choice.name == "I4SIM");
     CHECK(registrations[std::size_t(Variant::evo)].choice.name == "EVO");
     CHECK(registrations[std::size_t(Variant::reversi)].choice.name == "REVERSI");
+    CHECK(registrations[std::size_t(Variant::skatepark)].choice.name == "SKATEPARK");
 }
 
 TEST_CASE("every lab registers its own look, Calm with an accent of its own") {
     namespace ui = kinetra::ui;
-    const std::array looks{demo::theme(), dotio::theme(), i4sim::theme(), evo::theme(), reversi::theme()};
+    const std::array looks{demo::theme(), dotio::theme(),   i4sim::theme(),
+                           evo::theme(),  reversi::theme(), skatepark::theme()};
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     REQUIRE(registrations.size() == looks.size());
     std::array<kinetra::Color, looks.size()> accents{};
@@ -225,7 +232,7 @@ void check_card_stills(const kinetra::LaunchChoice &choice, std::string_view lab
 
 TEST_CASE("every card of a lab's pages shows its own still, and every still has a card") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    constexpr std::array<std::string_view, 5> labs{"demo", "dotio", "i4sim", "evo", "reversi"};
+    constexpr std::array<std::string_view, 6> labs{"demo", "dotio", "i4sim", "evo", "reversi", "skatepark"};
     std::vector<std::string> names;
     for (std::size_t lab = 0; lab < labs.size(); ++lab) {
         const auto &choice = registrations.at(lab).choice;
@@ -331,6 +338,26 @@ TEST_CASE("REVERSI is on the menu's second page, and its page starts a game agai
     const auto session = registrations[reversi_row].create(camera, picked->configuration);
     REQUIRE(session);
     CHECK(session->title() == "Reversi");
+}
+
+TEST_CASE("SKATEPARK is on the menu's second page, and its card starts the ride") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const kinetra::Vec2 viewport{1280, 800};
+    kinetra::LaunchMenu menu(kinetra::SessionHost(launcher::applications(options)).choices());
+    kinetra::SyntheticInput input;
+    CHECK_FALSE(pick(menu, input, viewport, skatepark_row));
+    CHECK(menu.page_title() == "SKATEPARK");
+    const auto picked = pick(menu, input, viewport, 0);
+    REQUIRE(picked);
+    CHECK(picked->application == skatepark_row);
+    CHECK(launcher::selection(Variant::skatepark, options).application == skatepark_row);
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    const auto session = registrations[skatepark_row].create(camera, picked->configuration);
+    const auto *ride = dynamic_cast<const skatepark::RideSession *>(session.get());
+    REQUIRE(ride);
+    CHECK(ride->view() == skatepark::RideView::behind);
 }
 
 TEST_CASE("REVERSI plays the seed the launcher was given, with Black for you, at every start") {
@@ -549,7 +576,7 @@ TEST_CASE("the place that is filled on the map from the start is the one its car
 
 TEST_CASE("every card of a lab's page starts a configuration and says what") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    for (const auto app : {demo_row, dotio_row, i4sim_row, evo_row, reversi_row}) {
+    for (const auto app : {demo_row, dotio_row, i4sim_row, evo_row, reversi_row, skatepark_row}) {
         const auto &choice = registrations[app].choice;
         CAPTURE(choice.name);
         REQUIRE_FALSE(choice.entries.empty());
@@ -1817,8 +1844,8 @@ TEST_CASE("MY DATA's EXPORT names the file a browser refused, keeps the data and
     CHECK(files->downloads[0].second == kinetra_lab::export_bundle(*store).text);
 }
 
-TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo and Reversi keep "
-          "their stills" *
+TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo, Reversi "
+          "and Skatepark keep their stills" *
           doctest::test_suite("long")) {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
@@ -1828,7 +1855,7 @@ TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing,
         demo::scene_json(demo::builtin_layout(demo::Scenario::gravity), "Mine", "A person's scene"));
     const auto before = options.store->entries();
     const auto registrations = launcher::applications(options);
-    REQUIRE(registrations.size() == reversi_row + 1);
+    REQUIRE(registrations.size() == skatepark_row + 1);
     kinetra::SyntheticInput input;
     for (std::size_t application = 0; application < registrations.size(); ++application) {
         const auto &registration = registrations[application];
@@ -1980,7 +2007,7 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
     launcher::Options options{0, 42, 0};
     options.my_data = true;
     auto registrations = launcher::applications(options);
-    REQUIRE(registrations.size() == 5);
+    REQUIRE(registrations.size() == 6);
     const std::vector<std::pair<std::size_t, std::size_t>> starts{{std::size_t(Variant::demo), 0},
                                                                   {std::size_t(Variant::dotio), 0},
                                                                   {std::size_t(Variant::i4sim), 1},
@@ -2032,11 +2059,9 @@ kinetra_lab::Session *lab_session(kinetra::Session &session) {
     return dynamic_cast<kinetra_lab::Session *>(lab);
 }
 
-const std::vector<std::tuple<std::size_t, std::size_t, std::string>> lab_starts{{demo_row, 0, "demo"},
-                                                                                {dotio_row, 0, "dotio"},
-                                                                                {i4sim_row, 1, "i4sim"},
-                                                                                {evo_row, 0, "evo"},
-                                                                                {reversi_row, 0, "reversi"}};
+const std::vector<std::tuple<std::size_t, std::size_t, std::string>> lab_starts{
+    {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"},     {i4sim_row, 1, "i4sim"},
+    {evo_row, 0, "evo"},   {reversi_row, 0, "reversi"}, {skatepark_row, 0, "skatepark"}};
 }
 
 TEST_CASE("every lab has an explain card for each row of its settings panel, VOLUME included (#355)") {
@@ -2064,10 +2089,14 @@ TEST_CASE("every lab has an explain card for each row of its settings panel, VOL
             CAPTURE(label);
             CHECK(shown.contains(lab + ".settings." + label));
         }
+        CHECK(shown.contains(lab + ".settings.view") ==
+              (row == demo_row || row == dotio_row || row == i4sim_row));
         const auto debug_rows = {"statistics", "debug_mode", "frame_times", "sim_controls", "debug_controls"};
         for (const auto *label : debug_rows) {
             CAPTURE(label);
-            CHECK(shown.contains(lab + ".settings." + label) == (row != reversi_row));
+            const bool has =
+                row == skatepark_row ? std::string_view(label) == "frame_times" : row != reversi_row;
+            CHECK(shown.contains(lab + ".settings." + label) == has);
         }
     }
 }
@@ -2091,7 +2120,7 @@ TEST_CASE("VOLUME set with the keys in a lab's settings panel is the run's, keep
         const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
         kinetra::SyntheticInput input;
         frame(input.tap(kinetra::Key::control).next_frame());
-        for (std::size_t row = 0; row <= kinetra_lab::settings_row("VOLUME"); ++row)
+        for (std::size_t row = 0; row <= kinetra_lab::settings_row("VOLUME", 0, true); ++row)
             frame(input.tap(kinetra::Key::down).next_frame());
         frame(input.tap(kinetra::Key::right).next_frame());
         CHECK(first.settings->sound()->volume == doctest::Approx(0.35f));
@@ -2104,7 +2133,7 @@ TEST_CASE("VOLUME set with the keys in a lab's settings panel is the run's, keep
         CHECK(first.settings->sound()->volume == doctest::Approx(0.15f));
         session = registrations[demo_row].create(camera, 0);
         frame(input.tap(kinetra::Key::control).next_frame());
-        for (std::size_t row = 0; row <= kinetra_lab::settings_row("VOLUME"); ++row)
+        for (std::size_t row = 0; row <= kinetra_lab::settings_row("VOLUME", 0, true); ++row)
             frame(input.tap(kinetra::Key::down).next_frame());
         frame(input.tap(kinetra::Key::right).next_frame());
         CHECK(first.settings->sound()->volume == doctest::Approx(0.2f));
@@ -2346,10 +2375,255 @@ struct LabPage {
 };
 
 std::vector<std::string> help_sections(std::string_view lab) {
-    if (lab == "reversi")
+    if (lab == "reversi" || lab == "skatepark")
         return {"controls"};
     return {"sim_controls", "debug_controls"};
 }
+}
+
+namespace {
+bool has_views(std::string_view lab) {
+    return lab == "demo" || lab == "dotio" || lab == "i4sim";
+}
+
+kinetra::Vec2 view_option(const LabPage &page, std::size_t option) {
+    kinetra::ViewSettings view;
+    const kinetra::SettingsOverlay row({kinetra::view_row(view)});
+    const auto shown = page.rect("view");
+    const float scale = shown.size.x / kinetra::SettingsOverlay::panel_width;
+    return {shown.left() + row.choice_rect(0, option).center().x * scale, shown.center().y};
+}
+
+struct RunState {
+    std::uint64_t fingerprint{}, ticks{};
+    kinetra::Camera2D camera;
+    std::vector<kinetra::Vec2> movers;
+};
+
+RunState run_state(const LabPage &page) {
+    auto *lab = lab_session(*page.session);
+    if (const auto *demo = dynamic_cast<const demo::Session *>(lab))
+        return {demo->application().simulation().fingerprint(), 0, page.camera, {}};
+    if (auto *dotio = dynamic_cast<dotio::Session *>(lab))
+        return {dotio->application().fingerprint(), dotio->application().ticks_run(), page.camera, {}};
+    return {0, 0, page.camera, lab->explained().world_points()};
+}
+}
+
+TEST_CASE("VIEW is the first row of a lab with views, and mouse, finger and keys choose each view" *
+          doctest::test_suite("long")) {
+    for (const auto &start : lab_starts)
+        for (const auto &[viewport, density] :
+             {std::pair{kinetra::Vec2{1280, 800}, 1.f}, std::pair{kinetra::Vec2{1170, 2532}, 3.f},
+              std::pair{kinetra::Vec2{2532, 1170}, 3.f}}) {
+            LabPage page(start, viewport, density);
+            CAPTURE(page.lab);
+            CAPTURE(viewport.x);
+            page.toggle_with_the_key();
+            REQUIRE(page.shown("view").has_value() == has_views(page.lab));
+            if (!has_views(page.lab))
+                continue;
+            CHECK(page.rect("view").bottom() <= page.rect("statistics").top() + 0.1f);
+            CHECK(page.rect("view").top() >= page.rect("panel").top());
+            const auto &chosen = page.settings->view(page.lab);
+            REQUIRE(chosen->mode == kinetra::ViewMode::flat);
+            for (const std::size_t option : {2U, 1U, 0U}) {
+                page.input.move_to(view_option(page, option)).click();
+                page.frame();
+                page.frame();
+                CHECK(chosen->mode == kinetra::view_modes[option]);
+            }
+            for (const std::size_t option : {1U, 2U, 0U}) {
+                page.tap(view_option(page, option));
+                CHECK(chosen->mode == kinetra::view_modes[option]);
+            }
+            const auto key = [&page](kinetra::Key pressed) {
+                page.input.tap(pressed);
+                page.frame();
+            };
+            page.toggle_with_the_key();
+            REQUIRE_FALSE(page.shown("panel"));
+            page.toggle_with_the_key();
+            key(kinetra::Key::down);
+            key(kinetra::Key::right);
+            CHECK(chosen->mode == kinetra::ViewMode::angled);
+            key(kinetra::Key::right);
+            CHECK(chosen->mode == kinetra::ViewMode::perspective);
+            key(kinetra::Key::left);
+            CHECK(chosen->mode == kinetra::ViewMode::angled);
+            CHECK(page.shown("panel"));
+        }
+}
+
+TEST_CASE("TAB during play goes to the next view and leaves the run and its place as they were" *
+          doctest::test_suite("long")) {
+    for (const auto &start : lab_starts) {
+        if (!has_views(std::get<2>(start)))
+            continue;
+        LabPage steady(start, {1280, 800}), switching(start, {1280, 800});
+        CAPTURE(steady.lab);
+        const auto both = [&](const auto &act) {
+            act(steady);
+            act(switching);
+        };
+        both([](LabPage &page) {
+            lab_session(*page.session)->run_every_due_tick();
+            page.input.move_to(page.camera.viewport / 2).click();
+            page.frame();
+            page.frame();
+        });
+        const auto &chosen = switching.settings->view(switching.lab);
+        for (const auto wanted :
+             {kinetra::ViewMode::angled, kinetra::ViewMode::perspective, kinetra::ViewMode::flat}) {
+            switching.input.tap(kinetra::Key::tab);
+            both([](LabPage &page) { page.frame(); });
+            CHECK(chosen->mode == wanted);
+            CHECK_FALSE(switching.shown("panel"));
+            both([](LabPage &page) {
+                page.input.press(kinetra::Key::d);
+                for (int frame = 0; frame < 45; ++frame)
+                    page.frame();
+                page.input.release(kinetra::Key::d);
+            });
+            const auto kept = run_state(steady), switched = run_state(switching);
+            CHECK(switched.fingerprint == kept.fingerprint);
+            CHECK(switched.ticks == kept.ticks);
+            CHECK(switched.camera.position == kept.camera.position);
+            CHECK(switched.camera.pixels_per_unit == kept.camera.pixels_per_unit);
+            CHECK(std::ranges::equal(switched.movers, kept.movers));
+        }
+        CHECK(steady.settings->view(steady.lab)->mode == kinetra::ViewMode::flat);
+    }
+}
+
+TEST_CASE("TAB in a lab without views, or in another lab, changes no lab's view") {
+    for (const auto &start : lab_starts) {
+        LabPage page(start, {1280, 800});
+        CAPTURE(page.lab);
+        page.input.tap(kinetra::Key::tab);
+        page.frame();
+        for (const std::string other : {"demo", "dotio", "i4sim", "evo", "reversi"}) {
+            CAPTURE(other);
+            CHECK((page.settings->view(other)->mode == kinetra::ViewMode::flat) ==
+                  (other != page.lab || !has_views(page.lab)));
+        }
+    }
+}
+
+TEST_CASE("TAB held down goes one view on, and TAB in the frame the window loses focus goes none" *
+          doctest::test_suite("long")) {
+    for (const auto &start : lab_starts) {
+        if (!has_views(std::get<2>(start)))
+            continue;
+        LabPage page(start, {1280, 800});
+        CAPTURE(page.lab);
+        const auto &chosen = page.settings->view(page.lab);
+        page.input.press(kinetra::Key::tab);
+        for (int frame = 0; frame < 90; ++frame)
+            page.frame();
+        CHECK(chosen->mode == kinetra::ViewMode::angled);
+        page.input.release(kinetra::Key::tab);
+        page.frame();
+        page.input.tap(kinetra::Key::tab).lose_focus();
+        page.frame();
+        page.frame();
+        CHECK(chosen->mode == kinetra::ViewMode::angled);
+    }
+}
+
+TEST_CASE("TAB is kept at once for the next start, and leaves every other lab's kept view alone") {
+    for (const auto &start : lab_starts) {
+        if (!has_views(std::get<2>(start)))
+            continue;
+        LabPage page(start, {1280, 800});
+        CAPTURE(page.lab);
+        page.frame();
+        CHECK(page.settings->writes() == 0);
+        for (const auto &other : lab_starts)
+            if (std::get<2>(other) != page.lab)
+                page.settings->view(std::get<2>(other))->mode = kinetra::ViewMode::perspective;
+        page.settings->accessibility()->calm = true;
+        REQUIRE(page.settings->keep());
+        page.settings->accessibility()->calm = false;
+        page.input.tap(kinetra::Key::tab);
+        page.frame();
+        kinetra_lab::RunSettings next(page.browser.store);
+        CHECK_FALSE(next.accessibility()->calm);
+        for (const auto &other : lab_starts) {
+            const auto &lab = std::get<2>(other);
+            CAPTURE(lab);
+            CHECK(next.view(lab)->mode ==
+                  (lab == page.lab ? kinetra::ViewMode::angled : kinetra::ViewMode::perspective));
+        }
+    }
+}
+
+TEST_CASE("with the settings panel open a lab's own keys move neither its camera nor its run" *
+          doctest::test_suite("long")) {
+    for (const auto &start : lab_starts) {
+        if (!has_views(std::get<2>(start)))
+            continue;
+        LabPage page(start, {1280, 800});
+        CAPTURE(page.lab);
+        lab_session(*page.session)->run_every_due_tick();
+        for (int frame = 0; frame < 30; ++frame)
+            page.frame();
+        page.toggle_with_the_key();
+        REQUIRE(page.shown("panel"));
+        const auto before = run_state(page);
+        using kinetra::Key;
+        for (const Key key :
+             {Key::left, Key::right, Key::up, Key::down, Key::w, Key::a, Key::s, Key::d, Key::f, Key::g,
+              Key::r, Key::q, Key::e, Key::b, Key::u, Key::c, Key::one, Key::six}) {
+            CAPTURE(int(key));
+            page.input.press(key);
+            for (int frame = 0; frame < 5; ++frame)
+                page.frame();
+            page.input.release(key);
+            page.frame();
+            const auto now = run_state(page);
+            CHECK(page.shown("panel"));
+            CHECK(now.fingerprint == before.fingerprint);
+            CHECK(now.ticks == 0);
+            CHECK(now.camera.position == before.camera.position);
+            CHECK(now.camera.pixels_per_unit == before.camera.pixels_per_unit);
+            CHECK(std::ranges::equal(now.movers, before.movers));
+        }
+    }
+}
+
+TEST_CASE("switching views again and again during play, also halfway, leaves each lab's run as it was" *
+          doctest::test_suite("long")) {
+    for (const auto &start : lab_starts) {
+        if (!has_views(std::get<2>(start)))
+            continue;
+        LabPage steady(start, {1280, 800}), switching(start, {1280, 800});
+        CAPTURE(steady.lab);
+        for (auto *page : {&steady, &switching}) {
+            lab_session(*page->session)->run_every_due_tick();
+            page->input.move_to(page->camera.viewport / 2).click();
+            page->frame();
+        }
+        int frame = 0;
+        for (const auto key : {kinetra::Key::d, kinetra::Key::w, kinetra::Key::a, kinetra::Key::s}) {
+            steady.input.press(key);
+            switching.input.press(key);
+            for (int held = 0; held < 60; ++held, ++frame) {
+                if (frame % 11 == 0)
+                    switching.input.tap(kinetra::Key::tab);
+                steady.frame();
+                switching.frame();
+                const auto kept = run_state(steady), switched = run_state(switching);
+                REQUIRE(switched.fingerprint == kept.fingerprint);
+                REQUIRE(switched.ticks == kept.ticks);
+                REQUIRE(switched.camera.position == kept.camera.position);
+                REQUIRE(switched.camera.pixels_per_unit == kept.camera.pixels_per_unit);
+                REQUIRE(std::ranges::equal(switched.movers, kept.movers));
+            }
+            steady.input.release(key);
+            switching.input.release(key);
+        }
+    }
 }
 
 TEST_CASE("a finger on SETTINGS shows the browser's late answer on a phone's page, in every lab (#475)" *
@@ -2459,15 +2733,16 @@ TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay
         float folded, one_open, both_open;
     };
     for (const auto &[data, folded, one_open, both_open] :
-         {Measured{data_row(std::make_shared<kinetra_lab::FolderStore>(long_folder)), 333, 333, 430},
-          Measured{data_row(Browser{}.store, std::make_shared<FakeFiles>()), 300, 361, 461}}) {
+         {Measured{data_row(std::make_shared<kinetra_lab::FolderStore>(long_folder)), 333, 343, 443},
+          Measured{data_row(Browser{}.store, std::make_shared<FakeFiles>()), 315, 379, 479}}) {
         CAPTURE(data.rows[0].label);
         bool statistics{}, debug_mode{}, frame_times{};
         kinetra::Accessibility accessibility;
         kinetra::SoundSettings sound;
+        kinetra::ViewSettings view;
         kinetra::SettingsOverlay overlay(kinetra_lab::settings_rows(statistics, debug_mode, frame_times,
                                                                     accessibility, sound, sim, debug,
-                                                                    data.rows),
+                                                                    data.rows, kinetra::view_row(view)),
                                          &debug_mode);
         kinetra::Camera2D camera;
         camera.viewport = {1280, 800};
@@ -2476,7 +2751,7 @@ TEST_CASE("the tallest settings panel with MY DATA, measured against the overlay
         CHECK(2 * overlay.half_extent().x <= 228);
         CHECK(2 * overlay.half_extent().y <= folded);
         for (const auto *label : {"SIM CONTROLS", "DEBUG CONTROLS"}) {
-            const auto row = kinetra_lab::settings_row(label, data.rows.size());
+            const auto row = kinetra_lab::settings_row(label, data.rows.size(), true);
             overlay.update(input.move_to(overlay.row_point(camera.viewport, row)).click().next_frame(),
                            camera);
             REQUIRE(overlay.expanded(row));
@@ -2588,7 +2863,7 @@ TEST_CASE("a lab's IMPORT on the web page opens the picker in the frame of the p
     const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
     kinetra::SyntheticInput input;
     frame(input.tap(kinetra::Key::control).next_frame());
-    for (std::size_t row = 0; row < kinetra_lab::settings_row("VOLUME") + 3; ++row)
+    for (std::size_t row = 0; row < kinetra_lab::settings_row("VOLUME", 0, true) + 3; ++row)
         frame(input.tap(kinetra::Key::down).next_frame());
     CHECK(files->chosen_count == 0);
     frame(input.tap(kinetra::Key::enter).next_frame());
@@ -2619,7 +2894,7 @@ TEST_CASE("a lab's EXPORT on the web page downloads the run's data in the frame 
     const auto frame = [&](const kinetra::Input &input) { session->advance(1.0 / 60, input, camera); };
     kinetra::SyntheticInput input;
     frame(input.tap(kinetra::Key::control).next_frame());
-    for (std::size_t row = 0; row < kinetra_lab::settings_row("VOLUME") + 2; ++row)
+    for (std::size_t row = 0; row < kinetra_lab::settings_row("VOLUME", 0, true) + 2; ++row)
         frame(input.tap(kinetra::Key::down).next_frame());
     frame(input.tap(kinetra::Key::enter).next_frame());
     REQUIRE(files->downloads.size() == 1);
@@ -2637,7 +2912,11 @@ TEST_CASE("every lab's cards page explains MY DATA's rows") {
     options.my_data = true;
     auto registrations = launcher::applications(options);
     const std::vector<std::tuple<std::size_t, std::size_t, std::string>> labs{
-        {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"}, {i4sim_row, 1, "i4sim"}, {reversi_row, 0, "reversi"}};
+        {demo_row, 0, "demo"},
+        {dotio_row, 0, "dotio"},
+        {i4sim_row, 1, "i4sim"},
+        {reversi_row, 0, "reversi"},
+        {skatepark_row, 0, "skatepark"}};
     for (const auto &[lab, configuration, name] : labs) {
         CAPTURE(name);
         kinetra::Camera2D camera;

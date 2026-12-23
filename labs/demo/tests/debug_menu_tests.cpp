@@ -721,6 +721,31 @@ TEST_CASE("every row of the debug menu has an explain card") {
         }
 }
 
+TEST_CASE("in every state of the debug menu a row has a card, and a label that Demo's sections share gets "
+          "its own section's card (#1277)") {
+    Fixture f;
+    f.choices.reciprocal_avoidance = false;
+    const auto menu =
+        kinetra_lab::testing::menu_ids([&] { return demo::debug_menu(f.application, f.choices); });
+    for (const auto &problem : menu.problems)
+        FAIL_CHECK(problem);
+    CHECK(menu.cards.size() > 40);
+    for (const auto &missing : kinetra_lab::testing::rows_without_card(menu, demo::demo_cards()))
+        FAIL_CHECK(missing);
+    using RowCard = std::pair<std::string_view, std::string_view>;
+    for (const auto &[row, card] : {RowCard{"demo.layers.forces.avoidance", "demo.layer.avoidance"},
+                                    {"demo.motion.avoidance", "demo.menu.avoidance"},
+                                    {"demo.layers.forces.separation", "demo.layer.separation"},
+                                    {"demo.motion.separation", "demo.menu.separation"},
+                                    {"demo.layers.home_range", "demo.layer.home_range"},
+                                    {"demo.agents.home_range", "demo.menu.home_range"}}) {
+        CAPTURE(row);
+        const auto found = menu.cards.find(std::string(row));
+        REQUIRE(found != menu.cards.end());
+        CHECK(found->second == card);
+    }
+}
+
 TEST_CASE("every row of every section and list of the debug menu has its own valid id (#424)") {
     Fixture f;
     const auto found =

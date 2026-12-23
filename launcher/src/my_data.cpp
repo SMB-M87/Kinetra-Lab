@@ -40,16 +40,6 @@ std::string size_text(std::size_t bytes) {
     return text;
 }
 
-std::string kept_size(std::size_t bytes) {
-    constexpr std::size_t kilobyte = 1024, megabyte = kilobyte * kilobyte;
-    const auto kilobytes = (bytes + kilobyte - 1) / kilobyte;
-    if (kilobytes < kilobyte)
-        return std::to_string(kilobytes) + " KB";
-    char text[32];
-    std::snprintf(text, sizeof text, "%.1f MB", static_cast<double>(bytes) / static_cast<double>(megabyte));
-    return text;
-}
-
 std::optional<kinetra_lab::Keeping> browser_keeping(const kinetra_lab::Store &store) {
     if (dynamic_cast<const kinetra_lab::MemoryStore *>(&store))
         return std::nullopt;
@@ -70,6 +60,16 @@ std::string folder_text(const kinetra_lab::Store &store) {
     return "Your settings, Dotio's records and your scene files are kept in " + data_place(store) + ".";
 }
 
+}
+
+std::string kept_size(std::size_t bytes) {
+    constexpr std::size_t kilobyte = 1024, megabyte = kilobyte * kilobyte;
+    const auto kilobytes = (bytes + kilobyte - 1) / kilobyte;
+    if (kilobytes < kilobyte)
+        return std::to_string(kilobytes) + " KB";
+    char text[32];
+    std::snprintf(text, sizeof text, "%.1f MB", static_cast<double>(bytes) / static_cast<double>(megabyte));
+    return text;
 }
 
 std::string browser_info(const kinetra_lab::Store &store) {

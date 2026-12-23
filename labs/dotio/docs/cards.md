@@ -571,11 +571,25 @@ why: The panel takes the whole screen, so the game pauses behind it.
 try: Open it, turn STATISTICS on and close it again.
 ```
 
+```card id=dotio.settings.gif_button
+title: GIF
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you play, so you press after a good shot, not before it.
+try: Press it and read in the note where the file is.
+```
+
 ```card id=dotio.settings.debug_button
 title: Debug
 what: Shows or hides the debug menu; Shift+Ctrl does the same.
 why: The menu belongs to Debug Mode, which also draws the layers and the state colors.
 try: Open it and see the enemies take their state's color.
+```
+
+```card id=dotio.settings.view
+title: View
+what: Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.
+why: Only the camera moves; the game runs the same in every view, so a run replays equal in each.
+try: Press TAB in the middle of a fight; the third press brings you back.
 ```
 
 ```card id=dotio.settings.statistics
