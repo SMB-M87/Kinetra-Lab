@@ -1,6 +1,7 @@
 #include "skatepark/presentation/session.h"
 
 #include "../cards.h"
+#include "kinetra_lab/gif_button.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
 #include "skatepark/controls.h"
@@ -91,7 +92,7 @@ class ParkSession final : public RideSession {
           figure_(place_.scene, rider_.state()), figure_motion_(figure_.pose()),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
-          ride_sound_(park_, place_, kinetra_lab::silent_of(guide)),
+          ride_sound_(park_, place_, kinetra_lab::silent_of(guide)), gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
         scene_.murals = mural_image();
         show_park();
@@ -102,10 +103,12 @@ class ParkSession final : public RideSession {
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         log_time(rider_.state().ticks);
-        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
-        if (my_data_.renewed(settings_, input))
+        const kinetra::Input panels = guide_.world_input(pointer, settings_.visible());
+        if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
-        const bool modal = settings_.update(input, camera);
+        const bool modal = settings_.update(panels, camera);
+        gif_.follow(settings_);
+        const kinetra::Input input = gif_.left_for_game(settings_, panels);
         if (const auto asked = settings_.request();
             asked != kinetra::SessionRequest::none && parks_.unsaved(park_)) {
             leaving_ = asked;
@@ -346,8 +349,8 @@ class ParkSession final : public RideSession {
     }
 
     kinetra::SettingsOverlay settings_panel() {
-        return kinetra::SettingsOverlay(
-            settings_rows(*accessibility_, sound_.settings(), frame_times_, appearance_, my_data_.rows()));
+        return gif_.on(kinetra::SettingsOverlay(
+            settings_rows(*accessibility_, sound_.settings(), frame_times_, appearance_, my_data_.rows())));
     }
 
     std::optional<RideAction> screen_frame(const kinetra::Input &input, const kinetra::Camera2D &camera,
@@ -385,7 +388,7 @@ class ParkSession final : public RideSession {
                 pressed = buttons_frame(frame, camera.viewport, paused());
             draw_settings(frame, camera.viewport, runtime);
         });
-        return pressed;
+        return settings_.pointer_taken() ? std::nullopt : pressed;
     }
 
     void draw_settings(ui::Frame &frame, kinetra::Vec2 viewport, kinetra::Runtime *runtime) {
@@ -394,6 +397,7 @@ class ParkSession final : public RideSession {
         settings_.explain(frame, viewport,
                           {.panel = "skatepark.settings.panel",
                            .settings_button = "skatepark.settings.settings_button",
+                           .gif_button = "skatepark.settings.gif_button",
                            .leave = "skatepark.settings.launcher",
                            .resume = "skatepark.settings.resume",
                            .exit = "skatepark.settings.exit"});
@@ -532,6 +536,7 @@ class ParkSession final : public RideSession {
     kinetra_lab::SoundCues sound_;
     RideSound ride_sound_;
     TrickLine trick_line_;
+    kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
 };

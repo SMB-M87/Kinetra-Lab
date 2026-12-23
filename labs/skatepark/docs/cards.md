@@ -403,6 +403,13 @@ why: Calm mode, the frame times and the way back to the launcher are in it.
 try: Open it and read the controls.
 ```
 
+```card id=skatepark.settings.gif_button
+title: GIF
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you ride, so you press after a good trick, not before it.
+try: Press it and read in the note where the file is.
+```
+
 ```card id=skatepark.settings.calm_mode
 title: Calm mode
 what: Shows every lab without flashes, shake or quick fades; here the lens stays the same.

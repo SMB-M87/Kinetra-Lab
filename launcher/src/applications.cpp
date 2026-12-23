@@ -613,8 +613,8 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                     std::make_unique<WithMyData>(create(camera, configuration), data));
             };
     if (gif_press(options))
-        for (const auto variant :
-             {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi}) {
+        for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo,
+                                   Variant::reversi, Variant::skatepark}) {
             auto &registration = result.at(static_cast<std::size_t>(variant));
             registration.create = [create = std::move(registration.create), variant,
                                    options](kinetra::Camera2D &camera, std::size_t configuration) {
@@ -629,7 +629,7 @@ std::unique_ptr<kinetra::Session> with_gif(std::unique_ptr<kinetra::Session> lab
     auto press = gif_press(options);
     if (!press || !lab)
         return lab;
-    constexpr std::array<std::string_view, 5> names{"demo", "dotio", "i4sim", "evo", "reversi"};
+    constexpr std::array<std::string_view, 6> names{"demo", "dotio", "i4sim", "evo", "reversi", "skatepark"};
     return std::make_unique<WithGif>(std::move(lab),
                                      GifPlace{options.store, options.page_files,
                                               std::string(names.at(static_cast<std::size_t>(variant))),
