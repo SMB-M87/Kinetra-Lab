@@ -1,12 +1,12 @@
 #include "dotio/presentation/hud_file.h"
 
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
 #include <array>
-#include <chrono>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -27,9 +27,7 @@ dotio::HudPlaces moved() {
 }
 
 struct Folder {
-    fs::path path =
-        fs::temp_directory_path() /
-        ("dotio_hud_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::path path = kinetra_lab::testing::unique_temporary_path("dotio_hud");
     ~Folder() {
         std::error_code ignored;
         fs::remove_all(path, ignored);

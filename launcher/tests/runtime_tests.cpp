@@ -13,6 +13,7 @@
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/page_storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
 #include "launcher/attract.h"
@@ -36,7 +37,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1442,10 +1442,7 @@ TEST_CASE("the Enter that stops an attract scene starts no lab, and the menu is 
 
 namespace {
 struct GifFolder {
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("kinetra-lab-gif-window-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::path path = kinetra_lab::testing::unique_temporary_path("kinetra-lab-gif-window");
     GifFolder() { std::filesystem::create_directories(path); }
     GifFolder(const GifFolder &) = delete;
     GifFolder &operator=(const GifFolder &) = delete;

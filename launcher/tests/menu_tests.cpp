@@ -23,6 +23,7 @@
 #include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/page_storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
 #include "launcher/my_data.h"
@@ -49,7 +50,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -820,9 +820,7 @@ TEST_CASE("a newcomer picks every card with the mouse, at resized viewports") {
 
 TEST_CASE("a restart keeps CALM MODE, SOUND and Dotio's last difficulty") {
     namespace fs = std::filesystem;
-    const fs::path folder =
-        fs::temp_directory_path() /
-        ("kinetra-restart-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("kinetra-restart");
     fs::remove_all(folder);
     kinetra::Camera2D camera;
     {
@@ -1037,9 +1035,7 @@ TEST_CASE("a scene file given to the launcher starts its lab") {
 
 TEST_CASE("a scene saved in one run is listed in the next") {
     namespace fs = std::filesystem;
-    const fs::path folder =
-        fs::temp_directory_path() /
-        ("kinetra-scenes-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("kinetra-scenes");
     fs::remove_all(folder);
     {
         launcher::Options first{0, 42, 0};
@@ -2209,9 +2205,7 @@ TEST_CASE("every lab has an explain card for each row of its settings panel, VOL
 TEST_CASE("VOLUME set with the keys in a lab's settings panel is the run's, keeps SOUND on and "
           "lasts a restart (#355)") {
     namespace fs = std::filesystem;
-    const fs::path folder =
-        fs::temp_directory_path() /
-        ("kinetra-volume-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("kinetra-volume");
     fs::remove_all(folder);
     {
         launcher::Options first{0, 42, 0};

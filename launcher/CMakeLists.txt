@@ -17,7 +17,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             SOURCES tests/menu_tests.cpp tests/attract_tests.cpp tests/png_reader_tests.cpp
             LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts Threads::Threads)
         kinetra_add_doctest(kinetra_gif_tests PREFIX kinetra_gif
-            SOURCES tests/gif_tests.cpp LIBRARIES kinetra_sessions Kinetra::Film)
+            SOURCES tests/gif_tests.cpp LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::Film)
         kinetra_i4sim_bundle_blueprints(kinetra_gif_tests)
         kinetra_lab_label_long(kinetra_menu_tests kinetra_menu --test-suite=long)
         target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
