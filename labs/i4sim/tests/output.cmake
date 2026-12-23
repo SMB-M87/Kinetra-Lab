@@ -51,3 +51,13 @@ string(FIND "${error}" "Cannot write simulation summary: ${TEST_DIR}/file/inside
 if(at EQUAL -1)
     message(FATAL_ERROR "--output under a file did not say which folder it cannot write: ${error}")
 endif()
+
+run_with(result error --output "${TEST_DIR}/shown" --mqtt 127.0.0.1:9)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "--mqtt without a broker failed (${result}): ${error}")
+endif()
+file(READ "${TEST_DIR}/shown/summary.json" shown)
+file(READ "${nested}/summary.json" alone)
+if(NOT shown STREQUAL alone)
+    message(FATAL_ERROR "--mqtt changed the run's summary: ${shown}")
+endif()

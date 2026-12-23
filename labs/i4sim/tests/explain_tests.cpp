@@ -934,3 +934,27 @@ TEST_CASE("the contact duration in the HUD keeps the seconds that passed when ST
         CHECK(duration(again) == "4.00 s");
     }
 }
+
+TEST_CASE("the session shows its observer the floor after each frame, and none on the blueprint screen") {
+    const auto catalog = std::filesystem::path(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR);
+    std::vector<std::optional<std::uint64_t>> seen;
+    const i4sim::SimulationObserver observer = [&seen](const i4sim::Simulation *simulation) {
+        seen.push_back(simulation ? std::optional(simulation->ticks()) : std::nullopt);
+    };
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    auto screen = i4sim::create_session(42, catalog, std::nullopt, false, 200, nullptr, observer);
+    screen->advance(0.05, {}, camera);
+    CHECK(seen == std::vector<std::optional<std::uint64_t>>{std::nullopt});
+
+    seen.clear();
+    auto floor = i4sim::create_session(42, catalog, catalog / "3840x2400.json", true, 200, nullptr, observer);
+    floor->run_every_due_tick();
+    floor->advance(0.05, {}, camera);
+    floor->advance(0.05, {}, camera);
+    REQUIRE(seen.size() == 2);
+    REQUIRE(seen[0].has_value());
+    REQUIRE(seen[1].has_value());
+    CHECK(*seen[0] > 0);
+    CHECK(*seen[1] > *seen[0]);
+}

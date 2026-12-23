@@ -63,7 +63,8 @@ namespace {
 using CreateSession = std::unique_ptr<kinetra_lab::Session> (*)(std::uint32_t, const std::filesystem::path &,
                                                                 const std::optional<std::filesystem::path> &,
                                                                 bool, unsigned,
-                                                                std::shared_ptr<kinetra_lab::GuideMemory>);
+                                                                std::shared_ptr<kinetra_lab::GuideMemory>,
+                                                                i4sim::SimulationObserver);
 static_assert(std::is_same_v<decltype(&i4sim::create_session), CreateSession>);
 
 std::filesystem::path without_scenario(std::string_view name, const std::filesystem::path &directory) {

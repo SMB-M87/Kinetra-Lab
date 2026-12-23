@@ -333,3 +333,21 @@ TEST_CASE("Dotio's scene plays on at a frame a second and in the smallest window
         CHECK(farthest > game.application().simulation().get_player().body.radius);
     }
 }
+
+TEST_CASE("i4sim's registration shows its observer the player's session, and not the menu's preview") {
+    auto options = run_options();
+    int shown = 0;
+    options.i4sim_observer = [&shown](const i4sim::Simulation *) { ++shown; };
+    const auto labs = launcher::applications(options);
+    const auto &i4sim = labs.at(static_cast<std::size_t>(Variant::i4sim));
+    kinetra::Camera2D camera;
+    camera.viewport = window;
+    const auto preview = i4sim.preview(camera, 1);
+    REQUIRE(preview);
+    preview->advance(0.01, {}, camera);
+    CHECK(shown == 0);
+    const auto session = i4sim.create(camera, 1);
+    REQUIRE(session);
+    session->advance(0.01, {}, camera);
+    CHECK(shown == 1);
+}

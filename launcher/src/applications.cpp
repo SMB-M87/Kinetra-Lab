@@ -554,7 +554,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                           if (index > 0)
                               blueprint = files.at(index - 1);
                           return i4sim::create_session(options.seed, i4sim::default_blueprint_directory(),
-                                                       blueprint, false, 200, guide);
+                                                       blueprint, false, 200, guide, options.i4sim_observer);
                       },
                       i4sim::theme(), std::move(i4sim_preview)});
     std::vector<std::string> habitats;

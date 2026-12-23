@@ -46,8 +46,11 @@ function(kinetra_i4sim_bundle_blueprints target)
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${blueprint_files})
     endif()
 endfunction()
+add_library(kinetra_i4sim_network src/network/mqtt_link.cpp src/network/state_publisher.cpp)
+target_link_libraries(kinetra_i4sim_network PUBLIC kinetra_i4sim_logic Kinetra::Network
+    PRIVATE nlohmann_json::nlohmann_json)
 add_executable(kinetra_i4sim src/main.cpp)
-target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_lab_storage Kinetra::Control
+target_link_libraries(kinetra_i4sim PRIVATE kinetra_i4sim_logic kinetra_i4sim_network kinetra_lab_storage Kinetra::Control
     nlohmann_json::nlohmann_json)
 kinetra_i4sim_bundle_blueprints(kinetra_i4sim)
 kinetra_executable_icon(kinetra_i4sim)
@@ -89,6 +92,20 @@ kinetra_lab_add_record_session(kinetra_i4sim_control_record_session kinetra_i4si
 kinetra_lab_add_record_session(kinetra_i4sim_control_record_session:slow-restart kinetra_i4sim
     --blueprint labs/i4sim/blueprints/1680x960+.json
     SESSION "input tap q|step 5|run-to 30|pause|input tap r|step 10|run-to 20" PART 40 WHOLE 50)
+kinetra_lab_add_record_session(kinetra_i4sim_control_record_session:mqtt kinetra_i4sim
+    --blueprint labs/i4sim/blueprints/showcase/corridor-passing.json --mqtt 127.0.0.1:9)
+if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32 AND NOT EMSCRIPTEN)
+    foreach(mode ticks control-port)
+        set(run --ticks 1000000)
+        if(mode STREQUAL "control-port")
+            set(run --control-port 0)
+        endif()
+        add_test(NAME kinetra_i4sim_interrupted:${mode} COMMAND ${Python3_EXECUTABLE} -B
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/interrupted_run.py $<TARGET_FILE:kinetra_i4sim>
+            --blueprint ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json ${run})
+        set_tests_properties(kinetra_i4sim_interrupted:${mode} PROPERTIES LABELS unit TIMEOUT 60)
+    endforeach()
+endif()
 kinetra_lab_add_replay(kinetra_i4sim_control_replay:1680x960-5 kinetra_i4sim labs/i4sim/tests/records/1680x960-5.run 200)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:replay-missing kinetra_i4sim
     "Cannot read the run record" --replay missing.run)
@@ -98,6 +115,18 @@ kinetra_lab_add_argument_check(kinetra_i4sim_arguments:replay-blueprint kinetra_
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:replay-elsewhere kinetra_i4sim
     "a relative blueprint is read from the directory the run was recorded in"
     --replay ${CMAKE_CURRENT_SOURCE_DIR}/tests/records/1680x960-5.run)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:mqtt-host kinetra_i4sim
+    "i4sim: MQTT client: the host is an IPv4 address such as 192.168.0.10, or localhost" --mqtt factory.example
+    --blueprint ${CMAKE_CURRENT_SOURCE_DIR}/blueprints/showcase/corridor-passing.json --ticks 3)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:mqtt-port kinetra_i4sim
+    "i4sim: --mqtt takes an IPv4 address or localhost" --mqtt localhost:0)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:mqtt-name kinetra_i4sim
+    "i4sim: --mqtt-name takes 1 to 64 bytes of text without control characters" --mqtt localhost --mqtt-name "a	b")
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:mqtt-name-alone kinetra_i4sim
+    "i4sim: --mqtt-name NAME is for --mqtt ADDRESS" --mqtt-name hall)
+kinetra_lab_add_argument_check(kinetra_i4sim_arguments:mqtt-replay kinetra_i4sim
+    "it takes only --to, --record, --log and --log-level"
+    --replay ${CMAKE_CURRENT_SOURCE_DIR}/tests/records/1680x960-5.run --mqtt localhost)
 kinetra_lab_add_argument_check(kinetra_i4sim_arguments:log-level-unknown kinetra_i4sim
     "i4sim: --log-level takes off, error, warn, info, debug or trace, not 'loud'" --log-level loud)
 if(BUILD_TESTING)
@@ -201,6 +230,9 @@ if(BUILD_TESTING)
     kinetra_lab_label_long(kinetra_i4sim_controller_tests kinetra_i4sim_controller --test-suite=long)
     kinetra_add_doctest(kinetra_i4sim_control_tests PREFIX kinetra_i4sim_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_i4sim_testing Kinetra::Control)
+    kinetra_add_doctest(kinetra_i4sim_network_tests PREFIX kinetra_i4sim_network
+        SOURCES tests/network_tests.cpp
+        LIBRARIES kinetra_i4sim_network kinetra_i4sim_testing Kinetra::Control nlohmann_json::nlohmann_json)
     add_test(NAME kinetra_i4sim_relocation COMMAND ${CMAKE_COMMAND}
         "-DPROBE=$<TARGET_FILE:kinetra_i4sim_tests>"
         "-DRESOURCES=${CMAKE_CURRENT_SOURCE_DIR}/blueprints"
