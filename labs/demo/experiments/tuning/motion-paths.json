@@ -1,0 +1,27 @@
+{
+  "description": "Second tuning of Demo's MotionTuning (#248, step 4), on the new paths: smoothed routes and assigned slots, flow fields off. The same four values as in motion.json, by CMA-ES, against the same paths with today's values; the tuned metric is contact episodes. In every showcase by itself a candidate may lose at most 5 % legs per minute, or in Fleet and Swarm 5 % of the distance to the slot. It may have no deep overlap or exhausted sweep, at most 10 % more contact episodes over all showcases together, the width of chance for equal ones, and turning, peak curvature and path length on routes not worse than 1 %, because motion alone can undo what smoothing gained: the values of motion-tuning.json turn a third more. In a showcase without contact the constraint has a floor of a quarter of an episode per run, so that a single contact does not refuse a candidate. Sixty training seeds, because the change in Rally's legs has a standard deviation of 9 to 11 % over the seeds: with thirty, chance takes 3 to 4 of the 5 %. Validated on seeds of its own, so the held-out seeds 101 to 130 stay unseen until verdict-motion.json and verdict-motion-paths.json",
+  "experiment": "../motion-paths-tuning.json",
+  "baseline": "paths",
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "rally"],
+  "seeds": {"from": 1, "count": 60},
+  "validationSeeds": {"from": 301, "count": 60},
+  "parameters": [
+    {"name": "responseTime", "path": "/motion/responseTime", "min": 0.1, "max": 1, "scale": "log", "start": 0.25},
+    {"name": "horizon", "path": "/motion/horizon", "min": 0.5, "max": 3, "scale": "log", "start": 1.5},
+    {"name": "clearance", "path": "/motion/clearance", "min": 0, "max": 0.25, "start": 0.05},
+    {"name": "passingBias", "path": "/motion/passingBias", "min": 0, "max": 0.2, "start": 0.05}
+  ],
+  "metric": "contact_episodes",
+  "constraints": [
+    {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "at_most", "limit": 0},
+    {"metric": "contact_episodes", "rule": "not_worse", "floor": 0, "relative": 0.1},
+    {"metric": "contact_episodes", "rule": "not_worse", "floor": 0.25, "relative": 0, "scenarios": ["doorway", "corridor", "crossing", "circle", "fleet"]},
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "rally"]},
+    {"metric": "slot_error", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": ["fleet", "swarm"]},
+    {"metric": "turning_per_unit", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "peak_curvature", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "path_length_ratio", "rule": "not_worse", "floor": 0, "relative": 0.01}
+  ],
+  "seed": 1,
+  "generations": 20
+}

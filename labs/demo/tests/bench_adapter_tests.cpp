@@ -857,7 +857,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 16);
+    CHECK(files == 17);
     for (const char *name : {"convergence.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
@@ -879,33 +879,37 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
     }
 }
 
-TEST_CASE("the motion tuning's parameters are valid variants at both ends of their ranges (#248)") {
+TEST_CASE("each motion tuning's parameters are valid variants at both ends of their ranges (#248)") {
     const auto directory = std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR);
-    std::ifstream tuning_in(directory / "tuning" / "motion.json");
-    const auto tuning = nlohmann::json::parse(tuning_in);
-    std::ifstream experiment_in(directory / "tuning" / tuning.at("experiment").get<std::string>());
-    const auto experiment = nlohmann::json::parse(experiment_in);
-    const auto &parameters = tuning.at("parameters");
-    for (std::size_t corner = 0; corner < (std::size_t{1} << parameters.size()); ++corner) {
-        auto variant = experiment.at("variants").at(tuning.at("baseline").get<std::string>());
-        for (std::size_t i = 0; i < parameters.size(); ++i) {
-            const auto &parameter = parameters[i];
-            variant[nlohmann::json::json_pointer(parameter.at("path").get<std::string>())] =
-                parameter.at((corner >> i) & 1 ? "max" : "min");
+    for (const char *file : {"motion.json", "motion-paths.json"}) {
+        CAPTURE(file);
+        std::ifstream tuning_in(directory / "tuning" / file);
+        const auto tuning = nlohmann::json::parse(tuning_in);
+        std::ifstream experiment_in(directory / "tuning" / tuning.at("experiment").get<std::string>());
+        const auto experiment = nlohmann::json::parse(experiment_in);
+        const auto &parameters = tuning.at("parameters");
+        for (std::size_t corner = 0; corner < (std::size_t{1} << parameters.size()); ++corner) {
+            auto variant = experiment.at("variants").at(tuning.at("baseline").get<std::string>());
+            for (std::size_t i = 0; i < parameters.size(); ++i) {
+                const auto &parameter = parameters[i];
+                variant[nlohmann::json::json_pointer(parameter.at("path").get<std::string>())] =
+                    parameter.at((corner >> i) & 1 ? "max" : "min");
+            }
+            CAPTURE(variant.dump());
+            CHECK(fault(tuning.at("scenarios").get<std::vector<std::string>>(),
+                        {{"candidate", variant.dump()}}) == "");
         }
-        CAPTURE(variant.dump());
-        CHECK(fault(tuning.at("scenarios").get<std::vector<std::string>>(),
-                    {{"candidate", variant.dump()}}) == "");
-    }
-    const MotionTuning today;
-    for (const auto &[name, value] :
-         {std::pair{"responseTime", today.response_time}, std::pair{"horizon", today.horizon},
-          std::pair{"clearance", today.clearance}, std::pair{"passingBias", today.passing_bias}}) {
-        CAPTURE(name);
-        const auto match = std::find_if(parameters.begin(), parameters.end(),
-                                        [&](const auto &parameter) { return parameter.at("name") == name; });
-        REQUIRE(match != parameters.end());
-        CHECK(match->at("start").template get<float>() == value);
+        const MotionTuning today;
+        for (const auto &[name, value] :
+             {std::pair{"responseTime", today.response_time}, std::pair{"horizon", today.horizon},
+              std::pair{"clearance", today.clearance}, std::pair{"passingBias", today.passing_bias}}) {
+            CAPTURE(name);
+            const auto match = std::find_if(parameters.begin(), parameters.end(), [&](const auto &parameter) {
+                return parameter.at("name") == name;
+            });
+            REQUIRE(match != parameters.end());
+            CHECK(match->at("start").template get<float>() == value);
+        }
     }
 }
 
