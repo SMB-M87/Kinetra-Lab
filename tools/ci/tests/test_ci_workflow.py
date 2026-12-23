@@ -447,6 +447,34 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                 prefix = main_run_of(entry, restore["restore-keys"])
                 self.assertEqual([other for other, key in saved.items() if key.startswith(prefix)], [entry])
 
+    def test_no_step_replaces_the_cache_limit_of_its_entry(self) -> None:
+        for step in workflow()["jobs"]["linux"]["steps"]:
+            with self.subTest(step=step.get("name", step.get("uses"))):
+                self.assertNotIn("CCACHE_MAXSIZE", step.get("env", {}))
+                self.assertNotRegex(step.get("run", ""), r"CCACHE_MAXSIZE|ccache\s+(-M|--max-size|-o|--set-config)")
+
+    def test_the_compiler_writes_to_the_folder_that_is_restored_and_saved(self) -> None:
+        steps = {s.get("name"): s for s in workflow()["jobs"]["linux"]["steps"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            told = Path(tmp) / "github_env"
+            done = subprocess.run(["bash", "-e", "-c", "ccache() { :; }\n" + steps["Point ccache at the cache"]["run"]],
+                                  env={**os.environ, "GITHUB_WORKSPACE": tmp, "GITHUB_ENV": str(told)},
+                                  capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            variables = dict(line.split("=", 1) for line in told.read_text().splitlines())
+            for name in ("Restore the compiler cache", "Save the compiler cache (main only)"):
+                with self.subTest(step=name):
+                    self.assertEqual(Path(variables["CCACHE_DIR"]), Path(tmp) / steps[name]["with"]["path"])
+
+    def test_every_entry_stores_its_cache_on_a_push_to_main_only(self) -> None:
+        save = next(s for s in workflow()["jobs"]["linux"]["steps"]
+                    if s.get("name") == "Save the compiler cache (main only)")
+        for entry in main_linux_entries():
+            condition = save["if"].replace("matrix.check", repr(entry))
+            for event, stores in (("push", True), ("pull_request", False), ("workflow_dispatch", False)):
+                with self.subTest(entry=entry, event=event):
+                    self.assertIs(evaluate(condition, "main", event), stores)
+
     def test_a_break_in_any_one_of_them_turns_main_red_and_is_named(self) -> None:
         name, step = workflow()["jobs"]["linux"]["name"], sanitizer_step()["name"]
         jobs = [{"name": main_run_of(entry, name), "conclusion": "success"} for entry in main_linux_entries()]
