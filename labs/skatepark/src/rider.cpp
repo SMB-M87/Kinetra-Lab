@@ -314,8 +314,9 @@ void Rider::judge_tricks(const RiderState &before, RideEvents &events) {
     if (airborne())
         return;
     const auto wheel = std::ranges::find_if(board.wheels, [](const auto &each) { return each.has_value(); });
-    if (before.air_seconds > feel::landing_air_seconds && wheel != board.wheels.end())
-        events.landing_speed = std::max(0.f, -dot(before.board.velocity, (*wheel)->normal));
+    const auto &down = wheel != board.wheels.end() ? *wheel : board.board_contact;
+    if (before.air_seconds > feel::landing_air_seconds && down)
+        events.landing_speed = std::max(0.f, -dot(before.board.velocity, down->normal));
     const bool grinds = grinding(), rolls = board.wheels_touching() == kinetra::RollingState::wheel_count;
     if (state_.tricks.misses(help_)) {
         fall();
