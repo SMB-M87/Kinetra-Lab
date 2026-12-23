@@ -472,7 +472,8 @@ void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> poin
     const float note_width =
         std::min(layout.name.size.x, drawn_text_width(runtime, label_.note) * note_scale);
     const Rect name_box{layout.name.corner, {layout.name.size.x - note_width - gap, layout.name.size.y}};
-    const float name_right = pen.text(label_.name, name_box, editor_style::heading * unit, colors.bright);
+    const float name_right =
+        pen.name(label_.name, name_box, editor_style::heading * unit, note_scale, colors.bright);
     const float note_left = std::min(name_right + gap, layout.name.right() - note_width);
     pen.text(label_.note, {{note_left, layout.name.top() + unit}, {note_width, layout.name.size.y}},
              note_scale, note_color(colors, label_.kept));

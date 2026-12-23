@@ -1,4 +1,5 @@
 #include "i4sim/presentation/detail/floor_editor.h"
+#include "i4sim/presentation/detail/floor_editor_style.h"
 #include "i4sim/presentation/detail/floor_panel.h"
 #include "i4sim/presentation/detail/pen.h"
 #include "i4sim/presentation/detail/world_view.h"
@@ -10,6 +11,9 @@
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/launcher.h>
+#include <kinetra/runtime/ui/cards.h>
+#include <kinetra/runtime/ui/frame.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -47,7 +51,7 @@ bool shows_color(Runtime &runtime, Vec2 point, Color color) {
 }
 
 struct Ink {
-    float left{}, right{};
+    float left{}, right{}, top{}, bottom{};
     int pixels{};
 };
 
@@ -80,11 +84,22 @@ Ink ink_in(Runtime &runtime, kinetra::ui::Rect rect, Color color) {
     for (float x = rect.left(); x < rect.right(); ++x)
         for (float y = rect.top(); y < rect.bottom(); ++y)
             if (inked({x, y})) {
-                if (ink.pixels++ == 0)
+                if (ink.pixels++ == 0) {
                     ink.left = x;
+                    ink.top = y;
+                }
                 ink.right = x;
+                ink.top = std::min(ink.top, y);
+                ink.bottom = std::max(ink.bottom, y);
             }
     return ink;
+}
+
+bool ends_in_dots(Runtime &runtime, kinetra::ui::Rect rect, Color color) {
+    const Ink whole = ink_in(runtime, rect, color);
+    const float middle = (whole.top + whole.bottom) / 2;
+    const Ink upper = ink_in(runtime, {rect.corner, {rect.size.x, middle - rect.top()}}, color);
+    return upper.pixels > 0 && whole.right - upper.right > 3;
 }
 
 struct Picture {
@@ -234,6 +249,28 @@ TEST_CASE("the note beside the longest name stays as large as beside a short one
             }
 }
 
+TEST_CASE("the longest name beside a long note stays as large as the note and ends in dots") {
+    const Color bright = i4sim::theme().colors.bright;
+    const std::string note = "not saved: the file cannot be written";
+    for (const Vec2 size : {i4sim::testing::phone, i4sim::testing::desktop}) {
+        CAPTURE(size.x);
+        Picture picture(int(size.x), int(size.y));
+        const auto line = picture.layout().name;
+        const auto drawn = [&](const std::string &name) {
+            picture.editor.label({name, note, FloorKept::lost});
+            picture.draw();
+            return ink_in(picture.runtime, line, bright);
+        };
+        const Ink letter = drawn("M"), longest = drawn(std::string(longest_floor_name, 'M'));
+        REQUIRE(letter.pixels > 0);
+        REQUIRE(longest.pixels > 0);
+        const float smallest = editor_style::small / editor_style::heading;
+        CHECK(longest.bottom - longest.top >= (letter.bottom - letter.top) * smallest - 2);
+        if (size.x < size.y)
+            CHECK(ends_in_dots(picture.runtime, line, bright));
+    }
+}
+
 TEST_CASE("text in a box without width is not drawn") {
     Runtime runtime("i4sim pen", 200, 100);
     runtime.reader().read_back(true);
@@ -285,6 +322,54 @@ TEST_CASE("the editor and its run draw through the session at both sizes") {
         frames(3);
         click("i4sim.editor.back");
         CHECK(session->status() == "Editing | MY FLOOR 1");
+    }
+}
+
+TEST_CASE("the longest name ends in dots inside its card and the grown card, at both sizes") {
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        Runtime runtime("i4sim long names", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        FloorFiles files(store);
+        auto file = files.fresh(starting_floor("ANY"));
+        REQUIRE(files.save(file, starting_floor("ANY")));
+        REQUIRE_FALSE(files.rename(file, std::string(longest_floor_name, 'M')));
+        auto before_it = files.fresh(starting_floor("ANY"));
+        REQUIRE(files.save(before_it, starting_floor("ANY")));
+        i4sim::testing::Screen screen(size, store);
+        const auto draw = [&] {
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            CHECK(glGetError() == GL_NO_ERROR);
+        };
+        const auto theme = kinetra::ui::default_theme();
+        const Color bright = theme.style(kinetra::ui::TextRole::heading).color;
+        const kinetra::Input idle = SyntheticInput().next_frame();
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(idle, theme, kinetra::MenuLayout(size).scale, state);
+        const auto stays_inside = [&](kinetra::ui::Rect name, kinetra::ui::Rect card) {
+            const Ink ink = ink_in(runtime, name, bright);
+            CHECK(ink.pixels > 0);
+            CHECK(ink.right > name.center().x);
+            CHECK(ends_in_dots(runtime, name, bright));
+            const kinetra::ui::Rect edge{{name.right() + 1, name.top()},
+                                         {card.right() - 4 - name.right() - 1, name.size.y}};
+            CHECK(ink_in(runtime, edge, bright).pixels == 0);
+        };
+        draw();
+        const auto card = kinetra_lab::testing::rect_of(*screen.session, "i4sim.screen.own", 1);
+        REQUIRE(card.has_value());
+        stays_inside(kinetra::ui::picture_card_layout(frame, *card).name, *card);
+        screen.input.move_to(card->center());
+        screen.frames(int(kinetra::card_overlay_seconds * 60) + 5);
+        draw();
+        const auto grown =
+            kinetra::ui::card_overlay_layout(frame, *card, size, changed_text(file.changed, files.now()));
+        stays_inside(grown.title, grown.panel);
     }
 }
 
