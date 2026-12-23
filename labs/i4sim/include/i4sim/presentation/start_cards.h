@@ -29,5 +29,6 @@ std::shared_ptr<const kinetra::RgbaImage> floor_picture(const Blueprint &floor);
 
 std::vector<StartCard> own_cards(FloorFiles &files);
 StartCard shipped_card(const CatalogCard &card);
+std::shared_ptr<const kinetra::RgbaImage> shipped_picture(const StartCard &card);
 std::string floor_card_text(const FloorFile &file, FloorTime now);
 }
