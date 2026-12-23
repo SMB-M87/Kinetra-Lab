@@ -6,7 +6,7 @@ using namespace kinetra;
 bool Selection::pick(std::span<const Agent> agents, const BodyStore &bodies, Vec2 point) {
     for (const auto &agent : agents)
         if (agent.active() && length(bodies.body(agent.body()).position - point) < 1.f) {
-            home_ = agent.home();
+            choose(agent);
             return true;
         }
     return false;

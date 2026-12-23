@@ -1360,6 +1360,104 @@ TEST_CASE("the end screen waits while you read, and a tap that opens explain mod
     CHECK(player.table().match().settings().seed == 5);
 }
 
+TEST_CASE("a tap just below SETTINGS over the end screen opens the panel and starts no new game") {
+    Player player(phone, {.seed = 4});
+    play_a_game(player, [&](Vec2 point) { player.tap(point); });
+    player.reach_end_screen();
+    player.wait(1);
+    const Vec2 below{20, kinetra::SettingsOverlay::toolbar_height + 6};
+    REQUIRE(kinetra::SettingsOverlay::toolbar_at(below, kinetra::Device::touch, 1) ==
+            kinetra::ToolbarButton::settings);
+    player.tap(below);
+    player.touch.frames(2);
+    CHECK(player.session->end_screen() != nullptr);
+    CHECK(player.table().match().settings().seed == 4);
+}
+
+TEST_CASE("a finger that just misses a toolbar button starts no new game, with a key down in the same frame "
+          "(Kinetra#731)") {
+    const ui::Rect help = kinetra_lab::Guide::help_rect();
+    for (const float x : {20.f, help.center().x}) {
+        CAPTURE(x);
+        Player player(phone, {.seed = 4});
+        give_up_a_game(player);
+        player.reach_end_screen();
+        player.wait(1);
+        player.touch.input.press(kinetra::Key::d);
+        player.tap({x, kinetra::SettingsOverlay::toolbar_height + 6});
+        player.touch.frames(2);
+        CHECK(player.session->end_screen() != nullptr);
+        CHECK(player.table().match().settings().seed == 4);
+        CHECK(player.session->explaining() == (x == help.center().x));
+    }
+}
+
+TEST_CASE("a click, a tap, a tap that just misses it with a key down and a drag off GIF over the end screen "
+          "start no new game (#498, Kinetra#731)") {
+    const Vec2 gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    auto guide = Player::memory(false);
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    Player player(phone, {.seed = 4}, guide);
+    give_up_a_game(player);
+    player.reach_end_screen();
+    player.wait(1);
+    auto &input = player.touch.input;
+    const auto kept = [&] {
+        player.touch.frames(2);
+        return player.session->end_screen() != nullptr && player.table().match().settings().seed == 4;
+    };
+    player.click(gif);
+    CHECK(guide->gif->take());
+    CHECK(kept());
+    player.tap(gif);
+    CHECK(guide->gif->take());
+    CHECK(kept());
+    input.press(kinetra::Key::d);
+    player.tap(gif + Vec2{0, kinetra::min_touch_target / 2 - 2});
+    input.release(kinetra::Key::d);
+    CHECK(guide->gif->take());
+    CHECK(kept());
+    input.touch_down(1, gif);
+    player.touch.frames(2);
+    input.touch_move(1, phone / 2);
+    player.touch.frames(2);
+    input.touch_up(1);
+    CHECK(kept());
+    CHECK_FALSE(guide->gif->take());
+    player.tap(phone / 2);
+    CHECK(player.table().match().settings().seed == 5);
+}
+
+TEST_CASE("a tap below the toolbar where no button is drawn starts the next game (Kinetra#731)") {
+    Player player(phone, {.seed = 4});
+    give_up_a_game(player);
+    player.reach_end_screen();
+    player.wait(1);
+    const Vec2 below_no_button{120, kinetra::SettingsOverlay::toolbar_height + 4};
+    REQUIRE(kinetra::SettingsOverlay::toolbar_at(below_no_button, kinetra::Device::touch, 1) ==
+            kinetra::ToolbarButton::debug);
+    player.tap(below_no_button);
+    CHECK(player.session->end_screen() == nullptr);
+    CHECK(player.table().match().settings().seed == 5);
+}
+
+TEST_CASE("a tap that just misses YOUR GAMES on the end screen opens them while a key goes down "
+          "(Kinetra#731)") {
+    for (const bool key : {false, true}) {
+        CAPTURE(key);
+        Player player(phone, {.seed = 4}, std::make_shared<kinetra_lab::MemoryStore>());
+        give_up_a_game(player);
+        player.reach_end_screen();
+        player.wait(1);
+        const Vec2 missed = end_games_button(player) + Vec2{0, kinetra::min_touch_target / 2 - 1};
+        if (key)
+            player.touch.input.press(kinetra::Key::d);
+        player.tap(missed);
+        CHECK(player.session->games());
+        CHECK(player.table().match().settings().seed == 4);
+    }
+}
+
 TEST_CASE("a press on `?` over the end screen opens explain mode and never reaches REMATCH" *
           doctest::test_suite("long")) {
     struct Pointer {

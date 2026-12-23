@@ -1,8 +1,12 @@
 #include "i4sim/presentation/detail/world_view.h"
+#include "i4sim/control/picking.h"
 #include "kinetra_lab/route.h"
 
 #include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/effects.h>
+#include <kinetra/runtime/scene.h>
+#include <kinetra/runtime/solids.h>
+#include <kinetra/simulation/math3.h>
 #include <kinetra/view/color_vision.h>
 #include <kinetra/view/inspector.h>
 
@@ -53,16 +57,45 @@ float producer_radius(const Blueprint &blueprint) {
     return std::max(blueprint.cell_size.x, blueprint.cell_size.y) / 2;
 }
 
-void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers) {
+struct Run {
+    bool floor, solids, over;
+    bool all() const { return floor && solids && over; }
+};
+
+std::span<const Run> drawing_runs(SceneView view) {
+    static constexpr std::array in_order{Run{true, true, true}};
+    static constexpr std::array by_height{Run{true, false, false}, Run{false, true, false},
+                                          Run{false, false, true}};
+    if (view.mode == ViewMode::flat)
+        return in_order;
+    return by_height;
+}
+
+SolidHeight standing(const Simulation &simulation, float share) {
+    return {0, solid_height(simulation.blueprint(), share)};
+}
+
+SolidHeight on_blocked_cell(const Simulation &simulation, float share) {
+    const float base = standing(simulation, solid_share::blocked_cell).height;
+    return {base, standing(simulation, share).height - base};
+}
+
+void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers, Run run) {
+    if (!run.floor && !run.solids)
+        return;
     const auto &blueprint = simulation.blueprint();
     const auto &grid = simulation.floor_plan().grid();
     const float line_width = runtime.camera.world_length(1);
-    runtime.renderer().box(flip_y(blueprint.dimension / 2), blueprint.dimension / 2, 0, floor_color);
+    if (run.floor)
+        runtime.renderer().box(flip_y(blueprint.dimension / 2), blueprint.dimension / 2, 0, floor_color);
     for (int id = 0; id < grid.width() * grid.height(); ++id) {
         const auto center = flip_y(grid.center(id));
-        if (grid.blocked(id))
-            runtime.renderer().box(center, blueprint.cell_size / 2, 0, blocked_cell_color);
-        else if (layers.shows(Layer::heatmap)) {
+        if (run.solids && grid.blocked(id))
+            runtime.solids().box(center, blueprint.cell_size / 2, 0,
+                                 standing(simulation, solid_share::blocked_cell), blocked_cell_color);
+        if (!run.floor)
+            continue;
+        if (!grid.blocked(id) && layers.shows(Layer::heatmap)) {
             const float weight = std::min(1.f, grid.weight(id) / full_heat_weight);
             runtime.renderer().box(center, blueprint.cell_size / 2, 0, heatmap_color(weight));
         }
@@ -77,28 +110,40 @@ void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers
     }
 }
 
-constexpr float barrier_pixels = 10;
 constexpr int barrier_stripes = 5;
 constexpr float hatch_pixels = 2;
 constexpr float rush_frame_pixels = 4;
 constexpr float chevron_pixels = 7;
 
-void draw_barrier(Runtime &runtime, Vec2 from, Vec2 to) {
+void draw_barrier(Runtime &runtime, const Simulation &simulation, const Barrier &barrier, Run run) {
+    const Vec2 from = barrier.from, to = barrier.to;
     const float width = runtime.camera.world_length(barrier_pixels);
-    runtime.renderer().line(flip_y(from), flip_y(to), width, world_background);
+    const auto rise = standing(simulation, solid_share::barrier);
     const Vec2 stripe = (to - from) / float(barrier_stripes);
+    const auto stand = [&](int i, Color color) {
+        runtime.solids().line(flip_y(from + stripe * float(i)), flip_y(from + stripe * float(i + 1)), width,
+                              rise, color);
+    };
+    if (run.all())
+        runtime.renderer().line(flip_y(from), flip_y(to), width, world_background);
+    else
+        for (int i = 1; i < barrier_stripes; i += 2)
+            stand(i, world_background);
     for (int i = 0; i < barrier_stripes; i += 2)
-        runtime.renderer().line(flip_y(from + stripe * float(i)), flip_y(from + stripe * float(i + 1)), width,
-                                disruption_color::barrier);
+        stand(i, disruption_color::barrier);
 }
 
-void draw_closed_aisles(Runtime &runtime, const Simulation &simulation) {
+void draw_closed_aisles(Runtime &runtime, const Simulation &simulation, Run run) {
+    if (!run.floor && !run.solids)
+        return;
     const auto &floor = simulation.floor_plan();
     const auto &grid = floor.grid();
     const Vec2 half = simulation.blueprint().cell_size / 2;
     const float hatch = runtime.camera.world_length(hatch_pixels);
     for (const int origin : floor.closed_aisles()) {
         for (const int cell : floor.aisle_cells(origin)) {
+            if (!run.floor)
+                break;
             const Vec2 center = grid.center(cell);
             runtime.renderer().box(flip_y(center), half, 0, blocked_cell_color);
             runtime.renderer().line(flip_y(center - half), flip_y(center + half), hatch,
@@ -108,15 +153,9 @@ void draw_closed_aisles(Runtime &runtime, const Simulation &simulation) {
             runtime.renderer().line(flip_y({center.x, center.y - half.y}),
                                     flip_y({center.x + half.x, center.y}), hatch, disruption_color::closed);
         }
-        const auto bounds = floor.aisle_bounds(origin);
-        const Vec2 low = bounds.min, high = bounds.max;
-        if (high.x - low.x >= high.y - low.y) {
-            draw_barrier(runtime, low, {low.x, high.y});
-            draw_barrier(runtime, {high.x, low.y}, high);
-        } else {
-            draw_barrier(runtime, low, {high.x, low.y});
-            draw_barrier(runtime, {low.x, high.y}, high);
-        }
+        if (run.solids)
+            for (const auto &barrier : aisle_barriers(floor, origin))
+                draw_barrier(runtime, simulation, barrier, run);
     }
 }
 
@@ -134,21 +173,27 @@ void draw_rush(Runtime &runtime, Vec2 position, Vec2 half_extents) {
     }
 }
 
-void draw_producers(Runtime &runtime, const Simulation &simulation) {
+void draw_producers(Runtime &runtime, const Simulation &simulation, Run run) {
+    if (!run.floor && !run.solids)
+        return;
     const auto &blueprint = simulation.blueprint();
     const float radius = producer_radius(blueprint);
     const Vec2 extent{blueprint.mover_max_extent, blueprint.mover_max_extent};
     for (const auto &producer : simulation.production().producers()) {
         const auto &definition = producer.definition;
         const Color color = producer.blocked ? blocked_producer_color : model_color(definition.model);
-        if (definition.rectangular)
-            runtime.renderer().box(flip_y(definition.position), {radius, radius}, 0, color);
-        else
-            runtime.renderer().circle(flip_y(definition.position), radius, color);
+        const auto rise = on_blocked_cell(simulation, solid_share::producer);
+        if (run.solids && definition.rectangular)
+            runtime.solids().box(flip_y(definition.position), {radius, radius}, 0, rise, color);
+        else if (run.solids)
+            runtime.solids().circle(flip_y(definition.position), radius, rise, color);
         const auto processing = flip_y(definition.processing_position + extent / 2);
-        runtime.renderer().box(processing, extent / 2, 0, {color.r * 0.4f, color.g * 0.4f, color.b * 0.4f});
-        if (producer.product)
-            runtime.renderer().circle(processing, radius / 4, color);
+        if (run.floor)
+            runtime.renderer().box(processing, extent / 2, 0,
+                                   {color.r * 0.4f, color.g * 0.4f, color.b * 0.4f});
+        if (run.solids && producer.product)
+            runtime.solids().circle(processing, radius / 4, standing(simulation, solid_share::product),
+                                    color);
     }
 }
 
@@ -253,9 +298,7 @@ void draw_aids_under(Runtime &runtime, const Simulation &simulation, const ViewL
     }
 }
 
-void draw_aids_over(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers) {
-    if (!layers.shows(Layer::encounter))
-        return;
+void draw_encounters(Runtime &runtime, const Simulation &simulation, const SceneCamera &eye) {
     const auto &movers = simulation.fleet().movers;
     const double steps_per_second = simulation.motion_settings().steps_per_second;
     for (std::size_t i = 0; i < movers.size(); ++i) {
@@ -264,62 +307,100 @@ void draw_aids_over(Runtime &runtime, const Simulation &simulation, const ViewLa
             continue;
         const auto &encounter = *aids->encounter;
         const auto half = movers[i].body.half_extents;
-        draw_debug_box(runtime, flip_y(encounter.mover), half, 0, encounter_color);
-        draw_debug_box(runtime, flip_y(encounter.other), movers[encounter.neighbor].body.half_extents, 0,
-                       encounter_color);
-        const auto corner = half * runtime.camera.pixels_per_unit;
-        kinetra::draw_debug_label(runtime, flip_y(encounter.mover),
+        {
+            const auto scene = runtime.scene(eye.view());
+            draw_debug_box(runtime, flip_y(encounter.mover), half, 0, encounter_color);
+            draw_debug_box(runtime, flip_y(encounter.other), movers[encounter.neighbor].body.half_extents, 0,
+                           encounter_color);
+        }
+        const Vec3 met = at_height(flip_y(encounter.mover), 0);
+        const auto corner = half * eye.pixels_per_unit(met);
+        kinetra::draw_debug_label(runtime, eye, met,
                                   kinetra::inspector_number(encounter.steps / steps_per_second, 2) + " S",
                                   encounter_color, {corner.x + 3, -corner.y - 9});
     }
 }
 
-void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
-                 std::optional<std::size_t> selected, float blend, const MoverTrails &trails) {
+bool alerted(const Mover &mover) {
+    return mover.operator_held || mover.contacting;
+}
+
+SolidHeight mover_rise(const Runtime &runtime, const Simulation &simulation, const Mover &mover) {
+    auto rise = standing(simulation, solid_share::mover);
+    if (alerted(mover))
+        rise.height +=
+            distinct_height_in_view_heights * runtime.camera.world_length(runtime.camera.viewport.y);
+    return rise;
+}
+
+void draw_mover(Runtime &runtime, const Simulation &simulation, const Mover &mover, Vec2 position) {
+    runtime.solids().box(flip_y(position), mover.body.half_extents, 0, mover_rise(runtime, simulation, mover),
+                         alerted(mover) ? mover_alert_color : mover_color::normal);
+}
+
+void draw_over_mover(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
+                     std::size_t index, bool selected, Vec2 position, bool flat) {
+    const auto &mover = simulation.fleet().movers[index];
+    const auto on_top = runtime.raised(mover_rise(runtime, simulation, mover).top());
+    const float inner = std::min(mover.body.half_extents.x, mover.body.half_extents.y);
+    if (layers.shows(Layer::routes)) {
+        const auto start =
+            kinetra::polyline_within(position, mover.route.route(),
+                                     inner - runtime.camera.world_length(kinetra_lab::route_line_pixels / 2));
+        draw_route(runtime, start.front(), std::span(start).subspan(1));
+    }
+    draw_mover_arrows(runtime, simulation, index, position, layers,
+                      flat ? std::optional{inner} : std::nullopt, MoverArrows::targets);
+    if (selected) {
+        runtime.renderer().circle(flip_y(position), runtime.camera.world_length(6), selection_color);
+        if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) || layers.shows(Layer::wanted))
+            draw_debug_circle(runtime, flip_y(position), arrow_reference(simulation), limit_ring_color);
+    }
+    if (mover.product && simulation.production().rushed(*mover.product))
+        draw_rush(runtime, position, mover.body.half_extents);
+    if (layers.shows(Layer::contact_shapes))
+        draw_debug_box(runtime, flip_y(position), mover.body.half_extents, 0, mover_alert_color);
+}
+
+void draw_under_movers(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers, float blend,
+                       const MoverTrails &trails, bool flat) {
+    const auto &movers = simulation.fleet().movers;
     if (layers.shows(Layer::detection)) {
         const auto &motion = simulation.motion_settings();
-        for (const auto &mover : simulation.fleet().movers)
+        for (const auto &mover : movers)
             draw_debug_circle(runtime, flip_y(shown_position(mover, blend)),
                               length(mover.body.half_extents) +
                                   speed_per_step(motion) * horizon_steps(motion),
                               detection_color);
     }
-    const bool routes = layers.shows(Layer::routes);
-    if (routes)
-        for (const auto &mover : simulation.fleet().movers)
+    if (layers.shows(Layer::routes))
+        for (const auto &mover : movers)
             draw_route(runtime, shown_position(mover, blend), mover.route.route());
     draw_aids_under(runtime, simulation, layers, trails, blend);
-    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
-        draw_mover_arrows(runtime, simulation, i, shown_position(simulation.fleet().movers[i], blend), layers,
-                          std::nullopt, MoverArrows::targets);
-    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i) {
-        const auto &mover = simulation.fleet().movers[i];
-        const Vec2 position = shown_position(mover, blend);
-        runtime.renderer().box(flip_y(position), mover.body.half_extents, 0,
-                               (mover.operator_held || mover.contacting) ? mover_alert_color
-                                                                         : mover_color::normal);
-        const float inner = std::min(mover.body.half_extents.x, mover.body.half_extents.y);
-        if (routes) {
-            const auto start = kinetra::polyline_within(
-                position, mover.route.route(),
-                inner - runtime.camera.world_length(kinetra_lab::route_line_pixels / 2));
-            draw_route(runtime, start.front(), std::span(start).subspan(1));
-        }
-        draw_mover_arrows(runtime, simulation, i, position, layers, inner, MoverArrows::targets);
-        if (selected == i) {
-            runtime.renderer().circle(flip_y(position), runtime.camera.world_length(6), selection_color);
-            if (layers.shows(Layer::velocity) || layers.shows(Layer::forces) || layers.shows(Layer::wanted))
-                draw_debug_circle(runtime, flip_y(position), arrow_reference(simulation), limit_ring_color);
-        }
-        if (mover.product && simulation.production().rushed(*mover.product))
-            draw_rush(runtime, position, mover.body.half_extents);
-        if (layers.shows(Layer::contact_shapes))
-            draw_debug_box(runtime, flip_y(position), mover.body.half_extents, 0, mover_alert_color);
+    if (flat)
+        for (std::size_t i = 0; i < movers.size(); ++i)
+            draw_mover_arrows(runtime, simulation, i, shown_position(movers[i], blend), layers, std::nullopt,
+                              MoverArrows::targets);
+}
+
+void draw_movers(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
+                 std::optional<std::size_t> selected, float blend, const MoverTrails &trails, Run run) {
+    const auto &movers = simulation.fleet().movers;
+    if (run.floor)
+        draw_under_movers(runtime, simulation, layers, blend, trails, run.all());
+    for (std::size_t i = 0; i < movers.size(); ++i) {
+        const Vec2 position = shown_position(movers[i], blend);
+        if (run.solids)
+            draw_mover(runtime, simulation, movers[i], position);
+        if (run.over)
+            draw_over_mover(runtime, simulation, layers, i, selected == i, position, run.all());
     }
-    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
-        draw_mover_arrows(runtime, simulation, i, shown_position(simulation.fleet().movers[i], blend), layers,
-                          std::nullopt, MoverArrows::motion);
-    draw_aids_over(runtime, simulation, layers);
+    if (run.over)
+        for (std::size_t i = 0; i < movers.size(); ++i) {
+            const auto on_top = runtime.raised(mover_rise(runtime, simulation, movers[i]).top());
+            draw_mover_arrows(runtime, simulation, i, shown_position(movers[i], blend), layers, std::nullopt,
+                              MoverArrows::motion);
+        }
 }
 
 void draw_zone(Runtime &runtime, const Aabb &area, Color color) {
@@ -344,7 +425,8 @@ void draw_traffic_zones(Runtime &runtime, const Simulation &simulation) {
 }
 }
 
-void draw_selected_aisle(Runtime &runtime, const Simulation &simulation, int origin) {
+void draw_selected_aisle(Runtime &runtime, const Simulation &simulation, int origin, SceneView view) {
+    const auto scene = runtime.scene(view);
     const auto bounds = simulation.floor_plan().aisle_bounds(origin);
     const float ring = runtime.camera.world_length(3);
     draw_debug_box(runtime, flip_y(bounds.center()), bounds.half_extents() + Vec2{ring, ring}, 0,
@@ -397,10 +479,11 @@ std::optional<Color> layer_color(Layer layer) {
 }
 
 namespace {
-void explain_box(kinetra::ui::Frame &frame, Vec2 center, Vec2 half, std::string_view card) {
+void explain_box(kinetra::ui::Frame &frame, Vec2 center, Vec2 half, std::string_view card,
+                 SolidHeight rise = {}) {
     const std::array corners{center - half, Vec2{center.x + half.x, center.y - half.y}, center + half,
                              Vec2{center.x - half.x, center.y + half.y}};
-    frame.explain_world(corners, 0, card);
+    frame.explain_world(corners, 0, rise, card);
 }
 
 std::string_view mover_card(const Mover &mover) {
@@ -418,26 +501,36 @@ std::string_view mover_card(const Mover &mover) {
 }
 }
 
-void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
+void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation, const SceneCamera &eye) {
     const auto &blueprint = simulation.blueprint();
     const auto &grid = simulation.floor_plan().grid();
     explain_box(frame, flip_y(blueprint.dimension / 2), blueprint.dimension / 2, "i4sim.object.floor");
     for (int id = 0; id < grid.width() * grid.height(); ++id)
         if (grid.blocked(id))
-            explain_box(frame, flip_y(grid.center(id)), blueprint.cell_size / 2, "i4sim.object.blocked_cell");
+            explain_box(frame, flip_y(grid.center(id)), blueprint.cell_size / 2, "i4sim.object.blocked_cell",
+                        standing(simulation, solid_share::blocked_cell));
+    const float half_barrier = eye.camera().world_length(barrier_pixels) / 2;
     for (const int origin : simulation.floor_plan().closed_aisles()) {
         const auto bounds = simulation.floor_plan().aisle_bounds(origin);
         explain_box(frame, flip_y(bounds.center()), bounds.half_extents(), "i4sim.object.closed_aisle");
+        if (eye.view().mode == ViewMode::flat)
+            continue;
+        for (const auto &[from, to] : aisle_barriers(simulation.floor_plan(), origin)) {
+            const Vec2 rim = to.x > from.x ? Vec2{0, half_barrier} : Vec2{half_barrier, 0};
+            explain_box(frame, flip_y((from + to) / 2), (to - from) / 2 + rim, "i4sim.object.closed_aisle",
+                        standing(simulation, solid_share::barrier));
+        }
     }
     const float radius = producer_radius(blueprint);
     const Vec2 extent{blueprint.mover_max_extent, blueprint.mover_max_extent};
     for (const auto &producer : simulation.production().producers()) {
         const auto &definition = producer.definition;
+        const auto rise = on_blocked_cell(simulation, solid_share::producer);
         if (definition.rectangular)
-            explain_box(frame, flip_y(definition.position), {radius, radius}, "i4sim.object.producer");
+            explain_box(frame, flip_y(definition.position), {radius, radius}, "i4sim.object.producer", rise);
         else {
             const std::array center{flip_y(definition.position)};
-            frame.explain_world(center, radius, "i4sim.object.producer");
+            frame.explain_world(center, radius, rise, "i4sim.object.producer");
         }
         explain_box(frame, flip_y(definition.processing_position + extent / 2), extent / 2,
                     "i4sim.object.processing");
@@ -447,40 +540,61 @@ void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation) {
         explain_box(frame, flip_y(shown_position(mover, blend)), mover.body.half_extents,
                     mover.product && simulation.production().rushed(*mover.product)
                         ? "i4sim.object.mover_rush"
-                        : mover_card(mover));
+                        : mover_card(mover),
+                    standing(simulation, solid_share::mover));
 }
 
 void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
-                std::optional<std::size_t> selected_mover, const MoverTrails &trails) {
-    draw_world(runtime, simulation, layers, selected_mover, float(simulation.interpolation()), trails);
+                std::optional<std::size_t> selected_mover, const MoverTrails &trails, SceneView view) {
+    draw_world(runtime, simulation, layers, selected_mover, float(simulation.interpolation()), trails, view);
 }
 
 void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
-                std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails) {
-    draw_floor(runtime, simulation, layers);
-    draw_closed_aisles(runtime, simulation);
-    draw_producers(runtime, simulation);
-    draw_movers(runtime, simulation, layers, selected_mover, blend, trails);
-    if (layers.shows(Layer::traffic_zones))
-        draw_traffic_zones(runtime, simulation);
-    if (layers.shows(Layer::walls))
-        for (const auto &segment : simulation.floor_plan().borders())
-            runtime.renderer().line(flip_y(segment.start), flip_y(segment.end),
-                                    runtime.camera.world_length(2), border_color);
+                std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails,
+                SceneView view) {
+    const SceneCamera eye{runtime.camera, view};
+    {
+        const auto scene = runtime.scene(view);
+        for (const Run run : drawing_runs(view)) {
+            draw_floor(runtime, simulation, layers, run);
+            draw_closed_aisles(runtime, simulation, run);
+            draw_producers(runtime, simulation, run);
+            draw_movers(runtime, simulation, layers, selected_mover, blend, trails, run);
+        }
+    }
+    if (layers.shows(Layer::encounter))
+        draw_encounters(runtime, simulation, eye);
+    if (layers.shows(Layer::traffic_zones) || layers.shows(Layer::walls)) {
+        const auto scene = runtime.scene(view);
+        if (layers.shows(Layer::traffic_zones))
+            draw_traffic_zones(runtime, simulation);
+        if (layers.shows(Layer::walls)) {
+            const auto on_top =
+                runtime.raised(solid_height(simulation.blueprint(), solid_share::blocked_cell));
+            for (const auto &segment : simulation.floor_plan().borders())
+                runtime.renderer().line(flip_y(segment.start), flip_y(segment.end),
+                                        runtime.camera.world_length(2), border_color);
+        }
+    }
+    const float mover_top = solid_height(simulation.blueprint(), solid_share::mover),
+                producer_top = solid_height(simulation.blueprint(), solid_share::producer);
     DebugLabels labels(runtime);
     for (const auto &mover : simulation.fleet().movers)
-        labels.add(mover.definition.id, flip_y(shown_position(mover, blend)));
+        labels.add(mover.definition.id, eye, at_height(flip_y(shown_position(mover, blend)), mover_top));
     for (const auto &producer : simulation.production().producers())
-        labels.add(producer.definition.id, flip_y(producer.definition.position));
+        labels.add(producer.definition.id, eye,
+                   at_height(flip_y(producer.definition.position), producer_top));
 }
 
-void draw_feedback(Runtime &runtime, const Simulation &simulation, const Feedback &feedback) {
+void draw_feedback(Runtime &runtime, const Simulation &simulation, const Feedback &feedback, SceneView view) {
+    const auto scene = runtime.scene(view);
     const auto &movers = simulation.fleet().movers;
     const auto blend = float(simulation.interpolation());
     for (const auto &ring : feedback.rings()) {
         if (ring.mover >= movers.size())
             continue;
         const auto &mover = movers[ring.mover];
+        const auto on_top = runtime.raised(mover_rise(runtime, simulation, mover).top());
         draw_pulse_ring(runtime, flip_y(shown_position(mover, blend)), length(mover.body.half_extents),
                         ring.pulse, moment_color(ring.moment));
     }

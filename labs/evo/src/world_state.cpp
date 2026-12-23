@@ -329,7 +329,9 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
         row.whole(static_cast<std::uint64_t>(grains));
     if (!river)
         return;
-    const auto &[started, since, walked, from, last, ford, stone_across, path] = wayfare;
+    const auto &[started, since, walked, from, last, ford, stone_across, set_out, turns, path] = wayfare;
+    static_cast<void>(set_out);
+    static_cast<void>(turns);
     static_cast<void>(path);
     row.whole(started).whole(since).real(walked).point(from).point(last).whole(stone_across);
     row.whole(ford.has_value());

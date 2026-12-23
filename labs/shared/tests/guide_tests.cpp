@@ -4,12 +4,14 @@
 #include <kinetra/runtime/sound.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -458,6 +460,28 @@ TEST_CASE("holding CTRL asks MY DATA's rows once, not on every frame (#475)") {
     CHECK(data.rows().at(0).info == "2");
 }
 
+TEST_CASE("a tap just below SETTINGS asks MY DATA's rows while a key goes down (Kinetra#731)") {
+    const auto memory = std::make_shared<GuideMemory>();
+    int asked = 0;
+    memory->data_rows = [&asked] {
+        return std::vector<kinetra::ActionRow>{{"THIS BROWSER", [] {}, std::to_string(++asked)}};
+    };
+    for (const bool key : {false, true}) {
+        CAPTURE(key);
+        kinetra_lab::DataRows data(memory);
+        kinetra::SettingsOverlay settings({});
+        kinetra::Camera2D camera;
+        camera.viewport = {390, 844};
+        kinetra::SyntheticInput input;
+        if (key)
+            input.press(kinetra::Key::d);
+        const auto now = input.touch_tap(1, {10, kinetra::SettingsOverlay::toolbar_height + 4}).next_frame();
+        CHECK(data.renewed(settings, now));
+        settings.update(now, camera);
+        CHECK(settings.visible());
+    }
+}
+
 TEST_CASE("a panel without MY DATA's rows is never renewed") {
     kinetra_lab::DataRows none(nullptr);
     CHECK(none.rows().empty());
@@ -564,6 +588,108 @@ TEST_CASE("the guide writes the settings file once per change: CALM MODE and SOU
     CHECK_FALSE(kinetra_lab::RunSettings(store).sound()->on);
     fixture.frame(input.next_frame());
     CHECK(settings->writes() == 2);
+}
+
+TEST_CASE("each lab starts in the view it was left in, and a view chosen in one lab stays there") {
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    {
+        const auto settings = std::make_shared<kinetra_lab::RunSettings>(store);
+        const auto demo = kinetra_lab::lab_memory(settings, "demo");
+        CHECK(demo->view == kinetra::SceneView{});
+        Fixture fixture(demo);
+        kinetra::SyntheticInput input;
+        fixture.frame(input.next_frame());
+        CHECK_FALSE(store->read(kinetra_lab::settings_entry));
+        kinetra_lab::chosen_view_of(demo)->mode = kinetra::ViewMode::perspective;
+        fixture.frame(input.next_frame());
+        fixture.frame(input.next_frame());
+        CHECK(settings->writes() == 1);
+        CHECK(kinetra_lab::lab_memory(settings, "dotio")->view == kinetra::SceneView{});
+        CHECK(kinetra_lab::lab_memory(settings, "demo")->view == kinetra::perspective_view);
+    }
+    const auto restarted = std::make_shared<kinetra_lab::RunSettings>(store);
+    CHECK(kinetra_lab::lab_memory(restarted, "demo")->view == kinetra::perspective_view);
+    CHECK(kinetra_lab::lab_memory(restarted, "dotio")->view == kinetra::SceneView{});
+    CHECK(kinetra_lab::preview_memory(kinetra_lab::lab_memory(restarted, "demo"))->view ==
+          kinetra::SceneView{});
+
+    restarted->accessibility()->calm = true;
+    CHECK(restarted->keep());
+    CHECK(kinetra_lab::lab_memory(std::make_shared<kinetra_lab::RunSettings>(store), "demo")->view ==
+          kinetra::perspective_view);
+}
+
+TEST_CASE("a chosen view tips over in small steps, also with the panel open, and calm mode jumps") {
+    kinetra::SyntheticInput input;
+    for (const bool panel : {false, true}) {
+        CAPTURE(panel);
+        Fixture fixture;
+        fixture.frame(input.next_frame(), panel);
+        fixture.memory->chosen_view->mode = kinetra::ViewMode::angled;
+        float tilt = 0;
+        int steps = 0;
+        while (fixture.guide.view() != kinetra::angled_view && steps < 100) {
+            fixture.frame(input.next_frame(), panel);
+            CHECK(fixture.guide.view().tilt > tilt);
+            CHECK(fixture.guide.view().tilt - tilt < kinetra::angled_view.tilt / 10);
+            tilt = fixture.guide.view().tilt;
+            ++steps;
+        }
+        CHECK(steps >= 24);
+        CHECK(steps <= 25);
+
+        fixture.memory->chosen_view->mode = kinetra::ViewMode::flat;
+        for (int frame = 0; frame < 12; ++frame)
+            fixture.frame(input.next_frame(), panel);
+        const float halfway = fixture.guide.view().tilt;
+        fixture.memory->chosen_view->mode = kinetra::ViewMode::angled;
+        fixture.frame(input.next_frame(), panel);
+        CHECK(std::abs(fixture.guide.view().tilt - halfway) < kinetra::angled_view.tilt / 10);
+    }
+    Fixture calm;
+    calm.memory->accessibility->calm = true;
+    calm.memory->chosen_view->mode = kinetra::ViewMode::perspective;
+    calm.frame(input.next_frame());
+    CHECK(calm.guide.view() == kinetra::perspective_view);
+}
+
+TEST_CASE("a view set from outside stays until a view is chosen") {
+    Fixture fixture;
+    kinetra::SyntheticInput input;
+    fixture.memory->view = kinetra::perspective_view;
+    for (int frame = 0; frame < 5; ++frame)
+        fixture.frame(input.next_frame());
+    CHECK(fixture.guide.view() == kinetra::perspective_view);
+}
+
+TEST_CASE("the settled view is the one a switch ends in, from the choice on, and else the one that is on") {
+    Fixture fixture;
+    kinetra::SyntheticInput input;
+    CHECK(fixture.guide.settled_view() == kinetra::SceneView{});
+    fixture.memory->view = kinetra::angled_view;
+    CHECK(fixture.guide.settled_view() == kinetra::angled_view);
+    const std::array<kinetra::SceneView, 3> ends{kinetra::perspective_view, kinetra::SceneView{},
+                                                 kinetra::angled_view};
+    for (const auto &wanted : ends) {
+        fixture.memory->chosen_view->mode = wanted.mode;
+        for (int frame = 0; frame < 30; ++frame) {
+            CHECK(fixture.guide.settled_view() == wanted);
+            fixture.frame(input.next_frame());
+        }
+        CHECK(fixture.guide.view() == wanted);
+    }
+}
+
+TEST_CASE("TAB goes round the views where no settings panel listens") {
+    Fixture fixture;
+    kinetra::SyntheticInput input;
+    for (const auto wanted :
+         {kinetra::ViewMode::angled, kinetra::ViewMode::perspective, kinetra::ViewMode::flat}) {
+        fixture.guide.take_next_view_key(input.tap(kinetra::Key::tab).next_frame());
+        CHECK(fixture.memory->chosen_view->mode == wanted);
+        fixture.guide.take_next_view_key(input.next_frame());
+        CHECK(fixture.memory->chosen_view->mode == wanted);
+    }
 }
 
 TEST_CASE("an earlier build's settings file with each lab's tour and hints reads, and the next write drops "
@@ -732,4 +858,140 @@ TEST_CASE(
     CHECK(always_seen);
     CHECK(panned);
     CHECK_FALSE(fixture.guide.explaining());
+}
+
+namespace {
+using kinetra::SettingsOverlay;
+
+struct Toolbar {
+    bool debug{};
+    std::shared_ptr<kinetra_lab::GifPress> press = std::make_shared<kinetra_lab::GifPress>();
+    kinetra_lab::GifToolbar gif{press};
+    SettingsOverlay settings = gif.on(SettingsOverlay({}, &debug));
+    kinetra::Camera2D camera{};
+
+    kinetra::Input step(const kinetra::Input &input, ui::Rect neighbor = {}) {
+        settings.update(input, camera);
+        gif.follow(settings);
+        return kinetra_lab::GifToolbar::left_for_game(settings, input, neighbor);
+    }
+};
+
+const kinetra::Vec2 gif_center = SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+}
+
+TEST_CASE("a click on the GIF button asks for one GIF, and the game sees no press (#498)") {
+    Toolbar bar;
+    const auto left = bar.step(click_at(gif_center));
+    CHECK_FALSE(left.clicked);
+    CHECK_FALSE(left.mouse_down);
+    CHECK(left.mouse.x == doctest::Approx(gif_center.x));
+    CHECK(bar.press->take());
+    CHECK_FALSE(bar.press->take());
+}
+
+TEST_CASE("a press elsewhere is the game's and asks for no GIF (#498)") {
+    Toolbar bar;
+    CHECK(bar.step(click_at({600, 400})).clicked);
+    CHECK_FALSE(bar.press->take());
+}
+
+TEST_CASE("a tap on the GIF button asks for one GIF, and the game sees no finger (#498)") {
+    Toolbar bar;
+    kinetra::SyntheticInput input;
+    input.move_to({600, 400}).next_frame();
+    CHECK(bar.step(input.touch_tap(1, gif_center).next_frame()).fingers.empty());
+    CHECK(bar.press->take());
+    CHECK(bar.step(input.touch_tap(2, {600, 400}).next_frame()).fingers.size() == 1);
+    CHECK_FALSE(bar.press->take());
+    INFO("a button of the lab right under the bar keeps its own fingers");
+    const ui::Rect neighbor{{gif_center.x - 4, gif_center.y - 4}, {8, 8}};
+    CHECK(bar.step(input.touch_tap(3, gif_center).next_frame(), neighbor).fingers.size() == 1);
+}
+
+TEST_CASE("without a press to report to the top bar has no GIF button, and its place is the game's (#498)") {
+    const kinetra_lab::GifToolbar none(nullptr);
+    CHECK(none.button() == kinetra::GifButton::hidden);
+    bool debug = false;
+    auto settings = none.on(SettingsOverlay({}, &debug));
+    kinetra::Camera2D camera;
+    const auto input = click_at(gif_center);
+    settings.update(input, camera);
+    none.follow(settings);
+    CHECK(kinetra_lab::GifToolbar::left_for_game(settings, input).clicked);
+}
+
+TEST_CASE("only a window's guide memory has the GIF button, and a preview's has none (#498)") {
+    CHECK_FALSE(kinetra_lab::gif_press_of(nullptr));
+    const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    CHECK_FALSE(kinetra_lab::gif_press_of(kinetra_lab::guide_memory(store, "demo")));
+    const auto window = kinetra_lab::window_guide_memory(store, "demo");
+    CHECK(kinetra_lab::gif_press_of(window));
+    CHECK_FALSE(kinetra_lab::gif_press_of(kinetra_lab::preview_memory(window)));
+}
+
+TEST_CASE("the `?` button and the GIF button share the bar without taking each other's tap (#498)") {
+    auto memory = std::make_shared<GuideMemory>();
+    memory->gif = std::make_shared<kinetra_lab::GifPress>();
+    const Fixture fixture(memory);
+    CHECK(fixture.guide.gif_button() == kinetra::GifButton::shown);
+    const kinetra::Vec2 help = Guide::help_rect().center();
+    const float edge = SettingsOverlay::gif_cell(kinetra::GifButton::shown).left();
+    for (const float x : {help.x, edge - 2, edge + 2, gif_center.x}) {
+        CAPTURE(x);
+        const bool on_help =
+            Guide::on_help({x, help.y}, kinetra::Device::touch, 1, kinetra::GifButton::shown);
+        const bool on_gif =
+            SettingsOverlay::toolbar_at({x, help.y}, kinetra::Device::touch, 1, kinetra::GifButton::shown) ==
+            kinetra::ToolbarButton::gif;
+        CHECK(on_help != on_gif);
+        CHECK(on_help == (x < edge));
+        kinetra::SyntheticInput input;
+        input.move_to({600, 400}).next_frame();
+        const auto left = fixture.guide.world_input(input.touch_tap(1, {x, help.y}).next_frame());
+        CHECK(left.fingers.empty() == on_help);
+    }
+}
+
+TEST_CASE("a mouse press belongs to the place where it began, on the GIF button or in the game (#498)") {
+    const kinetra::Vec2 world{600, 400};
+    Toolbar bar;
+    kinetra::SyntheticInput input;
+    CHECK(bar.step(input.move_to(world).press_button(kinetra::MouseButton::left).next_frame()).clicked);
+    const auto over_button = bar.step(input.move_to(gif_center).next_frame());
+    CHECK(over_button.mouse_down);
+    CHECK_FALSE(bar.press->take());
+    bar.step(input.release_button(kinetra::MouseButton::left).next_frame());
+    CHECK_FALSE(bar.press->take());
+
+    CHECK_FALSE(bar.step(input.press_button(kinetra::MouseButton::left).next_frame()).mouse_down);
+    CHECK(bar.press->take());
+    CHECK_FALSE(bar.step(input.move_to(world).next_frame()).mouse_down);
+    CHECK_FALSE(bar.step(input.next_frame()).mouse_down);
+    CHECK_FALSE(bar.press->take());
+    bar.step(input.release_button(kinetra::MouseButton::left).next_frame());
+    bar.step(input.next_frame());
+    const auto next = bar.step(input.press_button(kinetra::MouseButton::left).next_frame());
+    CHECK(next.clicked);
+    CHECK(next.mouse_down);
+    CHECK_FALSE(bar.press->take());
+}
+
+TEST_CASE("a finger belongs to the place where it began, on the GIF button or in the game (#498)") {
+    const kinetra::Vec2 world{600, 400};
+    Toolbar bar;
+    kinetra::SyntheticInput input;
+    bar.step(input.move_to(world).next_frame());
+    CHECK(bar.step(input.touch_down(1, world).next_frame()).fingers.size() == 1);
+    CHECK(bar.step(input.touch_move(1, gif_center).next_frame()).fingers.size() == 1);
+    CHECK(bar.step(input.touch_up(1).next_frame()).fingers.size() == 1);
+    CHECK_FALSE(bar.press->take());
+    bar.step(input.next_frame());
+
+    CHECK(bar.step(input.touch_down(2, gif_center).next_frame()).fingers.empty());
+    CHECK(bar.step(input.touch_move(2, world).next_frame()).fingers.empty());
+    CHECK(bar.step(input.touch_up(2).next_frame()).fingers.empty());
+    CHECK_FALSE_MESSAGE(bar.press->take(), "a finger that slid off the button is no tap on it");
+    bar.step(input.next_frame());
+    CHECK(bar.step(input.touch_tap(3, world).next_frame()).fingers.size() == 1);
 }

@@ -7,14 +7,17 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/EmbedPreviews.cmake"
         DEPENDS EmbedPreviews.cmake ${preview_files}
         VERBATIM)
-    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/attract.cpp src/my_data.cpp src/notice.cpp
-        src/png_reader.cpp src/stills.cpp "${preview_header}")
+    add_library(kinetra_sessions src/applications.cpp src/alone.cpp src/attract.cpp src/gif.cpp src/my_data.cpp
+        src/notice.cpp src/png_reader.cpp src/stills.cpp "${preview_header}")
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
             SOURCES tests/menu_tests.cpp tests/attract_tests.cpp tests/png_reader_tests.cpp
             LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts)
+        kinetra_add_doctest(kinetra_gif_tests PREFIX kinetra_gif
+            SOURCES tests/gif_tests.cpp LIBRARIES kinetra_sessions Kinetra::Film)
+        kinetra_i4sim_bundle_blueprints(kinetra_gif_tests)
         kinetra_lab_label_long(kinetra_menu_tests kinetra_menu --test-suite=long)
         target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
         kinetra_i4sim_bundle_blueprints(kinetra_menu_tests)
@@ -22,7 +25,8 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     target_link_libraries(kinetra_sessions
         PUBLIC kinetra_demo_presentation kinetra_dotio_presentation kinetra_i4sim_presentation
             kinetra_evo_presentation kinetra_evo_school kinetra_reversi_presentation
-            kinetra_skatepark_presentation Kinetra::Launcher)
+            kinetra_skatepark_presentation Kinetra::Launcher
+        PRIVATE Kinetra::Film)
     foreach(lab IN ITEMS kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo kinetra_reversi kinetra_skatepark)
         target_link_libraries(${lab} PRIVATE kinetra_sessions)
     endforeach()
@@ -94,6 +98,8 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             set_tests_properties(kinetra_launcher:seed-${name} PROPERTIES
                 LABELS unit TIMEOUT 30 PASS_REGULAR_EXPRESSION "Kinetra: Invalid seed")
         endforeach()
+        kinetra_lab_add_argument_check(kinetra_launcher:usage-names-scenarios kinetra
+            "--scenario terrain[|]gravity[|].*[|]swarm[|]rally[]] [[]--habitat NAME" --unknown)
         kinetra_lab_add_argument_check(kinetra_launcher:frames-text kinetra
             "Kinetra: Argument outside supported range" --frames abc)
         kinetra_lab_add_argument_check(kinetra_launcher:agents-too-many kinetra

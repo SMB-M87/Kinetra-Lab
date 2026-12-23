@@ -392,6 +392,11 @@ TEST_CASE("the scenes are the expected list, each once") {
                                                  "i4sim-showcase-predictive-passing-clip",
                                                  "i4sim-showcase-h-crossing-clip",
                                                  "i4sim-showcase-make-way-clip",
+                                                 "reversi",
+                                                 "reversi-phone",
+                                                 "reversi-look-inside",
+                                                 "reversi-games",
+                                                 "reversi-clip",
                                                  "ui-launcher",
                                                  "ui-settings",
                                                  "ui-debug-menu",
@@ -457,7 +462,7 @@ TEST_CASE("the UI study's screenshots are named study-, and each is on its page 
     CHECK(capture::select_scenes(one).size() == 1);
 }
 
-TEST_CASE("the end screen, the labs' explain mode and Dotio's HUD grips are rendered only by name") {
+TEST_CASE("the end screen, explain mode, Dotio's HUD grips and Reversi's film are rendered only by name") {
     std::vector<std::string_view> names;
     for (const auto &scene : capture::scenes())
         if (scene.gallery == capture::Gallery::style) {
@@ -466,8 +471,10 @@ TEST_CASE("the end screen, the labs' explain mode and Dotio's HUD grips are rend
             names.push_back(scene.name);
         }
     CHECK(names == std::vector<std::string_view>{
-                       "dotio-end-screen-clip", "dotio-hud-grips-clip", "demo-explain-clip",
-                       "i4sim-explain-clip", "dotio-explain-clip", "evo-explain-brain", "evo-explain-camp"});
+                       "dotio-end-screen-clip", "dotio-hud-grips-clip", "reversi-turn-clip",
+                       "reversi-take-back-clip", "reversi-inside-clip", "reversi-ladder-clip",
+                       "reversi-look-back-clip", "demo-explain-clip", "i4sim-explain-clip",
+                       "dotio-explain-clip", "evo-explain-brain", "evo-explain-camp"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
 }
 

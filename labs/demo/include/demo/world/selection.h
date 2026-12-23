@@ -17,6 +17,7 @@ class Selection {
     std::optional<kinetra::Vec2> home() const { return home_; }
 
     bool pick(std::span<const Agent> agents, const BodyStore &bodies, kinetra::Vec2 point);
+    void choose(const Agent &agent) { home_ = agent.home(); }
     void clear() { home_.reset(); }
     void translate(kinetra::Vec2 offset) {
         if (home_ && offset.x != 0)

@@ -687,11 +687,25 @@ why: The panel pauses the run while it is open.
 try: Open it while two movers meet; the scene waits.
 ```
 
+```card id=i4sim.settings.gif_button
+title: GIF button
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you watch, so you press after something has happened.
+try: Press it and read in the note where the file is.
+```
+
 ```card id=i4sim.settings.debug_button
 title: Debug button
 what: Shows or hides the debug menu, as Shift + Ctrl does.
 why: The menu changes the view and the settings, never the blueprint.
 try: Open it and switch a layer on.
+```
+
+```card id=i4sim.settings.view
+title: View
+what: Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.
+why: Only the camera moves; the movers run the same in every view.
+try: Press TAB to see a producer stand above the movers beside it.
 ```
 
 ```card id=i4sim.settings.statistics

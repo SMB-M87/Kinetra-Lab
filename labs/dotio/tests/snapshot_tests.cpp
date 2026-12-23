@@ -160,14 +160,32 @@ TEST_CASE("a dotio snapshot refuses what is not one, and a state that does not f
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
                                      "kinetra-snapshot 1 demo 1 tick 200 fingerprint 0000000000000000")),
                     std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 2")), std::runtime_error);
+    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 999 9 0")), std::runtime_error);
     CHECK_THROWS_AS(restored(text.substr(0, text.size() / 2)), std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
-                                     "kinetra-snapshot 1 dotio 1 tick 200 fingerprint 0123456789abcdef")),
-                    std::runtime_error);
+    CHECK_THROWS_WITH_AS(
+        restored(changed("kinetra-snapshot", "kinetra-snapshot 1 dotio " + std::to_string(snapshot_version) +
+                                                 " tick 200 fingerprint 0123456789abcdef")),
+        "Restored dotio state at tick 200 does not match its stored fingerprint", std::runtime_error);
     CHECK_THROWS_AS(restored(changed("decide", "decide 3 0")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("arrows", "arrows 666")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("pursuit.line", "pursuit.line 1 999999")), std::runtime_error);
+}
+
+TEST_CASE("a dotio snapshot saved before the full-table flag is refused by its version (#1411)") {
+    const Application run(9);
+    const auto text = snapshot_of(run);
+    const auto as_version_1 = [&](const std::string &tag) {
+        const auto version = text.find(tag);
+        REQUIRE(version != std::string::npos);
+        const auto from = version + tag.size();
+        return text.substr(0, from) + "1" + text.substr(text.find(' ', from));
+    };
+    CHECK_NOTHROW(restored(text));
+    CHECK_THROWS_WITH_AS(restored(as_version_1("kinetra-snapshot 1 dotio ")),
+                         doctest::Contains("Dotio snapshot version 1 is not supported"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(as_version_1("dotio-state ")),
+                         doctest::Contains("Invalid dotio state: version 1 is not supported"),
+                         std::runtime_error);
 }
 
 namespace {
