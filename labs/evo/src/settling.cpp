@@ -836,10 +836,8 @@ void World::ripen_fields() {
             field.ripe_due = 0;
             continue;
         }
-        if (!plants_) {
-            food_.push_back(disc_point(field.center, settings_.field_radius));
-            food_by_hand_.push_back(0);
-        }
+        if (!plants_)
+            lay_food(disc_point(field.center, settings_.field_radius), FoodSource::steady);
         --field.seeds;
         const bool engine = camp.engine && camp.fire && camp.metal > 0;
         field.ripe_due += settings_.ripen_seconds * (engine ? settings_.engine_ripen : 1);

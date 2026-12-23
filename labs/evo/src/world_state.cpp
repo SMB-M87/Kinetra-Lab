@@ -776,8 +776,7 @@ PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
 
 void World::store(std::ostream &out) const {
     const bool flow = plants_.has_value();
-    const bool with_hand_food =
-        std::ranges::any_of(food_by_hand_, [](std::uint8_t by_hand) { return by_hand != 0; });
+    const bool with_hand_food = std::ranges::find(food_sources_, FoodSource::hand) != food_sources_.end();
     const bool with_hand_fires = tally_.hand_fires > 0;
     const auto plain = [](const auto &holder) {
         return holder.body == Body{} && usual(holder.temperament) && usual(holder.mutation);
@@ -895,7 +894,9 @@ void World::store(std::ostream &out) const {
         Row row(out, "p");
         row.point(food_[piece]);
         if (with_hand_food || with_genes)
-            row.whole(food_by_hand_[piece]);
+            row.whole(static_cast<unsigned>(ground_ || food_sources_[piece] == FoodSource::hand
+                                                ? food_sources_[piece]
+                                                : FoodSource::grown));
     }
     Row(out, "patches").whole(patches_.size());
     for (const auto &patch : patches_) {
@@ -1139,12 +1140,13 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     for (auto &creature : creatures)
         creature = creature_of(in, with_genes, held, has_river(settings.habitat));
     std::vector<kinetra::Vec2> food(count_of(in, "food"));
-    std::vector<std::uint8_t> food_by_hand(food.size());
+    std::vector<FoodSource> food_sources(food.size());
+    const auto last_source = version >= layers_version ? FoodSource::steady : FoodSource::hand;
     for (std::size_t piece = 0; piece < food.size(); ++piece) {
         Line line(in, "p");
         food[piece] = line.point();
         if (version >= hand_food_version)
-            food_by_hand[piece] = line.flag() ? 1 : 0;
+            food_sources[piece] = line.as<FoodSource>(static_cast<std::uint64_t>(last_source));
     }
     std::vector<Patch> patches(count_of(in, "patches"));
     for (auto &patch : patches) {
@@ -1281,7 +1283,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.founders_ = std::move(founders);
     world.creatures_ = std::move(creatures);
     world.food_ = std::move(food);
-    world.food_by_hand_ = std::move(food_by_hand);
+    world.food_sources_ = std::move(food_sources);
     world.patches_ = std::move(patches);
     world.stones_ = std::move(stones);
     world.materials_ = std::move(materials);

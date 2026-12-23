@@ -79,13 +79,67 @@ std::string with_cells(const std::string &text, const std::vector<std::array<int
     return changed(text, "\nground 0\n", lines);
 }
 
+std::string without_ground(std::string text) {
+    const auto cut = [&](std::string_view from, std::string_view to) {
+        const auto first = text.find(from);
+        REQUIRE(first != std::string::npos);
+        text.erase(first, text.find(to, first) - first);
+    };
+    cut("evo-world", "\n");
+    if (text.find("\nlayers ") == std::string::npos)
+        return text;
+    cut("\nlayers ", "\nsquares ");
+    cut("\nground ", "\nstream ");
+    text.erase(text.rfind("\nstream "));
+    text += "\nend\n";
+    for (auto piece = text.find("\np "); piece != std::string::npos; piece = text.find("\np ", piece + 1)) {
+        const auto source = text.find('\n', piece + 1) - 1;
+        if (text[source] == '2')
+            text[source] = '0';
+    }
+    return text;
+}
+
+std::string line_of(const std::string &text, const std::string &name) {
+    const auto first = text.find('\n' + name + ' ');
+    REQUIRE(first != std::string::npos);
+    return text.substr(first + 1, text.find('\n', first + 1) - first - 1);
+}
+
+struct Peopled {
+    evo::WorldSettings settings;
+    std::vector<evo::Founder> founders;
+};
+
+Peopled peopled(evo::Habitat habitat) {
+    Peopled world{{}, grazers()};
+    world.settings.habitat = habitat;
+    world.settings.settling = true;
+    world.settings.founders = 16;
+    world.settings.ground.recovery_seconds = 200;
+    world.settings.ground.feet = 1.5f;
+    if (habitat == evo::Habitat::rift) {
+        world.settings.founders = world.settings.population_limit = 96;
+        world.settings.rest_cost = world.settings.speed_cost = 0;
+        world.founders = {{evo::testing::steady(0.9f, 0), 0}};
+    }
+    return world;
+}
+
+float worn_ground(const evo::World &world) {
+    const auto &cells = world.ground()->state().cells;
+    return std::accumulate(cells.begin(), cells.end(), 0.f,
+                           [](float sum, const auto &cell) { return sum + 1 - cell.second; });
+}
+
 struct Site {
     kinetra::Vec2 center;
     bool fire{}, field{}, kiln{};
 };
 
-evo::World with_camp(const evo::WorldSettings &settings, const Site &site, float worn = 1) {
-    const evo::World world(settings, 3, still());
+evo::World with_camp(const evo::WorldSettings &settings, const Site &site, float worn = 1,
+                     const std::vector<evo::Founder> &founders = still()) {
+    const evo::World world(settings, 3, founders);
     std::string camp = "\ncamps 1\nk " + hex(site.center.x) + ' ' + hex(site.center.y) + " 0 12 12 1 " +
                        (site.fire ? "1 " : "0 ") + hex(1000) + " 0 0";
     for (std::size_t hut = 0; hut < evo::hut_limit; ++hut)
@@ -305,21 +359,6 @@ TEST_CASE("a watched ground wears, and the world is the one without it (#632)") 
     settings.food_per_second = 8;
     settings.settling = true;
     settings.rescue_below = 6;
-    const auto same = [](std::string text) {
-        const auto cut = [&](std::string_view from, std::string_view to) {
-            const auto first = text.find(from);
-            REQUIRE(first != std::string::npos);
-            text.erase(first, text.find(to, first) - first);
-        };
-        cut("evo-world", "\n");
-        if (text.find("\nlayers ") != std::string::npos) {
-            cut("\nlayers ", "\nsquares ");
-            cut("\nground ", "\nstream ");
-            text.erase(text.rfind("\nstream "));
-            text += "\nend\n";
-        }
-        return text;
-    };
     evo::World off(settings, 8, grazers()),
         watched(with_ground(settings, evo::GroundMode::watch), 8, grazers());
     auto rules = off.rules();
@@ -331,7 +370,7 @@ TEST_CASE("a watched ground wears, and the world is the one without it (#632)") 
         run(off, 3600);
         run(watched, 3600);
         worn = std::max(worn, watched.ground()->survey().worn);
-        REQUIRE(same(stored(watched)) == same(stored(off)));
+        REQUIRE(without_ground(stored(watched)) == without_ground(stored(off)));
     }
     CHECK(off.tally().eaten > 500);
     CHECK(worn > 0);
@@ -786,4 +825,94 @@ TEST_CASE(
         return line.find("\"of\":\"tribe\"") != std::string::npos &&
                line.find("\"grazers\":null") == std::string::npos;
     }));
+}
+
+TEST_CASE("a piece from a field wears the same at every share of the food, also after the world is stored "
+          "(#632)") {
+    for (const auto mode : {evo::GroundMode::watch, evo::GroundMode::on}) {
+        CAPTURE(evo::ground_mode_name(mode));
+        auto settings = camp_ground(mode);
+        settings.food_per_second = 0.01f;
+        settings.ground.recovery_seconds = 1e4f;
+        settings.ground.balance = 3;
+        const auto beside = evo::World(settings, 3, grazers()).creatures()[0].position;
+        const auto fed = [&](float share, bool again) {
+            auto world = with_camp(settings, {beside, false, true}, 1, grazers());
+            auto rules = world.rules();
+            rules.food_share = share;
+            world.set_rules(rules);
+            for (int tick = 0; tick < 600 && world.food().empty(); ++tick)
+                world.tick();
+            REQUIRE(world.food().size() == 1);
+            REQUIRE(world.tally().ripened == 1);
+            CHECK(line_of(stored(world), "p").ends_with(" 2"));
+            if (again)
+                world = restored(stored(world), settings);
+            run(world, 20 * 60);
+            REQUIRE(world.tally().eaten > 2);
+            CHECK(worn_ground(world) ==
+                  doctest::Approx(static_cast<float>(world.tally().eaten) * world.ground()->meal(1))
+                      .epsilon(0.02)
+                      .scale(0));
+            return world.ground()->state().cells;
+        };
+        const auto ordinary = fed(1, false);
+        for (const float share : {0.5f, 0.1f, 0.f})
+            for (const bool again : {false, true}) {
+                CAPTURE(share);
+                CAPTURE(again);
+                CHECK(fed(share, again) == ordinary);
+            }
+    }
+}
+
+TEST_CASE("a store beyond the rift wears as an ordinary meal, though no food grows (#632)") {
+    auto settings = untouched(with_ground(peopled(evo::Habitat::rift).settings, evo::GroundMode::watch));
+    settings.food_per_second = 0.001f;
+    settings.ground.recovery_seconds = 1e6f;
+    evo::World world(settings, 8, peopled(evo::Habitat::rift).founders);
+    auto rules = world.rules();
+    rules.food_share = 0;
+    world.set_rules(rules);
+    for (int tick = 0; tick < 1800 && !world.beyond_rift(); ++tick)
+        world.tick();
+    REQUIRE(world.beyond_rift());
+    CHECK(world.ground()->state().cells.empty());
+    const auto beyond = [&] {
+        return std::ranges::count_if(
+            world.food(), [&](kinetra::Vec2 piece) { return piece.x > world.beyond_rift()->min.x; });
+    };
+    const auto store = beyond();
+    REQUIRE(store == settings.food_at_start / 4);
+    run(world, 600);
+    REQUIRE(beyond() < store);
+    CHECK(worn_ground(world) ==
+          doctest::Approx(static_cast<float>(store - beyond()) * world.ground()->meal(1))
+              .epsilon(0.01)
+              .scale(0));
+}
+
+TEST_CASE("only a world with a ground stores where its food came from (#632)") {
+    const auto ripened = [](evo::GroundMode mode) {
+        auto world = with_camp(camp_ground(mode), {here, false, true});
+        auto rules = world.rules();
+        rules.food_share = 0.5f;
+        world.set_rules(rules);
+        run(world, 4 * 60);
+        REQUIRE(world.food().size() == 1);
+        return stored(world);
+    };
+    const auto off = ripened(evo::GroundMode::off), watched = ripened(evo::GroundMode::watch);
+    CHECK(off.starts_with("evo-world 10\n"));
+    CHECK(line_of(off, "p").ends_with(" 0"));
+    CHECK(line_of(watched, "p").ends_with(" 2"));
+    CHECK(without_ground(watched) == without_ground(off));
+    const auto from = [](const std::string &text, char source) {
+        auto piece = line_of(text, "p");
+        const auto before = piece;
+        piece.back() = source;
+        return changed(text, before, piece);
+    };
+    CHECK_THROWS_AS(restored(from(off, '2'), {}), std::runtime_error);
+    CHECK_THROWS_AS(restored(from(watched, '3'), {}), std::runtime_error);
 }

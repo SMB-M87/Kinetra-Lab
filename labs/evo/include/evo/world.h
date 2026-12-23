@@ -378,6 +378,8 @@ class World {
     World(const WorldSettings &settings, Restored);
     void rebuild_obstacles();
 
+    enum class FoodSource : std::uint8_t { grown, hand, steady };
+
     TickPipeline tick_;
     WorldSettings settings_;
     WorldRules rules_;
@@ -385,7 +387,7 @@ class World {
     std::vector<Founder> founders_;
     std::vector<Creature> creatures_;
     std::vector<kinetra::Vec2> food_;
-    std::vector<std::uint8_t> food_by_hand_;
+    std::vector<FoodSource> food_sources_;
     std::vector<Patch> patches_;
     std::size_t next_patch_{};
     std::vector<kinetra::Vec2> stones_;
@@ -512,6 +514,7 @@ class World {
     std::vector<PlantMark> plant_marks() const;
     bool in_gate(kinetra::Vec2 point, float margin) const;
     void grow_piece();
+    void lay_food(kinetra::Vec2 point, FoodSource source);
     void wear_ground();
     float field_pace(kinetra::Vec2 field) const;
     kinetra::Vec2 patch_point(const Patch &patch);
