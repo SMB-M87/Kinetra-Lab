@@ -2,6 +2,7 @@
 
 #include "skatepark/look.h"
 #include "skatepark/pieces.h"
+#include "skatepark/presentation/paints.h"
 
 #include <kinetra/view/sky_light.h>
 
@@ -64,7 +65,8 @@ kinetra::Color dimmed(kinetra::Color color, float share) {
 template <class Shapes> std::optional<kinetra::Aabb3> around(const Shapes &shapes) {
     std::optional<kinetra::Aabb3> box;
     for (const auto &shape : shapes)
-        for (const auto &[at, normal] : shape.mesh.mesh.vertices) {
+        for (const auto &vertex : shape.mesh.mesh.vertices) {
+            const auto at = kinetra::to_world(shape.pose, vertex.position);
             if (!box)
                 box = {at, at};
             box->min = {std::min(box->min.x, at.x), std::min(box->min.y, at.y), std::min(box->min.z, at.z)};
@@ -79,6 +81,38 @@ bool shades(const kinetra::Aabb3 &one, const kinetra::Aabb3 &other) {
            one.min.y < other.max.y + reach && other.min.y < one.max.y + reach;
 }
 
+kinetra::SurfaceMesh seen_from(const kinetra::Pose &pose, kinetra::SurfaceMesh mesh) {
+    for (auto &[position, normal] : mesh.mesh.vertices) {
+        position = kinetra::to_local(pose, position);
+        normal = kinetra::to_local({{}, pose.rotation}, normal);
+    }
+    return mesh;
+}
+
+kinetra::Mural seen_from(const kinetra::Pose &pose, kinetra::Mural mural) {
+    mural.center = kinetra::to_local(pose, mural.center);
+    mural.across = kinetra::to_local({{}, pose.rotation}, mural.across);
+    mural.up = kinetra::to_local({{}, pose.rotation}, mural.up);
+    return mural;
+}
+
+kinetra::Pose along_length(const Part &part, std::size_t which, kinetra::Pose pose) {
+    if (part.kind != PartKind::down_rail || which != 0)
+        return pose;
+    const auto box = extent(part);
+    const Vec3 down{box.max.x - box.min.x, 0, -part.sizes[Size::drop]};
+    const auto turned = skatepark::pose(part).rotation;
+    pose.rotation = kinetra::rotation_between({1, 0, 0}, kinetra::normalized(kinetra::rotated(down, turned)));
+    return pose;
+}
+
+std::size_t facing(const std::vector<Paint> &paints, Vec3 normal) {
+    std::size_t each = 0;
+    while (each < paints.size() && kinetra::dot(paints[each].toward, normal) < paints[each].straight)
+        ++each;
+    return each;
+}
+
 std::size_t slabs_in(float length) {
     std::size_t slabs = 1;
     while (length / static_cast<float>(slabs) > slab_side)
@@ -88,20 +122,10 @@ std::size_t slabs_in(float length) {
 
 }
 
-kinetra::Daylight daylight() {
-    return {.toward_sun = {look::sun_east, look::sun_north, look::sun_up},
-            .sun = look::toward_sun_color,
-            .sun_strength = look::sun_strength,
-            .zenith = look::zenith,
-            .horizon = look::horizon,
-            .ground = look::ground_light,
-            .sky_strength = look::sky_strength,
-            .haze = {.begins = look::haze_begins, .full = look::haze_full}};
-}
-
 ParkModel::ParkModel(const Park &park) : directions_(kinetra::sky_directions(look::sky_directions)) {
     for (const auto &part : park) {
         starts_.push_back(shapes_.size());
+        std::size_t which = 0;
         for (const auto &each : solids(part)) {
             const bool tube = std::holds_alternative<kinetra::Tube>(each.solid.shape());
             const bool field = std::holds_alternative<kinetra::Field>(each.solid.shape());
@@ -109,12 +133,12 @@ ParkModel::ParkModel(const Park &park) : directions_(kinetra::sky_directions(loo
             if (!tube && part.kind != PartKind::ground)
                 fineness.longest_edge = field ? look::grass_shade_every : look::shade_every;
             const auto mesh = without_underside(kinetra::surface_mesh(each.solid, fineness));
-            const auto color = look::color(each.surface);
+            const auto surface = look::surface(each.surface);
             if (part.kind == PartKind::ground) {
-                add(kept(mesh, [](const Triangle &side) { return side.normal.z < level_enough; }), color);
-                add_slabs(part, color);
+                add(kept(mesh, [](const Triangle &side) { return side.normal.z < level_enough; }), surface);
+                add_slabs(part, surface);
             } else {
-                add(mesh, color);
+                add_painted(part, which++, each.solid, mesh, surface);
             }
         }
     }
@@ -122,16 +146,47 @@ ParkModel::ParkModel(const Park &park) : directions_(kinetra::sky_directions(loo
     add_land(park);
 }
 
-void ParkModel::add(kinetra::SurfaceMesh mesh, kinetra::Color color) {
-    pieces_.push_back({.mesh = std::make_shared<kinetra::LitMesh>(mesh), .surface = {.color = color}});
-    shapes_.push_back({std::move(mesh), color, {}});
+void ParkModel::add(kinetra::SurfaceMesh mesh, const kinetra::Surface &surface, const kinetra::Pose &pose) {
+    if (mesh.mesh.indices.empty())
+        return;
+    pieces_.push_back({.mesh = std::make_shared<kinetra::LitMesh>(mesh), .surface = surface, .pose = pose});
+    shapes_.push_back({std::move(mesh), pose, {}});
 }
 
-void ParkModel::add_slabs(const Part &part, kinetra::Color color) {
+void ParkModel::add_painted(const Part &part, std::size_t which, const kinetra::Solid &solid,
+                            const kinetra::SurfaceMesh &mesh, const kinetra::Surface &surface) {
+    if (surface.material == kinetra::Material::metal || surface.material == kinetra::Material::wood) {
+        auto along = surface;
+        const auto grain = along_length(part, which, solid.pose());
+        if (const auto mural = coping_paint(part, solid))
+            along.mural = seen_from(grain, *mural);
+        add(seen_from(grain, mesh), along, grain);
+        return;
+    }
+    const auto paints = part_paints(part, which);
+    if (paints.empty())
+        add(mesh, surface);
+    for (std::size_t each = 0; each < paints.size(); ++each) {
+        auto painted = surface;
+        painted.mural = paints[each].mural;
+        add(kept(mesh, [&](const Triangle &side) { return facing(paints, side.normal) == each; }), painted);
+    }
+    if (!paints.empty())
+        add(kept(mesh, [&](const Triangle &side) { return facing(paints, side.normal) == paints.size(); }),
+            surface);
+}
+
+void ParkModel::add_slabs(const Part &part, const kinetra::Surface &surface) {
     const auto box = extent(part);
     const auto across = slabs_in(box.max.x - box.min.x), along = slabs_in(box.max.y - box.min.y);
     const Vec3 half{(box.max.x - box.min.x) / static_cast<float>(2 * across),
                     (box.max.y - box.min.y) / static_cast<float>(2 * along), ground_depth / 2};
+    auto plain = surface;
+    if (const auto paints = part_paints(part, 0); !paints.empty())
+        plain.mural = paints.front().mural;
+    auto darker = plain;
+    if (part.surface == Surface::asphalt)
+        darker.color = dimmed(surface.color, look::slab_shade);
     for (std::size_t row = 0; row < along; ++row)
         for (std::size_t column = 0; column < across; ++column) {
             const Vec3 middle{box.min.x + half.x * static_cast<float>(2 * column + 1),
@@ -139,10 +194,7 @@ void ParkModel::add_slabs(const Part &part, kinetra::Color color) {
             const kinetra::Solid slab{kinetra::box_block(half), {middle, {}}};
             const auto top = kept(kinetra::surface_mesh(slab, {look::detail, look::shade_every}),
                                   [](const Triangle &each) { return each.normal.z > level_enough; });
-            add(kinetra::placed_mesh(top, pose(part)),
-                part.surface != Surface::asphalt || (row + column) % 2 == 0
-                    ? color
-                    : dimmed(color, look::slab_shade));
+            add(kinetra::placed_mesh(top, pose(part)), (row + column) % 2 == 0 ? plain : darker);
         }
 }
 
@@ -150,7 +202,7 @@ void ParkModel::add_land(const Park &park) {
     for (const auto &each : land_around(park))
         add(kept(kinetra::surface_mesh(each, {.deviation = look::detail}),
                  [](const Triangle &side) { return side.normal.z > level_enough; }),
-            look::grass);
+            look::surface(Surface::grass));
 }
 
 std::size_t ParkModel::triangles() const {
@@ -166,8 +218,11 @@ bool ParkModel::shade(const kinetra::SolidScene &scene, std::size_t vertices) {
     while (vertices > 0 && !shaded()) {
         auto &shape = shapes_[part_];
         const auto left = std::span(shape.mesh.mesh.vertices).subspan(shape.sky.size());
-        const auto now = left.first(std::min(vertices, left.size()));
-        const auto seen = kinetra::sky_seen(scene, now, directions_);
+        std::vector<kinetra::MeshVertex> now;
+        for (const auto &[position, normal] : left.first(std::min(vertices, left.size())))
+            now.push_back(
+                {kinetra::to_world(shape.pose, position), kinetra::rotated(normal, shape.pose.rotation)});
+        const auto seen = kinetra::sky_seen(scene, now, directions_, look::sky_reach);
         shape.sky.insert(shape.sky.end(), seen.begin(), seen.end());
         vertices -= now.size();
         if (now.size() == left.size())
