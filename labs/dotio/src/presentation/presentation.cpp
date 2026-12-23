@@ -2,6 +2,7 @@
 #include "dotio/ai/wander.h"
 #include "dotio/picking.h"
 #include "dotio/presentation/feedback.h"
+#include "dotio/presentation/ghost_view.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/theme.h"
 #include "kinetra_lab/input.h"
@@ -310,10 +311,11 @@ Vec2 drawn_camera_shift(Application &application) {
 namespace {
 class WorldDrawing {
   public:
-    WorldDrawing(Runtime &runtime, Application &application, SceneView view, float player_scale)
+    WorldDrawing(Runtime &runtime, Application &application, SceneView view, float player_scale,
+                 const Ghost *ghost)
         : runtime_(runtime), application_(application), world_(application.simulation()),
           layers_(application.layers), eye_(runtime.camera, view), renderer_(runtime, eye_),
-          player_scale_(player_scale), offset_(world_.world_offset()),
+          player_scale_(player_scale), ghost_(ghost), offset_(world_.world_offset()),
           player_top_speed_(world_.get_player().settling_speed(world_.get_player().speed)),
           debug_(application.debug), aids_(debug_ && layers_.selected(Layer::aids)) {
         if (aids_ && layers_.selected(Layer::encounter))
@@ -329,6 +331,12 @@ class WorldDrawing {
                     draw_under_bodies();
                 draw_gifts(run);
                 draw_crates(run);
+                if (ghost_ && run.floor)
+                    draw_ghost_trail(runtime_, *ghost_, offset_);
+                if (ghost_ && run.solids)
+                    draw_ghost_body(runtime_, *ghost_, offset_);
+                if (ghost_ && run.over)
+                    draw_ghost_ring(runtime_, *ghost_, offset_);
                 draw_bodies(run);
                 if (run.over)
                     draw_over_bodies();
@@ -625,14 +633,16 @@ class WorldDrawing {
     const SceneCamera eye_;
     const RuntimeRenderer renderer_;
     const float player_scale_;
+    const Ghost *ghost_;
     const Vec2 offset_;
     const float player_top_speed_;
     const bool debug_, aids_;
     std::vector<kinetra::PassingPlanState> plans_;
 };
 
-void draw_world(Runtime &runtime, Application &application, SceneView view, float player_scale = 1) {
-    WorldDrawing(runtime, application, view, player_scale).draw();
+void draw_world(Runtime &runtime, Application &application, SceneView view, float player_scale = 1,
+                const Ghost *ghost = nullptr) {
+    WorldDrawing(runtime, application, view, player_scale, ghost).draw();
 }
 }
 
@@ -695,10 +705,25 @@ void draw_gift_label(Runtime &runtime, const Simulation &world, const Feedback &
 }
 }
 
+namespace {
+std::string shown_standing(const Ghost &ghost, const Feedback *feedback) {
+    return feedback && feedback->pop().started() ? std::string() : ghost_standing(ghost.kills_ahead());
+}
+
+GhostText ghost_line_place(Application &application, const ui::Theme &theme, const Camera2D &camera,
+                           float text_width, bool inspecting, const ui::TouchControls<Action> *controls,
+                           const HudPlaces &places, SceneView view) {
+    const auto place = moment_text_layout(application, theme, camera, text_width, inspecting, controls,
+                                          places, view, ghost_text);
+    const Vec2 size = Vec2{text_width, font::cap_height} * place.scale;
+    return {{place.center - size / 2, size}, place.scale};
+}
+}
+
 void render(Runtime &runtime, Application &application, const SettingsOverlay &settings,
             const DebugMenu &menu, const InspectorView *inspector,
             const std::function<void(const Camera2D &)> &on_top, const ui::TouchControls<Action> *controls,
-            const HudPlaces &places, const Feedback *feedback, SceneView view) {
+            const HudPlaces &places, const Feedback *feedback, SceneView view, const Ghost *ghost) {
     auto &world = application.simulation();
     const auto shift = drawn_camera_shift(application);
     const auto snapshot = inspector && !settings.visible() ? application.inspect_enemy() : std::nullopt;
@@ -709,7 +734,7 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
         const auto &theme = runtime.theme();
         {
             const kinetra::ScopedShake shaken(runtime, feedback->shake());
-            draw_world(runtime, application, view, feedback->swell().scale(theme.motion));
+            draw_world(runtime, application, view, feedback->swell().scale(theme.motion), ghost);
             draw_moments(runtime, world, *feedback, view);
         }
         auto hurt = feedback_color::hurt;
@@ -725,7 +750,19 @@ void render(Runtime &runtime, Application &application, const SettingsOverlay &s
                                    theme.colors.accent);
         }
     } else {
-        draw_world(runtime, application, view);
+        draw_world(runtime, application, view, 1, ghost);
+    }
+    if (ghost && ghost->shown()) {
+        draw_ghost_label(runtime, *ghost, world.world_offset(), view);
+        const auto standing = shown_standing(*ghost, feedback);
+        if (!standing.empty()) {
+            const auto place = ghost_line_place(application, runtime.theme(), runtime.camera,
+                                                kinetra::drawn_text_width(runtime, standing),
+                                                snapshot.has_value(), controls, places, view);
+            kinetra::draw_text(runtime, standing, place.area.corner, place.scale,
+                               ghost->kills_ahead() > 0 ? ghost_ahead_color : ghost_behind_color,
+                               {.outline = dotio::state_color::floor, .outline_width = ghost_outline});
+        }
     }
     const auto &player = world.get_player();
     const auto hud = hud_layout(application, runtime.camera.viewport, controls, places);
@@ -867,12 +904,13 @@ HudLayout hud_layout(Application &application, Vec2 viewport, const ui::TouchCon
 MomentTextLayout moment_text_layout(Application &application, const ui::Theme &theme, const Camera2D &camera,
                                     float text_width, bool inspecting,
                                     const ui::TouchControls<Action> *controls, const HudPlaces &places,
-                                    SceneView view) {
+                                    SceneView view, MomentTextStyle style) {
     constexpr float widest_share = 0.6f, row_step = 4;
     const Vec2 viewport = camera.viewport;
     const float window_scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
-    const float scale = text_width > 0 ? std::min(2 * window_scale, widest_share * viewport.x / text_width)
-                                       : 2 * window_scale;
+    const float scale = text_width > 0
+                            ? std::min(style.scale * window_scale, widest_share * viewport.x / text_width)
+                            : style.scale * window_scale;
     const Vec2 size = Vec2{text_width, font::cap_height} * scale;
     const float gap = theme.metrics.padding * window_scale;
 
@@ -903,7 +941,8 @@ MomentTextLayout moment_text_layout(Application &application, const ui::Theme &t
                    other.left() < text.right() && text.top() < other.bottom() && other.top() < text.bottom();
         });
     };
-    const float highest = SettingsOverlay::toolbar_height + gap + size.y / 2;
+    const float highest =
+        std::max(SettingsOverlay::toolbar_height + gap + size.y / 2, style.highest_share * viewport.y);
     const float lowest = std::max(highest, viewport.y / 3 - size.y / 2);
     for (float y = highest; y <= lowest; y += row_step)
         if (free(y))
@@ -925,7 +964,8 @@ std::string_view state_card(const Enemy &enemy) {
 
 void explain_screen(ui::Frame &frame, Application &application, const SettingsOverlay &settings,
                     const DebugMenu &menu, const InspectorView *inspector, const Camera2D &camera,
-                    const ui::TouchControls<Action> *controls, const HudPlaces &places, SceneView view) {
+                    const ui::TouchControls<Action> *controls, const HudPlaces &places, SceneView view,
+                    const Ghost *ghost, const Feedback *feedback) {
     auto &world = application.simulation();
     const auto circle = [&frame](Vec2 center, float radius, SolidHeight rise, std::string_view card) {
         const std::array core{to_world(center)};
@@ -944,6 +984,8 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
                    gift.kind == GiftKind::mana ? "dotio.object.gift_mana" : "dotio.object.gift_health");
         for (const auto &prop : world.get_objects())
             circle(prop.body.position, prop.body.radius, {0, solid_height::crate}, "dotio.object.crate");
+        if (ghost)
+            explain_ghost(frame, *ghost, world.world_offset());
         for (auto &enemy : world.get_enemies())
             if (enemy.is_active)
                 circle(enemy.body.position, enemy.body.radius, {0, standing_height(enemy)},
@@ -962,6 +1004,21 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
         circle(player.body.position, player.body.radius, {0, solid_height::player}, "dotio.object.player");
     }
     const auto viewport = camera.viewport;
+    const bool inspecting = inspector && !settings.visible() && application.inspect_enemy();
+    if (ghost && ghost->shown()) {
+        const auto width = [&frame](std::string_view text) {
+            return frame.runtime() ? kinetra::drawn_text_width(*frame.runtime(), text)
+                                   : kinetra::text_width(text);
+        };
+        if (const auto label = ghost_label_place(SceneCamera{camera, view}, *ghost, world.world_offset(),
+                                                 width(ghost_label(*ghost))))
+            frame.explain(label->area, "dotio.object.best_run");
+        if (const auto standing = shown_standing(*ghost, feedback); !standing.empty())
+            frame.explain(ghost_line_place(application, frame.theme(), camera, width(standing), inspecting,
+                                           controls, places, view)
+                              .area,
+                          "dotio.hud.best_run");
+    }
     const auto hud = hud_layout(application, viewport, controls, places);
     for (std::size_t i = 0; i < hud.bars.size(); ++i)
         frame.explain(hud.bars[i], bar_cards[i]);
@@ -977,7 +1034,6 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
                            Vec2{2 * states[i].radius, 2 * states[i].radius}},
                           control_cards[i]);
     }
-    const bool inspecting = inspector && !settings.visible() && application.inspect_enemy();
     const auto map = map_layout(application, frame.theme(), viewport, inspecting, places);
     if (map.corner) {
         frame.explain(*map.corner, "dotio.hud.map");

@@ -25,6 +25,7 @@ inline constexpr std::uint64_t replay_snapshot_ticks = 15 * Application::real_ti
 inline constexpr std::size_t replay_frames_per_advance = 900;
 inline constexpr std::uint64_t replay_most_steps = 10 * Application::real_time_ups;
 inline constexpr float replay_widest_view = 65536;
+inline constexpr float replay_longest_go = 1.001f;
 
 struct ReplayMarks {
     std::vector<std::uint64_t> kills;
@@ -87,9 +88,11 @@ struct ReplayOpening {
 ReplayOpening open_replay(std::string_view text);
 std::string replay_refusal_of_version(std::uint32_t version);
 
+enum class ReplaySnapshots { kept, none };
+
 class ReplayPlayer {
   public:
-    explicit ReplayPlayer(OpenedReplay replay);
+    explicit ReplayPlayer(OpenedReplay replay, ReplaySnapshots snapshots = ReplaySnapshots::kept);
     ReplayPlayer(const ReplayPlayer &) = delete;
     ReplayPlayer &operator=(const ReplayPlayer &) = delete;
 
