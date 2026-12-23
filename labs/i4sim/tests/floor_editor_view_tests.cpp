@@ -152,6 +152,48 @@ TEST_CASE("the editor and its run draw through the session at both sizes") {
     }
 }
 
+TEST_CASE("EDIT is drawn in a run, and the line about the stopped run in the editor, at both sizes") {
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        Runtime runtime("i4sim edit a run", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        i4sim::testing::Screen screen(size);
+        const auto draw = [&] {
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            CHECK(glGetError() == GL_NO_ERROR);
+        };
+        const auto shown_in = [&](std::string_view card, Color color) {
+            const auto rect = kinetra_lab::testing::rect_of(*screen.session, card);
+            CAPTURE(card);
+            REQUIRE(rect.has_value());
+            for (float y = rect->top(); y < rect->bottom(); ++y)
+                for (float x = rect->left(); x < rect->right(); ++x)
+                    if (shows_color(runtime, {x, y}, color))
+                        return true;
+            return false;
+        };
+        const auto &colors = i4sim::theme().colors;
+        screen.open_editor();
+        screen.click("i4sim.editor.run");
+        screen.frames(20);
+        screen.input.move_to({size.x / 2, size.y / 2});
+        draw();
+        CHECK_FALSE(shown_in("i4sim.hud.edit", colors.accent));
+        screen.input.move_to(kinetra_lab::testing::rect_of(*screen.session, "i4sim.hud.edit")->center());
+        draw();
+        CHECK(shown_in("i4sim.hud.edit", colors.accent));
+        screen.click("i4sim.hud.edit");
+        draw();
+        CHECK(shown_in("i4sim.editor.stopped", colors.accent));
+        CHECK(shown_in("i4sim.editor.stopped", colors.surface));
+        CHECK(shown_in("i4sim.editor.run", colors.accent));
+    }
+}
+
 TEST_CASE("the start screen shows a picture of your floor, on its card and in its panel, at both sizes") {
     for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
         CAPTURE(size.x);

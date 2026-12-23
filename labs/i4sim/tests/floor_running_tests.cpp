@@ -1,0 +1,399 @@
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/presentation/detail/floor_desk.h"
+#include "i4sim/presentation/detail/hud.h"
+#include "i4sim/presentation/floor_files.h"
+#include "i4sim/presentation/session.h"
+#include "i4sim/presentation/start_cards.h"
+#include "i4sim/simulation/event_log_entry.h"
+#include "i4sim/testing/failing_store.h"
+#include "i4sim/testing/floor_screen.h"
+#include "kinetra_lab/testing/explain_session.h"
+
+#include <kinetra/simulation/log.h>
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace i4sim;
+using i4sim::testing::desktop;
+using i4sim::testing::FailingStore;
+using i4sim::testing::phone;
+using i4sim::testing::Screen;
+using kinetra::Key;
+using kinetra_lab::testing::rect_of;
+using kinetra_lab::testing::shows;
+using kinetra_lab::testing::unexplained;
+
+namespace {
+const std::filesystem::path catalog{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
+const std::filesystem::path plain = catalog / "1680x960+.json";
+const std::filesystem::path scene = catalog / "showcase" / "junction-crossing.json";
+
+struct Hand {
+    Vec2 viewport;
+    bool touch{};
+};
+constexpr std::array hands{Hand{desktop, false}, Hand{desktop, true}, Hand{phone, false}, Hand{phone, true}};
+
+std::shared_ptr<kinetra_lab::Store> memory_store() {
+    return std::make_shared<kinetra_lab::MemoryStore>();
+}
+
+std::vector<FloorFile> kept_in(const std::shared_ptr<kinetra_lab::Store> &store) {
+    return FloorFiles(store).list().floors;
+}
+
+void keep_floor(const std::shared_ptr<kinetra_lab::Store> &store) {
+    FloorFiles files(store);
+    auto file = files.fresh(starting_floor("ANY"));
+    REQUIRE(files.save(file, *file.floor));
+}
+
+std::string bytes_of(const std::filesystem::path &path) {
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), {}};
+}
+
+void run_shipped(Screen &screen, const std::filesystem::path &shipped, bool running = true) {
+    screen.session = create_session(42, catalog, shipped, running, 200, screen.memory);
+    screen.frames(20);
+}
+
+struct Watched {
+    kinetra::Log log{kinetra::LogLevel::info};
+    const kinetra::RingLogSink &ring = log.add_sink<kinetra::RingLogSink>(100000);
+    kinetra_lab::Session &session;
+
+    explicit Watched(kinetra_lab::Session &watched) : session(watched) {
+        session.run_every_due_tick();
+        session.attach_log(&log);
+    }
+    ~Watched() { session.attach_log(nullptr); }
+    Watched(const Watched &) = delete;
+    Watched &operator=(const Watched &) = delete;
+
+    std::uint64_t tick() const { return log.time().tick; }
+    const std::vector<Vec2> &places() const { return session.explained().world_points(); }
+    std::vector<kinetra::LogRecord> events() const {
+        std::vector<kinetra::LogRecord> found;
+        for (auto record : ring.records())
+            if (record.category == events_category) {
+                record.time.frame = 0;
+                found.push_back(std::move(record));
+            }
+        return found;
+    }
+};
+
+void check_same_as_fresh(Screen &screen, const Blueprint &floor) {
+    Watched again(*screen.session);
+    screen.click("i4sim.editor.run");
+    REQUIRE(screen.session->status() == floor.name + " | RUNNING");
+    REQUIRE(again.tick() > 0);
+    CHECK_MESSAGE(again.tick() < 40, "the run starts at tick 0");
+    Screen fresh(screen.camera.viewport);
+    fresh.session = create_floor_session({.run = floor}, 42, catalog, 200, fresh.memory);
+    Watched first(*fresh.session);
+    while (first.tick() < again.tick())
+        fresh.frames(1);
+    for (int look = 0; look < 40; ++look) {
+        CAPTURE(look);
+        REQUIRE(first.tick() == again.tick());
+        REQUIRE(first.places().size() > floor.movers.size());
+        REQUIRE(first.places() == again.places());
+        fresh.frames(30);
+        screen.frames(30);
+    }
+    CHECK(first.tick() > 3000);
+    CHECK(first.events() == again.events());
+}
+}
+
+TEST_CASE("EDIT in a run of the editor's floor goes back to it with its history and selection") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.open_editor();
+        CHECK_FALSE(shows(*screen.session, "i4sim.editor.stopped"));
+        screen.click("i4sim.editor.viper");
+        screen.click("i4sim.editor.delete");
+        screen.click("i4sim.editor.kuka");
+        screen.click("i4sim.editor.run");
+        REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
+        screen.frames(20);
+        CHECK(unexplained(*screen.session) == 0);
+        screen.click("i4sim.hud.edit");
+        CHECK(screen.editing());
+        CHECK(unexplained(*screen.session) == 0);
+        CHECK(shows(*screen.session, "i4sim.editor.stopped"));
+        CHECK(shows(*screen.session, "i4sim.editor.turn"));
+        screen.click("i4sim.editor.close");
+        CHECK(shows(*screen.session, "i4sim.editor.problems"));
+        screen.click("i4sim.editor.undo");
+        CHECK_FALSE(shows(*screen.session, "i4sim.editor.problems"));
+        CHECK(kept_in(store).size() == 1);
+        check_same_as_fresh(screen, *kept_in(store).at(0).floor);
+        screen.click("i4sim.hud.edit");
+        CHECK(screen.editing());
+    }
+}
+
+TEST_CASE("EDIT in a run of a floor of your own opens that floor and saves in it") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        keep_floor(store);
+        const auto before = kept_in(store).at(0);
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.run");
+        REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
+        screen.frames(20);
+        screen.click("i4sim.hud.edit");
+        REQUIRE(screen.editing());
+        CHECK(kept_in(store).at(0).text == before.text);
+        screen.click("i4sim.editor.mover");
+        screen.click("i4sim.editor.delete");
+        const auto kept = kept_in(store);
+        REQUIRE(kept.size() == 1);
+        CHECK(kept[0].entry == before.entry);
+        CHECK(kept[0].floor->movers.size() + 1 == before.floor->movers.size());
+        check_same_as_fresh(screen, *kept[0].floor);
+        screen.input.tap(Key::control);
+        screen.frames();
+        screen.click("i4sim.editor.back");
+        CHECK(screen.editing());
+        CHECK(shows(*screen.session, "i4sim.editor.stopped"));
+        screen.leave_editor();
+        CHECK(screen.session->status() == "Loadscreen");
+        CHECK(kept_in(store).size() == 1);
+    }
+}
+
+TEST_CASE("EDIT in a run of a shipped floor makes a copy at its first change and leaves the file alone") {
+    for (const auto &shipped : {plain, scene})
+        for (const Hand hand : hands) {
+            CAPTURE(shipped.filename().string());
+            CAPTURE(hand.viewport.x);
+            CAPTURE(hand.touch);
+            const auto file = bytes_of(shipped);
+            const auto original = load_blueprint(shipped);
+            const auto store = memory_store();
+            Screen screen(hand.viewport, store);
+            screen.touch = hand.touch;
+            run_shipped(screen, shipped);
+            screen.click("i4sim.hud.edit");
+            REQUIRE(screen.editing());
+            CHECK(unexplained(*screen.session) == 0);
+            CHECK(store->entries().empty());
+            screen.leave_editor();
+            CHECK(screen.session->status() == "Loadscreen");
+            CHECK(store->entries().empty());
+            CHECK_FALSE(shows(*screen.session, "i4sim.screen.own"));
+
+            run_shipped(screen, shipped);
+            screen.click("i4sim.hud.edit");
+            REQUIRE(screen.editing());
+            screen.click("i4sim.editor.undo");
+            CHECK(store->entries().empty());
+            const auto columns = floor_size(original).columns;
+            if (!shows(*screen.session, "i4sim.editor.columns"))
+                screen.click("i4sim.editor.size");
+            screen.click("i4sim.editor.columns", 1);
+            const auto kept = kept_in(store);
+            REQUIRE(kept.size() == 1);
+            CHECK(kept[0].name == "MY FLOOR 1");
+            CHECK(floor_size(*kept[0].floor).columns == columns + 1);
+            CHECK(kept[0].floor->producers.size() == original.producers.size());
+            CHECK(kept[0].floor->movers.size() == original.movers.size());
+            CHECK(bytes_of(shipped) == file);
+        }
+}
+
+TEST_CASE("RUN after EDIT of a shipped floor runs as a fresh start of its copy, without a change too") {
+    auto copy = std::get<Edit>(open_floor(load_blueprint(plain))).floor;
+    copy.name = "MY FLOOR 1";
+    Screen screen(desktop);
+    run_shipped(screen, plain);
+    screen.frames(200);
+    screen.click("i4sim.hud.edit");
+    REQUIRE(screen.editing());
+    check_same_as_fresh(screen, copy);
+}
+
+TEST_CASE("a copy of a running scene says that its scenario is left out") {
+    for (const bool had_scenario : {true, false}) {
+        FloorDesk desk(memory_store());
+        std::optional<FloorEditor> editor;
+        CHECK_FALSE(desk.open_copy(editor, load_blueprint(scene), had_scenario).has_value());
+        REQUIRE(editor.has_value());
+        CHECK(editor->draft().message() == (had_scenario ? "This copy leaves the scenario out" : ""));
+        CHECK(editor->label().kept == FloorKept::untouched);
+    }
+}
+
+TEST_CASE("EDIT before the first tick opens the floor and speaks of no stopped run") {
+    Screen screen(desktop);
+    run_shipped(screen, plain, false);
+    REQUIRE(shows(*screen.session, "i4sim.hud.run"));
+    screen.click("i4sim.hud.edit");
+    CHECK(screen.editing());
+    CHECK_FALSE(shows(*screen.session, "i4sim.editor.stopped"));
+    screen.click("i4sim.editor.run");
+    CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+}
+
+TEST_CASE("the keys work in the editor that EDIT opened, and lead back to the list") {
+    for (const Vec2 viewport : {desktop, phone}) {
+        CAPTURE(viewport.x);
+        const auto store = memory_store();
+        keep_floor(store);
+        const auto movers = kept_in(store).at(0).floor->movers.size();
+        Screen screen(viewport, store);
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.run");
+        screen.frames(10);
+        screen.click("i4sim.hud.edit");
+        REQUIRE(screen.editing());
+        screen.click("i4sim.editor.mover");
+        screen.input.tap(Key::del);
+        screen.frames();
+        CHECK(kept_in(store).at(0).floor->movers.size() + 1 == movers);
+        screen.input.press(Key::control);
+        screen.frames(2);
+        screen.input.tap(Key::z);
+        screen.frames(2);
+        screen.input.release(Key::control);
+        screen.frames(2);
+        CHECK(kept_in(store).at(0).floor->movers.size() == movers);
+        CHECK_FALSE(shows(*screen.session, "i4sim.settings.panel"));
+        screen.leave_editor();
+        CHECK(screen.session->status() == "Loadscreen");
+    }
+}
+
+TEST_CASE("EDIT is there only where a single run stands in the window, and explain mode only reads it") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        Screen screen(hand.viewport);
+        screen.touch = hand.touch;
+        run_shipped(screen, plain);
+        const Vec2 edit = edit_button_rect(kinetra::GifButton::shown).center();
+        const auto still_running = [&] {
+            CHECK_FALSE(shows(*screen.session, "i4sim.hud.edit"));
+            screen.press_at(edit);
+            CHECK(screen.session->status().starts_with("1680x960+"));
+        };
+        REQUIRE(shows(*screen.session, "i4sim.hud.edit"));
+
+        screen.click("i4sim.hud.help");
+        REQUIRE(screen.session->explaining());
+        screen.press_at(edit);
+        CHECK(screen.session->status().starts_with("1680x960+"));
+        screen.click("i4sim.hud.help");
+        REQUIRE_FALSE(screen.session->explaining());
+
+        screen.input.tap(Key::control);
+        screen.frames();
+        REQUIRE(shows(*screen.session, "i4sim.settings.panel"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.hud.edit"));
+        screen.input.tap(Key::control);
+        screen.frames();
+
+        screen.click("i4sim.compare.button");
+        screen.input.tap(Key::enter);
+        screen.frames();
+        REQUIRE(shows(*screen.session, "i4sim.compare.view"));
+        still_running();
+        screen.click("i4sim.compare.button");
+        REQUIRE(shows(*screen.session, "i4sim.hud.edit"));
+
+        screen.input.tap(Key::p);
+        screen.frames(60);
+        REQUIRE(shows(*screen.session, "i4sim.report.screen"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.hud.edit"));
+        screen.input.tap(Key::escape);
+        screen.frames(3);
+        screen.click("i4sim.hud.edit");
+        CHECK(screen.editing());
+    }
+}
+
+TEST_CASE("every button of the top bar stands apart and inside the window") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        Screen screen(hand.viewport);
+        run_shipped(screen, plain);
+        kinetra_lab::testing::check_toolbar(*screen.session,
+                                            {"i4sim.settings.settings_button", "i4sim.hud.help",
+                                             "i4sim.settings.gif_button", "i4sim.settings.debug_button",
+                                             "i4sim.report.button", "i4sim.compare.button", "i4sim.hud.edit"},
+                                            hand.viewport.x);
+    }
+}
+
+TEST_CASE("a change that could not be saved survives RUN, EDIT and leaving") {
+    const auto store = std::make_shared<FailingStore>();
+    Screen screen(desktop, store);
+    run_shipped(screen, plain);
+    screen.click("i4sim.hud.edit");
+    store->fault = FailingStore::Fault::full;
+    screen.click("i4sim.editor.columns", 1);
+    screen.click("i4sim.editor.run");
+    screen.frames(10);
+    screen.click("i4sim.hud.edit");
+    screen.leave_editor();
+    CHECK(store->kept.empty());
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.run");
+    screen.frames(10);
+    screen.click("i4sim.hud.edit");
+    CHECK(screen.editing());
+    screen.leave_editor();
+    REQUIRE(shows(*screen.session, "i4sim.screen.own"));
+    store->fault = FailingStore::Fault::none;
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.edit");
+    screen.leave_editor();
+    const auto kept = kept_in(store);
+    REQUIRE(kept.size() == 1);
+    CHECK(floor_size(*kept[0].floor).columns == floor_size(load_blueprint(plain)).columns + 1);
+}
+
+TEST_CASE("a floor that changed in another window while it ran goes on as a new one") {
+    const auto store = memory_store();
+    keep_floor(store);
+    Screen screen(desktop, store);
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.run");
+    screen.frames(10);
+    FloorFiles elsewhere(store);
+    auto theirs = elsewhere.list().floors.at(0);
+    REQUIRE(elsewhere.save(theirs, std::get<Edit>(delete_piece(*theirs.floor, {PieceKind::mover, 0})).floor));
+    screen.click("i4sim.hud.edit");
+    screen.click("i4sim.editor.viper");
+    screen.click("i4sim.editor.delete");
+    CHECK(screen.session->status() == "Editing | MY FLOOR 2");
+    CHECK(kept_in(store).size() == 2);
+    CHECK(store->read(theirs.entry) == theirs.text);
+}

@@ -35,6 +35,14 @@ std::string counted(std::size_t count, std::string_view one, std::string_view mo
     return std::to_string(count) + " " + std::string(count == 1 ? one : more);
 }
 
+std::string short_clock(double seconds) {
+    std::string text = clock_text(seconds);
+    if (!text.starts_with("0:"))
+        return text;
+    text.erase(0, 2);
+    return text.starts_with('0') ? text.substr(1) : text;
+}
+
 std::vector<std::string> wrapped(std::string_view text, float width, float scale) {
     return ui::wrap_text(theme(), ui::TextRole::body, text, width / scale);
 }
@@ -199,7 +207,7 @@ FloorEditor::FloorEditor(Blueprint floor) : draft_(std::move(floor)), label_{.na
 }
 
 std::string FloorEditor::stopped_text() const {
-    return stopped_at_ ? "The run stopped at " + clock_text(*stopped_at_) + "." : std::string();
+    return stopped_at_ ? "The run stopped at " + short_clock(*stopped_at_) + "." : std::string();
 }
 
 std::string_view FloorEditor::run_label() const {

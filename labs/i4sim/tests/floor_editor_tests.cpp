@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace i4sim;
@@ -108,8 +109,10 @@ void check_controls(const FloorEditor &editor, Vec2 viewport) {
     CAPTURE(viewport.x);
     CAPTURE(viewport.y);
     for (const auto gif : {GifButton::shown, GifButton::hidden}) {
-        const FloorEditorLayout layout(viewport, gif);
+        const auto layout = editor.layout(viewport, gif);
         std::vector<Rect> places{layout.edit, layout.name, layout.floor};
+        if (layout.stopped)
+            places.push_back(*layout.stopped);
         if (layout.wide)
             places.push_back(layout.status);
         const auto controls = editor.controls(viewport, gif);
@@ -163,6 +166,48 @@ TEST_CASE("the controls stay in the window and apart at every size") {
         CHECK(desk.editor.draft().problems().size() == 5);
         check_controls(desk.editor, viewport);
     }
+}
+
+TEST_CASE("the line about the stopped run makes room beside every name, and leaves the rest in place") {
+    for (const Vec2 viewport : {desktop, phone, Vec2{1920, 1080}, Vec2{844, 390}, Vec2{1024, 768},
+                                Vec2{768, 1024}, Vec2{360, 640}, Vec2{320, 568}, Vec2{412, 915}})
+        for (const auto &name : {std::string("MY FLOOR 1"), std::string(30, 'W')}) {
+            FloorEditor editor(starting_floor(name));
+            editor.label({name, "saved until you close the program", FloorKept::lost});
+            const auto before = editor.layout(viewport, GifButton::shown);
+            CHECK_FALSE(before.stopped.has_value());
+            CHECK(editor.stopped_text().empty());
+            CHECK(editor.run_label() == "RUN");
+            editor.run_stopped(42.7);
+            CHECK(editor.stopped_text() == "The run stopped at 0:42.");
+            CHECK(editor.run_label() == "RUN FROM 0:00");
+            check_controls(editor, viewport);
+            const auto after = editor.layout(viewport, GifButton::shown);
+            REQUIRE(after.stopped.has_value());
+            CHECK(after.floor.bottom() == doctest::Approx(before.floor.bottom()));
+            CHECK(after.side.top() == doctest::Approx(before.side.top()));
+            CHECK(after.run.top() == doctest::Approx(before.run.top()));
+            if (after.wide)
+                CHECK(after.floor.size.y == doctest::Approx(before.floor.size.y));
+        }
+}
+
+TEST_CASE("the line about the stopped run reads its time as a clock, and RUN warns about problems first") {
+    FloorEditor editor(starting_floor("MY FLOOR 1"));
+    for (const auto &[seconds, clock] : {std::pair{0.4, "0:00"}, std::pair{59.99, "0:59"},
+                                         std::pair{725.0, "12:05"}, std::pair{3725.0, "1:02:05"}}) {
+        editor.run_stopped(seconds);
+        CHECK(editor.stopped_text() == "The run stopped at " + std::string(clock) + ".");
+    }
+    editor.run_stopped(std::nullopt);
+    CHECK(editor.stopped_text().empty());
+    editor.run_stopped(42);
+    auto floor = starting_floor("MY FLOOR 1");
+    floor.producers.pop_back();
+    FloorEditor broken(floor);
+    broken.run_stopped(42);
+    REQUIRE_FALSE(broken.draft().problems().empty());
+    CHECK(broken.run_label() == "RUN ANYWAY");
 }
 
 TEST_CASE("mouse and touch place, move, draw and undo at both sizes") {
