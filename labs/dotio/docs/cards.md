@@ -69,7 +69,7 @@ try: Keep your distance, count the dots, and collect the large gift it leaves.
 ```card id=dotio.object.hunter
 title: Hunter
 what: It comes for you alone, past enemies, crates and your ally, and never gives up.
-why: It takes six times the hits; the ring shows what is left. Its touch costs 30 health a second.
+why: It takes six times the hits; the ring shows what is left. Its touch costs 20 health a second.
 try: Break its line of sight, shoot it as it rounds a corner, and take the large gift it leaves.
 ```
 

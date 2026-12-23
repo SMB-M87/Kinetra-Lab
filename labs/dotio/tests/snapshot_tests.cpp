@@ -461,6 +461,8 @@ TEST_CASE("a dotio snapshot keeps an announced hunter, a living one and the wait
             CHECK(kept.hunter()->body.radius == Enemy::hunter_radius);
             CHECK(kept.hunter()->hits_remaining == world.hunter()->hits_remaining);
             CHECK(kept.hunter()->full_hits() == world.hunter()->full_hits());
+            CHECK(std::ranges::equal(kept.hunter()->route.route(), world.hunter()->route.route()));
+            CHECK(kept.hunter()->pursuit_goal == world.hunter()->pursuit_goal);
         }
         for (const int end = at + frames; at < end; ++at) {
             frame(*run, view, at);
@@ -481,6 +483,7 @@ TEST_CASE("a dotio snapshot keeps an announced hunter, a living one and the wait
     for (int i = 0; i < 40; ++i)
         frame(*run, view, at++);
     REQUIRE(world.hunter());
+    REQUIRE(world.hunter()->route.following());
     goes_on(300);
     if (auto *hunter = world.hunter())
         hunter->is_active = false;
@@ -506,6 +509,7 @@ TEST_CASE("the dotio fingerprint tells an announced hunter, a living one, its hi
     CHECK(plain != of([](Simulation &world) {
               world.hunter()->states().get_if<Hunt>()->touch_wait = 3;
           }));
+    CHECK(plain != of([](Simulation &world) { world.hunter()->weapon().start_cooldown(7); }));
     Application waiting(42), called(42);
     dotio::testing::call_hunter(called.simulation());
     CHECK(waiting.fingerprint() != called.fingerprint());
@@ -900,6 +904,40 @@ TEST_CASE("a hunter in a copy of a dotio run shoots, strikes and falls in that c
     copied.update_bolts(1);
     CHECK_FALSE(copied.hunter());
     CHECK(state_of(*run) == before);
+}
+
+TEST_CASE("a hunter comes, walks, shoots, strikes and falls with draws of its own stream only (#479)") {
+    Application run(42);
+    auto &world = run.simulation();
+    const auto streams = [&run] {
+        std::istringstream state(state_of(run));
+        std::vector<std::string> lines;
+        for (std::string line; std::getline(state, line);)
+            if (line.starts_with("random."))
+                lines.push_back(line);
+        return lines;
+    };
+    dotio::testing::call_hunter(world);
+    auto &hunter = dotio::testing::send_hunter(world, world.place_of(world.hunts().call()->from));
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = &enemy == &hunter;
+    const auto before = streams();
+    REQUIRE(before.size() >= 9);
+    for (int decision = 0; decision < 2000 && kinetra::length(hunter.body.position - hunter.target) > 40;
+         ++decision) {
+        world.plan_pursuits();
+        hunter.tick();
+        for (int tick = 0; tick < 3; ++tick)
+            world.update_enemies(1, true);
+    }
+    hunter.hits_remaining = 1;
+    world.add_bolt(hunter.body.position - kinetra::Vec2{1, 0}, {1, 0});
+    world.update_bolts(1);
+    REQUIRE_FALSE(world.hunter());
+    const auto after = streams();
+    REQUIRE(after.size() == before.size());
+    for (std::size_t i = 0; i < before.size(); ++i)
+        CHECK((after[i] == before[i] || before[i].starts_with("random.hunter")));
 }
 
 TEST_CASE("an ally freed in a copy of a dotio run is free in that copy only (#480)") {

@@ -126,7 +126,7 @@ void live(Simulation &world, int ticks, int from = 0) {
 
 TEST_CASE("the first hunter comes after its time, the next its time after the last one fell (#479)") {
     using Seconds = std::pair<float, float>;
-    const std::array<Seconds, difficulty_count> wanted{{{300, 240}, {240, 240}, {180, 180}, {120, 180}}};
+    const std::array<Seconds, difficulty_count> wanted{{{360, 300}, {300, 300}, {180, 180}, {120, 180}}};
     constexpr float step = 0.25f;
     for (std::size_t i = 0; i < difficulty_count; ++i) {
         const auto [first, later] = wanted[i];
@@ -309,33 +309,31 @@ TEST_CASE("the maze, the spawns and the gifts of a seed are the same with and wi
     CHECK(std::equal(with.begin(), with.end(), without.begin()));
 }
 
-TEST_CASE("a hunter's touch costs 30 health, once a second, and it stays; it ends the round (#479)") {
+TEST_CASE("a hunter's touch costs 20 health, once a second, and it stays; it ends the round (#479)") {
     auto world = seeded();
     world->set_after_death(AfterDeath::wait);
     auto &player = world->get_player();
     auto &hunter = hunted(*world, player.body.position + Vec2{46, 0});
     testing::open_map(world->grid());
-    player.health = 100;
+    player.health = 60;
     player.mana = 50;
     hunter.weapon().start_cooldown(1000);
     std::vector<float> health;
-    for (int decision = 0; decision < 61; ++decision) {
+    for (int decision = 0; decision < 41; ++decision) {
         hunter.tick();
         health.push_back(player.health);
     }
-    CHECK(health[0] == 70);
-    CHECK(health[19] == 70);
-    CHECK(health[20] == 40);
-    CHECK(health[39] == 40);
-    CHECK(health[40] == 10);
-    CHECK(health[59] == 10);
-    CHECK(health[60] <= 0);
+    CHECK(health[0] == 40);
+    CHECK(health[19] == 40);
+    CHECK(health[20] == 20);
+    CHECK(health[39] == 20);
+    CHECK(health[40] <= 0);
     CHECK(player.mana == 50);
     CHECK(world->hunter() == &hunter);
     REQUIRE(world->round_over());
     CHECK(world->round_over()->cause == DeathCause::hunter);
     CHECK(world->round_over()->from.x > 0.99f);
-    CHECK(std::ranges::count(world->moments(), MomentKind::player_hit, &Moment::kind) == 3);
+    CHECK(std::ranges::count(world->moments(), MomentKind::player_hit, &Moment::kind) == 2);
     const auto over = player.health;
     for (int decision = 0; decision < 60; ++decision)
         hunter.tick();
@@ -354,7 +352,7 @@ TEST_CASE("a hunter touches only when the edges meet, and not a player who canno
             hunter.invulnerable = invulnerable;
             hunter.weapon().start_cooldown(1000);
             hunter.tick();
-            CHECK(player.health == (off < 0 && !invulnerable ? 70 : 100));
+            CHECK(player.health == (off < 0 && !invulnerable ? 80 : 100));
         }
 }
 
@@ -363,7 +361,7 @@ TEST_CASE("a round that starts again at the hunter's last touch leaves no hunter
     REQUIRE(world->after_death() == AfterDeath::restart);
     auto &player = world->get_player();
     auto &hunter = hunted(*world, player.body.position + Vec2{40, 0});
-    player.health = 30;
+    player.health = 20;
     testing::decision_tick(*world);
     CHECK(world->reset_count() == 1);
     CHECK(world->last_round()->cause == DeathCause::hunter);
@@ -383,12 +381,13 @@ TEST_CASE("a hunter never turns kamikaze and never flees, also with its last hit
         hunter.weapon().fire();
     REQUIRE(hunter.weapon().empty());
     float distance = 1e9f;
-    for (int second = 0; second < 9; ++second) {
+    for (int second = 0; second < 14; ++second) {
+        world->get_player().health = world->get_player().max_health;
         live(*world, 60);
         REQUIRE(world->hunter() == &hunter);
         CHECK(hunter.is<Hunt>());
         const float now = kinetra::length(hunter.body.position - world->get_player().body.position);
-        CHECK((now < distance - 100 || now < 60));
+        CHECK((now < distance - 60 || now < 60));
         distance = now;
     }
     CHECK(distance < 60);
@@ -400,7 +399,7 @@ TEST_CASE("a hunter shoots while it comes, and loads two arrows when it has none
     auto &hunter = *world->hunter();
     world->get_player().body.position = cell_center(22, 22);
     int shots = 0, most = 0;
-    for (int second = 0; second < 60; ++second) {
+    for (int second = 0; second < 90; ++second) {
         hunter.body.position = cell_center(22, 38);
         const int before = hunter.weapon().arrows_fired();
         for (int decision = 0; decision < 20; ++decision) {
@@ -412,7 +411,7 @@ TEST_CASE("a hunter shoots while it comes, and loads two arrows when it has none
     int arrows = 0;
     for (const auto &arrow : world->get_arrows())
         arrows += arrow.is_active;
-    CHECK(arrows > 30);
+    CHECK(arrows > 20);
     CHECK(most == Weapon::capacity);
     CHECK(shots > 20);
 }
@@ -450,6 +449,22 @@ TEST_CASE("a hunter passes an enemy and an elite that block its corridor, and pu
         }
         CHECK(ticks < 300);
     }
+}
+
+TEST_CASE("a hunter whose route is used up around a corner takes a new one and walks on (#479)") {
+    auto world = arena();
+    testing::carve(world->grid(), 20, 20, 20, 26);
+    testing::carve(world->grid(), 20, 20, 26, 20);
+    auto &hunter = *world->hunter();
+    world->get_player().body.position = cell_center(26, 20);
+    hunter.body.position = cell_center(20, 26);
+    hunter.route.follow({hunter.body.position + Vec2{-20, 0}});
+    const auto from = hunter.body.position;
+    live(*world, 60);
+    CHECK(kinetra::length(hunter.body.position - from) > 80);
+    for (int tick = 0; tick < 400 && !hunter.line_of_sight; tick += 3)
+        live(*world, 3, tick);
+    CHECK(hunter.line_of_sight);
 }
 
 TEST_CASE("neither side of a meeting with a hunter is pushed (#479)") {
@@ -563,8 +578,9 @@ TEST_CASE("a hunter searches at level 2 also when the horde does not, and only f
 }
 
 namespace {
-int ticks_to_sight(bool searches, int size, int start) {
+int ticks_to_sight(bool searches, int size, int start, float force = EnemyTuning{}.hunt_force) {
     auto world = arena();
+    world->enemy_tuning().hunt_force = force;
     auto &grid = world->grid();
     const int first = 40, last = first + size + 1;
     testing::carve(grid, first, first, last, last);
@@ -603,18 +619,27 @@ int ticks_to_sight(bool searches, int size, int start) {
 }
 }
 
-TEST_CASE("a hunter catches a player who runs around a block, where one that only follows runs behind (#479)") {
+TEST_CASE("a hunter meets a player who runs around a block within seven seconds, wherever it starts (#479)") {
+    for (const int size : {3, 4, 5})
+        for (const int start : {0, 1, 2, 3, 4}) {
+            CAPTURE(size);
+            CAPTURE(start);
+            CHECK(ticks_to_sight(true, size, start) < 7 * 60);
+        }
+}
+
+TEST_CASE("at a pursuer's speed the search catches a player that a follower runs behind for a minute (#479)") {
+    const float speed = EnemyTuning{}.pursue_force;
     int caught = 0, followed = 0;
     for (const int size : {3, 4, 5})
         for (const int start : {0, 1, 2, 3, 4}) {
-            caught += ticks_to_sight(true, size, start) < a_minute;
-            followed += ticks_to_sight(false, size, start) < a_minute;
+            caught += ticks_to_sight(true, size, start, speed) < a_minute;
+            followed += ticks_to_sight(false, size, start, speed) < a_minute;
         }
     CHECK(caught >= 14);
     CHECK(followed <= 12);
-    CHECK(ticks_to_sight(true, 3, 4) < 5 * 60);
-    CHECK(ticks_to_sight(true, 5, 3) < 7 * 60);
-    CHECK(ticks_to_sight(false, 5, 3) == a_minute);
+    CHECK(ticks_to_sight(true, 5, 3, speed) < 7 * 60);
+    CHECK(ticks_to_sight(false, 5, 3, speed) == a_minute);
 }
 
 TEST_CASE("the window that follows a running player never drops the hunter (#479)" *

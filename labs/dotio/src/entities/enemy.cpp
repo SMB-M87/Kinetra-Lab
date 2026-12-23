@@ -127,7 +127,7 @@ void Enemy::strike_player() {
         kinetra::length(player.body.position - body.position) >= body.radius + player.body.radius)
         return;
     wait = decisions_per_touch;
-    player.health -= touch_damage;
+    player.health -= hunter_touch_damage;
     if (player.health <= 0) {
         simulation_->end_round(DeathCause::hunter, body.position - player.body.position);
         return;

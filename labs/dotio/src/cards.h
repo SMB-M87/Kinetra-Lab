@@ -802,7 +802,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "dotio.object.hunter",
             "Hunter",
             "It comes for you alone, past enemies, crates and your ally, and never gives up.",
-            "It takes six times the hits; the ring shows what is left. Its touch costs 30 health a second.",
+            "It takes six times the hits; the ring shows what is left. Its touch costs 20 health a second.",
             "Break its line of sight, shoot it as it rounds a corner, and take the large gift it leaves.",
             "labs/dotio/docs/cards.md#the-objects",
         },

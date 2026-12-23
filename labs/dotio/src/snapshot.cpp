@@ -626,8 +626,10 @@ std::uint64_t Simulation::fingerprint() const {
         if (enemy.is_active && (enemy.elite() || enemy.hunter()))
             hash.add(enemy.hits_remaining);
     }
-    if (const auto *hunting = hunter())
+    if (const auto *hunting = hunter()) {
         hash.add(hunting->states().get_if<Hunt>()->touch_wait);
+        hash.add(hunting->weapon().cooldown());
+    }
     if (const auto &call = hunts_.call()) {
         hash.add(call->from.row);
         hash.add(call->from.column);
