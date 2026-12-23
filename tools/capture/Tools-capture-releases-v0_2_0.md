@@ -73,6 +73,8 @@ flowchart LR
 
 A new line should answer the video's question or lead to the next scene. Some title cards show one part per line, so an extra line there needs an extra part.
 
+**A change to Evo can break the patch.** It changes Evo's own files, `main.cpp` and `recording.cpp` among them, so it only fits as long as the lines around its changes stay the same. A [test](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/tests/test_release_shots.py) in the ordinary set puts this patch and then the [shorts' patch](Tools-capture-shorts-script#filming-evo) on a copy of the files, and another compiles the changed files with both. When one fails, repair the patch in the same pull request as the change to Evo. Otherwise the next video cannot be filmed.
+
 No test sees the picture. Render the scenes you changed with `--preview` and look at them.
 
 ## Invariants
