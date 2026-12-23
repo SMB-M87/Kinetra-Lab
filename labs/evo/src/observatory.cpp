@@ -205,7 +205,7 @@ class Line {
 constexpr std::string_view run_file = "run.json", tribes_file = "tribes.jsonl", camps_file = "camps.jsonl",
                            events_file = "events.jsonl", lineage_file = "lineage.jsonl",
                            ledger_file = "ledger.jsonl", trips_file = "trips.jsonl",
-                           ground_file = "ground.jsonl";
+                           ground_file = "ground.jsonl", carcasses_file = "carcasses.jsonl";
 
 void write(ObservationSink &sink, std::string_view file, const Line &line) {
     sink.line(file, line.done());
@@ -347,6 +347,18 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
                                   .number("half_year_distance", settings.climate.half_year_distance));
     if (world.ground() || settings.climate.seasons)
         sink.open(ground_file);
+    if (world.carcasses()) {
+        run.object("carcasses", Line()
+                                    .number("seconds", settings.carcasses.seconds)
+                                    .number("fertility", settings.carcasses.fertility));
+        sink.open(carcasses_file);
+        carcasses_at_ = world.carcasses()->account();
+    }
+    if (settings.growth.on)
+        run.object("growth", Line()
+                                 .number("youth", settings.growth.youth)
+                                 .number("smallest", settings.growth.smallest)
+                                 .number("slowest", settings.growth.slowest));
     if (const auto own = own_rules(settings); rules_at_ != own) {
         Line changed;
         for (const auto rule : live_rules)
@@ -631,7 +643,34 @@ void Observatory::observation(const World &world) {
     }
     if (world.ground() || world.settings().climate.seasons)
         ground(world);
+    if (world.carcasses())
+        carcasses(world);
     sink_->flush();
+}
+
+void Observatory::carcasses(const World &world) {
+    const auto lying = world.carcasses()->lying();
+    const auto by = [&](Cause cause) {
+        return static_cast<std::uint64_t>(std::ranges::count(lying, cause, &Carcass::cause));
+    };
+    double held = 0;
+    for (const auto &carcass : lying)
+        held += static_cast<double>(carcass.left);
+    const auto now = world.carcasses()->account();
+    write(*sink_, carcasses_file,
+          Line()
+              .whole("tick", world.ticks())
+              .number("seconds", world.seconds())
+              .whole("lying", lying.size())
+              .whole("starved", by(Cause::starved))
+              .whole("aged", by(Cause::aged))
+              .whole("caught", by(Cause::caught))
+              .number("held", held)
+              .number("laid", now.laid - carcasses_at_.laid)
+              .number("eaten_by_hunters", now.eaten_by_hunters - carcasses_at_.eaten_by_hunters)
+              .number("eaten_by_grazers", now.eaten_by_grazers - carcasses_at_.eaten_by_grazers)
+              .number("returned", now.returned - carcasses_at_.returned));
+    carcasses_at_ = now;
 }
 
 void Observatory::ground(const World &world) {
