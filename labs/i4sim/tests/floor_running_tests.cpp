@@ -1,4 +1,5 @@
 #include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/control/floor_draft.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/detail/floor_desk.h"
 #include "i4sim/presentation/detail/hud.h"
@@ -11,6 +12,7 @@
 #include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/scene_views.h"
 
+#include <kinetra/runtime/error_view.h>
 #include <kinetra/simulation/log.h>
 
 #include <doctest/doctest.h>
@@ -64,6 +66,15 @@ void keep_floor(const std::shared_ptr<kinetra_lab::Store> &store) {
     FloorFiles files(store);
     auto file = files.fresh(starting_floor("ANY"));
     REQUIRE(files.save(file, *file.floor));
+}
+
+FloorFile keep_large_floor(const std::shared_ptr<kinetra_lab::Store> &store, int columns) {
+    auto large = starting_floor("ANY");
+    large.dimension = {float(columns) * 240, 100 * 240};
+    FloorFiles files(store);
+    auto file = files.fresh(large);
+    REQUIRE(files.save(file, large));
+    return file;
 }
 
 std::string bytes_of(const std::filesystem::path &path) {
@@ -937,4 +948,41 @@ TEST_CASE("EDIT stands beside COMPARE and works where the window has no GIF butt
         screen.click("i4sim.hud.edit");
         CHECK(screen.editing());
     }
+}
+
+TEST_CASE("a floor of your own that is too large to edit says so on the start screen and stays as it is") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        const auto file = keep_large_floor(store, 101);
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.edit");
+        CHECK(screen.session->status() == "Loadscreen | " + refusal_message(EditRefusal::floor_size));
+        CHECK(store->read(file.entry) == file.text);
+        CHECK(kept_in(store).size() == 1);
+        const auto close =
+            kinetra::error_panel::close_bounds(refusal_message(EditRefusal::floor_size), hand.viewport);
+        screen.press_at((close.min + close.max) / 2);
+        CHECK(screen.session->status() == "Loadscreen");
+        CHECK(shows(*screen.session, "i4sim.screen.own"));
+    }
+}
+
+TEST_CASE("the desk opens a floor of your own up to the most cells and leaves the open one at a refusal") {
+    const auto store = memory_store();
+    const auto largest = keep_large_floor(store, 100);
+    const auto larger = keep_large_floor(store, 101);
+    FloorDesk desk(store);
+    std::optional<FloorEditor> editor;
+    CHECK(desk.open_own(editor, larger) == refusal_message(EditRefusal::floor_size));
+    CHECK_FALSE(editor.has_value());
+    CHECK_FALSE(desk.open_own(editor, largest).has_value());
+    REQUIRE(editor.has_value());
+    CHECK(desk.open_own(editor, larger) == refusal_message(EditRefusal::floor_size));
+    CHECK(editor->label().name == largest.name);
+    CHECK(desk.file().entry == largest.entry);
+    CHECK(store->read(larger.entry) == larger.text);
 }

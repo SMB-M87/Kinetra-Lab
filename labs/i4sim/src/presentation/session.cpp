@@ -577,12 +577,13 @@ class FactorySession final : public kinetra_lab::Session {
     }
     void edit_running_floor() {
         if (!editor_) {
-            if (own_run_)
-                desk_.open_own(editor_, *own_run_);
-            else if (const auto refusal = open_copy([this] {
-                         return desk_.open_copy(editor_, controller_.simulation().blueprint(),
-                                                controller_.blueprint().plays_scenario());
-                     }))
+            const auto refusal = refusal_of([this] {
+                if (own_run_)
+                    return desk_.open_own(editor_, *own_run_);
+                return desk_.open_copy(editor_, controller_.simulation().blueprint(),
+                                       controller_.blueprint().plays_scenario());
+            });
+            if (refusal)
                 controller_.show_for_a_while(*refusal);
         }
         if (editor_)
@@ -802,7 +803,7 @@ class FactorySession final : public kinetra_lab::Session {
         }
     }
 
-    template <typename Open> static std::optional<std::string> open_copy(Open open) {
+    template <typename Open> static std::optional<std::string> refusal_of(Open open) {
         try {
             return open();
         } catch (const std::exception &e) {
@@ -847,10 +848,11 @@ class FactorySession final : public kinetra_lab::Session {
                 own_run_ = event.floor;
             break;
         case ScreenAction::edit_own:
-            desk_.open_own(editor_, *event.floor);
+            if (const auto refusal = refusal_of([&] { return desk_.open_own(editor_, *event.floor); }))
+                controller_.report_error(*refusal);
             break;
         case ScreenAction::edit_copy:
-            if (const auto refusal = open_copy([&] { return desk_.open_copy(editor_, event.blueprint); }))
+            if (const auto refusal = refusal_of([&] { return desk_.open_copy(editor_, event.blueprint); }))
                 controller_.report_error(*refusal);
             break;
         case ScreenAction::rename:
