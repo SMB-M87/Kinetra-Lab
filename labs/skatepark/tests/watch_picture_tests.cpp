@@ -87,7 +87,7 @@ TEST_CASE("The watched rider is drawn in the middle in a shirt of their own, and
             const auto [red, green, blue] = screen.at(*chest);
             const auto shirt = skatepark::look::rider_shirts.at(rider);
             CHECK((red > blue + 25) == (shirt.r > shirt.b));
-            CHECK((red > green + 25) == (shirt.r > shirt.g + 0.3f));
+            CHECK((red > 2 * green) == (shirt.r > 2 * shirt.g));
             screen.tap(Key::space);
         }
     }
