@@ -536,3 +536,33 @@ TEST_CASE("A part whose sizes are allowed but cannot be built is refused with th
         CHECK_THROWS_AS(Builder{park}, std::invalid_argument);
     }
 }
+
+TEST_CASE("A move with a turn is one step, and ends where the move and the turn apart end") {
+    Park park{skatepark::testing::wide_ground()};
+    park.push_back({.kind = PartKind::platform,
+                    .place = {2, 3},
+                    .sizes = {{Size::length, 4}, {Size::width, 4}, {Size::height, 1}}});
+    park.push_back({.kind = PartKind::pad,
+                    .place = {2.5f, 3.5f},
+                    .base = 1,
+                    .turn = 7,
+                    .sizes = {{Size::length, 2}, {Size::width, 2}, {Size::height, 0.25f}}});
+    for (int steps = -skatepark::turns; steps <= skatepark::turns; ++steps) {
+        CAPTURE(steps);
+        Builder together(park), apart(park);
+        REQUIRE(together.move(1, {-6, -5}, steps).allowed());
+        REQUIRE(apart.move(1, {-6, -5}).allowed());
+        REQUIRE(apart.turn(1, steps).allowed());
+        for (std::size_t each = 1; each < park.size(); ++each) {
+            const auto &one = together.park()[each], &other = apart.park()[each];
+            CHECK(one.turn == other.turn);
+            CHECK(one.turn >= 0);
+            CHECK(one.turn < skatepark::turns);
+            CHECK(kinetra::distance(one.place, other.place) < 0.001f);
+            CHECK(one.base == other.base);
+        }
+        CHECK(together.undo());
+        CHECK(together.park() == park);
+        CHECK_FALSE(together.can_undo());
+    }
+}
