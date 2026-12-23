@@ -319,6 +319,13 @@ void validate(const WorldSettings &s) {
         if (ticks_per_second(s) == 0)
             throw std::invalid_argument("The ground needs a whole number of ticks in a second");
     }
+    if (s.climate.seasons) {
+        validate(s.climate);
+        if (s.ecology == Ecology::flow)
+            throw std::invalid_argument("--ecology flow has a day of its own: leave --seasons out");
+        if (ticks_per_second(s) == 0)
+            throw std::invalid_argument("The seasons need a whole number of ticks in a second");
+    }
     if (s.night.on &&
         !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 0 &&
           positive(s.night.pack_share) && s.night.pack_share <= 1 && s.night.pack_limit >= 1 &&
@@ -430,7 +437,9 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
                         [this](kinetra::Vec2 center) { return clear(center, 0) && !in_gate(center, 0); });
     }
     if (settings_.ground.mode != GroundMode::off)
-        ground_.emplace(settings_.ground, settings_.food_per_second, half, seed);
+        ground_.emplace(settings_.ground, settings_.food_per_second, half, seed, has_regions());
+    if (settings_.climate.seasons)
+        climate_.emplace(settings_.climate, ticks_per_second(settings_));
     if (plants_) {
         const auto fits = [this](kinetra::Vec2 point) { return fruit_fits(point); };
         for (int piece = 0; piece < settings_.food_at_start; ++piece)
@@ -440,7 +449,7 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
             }
     } else {
         for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
-            grow_piece();
+            grow_piece(false);
     }
     for (int creature = 0; creature < settings_.founders; ++creature)
         creatures_.push_back(founder_creature(settings_.mutate_founders, Role::grazer));
@@ -1461,21 +1470,29 @@ void World::breed_and_die() {
 void World::grow_food() {
     const float own = settings_.food_per_second * rules_.food_share;
     const float rate = drought_ticks_ > 0 ? own * settings_.drought_factor : own;
-    food_due_ += rate * settings_.tick_seconds;
+    food_due_ += (climate_ ? rate * climate_->richest() : rate) * settings_.tick_seconds;
     while (food_due_ >= 1) {
         food_due_ -= 1;
-        const auto limit = static_cast<std::size_t>(settings_.food_limit);
-        if (open_ && !creatures_.empty() && food_.size() >= limit) {
-            for (std::size_t piece = 0; piece < food_.size(); ++piece)
-                if (food_by_hand_[piece] == 0 && far_from_creatures(food_[piece])) {
-                    food_.erase(food_.begin() + static_cast<std::ptrdiff_t>(piece));
-                    food_by_hand_.erase(food_by_hand_.begin() + static_cast<std::ptrdiff_t>(piece));
-                    break;
-                }
-        }
-        if (food_.size() < limit)
-            grow_piece();
+        if (climate_ || make_room())
+            grow_piece(climate_.has_value());
     }
+}
+
+bool World::make_room() {
+    const auto limit = static_cast<std::size_t>(settings_.food_limit);
+    if (open_ && !creatures_.empty() && food_.size() >= limit) {
+        for (std::size_t piece = 0; piece < food_.size(); ++piece)
+            if (food_by_hand_[piece] == 0 && far_from_creatures(food_[piece])) {
+                food_.erase(food_.begin() + static_cast<std::ptrdiff_t>(piece));
+                food_by_hand_.erase(food_by_hand_.begin() + static_cast<std::ptrdiff_t>(piece));
+                break;
+            }
+    }
+    return food_.size() < limit;
+}
+
+std::optional<float> World::season(kinetra::Vec2 point) const {
+    return climate_ ? std::optional(climate_->season(ticks_, point)) : std::nullopt;
 }
 
 void World::rest_squares() {
@@ -1539,7 +1556,7 @@ bool World::fruit_fits(kinetra::Vec2 point) const {
            !in_gate(point, settings_.food_radius);
 }
 
-void World::grow_piece() {
+void World::grow_piece(bool in_season) {
     const bool chosen = settings_.ground.mode == GroundMode::on;
     const auto grow = [&](auto draw_place) {
         std::array<kinetra::Vec2, ground_choices> places;
@@ -1550,18 +1567,28 @@ void World::grow_piece() {
                 places[drawn++] = place;
         }
         if (drawn == 0)
-            return;
+            return true;
         const auto choice =
             chosen ? ground_->choose(std::span(places).first(drawn)) : std::optional<std::size_t>{0};
-        if (!choice)
-            return;
-        const auto point = places[*choice];
+        const auto point = places[choice.value_or(0)];
+        if (in_season) {
+            const float draw = kinetra::uniform_unit(placement_);
+            if (draw * climate_->richest() >= climate_->season(ticks_, point))
+                return false;
+            if (!make_room())
+                return false;
+        }
+        if (!choice) {
+            ground_->refuse();
+            return true;
+        }
         if (smoky(point)) {
             ++tally_.smothered;
         } else {
             food_.push_back(point);
             food_by_hand_.push_back(0);
         }
+        return true;
     };
     if (patches_.empty()) {
         grow([this] { return resource_point(settings_.food_radius); });
@@ -1569,8 +1596,7 @@ void World::grow_piece() {
     }
     auto &patch = patches_[next_patch_];
     next_patch_ = (next_patch_ + 1) % patches_.size();
-    grow([&] { return patch_point(patch); });
-    if (++patch.grown >= settings_.patch_pieces)
+    if (grow([&] { return patch_point(patch); }) && ++patch.grown >= settings_.patch_pieces)
         patch = {resource_point(settings_.patch_radius)};
 }
 

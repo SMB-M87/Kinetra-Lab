@@ -629,7 +629,11 @@ void put_plants(std::ostream &out, const PlantsState &state) {
     }
 }
 
-constexpr std::string_view ground_key = "ground", barren_key = "barren";
+constexpr std::string_view ground_key = "ground", barren_key = "barren", seasons_key = "seasons";
+constexpr std::array<std::string_view, region_count> richness_keys{"meadow_richness", "maze_richness",
+                                                                   "rift_richness", "river_richness"};
+constexpr std::array<std::string_view, region_count> recovery_keys{"meadow_recovery", "maze_recovery",
+                                                                   "rift_recovery", "river_recovery"};
 
 template <class Settings, class Visit> void each_ground_number(Settings &ground, Visit visit) {
     visit("cell", ground.cell);
@@ -639,17 +643,36 @@ template <class Settings, class Visit> void each_ground_number(Settings &ground,
     visit("feet", ground.feet);
     visit("ash", ground.ash);
     visit("smoke", ground.smoke);
+    for (std::size_t place = 0; place < region_count; ++place) {
+        visit(richness_keys[place], ground.places[place].richness);
+        visit(recovery_keys[place], ground.places[place].recovery);
+    }
+    visit("river_reach", ground.river_reach);
 }
 
-void put_layers(std::ostream &out, const GroundSettings &settings, const GroundState &ground) {
+template <class Settings, class Visit> void each_climate_number(Settings &climate, Visit visit) {
+    visit("year", climate.year_seconds);
+    visit("swing", climate.swing);
+    visit("half_year_distance", climate.half_year_distance);
+}
+
+void put_layers(std::ostream &out, const WorldSettings &settings, const GroundState *ground) {
     Row row(out, "layers");
-    row.word(ground_key).word(ground_mode_name(settings.mode));
-    each_ground_number(settings, [&](std::string_view key, float value) { row.word(key).real(value); });
-    row.word(barren_key).whole(ground.barren);
+    const auto put = [&](std::string_view key, float value) { row.word(key).real(value); };
+    if (ground != nullptr) {
+        row.word(ground_key).word(ground_mode_name(settings.ground.mode));
+        each_ground_number(settings.ground, put);
+        row.word(barren_key).whole(ground->barren);
+    }
+    if (settings.climate.seasons) {
+        row.word(seasons_key).word("on");
+        each_climate_number(settings.climate, put);
+    }
 }
 
 struct Layers {
     GroundSettings ground;
+    ClimateSettings climate;
     std::uint64_t barren{};
 };
 
@@ -660,7 +683,7 @@ Layers layers_of(std::istream &in) {
     for (auto key = line.word(); !key.empty(); key = line.word()) {
         if (std::ranges::find(seen, key) != seen.end())
             line.refuse("names '" + key + "' twice");
-        bool known = key == ground_key || key == barren_key;
+        bool known = key == ground_key || key == barren_key || key == seasons_key;
         if (key == ground_key) {
             const auto mode = ground_mode_named(line.word());
             if (!mode || *mode == GroundMode::off)
@@ -668,26 +691,41 @@ Layers layers_of(std::istream &in) {
             layers.ground.mode = *mode;
         } else if (key == barren_key) {
             layers.barren = line.whole(most64);
+        } else if (key == seasons_key) {
+            if (line.word() != "on")
+                line.refuse("has seasons that are not on");
+            layers.climate.seasons = true;
         }
-        each_ground_number(layers.ground, [&](std::string_view name, float &value) {
+        const auto read = [&](std::string_view name, float &value) {
             if (name != key)
                 return;
             known = true;
             value = line.real();
-        });
+        };
+        each_ground_number(layers.ground, read);
+        each_climate_number(layers.climate, read);
         if (!known)
             line.refuse("names no number of a layer: '" + key + "'");
         seen.push_back(std::move(key));
     }
-    const auto needed = [&](std::string_view name) {
-        if (std::ranges::find(seen, name) == seen.end())
-            line.refuse("is missing: the line names no '" + std::string(name) + "'");
+    const bool with_ground = layers.ground.mode != GroundMode::off;
+    if (!with_ground && !layers.climate.seasons)
+        line.refuse("names neither a ground nor seasons");
+    const auto belongs = [&](std::string_view layer, bool present) {
+        return [&, layer, present](std::string_view name, float) {
+            const bool named = std::ranges::find(seen, name) != seen.end();
+            if (present && !named)
+                line.refuse("is missing: the line names no '" + std::string(name) + "'");
+            if (!present && named)
+                line.refuse("names '" + std::string(name) + "' without '" + std::string(layer) + "'");
+        };
     };
-    needed(ground_key);
-    needed(barren_key);
-    each_ground_number(layers.ground, [&](std::string_view name, float) { needed(name); });
+    belongs(ground_key, with_ground)(barren_key, 0);
+    each_ground_number(layers.ground, belongs(ground_key, with_ground));
+    each_climate_number(layers.climate, belongs(seasons_key, layers.climate.seasons));
     try {
         validate(layers.ground);
+        validate(layers.climate);
     } catch (const std::invalid_argument &error) {
         record::refuse(kind, error.what());
     }
@@ -786,14 +824,16 @@ void World::store(std::ostream &out) const {
     const bool bodies = settings_.movement == Movement::body;
     const auto own = own_rules(settings_);
     const bool pack_by_day = night_pack_ > 0 && !night();
-    const bool with_rules = ground_ || has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
+    const bool with_layers = ground_ || climate_;
+    const bool with_rules =
+        with_layers || has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
     const bool with_hand = with_rules || with_hand_counts(tally_) || drought_ticks_ > 0;
     const bool with_pack = with_hand && (night() || pack_by_day);
     const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(ground_           ? layers_version
+        .whole(with_layers       ? layers_version
                : has_regions()   ? regions_version
                : with_rules      ? rules_version
                : with_hand       ? hand_version
@@ -872,8 +912,8 @@ void World::store(std::ostream &out) const {
             if (!tick_.enabled(system.index))
                 row.word(off_key).word(kinetra::system_name(system));
     }
-    if (ground_)
-        put_layers(out, settings_.ground, ground_->state());
+    if (with_layers)
+        put_layers(out, settings_, ground_ ? &ground_->state() : nullptr);
     const auto cells = open_ && !has_regions() ? open_->revealed() : std::vector<kinetra::GridCell>{};
     Row(out, "squares").whole(cells.size());
     for (const auto &cell : cells)
@@ -1114,8 +1154,11 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     if (version >= layers_version) {
         layers = layers_of(in);
         if (settings.ecology == Ecology::flow)
-            record::refuse(kind, "a world of the ecology flow has no ground of its own to store");
-        settings.ground = layers->ground;
+            record::refuse(kind, "a world of the ecology flow has no ground or seasons to store");
+        if (layers->ground.mode != GroundMode::off)
+            settings.ground = layers->ground;
+        if (layers->climate.seasons)
+            settings.climate = layers->climate;
     }
     std::vector<kinetra::GridCell> cells(count_of(in, "squares"));
     for (auto &cell : cells) {
@@ -1182,7 +1225,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     if (settings.ecology == Ecology::flow)
         plants = plants_of(in, open ? OpenTerrain::tile_size : 0.f, rules.flow.cell_size);
     std::optional<GroundState> ground;
-    if (layers)
+    if (layers && layers->ground.mode != GroundMode::off)
         ground = ground_of(in, *layers);
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
         record::refuse(kind, "the patch that grows next is not one of its patches");
@@ -1273,10 +1316,13 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     if (settings.ground.mode != GroundMode::off) {
         const auto half = settings.half_extents;
         if (ground)
-            world.ground_.emplace(settings.ground, settings.food_per_second, half, std::move(*ground));
+            world.ground_.emplace(settings.ground, settings.food_per_second, half, std::move(*ground),
+                                  with_regions);
         else
-            world.ground_.emplace(settings.ground, settings.food_per_second, half, seed);
+            world.ground_.emplace(settings.ground, settings.food_per_second, half, seed, with_regions);
     }
+    if (settings.climate.seasons)
+        world.climate_.emplace(settings.climate, ticks_per_second(settings));
     world.rebuild_obstacles();
     world.founders_ = std::move(founders);
     world.creatures_ = std::move(creatures);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/brain.h"
+#include "evo/climate.h"
 #include "evo/crafting.h"
 #include "evo/ecology.h"
 #include "evo/genes.h"
@@ -125,6 +126,7 @@ struct WorldSettings {
     Ecology ecology{Ecology::pieces};
     FlowSettings flow{};
     GroundSettings ground{};
+    ClimateSettings climate{};
     float imitation_rate{0};
     float experience_rate{0};
     float reward_rate{0};
@@ -338,6 +340,7 @@ class World {
     kinetra::Aabb bounds() const { return bounds_; }
     const Plants *plants() const { return plants_ ? &*plants_ : nullptr; }
     const Ground *ground() const { return ground_ ? &*ground_ : nullptr; }
+    std::optional<float> season(kinetra::Vec2 point) const;
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
     void explore(kinetra::Aabb view);
     std::optional<kinetra::Aabb> rift_gate() const { return rift_gate_; }
@@ -400,6 +403,7 @@ class World {
     std::optional<OpenTerrain> open_;
     std::optional<Plants> plants_;
     std::optional<Ground> ground_;
+    std::optional<Climate> climate_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
     std::array<bool, region_count> reached_{};
     std::optional<River> river_;
@@ -511,7 +515,8 @@ class World {
     void rest_squares();
     std::vector<PlantMark> plant_marks() const;
     bool in_gate(kinetra::Vec2 point, float margin) const;
-    void grow_piece();
+    bool make_room();
+    void grow_piece(bool in_season);
     void wear_ground();
     float field_pace(kinetra::Vec2 field) const;
     kinetra::Vec2 patch_point(const Patch &patch);

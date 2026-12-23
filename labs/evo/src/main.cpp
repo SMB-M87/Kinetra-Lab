@@ -56,7 +56,8 @@ constexpr const char *usage =
     "[--patches] [--no-bodies] [--body-drift X] "
     "[--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
-    "pieces|flow] [--ground on|watch|off] [--one-founder] [--night on|unsheltered|off [--night-pack N]] "
+    "pieces|flow] [--ground on|watch|off] [--seasons on|off] [--one-founder] "
+    "[--night on|unsheltered|off [--night-pack N]] "
     "[--settle [--crafts "
     "N] "
     "[--diligence X] "
@@ -83,7 +84,8 @@ constexpr const char *usage =
     "--frames N [--observe DIR] | --record FILE.gif] [--imitation] [--experience] [--no-bodies] "
     "[--body-drift X] "
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
-    "[--movement glide|body] [--ecology pieces|flow] [--ground on|watch|off]\n"
+    "[--movement glide|body] [--ecology pieces|flow] [--ground on|watch|off] "
+    "[--seasons on|off]\n"
     "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
     "       kinetra_evo --control-port N [--record FILE] [--observe DIR] [the options that found a world, "
     "--load-world FILE "
@@ -120,6 +122,7 @@ constexpr auto founding_options = std::to_array<std::string_view>({
     "--movement",
     "--ecology",
     "--ground",
+    "--seasons",
     "--one-founder",
     "--night",
     "--night-pack",
@@ -171,6 +174,7 @@ constexpr auto stored_world_options = std::to_array<std::string_view>({
     "--movement",
     "--ecology",
     "--ground",
+    "--seasons",
     "--data",
     "--log",
     "--log-level",
@@ -241,6 +245,12 @@ void print_ground(evo::GroundMode mode) {
         std::cout << "Ground: on, food falls where it is rich, and meals and feet wear it\n";
     else if (mode == evo::GroundMode::watch)
         std::cout << "Ground: watch, meals and feet wear it and food ignores it\n";
+}
+
+void print_seasons(const evo::ClimateSettings &climate) {
+    if (climate.seasons)
+        std::cout << "Seasons: on, a year of " << climate.year_seconds << " s, half a year apart over "
+                  << climate.half_year_distance << " units from south to north\n";
 }
 
 void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
@@ -1050,6 +1060,7 @@ int main(int argc, char **argv) {
         std::optional<evo::Movement> movement;
         std::optional<evo::Ecology> ecology;
         std::optional<evo::GroundMode> ground;
+        std::optional<bool> seasons;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
         std::optional<Schools> schools;
@@ -1213,6 +1224,11 @@ int main(int argc, char **argv) {
                 ground = evo::ground_mode_named(arguments[++i]);
                 if (!ground)
                     throw std::invalid_argument("Invalid ground: pass on, watch or off");
+            } else if (option == "--seasons" && i + 1 < arguments.size()) {
+                const auto &given_seasons = arguments[++i];
+                if (given_seasons != "on" && given_seasons != "off")
+                    throw std::invalid_argument("Invalid seasons: pass on or off");
+                seasons = given_seasons == "on";
             } else if (option == "--handicap" && i + 1 < arguments.size())
                 handicap = handicap_of(arguments[++i]);
             else if (i + 1 < arguments.size() &&
@@ -1341,6 +1357,7 @@ int main(int argc, char **argv) {
                           "--frames, --record, --speed, --brain, --imitation, --experience, "
                           "--no-bodies, --body-drift, --temperament-drift, "
                           "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
+                          "--seasons, "
                           "--data, --log, --log-level and --control-port");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
@@ -1391,6 +1408,8 @@ int main(int argc, char **argv) {
                 rules.movement = *movement;
             if (ground)
                 rules.ground.mode = *ground;
+            if (seasons)
+                rules.climate.seasons = *seasons;
         };
         const auto live_kind = brain_kind.value_or(evo::BrainKind::reflex);
         std::optional<evo::World> stored;
@@ -1418,6 +1437,9 @@ int main(int argc, char **argv) {
                                             std::string(evo::ground_mode_name(kept)) +
                                             ", which it keeps: leave --ground out, or pass --ground " +
                                             std::string(evo::ground_mode_name(kept)));
+            if (seasons == false && stored->settings().climate.seasons)
+                throw std::invalid_argument("This world has --seasons on, which it keeps: leave --seasons "
+                                            "out, or pass --seasons on");
             std::cout << "Loaded the " << evo::habitat_name(stored->settings().habitat)
                       << (stored->settings().habitat == evo::Habitat::open ? " world" : "") << " of seed "
                       << stored->seed() << " at tick " << stored->ticks() << " with "
@@ -1428,6 +1450,7 @@ int main(int argc, char **argv) {
             if (stored->settings().ecology == evo::Ecology::flow)
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
             print_ground(stored->settings().ground.mode);
+            print_seasons(stored->settings().climate);
         } else {
             start =
                 duel   ? read_duel(*duel)
@@ -1480,6 +1503,7 @@ int main(int argc, char **argv) {
             if (start.settings.ecology == evo::Ecology::flow)
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
             print_ground(start.settings.ground.mode);
+            print_seasons(start.settings.climate);
             start.settings.crafts = crafts.value_or(start.settings.crafts);
             if (start.settings.night.on && !night &&
                 (start.settings.hunters > 0 || start.settings.ecology == evo::Ecology::flow)) {

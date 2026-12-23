@@ -219,7 +219,6 @@ TEST_CASE("the share of the food that falls on a cell follows its richness, and 
         std::array<float, 4> fallen{};
         for (int piece = 0; piece < pieces; ++piece)
             ++fallen[ground.choose(places).value_or(3)];
-        CHECK(static_cast<float>(ground.state().barren) == fallen[3]);
         for (auto &share : fallen)
             share /= pieces;
         return fallen;
@@ -477,7 +476,7 @@ TEST_CASE("a stored ground that names something unknown or out of range is refus
     check_refused(changed(text, ordinary, "balance " + hex(0)), "Invalid settings of the ground");
     check_refused(changed(text, "cell " + hex(8), "cell " + hex(0.5f)), "Invalid settings of the ground");
     check_refused(changed(text, "ground on", "ground off"), "is neither watch nor on");
-    check_refused(changed(text, "layers ground on", "layers"), "names no 'ground'");
+    check_refused(changed(text, "layers ground on", "layers"), "names neither a ground nor seasons");
     check_refused(changed(text, "\nground 0", "\nground 1\ng 0 0 " + hex(2)), "is no richness");
     check_refused(changed(text, "\nground 0", "\nground 1\ng 0 0 " + hex(-1)), "is no richness");
     check_refused(changed(text, "\nground 0", "\nground 2\ng 0 0 " + hex(0) + "\ng 0 0 " + hex(0)),
@@ -520,9 +519,10 @@ TEST_CASE(
         auto ground = fresh();
         ground.enrich(here, first - 1);
         ground.enrich(there, second - 1);
+        int lost = 0;
         for (int piece = 0; piece < pieces; ++piece)
-            ground.choose(std::span(places).first(count));
-        return static_cast<double>(ground.state().barren) / pieces;
+            lost += ground.choose(std::span(places).first(count)) ? 0 : 1;
+        return static_cast<double>(lost) / pieces;
     };
     CHECK(refused(1, 1, 1) == 0);
     CHECK(refused(1, 1, 2) == 0);

@@ -5,7 +5,7 @@ file(MAKE_DIRECTORY "${TEST_DIR}")
 set(options
     --seed --school --unschooled --graduates --school-cells --school-debug-layers --school-boids --hunters
     --hunter-count --duel --imitation --experience --habitat --start --no-across --tools --patches --no-bodies
-    --body-drift --temperament-drift --evolve-mutation --brain-kind --reward --movement --ecology --ground
+    --body-drift --temperament-drift --evolve-mutation --brain-kind --reward --movement --ecology --ground --seasons
     --one-founder --night --night-pack --settle --crafts --diligence --drift --handicap --frames --seconds --report --record
     --speed --brain --load --save --save-every --observe --code --data --log --log-level --tournament
     --hold-school --classes --exam-seconds --hold-hunter --school-exam --stored-schools --speed-table
@@ -25,6 +25,7 @@ set(value--reward 0.05)
 set(value--movement body)
 set(value--ecology pieces)
 set(value--ground watch)
+set(value--seasons on)
 set(value--night on)
 set(value--night-pack 3)
 set(value--crafts 2)
@@ -108,7 +109,7 @@ endforeach()
 
 set(stored_world_takes --seconds --report --save --save-every --save-world --admit-graduates --observe --code
     --frames --record --speed --brain --imitation --experience --no-bodies --body-drift --temperament-drift
-    --evolve-mutation --brain-kind --reward --movement --ecology --ground --data --log --log-level --control-port)
+    --evolve-mutation --brain-kind --reward --movement --ecology --ground --seasons --data --log --log-level --control-port)
 refuses_the_rest(COMMAND --open-world --seconds 1 TAKES ${stored_world_takes})
 refuses_the_rest(COMMAND --load-world absent.world --seconds 1 TAKES ${stored_world_takes})
 refuses_the_rest(COMMAND --tournament a b c --seconds 1
@@ -125,11 +126,11 @@ refuses_the_rest(COMMAND --control-port 0
     TAKES --record --observe --log --log-level --seed --school --unschooled --graduates --school-cells
     --school-debug-layers --school-boids --hunters --hunter-count --duel --imitation --experience --habitat
     --start --no-across --tools --patches --no-bodies --body-drift --temperament-drift --evolve-mutation
-    --brain-kind --reward --movement --ecology --ground --one-founder --night --night-pack --settle --crafts
+    --brain-kind --reward --movement --ecology --ground --seasons --one-founder --night --night-pack --settle --crafts
     --diligence --drift --handicap --load --load-world --open-world)
 
 set(rules --imitation --experience --no-bodies --body-drift 0.1 --temperament-drift 0.1 --evolve-mutation
-    --brain-kind mind --reward 0.05 --movement body --ecology pieces --ground watch)
+    --brain-kind mind --reward 0.05 --movement body --ecology pieces --ground watch --seasons on)
 takes_up_to("Cannot read absent.evo" --control-port 0 --load absent.evo ${rules} --seed 3 --habitat regions
     --start river --no-across --patches --settle --crafts 2 --diligence 0.5 --drift 0.1 --handicap deaf --night on
     --night-pack 3 --school-cells 2 --school-boids --school-debug-layers --record a.run --observe absent
