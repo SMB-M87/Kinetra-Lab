@@ -99,6 +99,16 @@ void open_file(Player &player, std::string_view bytes, std::string_view name = "
     player.touch.frames(3);
 }
 
+skatepark::KeptPark hills(int lines, float length) {
+    skatepark::KeptPark kept{"Hills", {{.kind = skatepark::PartKind::terrain}}, {}};
+    auto &grid = kept.park[0].grid;
+    for (int line = 0; line < lines; ++line)
+        grid.across.push_back(length * (static_cast<float>(line) / static_cast<float>(lines - 1) - 0.5F));
+    grid.along = grid.across;
+    grid.heights.assign(grid.across.size() * grid.along.size(), 0);
+    return kept;
+}
+
 }
 
 TEST_CASE("A park handed out by one player opens at another as the same park, by every way of operating" *
@@ -493,6 +503,79 @@ TEST_CASE("Of files dropped one after another while a question waits, none disap
     CHECK(player.session->park() == built);
     CHECK_FALSE(refused);
     CHECK(player.store->entries().size() == 3);
+}
+
+TEST_CASE("Of files that wait, the reason of a refused one stays on the screen after the good ones") {
+    const Folder folder;
+    const auto good = folder.file("good.json", text_of(kept_field("Good", 2)));
+    const auto broken = folder.file("broken.json", "{"), wrong = folder.file("wrong.json", "[]");
+    for (const bool two_refused : {false, true}) {
+        CAPTURE(two_refused);
+        for (const auto way : {ParksButton::no, ParksButton::other}) {
+            CAPTURE(static_cast<int>(way));
+            Player player;
+            player.build_something();
+            const auto built = player.session->park();
+            player.leave();
+            REQUIRE(player.parks().page() == ParksPage::question);
+            for (const auto &file :
+                 two_refused ? std::vector{broken, good, wrong} : std::vector{broken, good}) {
+                player.touch.input.drop(file);
+                player.touch.frames(2);
+            }
+            player.press(ParksButton::no);
+            player.touch.frames(3);
+            REQUIRE(player.parks().page() == ParksPage::question);
+            CHECK(player.parks().told().find("not saved") != std::string::npos);
+            player.press(way);
+            player.touch.frames(30);
+            CHECK(player.session->park() == (way == ParksButton::no ? built : field(2)));
+            REQUIRE(player.parks().visible());
+            CHECK(player.parks().page() == ParksPage::list);
+            CHECK(player.parks().told() == (two_refused
+                                                ? "2 files could not be opened: broken.json, wrong.json."
+                                                : "broken.json: This file is not a park, or it is damaged."));
+            CHECK(std::ranges::any_of(player.picture().words, &skatepark::ParksWords::refused));
+            CHECK(player.store->entries().size() == 1);
+        }
+    }
+}
+
+TEST_CASE("A terrain too large to draw is refused, from a file and from the list, and a large one opens" *
+          doctest::test_suite("long")) {
+    const Folder folder;
+    Player player;
+    player.build_something();
+    const auto built = player.session->park();
+    for (const auto &[lines, length] : {std::pair{2, 300.0F}, {2, 1000.0F}, {256, 255.0F}}) {
+        CAPTURE(lines);
+        CAPTURE(length);
+        const auto text = text_of(hills(lines, length));
+        REQUIRE(skatepark::read_park(text).ridable());
+        player.touch.input.drop(folder.file("hills.json", text));
+        player.touch.frames(2);
+        CHECK(player.parks().page() == ParksPage::list);
+        CHECK(player.parks().told() ==
+              "\"Hills\" has more shapes than a phone can draw, so it cannot be opened.");
+        CHECK(player.store->entries().empty());
+        CHECK(player.session->park() == built);
+    }
+    player.store->write("skatepark/scenes/hills.json", text_of(hills(256, 255)));
+    player.press(ParksButton::back);
+    player.open_parks();
+    player.choose("skatepark/scenes/hills.json");
+    player.press(ParksButton::open);
+    player.press(ParksButton::other);
+    CHECK(player.parks().told().find("more shapes than a phone can draw") != std::string::npos);
+    CHECK(player.session->park() == built);
+
+    const auto large = hills(200, 199);
+    player.touch.input.drop(folder.file("large.json", text_of(large)));
+    player.touch.frames(2);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    player.press(ParksButton::other);
+    INFO(player.parks().told());
+    CHECK(player.session->park() == large.park);
 }
 
 TEST_CASE("SHARE gives the chosen park as its file is now, and changes nothing") {

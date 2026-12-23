@@ -102,7 +102,7 @@ class ParksScreen {
     bool unsaved(const Park &now) const { return !kept_ || *kept_ != now; }
 
     void hear(const kinetra::Input &input) { files_.hear(input); }
-    bool brought() const { return files_.brought(); }
+    bool brought() const { return files_.brought() || !refused_.empty(); }
     void render(kinetra::Runtime &runtime) { files_.render(runtime); }
 
     bool frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport);
@@ -126,6 +126,10 @@ class ParksScreen {
     struct Note {
         std::string text{};
         bool refused{};
+    };
+
+    struct RefusedFile {
+        std::string name{}, reason{};
     };
 
     ParksPicture layout(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport) const;
@@ -162,6 +166,8 @@ class ParksScreen {
     std::string why_not(ParksButton button) const;
     void hand_out();
     void bring(const kinetra_lab::TakenIn &taken, ParksStep &done);
+    void refuse_file(std::string name, std::string reason);
+    void tell_refused_files();
     void ask_to_open(std::string entry, std::string apart, ParksStep &done);
     void go_on(ParksStep &done);
     void open(std::string_view entry, ParksStep &done);
@@ -183,6 +189,7 @@ class ParksScreen {
     kinetra::ui::FrameState field_frame_{};
     bool can_type_{true}, renaming_{};
     Note note_;
+    std::vector<RefusedFile> refused_;
     std::size_t first_{};
     float dragged_{};
     std::optional<ParksPress> focus_, pressed_;

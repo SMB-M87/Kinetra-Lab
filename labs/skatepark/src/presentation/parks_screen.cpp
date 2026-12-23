@@ -14,6 +14,7 @@
 #include <array>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <utility>
 
 namespace skatepark {
@@ -44,6 +45,17 @@ std::string in_quotes(std::string_view name) {
 
 std::string too_many_shapes(std::string_view name) {
     return in_quotes(name) + " has more shapes than a phone can draw, so it cannot be opened.";
+}
+
+std::optional<ParkModel> drawable(const Park &park) {
+    try {
+        ParkModel model(park);
+        if (model.triangles() <= most_park_triangles)
+            return model;
+    } catch (const std::invalid_argument &) {
+        return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 std::string fitting(const ui::Theme &theme, const std::string &text, float width) {
@@ -421,8 +433,11 @@ ParksStep ParksScreen::advance(const kinetra::Input &input, const ParkNow &now) 
         press(*std::exchange(pressed_, std::nullopt), now, done);
         return done;
     }
-    if (files_.brought() && page_ == ParksPage::list) {
-        bring(files_.take(), done);
+    if (brought() && page_ == ParksPage::list) {
+        if (files_.brought())
+            bring(files_.take(), done);
+        if (!files_.brought() && visible_ && page_ == ParksPage::list)
+            tell_refused_files();
         return done;
     }
     const auto way = [&](UiAction one, UiAction other) {
@@ -746,16 +761,16 @@ void ParksScreen::hand_out() {
 void ParksScreen::bring(const kinetra_lab::TakenIn &taken, ParksStep &done) {
     to_list({ParksButton::open_file});
     if (taken.state != kinetra_lab::TakenIn::State::chosen) {
-        tell(taken.refusal, true);
+        refuse_file(taken.name, taken.refusal);
         return;
     }
     auto file = read_park_from_outside(taken.bytes);
     if (!file.ridable()) {
-        tell(file.message + '.', true);
+        refuse_file(taken.name, file.message + '.');
         return;
     }
-    if (ParkModel(file.kept.park).triangles() > most_park_triangles) {
-        tell(too_many_shapes(file.kept.name), true);
+    if (!drawable(file.kept.park)) {
+        refuse_file(taken.name, too_many_shapes(file.kept.name));
         return;
     }
     file.kept.name = trimmed(file.kept.name);
@@ -763,13 +778,33 @@ void ParksScreen::bring(const kinetra_lab::TakenIn &taken, ParksStep &done) {
         file.kept.name = copied_name(standard_name);
     const auto shelved = shelf_.bring(std::move(file.kept));
     if (!shelved.done()) {
-        tell(shelved.message + '.', true);
+        refuse_file(taken.name, shelved.message + '.');
         return;
     }
     selected_ = shelved.entry;
     note_ = {};
     const bool changed = unsaved_ && shelved.entry == entry_;
     ask_to_open(shelved.entry, changed ? shelf_.free_name(shelved.name) : std::string{}, done);
+}
+
+void ParksScreen::refuse_file(std::string name, std::string reason) {
+    if (files_.brought() && reason.find(name) == std::string::npos)
+        reason = name + ": " + reason;
+    refused_.push_back({std::move(name), std::move(reason)});
+}
+
+void ParksScreen::tell_refused_files() {
+    const auto refused = std::exchange(refused_, {});
+    if (refused.empty())
+        return;
+    auto text = refused.front().reason;
+    if (refused.size() > 1) {
+        text = std::to_string(refused.size()) + " files could not be opened:";
+        for (const auto &file : refused)
+            text += (&file == &refused.front() ? " " : ", ") + file.name;
+        text += '.';
+    }
+    tell(std::move(text), true);
 }
 
 void ParksScreen::ask_to_open(std::string entry, std::string apart, ParksStep &done) {
@@ -806,8 +841,8 @@ void ParksScreen::open(std::string_view entry, ParksStep &done) {
         tell(file.message + '.', true);
         return;
     }
-    ParkModel model(file.kept.park);
-    if (model.triangles() > most_park_triangles) {
+    auto model = drawable(file.kept.park);
+    if (!model) {
         tell(too_many_shapes(file.kept.name), true);
         return;
     }
@@ -816,7 +851,7 @@ void ParksScreen::open(std::string_view entry, ParksStep &done) {
     kept_ = file.kept.park;
     unsaved_ = false;
     visible_ = false;
-    done.opened = OpenedPark{std::move(file.kept.park), file.kept.start, std::move(model)};
+    done.opened = OpenedPark{std::move(file.kept.park), file.kept.start, std::move(*model)};
 }
 
 void ParksScreen::answer(ParksButton button, const ParkNow &now, ParksStep &done) {
