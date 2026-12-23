@@ -516,3 +516,62 @@ TEST_CASE("a kill or hit mark is a tick of the run, in order, and kills are mark
         CHECK_FALSE(replay.marks.hits.empty());
     }
 }
+
+TEST_CASE("a run with gifts from kills and emergency aid replays to its end, also from between them (#478)") {
+    Live live(6, Difficulty::easy);
+    live.camera.viewport = {1280, 720};
+    auto &world = live.application.simulation();
+    const auto lying = [](const Simulation &shown) {
+        return std::ranges::count_if(shown.gifts(), [](const Gift &gift) { return gift.runs_out(); });
+    };
+    std::uint64_t dropped = 0, gone = 0, aided = 0;
+    while (!(gone && aided) && live.application.ticks_total() < 7200) {
+        Commands commands;
+        commands.shoot = true;
+        commands.aim = live.camera.position + kinetra::Vec2{10, 0};
+        const auto from = world.get_player().body.position;
+        float nearest = 900;
+        for (const auto &enemy : world.get_enemies())
+            if (const float far = kinetra::length(enemy.body.position - from);
+                enemy.is_active && !enemy.frozen && far < nearest) {
+                nearest = far;
+                commands.aim = to_world(enemy.body.position);
+            }
+        const auto before = lying(world);
+        live.recorder.before_frame(live.application, live.seed, live.difficulty);
+        live.application.advance(1.0 / 60, commands, live.camera);
+        live.recorder.after_frame(live.application);
+        REQUIRE_FALSE(world.round_over());
+        if (!dropped && lying(world) > before)
+            dropped = live.application.ticks_total();
+        if (!gone && lying(world) < before)
+            gone = live.application.ticks_total();
+        if (!aided && world.pickups().aid_pause() > 0)
+            aided = live.application.ticks_total();
+    }
+    REQUIRE(dropped > 0);
+    REQUIRE(gone > dropped);
+    REQUIRE(aided > 0);
+    const auto text = live.recorder.finish(live.application, "2026-12-22");
+    REQUIRE(text);
+    ReplayPlayer player(opened(*text));
+    play_to_end(player);
+    CHECK_FALSE(player.divergence());
+    CHECK(player.shown().fingerprint() == live.application.fingerprint());
+    player.seek(dropped - 1);
+    while (player.seeking())
+        player.advance(0);
+    CHECK(lying(player.shown().simulation()) == 0);
+    player.seek(dropped);
+    while (player.seeking())
+        player.advance(0);
+    CHECK(lying(player.shown().simulation()) == 1);
+    play_to_end(player);
+    CHECK_FALSE(player.divergence());
+    player.seek(gone - 1);
+    while (player.seeking())
+        player.advance(0);
+    CHECK(lying(player.shown().simulation()) > 0);
+    play_to_end(player);
+    CHECK_FALSE(player.divergence());
+}

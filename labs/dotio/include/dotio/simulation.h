@@ -37,6 +37,7 @@ struct RandomStreams {
     std::mt19937 behavior{0};
     std::mt19937 placement{0};
     std::mt19937 search{0};
+    std::mt19937 gifts{0};
     void seed(std::uint32_t seed);
 };
 
@@ -147,6 +148,8 @@ class Simulation {
     const auto &get_objects() const { return crates_.all(); }
     const std::vector<Gift> &gifts() const { return pickups_.all(); }
     const std::vector<math::GridEntry> &taken_gifts() const { return pickups_.taken(); }
+    const Pickups &pickups() const { return pickups_; }
+    const Crates &crates() const { return crates_; }
     void add_gift(const Gift &gift) { pickups_.add(gift); }
     void take_gifts();
 

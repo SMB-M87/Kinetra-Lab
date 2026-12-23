@@ -42,6 +42,7 @@ void validate(const DifficultySettings &settings) {
     require_range(settings.prediction, 0, unbounded, "prediction");
     require_at_least(settings.pursuit_cycles, 1, "pursuit cycles");
     require_at_least(settings.enemy_hits, 1, "enemy hits");
+    require_range(settings.kill_gift_chance, 0, 1, "kill gift chance");
 }
 
 void validate(const EnemyTuning &tuning) {

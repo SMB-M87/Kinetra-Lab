@@ -3,6 +3,7 @@
 #include "dotio/ai/tracker.h"
 #include "dotio/entities/arrow.h"
 #include "dotio/entities/bolt.h"
+#include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
 #include "dotio/entities/player.h"
 
@@ -11,11 +12,16 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 namespace dotio {
-class Crates;
 class Grid;
 class Moments;
+
+struct BoltHits {
+    std::vector<kinetra::Vec2> fallen;
+    std::vector<Crates::Broken> broken;
+};
 
 class Projectiles {
   public:
@@ -36,8 +42,8 @@ class Projectiles {
 
     std::optional<kinetra::Vec2> update_arrows(float delta, bool invulnerable, bool inert, Player &player,
                                                const Grid &grid, Crates &crates, Moments &moments);
-    int update_bolts(float delta, bool inert, Tracker<Enemy> &enemies, Player &player, const Grid &grid,
-                     Crates &crates, Moments &moments);
+    BoltHits update_bolts(float delta, bool inert, Tracker<Enemy> &enemies, Player &player, const Grid &grid,
+                          Crates &crates, Moments &moments);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);

@@ -41,15 +41,22 @@ try: Push a crate into a corridor and hide behind it.
 ```card id=dotio.object.gift_mana
 title: Mana gift
 what: Walk over it for 30 mana; with a full mana bar it waits for you.
-why: The seed lays gifts in the maze's dead ends, so a detour can pay for your next shots.
+why: Dead ends hold gifts; enemies and cracked crates drop them, until their ring has run out.
 try: Spend some mana, then look for a blue ring at the end of a corridor.
 ```
 
 ```card id=dotio.object.gift_health
 title: Health gift
 what: Walk over it for 25 health; with a full health bar it waits for you.
-why: The seed lays gifts in the maze's dead ends; health gifts are rarer than mana gifts.
+why: Rarer than mana. Dead ends hold them; a dropped one is gone when its ring has run out.
 try: Remember where one lies and come back for it when you are hurt.
+```
+
+```card id=dotio.object.cracked_crate
+title: Cracked crate
+what: A crate with a gift inside: two of your bolts break it, and the gift lies 15 seconds.
+why: Its mark tells the gift: a diamond is mana, a cross is health. Other crates never break.
+try: Shoot it twice and walk over the gift.
 ```
 
 ```card id=dotio.object.bolt

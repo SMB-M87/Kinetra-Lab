@@ -18,6 +18,7 @@ struct DifficultySettings {
     float movement_multiplier, fire_interval_multiplier, projectile_speed, prediction;
     int pursuit_cycles;
     int enemy_hits;
+    float kill_gift_chance;
     friend bool operator==(const DifficultySettings &, const DifficultySettings &) = default;
 };
 inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY",
@@ -30,7 +31,8 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .projectile_speed = 11,
                                                                   .prediction = 0.45f,
                                                                   .pursuit_cycles = 6,
-                                                                  .enemy_hits = 1},
+                                                                  .enemy_hits = 1,
+                                                                  .kill_gift_chance = 0.3f},
                                                DifficultySettings{.name = "MEDIUM",
                                                                   .active_spawn_limit = 12,
                                                                   .spawn_rate_multiplier = 1.5f,
@@ -41,7 +43,8 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .projectile_speed = 13,
                                                                   .prediction = 0.8f,
                                                                   .pursuit_cycles = 10,
-                                                                  .enemy_hits = 2},
+                                                                  .enemy_hits = 2,
+                                                                  .kill_gift_chance = 0.25f},
                                                DifficultySettings{.name = "HARD",
                                                                   .active_spawn_limit = 18,
                                                                   .spawn_rate_multiplier = 2.f,
@@ -52,7 +55,8 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .projectile_speed = 15,
                                                                   .prediction = 1.f,
                                                                   .pursuit_cycles = 16,
-                                                                  .enemy_hits = 3},
+                                                                  .enemy_hits = 3,
+                                                                  .kill_gift_chance = 0.25f},
                                                DifficultySettings{.name = "LEGENDARY",
                                                                   .active_spawn_limit = 24,
                                                                   .spawn_rate_multiplier = 2.5f,
@@ -63,7 +67,8 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .projectile_speed = 17,
                                                                   .prediction = 1.f,
                                                                   .pursuit_cycles = 22,
-                                                                  .enemy_hits = 4}};
+                                                                  .enemy_hits = 4,
+                                                                  .kill_gift_chance = 0.25f}};
 inline constexpr std::size_t difficulty_count = difficulty_presets.size();
 static_assert(difficulty_count == static_cast<std::size_t>(Difficulty::legendary) + 1);
 

@@ -26,6 +26,7 @@ constexpr std::uint32_t wander_stream = 0x57414E44;
 constexpr std::uint32_t behavior_stream = 0x42485652;
 constexpr std::uint32_t placement_stream = 0x504C4345;
 constexpr std::uint32_t search_stream = 0x53524348;
+constexpr std::uint32_t drop_stream = 0x44524F50;
 constexpr int spawn_attempts = 8;
 
 }
@@ -40,6 +41,8 @@ void RandomStreams::seed(std::uint32_t seed) {
     placement.seed(placement_seed);
     std::seed_seq search_seed{seed, search_stream};
     search.seed(search_seed);
+    std::seed_seq gift_seed{seed, drop_stream};
+    gifts.seed(gift_seed);
 }
 
 void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
@@ -56,7 +59,8 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     offset_row_ = offset_column_ = 0;
     resident_cells_ = {-1, -1, -1, -1};
     grid_.generate(seed);
-    crates_.populate(grid_, offset_row_, offset_column_);
+    crates_.clear();
+    crates_.populate(grid_, seed_, window_corner());
     pickups_.clear();
     pickups_.populate(grid_, seed_, window_corner());
 
@@ -105,7 +109,7 @@ kinetra::Vec2 Simulation::stream_around_player() {
     projectiles_.shift(shift);
     moments_.shift(shift);
     crates_.shift(shift);
-    crates_.populate(grid_, offset_row_, offset_column_);
+    crates_.populate(grid_, seed_, window_corner());
     pickups_.shift(shift);
     pickups_.populate(grid_, seed_, window_corner());
     return shift;
@@ -251,6 +255,9 @@ void Simulation::update_objects(float delta) {
 void Simulation::take_gifts() {
     if (!waiting_)
         pickups_.take(player_, moments_);
+    pickups_.run_out();
+    if (!waiting_)
+        pickups_.aid(player_, grid_, crates_, random_.gifts);
 }
 
 void Simulation::reset_tuning() {
@@ -331,6 +338,7 @@ void Simulation::reset() {
     spawn_credit_ = 0;
     survival_seconds_ = 0;
     projectiles_.clear();
+    crates_.mend(grid_, seed_, window_corner());
     pickups_.clear();
     pickups_.populate(grid_, seed_, window_corner());
     get_player().body.velocity = {};
@@ -417,8 +425,13 @@ void Simulation::update_arrows(const float delta, const bool invulnerable) {
 }
 
 void Simulation::update_bolts(const float delta) {
-    round_kills_ +=
+    const auto hits =
         projectiles_.update_bolts(delta, waiting_, get_enemies(), player_, grid_, crates_, moments_);
+    round_kills_ += int(hits.fallen.size());
+    for (const auto &at : hits.fallen)
+        pickups_.drop_from_kill(at, balance_.settings.kill_gift_chance, random_.gifts);
+    for (const auto &crate : hits.broken)
+        pickups_.drop(crate.gift, crate.at);
 }
 
 Tracker<Arrow> &Simulation::get_arrows() {

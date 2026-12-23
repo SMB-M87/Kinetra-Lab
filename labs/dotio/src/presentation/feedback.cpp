@@ -100,7 +100,9 @@ void Feedback::advance(double elapsed, Simulation &simulation, const kinetra::ui
         case MomentKind::gift:
             ring(at, moment.color);
             gift_.at = at;
-            gift_.kind = moment.gift;
+            if (!gift_.pop.started())
+                gift_.taken = {};
+            ++gift_.taken[static_cast<std::size_t>(moment.gift)];
             gift_.left = gift_text_seconds;
             gift_.pop.start();
             break;

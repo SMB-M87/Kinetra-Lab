@@ -12,9 +12,11 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -170,7 +172,7 @@ TEST_CASE("a taken gift rings in its color and names what it gave where it lay, 
             check_color(arena.feedback.rings()[0].color, traits_of(kind).color);
             const auto &label = arena.feedback.gift();
             CHECK(label.at == at);
-            CHECK(label.kind == kind);
+            CHECK(label.taken == (kind == GiftKind::mana ? std::array{1, 0} : std::array{0, 1}));
             REQUIRE(label.pop.started());
             CHECK(label.pop.highlighted(calm));
             CHECK(label.pop.scale(calm) == 1);
@@ -183,6 +185,35 @@ TEST_CASE("a taken gift rings in its color and names what it gave where it lay, 
             CHECK_FALSE(label.pop.started());
             CHECK(arena.rings(motion) == 0);
         }
+}
+
+TEST_CASE("gifts taken together are all named, equal ones added up, until the text is gone (#478)") {
+    Arena arena;
+    auto &player = arena.world->get_player();
+    const auto &label = arena.feedback.gift();
+    const auto take = [&](std::initializer_list<GiftKind> kinds, Vec2 at) {
+        player.mana = player.health = 10;
+        for (const auto kind : kinds)
+            arena.world->add_gift({.kind = kind, .position = at});
+        arena.world->take_gifts();
+        REQUIRE(arena.kinds().size() == kinds.size());
+        arena.frame();
+    };
+    const Vec2 first = arena.player(), second = arena.player() + Vec2{20, 0};
+    take({GiftKind::health, GiftKind::mana, GiftKind::mana}, first);
+    CHECK(label.taken == std::array{2, 1});
+    CHECK(label.at == first);
+    CHECK(arena.rings() == 3);
+    arena.frame(full, gift_text_seconds / 2);
+    take({GiftKind::health}, second);
+    CHECK(label.taken == std::array{2, 2});
+    CHECK(label.at == second);
+    arena.frame(full, gift_text_seconds - 2 * frame_seconds);
+    CHECK(label.pop.started());
+    arena.frame(full, 3 * frame_seconds);
+    REQUIRE_FALSE(label.pop.started());
+    take({GiftKind::mana}, first);
+    CHECK(label.taken == std::array{1, 0});
 }
 
 TEST_CASE("the death shakes at full, flashes and says ROUND OVER until the feedback is cleared") {

@@ -20,9 +20,11 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -118,6 +120,32 @@ TEST_CASE("each difficulty shows nothing without an explain card" * doctest::tes
         CHECK_FALSE(shows(*session, "dotio.hud.help"));
         CHECK(unexplained(*session) == 0);
     }
+}
+
+TEST_CASE("every crate has its card: a cracked one its own, a whole one that of a crate (#478)") {
+    auto session =
+        dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    auto &world = session->application().simulation();
+    dotio::math::GridEntry cell{18, 18 + 32 * 5};
+    while (world.grid().terrain_cell(42, cell.row, cell.column) != 0 || !dotio::crate_gift(42, cell))
+        cell.column += 32;
+    world.get_player().body.position = dotio::Grid::center_of(cell) - world.world_offset() - Vec2{0, 60};
+    run(*session, input, camera, 1);
+    const auto &crates = world.get_objects();
+    const auto cracked =
+        std::ranges::count_if(crates, [](const auto &crate) { return crate.gift.has_value(); });
+    REQUIRE(cracked > 0);
+    REQUIRE(cracked < std::ssize(crates));
+    const auto shown = [&](std::string_view card) {
+        return std::ranges::count_if(session->explained().entries(),
+                                     [card](const auto &entry) { return entry.world && entry.card == card; });
+    };
+    CHECK(shown("dotio.object.cracked_crate") == cracked);
+    CHECK(shown("dotio.object.crate") == std::ssize(crates) - cracked);
+    CHECK(unexplained(*session) == 0);
 }
 
 TEST_CASE("a first start shows neither a tour nor a hint strip, and the world runs (#938)") {
