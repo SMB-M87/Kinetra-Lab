@@ -713,6 +713,73 @@ TEST_CASE("routes between free cells of generated mazes exist and stay clear of 
     }
 }
 
+namespace {
+float sharpest_turn(kinetra::Vec2 from, std::span<const kinetra::Vec2> route) {
+    float sharpest = 0;
+    for (std::size_t i = 0; i + 1 < route.size(); ++i) {
+        const auto in = route[i] - from, out = route[i + 1] - route[i];
+        if (kinetra::length(in) > 0 && kinetra::length(out) > 0)
+            sharpest = std::max(sharpest, std::abs(kinetra::signed_angle(in, out)));
+        from = route[i];
+    }
+    return sharpest;
+}
+}
+
+TEST_CASE("a new world rounds its routes, which keep their goal and the enemy's clearance (#247)") {
+    int turned = 0, rounded = 0;
+    for (const std::uint32_t seed : {1u, 7u, 42u}) {
+        CAPTURE(seed);
+        auto world = std::make_unique<dotio::Simulation>();
+        world->initialize(seed);
+        std::mt19937 random(seed);
+        for (int pair = 0; pair < 40; ++pair) {
+            const auto from = free_cell(*world, random), to = free_cell(*world, random);
+            auto &enemy = wake(*world, 0, from);
+            const auto planned = dotio::plan_route(world->grid(), from, to);
+            const auto route = enemy.smoothed(planned);
+            REQUIRE_FALSE(route.empty());
+            CHECK_MESSAGE(route.back() == to, "A rounded route ends away from its goal");
+            const kinetra::Vec2 footprint{enemy.body.radius, enemy.body.radius};
+            auto previous = from;
+            for (const auto waypoint : route) {
+                CHECK_MESSAGE(world->grid().navigation().clear(previous, waypoint, footprint),
+                              "An enemy on a rounded leg touches a wall");
+                previous = waypoint;
+            }
+            turned += sharpest_turn(from, planned) > 1.5f;
+            rounded += sharpest_turn(from, planned) > 1.5f && sharpest_turn(from, route) < 1.5f;
+        }
+    }
+    CAPTURE(turned);
+    CHECK(turned > 60);
+    CHECK_MESSAGE(rounded > turned / 2, "Most routes with a square corner kept one");
+}
+
+TEST_CASE("an enemy plans a route at every force and speed that validation accepts (#247)") {
+    for (const float force : {0.f, std::numeric_limits<float>::min(), 1e-6f, 0.05f, dotio::max_state_force})
+        for (const float multiplier : {0.f, 0.25f, 1.f, dotio::max_movement_multiplier}) {
+            CAPTURE(force);
+            CAPTURE(multiplier);
+            auto world = std::make_unique<dotio::Simulation>();
+            world->initialize(42);
+            world->enemy_tuning().pursue_force = force;
+            world->settings().movement_multiplier = multiplier;
+            REQUIRE_NOTHROW(dotio::validate(world->enemy_tuning()));
+            REQUIRE_NOTHROW(dotio::validate(world->settings()));
+            std::mt19937 random(42);
+            for (int pair = 0; pair < 10; ++pair) {
+                const auto from = free_cell(*world, random), to = free_cell(*world, random);
+                auto &enemy = wake(*world, 0, from);
+                std::vector<kinetra::Vec2> route;
+                REQUIRE_NOTHROW(route = enemy.smoothed(dotio::plan_route(world->grid(), from, to)));
+                REQUIRE_FALSE(route.empty());
+                CHECK(route.back() == to);
+                CHECK(clear_of_walls(world->grid(), from, route));
+            }
+        }
+}
+
 TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along one route") {
     for (const std::uint32_t seed : {1u, 7u, 42u}) {
         CAPTURE(seed);
@@ -2586,6 +2653,25 @@ TEST_CASE("RESET PARAMETERS switches every system back on") {
     CHECK(application.game_tick().all_enabled());
     CHECK(application.systems_off().empty());
     CHECK(menu_row(application, "DECIDE").active());
+}
+
+TEST_CASE("a round on the old routes does not count, and a reset or restart smooths them again (#247)") {
+    constexpr dotio::PathSettings smoothed{.smoothing = kinetra::PathSmoothing::fillet, .pursuit = true};
+    dotio::Application application(42, dotio::Difficulty::hard);
+    auto &world = application.simulation();
+    CHECK(world.enemy_tuning().paths == smoothed);
+    CHECK(world.round_counts());
+    world.enemy_tuning().paths = dotio::cell_by_cell_paths;
+    CHECK_FALSE_MESSAGE(world.round_counts(), "A round on the old routes counts for the records");
+    world.reset();
+    CHECK_MESSAGE(world.enemy_tuning().paths == dotio::cell_by_cell_paths,
+                  "The player's death discarded the chosen routes");
+    menu_row(application, "RESET PARAMETERS").action();
+    CHECK(world.enemy_tuning().paths == smoothed);
+    world.enemy_tuning().paths = dotio::cell_by_cell_paths;
+    application.restart(7, dotio::Balance(dotio::Difficulty::easy));
+    CHECK(application.simulation().enemy_tuning().paths == smoothed);
+    CHECK(application.simulation().round_counts());
 }
 
 TEST_CASE("a seeded game runs with each system off alone, and a system switched off and on changes nothing" *

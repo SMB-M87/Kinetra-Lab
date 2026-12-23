@@ -688,6 +688,34 @@ TEST_CASE("two pursuers at level 2 cut the player off around a loop where level 
     CHECK(std::set<int>(searched.begin(), searched.end()) == std::set<int>{-1, 1});
 }
 
+TEST_CASE("a pursuer with a goal comes by that goal on its way to the player (#248)") {
+    for (const auto &paths : {cell_by_cell_paths, PathSettings{}}) {
+        CAPTURE(int(paths.smoothing));
+        auto world = walled_world();
+        world->enemy_tuning().paths = paths;
+        world->settings().pursuit_cycles = 1000;
+        carve(world->grid(), top, left, top + 6, left + 10);
+        for (int row = top; row <= top + 4; ++row)
+            world->grid().set_cell(row, left + 5, 1);
+        world->get_player().body.position = cell_center(top, left + 8);
+        auto &enemy = pursuer(*world, 0, top, left + 2);
+        enemy.line_of_sight = false;
+        enemy.pursuit_goal = cell_center(top + 6, left + 1);
+        const auto player = world->get_player().body.position;
+        float nearest_goal = kinetra::length(enemy.body.position - *enemy.pursuit_goal);
+        bool reached_player = false;
+        for (int update = 0; update < 3000 && !reached_player; ++update) {
+            if (update % 3 == 0)
+                decide_by_state(enemy);
+            enemy_update(*world);
+            nearest_goal = std::min(nearest_goal, kinetra::length(enemy.body.position - *enemy.pursuit_goal));
+            reached_player = kinetra::length(enemy.body.position - player) < Grid::cell_size;
+        }
+        CHECK_MESSAGE(reached_player, "The pursuer never reached the player");
+        CHECK_MESSAGE(nearest_goal < Grid::cell_size, "The pursuer never came through its goal");
+    }
+}
+
 TEST_CASE("strength is validated and the inspector shows the group and the goal") {
     EnemyTuning tuning;
     for (int strength = 0; strength <= max_strength; ++strength) {

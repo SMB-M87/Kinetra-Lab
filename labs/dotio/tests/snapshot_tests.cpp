@@ -470,6 +470,31 @@ TEST_CASE("a dotio snapshot keeps the run clock's fraction of a tick at an uneve
     }
 }
 
+TEST_CASE("a dotio snapshot of a run on the old routes goes on with them, not with the default (#247)") {
+    auto run = std::make_unique<Application>(5, Difficulty::hard);
+    run->simulation().enemy_tuning().paths = cell_by_cell_paths;
+    auto smoothed = std::make_unique<Application>(5, Difficulty::hard);
+    auto view = camera(), smoothed_view = camera();
+    for (int at = 0; at < 600; ++at) {
+        frame(*run, view, at);
+        frame(*smoothed, smoothed_view, at);
+    }
+    REQUIRE(state_of(*run) != state_of(*smoothed));
+    auto again = restored(snapshot_of(*run, 600));
+    auto smoothed_again = restored(snapshot_of(*smoothed, 600));
+    CHECK(again->simulation().enemy_tuning().paths == cell_by_cell_paths);
+    CHECK(smoothed_again->simulation().enemy_tuning().paths == PathSettings{});
+    auto again_view = view, smoothed_again_view = smoothed_view;
+    for (int at = 600; at < 900; ++at) {
+        frame(*run, view, at);
+        frame(*again, again_view, at);
+        frame(*smoothed, smoothed_view, at);
+        frame(*smoothed_again, smoothed_again_view, at);
+    }
+    CHECK(state_of(*again) == state_of(*run));
+    CHECK(state_of(*smoothed_again) == state_of(*smoothed));
+}
+
 TEST_CASE("a dotio snapshot keeps the systems that are switched off") {
     auto run = busy_run(3, 0);
     auto view = camera();

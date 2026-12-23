@@ -68,6 +68,31 @@ TEST_CASE(
     CHECK(listed.front().entry == replay_entry("20261220-000002", 42));
 }
 
+TEST_CASE("a store full of replays of version 1 lists none and still keeps new ones (#247)") {
+    const auto text = kept_replay();
+    const std::string header = "dotio-replay " + std::to_string(replay_version);
+    REQUIRE(text.find(header) != std::string::npos);
+    auto before = text;
+    before.replace(before.find(header), header.size(), "dotio-replay 1");
+    CHECK(open_replay(before).refusal ==
+          "Made by Dotio replay version 1; this Dotio plays version " + std::to_string(replay_version) + ".");
+    kinetra_lab::MemoryStore store;
+    for (const auto difficulty :
+         {Difficulty::easy, Difficulty::medium, Difficulty::hard, Difficulty::legendary})
+        REQUIRE(store.write(best_replay_entry(difficulty), before));
+    for (int run = 0; run < 10; ++run)
+        REQUIRE(store.write(replay_entry("20261201-0000" + std::to_string(10 + run), 42), before));
+    CHECK(list_replays(store).empty());
+    const auto kept = keep_replay(store, false, text, "20261224-000001", 42, Difficulty::hard);
+    CHECK(kept.kept);
+    CHECK(kept.best_kept);
+    CHECK(keep_replay(store, false, dated(text, 1), "20261224-000002", 42, std::nullopt).kept);
+    const auto listed = list_replays(store);
+    REQUIRE(listed.size() == 2);
+    CHECK(listed[0].entry == best_replay_entry(Difficulty::hard));
+    CHECK(listed[1].entry == replay_entry("20261224-000002", 42));
+}
+
 TEST_CASE("a run that is the best is listed once, as the best (#477)") {
     kinetra_lab::MemoryStore store;
     const auto text = kept_replay();
