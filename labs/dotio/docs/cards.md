@@ -96,7 +96,7 @@ try: Let your ally start on an enemy and finish it yourself for the health.
 
 ```card id=dotio.object.bolt
 title: Bolt
-what: Your shot: it flies where you aim and kills the first enemy it hits.
+what: Your shot: it flies where you aim and hits the first enemy it meets.
 why: Each shot costs mana; kills raise its speed up to the cap of 100 kills.
 try: Watch BULLET SPEED fill as you kill.
 ```
@@ -443,7 +443,7 @@ try: Set it to 1 and lose a pursuer behind a corner.
 
 ```card id=dotio.menu.hits
 title: Hits
-what: How many hits an enemy takes to die, for enemies spawned from now on.
+what: How many hits a new enemy takes to die; an elite takes three times as many.
 why: An enemy at one hit left may turn kamikaze.
 try: Set it to 2 and watch more kamikazes.
 ```
@@ -646,6 +646,13 @@ title: Settings
 what: Opens the settings panel; Ctrl does the same.
 why: The panel takes the whole screen, so the game pauses behind it.
 try: Open it, turn STATISTICS on and close it again.
+```
+
+```card id=dotio.settings.gif_button
+title: GIF
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you play, so you press after a good shot, not before it.
+try: Press it and read in the note where the file is.
 ```
 
 ```card id=dotio.settings.debug_button

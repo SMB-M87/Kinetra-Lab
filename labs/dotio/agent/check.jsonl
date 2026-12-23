@@ -10,7 +10,8 @@
 {"policy":"rules","difficulty":"hard","seed":1002,"seconds":60.00000312924385,"kills":14,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"c381fe26f2ac26e2"}
 {"policy":"rules","difficulty":"hard","seed":1003,"seconds":60.00000312924385,"kills":11,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"c97adc0a73717303"}
 {"policy":"rules","difficulty":"hard","seed":1004,"seconds":32.333335876464844,"kills":5,"reason":"arrow","counts":true,"capped":false,"ticks":1940,"fingerprint":"ea2a78182f55e81d"}
-{"policy":"rules","difficulty":"legendary","seed":1001,"seconds":26.616668701171875,"kills":5,"reason":"arrow","counts":true,"capped":false,"ticks":1597,"fingerprint":"2505b4dabd98df1a"}
-{"policy":"rules","difficulty":"legendary","seed":1002,"seconds":18.150001525878906,"kills":2,"reason":"kamikaze","counts":true,"capped":false,"ticks":1089,"fingerprint":"ff1f64130ad4c73c"}
-{"policy":"rules","difficulty":"legendary","seed":1003,"seconds":31.26666831970215,"kills":1,"reason":"arrow","counts":true,"capped":false,"ticks":1876,"fingerprint":"538fb2eda6224c89"}
-{"policy":"rules","difficulty":"legendary","seed":1004,"seconds":15.166666984558105,"kills":1,"reason":"arrow","counts":true,"capped":false,"ticks":910,"fingerprint":"6004f5090a8b928b"}
+{"policy":"rules","difficulty":"legendary","seed":1001,"seconds":33.483333587646484,"kills":6,"reason":"arrow","counts":true,"capped":false,"ticks":2009,"fingerprint":"b8de31cdb9e02800"}
+{"policy":"rules","difficulty":"legendary","seed":1002,"seconds":46.66666793823242,"kills":9,"reason":"arrow","counts":true,"capped":false,"ticks":2800,"fingerprint":"8c515103007a826a"}
+{"policy":"rules","difficulty":"legendary","seed":1003,"seconds":60.00000312924385,"kills":11,"reason":"cap","counts":true,"capped":true,"ticks":3600,"fingerprint":"c7fdeb0693605a8c"}
+{"policy":"rules","difficulty":"legendary","seed":1004,"seconds":45.16666793823242,"kills":9,"reason":"arrow","counts":true,"capped":false,"ticks":2710,"fingerprint":"8884867fa70ba8a8"}
+{"policy":"lookahead","difficulty":"legendary","seed":1001,"seconds":5.000000260770321,"kills":1,"reason":"cap","counts":true,"capped":true,"ticks":300,"fingerprint":"e6b5b1f178cee746"}

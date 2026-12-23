@@ -28,5 +28,8 @@ struct Goals {
     bool parking_conflict(const Mover &mover, Vec2 position) const;
 
     void coordinate_parking();
+
+  private:
+    Vec2 approach(const Mover &mover, Vec2 destination) const;
 };
 }

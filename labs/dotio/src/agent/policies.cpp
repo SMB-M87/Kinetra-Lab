@@ -2,6 +2,7 @@
 
 #include <kinetra/control/value.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/physics.h>
 
 #include <algorithm>
 #include <array>
@@ -37,13 +38,83 @@ float command_part(float value) {
     return std::clamp(value, -1.f, 1.f);
 }
 
+kinetra::Vec2 stick_square(kinetra::Vec2 wanted) {
+    return {command_part(wanted.x), command_part(wanted.y)};
+}
+
 kinetra::Vec2 stick(kinetra::Vec2 wanted) {
     const auto held = kinetra::limited(wanted, 1);
     return {command_part(held.x), command_part(held.y)};
 }
 
+float number_or(const kinetra::ControlValue &body, std::string_view key, float otherwise) {
+    const auto *found = body.find(key);
+    return found ? float(found->number()) : otherwise;
+}
+
+float missing_part(const kinetra::ControlValue &player, std::string_view key, std::string_view most) {
+    const auto full = number_or(player, most, 0);
+    return full > 0 ? 1 - number_or(player, key, full) / full : 0.f;
+}
+
+bool in_sight(const kinetra::ControlValue &enemy) {
+    const auto *sight = enemy.find("sight");
+    return !sight || sight->boolean();
+}
+
+bool watches(const kinetra::ControlValue &enemy) {
+    const auto *frozen = enemy.find("frozen");
+    return in_sight(enemy) && !(frozen && frozen->boolean());
+}
+
 kinetra::Vec2 away_from(kinetra::Vec2 offset) {
     return kinetra::length(offset) > 0 ? kinetra::normalized(offset) : kinetra::Vec2{};
+}
+
+struct Run {
+    kinetra::Vec2 from{};
+    kinetra::Vec2 velocity{};
+};
+
+Run run_towards(const kinetra::ControlValue &player, kinetra::Vec2 go) {
+    const auto velocity = go * float(player.at("top_speed").number());
+    const auto settling = float(player.at("settle_ticks").number());
+    return {.from = point_of(player) + (velocity_of(player) - velocity) * settling, .velocity = velocity};
+}
+
+float danger_of(const kinetra::ControlValue &seen, const Run &run, const RuleWeights &weights) {
+    const auto radius = float(seen.at("player").at("radius").number()) + weights.path_margin;
+    float danger = 0;
+    for (const auto &arrow : seen.at("arrows").array()) {
+        const auto start = point_of(arrow);
+        const auto end = start + (velocity_of(arrow) - run.velocity) * weights.path_ticks;
+        if (const auto met = kinetra::segment_circle(start, end, run.from, radius))
+            danger += 1 - *met;
+    }
+    return danger;
+}
+
+kinetra::Vec2 safest(const kinetra::ControlValue &seen, const RuleWeights &weights, kinetra::Vec2 wanted) {
+    const auto &player = seen.at("player");
+    const auto me = point_of(player);
+    const auto worth = [&](kinetra::Vec2 direction) {
+        return kinetra::dot(wanted, direction) -
+               weights.path_push * danger_of(seen, run_towards(player, direction), weights);
+    };
+    auto best = wanted;
+    auto most = worth(wanted);
+    const auto consider = [&](kinetra::Vec2 direction, kinetra::Vec2 go) {
+        if (const auto value = worth(direction); value > most) {
+            most = value;
+            best = go;
+        }
+    };
+    consider({}, {});
+    for (const auto &spot : seen.at("spots").array()) {
+        const auto direction = away_from(point_of(spot) - me);
+        consider(direction, direction / std::max(std::abs(direction.x), std::abs(direction.y)));
+    }
+    return best;
 }
 
 std::string pair_line(std::string_view command, kinetra::Vec2 value) {
@@ -103,7 +174,9 @@ AgentPolicy parse_agent_policy(std::string_view word) {
         return AgentPolicy::flee;
     if (word == "rules")
         return AgentPolicy::rules;
-    throw std::invalid_argument("Unknown policy: " + std::string(word) + " (idle, flee or rules)");
+    if (word == "lookahead")
+        return AgentPolicy::lookahead;
+    throw std::invalid_argument("Unknown policy: " + std::string(word) + " (idle, flee, rules or lookahead)");
 }
 
 std::string_view agent_policy_word(AgentPolicy policy) {
@@ -114,6 +187,8 @@ std::string_view agent_policy_word(AgentPolicy policy) {
         return "flee";
     case AgentPolicy::rules:
         return "rules";
+    case AgentPolicy::lookahead:
+        return "lookahead";
     }
     throw std::invalid_argument("Unknown policy");
 }
@@ -166,6 +241,18 @@ AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weight
                 push += kinetra::normalized(offset) * (weights.wall_push / distance);
         }
 
+    if (const auto *spots = seen.find("spots")) {
+        const auto &enemies = seen.at("enemies").array();
+        const auto watched = float(std::count_if(enemies.begin(), enemies.end(), watches));
+        const auto cover = weights.cover_push + weights.cover_low * missing_part(player, "mana", "max_mana");
+        for (const auto &spot : spots->array())
+            if (watched > 0)
+                push += away_from(point_of(spot) - me) *
+                        (cover * (watched - float(spot.at("watchers").number())) / watched);
+    }
+
+    const auto mana = number_or(player, "mana", weights.mana_reserve);
+    const auto hurt = missing_part(player, "health", "max_health");
     std::optional<float> soonest;
     kinetra::Vec2 aim{};
     for (const auto &enemy : seen.at("enemies").array()) {
@@ -180,12 +267,19 @@ AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weight
             const auto strength = weights.enemy_push + (kamikaze ? weights.kamikaze_push : 0.f);
             push += kinetra::normalized(offset) * (strength / distance);
         }
-        if (distance > weights.shot_range)
+        if (distance > 0 && enemy.at("state").text() == "RECOVER")
+            push -= kinetra::normalized(offset) * (weights.recover_pull * hurt / distance);
+        const auto hits = number_or(enemy, "hits", 1);
+        if (distance > (in_sight(enemy) ? weights.shot_range : weights.blind_range) ||
+            (hits > 1 && mana < weights.mana_reserve))
             continue;
         const auto time = kinetra::intercept_time(
             position - me, velocity, float(player.at("bolt_speed").number()), equal_speed_tolerance);
-        if (time && (!soonest || *time < *soonest)) {
-            soonest = time;
+        if (!time)
+            continue;
+        const auto wait = *time * (1 + weights.wounded_first * (hits - 1));
+        if (!soonest || wait < *soonest) {
+            soonest = wait;
             aim = position + velocity * (*time * weights.aim_lead);
         }
     }
@@ -194,6 +288,8 @@ AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weight
     const auto wanted = push * weights.urgency;
     if (kinetra::length(wanted) >= weights.calm)
         turn.go = stick(wanted);
+    if (weights.path_push > 0 && seen.find("spots") && player.find("top_speed"))
+        turn.go = stick_square(safest(seen, weights, turn.go));
     if (soonest)
         turn.shoot = aim;
     return turn;
@@ -208,28 +304,6 @@ std::vector<std::string> turn_lines(const AgentTurn &turn, const std::optional<A
     if (!turn.shoot && held && held->shoot)
         lines.emplace_back("cease");
     return lines;
-}
-
-kinetra::EpisodePolicyFactory agent_policy(AgentPolicy policy, const RuleWeights &weights) {
-    return [policy, weights](std::uint64_t) -> kinetra::EpisodePolicy {
-        return [policy, weights, viewed = false,
-                held = std::optional<AgentTurn>{}](kinetra::EpisodeChannel &channel) mutable {
-            if (!viewed) {
-                channel.ask("view " + std::string(agent_view));
-                viewed = true;
-            }
-            if (policy == AgentPolicy::idle)
-                return;
-            const auto answer = channel.ask("observe");
-            const auto &seen = answer.at("data");
-            const auto turn = policy == AgentPolicy::flee
-                                  ? flee_turn(seen)
-                                  : rule_turn(seen, weights, held ? held->go : kinetra::Vec2{});
-            for (const auto &line : turn_lines(turn, held))
-                channel.ask(line);
-            held = turn;
-        };
-    };
 }
 
 }

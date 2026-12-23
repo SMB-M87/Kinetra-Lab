@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -49,6 +50,17 @@ void RandomStreams::seed(std::uint32_t seed) {
     elites.seed(elite_seed);
     std::seed_seq ally_seed{seed, ally_stream};
     allies.seed(ally_seed);
+}
+
+std::unique_ptr<Simulation> Simulation::copy() const {
+    std::unique_ptr<Simulation> made(new Simulation(*this));
+    made->player_.join(*made);
+    made->ghost_.join(*made);
+    for (auto &enemy : made->get_enemies())
+        enemy.join(*made);
+    made->pursuit_.join(made->grid_);
+    made->neighbors_ = {};
+    return made;
 }
 
 void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {

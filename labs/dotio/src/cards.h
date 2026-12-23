@@ -433,7 +433,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.menu.hits",
             "Hits",
-            "How many hits an enemy takes to die, for enemies spawned from now on.",
+            "How many hits a new enemy takes to die; an elite takes three times as many.",
             "An enemy at one hit left may turn kamikaze.",
             "Set it to 2 and watch more kamikazes.",
             "labs/dotio/docs/cards.md#the-debug-menu",
@@ -729,7 +729,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.object.bolt",
             "Bolt",
-            "Your shot: it flies where you aim and kills the first enemy it hits.",
+            "Your shot: it flies where you aim and hits the first enemy it meets.",
             "Each shot costs mana; kills raise its speed up to the cap of 100 kills.",
             "Watch BULLET SPEED fill as you kill.",
             "labs/dotio/docs/cards.md#the-objects",
@@ -948,6 +948,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Shows the graph of how long each frame took.",
             "A spike is a frame that took longer, such as a search that found no shelter.",
             "Turn it on and raise STRENGTH.",
+            "labs/dotio/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.settings.gif_button",
+            "GIF",
+            "Saves the last ten seconds on screen as a GIF; F9 does the same.",
+            "The lab keeps those frames while you play, so you press after a good shot, not before it.",
+            "Press it and read in the note where the file is.",
             "labs/dotio/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
