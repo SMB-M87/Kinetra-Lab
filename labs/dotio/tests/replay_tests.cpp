@@ -527,7 +527,7 @@ TEST_CASE("a run in which an elite falls and leaves its gift replays to its end 
         return std::ranges::any_of(shown.gifts(), [](const Gift &gift) { return gift.large; });
     };
     std::uint64_t left = 0;
-    while (!left && live.application.ticks_total() < 60 * 600) {
+    while (!left && live.application.ticks_total() < 36000) {
         Commands commands;
         const auto from = world.get_player().body.position;
         float nearest = 900;
