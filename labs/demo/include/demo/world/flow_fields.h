@@ -24,7 +24,8 @@ struct FlowField {
     kinetra::Vec2 anchor;
     std::vector<kinetra::Vec2> goals;
     float reach;
-    std::optional<kinetra::DistanceField> distances;
+    std::optional<kinetra::DistanceField> distances{};
+    std::vector<kinetra::Vec2> ahead{};
 
     const kinetra::DistanceField &marched(const kinetra::WeightedGrid &raster, kinetra::Vec2 origin);
 };

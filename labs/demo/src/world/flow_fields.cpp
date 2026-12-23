@@ -118,7 +118,7 @@ std::size_t FlowFields::assign(const kinetra::Navigation &navigation, kinetra::C
         }
         for (const auto member : members)
             field_of_[member] = fields_.size();
-        fields_.push_back({goal, std::move(goals), reach, std::nullopt});
+        fields_.push_back({goal, std::move(goals), reach});
         ++built;
         settled_.reset();
     }
