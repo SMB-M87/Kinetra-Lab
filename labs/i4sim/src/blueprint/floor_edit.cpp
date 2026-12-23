@@ -20,7 +20,6 @@ using kinetra::Aabb;
 using kinetra::WeightedGrid;
 
 constexpr float touching_slack_mm = 0.5f;
-constexpr std::size_t most_units = 10000;
 constexpr std::array<Vec2, 4> sides{{{0, 1}, {-1, 0}, {0, -1}, {1, 0}}};
 
 bool station_model(Model model) {

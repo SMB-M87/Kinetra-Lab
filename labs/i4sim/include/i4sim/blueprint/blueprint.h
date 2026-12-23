@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <kinetra/simulation/math.h>
@@ -68,6 +69,7 @@ struct Blueprint {
     std::vector<Zone> zones;
     bool operator==(const Blueprint &) const = default;
 };
+inline constexpr std::size_t most_units = 10000;
 Blueprint load_blueprint(const std::filesystem::path &path);
 Blueprint parse_blueprint(std::string_view text, std::string_view where);
 std::string format_blueprint(const Blueprint &blueprint);

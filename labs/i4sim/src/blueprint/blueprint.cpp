@@ -100,7 +100,6 @@ bool supports(Model m, Interaction i) {
 }
 namespace {
 constexpr std::uintmax_t largest_blueprint_file = std::uintmax_t{8} * 1024 * 1024;
-constexpr std::size_t most_units = 10000;
 
 Blueprint read_floor(const Json &root) {
     Blueprint b;
