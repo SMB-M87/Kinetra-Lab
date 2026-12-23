@@ -1125,3 +1125,25 @@ TEST_CASE("random edits at random ticks keep every rule") {
     }
     CHECK(changes > 150);
 }
+
+TEST_CASE("random edits at random ticks keep every rule on the wait-for graph") {
+    auto motion = test::every_switch();
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+    std::size_t changes = 0;
+    for (const auto &floor : test::shipped_floors()) {
+        const auto name = floor.stem().string();
+        if (!name.starts_with("1680x960"))
+            continue;
+        CAPTURE(name);
+        const auto outcome = test::run_random_edits({.floor = floor,
+                                                     .seed = 5,
+                                                     .motion = motion,
+                                                     .ticks = 3000,
+                                                     .longest_pause = 300,
+                                                     .disturb = true});
+        changes += outcome.changes;
+        CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+    }
+    CHECK(changes > 10);
+}

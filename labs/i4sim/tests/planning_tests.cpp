@@ -1,4 +1,5 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/make_way.h"
@@ -6,6 +7,7 @@
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/wait_graph.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
@@ -29,6 +31,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 using namespace i4sim;
@@ -1506,6 +1509,81 @@ TEST_CASE("a snapshot while two movers yield to one goes on as the run does") {
             goes_on_after_a_snapshot(simulation);
     }
     CHECK(twice > 0);
+}
+
+namespace {
+Simulation with_one_row_more(const Simulation &simulation) {
+    const auto &grid = simulation.floor_plan().grid();
+    return changed_floor(
+        simulation,
+        std::get<Edit>(resize_floor(simulation.blueprint(), grid.width(), grid.height() + 1)).floor);
+}
+
+void goes_on_after_a_floor_change(const Simulation &simulation) {
+    CAPTURE(simulation.ticks());
+    auto changed = with_one_row_more(simulation);
+    REQUIRE(changed.floor_changes().size() == 1);
+    CHECK(yielding(changed) == 0);
+    const auto &movers = simulation.fleet().movers;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        CHECK(changed.fleet().movers[i].destination == movers[i].destination);
+    const auto text = stored(changed);
+    std::istringstream in(text);
+    auto again = Simulation::restored(in);
+    REQUIRE(stored(again) == text);
+    CHECK(again.floor_changes() == changed.floor_changes());
+    for (int tick = 0; tick < 4000; ++tick) {
+        changed.tick();
+        again.tick();
+    }
+    CHECK(stored(again) == stored(changed));
+    CHECK(changed.motion().contact_ticks() == 0);
+    for (std::size_t i = 0; i < movers.size(); ++i) {
+        CAPTURE(i);
+        const auto &mover = changed.fleet().movers[i];
+        CHECK_FALSE(mover.moving());
+        CHECK(kinetra::distance(mover.body.position, movers[i].destination) < 1);
+    }
+}
+}
+
+TEST_CASE("a floor change during a yield and during a second yield lets every mover reach its own goal") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t during_one = 0, during_two = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        const auto most = most_yields_for_one(simulation);
+        if ((most == 1 && during_one++ % 160 == 0) || (most == 2 && during_two++ % 160 == 0))
+            goes_on_after_a_floor_change(simulation);
+    }
+    CHECK(during_one > 0);
+    CHECK(during_two > 0);
+}
+
+TEST_CASE("on the wait-for graph a mover that makes way at a floor change has its own place as its goal") {
+    auto simulation = corridor(on_graph(reciprocal(true)), 1043.5f);
+    while (simulation.fleet().movers[0].goal_source != GoalKind::making_way) {
+        REQUIRE(simulation.ticks() < 2000);
+        simulation.tick();
+    }
+    for (int tick = 0; tick < 20; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.fleet().movers[0].goal_source == GoalKind::making_way);
+    REQUIRE(simulation.fleet().movers[0].destination != simulation.fleet().movers[0].parking);
+    const auto goal = simulation.fleet().movers[1].destination;
+    auto changed = with_one_row_more(simulation);
+    CHECK(changed.fleet().movers[0].destination == changed.fleet().movers[0].parking);
+    CHECK(changed.fleet().movers[0].goal_source == GoalKind::automatic);
+    std::istringstream in(stored(changed));
+    auto again = Simulation::restored(in);
+    for (int tick = 0; tick < 6000; ++tick) {
+        changed.tick();
+        again.tick();
+    }
+    CHECK(stored(again) == stored(changed));
+    CHECK_FALSE(changed.fleet().movers[1].moving());
+    CHECK(kinetra::distance(changed.fleet().movers[1].body.position, goal) < 1);
+    CHECK(changed.motion().contact_ticks() == 0);
 }
 
 TEST_CASE("a snapshot in the tick in which a yield has cleared goes on as the run does") {
