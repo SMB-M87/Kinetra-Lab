@@ -319,3 +319,82 @@ TEST_CASE("The offer stays on the screen, apart, and has a card, with the longes
             CHECK(player.session->cards().find("skatepark.parks.unsaved") != nullptr);
         }
 }
+
+TEST_CASE("An undo back to the saved park takes the copy away, and the next change brings it back") {
+    auto store = std::make_shared<MoodyStore>();
+    Player player(Way::keys, desktop, store);
+    player.build_something();
+    player.touch.frames(1);
+    REQUIRE(copied(*store));
+    for (int undone = 0; undone < 60 && player.session->park() != field(); ++undone)
+        player.tap(Key::u);
+    REQUIRE(player.session->park() == field());
+    player.touch.frames(1);
+    CHECK_FALSE(copied(*store));
+    player.build_something();
+    const auto built = player.session->park();
+    player.session.reset();
+    const skatepark::UnsavedPark next(store, false);
+    REQUIRE(next.waiting());
+    CHECK(next.waiting()->file.kept.park == built);
+}
+
+TEST_CASE("Choosing to open another park without saving keeps the copy when that park cannot be opened") {
+    auto store = std::make_shared<MoodyStore>();
+    store->write(mine, skatepark::write_park(kept_field("Mine", 1)).text);
+    Player player(Way::keys, desktop, store);
+    player.build_something();
+    const auto built = player.session->park();
+    player.open_parks();
+    player.choose(mine);
+    store->write(mine, "{");
+    player.press(ParksButton::open);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    player.press(ParksButton::other);
+    player.touch.frames(5);
+    CHECK(player.session->park() == built);
+    player.session.reset();
+    const skatepark::UnsavedPark next(store, false);
+    REQUIRE(next.waiting());
+    CHECK(next.waiting()->file.kept.park == built);
+}
+
+TEST_CASE("A park goes on over several closed sessions and still saves to the same park") {
+    const auto closed = closed_while_building();
+    for (int start = 0; start < 3; ++start) {
+        CAPTURE(start);
+        Player next(Way::keys, desktop, closed.store);
+        REQUIRE(next.parks().visible());
+        next.press(ParksButton::yes);
+        CHECK(next.session->park() == closed.built);
+    }
+    Player last(Way::keys, desktop, closed.store);
+    last.press(ParksButton::yes);
+    last.build_something(5);
+    const auto built = last.session->park();
+    last.open_parks();
+    last.press(ParksButton::save);
+    last.touch.frames(1);
+    CHECK(skatepark::load_park(*closed.store, mine).kept.park == built);
+    CHECK_FALSE(copied(*closed.store));
+}
+
+TEST_CASE("After a save the list of parks no longer says that what is not saved cannot be kept") {
+    auto store = std::make_shared<MoodyStore>();
+    store->write(mine, skatepark::write_park(kept_field("Mine", 1)).text);
+    Player player(Way::keys, desktop, store);
+    player.open_parks();
+    player.choose(mine);
+    player.press(ParksButton::open);
+    store->feels(MoodyStore::Mood::full);
+    player.build_something();
+    player.open_parks();
+    REQUIRE(player.parks().told().find("no room") != std::string::npos);
+    store->feels(MoodyStore::Mood::fine);
+    player.press(ParksButton::save);
+    REQUIRE_FALSE(player.parks().unsaved(player.session->park()));
+    player.press(ParksButton::back);
+    player.touch.frames(5);
+    player.open_parks();
+    CHECK(player.parks().told().find("no room") == std::string::npos);
+}

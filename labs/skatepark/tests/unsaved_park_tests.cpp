@@ -1,3 +1,4 @@
+#include "build_helpers.h"
 #include "parks_helpers.h"
 
 #include "skatepark/unsaved_park.h"
@@ -192,4 +193,58 @@ TEST_CASE("The park that comes with Skatepark is written and read back whole") {
     bench.start = skatepark::reference_start();
     UnsavedPark(bench.store, false).follow(bench.now(), 0);
     CHECK(UnsavedPark(bench.store, false).waiting()->file.kept.park == bench.park);
+}
+
+TEST_CASE("Every park the builder makes comes back whole, though it is written without the full check") {
+    for (unsigned seed = 1; seed <= 12; ++seed) {
+        CAPTURE(seed);
+        Bench bench;
+        bench.park = skatepark::testing::random_builder(seed, 60).park();
+        bench.start = {};
+        REQUIRE(bench.park.size() > 1);
+        UnsavedPark(bench.store, false).follow(bench.now(), 0);
+        const UnsavedPark next(bench.store, false);
+        REQUIRE(next.waiting());
+        CHECK(next.waiting()->file.message == "");
+        CHECK(next.waiting()->file.kept.park == bench.park);
+    }
+}
+
+TEST_CASE("A park from a file with a very long name comes back too") {
+    Bench bench;
+    bench.entry = "skatepark/scenes/" + std::string(200, 'a') + ".json";
+    REQUIRE(kinetra_lab::valid_entry_name(bench.entry));
+    UnsavedPark(bench.store, false).follow(bench.now(), 0);
+    const UnsavedPark next(bench.store, false);
+    REQUIRE(next.waiting());
+    CHECK(next.waiting()->file.message == "");
+    CHECK(next.waiting()->file.kept.park == bench.park);
+    CHECK(next.waiting()->entry == bench.entry);
+}
+
+TEST_CASE("A write that fails leaves the copy before it whole") {
+    for (const auto mood : {MoodyStore::Mood::full, MoodyStore::Mood::refuses_writing}) {
+        Bench bench;
+        UnsavedPark copy(bench.store, false);
+        copy.follow(bench.now(), 0);
+        bench.store->feels(mood);
+        bench.park = field(2);
+        copy.close(bench.now());
+        const UnsavedPark next(bench.store, false);
+        REQUIRE(next.waiting());
+        CHECK(next.waiting()->file.kept.park == field(1));
+    }
+}
+
+TEST_CASE("Once nothing is unsaved, there is no warning left that it cannot be kept") {
+    for (const auto mood : {MoodyStore::Mood::full, MoodyStore::Mood::refuses_writing}) {
+        Bench bench;
+        bench.store->feels(mood);
+        UnsavedPark copy(bench.store, false);
+        copy.follow(bench.now(), 0);
+        REQUIRE_FALSE(copy.message().empty());
+        bench.store->feels(MoodyStore::Mood::fine);
+        copy.follow(bench.now(false), unsaved_seconds);
+        CHECK(copy.message() == "");
+    }
 }
