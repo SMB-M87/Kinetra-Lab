@@ -34,7 +34,6 @@ using i4sim::testing::FailingStore;
 using i4sim::testing::phone;
 using i4sim::testing::Screen;
 using kinetra::Key;
-using kinetra_lab::testing::rect_of;
 using kinetra_lab::testing::shows;
 using kinetra_lab::testing::unexplained;
 
