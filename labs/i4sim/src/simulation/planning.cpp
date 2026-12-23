@@ -75,10 +75,11 @@ ReservationTable table_of(const ReservationSettings &settings, std::size_t owner
     return table;
 }
 
-bool free_at(const ReservationTable &table, const PlanningShape &shape, Vec2 position, double time) {
-    return std::ranges::any_of(table.safe_intervals(shape, position), [time](const TimeInterval &safe) {
-        return safe.begin <= time && time <= safe.end;
-    });
+double free_from(const ReservationTable &table, const PlanningShape &shape, Vec2 position, double time) {
+    for (const TimeInterval &safe : table.safe_intervals(shape, position))
+        if (time <= safe.end)
+            return std::max(time, safe.begin);
+    return forever;
 }
 
 bool free_at_last(const ReservationTable &table, const PlanningShape &shape, Vec2 position) {
@@ -207,10 +208,11 @@ void Planning::release(std::size_t index, const MoverPlan &old, double now) {
             continue;
         }
         const PlanningShape shape{plan.shape.shape, 0};
-        const TrajectorySegment spot{*plan.awaited, *plan.awaited, now,
-                                     *plan.awaited == plan.destination ? forever
-                                                                       : now + plan_interval_seconds};
-        plan.freed = before.conflicts(shape, spot) && !after.conflicts(shape, spot);
+        const Vec2 place = *plan.awaited;
+        if (place == plan.destination)
+            plan.freed = !free_at_last(before, shape, place) && free_at_last(after, shape, place);
+        else if (before.conflicts(shape, {place, place, now, forever}))
+            plan.free_at = std::min(plan.free_at, free_from(after, shape, place, now));
     }
 }
 
@@ -224,12 +226,15 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
     const float margin = braking_distance(motion.speed, motion.acceleration_limit);
     const PlanningShape wide{plan.shape.shape, margin}, tight{plan.shape.shape, 0};
     plan.awaited.reset();
-    const bool start_tight = !free_at(table, wide, plan.position, now);
-    if (start_tight && !free_at(table, tight, plan.position, now)) {
-        ++counts_.start_taken;
-        plan.awaited = plan.position;
-        return false;
-    }
+    plan.free_at = forever;
+    const bool start_tight = free_from(table, wide, plan.position, now) > now;
+    if (start_tight)
+        if (const double free = free_from(table, tight, plan.position, now); free > now) {
+            ++counts_.start_taken;
+            plan.awaited = plan.position;
+            plan.free_at = free;
+            return false;
+        }
     const bool goal_tight = !free_at_last(table, wide, plan.destination);
     if (goal_tight && !free_at_last(table, tight, plan.destination)) {
         ++counts_.goal_taken;
@@ -318,7 +323,8 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
             pending_[index] = PlanCause::left;
         } else if (plan.planned && now >= plan.tried + planning_horizon_seconds / 2) {
             pending_[index] = PlanCause::extend;
-        } else if (!plan.planned && plan.freed && now - plan.tried >= plan_interval_seconds) {
+        } else if (!plan.planned && (plan.freed || now >= plan.free_at) &&
+                   now - plan.tried >= plan_interval_seconds) {
             pending_[index] = PlanCause::retry;
         }
     }

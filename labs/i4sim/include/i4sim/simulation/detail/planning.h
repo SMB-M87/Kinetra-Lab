@@ -31,7 +31,7 @@ struct MoverPlan {
     Vec2 position, destination;
     kinetra::PlanningShape shape;
     std::vector<kinetra::TrajectorySegment> segments;
-    double given{}, tried{};
+    double given{}, tried{}, free_at{};
     std::optional<double> promised;
     std::optional<Vec2> awaited;
 };

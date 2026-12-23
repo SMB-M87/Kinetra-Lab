@@ -17,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 using namespace i4sim;
 using detail::MoverPlan;
@@ -140,6 +141,34 @@ TEST_CASE("sampled plans keep the clearance, and a plan says whether its mover c
     }
     CHECK(can_wait > 100);
     CHECK(cannot_wait > 10);
+}
+
+TEST_CASE("a mover without a plan waits only while something holds the place it needs") {
+    PlannedRun run("4320x2400");
+    const auto &simulation = run.simulation;
+    const auto clearance = float(run.motion.scaled(detail::clearance_mm));
+    const auto braking = float(detail::braking_distance(run.motion.speed, run.motion.acceleration_limit));
+    std::vector<int> ticks_free(simulation.fleet().movers.size());
+    int waiting = 0, longest_free = 0;
+    for (int tick = 0; tick < 12000; ++tick) {
+        run.tick();
+        const double now = simulation.time();
+        const auto plans = run.planning.plans();
+        for (std::size_t a = 0; a < plans.size(); ++a) {
+            const auto &plan = plans[a];
+            const bool waits = plan.moving && !plan.planned && plan.awaited &&
+                               now > plan.tried + detail::plan_interval_seconds;
+            bool held = false;
+            for (std::size_t b = 0; waits && b < plans.size(); ++b)
+                held = held || (b != a && gap(simulation, a, *plan.awaited, b, position(plans[b], now)) <=
+                                              1.05f * (clearance + braking));
+            waiting += waits;
+            ticks_free[a] = waits && !held ? ticks_free[a] + 1 : 0;
+            longest_free = std::max(longest_free, ticks_free[a]);
+        }
+    }
+    CHECK(longest_free <= 1);
+    CHECK(waiting > 100);
 }
 
 TEST_CASE("a mover leaves and enters a parking place between neighbours with the clearance alone") {
