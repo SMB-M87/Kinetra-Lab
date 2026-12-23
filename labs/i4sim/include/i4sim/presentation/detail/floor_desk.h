@@ -26,17 +26,16 @@ class FloorDesk {
     std::optional<std::string> open_copy(std::optional<FloorEditor> &editor,
                                          const std::filesystem::path &shipped);
     void follow(FloorEditor &editor);
-    void put_away(const FloorEditor &editor);
+    void put_away(FloorEditor &editor);
+    const FloorFile &file() const { return file_; }
     Blueprint named(Blueprint floor) const;
 
   private:
     void open(std::optional<FloorEditor> &editor, FloorFile file);
-    void save(const FloorEditor &editor);
     FloorLabel label() const;
 
     FloorFiles files_;
     FloorFile file_;
     std::uint64_t seen_changes_{};
-    bool changed_{};
 };
 }

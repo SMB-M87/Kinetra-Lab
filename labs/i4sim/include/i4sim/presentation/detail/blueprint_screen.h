@@ -48,7 +48,7 @@ class BlueprintScreen {
     explicit BlueprintScreen(std::filesystem::path directory);
 
     void refresh(std::vector<StartCard> own);
-    void renew(std::vector<StartCard> own);
+    void renew(std::vector<StartCard> own, const std::optional<FloorFile> &left = {});
     bool available() const { return menu_ != nullptr; }
     bool open_floor(std::string_view entry);
     bool panel_open() const { return panel_.has_value(); }

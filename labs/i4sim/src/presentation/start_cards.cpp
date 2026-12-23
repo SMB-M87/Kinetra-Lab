@@ -147,6 +147,7 @@ std::string floor_card_text(const FloorFile &file, FloorTime now) {
 }
 
 std::vector<StartCard> own_cards(FloorFiles &files) {
+    auto list = files.list();
     std::vector<StartCard> cards;
     cards.push_back({.kind = StartCardKind::new_floor,
                      .name = "NEW FLOOR",
@@ -154,7 +155,6 @@ std::vector<StartCard> own_cards(FloorFiles &files) {
                                                 " floors, the most there can be: a new one is not saved."
                                           : "Start from a small floor that already runs.",
                      .picture = new_floor_picture()});
-    auto list = files.list();
     if (!list.trouble.empty())
         cards.push_back({.kind = StartCardKind::broken, .name = "YOUR FLOORS", .text = list.trouble});
     for (auto &file : list.floors) {

@@ -810,7 +810,7 @@ try: Close the panel with Ctrl too.
 ```card id=i4sim.settings.exit
 title: Exit
 what: Ends the program.
-why: Nothing is saved: a blueprint and a seed give the same run again.
+why: A run is not saved: a blueprint and a seed give the same run again.
 try: Restart with the same seed and see the same run.
 ```
 
@@ -1071,9 +1071,9 @@ try: Move the station with the longest queue and run again.
 
 ```card id=i4sim.editor.exit
 title: Exit
-what: Ends the program. The floor you are making is lost.
-why: i4sim does not keep your own floors yet.
-try: Look at your floor once more before you press it.
+what: Ends the program. A floor that is saved is there again the next time.
+why: A floor that is not saved is lost. The line beside its name in the editor says which it is.
+try: Read that line before you press it.
 ```
 
 ## The rest of the screen
@@ -1102,7 +1102,7 @@ try: Open it and press RUN before you change anything.
 ```card id=i4sim.screen.own
 title: Your floor
 what: A floor you made, the one you changed last first.
-why: Every change saved it, so it is as you left it.
+why: Every change saves it, so it is as you left it. When that fails, its card says why.
 try: Open it, then run it or go on editing.
 ```
 
@@ -1115,7 +1115,7 @@ try: Open it with the newer Kinetra-Lab that made it.
 
 ```card id=i4sim.floor.panel
 title: One floor
-what: The floor as it is saved, and what you can do with it.
+what: The floor as it is now, and what you can do with it.
 why: Looking before you start saves you a run of the wrong floor.
 try: Compare the pictures of two floors.
 ```
@@ -1207,7 +1207,7 @@ try: Go back and start Demo.
 ```card id=i4sim.screen.exit
 title: Exit
 what: Ends the program.
-why: Your own floors stay saved; a factory that runs does not.
+why: Your saved floors stay. A floor whose card says that it is not saved is lost.
 try: Start i4sim again with the same seed.
 ```
 

@@ -100,6 +100,7 @@ class FactorySession final : public kinetra_lab::Session {
         else if (!screen_.open_floor(start.entry))
             controller_.report_error("This floor is gone or cannot be opened: " + start.entry);
     }
+    ~FactorySession() override { desk_.files().save_unsaved(); }
     FactorySession(const FactorySession &) = delete;
     FactorySession &operator=(const FactorySession &) = delete;
 
@@ -383,7 +384,7 @@ class FactorySession final : public kinetra_lab::Session {
             sound_.click_if(kinetra_lab::pointer_pressed(pointer));
             desk_.put_away(*editor_);
             editor_.reset();
-            screen_.renew(desk_.cards());
+            screen_.renew(desk_.cards(), desk_.file());
             renew_settings();
             explain_blueprint_screen(pointer, camera.viewport);
             return;

@@ -662,3 +662,104 @@ TEST_CASE("leaving an unsaved floor chooses its own card, not another unsaved on
         screen.frames();
     }
 }
+
+TEST_CASE("an unsaved floor stays through a run from the editor and one from its card") {
+    const auto store = std::make_shared<FailingStore>();
+    store->fault = FailingStore::Fault::full;
+    Screen screen(desktop, store);
+    const auto settings = [&screen](std::string_view card) {
+        screen.input.tap(Key::control);
+        screen.frames();
+        screen.click(card);
+    };
+    screen.open_editor();
+    screen.click("i4sim.editor.viper");
+    screen.click("i4sim.editor.delete");
+    screen.click("i4sim.editor.run");
+    REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
+    settings("i4sim.editor.back");
+    screen.leave_editor();
+    CHECK(count_shown(*screen.session, "i4sim.screen.own") == 1);
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.run");
+    settings("i4sim.settings.blueprints");
+    screen.open("i4sim.screen.new_floor");
+    REQUIRE(screen.session->status() == "Editing | MY FLOOR 2");
+    screen.leave_editor();
+    REQUIRE(count_shown(*screen.session, "i4sim.screen.own") == 1);
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.edit");
+    REQUIRE(screen.editing());
+    CHECK_MESSAGE(shows(*screen.session, "i4sim.editor.problems"), "the Viper is still gone");
+}
+
+TEST_CASE("every new floor and copy stays while your floors cannot be listed") {
+    const auto store = std::make_shared<FailingStore>();
+    store->fault = FailingStore::Fault::unlisted;
+    Screen screen(desktop, store);
+    const auto change = [&screen] {
+        screen.click("i4sim.editor.mover");
+        screen.click("i4sim.editor.delete");
+        screen.leave_editor();
+    };
+    screen.open("i4sim.screen.scene");
+    screen.click("i4sim.floor.copy");
+    change();
+    screen.open("i4sim.screen.new_floor");
+    CHECK(screen.session->status() == "Editing | MY FLOOR 2");
+    change();
+    CHECK(store->kept.empty());
+    store->fault = FailingStore::Fault::none;
+    screen.session.reset();
+    CHECK(kept_in(store).size() == 2);
+}
+
+TEST_CASE("a floor that found no room is tried once more when i4sim closes, wherever you are") {
+    for (const std::string_view place : {"list", "editor", "run"}) {
+        CAPTURE(place);
+        const auto store = std::make_shared<FailingStore>();
+        store->fault = FailingStore::Fault::full;
+        Screen screen(desktop, store);
+        screen.open_editor();
+        screen.click("i4sim.editor.viper");
+        screen.click("i4sim.editor.delete");
+        if (place == "list")
+            screen.leave_editor();
+        else if (place == "run")
+            screen.click("i4sim.editor.run");
+        REQUIRE(store->kept.empty());
+        store->fault = FailingStore::Fault::none;
+        screen.session.reset();
+        const auto kept = kept_in(store);
+        REQUIRE(kept.size() == 1);
+        CHECK(kept[0].floor->producers.size() + 1 == starting_floor("ANY").producers.size());
+    }
+}
+
+TEST_CASE("leaving a floor that another window changed chooses your version, not theirs") {
+    for (const bool room : {false, true}) {
+        CAPTURE(room);
+        const auto store = std::make_shared<FailingStore>();
+        keep_floor(store);
+        Screen screen(desktop, store);
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.edit");
+        FloorFiles other(store);
+        auto theirs = other.list().floors.at(0);
+        REQUIRE(other.save(theirs, starting_floor("ANY")));
+        if (!room)
+            store->fault = FailingStore::Fault::full;
+        screen.click("i4sim.editor.viper");
+        screen.click("i4sim.editor.delete");
+        screen.leave_editor();
+        CHECK(count_shown(*screen.session, "i4sim.screen.own") == 2);
+        screen.input.move_to({2, 2});
+        screen.frames();
+        screen.input.tap(Key::enter);
+        screen.frames();
+        REQUIRE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(shows(*screen.session, "i4sim.floor.rename") == room);
+        screen.click("i4sim.floor.edit");
+        CHECK_MESSAGE(shows(*screen.session, "i4sim.editor.problems"), "the Viper is gone in yours alone");
+    }
+}

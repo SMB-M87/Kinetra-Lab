@@ -176,9 +176,7 @@ TEST_CASE("the hundred and first floor is not saved, and none makes room for it"
     CHECK(shelf.store->kept == before);
     shelf.files.keep_unsaved(file);
     CHECK(shelf.files.list().floors.size() == most_kept_floors + 1);
-    FloorFile victim;
-    victim.entry = "i4sim/floors/kept-7.json";
-    victim.text = "not a floor";
+    const FloorFile victim{.entry = "i4sim/floors/kept-7.json", .text = "not a floor"};
     REQUIRE_FALSE(shelf.files.remove(victim));
     shelf.files.list();
     CHECK(shelf.store->kept.contains("i4sim/floors/my-floor-1.json"));
@@ -393,6 +391,115 @@ TEST_CASE("a name is taken without regard to case, with accents too") {
     CHECK(shelf.files.rename(second, "Étage") == "Another floor has that name");
     CHECK(shelf.files.rename(second, "étage") == "Another floor has that name");
     CHECK(second.name == "MY FLOOR 2");
+}
+
+TEST_CASE("signs that only look alike are two names") {
+    Shelf shelf;
+    auto first = shelf.keep(), second = shelf.keep();
+    REQUIRE_FALSE(shelf.files.rename(first, "3 × 4"));
+    CHECK_FALSE(shelf.files.rename(second, "3 ÷ 4"));
+    CHECK(shelf.files.rename(first, "3 ÷ 4") == "Another floor has that name");
+    CHECK(shelf.files.rename(first, "MY FLOOR") == std::nullopt);
+    CHECK(shelf.files.rename(second, "MY FLOORÀ") == std::nullopt);
+}
+
+TEST_CASE("floors that wait for room keep their day, their order and their own names") {
+    Shelf shelf;
+    std::vector<FloorFile> mine;
+    shelf.store->fault = FailingStore::Fault::full;
+    for (const int cell : {0, 6}) {
+        mine.push_back(shelf.files.fresh(starting_floor("ANY")));
+        REQUIRE_FALSE(shelf.files.save(mine.back(), changed_floor(cell)));
+        shelf.files.keep_unsaved(mine.back());
+        shelf.now += std::chrono::hours{1};
+    }
+    for (int again = 0; again < 3; ++again) {
+        shelf.now += std::chrono::hours{24};
+        const auto listed = shelf.files.list().floors;
+        REQUIRE(listed.size() == 2);
+        CHECK(listed[0].name == "MY FLOOR 2");
+        CHECK(listed[1].name == "MY FLOOR 1");
+        CHECK(listed[1].changed == noon);
+    }
+    shelf.store->fault = FailingStore::Fault::none;
+    FloorFiles other(shelf.store, [] { return noon; });
+    auto theirs = other.fresh(starting_floor("ANY"));
+    REQUIRE(other.save(theirs, changed_floor(28)));
+    REQUIRE(theirs.name == "MY FLOOR 1");
+    const auto listed = shelf.files.list().floors;
+    REQUIRE(listed.size() == 3);
+    const auto at = [&listed](std::string_view name) {
+        const auto found = std::ranges::find(listed, name, &FloorFile::name);
+        REQUIRE(found != listed.end());
+        return *found;
+    };
+    CHECK(at("MY FLOOR 1").text == theirs.text);
+    CHECK(at("MY FLOOR 2").floor->zones == mine[1].floor->zones);
+    CHECK(at("MY FLOOR 3").floor->zones == mine[0].floor->zones);
+    CHECK(at("MY FLOOR 2").changed == noon + std::chrono::hours{1});
+    CHECK(at("MY FLOOR 3").changed == noon);
+}
+
+TEST_CASE("your unsaved version stays, whatever you do with the other window's version of that floor") {
+    enum class Deed { open, rename, remove, theirs_removed };
+    for (const auto deed : {Deed::open, Deed::rename, Deed::remove, Deed::theirs_removed}) {
+        CAPTURE(int(deed));
+        const auto store = std::make_shared<FailingStore>();
+        FloorDesk desk(store, [] { return noon; });
+        auto mine = desk.files().fresh(starting_floor("ANY"));
+        REQUIRE(desk.files().save(mine, changed_floor(0)));
+        FloorFiles other(store, [] { return noon; });
+        auto theirs = other.list().floors.at(0);
+        REQUIRE(other.save(theirs, changed_floor(28)));
+        store->fault = FailingStore::Fault::full;
+        REQUIRE_FALSE(desk.files().save(mine, changed_floor(6)));
+        desk.files().keep_unsaved(mine);
+        REQUIRE(desk.files().list().floors.size() == 2);
+        std::optional<FloorEditor> editor;
+        switch (deed) {
+        case Deed::open:
+            desk.open_own(editor, theirs);
+            desk.put_away(*editor);
+            break;
+        case Deed::rename:
+            store->fault = FailingStore::Fault::none;
+            REQUIRE_FALSE(desk.files().rename(theirs, "LINE A"));
+            store->fault = FailingStore::Fault::full;
+            break;
+        case Deed::remove:
+            REQUIRE_FALSE(desk.files().remove(theirs));
+            break;
+        case Deed::theirs_removed:
+            REQUIRE_FALSE(other.remove(theirs));
+            break;
+        }
+        const auto kept = [&desk](FloorState state) {
+            return std::ranges::count_if(desk.files().list().floors, [state](const FloorFile &file) {
+                return file.state == state && file.floor->zones == changed_floor(6).zones;
+            });
+        };
+        CHECK(kept(FloorState::unsaved) == 1);
+        store->fault = FailingStore::Fault::none;
+        CHECK(kept(FloorState::saved) == 1);
+    }
+}
+
+TEST_CASE("an unsaved floor holds its name, and a delete takes that one alone") {
+    Shelf shelf;
+    auto saved = shelf.keep();
+    shelf.store->fault = FailingStore::Fault::full;
+    std::vector<FloorFile> mine;
+    for (const int cell : {0, 6, 28}) {
+        mine.push_back(shelf.files.fresh(starting_floor("ANY")));
+        REQUIRE_FALSE(shelf.files.save(mine.back(), changed_floor(cell)));
+        shelf.files.keep_unsaved(mine.back());
+    }
+    CHECK(shelf.files.rename(saved, "my floor 3") == "Another floor has that name");
+    REQUIRE_FALSE(shelf.files.remove(mine[1]));
+    std::vector<std::string> names;
+    for (const auto &file : shelf.files.list().floors)
+        names.push_back(file.name);
+    CHECK(names == std::vector<std::string>{"MY FLOOR 4", "MY FLOOR 2", "MY FLOOR 1"});
 }
 
 TEST_CASE("a copy of every shipped floor is saved and comes back the same") {
