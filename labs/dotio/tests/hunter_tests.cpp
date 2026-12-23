@@ -542,6 +542,35 @@ TEST_CASE("a hunter walks past an ally: its touch does nothing, its arrow costs 
     CHECK(hunter.hits_remaining == hits - 1);
 }
 
+TEST_CASE("a hunter in a branch goes on with the plan it had, instead of searching anew (#479)") {
+    auto world = arena();
+    auto &grid = world->grid();
+    testing::carve(grid, 20, 20, 26, 26);
+    for (int row = 21; row <= 25; ++row)
+        for (int column = 21; column <= 25; ++column)
+            grid.set_cell(row, column, 1);
+    auto &player = world->get_player();
+    auto &hunter = *world->hunter();
+    hunter.body.position = cell_center(26, 26);
+    player.body.position = cell_center(20, 20);
+    world->plan_pursuits();
+    REQUIRE(world->hunter_search());
+    REQUIRE(hunter.pursuit_goal);
+    const auto nodes = world->hunter_search()->nodes;
+    const auto start = Grid::cell_of(hunter.body.position), goal = Grid::cell_of(*hunter.pursuit_goal);
+    hunter.body.position =
+        cell_center(start.row + (goal.row > start.row) - (goal.row < start.row),
+                    start.column + (goal.column > start.column) - (goal.column < start.column));
+    const auto branch = world->copy();
+    REQUIRE(branch->hunter());
+    for (auto *each : {world.get(), branch.get()}) {
+        each->plan_pursuits();
+        REQUIRE(each->hunter_search());
+        CHECK(each->hunter_search()->nodes == nodes);
+    }
+    CHECK(branch->hunter()->pursuit_goal == hunter.pursuit_goal);
+}
+
 TEST_CASE("a hunter searches at level 2 also when the horde does not, and only for itself (#479)") {
     CHECK(hunter_strength == 2);
     for (const int strength : {0, 1, 2, 4}) {
