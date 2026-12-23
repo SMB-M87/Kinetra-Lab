@@ -276,6 +276,16 @@ TEST_CASE("a stroke of wall fills every cell it crosses, in one step to undo") {
     CHECK(draft.recorded().zones.size() == 5);
 }
 
+TEST_CASE("a stroke of wall also fills a cell whose corner it only just cuts") {
+    FloorDraft draft(empty_floor(4, 4));
+    draft.choose(FloorTool::wall);
+    drag(draft, {{120, 120}, {365, 360}});
+    CHECK(draft.recorded().zones.size() == 3);
+    CHECK(std::ranges::any_of(draft.recorded().zones, [&](const auto &zone) {
+        return floor_cell(draft.recorded(), zone.position + zone.dimension / 2) == 1;
+    }));
+}
+
 TEST_CASE("a stroke of wall goes on past a cell that is taken, and says so") {
     auto draft = fresh();
     draft.choose(FloorTool::wall);

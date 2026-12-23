@@ -404,6 +404,10 @@ EditorEvent FloorEditor::read_fingers(const Input &input, const FloorEditorLayou
     for (const Finger &finger : input.fingers) {
         const EditorEvent next = read_finger(finger, input.density, layout);
         event = {event.run || next.run, event.clicked || next.clicked};
+        if (event.run) {
+            let_go();
+            break;
+        }
     }
     return event;
 }

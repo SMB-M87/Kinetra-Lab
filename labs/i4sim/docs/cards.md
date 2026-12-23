@@ -1050,7 +1050,7 @@ try: Click it and look for the red cell.
 
 ```card id=i4sim.editor.status
 title: What is on the floor
-what: What stands on the floor: the stations, the movers and, in a wide window, the walls.
+what: What is on the floor: stations, movers, problems and, in a wide window, walls.
 why: The numbers explain a run: one Viper for six movers is soon a queue.
 try: Copy a mover and watch the number.
 ```
