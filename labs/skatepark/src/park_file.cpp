@@ -248,10 +248,14 @@ ParkFile read_park(std::string_view text) {
     if (!kinetra_lab::valid_utf8(text) || nested_too_deep(text))
         return refused_file(std::string(damaged), "is not the text of a park");
     auto decoded = kinetra_lab::decode_scene(text, park_format);
-    if (decoded.status == kinetra_lab::Document::Read::newer)
-        return refused_file(
-            std::move(decoded.problems),
-            "This park was made with a newer version of Skatepark: update Skatepark to open it");
+    if (decoded.status == kinetra_lab::Document::Read::newer) {
+        auto file =
+            refused_file(std::move(decoded.problems),
+                         "This park was made with a newer version of Skatepark: update Skatepark to open it");
+        file.kept.name = std::move(decoded.name);
+        file.newer = true;
+        return file;
+    }
     if (decoded.status == kinetra_lab::Document::Read::unreadable)
         return refused_file(std::move(decoded.problems), std::string(damaged));
     if (const auto parts = decoded.data.find("parts"); parts != decoded.data.end() && parts->is_array())

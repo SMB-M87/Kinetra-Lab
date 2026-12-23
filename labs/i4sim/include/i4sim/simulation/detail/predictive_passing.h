@@ -27,6 +27,7 @@ class PredictivePassing {
                  EventLog &log);
     void coordinate(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion, std::uint64_t tick,
                     EventLog &log);
+    void carry_over(const PredictivePassing &before);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);

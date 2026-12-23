@@ -52,6 +52,7 @@ class BlueprintSession {
     void suspend(bool open);
     void toggle_pause();
     void restart();
+    bool change_floor(Blueprint floor);
     bool advance(double elapsed);
     void limit_ticks(std::uint64_t ticks) { tick_limit_ = ticks; }
     void halve_update_rate();

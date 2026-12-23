@@ -1,6 +1,7 @@
 #include "i4sim/presentation/detail/hud.h"
 
 #include "i4sim/presentation/end_report.h"
+#include "kinetra_lab/session.h"
 #include "kinetra_lab/status.h"
 
 #include <kinetra/runtime/bitmap_text.h>
@@ -28,6 +29,7 @@ using namespace kinetra;
 
 constexpr int description_gap = 2;
 constexpr std::string_view ups_card = "i4sim.hud.ups";
+constexpr float least_inspector_height = inspector_title_height + 60, graph_gap = 12;
 
 template <typename... Parts> std::string counter(const Parts &...parts) {
     std::ostringstream text;
@@ -327,6 +329,28 @@ bool on_edit_button(Vec2 point, float smallest, kinetra::GifButton gif, float wi
 void draw_edit_button(Runtime &runtime, bool lit, kinetra::GifButton gif) {
     kinetra::ui::draw_text_button(runtime, kinetra::ui::overlay_theme(runtime),
                                   edit_button_rect(gif, runtime.camera.viewport.x), "EDIT", 1, lit);
+}
+
+kinetra::InspectorLayout layout_below_toolbar(const kinetra::DebugMenu &menu, Vec2 viewport,
+                                              const kinetra::InspectorView &view,
+                                              const kinetra::InspectorSnapshot *snapshot, bool frame_times,
+                                              kinetra::GifButton gif) {
+    using Overlay = kinetra::SettingsOverlay;
+    auto layout = kinetra::inspector_layout(menu, viewport, &view, snapshot, frame_times,
+                                            kinetra_lab::statistics_space);
+    const float toolbar_right = run_toolbar(gif, viewport.x).edit.right();
+    constexpr float top = Overlay::toolbar_height + kinetra::inspector_margin;
+    if (layout.inspector && view.bounds(*snapshot, *layout.inspector).min.x < toolbar_right) {
+        auto &area = *layout.inspector;
+        area.min.y = top;
+        area.max.y = std::max(
+            area.max.y, std::min(top + least_inspector_height, viewport.y - kinetra_lab::statistics_space));
+        if (layout.graph)
+            layout.graph->y = view.bounds(*snapshot, area).max.y + graph_gap;
+    } else if (!layout.inspector && layout.graph && layout.graph->x < toolbar_right) {
+        layout.graph->y = top;
+    }
+    return layout;
 }
 
 void draw_start_button(Runtime &runtime, Aabb box, bool lit) {

@@ -7,6 +7,7 @@
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/presentation/detail/floor_panel.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
@@ -125,7 +126,8 @@ std::size_t actions_of(Variant variant) {
 }
 
 bool has_view(Variant variant) {
-    return variant == Variant::demo || variant == Variant::dotio || variant == Variant::i4sim;
+    return variant == Variant::demo || variant == Variant::dotio || variant == Variant::i4sim ||
+           variant == Variant::evo;
 }
 
 struct PanelLayout {
@@ -1599,6 +1601,44 @@ TEST_CASE("the GIF note is drawn over the lab and goes away by itself (#498)") {
     run.steps(int(launcher::WithGif::note_seconds / GifRun::tick) + 2);
     CHECK_FALSE(run.wrapper().note());
     CHECK(inked(runtime, mark, green) == 0);
+}
+
+TEST_CASE("the panel of an i4sim floor is in the GIF, and the GIF note is drawn over it (#492)") {
+    Runtime runtime("GIF of a panel", 640, 480);
+    runtime.reader().read_back(true);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    const GifFolder folder;
+    GifRun run(runtime, folder, Variant::i4sim);
+    run.steps(12);
+    const auto kept_pixel = [&](Vec2 point) {
+        const auto frame = runtime.history().frames().back();
+        const Vec2 place = point * (float(frame->width()) / runtime.camera.viewport.x);
+        const auto rgba = frame->rgba();
+        const auto at = (std::size_t(place.y) * std::size_t(frame->width()) + std::size_t(place.x)) * 4;
+        return std::array{int(rgba.at(at)), int(rgba.at(at + 1)), int(rgba.at(at + 2))};
+    };
+    const auto shown_pixel = [&](Vec2 point) {
+        const auto pixel = runtime.reader().frame().pixel(int(point.x), int(point.y));
+        return std::array{int(pixel[0]), int(pixel[1]), int(pixel[2])};
+    };
+    const auto row = i4sim::FloorPanelLayout(runtime.camera.viewport, 2).rows.front();
+    const Vec2 in_row{row.right() - 20, row.center().y};
+    const auto without = shown_pixel(in_row);
+    run.step(first_blueprint(*run.session, run.device, runtime.camera));
+    run.steps(12);
+    CHECK(shown_pixel(in_row) != without);
+    CHECK_MESSAGE(kept_pixel(in_row) == shown_pixel(in_row), "the panel is not in the kept frames");
+    const auto green = kinetra::ui::overlay_theme(runtime).colors.on;
+    run.device.tap(Key::f9);
+    run.steps(20);
+    REQUIRE(run.wrapper().note());
+    const auto note = launcher::gif_note_layout(kinetra::ui::overlay_theme(runtime), runtime.camera.viewport,
+                                                *run.wrapper().note());
+    CHECK_MESSAGE(inked(runtime, {note.mark.corner, note.mark.corner + note.mark.size}, green) > 20,
+                  "the panel hides the GIF note");
+    CHECK(kept_pixel(in_row) == shown_pixel(in_row));
 }
 
 TEST_CASE("a run that keeps nothing keeps no frames either, and F9 says so in every lab (#498)") {

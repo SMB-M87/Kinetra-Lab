@@ -305,9 +305,10 @@ kinetra::ui::MessageCardLayout load_error_card(const kinetra::ui::Theme &theme, 
 
 void BlueprintScreen::draw(Runtime &runtime, std::string_view message) const {
     if (menu_) {
-        if (panel_ && message.empty())
-            runtime.draw_over([&] { panel_->draw(runtime); });
-        menu_->draw(runtime, message);
+        menu_->draw(runtime, message, {}, [this](Runtime &frame) {
+            if (panel_)
+                panel_->draw(frame);
+        });
         return;
     }
     const auto &theme = runtime.theme();

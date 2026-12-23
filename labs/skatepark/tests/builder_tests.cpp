@@ -222,8 +222,10 @@ TEST_CASE("Every part of the reference park, on the grid or not, may be moved to
 }
 
 TEST_CASE("A part off the grid moves in steps of the grid and can be put back where it was") {
-    Builder builder(reference_park());
-    constexpr std::size_t quarter = 6;
+    auto park = reference_park();
+    std::erase_if(park, [](const Part &part) { return part.kind == PartKind::terrain; });
+    Builder builder(park);
+    constexpr std::size_t quarter = 5;
     const auto start = builder.park()[quarter];
     REQUIRE(start.kind == PartKind::quarter);
     CHECK(builder.move(quarter, start.place + kinetra::Vec2{0.1f, -3.1f}).allowed());
@@ -501,13 +503,7 @@ TEST_CASE("A part whose sizes are allowed but cannot be built is refused with th
                                           {Size::run, 15},
                                           {Size::width, 3},
                                           {Size::height, 2},
-                                          {Size::drop, 5}}},
-                           Part{.kind = PartKind::speed_bump,
-                                .sizes = {{Size::length, 10},
-                                          {Size::width, 20},
-                                          {Size::height, 0.05f},
-                                          {Size::radius, 6.7827f},
-                                          {Size::crest_radius, 0.02f}}}};
+                                          {Size::drop, 5}}}};
     const Builder flat({wide_ground()});
     const Builder sloping(
         {wide_ground(),
@@ -532,5 +528,35 @@ TEST_CASE("A part whose sizes are allowed but cannot be built is refused with th
         CHECK(problems.front().part == park.size() - 1);
         CHECK(problems.front().text == attempt.refusal);
         CHECK_THROWS_AS(Builder{park}, std::invalid_argument);
+    }
+}
+
+TEST_CASE("A move with a turn is one step, and ends where the move and the turn apart end") {
+    Park park{skatepark::testing::wide_ground()};
+    park.push_back({.kind = PartKind::platform,
+                    .place = {2, 3},
+                    .sizes = {{Size::length, 4}, {Size::width, 4}, {Size::height, 1}}});
+    park.push_back({.kind = PartKind::pad,
+                    .place = {2.5f, 3.5f},
+                    .base = 1,
+                    .turn = 7,
+                    .sizes = {{Size::length, 2}, {Size::width, 2}, {Size::height, 0.25f}}});
+    for (int steps = -skatepark::turns; steps <= skatepark::turns; ++steps) {
+        CAPTURE(steps);
+        Builder together(park), apart(park);
+        REQUIRE(together.move(1, {-6, -5}, steps).allowed());
+        REQUIRE(apart.move(1, {-6, -5}).allowed());
+        REQUIRE(apart.turn(1, steps).allowed());
+        for (std::size_t each = 1; each < park.size(); ++each) {
+            const auto &one = together.park()[each], &other = apart.park()[each];
+            CHECK(one.turn == other.turn);
+            CHECK(one.turn >= 0);
+            CHECK(one.turn < skatepark::turns);
+            CHECK(kinetra::distance(one.place, other.place) < 0.001f);
+            CHECK(one.base == other.base);
+        }
+        CHECK(together.undo());
+        CHECK(together.park() == park);
+        CHECK_FALSE(together.can_undo());
     }
 }

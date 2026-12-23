@@ -238,6 +238,34 @@ TEST_CASE("a rename that landed while its check failed does not blame another wi
     CHECK(listed[0].name == file.name);
 }
 
+TEST_CASE("after a rename that landed unchecked the old name may be another floor's by now") {
+    Shelf shelf;
+    auto file = shelf.keep();
+    shelf.store->fault = FailingStore::Fault::unread;
+    REQUIRE(shelf.files.rename(file, "LINE A"));
+    REQUIRE(file.name == "MY FLOOR 1");
+    shelf.store->fault = FailingStore::Fault::none;
+    FloorFiles other(shelf.store, [] { return noon; });
+    auto theirs = other.fresh(starting_floor("ANY"));
+    REQUIRE(other.save(theirs, changed_floor(6)));
+    REQUIRE_FALSE(other.rename(theirs, "MY FLOOR 1"));
+    const auto before = shelf.store->kept;
+    SUBCASE("renaming back is refused") {
+        for (const std::string_view name : {"MY FLOOR 1", "my floor 1"})
+            CHECK(shelf.files.rename(file, name) == "Another floor has that name");
+        CHECK(shelf.store->kept == before);
+        CHECK_FALSE(shelf.files.rename(file, "LINE A"));
+    }
+    SUBCASE("a save keeps the name that landed") {
+        REQUIRE(shelf.files.save(file, changed_floor(28)));
+        CHECK(shelf.store->kept.size() == 2);
+        CHECK(shelf.files.open(file.entry)->zones == changed_floor(28).zones);
+    }
+    CHECK(file.name == "LINE A");
+    CHECK(shelf.files.open(file.entry)->name == "LINE A");
+    CHECK(shelf.files.open(theirs.entry)->name == "MY FLOOR 1");
+}
+
 TEST_CASE("the hundred and first floor is not saved, and none makes room for it") {
     Shelf shelf;
     for (std::size_t i = 0; i < most_kept_floors; ++i)

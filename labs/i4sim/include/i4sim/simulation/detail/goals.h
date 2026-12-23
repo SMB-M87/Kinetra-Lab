@@ -22,6 +22,7 @@ struct Goals {
 
     void set(Mover &mover, Vec2 destination);
     void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);
+    void resume(Mover &mover, Vec2 destination);
 
     Vec2 holding_position(const Mover &mover, Vec2 destination) const;
 
@@ -31,5 +32,6 @@ struct Goals {
 
   private:
     Vec2 approach(const Mover &mover, Vec2 destination) const;
+    std::vector<Vec2> route_over_own_cell(const Mover &mover, Vec2 destination) const;
 };
 }

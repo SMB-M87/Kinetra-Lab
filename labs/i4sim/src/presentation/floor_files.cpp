@@ -279,6 +279,12 @@ std::vector<FloorFile> FloorFiles::read_all() const {
     return floors;
 }
 
+std::vector<FloorFile> FloorFiles::floors_beside(const FloorFile &file) const {
+    auto floors = read_all();
+    std::erase_if(floors, [&file](const FloorFile &other) { return other.entry == file.entry; });
+    return floors;
+}
+
 FloorList FloorFiles::list() {
     const auto now_saved = save_unsaved();
     FloorList result;
@@ -447,6 +453,7 @@ bool FloorFiles::try_to_save(FloorFile &file) {
 
 bool FloorFiles::store(FloorFile &file) {
     FloorFile next = file;
+    const bool unchecked = !next.unchecked.empty();
     try {
         if (!still_mine(next)) {
             if (full()) {
@@ -454,7 +461,8 @@ bool FloorFiles::store(FloorFile &file) {
                 return false;
             }
             take_free_name(next, read_all());
-        }
+        } else if (unchecked && name_taken(next.name, next, floors_beside(next)))
+            next.name = decoded(next.entry, next.text).name;
         if (write(next)) {
             file = std::move(next);
             return true;
@@ -552,9 +560,7 @@ std::optional<std::string> FloorFiles::rename(FloorFile &file, std::string_view 
     FloorFile next = file;
     std::string_view trouble = no_room;
     try {
-        auto others = read_all();
-        std::erase_if(others, [&file](const FloorFile &other) { return other.entry == file.entry; });
-        if (!same_name(name, file.name) && name_taken(name, file, others))
+        if (name_taken(name, file, floors_beside(file)))
             return "Another floor has that name";
         if (!still_mine(next))
             return "It changed in another window";

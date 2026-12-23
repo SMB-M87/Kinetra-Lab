@@ -202,9 +202,12 @@ class FactorySession final : public kinetra_lab::Session {
         if (menu_.visible)
             menu_.draw(runtime, controller_.menu(layer_color));
         const auto snapshot = inspection();
-        kinetra::draw_inspector(runtime, menu_, &inspector_, snapshot ? &*snapshot : nullptr,
-                                frame_times_ ? &runtime.pacer().frame_times() : nullptr,
-                                kinetra_lab::statistics_space);
+        const auto panels = panel_layout(snapshot, runtime.camera.viewport);
+        if (panels.inspector)
+            inspector_.draw(runtime, *snapshot, *panels.inspector);
+        if (panels.graph)
+            kinetra::draw_frame_times(runtime, runtime.pacer().frame_times(), *panels.graph,
+                                      panels.graph_scale);
         settings_.draw(runtime);
         if (toolbar_shown() && !compare_.comparing()) {
             draw_report_button(runtime, report_lit_, gif_.button());
@@ -277,12 +280,11 @@ class FactorySession final : public kinetra_lab::Session {
         InspectorInput examination;
         kinetra::Aabb inspector_box{{1, 1}, {0, 0}};
         if (before && !captured) {
-            const auto area =
-                kinetra::inspector_area(menu_, camera.viewport, frame_times_, kinetra_lab::statistics_space);
-            auto snapshot = inspect_mover(controller_.simulation(), *before);
-            snapshot.lock = controller_.camera_locked();
-            examination = inspector_.update(input, snapshot, area);
-            inspector_box = inspector_.bounds(snapshot, area);
+            const auto snapshot = inspection();
+            if (const auto area = panel_layout(snapshot, camera.viewport).inspector) {
+                examination = inspector_.update(input, *snapshot, *area);
+                inspector_box = inspector_.bounds(*snapshot, *area);
+            }
             if (examination.close)
                 controller_.clear_selected_mover();
             else if (examination.toggle_lock)
@@ -546,7 +548,9 @@ class FactorySession final : public kinetra_lab::Session {
         for (auto &chip : chips_)
             chip.rect.corner += side.corner;
     }
-    std::optional<std::size_t> chip_at(Vec2 point) const {
+    std::optional<std::size_t> chip_at(Vec2 point) {
+        if (chips_.empty() || on_panel_control(point))
+            return std::nullopt;
         for (std::size_t i = 0; i < chips_.size(); ++i)
             if (disruption_chip_hit(chips_[i], point, guide_.device(), density_))
                 return i;
@@ -568,7 +572,7 @@ class FactorySession final : public kinetra_lab::Session {
             chip_lit_.reset();
         }
     }
-    Input without_chip(Input input) const {
+    Input without_chip(Input input) {
         if (chips_.empty())
             return input;
         std::erase_if(input.fingers,
@@ -577,13 +581,13 @@ class FactorySession final : public kinetra_lab::Session {
     }
     void watch_edit_button(const Input &world) {
         const auto point = kinetra::ui_actions(world).point;
-        const bool shown = toolbar_shown() && !compare_.comparing() && !guide_.explaining();
-        edit_lit_ = shown && toolbar().edit.contains(world.mouse);
-        edit_asked_ = shown && point.started && on_edit(point.position, kinetra::ui::touch_minimum(world));
+        edit_lit_ = edit_shown() && toolbar().edit.contains(world.mouse);
+        edit_asked_ = point.started && on_edit(point.position, kinetra::ui::touch_minimum(world));
     }
+    bool edit_shown() const { return toolbar_shown() && !compare_.comparing() && !guide_.explaining(); }
     RunToolbar toolbar() const { return run_toolbar(gif_.button(), window_.x); }
     bool on_edit(Vec2 at, float smallest) {
-        return on_edit_button(at, smallest, gif_.button(), window_.x) &&
+        return edit_shown() && on_edit_button(at, smallest, gif_.button(), window_.x) &&
                (toolbar().edit.contains(at) || !on_run_panel(at));
     }
     bool on_run_panel(Vec2 at) {
@@ -591,13 +595,29 @@ class FactorySession final : public kinetra_lab::Session {
             return true;
         if (compare_.chooser().shown() && chooser_layout(window_, gif_.button()).panel.contains(at))
             return true;
-        if (menu_.visible && menu_.panel_rect(window_, controller_.menu(layer_color).size()).contains(at))
+        if (on_debug_menu(at))
             return true;
+        const auto panel = inspector_bounds();
+        return panel && panel->overlaps({at, at});
+    }
+    bool on_panel_control(Vec2 at) {
+        if (on_debug_menu(at))
+            return true;
+        const auto panel = inspector_bounds();
+        return panel && panel->overlaps({at, at}) && at.y < panel->min.y + inspector_title_height;
+    }
+    bool on_debug_menu(Vec2 at) {
+        return menu_.visible && menu_.panel_rect(window_, controller_.menu(layer_color).size()).contains(at);
+    }
+    std::optional<kinetra::Aabb> inspector_bounds() const {
         const auto snapshot = inspection();
-        return snapshot && inspector_
-                               .bounds(*snapshot, kinetra::inspector_area(menu_, window_, frame_times_,
-                                                                          kinetra_lab::statistics_space))
-                               .overlaps({at, at});
+        const auto area = panel_layout(snapshot, window_).inspector;
+        return area ? std::optional{inspector_.bounds(*snapshot, *area)} : std::nullopt;
+    }
+    kinetra::InspectorLayout panel_layout(const std::optional<InspectorSnapshot> &snapshot,
+                                          Vec2 viewport) const {
+        return layout_below_toolbar(menu_, viewport, inspector_, snapshot ? &*snapshot : nullptr,
+                                    frame_times_, gif_.button());
     }
     void follow_edit() {
         if (std::exchange(edit_asked_, false) && !report_)
@@ -623,6 +643,8 @@ class FactorySession final : public kinetra_lab::Session {
         controller_.close_later();
     }
     Input without_toolbar_buttons(Input input) {
+        if (!toolbar_shown())
+            return input;
         const float smallest = kinetra::ui::touch_minimum(input);
         std::erase_if(input.fingers,
                       [&](const kinetra::Finger &finger) { return on_edit(finger.start, smallest); });
@@ -811,12 +833,15 @@ class FactorySession final : public kinetra_lab::Session {
             explain_start_button(frame, start_button(viewport));
         menu_.explain(frame, viewport, entries, "i4sim.menu.panel");
         const auto snapshot = inspection();
-        kinetra::explain_inspector(frame, menu_, viewport, &inspector_, snapshot ? &*snapshot : nullptr,
-                                   frame_times_, kinetra_lab::statistics_space,
-                                   {.panel = "i4sim.inspector.panel",
-                                    .close = "i4sim.inspector.close",
-                                    .lock = "i4sim.inspector.lock"},
-                                   "i4sim.hud.frame_times");
+        const auto panels = panel_layout(snapshot, viewport);
+        if (panels.inspector)
+            inspector_.explain(frame, *snapshot, *panels.inspector,
+                               {.panel = "i4sim.inspector.panel",
+                                .close = "i4sim.inspector.close",
+                                .lock = "i4sim.inspector.lock"});
+        if (panels.graph)
+            frame.explain(kinetra::FrameTimeGraph::bounds(*panels.graph, panels.graph_scale),
+                          "i4sim.hud.frame_times");
         settings_.explain(frame, viewport, cards_of_settings());
     }
     void explain_blueprint_screen(const Input &input, Vec2 viewport) {
