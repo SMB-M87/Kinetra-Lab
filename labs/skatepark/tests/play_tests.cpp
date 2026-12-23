@@ -1550,6 +1550,100 @@ TEST_CASE("Slow frames count while building, and the ride tells it afterwards") 
     CHECK(told_of_detail(player) == "Slow picture: DETAIL is now LOW");
 }
 
+TEST_CASE(
+    "On a phone the strip that tells of the detail stays on the screen, off the stick and the buttons") {
+    namespace ui = kinetra::ui;
+    const ui::Theme theme = ui::default_theme();
+    const auto longest = skatepark::name({skatepark::Trick::grind, true}) + " + " +
+                         skatepark::name({skatepark::Trick::heelflip, true});
+    skatepark::PictureDetail detail;
+    while (detail.notice() != skatepark::DetailNotice::put_back)
+        detail.frame(0.100, {.counts = true});
+    const auto notice = skatepark::detail_notice(detail);
+    REQUIRE_FALSE(notice.empty());
+    for (const Vec2 viewport : {phone, phone_on_its_side, Vec2{360, 640}, Vec2{320, 568}, Vec2{568, 320}})
+        for (const bool started : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(started);
+            auto controls = skatepark::ride_touch_controls();
+            kinetra::SyntheticInput fingers;
+            fingers.touch_tap(90, {viewport.x / 2, viewport.y / 3});
+            auto actions = controls.read(fingers.next_frame(), skatepark::bindings(), {}, viewport);
+            const auto input = fingers.next_frame();
+            controls.read(input, skatepark::bindings(), actions, viewport);
+            REQUIRE(controls.shown());
+            ui::FrameState state;
+            ui::Frame frame(input, theme, 1, state);
+            skatepark::strip_frame(frame, viewport, controls,
+                                   skatepark::status_rows(theme, {.speed = 5,
+                                                                  .doing = "In the air",
+                                                                  .trick = longest,
+                                                                  .started = started,
+                                                                  .notice = notice,
+                                                                  .device = kinetra::Device::touch}));
+            const auto strip = frame.explained().entries().front().rect;
+            const ui::Rect screen{{0, 0}, viewport};
+            CHECK(screen.contains(strip.corner));
+            CHECK(screen.contains(strip.corner + strip.size));
+            for (const auto &area : controls.areas(theme))
+                CHECK_FALSE(kinetra_lab::testing::covers(strip, area));
+            for (const auto action : skatepark::screen_actions)
+                CHECK_FALSE(kinetra_lab::testing::covers(strip, skatepark::button_rect(action, viewport)));
+        }
+}
+
+TEST_CASE("Every row of the settings stays on the screen of a small phone, and DETAIL can be pressed there") {
+    for (const Vec2 viewport : {phone, phone_on_its_side, Vec2{320, 568}, Vec2{568, 320}}) {
+        CAPTURE(viewport.x);
+        Player player(viewport);
+        player.tap(Key::control);
+        const kinetra::ui::Rect screen{{0, 0}, viewport};
+        int rows = 0;
+        Vec2 low{};
+        for (const auto &entry : player.session->explained().entries()) {
+            if (!entry.card.starts_with("skatepark.settings."))
+                continue;
+            CAPTURE(entry.card);
+            CHECK(screen.contains(entry.rect.corner));
+            CHECK(screen.contains(entry.rect.corner + entry.rect.size));
+            ++rows;
+            if (entry.card == "skatepark.settings.detail")
+                low = {entry.rect.right() - entry.rect.size.x / 8, entry.rect.center().y};
+        }
+        CHECK(rows >= 4);
+        player.finger(low);
+        player.tap(Key::control);
+        CHECK(scale_of(player) == 0.5f);
+    }
+}
+
+TEST_CASE(
+    "On every screen from 320 pixels the ride's buttons keep off GIF and each other and hold their words") {
+    const auto theme = kinetra::ui::default_theme();
+    for (float width = 320; width <= 1280; ++width) {
+        CAPTURE(width);
+        const Vec2 viewport{width, 568};
+        const kinetra::ui::Rect screen{{0, 0}, viewport};
+        std::vector<kinetra::ui::Rect> placed{gif_button};
+        for (const auto &[action, word] : {std::pair{RideAction::build, "BUILD"},
+                                           {RideAction::watch, "WATCH"},
+                                           {RideAction::camera, "CAMERA"},
+                                           {RideAction::restart, "RESTART"},
+                                           {RideAction::pause, "PAUSE"}}) {
+            CAPTURE(word);
+            const auto button = skatepark::button_rect(action, viewport);
+            CHECK(screen.contains(button.corner));
+            CHECK(screen.contains(button.corner + button.size));
+            CHECK(button.size.x >= kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, word) + 2);
+            for (const auto &other : placed)
+                CHECK_FALSE(kinetra_lab::testing::covers(button, other));
+            placed.push_back(button);
+        }
+        if (width >= 360)
+            CHECK(placed.back().top() == placed[1].top());
+    }
+}
+
 TEST_CASE("A detail chosen by hand stays on slow frames, and the strip says nothing of it") {
     std::set<float> chosen;
     for (const float from_right : {30.f, 96.f, 164.f}) {

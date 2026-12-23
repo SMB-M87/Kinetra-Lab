@@ -1091,6 +1091,62 @@ TEST_CASE("Watching lowers the detail within ten seconds on slow frames, while t
     CHECK(viewer.session->scene().resolution.scale == 0.5f);
 }
 
+TEST_CASE("Slow frames behind the panel and in explain mode do not count while watching") {
+    for (const bool explains : {false, true}) {
+        CAPTURE(explains);
+        Viewer viewer(desktop, watched_park(), {.riders = 1});
+        viewer.touch.step = 0;
+        while (!viewer.lent.model.shaded())
+            viewer.touch.frames(1);
+        if (explains)
+            viewer.click(kinetra_lab::Guide::help_rect().center());
+        else
+            viewer.tap(Key::control);
+        REQUIRE(viewer.session->explaining() == explains);
+        viewer.touch.step = 0.272;
+        viewer.touch.frames(100);
+        CHECK(viewer.session->scene().resolution.scale == 1);
+        if (explains)
+            viewer.click(kinetra_lab::Guide::help_rect().center());
+        else
+            viewer.tap(Key::control);
+        viewer.touch.frames(35);
+        CHECK(viewer.session->scene().resolution.scale == 0.5f);
+    }
+}
+
+TEST_CASE("On a phone the strip that tells of the detail stays off the stick and the buttons of watching") {
+    for (const Vec2 viewport : {phone, phone_on_its_side, Vec2{360, 640}, Vec2{320, 568}, Vec2{568, 320}})
+        for (const auto view : {WatchView::drone, WatchView::free, WatchView::behind}) {
+            CAPTURE(viewport.x);
+            CAPTURE(static_cast<int>(view));
+            Viewer viewer(viewport);
+            viewer.show(view);
+            viewer.touch.show_controls();
+            viewer.touch.step = 0;
+            while (!viewer.lent.model.shaded())
+                viewer.touch.frames(1);
+            viewer.touch.step = 0.272;
+            viewer.touch.frames(35);
+            REQUIRE(viewer.shown("DETAIL is now LOW"));
+            const kinetra::ui::Rect screen{{0, 0}, viewport};
+            const auto &entries = viewer.session->explained().entries();
+            const auto strip =
+                std::ranges::find(entries, "skatepark.watch.strip", &kinetra::ui::ExplainEntry::card);
+            REQUIRE(strip != entries.end());
+            CHECK(screen.contains(strip->rect.corner));
+            CHECK(screen.contains(strip->rect.corner + strip->rect.size));
+            for (const std::string_view card :
+                 {"skatepark.watch.stick", "skatepark.watch.ride", "skatepark.watch.camera",
+                  "skatepark.watch.next", "skatepark.watch.pause"}) {
+                CAPTURE(card);
+                const auto other = std::ranges::find(entries, card, &kinetra::ui::ExplainEntry::card);
+                if (other != entries.end())
+                    CHECK_FALSE(kinetra_lab::testing::covers(strip->rect, other->rect));
+            }
+        }
+}
+
 TEST_CASE("Watching at sixty frames a second keeps the full picture") {
     Viewer viewer(desktop, watched_park(), {.riders = 1});
     viewer.touch.step = 0;
