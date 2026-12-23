@@ -11,6 +11,7 @@
 #include "skatepark/presentation/top_view.h"
 #include "skatepark/surroundings.h"
 
+#include <glad/glad.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -797,6 +799,33 @@ struct Looker {
     SyntheticInput input;
 };
 
+PFNGLTEXIMAGE2DPROC real_tex_image;
+
+void APIENTRY no_depth_texture(GLenum target, GLint level, GLint format, GLsizei across, GLsizei up,
+                               GLint border, GLenum layout, GLenum type, const void *data) {
+    if (format == GL_DEPTH_COMPONENT16)
+        across = -1;
+    real_tex_image(target, level, format, across, up, border, layout, type, data);
+}
+
+struct RefusedShadowMaps {
+    RefusedShadowMaps() {
+        real_tex_image = glad_glTexImage2D;
+        glad_glTexImage2D = no_depth_texture;
+    }
+    ~RefusedShadowMaps() { glad_glTexImage2D = real_tex_image; }
+    RefusedShadowMaps(const RefusedShadowMaps &) = delete;
+    RefusedShadowMaps &operator=(const RefusedShadowMaps &) = delete;
+};
+
+std::ptrdiff_t ovals(const kinetra::LitScene &scene) {
+    return std::ranges::count_if(scene.moving, [](const kinetra::LitPiece &piece) {
+        const auto &color = piece.surface.color;
+        const auto &shadow = skatepark::look::board_shadow;
+        return color.a < 1 && color.r == shadow.r && color.g == shadow.g && color.b == shadow.b;
+    });
+}
+
 }
 
 TEST_CASE("The whole look with eight riders on boards stays within a phone's budget, whatever is chosen") {
@@ -849,6 +878,38 @@ TEST_CASE("Hour, shadows and fine grain are chosen in the settings, and each cho
     CHECK(scene.shadows.moving_pixels == 0);
     (void)looker.light();
     CHECK(scene.moving.size() > pieces);
+}
+
+TEST_CASE("The oval lies under the board from the frame after the device refuses the cast shadows") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    REQUIRE(scene.shadows.moving_pixels > 0);
+    const auto picture = [&] {
+        looker.session->render(looker.runtime);
+        return looker.runtime.reader().frame().rgba;
+    };
+    SUBCASE("a device that draws them") {
+        for (int frame = 0; frame < 3; ++frame) {
+            (void)picture();
+            CHECK(looker.runtime.renderer().shadows_available());
+            CHECK(ovals(scene) == 0);
+        }
+    }
+    SUBCASE("a device that refuses them") {
+        const RefusedShadowMaps refused;
+        const auto bare = picture();
+        CHECK(ovals(scene) == 0);
+        const bool darkened = picture() != bare;
+        REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+        REQUIRE(scene.shadows.moving_pixels > 0);
+        const auto drawn = ovals(scene);
+        CHECK(drawn > 0);
+        CHECK(darkened);
+        looker.choose("skatepark.settings.shadows", 26);
+        REQUIRE(scene.shadows.moving_pixels == 0);
+        (void)picture();
+        CHECK(ovals(scene) == drawn);
+    }
 }
 
 TEST_CASE("The first touch brings half shadows and no fine grain, and the rider may choose otherwise") {
