@@ -198,6 +198,12 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "Unknown property in variants.a.geometry: rotationalSweep");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"guaranteedAvoidance": "on"}})"}}),
            "variants.a.geometry.guaranteedAvoidance must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": true})"}}),
+           "variants.a.planning must be a JSON object");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"planonly": true}})"}}),
+           "Unknown property in variants.a.planning: planonly");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"planOnly": "on"}})"}}),
+           "variants.a.planning.planOnly must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"exactPredicates": 1}})"}}),
            "variants.a.geometry.exactPredicates must be true or false");
     const auto known = R"( must be one of "none", "drop_hard_constraint" or "minimax_relaxation")";
