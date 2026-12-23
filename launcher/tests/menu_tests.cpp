@@ -2059,6 +2059,10 @@ kinetra_lab::Session *lab_session(kinetra::Session &session) {
     return dynamic_cast<kinetra_lab::Session *>(lab);
 }
 
+bool has_views(std::string_view lab) {
+    return lab == "demo" || lab == "dotio" || lab == "i4sim" || lab == "evo";
+}
+
 const std::vector<std::tuple<std::size_t, std::size_t, std::string>> lab_starts{
     {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"},     {i4sim_row, 1, "i4sim"},
     {evo_row, 0, "evo"},   {reversi_row, 0, "reversi"}, {skatepark_row, 0, "skatepark"}};
@@ -2089,8 +2093,7 @@ TEST_CASE("every lab has an explain card for each row of its settings panel, VOL
             CAPTURE(label);
             CHECK(shown.contains(lab + ".settings." + label));
         }
-        CHECK(shown.contains(lab + ".settings.view") ==
-              (row == demo_row || row == dotio_row || row == i4sim_row));
+        CHECK(shown.contains(lab + ".settings.view") == has_views(lab));
         const auto debug_rows = {"statistics", "debug_mode", "frame_times", "sim_controls", "debug_controls"};
         for (const auto *label : debug_rows) {
             CAPTURE(label);
@@ -2382,10 +2385,6 @@ std::vector<std::string> help_sections(std::string_view lab) {
 }
 
 namespace {
-bool has_views(std::string_view lab) {
-    return lab == "demo" || lab == "dotio" || lab == "i4sim";
-}
-
 kinetra::Vec2 view_option(const LabPage &page, std::size_t option) {
     kinetra::ViewSettings view;
     const kinetra::SettingsOverlay row({kinetra::view_row(view)});
@@ -2406,6 +2405,11 @@ RunState run_state(const LabPage &page) {
         return {demo->application().simulation().fingerprint(), 0, page.camera, {}};
     if (auto *dotio = dynamic_cast<dotio::Session *>(lab))
         return {dotio->application().fingerprint(), dotio->application().ticks_run(), page.camera, {}};
+    if (auto *played = dynamic_cast<evo::Session *>(lab))
+        return {played->application().world().fingerprint(),
+                played->application().world().ticks(),
+                page.camera,
+                {}};
     return {0, 0, page.camera, lab->explained().world_points()};
 }
 }
@@ -2571,6 +2575,7 @@ TEST_CASE("with the settings panel open a lab's own keys move neither its camera
         page.toggle_with_the_key();
         REQUIRE(page.shown("panel"));
         const auto before = run_state(page);
+        const std::uint64_t still_ticks = page.lab == "evo" ? before.ticks : 0;
         using kinetra::Key;
         for (const Key key :
              {Key::left, Key::right, Key::up, Key::down, Key::w, Key::a, Key::s, Key::d, Key::f, Key::g,
@@ -2584,7 +2589,7 @@ TEST_CASE("with the settings panel open a lab's own keys move neither its camera
             const auto now = run_state(page);
             CHECK(page.shown("panel"));
             CHECK(now.fingerprint == before.fingerprint);
-            CHECK(now.ticks == 0);
+            CHECK(now.ticks == still_ticks);
             CHECK(now.camera.position == before.camera.position);
             CHECK(now.camera.pixels_per_unit == before.camera.pixels_per_unit);
             CHECK(std::ranges::equal(now.movers, before.movers));

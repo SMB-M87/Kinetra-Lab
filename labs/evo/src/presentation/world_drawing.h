@@ -1,0 +1,97 @@
+#pragma once
+
+#include "drawing.h"
+#include "evo/application.h"
+#include "evo/picking.h"
+#include "evo/presentation/presentation.h"
+
+#include <kinetra/runtime/engine.h>
+#include <kinetra/simulation/math.h>
+#include <kinetra/view/scene_camera.h>
+#include <kinetra/view/ui/theme.h>
+
+#include <cstdint>
+#include <optional>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace evo {
+
+inline constexpr kinetra::Color background{0.02f, 0.03f, 0.04f}, food_color{0.45f, 0.85f, 0.30f},
+    selection_color{1, 1, 1}, call_color{0.80f, 0.95f, 1.00f}, wood_color{0.66f, 0.44f, 0.24f},
+    cobble_color{0.72f, 0.74f, 0.78f}, flame_color{1.00f, 0.55f, 0.10f}, flame_core{1.00f, 0.90f, 0.45f};
+inline constexpr float listener_ring = 1.65f, listener_arrow = 2.5f;
+inline constexpr float call_circle = 1.6f, call_spread = 1.6f;
+inline constexpr float trail_width = 0.5f;
+inline constexpr kinetra::Vec2 name_offset{8, -20};
+inline constexpr std::string_view first_child_words = "FIRST CHILD";
+inline constexpr float line_ring_radii = 1.9f, line_ring_pixels = 3;
+
+namespace parts = footprint_in_radii;
+
+inline kinetra::Color see_through(kinetra::Color color, float alpha) {
+    return {color.r, color.g, color.b, alpha};
+}
+
+inline kinetra::Color census_color(const kinetra::ui::Theme &theme, std::uint8_t tribe) {
+    return theme.colors.categories[tribe % theme.colors.categories.size()];
+}
+
+DebugLayers shown_layers(const Application &application);
+
+template <class Each> void each_walk(const Application &application, kinetra::Aabb view, Each each) {
+    const float body = 2 * application.world().settings().creature_radius * size_range[1];
+    const auto visible = view.expanded({body, body});
+    for (const auto &creature : application.world().creatures()) {
+        const auto at = application.drawn(creature).position;
+        if (!visible.overlaps({at, at}))
+            continue;
+        auto path = application.walks().of(creature.id);
+        path.push_back(at);
+        each(creature, path);
+    }
+}
+
+template <class Each> void each_family(const Application &application, Each each) {
+    std::unordered_map<std::uint32_t, kinetra::Vec2> drawn;
+    for (const auto &creature : application.world().creatures())
+        drawn.emplace(creature.id, application.drawn(creature).position);
+    const auto *inspected = application.inspected();
+    for (const bool own : {false, true})
+        for (const auto &link : family_links(application.world()))
+            if (own == (inspected && (link.parent == inspected->id || link.child == inspected->id)))
+                each(drawn.at(link.parent), drawn.at(link.child), own);
+}
+
+struct OverlayView {
+    float cell{overlay_cell};
+    std::optional<TerritoryGrid> territory;
+    std::optional<Grid> food, light, smoke, density;
+    std::vector<HeardCall> calls;
+};
+OverlayView overlay_view(const Application &application, kinetra::Aabb view);
+
+struct OverlayColors {
+    kinetra::Color food, light, smoke, hearing, low, full;
+};
+OverlayColors overlay_colors(const kinetra::ui::Theme &theme);
+bool overlays_shown(const Application &application);
+
+inline constexpr std::string_view food_row = "Food", light_row = "Fire light", smoke_row = "Kiln smoke",
+                                  hearing_row = "Heard calls", low_row = "Energy low",
+                                  full_row = "Energy full", territory_row = "Territory";
+bool hidden(const Application &application, std::string_view label);
+
+std::optional<kinetra::Aabb> line_name_box(const kinetra::SceneCamera &eye, const WorldSettings &settings,
+                                           kinetra::Vec2 at, const Creature &creature, std::string_view name,
+                                           bool followed);
+std::optional<float> first_child_age(const Application &application);
+float first_child_height(const Application &application);
+std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, const Application &application,
+                                              float age);
+
+void draw_world(kinetra::Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
+                TerrainLook &look, const OverlayView *overlays);
+
+}
