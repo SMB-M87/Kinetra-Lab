@@ -1101,7 +1101,7 @@ def package(scenes, chapters, total, picture):
         end = chapters[k + 1]["frame"] if k + 1 < len(chapters) else total
         meta += f"[CHAPTER]\nTIMEBASE=1/{FPS}\nSTART={c['frame']}\nEND={end}\ntitle={c['title']}\n"
     (WORK / "chapters.txt").write_text(meta)
-    video = OUTPUT / "kinetra-lab-tour.mp4"
+    video = OUTPUT / "kinetra-lab-video.mp4"
     subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(picture), "-i", str(WORK / "mix.wav"),
                     "-f", "ffmetadata", "-i", str(WORK / "chapters.txt"), "-map", "0:v:0", "-map", "1:a:0",
                     "-map_metadata", "2", "-map_chapters", "2", "-metadata:s:a:0", "language=eng", "-c:v", "copy",
@@ -1111,7 +1111,7 @@ def package(scenes, chapters, total, picture):
     for i, line in enumerate(lines, 1):
         srt.append(f"{i}\n{srt_time(line['seconds'])} --> {srt_time(line['seconds'] + line['slot_seconds'])}\n"
                    f"{line['text']}\n")
-    (OUTPUT / "kinetra-lab-tour.srt").write_text("\n".join(srt))
+    (OUTPUT / "kinetra-lab-video.srt").write_text("\n".join(srt))
     listing = "\n".join(f"{stamp(c['seconds'])} {c['title']}" + (" (for programmers)" if c["audience"] == "programmers"
                                                                   else "") for c in chapters)
     description = (DESCRIPTION_INTRO + "\n\n" + listing + "\n\n" + DESCRIPTION_NOTES + "\n\n"
@@ -1126,11 +1126,11 @@ def package(scenes, chapters, total, picture):
     description = description.replace("  >  ", " → ")
     if len(TITLE) > 100:
         raise SystemExit("edit: the title is over 100 characters")
-    (OUTPUT / "kinetra-lab-tour-title.txt").write_text(TITLE + "\n")
-    (OUTPUT / "kinetra-lab-tour-description.txt").write_text(description)
+    (OUTPUT / "kinetra-lab-video-title.txt").write_text(TITLE + "\n")
+    (OUTPUT / "kinetra-lab-video-description.txt").write_text(description)
     transcript = dict(version="v0.2.0", frames_per_second=FPS, frames=total, chapters=chapters, lines=lines,
                       youtube=dict(title=TITLE, description=description))
-    (OUTPUT / "kinetra-lab-tour-transcript.json").write_text(json.dumps(transcript, ensure_ascii=False, indent=2) + "\n")
+    (OUTPUT / "kinetra-lab-video-transcript.json").write_text(json.dumps(transcript, ensure_ascii=False, indent=2) + "\n")
     print(f"edit: {video} ({stamp(seconds)}), {len(chapters)} chapters, description {len(description)} characters")
 
 
