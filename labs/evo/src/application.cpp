@@ -220,9 +220,7 @@ constexpr std::array<std::string_view, 8> hand_over_names{"TOLA", "KAI", "MIRA",
 }
 
 bool Application::one_line() const {
-    const auto configuration = configuration_of(world_.settings());
-    return configuration == Configuration::one_line || configuration == Configuration::river ||
-           world_.has_regions();
+    return tells_one_line(world_.settings());
 }
 
 void Application::take_up_line(kinetra::Camera2D &camera) {
@@ -724,6 +722,12 @@ std::string Application::touch_refusal(HandTool tool, kinetra::Vec2 point) const
         return "OUTSIDE THE WORLD";
     const auto preview = hand_preview(tool, point);
     return preview.ready ? std::string() : std::string(preview.hint);
+}
+
+void Application::send(const Newcomer &newcomer) {
+    world_.admit_line(newcomer.founder, newcomer.name);
+    if (executed)
+        executed(send_command(newcomer));
 }
 
 std::string hand_command(HandTool tool, kinetra::Vec2 point) {
