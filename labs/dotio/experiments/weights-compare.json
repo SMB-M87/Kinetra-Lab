@@ -1,0 +1,17 @@
+{
+  "lab": "dotio",
+  "description": "Which search weights go into the verdict on level 2 (#248, step 5): today's against the tuned ones of round 1, both at level 2 with smoothed routes, on fresh seeds. The tuned weights need a better capture gap (weights-compare-capture.json) and here pursuits not worse than 5 % longer for each of the two players by itself; inconclusive keeps today's weights. Level 0 with the same routes is a reference that decides nothing: it runs in a job of its own, because a second candidate in one report widens the intervals of the first",
+  "seconds": 180,
+  "budgetSeconds": 1500,
+  "scenarios": ["hard", "hard:mixed"],
+  "seeds": {"from": 3001, "count": 200},
+  "baseline": "level-2-today",
+  "gates": [
+    {"metric": "pursuit_s", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": "each"}
+  ],
+  "variants": {
+    "level-2-today": {"strength": 2, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
+    "level-2-tuned": {"strength": 2, "weights": {"territory": 3, "exits": 56, "distance": 458}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
+    "level-0": {"strength": 0, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
+  }
+}

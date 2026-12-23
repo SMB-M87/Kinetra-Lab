@@ -1,0 +1,17 @@
+{
+  "lab": "dotio",
+  "description": "The capture gap of weights-compare.json (#248, step 5), apart because the capture game has its own duration and its gate pools the two capture scenarios: the tuned weights need a gap better than today's, with the interval below zero; inconclusive keeps today's weights. Level 0 is a reference that decides nothing and runs in a job of its own",
+  "seconds": 1,
+  "budgetSeconds": 1500,
+  "scenarios": ["capture-1", "capture-2"],
+  "seeds": {"from": 3001, "count": 200},
+  "baseline": "level-2-today",
+  "gates": [
+    {"metric": "capture_gap", "rule": "better", "margin": 0}
+  ],
+  "variants": {
+    "level-2-today": {"strength": 2, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
+    "level-2-tuned": {"strength": 2, "weights": {"territory": 3, "exits": 56, "distance": 458}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
+    "level-0": {"strength": 0, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
+  }
+}
