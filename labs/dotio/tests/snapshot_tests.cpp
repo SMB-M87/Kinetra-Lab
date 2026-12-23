@@ -386,6 +386,36 @@ TEST_CASE("a dotio snapshot keeps the ally in each state, its bolts, the opened 
         CHECK(again->fingerprint() == run->fingerprint());
         REQUIRE(state_of(*again) == state_of(*run));
     }
+    {
+        auto run = busy_run(42, 1);
+        auto view = camera();
+        auto &world = run->simulation();
+        auto &ally = world.ally();
+        const auto walks = [&] { return ally.is<Follow>() && !ally.route().route().empty(); };
+        int at = 0;
+        for (int cell = 0; cell < 40 && !walks(); ++cell) {
+            for (auto &enemy : world.get_enemies())
+                enemy.is_active = false;
+            const int across = cell % 8 - 4, down = cell / 8 - 2;
+            const auto near = dotio::Grid::cell_of(world.get_player().body.position);
+            ally.free(dotio::Grid::center_of({near.row + down, near.column + across}));
+            for (int tick = 0; tick < 6; ++tick)
+                frame(*run, view, at++);
+        }
+        REQUIRE(walks());
+        auto again = restored(snapshot_of(*run));
+        const auto &kept = again->simulation().ally();
+        CHECK(kept.is<Follow>());
+        CHECK(kept.route().goal() == ally.route().goal());
+        CHECK(std::ranges::equal(kept.route().route(), ally.route().route()));
+        auto view_again = view;
+        for (const int last = at + 200; at < last; ++at) {
+            frame(*run, view, at);
+            frame(*again, view_again, at);
+        }
+        CHECK(again->fingerprint() == run->fingerprint());
+        REQUIRE(state_of(*again) == state_of(*run));
+    }
     const Application run(9);
     auto unknown = snapshot_of(run);
     const auto line = unknown.find("\nally ");
@@ -439,6 +469,24 @@ TEST_CASE("the dotio fingerprint tells an ally, its health, its waits, its bolt 
               world.free_ally(world.cages().all().front());
               world.ally().free(at);
           }));
+    const auto waits = [&](int before_shot, int after_shot) {
+        return of([=](Simulation &world) {
+            auto &ally = world.ally();
+            const auto walk = [&](int ticks) {
+                for (int tick = 0; tick < ticks; ++tick)
+                    ally.update(1);
+            };
+            walk(before_shot);
+            ally.shoot(world.get_enemies()[0]);
+            world.get_ally_bolts()[0].is_active = false;
+            walk(after_shot);
+            REQUIRE(ally.gift_wait() == Ally::ticks_per_gift - before_shot - after_shot);
+            REQUIRE(ally.shot_wait() == Ally::ticks_per_shot - after_shot);
+        });
+    };
+    CHECK(waits(0, 5) == waits(0, 5));
+    CHECK_MESSAGE(waits(0, 5) != waits(5, 0), "the wait for a shot");
+    CHECK_MESSAGE(waits(0, 5) != waits(1, 5), "the wait for a gift");
 }
 
 TEST_CASE("a dotio snapshot keeps an announced hunter, a living one and the wait for the next (#479)") {

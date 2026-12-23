@@ -665,6 +665,12 @@ class WorldDrawing {
                     draw_arrow(enemy.body.position, enemy_arrow(enemy, enemy.body.velocity),
                                layer_color::vectors, kinetra::velocity_arrow);
                 }
+            if (const auto &ally = world_.ally(); ally.is_active) {
+                const auto on_top = runtime_.raised(solid_height::ally);
+                draw_arrow(ally.body.position,
+                           share_arrow(ally.body.velocity, ally.settling_speed(dotio::Ally::force)),
+                           layer_color::vectors, kinetra::velocity_arrow);
+            }
             const auto &player = world_.get_player();
             const auto on_top = runtime_.raised(solid_height::player);
             draw_arrow(player.body.position, share_arrow(player.body.velocity, player_top_speed_),
@@ -745,10 +751,11 @@ class WorldDrawing {
                                   layer_color::collisions);
             }
             const auto on_top = runtime_.raised(bolt_rise.top());
-            for (const auto &bolt : world_.get_bolts())
-                if (bolt.is_active)
-                    draw_debug_circle(runtime_, to_world(bolt.body.position),
-                                      world_length(dotio::Bolt::radius), {1, 1, 0});
+            for (auto *bolts : {&world_.get_bolts(), &world_.get_ally_bolts()})
+                for (const auto &bolt : *bolts)
+                    if (bolt.is_active)
+                        draw_debug_circle(runtime_, to_world(bolt.body.position),
+                                          world_length(dotio::Bolt::radius), {1, 1, 0});
         }
         if (!layers_.selected(Layer::hiding_hits))
             return;

@@ -41,7 +41,8 @@ class Crates {
     void shift(kinetra::Vec2 shift);
     void erase_if(const std::function<bool(const Crate &)> &outside);
     void update(float delta, Player &player, Tracker<Enemy> &enemies, const Grid &grid);
-    std::optional<std::pair<std::size_t, float>> first_hit(kinetra::Segment segment, float radius) const;
+    std::optional<std::pair<std::size_t, float>> first_hit(kinetra::Segment segment, float radius,
+                                                           bool passes_start = false) const;
     void push(std::size_t index, kinetra::Vec2 impulse, kinetra::Vec2 point);
     std::optional<Broken> strike(std::size_t index, kinetra::Vec2 impulse, kinetra::Vec2 point);
 

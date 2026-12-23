@@ -23,11 +23,8 @@ std::optional<kinetra::Vec2> steering_point(Enemy &enemy, float reach, float del
     if (!route.following() || !kinetra::finite(enemy.body.position))
         return std::nullopt;
     const bool pursuit = enemy.simulation().enemy_tuning().paths.pursuit;
-    const auto point = route.advance(enemy.body.position, delta,
-                                     FollowRoute{reach, pursuit, pursuit_lookahead_cells * Grid::cell_size});
-    if (route.route().empty())
-        route.stop();
-    return point;
+    return steer_along(route, enemy.body.position, delta,
+                       {reach, pursuit, pursuit_lookahead_cells * Grid::cell_size});
 }
 
 void accelerate_toward(Enemy &enemy, kinetra::Vec2 point, float force, float delta) {

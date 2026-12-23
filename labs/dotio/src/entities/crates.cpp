@@ -141,13 +141,18 @@ void Crates::update(float delta, Player &player, Tracker<Enemy> &enemies, const 
     }
 }
 
-std::optional<std::pair<std::size_t, float>> Crates::first_hit(kinetra::Segment segment, float radius) const {
+std::optional<std::pair<std::size_t, float>> Crates::first_hit(kinetra::Segment segment, float radius,
+                                                               bool passes_start) const {
     std::optional<std::pair<std::size_t, float>> nearest;
-    for (std::size_t i = 0; i < crates_.size(); ++i)
-        if (const auto hit = kinetra::segment_circle(segment.start, segment.end, crates_[i].body.position,
-                                                     crates_[i].body.radius + radius);
+    for (std::size_t i = 0; i < crates_.size(); ++i) {
+        const auto &crate = crates_[i].body;
+        const float reach = crate.radius + radius;
+        if (passes_start && kinetra::length(segment.start - crate.position) <= reach)
+            continue;
+        if (const auto hit = kinetra::segment_circle(segment.start, segment.end, crate.position, reach);
             hit && (!nearest || *hit < nearest->second))
             nearest = {{i, *hit}};
+    }
     return nearest;
 }
 

@@ -16,9 +16,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <random>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -278,6 +280,28 @@ TEST_CASE(
     CHECK(away <= Ally::beside);
 }
 
+TEST_CASE("an ally walks on to a player who takes one more step round a corner and stops there (#480)") {
+    for (const float across : {-20.f, 0.f, 20.f}) {
+        CAPTURE(across);
+        auto world = testing::walled_world();
+        testing::carve(world->grid(), 147, 140, 147, 146);
+        testing::carve(world->grid(), 140, 146, 147, 146);
+        quiet(*world);
+        auto &player = world->get_player();
+        auto &ally = world->ally();
+        player.body.position = cell_center(146, 146) + Vec2{-20, 45};
+        ally.free(cell_center(147, 142) + Vec2{0, across});
+        live(*world, 3);
+        REQUIRE(ally.route().following());
+        player.body.position = cell_center(146, 146) - Vec2{0, 43};
+        live(*world, 3);
+        REQUIRE(ally.route().following());
+        live(*world, 600);
+        CHECK_FALSE(ally.route().following());
+        CHECK(kinetra::length(ally.body.position - player.body.position) <= Ally::beside);
+    }
+}
+
 TEST_CASE("an ally walks faster than the player, so it catches up in a long corridor (#480)") {
     auto world = testing::walled_world();
     testing::carve(world->grid(), 150, 100, 150, 150);
@@ -295,6 +319,8 @@ TEST_CASE("an ally walks faster than the player, so it catches up in a long corr
         if (tick % 3 == 0)
             ally.tick();
         ally.update(1);
+        if (tick == 200)
+            CHECK(ally.body.velocity.x / player.body.velocity.x == doctest::Approx(1.15).epsilon(0.005));
     }
     REQUIRE(player.body.position.x > cell_center(150, 136).x);
     CHECK(behind() > 0);
@@ -404,6 +430,18 @@ TEST_CASE("an ally shoots at the nearest enemy it sees, once in three seconds (#
     CHECK(bolts_in(world->get_bolts()) == 0);
 }
 
+TEST_CASE("an ally shoots at where a passing enemy is, not at where it will be (#480)") {
+    auto world = open_field();
+    auto &ally = world->ally();
+    ally.free(cell_center(20, 20));
+    auto &enemy = target(*world, 0, cell_center(20, 23));
+    enemy.body.velocity = {0, 3};
+    ally.tick();
+    ally.tick();
+    REQUIRE(bolts_in(world->get_ally_bolts()) == 1);
+    CHECK(world->get_ally_bolts()[0].body.velocity == Vec2{Ally::shot_speed, 0});
+}
+
 TEST_CASE("an ally sees no enemy more than eight cells away (#480)") {
     for (const float cells : {7.9f, 8.1f}) {
         auto world = open_field();
@@ -472,6 +510,32 @@ TEST_CASE("an ally's bolt passes through the player and only pushes a cracked cr
     CHECK(std::ranges::none_of(crates, [](const auto &crate) { return crate.hits > 0; }));
     CHECK(std::ranges::any_of(crates, [](const auto &crate) { return crate.body.velocity.x > 1; }));
     CHECK(player.health == 100);
+}
+
+TEST_CASE("an ally's bolt passes the crate it starts in and no other, the player's stops there (#480)") {
+    for (const bool own : {false, true})
+        for (const float off : {0.f, 15.f, 28.f, 35.f})
+            for (const float way : {-1.f, 1.f}) {
+                CAPTURE(own);
+                CAPTURE(off);
+                CAPTURE(way);
+                auto world = seeded();
+                quiet(*world);
+                testing::open_map(world->grid());
+                const auto &crate = world->get_objects().front();
+                const auto from = crate.body.position + Vec2{off, 0};
+                auto &enemy = target(*world, 0, from + Vec2{200 * way, 0});
+                if (own)
+                    world->add_bolt(from, Vec2{Ally::shot_speed * way, 0});
+                else
+                    world->add_ally_bolt(from, Vec2{Ally::shot_speed * way, 0});
+                for (int tick = 0; tick < 40; ++tick)
+                    world->update_bolts(1);
+                const bool starts_inside = off < crate.body.radius + Bolt::radius;
+                const bool hits = starts_inside ? !own : way > 0;
+                CHECK(enemy.hits_remaining == (hits ? 2 : 3));
+                CHECK((crate.body.velocity == Vec2{}) == hits);
+            }
 }
 
 TEST_CASE("the player's bolts pass through an ally (#480)") {
@@ -548,12 +612,14 @@ TEST_CASE("enemies of every kind aim at the player, not at an ally, and pass thr
                 enemy.set_elite(elite);
                 testing::enter(enemy, state);
                 if (with_ally)
-                    world->ally().free(cell_center(20, 25));
-                for (int tick = 0; tick < 30; ++tick) {
+                    world->ally().free(cell_center(20, 25) + Vec2{-15, 20});
+                const auto flies = [&] { return world->get_arrows()[0].is_active; };
+                for (int tick = 0; tick < (state == AiState::attack ? 600 : 30) && !flies(); ++tick) {
                     if (tick % 3 == 0)
                         testing::decision_tick(*world);
                     testing::enemy_update(*world);
                 }
+                REQUIRE(flies() == (state == AiState::attack));
                 CHECK(world->ally().hits_left() == Ally::full_hits);
                 CHECK(enemy.is_active);
                 return std::pair{enemy.body.position, world->get_arrows()[0].body.velocity};
@@ -588,8 +654,8 @@ TEST_CASE("an ally that follows leaves a gift at most once in 45 seconds, half o
         CHECK_FALSE(gift.large);
         health += gift.kind == GiftKind::health;
     }
-    CHECK(double(dropped) / turns == doctest::Approx(0.5).epsilon(0.15));
-    CHECK(double(health) / dropped == doctest::Approx(1.0 / 3).epsilon(0.25));
+    CHECK(std::abs(double(dropped) / turns - 0.5) < 0.05);
+    CHECK(std::abs(double(health) / dropped - 1.0 / 3) < 0.06);
 }
 
 TEST_CASE("an ally leaves no gift while it fights, nor after the player's death (#480)") {
@@ -653,6 +719,49 @@ TEST_CASE("the draws of an ally take no number that spawns, enemies or other gif
         return result;
     };
     CHECK(drawn(true) == drawn(false));
+}
+
+TEST_CASE("an ally draws from its own random stream only (#480)") {
+    auto world = open_field();
+    const auto streams = [&] {
+        std::ostringstream stored;
+        world->store(stored);
+        std::istringstream lines(stored.str());
+        std::map<std::string, std::string> found;
+        for (std::string line; std::getline(lines, line);)
+            if (line.starts_with("random."))
+                found.emplace(line.substr(0, line.find(' ')), line);
+        return found;
+    };
+    auto &enemy = target(*world, 0, cell_center(20, 23));
+    enemy.is_active = false;
+    auto before = streams();
+    REQUIRE(before.size() == 8);
+    auto &ally = world->ally();
+    ally.free(cell_center(20, 24));
+    std::size_t gifts = 0;
+    for (int tick = 0; tick < 12 * Ally::ticks_per_gift; ++tick) {
+        if (tick % 3 == 0)
+            ally.tick();
+        ally.update(1);
+        gifts = std::max(gifts, world->gifts().size());
+    }
+    REQUIRE(gifts > 0);
+    enemy.is_active = true;
+    for (int tick = 0; tick < 6; ++tick)
+        ally.tick();
+    REQUIRE(ally.is<Fight>());
+    world->update_bolts(1);
+    for (int hit = 0; hit < Ally::full_hits; ++hit)
+        ally.hit();
+    for (int tick = 0; tick < Fall::ticks; ++tick)
+        ally.update(1);
+    REQUIRE(ally.is<Held>());
+    auto after = streams();
+    CHECK(before.at("random.allies") != after.at("random.allies"));
+    before.erase("random.allies");
+    after.erase("random.allies");
+    CHECK(before == after);
 }
 
 TEST_CASE("an enemy that hides and shows itself again draws no earlier shot from an ally (#480)") {

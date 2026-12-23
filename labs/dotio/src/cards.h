@@ -401,8 +401,8 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.menu.decide",
             "Decide",
-            "The system in which enemies look, decide and plan, every third update.",
-            "Off, every enemy keeps its state and route.",
+            "The system in which enemies and your ally look, decide and plan, every third update.",
+            "Off, each keeps its state and route, and no cage opens.",
             "Switch it off in a fight.",
             "labs/dotio/docs/cards.md#the-debug-menu",
         },
@@ -489,7 +489,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.menu.move_bolts",
             "Move bolts",
-            "The system that flies your bolts and finds their hits.",
+            "The system that flies your bolts and your ally's, and finds their hits.",
             "Off, bolts hang in the air.",
             "Switch it off, shoot, and switch it on again.",
             "labs/dotio/docs/cards.md#the-debug-menu",
@@ -505,8 +505,8 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.menu.move_enemies",
             "Move enemies",
-            "The system that moves the enemies by their state's force.",
-            "Off, the enemies stand but still decide.",
+            "The system that moves the enemies by their state's force, and your ally.",
+            "Off, they stand but still decide, and your ally's wait for a shot or gift stops.",
             "Switch it off and watch the state labels change on standing enemies.",
             "labs/dotio/docs/cards.md#the-debug-menu",
         },
@@ -769,7 +769,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.object.crate",
             "Crate",
-            "A loose body that anyone pushes and any shot hits.",
+            "A loose body that you and enemies push and any shot hits; your ally walks through it.",
             "It is simulated like the others but steers by nothing, so it moves only when hit.",
             "Push a crate into a corridor and hide behind it.",
             "labs/dotio/docs/cards.md#the-objects",
@@ -794,7 +794,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "dotio.object.gift_mana",
             "Mana gift",
             "Walk over it for 30 mana; with a full mana bar it waits for you.",
-            "Dead ends hold gifts; enemies and cracked crates drop them, until their ring has run out.",
+            "Dead ends hold gifts; enemies, cracked crates and your ally drop them till their ring runs out.",
             "Spend some mana, then look for a blue ring at the end of a corridor.",
             "labs/dotio/docs/cards.md#the-objects",
         },

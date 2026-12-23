@@ -5676,6 +5676,31 @@ TEST_CASE("the bolts of a Dotio ally are light green, the player's are not (#480
     }
 }
 
+TEST_CASE("the debug layers of a Dotio ally show how it moves and the outline of its bolt (#480)") {
+    for (const auto &[size, view] : cage_views()) {
+        CAPTURE(size.x);
+        CAPTURE(static_cast<int>(view.mode));
+        CageScene scene(size, view);
+        scene.application.debug = true;
+        const auto shown = [&](kinetra::Color color, auto &&change) {
+            scene.pixels();
+            const int before = pixels_of(scene.runtime, color);
+            change();
+            scene.pixels();
+            return pixels_of(scene.runtime, color) - before;
+        };
+        auto &ally = scene.world().ally();
+        ally.free(scene.in_corridor());
+        scene.application.layers.select(dotio::Layer::velocity);
+        CHECK(shown(dotio::layer_color::vectors, [&] { ally.body.velocity = {-3, 0}; }) > 20);
+        scene.application.layers.deselect(dotio::Layer::velocity);
+        ally.leave();
+        scene.application.layers.select(dotio::Layer::collision_shapes);
+        CHECK(shown({1, 1, 0},
+                    [&] { scene.world().add_ally_bolt(scene.in_corridor() + Vec2{0, 40}, {1, 0}); }) > 10);
+    }
+}
+
 TEST_CASE("a closed Dotio cage says above it that there is one ally at a time, inside the window, in every "
           "view (#480)") {
     for (const auto &[size, view] : cage_views()) {
