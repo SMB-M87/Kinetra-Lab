@@ -288,7 +288,8 @@ void ParksScreen::name_page(ParksPicture &picture, const ui::Theme &theme) const
 }
 
 void ParksScreen::question_page(ParksPicture &picture, const ui::Theme &theme) const {
-    const float height = actions_.device == kinetra::Device::touch ? touch_height : mouse_height;
+    const bool for_fingers = question_ == Question::resume || actions_.device == kinetra::Device::touch;
+    const float height = for_fingers ? touch_height : mouse_height;
     const float padding = theme.metrics.padding, line = theme.metrics.row_height;
     const float left = picture.panel.left() + padding, width = picture.panel.size.x - 2 * padding;
     const float told_height = static_cast<float>(told_lines) * line;

@@ -289,6 +289,7 @@ TEST_CASE("The offer stays on the screen, apart, and has a card, with the longes
             for (std::size_t each = 0; each < picture.cells.size(); ++each) {
                 const auto &cell = picture.cells[each];
                 CHECK_FALSE(kinetra_lab::testing::covers(cell.rect, picture.told));
+                CHECK(cell.rect.size.y >= 44);
                 CHECK(cell.card == "skatepark.parks.unsaved");
                 CHECK(player.touch.shows(cell.card));
                 for (std::size_t other = 0; other < each; ++other)
