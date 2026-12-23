@@ -27,14 +27,17 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -151,11 +154,13 @@ struct Picture {
 };
 
 struct ShippedCards {
-    std::vector<CatalogCard> cards{catalog_cards(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR)};
+    std::vector<CatalogCard> cards;
     std::size_t own;
     kinetra::MenuLayout layout;
 
-    ShippedCards(Vec2 size, std::size_t own_cards) : own(own_cards), layout(size, own_cards + cards.size()) {}
+    ShippedCards(Vec2 size, std::size_t own_cards,
+                 const std::filesystem::path &directory = KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR)
+        : cards(catalog_cards(directory)), own(own_cards), layout(size, own_cards + cards.size()) {}
 
     std::vector<std::vector<std::uint8_t>> pictures(Runtime &runtime, std::size_t page) const {
         const kinetra::Input idle;
@@ -169,23 +174,26 @@ struct ShippedCards {
         });
         return boxes;
     }
+    template <typename PictureOf>
+    std::vector<std::vector<std::uint8_t>> drawn(Runtime &runtime, std::size_t page,
+                                                 PictureOf picture_of) const {
+        const kinetra::Input idle;
+        const auto theme = kinetra::ui::default_theme();
+        kinetra::ui::FrameState state;
+        runtime.begin();
+        kinetra::ui::Frame frame(idle, theme, layout.scale, state, &runtime);
+        each_on(page, [&](std::size_t slot, const CatalogCard &card) {
+            kinetra::ui::picture_card(frame, layout.card(slot), picture_of(card), card.name, card.text, {},
+                                      false, card.name);
+        });
+        runtime.end();
+        return pictures(runtime, page);
+    }
     std::vector<std::vector<std::uint8_t>> painted(Runtime &runtime, std::size_t page) const {
-        const auto drawn = [&](bool with_picture) {
-            const kinetra::Input idle;
-            const auto theme = kinetra::ui::default_theme();
-            kinetra::ui::FrameState state;
-            runtime.begin();
-            kinetra::ui::Frame frame(idle, theme, layout.scale, state, &runtime);
-            each_on(page, [&](std::size_t slot, const CatalogCard &card) {
-                kinetra::ui::picture_card(frame, layout.card(slot),
-                                          with_picture ? floor_picture(load_blueprint(card.path)) : nullptr,
-                                          card.name, card.text, {}, false, card.name);
-            });
-            runtime.end();
-            return pictures(runtime, page);
-        };
-        const auto without = drawn(false);
-        auto with = drawn(true);
+        const auto without = drawn(
+            runtime, page, [](const CatalogCard &) { return std::shared_ptr<const kinetra::RgbaImage>{}; });
+        auto with = drawn(runtime, page,
+                          [](const CatalogCard &card) { return floor_picture(load_blueprint(card.path)); });
         REQUIRE_FALSE(with.empty());
         for (std::size_t i = 0; i < with.size(); ++i)
             REQUIRE(with[i] != without[i]);
@@ -200,6 +208,35 @@ struct ShippedCards {
                 visit(slot, cards[card - own]);
         }
     }
+};
+
+class FloorDirectory {
+  public:
+    explicit FloorDirectory(std::string_view name)
+        : path_(std::filesystem::temp_directory_path() /
+                ("kinetra-i4sim-" + std::string(name) + "-" +
+                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        std::filesystem::create_directories(path_);
+    }
+    ~FloorDirectory() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path_, ignored);
+    }
+    FloorDirectory(const FloorDirectory &) = delete;
+    FloorDirectory &operator=(const FloorDirectory &) = delete;
+
+    const std::filesystem::path &path() const { return path_; }
+    void put(std::string_view name, std::string_view shipped) const {
+        std::filesystem::copy_file(std::filesystem::path(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR) / shipped,
+                                   path_ / name, std::filesystem::copy_options::overwrite_existing);
+    }
+    void write(std::string_view name, std::string_view text) const {
+        std::ofstream(path_ / name, std::ios::binary) << text;
+    }
+    void remove(std::string_view name) const { REQUIRE(std::filesystem::remove(path_ / name)); }
+
+  private:
+    std::filesystem::path path_;
 };
 
 void turn_to(BlueprintScreen &screen, std::size_t page, Vec2 size) {
@@ -845,4 +882,153 @@ TEST_CASE("the first frame of the blueprint screen after a run shows the shipped
         CHECK(drawn == expected.painted(runtime, 0));
         CHECK(glGetError() == GL_NO_ERROR);
     }
+}
+
+TEST_CASE("a shipped floor's picture shows its file at the first draw, and stays until the next refresh "
+          "(#1638)") {
+    const Vec2 size = i4sim::testing::desktop;
+    Runtime runtime("i4sim picture's moment", int(size.x), int(size.y));
+    runtime.reader().read_back(true);
+    runtime.set_theme(i4sim::theme());
+    const FloorDirectory floors("picture-moment");
+    const auto small = [&] { floors.put("floor.json", "1680x960+.json"); };
+    const auto large = [&] { floors.put("floor.json", "3840x2400.json"); };
+    small();
+    const ShippedCards shipped(size, 1, floors.path());
+    const auto small_picture = shipped.painted(runtime, 0);
+    large();
+    const auto large_picture = shipped.painted(runtime, 0);
+    REQUIRE(small_picture != large_picture);
+
+    FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
+    BlueprintScreen screen{floors.path()};
+    const auto drawn = [&] {
+        screen.draw(runtime, "");
+        return shipped.pictures(runtime, 0);
+    };
+    small();
+    screen.refresh(own_cards(files));
+    large();
+    CHECK((drawn() == large_picture));
+    small();
+    CHECK((drawn() == large_picture));
+    screen.renew(own_cards(files));
+    CHECK((drawn() == large_picture));
+    screen.refresh(own_cards(files));
+    CHECK((drawn() == small_picture));
+    CHECK(glGetError() == GL_NO_ERROR);
+}
+
+TEST_CASE("a shipped floor that cannot be read has no picture at the first draw, and the other cards keep "
+          "theirs (#1638)") {
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        Runtime runtime("i4sim unreadable floor", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        runtime.set_theme(i4sim::theme());
+        const FloorDirectory floors("unreadable-floor");
+        floors.write("a.json", "{ \"name\": ");
+        floors.put("b.json", "1680x960+.json");
+        floors.put("c.json", "3840x2400.json");
+        const ShippedCards shipped(size, 1, floors.path());
+        REQUIRE(shipped.layout.pages == 1);
+
+        FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
+        BlueprintScreen screen{floors.path()};
+        screen.refresh(own_cards(files));
+        floors.remove("b.json");
+        REQUIRE_NOTHROW(screen.draw(runtime, ""));
+        const auto drawn = shipped.pictures(runtime, 0);
+        const auto wanted = shipped.drawn(runtime, 0, [](const CatalogCard &card) {
+            return card.name == "c" ? floor_picture(load_blueprint(card.path)) : nullptr;
+        });
+        REQUIRE(drawn.size() == 3);
+        REQUIRE(wanted.size() == 3);
+        for (std::size_t card = 0; card < drawn.size(); ++card) {
+            CAPTURE(card);
+            CHECK((drawn[card] == wanted[card]));
+        }
+
+        const auto press = [&](std::size_t slot) {
+            return screen.update(
+                SyntheticInput().move_to(shipped.layout.card(slot).center()).click().next_frame(), size);
+        };
+        const auto unreadable = press(1);
+        CHECK(unreadable.action == ScreenAction::load);
+        CHECK(unreadable.blueprint == floors.path() / "a.json");
+        CHECK_FALSE(screen.panel_open());
+        CHECK(press(3).action == ScreenAction::none);
+        CHECK(screen.panel_open());
+        CHECK(glGetError() == GL_NO_ERROR);
+    }
+}
+
+TEST_CASE("your floors that change before the first draw leave each shipped floor its own picture (#1638)") {
+    const Vec2 size = i4sim::testing::desktop;
+    Runtime runtime("i4sim floors before the first draw", int(size.x), int(size.y));
+    runtime.reader().read_back(true);
+    runtime.set_theme(i4sim::theme());
+    FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
+    const auto keep = [&] {
+        auto file = files.fresh(starting_floor("ANY"));
+        REQUIRE(files.save(file, starting_floor("ANY")));
+        return file;
+    };
+    const auto first = keep();
+    BlueprintScreen screen{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
+    const auto check = [&](std::size_t own) {
+        const ShippedCards shipped(size, own);
+        for (std::size_t page = 0; page < shipped.layout.pages; ++page) {
+            CAPTURE(page);
+            screen.refresh(own_cards(files));
+            screen.renew(own_cards(files));
+            turn_to(screen, page, size);
+            screen.draw(runtime, "");
+            const auto drawn = shipped.pictures(runtime, page);
+            CHECK((drawn == shipped.painted(runtime, page)));
+        }
+    };
+    check(2);
+
+    screen.refresh(own_cards(files));
+    keep();
+    keep();
+    screen.renew(own_cards(files));
+    turn_to(screen, 1, size);
+    screen.draw(runtime, "");
+    const ShippedCards more(size, 4);
+    const auto with_more = more.pictures(runtime, 1);
+    CHECK((with_more == more.painted(runtime, 1)));
+
+    screen.refresh(own_cards(files));
+    REQUIRE(screen.open_floor(first.entry));
+    REQUIRE_FALSE(files.remove(first).has_value());
+    screen.removed(own_cards(files));
+    screen.draw(runtime, "");
+    const ShippedCards fewer(size, 3);
+    const auto with_fewer = fewer.pictures(runtime, 0);
+    CHECK((with_fewer == fewer.painted(runtime, 0)));
+    CHECK(glGetError() == GL_NO_ERROR);
+}
+
+TEST_CASE("floors found again after a failed search show their pictures in the first frame (#1638)") {
+    const Vec2 size = i4sim::testing::desktop;
+    Runtime runtime("i4sim floors found again", int(size.x), int(size.y));
+    runtime.reader().read_back(true);
+    const FloorDirectory floors("found-again");
+    i4sim::testing::Screen screen(size);
+    screen.session = create_session(42, floors.path(), std::nullopt, true, 200, screen.memory);
+    screen.frames(1);
+    screen.session->render(runtime);
+    REQUIRE(screen.session->status() != "Loadscreen");
+    floors.put("a.json", "1680x960+.json");
+    floors.put("b.json", "3840x2400.json");
+    screen.input.tap(kinetra::Key::enter);
+    screen.frames(1);
+    REQUIRE(screen.session->status() == "Loadscreen");
+    screen.session->render(runtime);
+    const ShippedCards shipped(size, 1, floors.path());
+    const auto drawn = shipped.pictures(runtime, 0);
+    CHECK((drawn == shipped.painted(runtime, 0)));
+    CHECK(glGetError() == GL_NO_ERROR);
 }
