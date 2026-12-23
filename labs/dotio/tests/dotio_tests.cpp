@@ -905,6 +905,133 @@ TEST_CASE("no pursuer pushes against a wall around a standing player for two sec
     }
 }
 
+TEST_CASE("an enemy beside a wall gets around it to the player from every side (#1561)") {
+    const kinetra::Vec2 middle = cell_center(12, 12);
+    for (const AiState state : {AiState::pursue, AiState::kamikaze})
+        for (int turn = 0; turn < 4; ++turn)
+            for (const bool mirrored : {false, true}) {
+                CAPTURE(int(state));
+                CAPTURE(turn);
+                CAPTURE(mirrored);
+                const auto placed = [&](kinetra::Vec2 point) {
+                    kinetra::Vec2 offset = point - middle;
+                    if (mirrored)
+                        offset.x = -offset.x;
+                    for (int quarter = 0; quarter < turn; ++quarter)
+                        offset = {-offset.y, offset.x};
+                    return middle + offset;
+                };
+                auto world = fixture();
+                auto &grid = world->grid();
+                for (int column = 10; column < 15; ++column) {
+                    const auto cell = dotio::Grid::cell_of(placed(cell_center(10, column)));
+                    grid.set_cell(cell.row, cell.column, 1);
+                }
+                const kinetra::Vec2 goal = placed(cell_center(15, 10));
+                world->get_player().body.position = goal;
+                auto &enemy = wake(*world, 0, placed({1013, 980.5f}));
+                enemy.target = goal;
+                enter(enemy, state);
+                int updates = 0;
+                while (updates < 120 && !(updates > 3 && enemy.line_of_sight))
+                    run(*world, 1, updates++);
+                CHECK_MESSAGE(enemy.line_of_sight, "The enemy pushes against the wall");
+            }
+}
+
+namespace {
+struct RouteTraffic {
+    int dropped{}, blocked{}, trips{}, arrived{};
+};
+
+RouteTraffic enemies_on_routes(std::uint32_t seed, AiState state, int enemies, int trips) {
+    auto world = std::make_unique<dotio::Simulation>();
+    world->initialize(seed, dotio::Difficulty::hard);
+    world->enemy_tuning().wander = dotio::WanderMode::path;
+    const auto &grid = world->grid();
+    const auto &navigation = grid.navigation();
+    std::mt19937 random(seed);
+    const float radius = world->get_enemies()[0].body.radius;
+    RouteTraffic traffic;
+    for (int trip = 0; trip < trips; ++trip) {
+        for (auto &enemy : world->get_enemies())
+            enemy.is_active = false;
+        for (int slot = 0; slot < enemies; ++slot) {
+            std::vector<kinetra::Vec2> route;
+            kinetra::Vec2 start{};
+            const kinetra::Vec2 middle =
+                slot == 0 ? free_cell(*world, random) : world->get_enemies()[0].body.position;
+            while (route.size() < 4 || route.size() > 25) {
+                const auto near = [&] {
+                    const float x = kinetra::uniform_between(random, -600, 600);
+                    const float y = kinetra::uniform_between(random, -600, 600);
+                    return middle + kinetra::Vec2{x, y};
+                };
+                start = near();
+                const auto goal = near();
+                const auto from = dotio::Grid::cell_of(start);
+                route.clear();
+                if (from.row >= 0 && grid.cell(from.row, from.column) == 0 &&
+                    navigation.clear(goal, goal, {radius, radius}))
+                    route = dotio::plan_route(grid, start, goal);
+            }
+            auto &enemy = wake(*world, std::size_t(slot), start);
+            grid.handle_grid_collision(enemy);
+            enter(enemy, state);
+            enemy.line_of_sight = false;
+            enemy.route.follow(enemy.smoothed(std::move(route)));
+        }
+        std::vector<std::vector<kinetra::Vec2>> before(static_cast<std::size_t>(enemies));
+        std::vector<kinetra::Vec2> positions(before.size());
+        for (int update = 0; update < 20 * 60; ++update) {
+            world->pass_enemies();
+            for (std::size_t slot = 0; slot < before.size(); ++slot) {
+                const auto &enemy = world->get_enemies()[slot];
+                before[slot].assign(enemy.route.route().begin(), enemy.route.route().end());
+                positions[slot] = enemy.body.position;
+            }
+            world->update_enemies(1, false);
+            for (std::size_t slot = 0; slot < before.size(); ++slot) {
+                const auto &enemy = world->get_enemies()[slot];
+                const auto after = enemy.route.route();
+                if (after.empty() || after.size() == before[slot].size())
+                    continue;
+                ++traffic.dropped;
+                traffic.blocked += !navigation.clear(positions[slot], after.front(), {radius, radius});
+            }
+        }
+        for (int slot = 0; slot < enemies; ++slot) {
+            ++traffic.trips;
+            traffic.arrived += !world->get_enemies()[std::size_t(slot)].route.following();
+        }
+    }
+    return traffic;
+}
+}
+
+TEST_CASE("an enemy loses a waypoint only when the way on is clear, in every state with a route (#1561)" *
+          doctest::test_suite("long")) {
+    for (const AiState state : {AiState::wander, AiState::pursue, AiState::recover, AiState::kamikaze}) {
+        CAPTURE(int(state));
+        for (const std::uint32_t seed : {1u, 2u, 3u}) {
+            CAPTURE(seed);
+            const auto traffic = enemies_on_routes(seed, state, 6, 6);
+            CHECK(traffic.dropped > 20);
+            CHECK_MESSAGE(traffic.blocked == 0, "A waypoint went while a wall is in the way");
+        }
+    }
+}
+
+TEST_CASE("an enemy alone on a smoothed route in the maze arrives, in every state with a route (#1561)" *
+          doctest::test_suite("long")) {
+    for (const AiState state : {AiState::pursue, AiState::recover, AiState::kamikaze}) {
+        CAPTURE(int(state));
+        const auto traffic = enemies_on_routes(138, state, 1, 200);
+        CHECK(traffic.trips == 200);
+        CHECK(traffic.arrived == traffic.trips);
+    }
+}
+
 TEST_CASE("a shelter search that found nothing is repeated only after a cell or a wall changes") {
     auto world = fixture();
     auto &grid = world->grid();
