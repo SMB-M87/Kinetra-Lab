@@ -281,6 +281,13 @@ MapContent map_content(const Application &application, const kinetra::ui::Theme 
     return content;
 }
 
+namespace {
+kinetra::Aabb part_on_map(const kinetra::Aabb &floor, const kinetra::Aabb &map) {
+    return {{std::max(floor.min.x, map.min.x), std::max(floor.min.y, map.min.y)},
+            {std::min(floor.max.x, map.max.x), std::min(floor.max.y, map.max.y)}};
+}
+}
+
 MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme, MapState &state) {
     MapPress press;
@@ -322,7 +329,7 @@ void draw_map(kinetra::Runtime &runtime, const Application &application, const k
     if (!layout)
         return;
     const auto content = map_content(application, theme, camera_view(runtime.camera));
-    const auto shown = visible_floor(eye);
+    const auto shown = part_on_map(visible_floor(eye), content.world);
     const kinetra::Input none{};
     const float scale = map_scale(theme, viewport);
     kinetra::ui::FrameState state;

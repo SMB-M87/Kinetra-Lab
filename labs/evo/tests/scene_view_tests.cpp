@@ -6,6 +6,7 @@
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
+#include "evo/presentation/theme.h"
 #include "evo/regions.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/storage.h"
@@ -879,4 +880,71 @@ TEST_CASE("TAB goes through Evo's three views in PLAY and in LAB, and a held TAB
         }
         CHECK(played.memory->view == SceneView{});
     }
+}
+
+TEST_CASE("the map's frame has its four sides in every view, also where the floor in view passes the map" *
+          doctest::test_suite("long")) {
+    struct Place {
+        std::string name;
+        evo::World world;
+        bool widest;
+    };
+    const auto places = [] {
+        std::vector<Place> made;
+        made.push_back({"new open world", habitat(evo::Habitat::open), false});
+        for (const auto start : {evo::Region::maze, evo::Region::rift, evo::Region::river})
+            made.push_back({std::string(evo::region_name(start)), region(start, 0), true});
+        return made;
+    };
+    const auto theme = evo::theme();
+    int checked = 0;
+    for (const Vec2 size : {desktop, phone, Vec2{844, 390}, Vec2{1920, 1080}}) {
+        Window window(size);
+        for (auto &place : places()) {
+            Played played(std::move(place.world), {}, size);
+            played.pause();
+            if (place.widest) {
+                for (int turn = 0; turn < 60; ++turn) {
+                    played.input.move_to(size / 2);
+                    played.input.scroll(-1);
+                    played.run(1, 0);
+                }
+            }
+            for (const auto &[view_name, view] : scene_views) {
+                CAPTURE(place.name);
+                CAPTURE(size.x);
+                CAPTURE(view_name);
+                played.memory->view = view;
+                static_cast<void>(played.picture(window.runtime));
+                const auto layout = evo::map_layout(played.application(), theme, size);
+                REQUIRE(layout.has_value());
+                if (layout->folded)
+                    continue;
+                const kinetra::Input none{};
+                kinetra::ui::FrameState state;
+                const kinetra::ui::Frame frame(none, theme, evo::map_scale(theme, size), state);
+                const auto content =
+                    evo::map_content(played.application(), theme, evo::camera_view(played.camera));
+                const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+                const auto seen = evo::visible_floor(SceneCamera{played.camera, view});
+                const auto wanted = fit.to_screen(seen), whole = fit.to_screen(content.world);
+                const float left = std::max(wanted.left(), whole.left()),
+                            right = std::min(wanted.right(), whole.right()),
+                            top = std::max(wanted.top(), whole.top()),
+                            bottom = std::min(wanted.bottom(), whole.bottom());
+                ++checked;
+                const auto drawn = [&](Vec2 from, Vec2 to) {
+                    int on = 0;
+                    for (int step = 1; step < 20; ++step)
+                        on += window.shows_near(from + (to - from) * (float(step) / 20), theme.colors.accent);
+                    return on;
+                };
+                CHECK(drawn({left, top}, {right, top}) >= 5);
+                CHECK(drawn({left, bottom}, {right, bottom}) >= 5);
+                CHECK(drawn({left, top}, {left, bottom}) >= 5);
+                CHECK(drawn({right, top}, {right, bottom}) >= 5);
+            }
+        }
+    }
+    CHECK(checked >= 24);
 }
