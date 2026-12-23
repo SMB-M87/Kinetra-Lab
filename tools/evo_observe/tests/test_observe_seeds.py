@@ -112,6 +112,31 @@ class RunnerTests(unittest.TestCase):
         self.assertAlmostEqual(flows[1]["efficiency_hunters"], 1 / 12)
         self.assertIn("| 1 | 1000 | 11 | 1.0 | 1.10% | 9.09% |", (out / "summary.md").read_text())
 
+    def test_a_second_run_into_the_same_directory_keeps_nothing_of_the_first(self):
+        self.run_runner("--seeds", "1", "--seconds", "120", "--", "--ecology", "flow")
+        out = self.root / "out"
+        (out / "seed-1" / "ground.jsonl").write_text("{}\n", encoding="utf-8")
+        status, text = self.run_runner("--seeds", "1", "--seconds", "120")
+        self.assertEqual(status, 0, text)
+        self.assertEqual([path.name for path in (out / "seed-1").glob("*.jsonl")], ["tribes.jsonl"])
+        self.assertFalse((out / "flows.jsonl").exists())
+
+    def test_a_seed_that_fails_the_second_time_reports_nothing_of_the_first(self):
+        self.assertEqual(self.run_runner("--seeds", "1", "--seconds", "120")[0], 0)
+        out = self.root / "out"
+        self.assertNotEqual((out / "summary.jsonl").read_text(encoding="utf-8"), "")
+        self.program.write_text(f"#!{sys.executable}\nimport sys\nsys.exit(3)\n", encoding="utf-8")
+        self.assertEqual(self.run_runner("--seeds", "1", "--seconds", "120")[0], 1)
+        self.assertEqual(json.loads((out / "runs.jsonl").read_text(encoding="utf-8"))["status"], "failed")
+        self.assertEqual((out / "summary.jsonl").read_text(encoding="utf-8"), "")
+
+    def test_running_one_seed_again_leaves_the_files_of_the_others(self):
+        self.run_runner("--seeds", "1-2", "--seconds", "120")
+        kept = self.root / "out" / "seed-1" / "tribes.jsonl"
+        before = kept.read_text(encoding="utf-8")
+        self.assertEqual(self.run_runner("--seeds", "2", "--seconds", "120")[0], 0)
+        self.assertEqual(kept.read_text(encoding="utf-8"), before)
+
     def test_the_last_line_keeps_food_fires_and_genes(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         lines = [{"tick": 60, "seconds": 1.0, "tribe": tribe, "school": school, "role": "grazer",
