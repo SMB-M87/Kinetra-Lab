@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -42,12 +43,13 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
             throw std::runtime_error("Cannot write the fuzz input file");
     }
     rejected_or_loaded([] { static_cast<void>(i4sim::load_blueprint(input_file())); });
-    rejected_or_loaded([text] {
-        const auto floor = i4sim::parse_blueprint(text, "fuzz input");
-        if (!(i4sim::parse_blueprint(i4sim::format_blueprint(floor), "written floor") == floor))
+    std::optional<i4sim::Blueprint> floor;
+    rejected_or_loaded([&] { floor = i4sim::parse_blueprint(text, "fuzz input"); });
+    if (floor) {
+        if (!(i4sim::parse_blueprint(i4sim::format_blueprint(*floor), "written floor") == *floor))
             throw std::logic_error("A written floor reads back differently");
-        static_cast<void>(i4sim::open_floor(floor));
-    });
+        static_cast<void>(i4sim::open_floor(*floor));
+    }
     rejected_or_loaded([] { static_cast<void>(i4sim::load_scenario(input_file())); });
     rejected_or_loaded([text] { static_cast<void>(i4sim::parse_motion_settings(text, "fuzz input")); });
     return 0;
