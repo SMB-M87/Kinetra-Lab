@@ -31,11 +31,11 @@ class Builder {
     std::vector<std::size_t> together(std::size_t part) const { return standing_with(park_, part); }
 
     Attempt try_place(Part part) const;
-    Attempt try_move(std::size_t part, kinetra::Vec2 place) const;
+    Attempt try_move(std::size_t part, kinetra::Vec2 place, int steps = 0) const;
     Attempt try_turn(std::size_t part, int steps = 1) const;
 
     Attempt place(const Part &part);
-    Attempt move(std::size_t part, kinetra::Vec2 place);
+    Attempt move(std::size_t part, kinetra::Vec2 place, int steps = 0);
     Attempt turn(std::size_t part, int steps = 1);
     std::size_t remove(std::size_t part);
 
