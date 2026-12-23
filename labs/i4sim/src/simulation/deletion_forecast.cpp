@@ -1,10 +1,10 @@
 #include "i4sim/simulation/deletion_forecast.h"
+#include "i4sim/simulation/detail/carried_pieces.h"
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
 
 #include <algorithm>
 #include <cstddef>
-#include <utility>
 #include <variant>
 
 namespace i4sim {
@@ -33,6 +33,23 @@ OrderNext next_of(const detail::Production::Prospect &order, bool movers_work) {
         return order.station ? OrderNext::goes_to_station : OrderNext::waits_for_station;
     return movers_work ? OrderNext::next_free_mover : OrderNext::no_mover;
 }
+detail::Fleet fleet_after(const Simulation &run, const Blueprint &wanted,
+                          const detail::CarriedUnits &movers) {
+    detail::Fleet fleet;
+    for (const auto &definition : standing_floor(run, wanted).movers) {
+        auto &mover = fleet.movers.emplace_back();
+        mover.body.position =
+            definition.position + mover_spec(definition.model).dimension * wanted.length_scale / 2;
+    }
+    for (std::size_t i = 0; i < movers.numbers.size(); ++i)
+        if (const auto now = movers.numbers[i]) {
+            const auto &before = run.fleet().movers[i];
+            fleet.movers[*now].operator_held = before.operator_held;
+            if (!movers.moved[i])
+                fleet.movers[*now].goal_source = before.goal_source;
+        }
+    return fleet;
+}
 }
 
 std::optional<std::vector<OrderForecast>> deletion_forecast(const Simulation &run, const Blueprint &floor,
@@ -45,15 +62,19 @@ std::optional<std::vector<OrderForecast>> deletion_forecast(const Simulation &ru
     const auto orders = orders_of(run, floor, piece);
     if (orders.empty())
         return forecast;
-    const auto after = changed_floor(run, std::move(edit->floor));
-    const bool movers_work = !std::ranges::all_of(after.fleet().movers, &Mover::operator_held);
-    for (const auto &order : after.production().prospects(after.floor_plan(), after.fleet())) {
+    auto &wanted = edit->floor;
+    const auto pieces = detail::carried_pieces(run.blueprint(), wanted);
+    const auto fleet = fleet_after(run, wanted, pieces.movers);
+    detail::Production after(wanted, run.seed());
+    after.carry_over(run.production(), pieces);
+    const bool movers_work = !std::ranges::all_of(fleet.movers, &Mover::operator_held);
+    for (const auto &order : after.prospects(detail::FloorPlan(wanted), fleet)) {
         if (std::ranges::find(orders, order.product) == orders.end())
             continue;
         const auto next = next_of(order, movers_work);
         forecast.push_back({order.product, next,
                             next == OrderNext::goes_to_station
-                                ? after.production().producers()[*order.station].definition.id
+                                ? after.producers()[*order.station].definition.id
                                 : std::string()});
     }
     return forecast;

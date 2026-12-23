@@ -280,6 +280,10 @@ template <class Pipeline> void carry_switches(Pipeline &pipeline, const Pipeline
 }
 
 namespace detail {
+CarriedPieces carried_pieces(const Blueprint &running, Blueprint &wanted) {
+    return {put_after(running.movers, wanted.movers), put_after(running.producers, wanted.producers)};
+}
+
 void FloorPlan::carry_over(const FloorPlan &before) {
     for (int cell = 0; cell < cell_count(before.grid_); ++cell)
         if (const int now = same_cell(before.grid_, cell, grid_); now >= 0)
@@ -550,8 +554,7 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
     throw_if(settings_refusal(running, floor));
     check_blueprint(floor);
     auto change = count_walls(running, floor);
-    const CarriedPieces pieces{put_after(running.movers, floor.movers),
-                               put_after(running.producers, floor.producers)};
+    const auto pieces = carried_pieces(running, floor);
     count_units(change, pieces.movers);
     count_units(change, pieces.stations);
     if (change == FloorChange{} && floor.dimension == running.dimension) {
