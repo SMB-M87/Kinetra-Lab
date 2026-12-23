@@ -40,6 +40,18 @@ Vec2 Goals::approach(const Mover &m, Vec2 target) const {
     const bool at_target = distance(m.body.position, target) <= motion.scaled(waypoint_reach_mm);
     return target - (at_target ? m.parking : m.body.position);
 }
+PlaceOrder Goals::place_order(Vec2 travel) const {
+    if (route_ties(motion.settings) != RouteTies::travel)
+        return {};
+    return {true, floor.same_point(), normalized(travel)};
+}
+bool PlaceOrder::prefers(Vec2 candidate, float score, Vec2 chosen, float chosen_score) const {
+    if (!by_travel || std::abs(score - chosen_score) > same)
+        return score < chosen_score;
+    const Vec2 step = candidate - chosen;
+    const float forward = dot(ahead, step);
+    return forward < -same || (forward <= same && cross(ahead, step) > same);
+}
 Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const bool carrying = m.product.has_value();
     if (!(carrying && fleet.parks_enclosed(fleet.index(m))) &&
@@ -55,16 +67,7 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const float spacing = motion.scaled(10);
     float best = std::numeric_limits<float>::infinity();
     Vec2 result = m.parking;
-    const bool by_travel = route_ties(motion.settings) == RouteTies::travel;
-    const float same = by_travel ? floor.same_point() : 0;
-    const Vec2 ahead = by_travel ? normalized(approach(m, target)) : Vec2{};
-    const auto preferred = [&](Vec2 candidate, float score) {
-        if (!by_travel || std::abs(score - best) > same)
-            return score < best;
-        const Vec2 step = candidate - result;
-        const float forward = dot(ahead, step);
-        return forward < -same || (forward <= same && cross(ahead, step) > same);
-    };
+    const auto order = place_order(approach(m, target));
     for (int id = 0; id < floor.grid().width() * floor.grid().height(); ++id) {
         if (floor.grid().blocked(id))
             continue;
@@ -82,7 +85,7 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
             continue;
         const float score = distance(candidate, target) +
                             floor.grid().weight(id) * std::max(floor.cell_size().x, floor.cell_size().y);
-        if (preferred(candidate, score) &&
+        if (order.prefers(candidate, score, result, best) &&
             !floor.grid()
                  .path(m.body.position, candidate, m.body.half_extents, route_ties(motion.settings))
                  .empty()) {

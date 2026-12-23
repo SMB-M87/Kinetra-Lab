@@ -1,4 +1,5 @@
 #include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
@@ -24,6 +25,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -474,6 +476,22 @@ class ParkedFloor {
         return place;
     }
 
+    std::vector<Vec2> route_past_a_lasting_seal(Vec2 goal) {
+        auto step = step_;
+        step.settings.planning.wait_for_graph = true;
+        detail::MakeWay make_way;
+        kinetra::WaitForGraph graph(fleet_.movers.size());
+        graph.add_wait(0, 1);
+        detail::Goals goals{floor_, fleet_, traffic_, passing_, log_, step, 0};
+        goals.set(fleet_.movers[0], goal);
+        for (; goals.tick <= step.wait_retry; ++goals.tick) {
+            make_way.observe(goals, graph);
+            make_way.update(goals, {}, {}, detail::StallDetector(fleet_.movers.size()));
+        }
+        const auto route = fleet_.movers[0].route.route();
+        return {route.begin(), route.end()};
+    }
+
   private:
     detail::FloorPlan floor_;
     detail::Fleet fleet_;
@@ -774,7 +792,7 @@ std::optional<Retreat> corridor_retreat(const Blueprint &blueprint, int quarters
     REQUIRE(simulation.move_to(1, on_turned_floor({300, 700}, blueprint, quarters)));
     simulation.run();
     std::optional<Retreat> last;
-    for (int tick = 0; tick < 6000; ++tick) {
+    for (int tick = 0; tick < 40000; ++tick) {
         simulation.tick();
         for (std::size_t mover = 0; mover < 2; ++mover)
             if (const auto target = simulation.traffic().retreat_target(mover))
@@ -800,6 +818,155 @@ TEST_CASE("with ties by travel a mover backs out of a corridor to the turned ref
             kinetra::distance(other->refuge, on_turned_floor(base->refuge, blueprint, quarters));
         CHECK_MESSAGE(apart < 1, "The refuge lies " << apart << " mm from the turned one");
     }
+}
+
+TEST_CASE("with ties by travel a mover drives past a lasting seal over the turned corner") {
+    Blueprint floor;
+    floor.name = "an open floor";
+    floor.dimension = {1400, 1000};
+    floor.cell_size = {100, 100};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    const Vec2 from{250, 250}, holder{650, 450}, goal{1050, 650};
+    floor.movers = {{"waiting", Model::apm4220, corner_of(from)},
+                    {"holder", Model::apm4220, corner_of(holder)}};
+    for (const auto &[start, end] : {std::pair{from, goal}, {goal, from}}) {
+        floor.movers[0].position = corner_of(start);
+        const auto base = ParkedFloor(floor).route_past_a_lasting_seal(end);
+        REQUIRE(base.size() == 2);
+        for (const int quarters : {1, 2, 3}) {
+            CAPTURE(quarters);
+            const auto route = ParkedFloor(i4sim::test::transformed(floor, turned(quarters)))
+                                   .route_past_a_lasting_seal(on_turned_floor(end, floor, quarters));
+            REQUIRE(route.size() == 2);
+            for (std::size_t i = 0; i < route.size(); ++i)
+                CHECK(kinetra::distance(route[i], on_turned_floor(base[i], floor, quarters)) < 0.01f);
+        }
+    }
+}
+
+namespace {
+Blueprint lane_with_two_bays(float from, float to, Vec2 west, Vec2 east) {
+    Blueprint floor;
+    floor.name = "a lane with a bay on either side";
+    floor.dimension = {2200, 1000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"west", Model::apm4220, corner_of(west)}, {"east", Model::apm4220, corner_of(east)}};
+    const Vec2 before{from, 400}, beyond{floor.dimension.x - to, 400};
+    floor.zones = {{"northwest", {0, 0}, before},
+                   {"northeast", {to, 0}, beyond},
+                   {"southwest", {0, 600}, before},
+                   {"southeast", {to, 600}, beyond}};
+    return floor;
+}
+
+struct YieldingRun {
+    std::vector<Vec2> centers;
+    std::vector<std::int64_t> yielded, made_way, first_remedy;
+    std::size_t arrived{};
+    std::uint64_t contacts{};
+};
+
+YieldingRun run_on_the_graph(const Blueprint &floor, std::span<const std::optional<Vec2>> goals, int quarters,
+                             const NumericsSettings &numerics = ties_by_travel) {
+    Simulation simulation(i4sim::test::transformed(floor, turned(quarters)));
+    simulation.set_workload(false);
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.heatmap = false;
+    motion.steps_per_second = steps_per_second;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning.wait_for_graph = true;
+    motion.numerics = numerics;
+    simulation.configure_motion(motion);
+    for (std::size_t i = 0; i < goals.size(); ++i)
+        if (goals[i])
+            REQUIRE(simulation.move_to(i, on_turned_floor(*goals[i], floor, quarters)));
+    simulation.run();
+    YieldingRun result;
+    result.yielded.resize(goals.size());
+    result.made_way.resize(goals.size());
+    result.first_remedy.resize(goals.size());
+    for (int tick = 0; tick < 40000; ++tick) {
+        simulation.tick();
+        for (std::size_t i = 0; i < goals.size(); ++i) {
+            const auto &mover = simulation.fleet().movers[i];
+            result.centers.push_back(mover.body.position);
+            result.yielded[i] += simulation.fleet().yields_to_cycle(i) ? 1 : 0;
+            result.made_way[i] += mover.goal_source == GoalKind::making_way ? 1 : 0;
+            result.first_remedy[i] += result.yielded[i] + result.made_way[i] == 0 ? 1 : 0;
+        }
+    }
+    const auto &movers = simulation.fleet().movers;
+    result.arrived = std::size_t(std::count_if(movers.begin(), movers.end(), i4sim::test::at_goal));
+    result.contacts = simulation.motion().collisions();
+    return result;
+}
+
+float farthest_apart(const YieldingRun &base, const YieldingRun &other, const Blueprint &floor,
+                     int quarters) {
+    float farthest = 0;
+    for (std::size_t i = 0; i < base.centers.size(); ++i)
+        farthest = std::max(
+            farthest, kinetra::distance(other.centers[i], on_turned_floor(base.centers[i], floor, quarters)));
+    return farthest;
+}
+
+YieldingRun check_yields_turn(const Blueprint &floor, std::span<const std::optional<Vec2>> goals) {
+    CAPTURE(floor.name);
+    const auto base = run_on_the_graph(floor, goals, 0);
+    CHECK(base.contacts == 0);
+    CHECK(base.arrived == goals.size());
+    for (const int quarters : {1, 2, 3}) {
+        CAPTURE(quarters);
+        const auto other = run_on_the_graph(floor, goals, quarters);
+        CHECK(other.contacts == 0);
+        CHECK(other.arrived == base.arrived);
+        for (std::size_t i = 0; i < goals.size(); ++i) {
+            CAPTURE(i);
+            CHECK(std::abs(other.yielded[i] - base.yielded[i]) <= arrival_tolerance_ticks);
+            CHECK(std::abs(other.made_way[i] - base.made_way[i]) <= arrival_tolerance_ticks);
+            CHECK(std::abs(other.first_remedy[i] - base.first_remedy[i]) <= arrival_tolerance_ticks);
+        }
+        const float apart = farthest_apart(base, other, floor, quarters);
+        CHECK_MESSAGE(apart < same_side_mm, "A mover is " << apart << " mm from its turned path");
+    }
+    return base;
+}
+
+using Goals = std::vector<std::optional<Vec2>>;
+constexpr float shifts_mm[] = {-0.0005f, 0.f, 0.0005f};
+}
+
+TEST_CASE("with ties by travel a mover yields to a cycle at the turned refuge on every turned floor") {
+    for (const auto &[from, to, start] : {std::tuple{1000.f, 1200.f, 1500.f},
+                                          {1000.f, 1200.f, 1600.f},
+                                          {1000.f, 1200.f, 1900.f},
+                                          {800.f, 1400.f, 1400.f},
+                                          {800.f, 1400.f, 1500.f}})
+        for (const float shift : shifts_mm) {
+            CAPTURE(from);
+            CAPTURE(start);
+            CAPTURE(shift);
+            const auto floor = lane_with_two_bays(from, to, {300, 500}, {start, 500 + shift});
+            const auto base = check_yields_turn(floor, Goals{Vec2{1900, 500}, Vec2{300, 500}});
+            CHECK(base.yielded[0] + base.yielded[1] > 0);
+        }
+}
+
+TEST_CASE("with ties by travel a parked mover makes way into the turned bay on every turned floor") {
+    for (const auto &[from, to, parked] :
+         {std::tuple{1000.f, 1200.f, 1100.f}, {800.f, 1400.f, 1200.f}, {1400.f, 1600.f, 1000.f}})
+        for (const float shift : shifts_mm) {
+            CAPTURE(from);
+            CAPTURE(parked);
+            CAPTURE(shift);
+            const auto floor = lane_with_two_bays(from, to, {300, 500}, {parked, 500 + shift});
+            const auto base = check_yields_turn(floor, Goals{Vec2{1900, 500}, std::nullopt});
+            CHECK(base.made_way[1] > 0);
+        }
 }
 
 TEST_CASE("a move by five and three cells keeps every pressure scenario") {

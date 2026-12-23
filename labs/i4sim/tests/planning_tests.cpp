@@ -1,5 +1,7 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/stall_detector.h"
@@ -13,6 +15,7 @@
 #include <doctest/doctest.h>
 #include <kinetra/simulation/box_route.h>
 #include <kinetra/simulation/geometry.h>
+#include <kinetra/simulation/graph.h>
 #include <kinetra/simulation/math.h>
 
 #include <algorithm>
@@ -1019,4 +1022,115 @@ TEST_CASE("a place where a mover stands is no departure, and a search around the
         }
     }
     CHECK(taken > 100);
+}
+
+namespace {
+MotionSettings parking_traffic(MotionSettings motion) {
+    motion.parking_traffic = true;
+    return motion;
+}
+
+class SealedPassage {
+  public:
+    SealedPassage(const Blueprint &blueprint, Vec2 beneficiary_goal)
+        : floor_(blueprint), traffic_(floor_), fleet_(Simulation(blueprint).fleet()),
+          step_(detail::per_tick_settings(parking_traffic(on_graph(reciprocal(true))))) {
+        send(0, beneficiary_goal);
+    }
+
+    void send(std::size_t mover, Vec2 goal) {
+        auto now = goals();
+        now.set(fleet_.movers[mover], goal);
+    }
+    void stage(std::size_t mover, Vec2 place) {
+        auto &m = fleet_.movers[mover];
+        m.body.position = m.destination = place;
+        m.goal_source = GoalKind::parking_staging;
+    }
+    void arrive(std::size_t mover) {
+        auto &m = fleet_.movers[mover];
+        m.body.position = m.destination;
+        m.lifecycle = MoverLifecycle::idle;
+        m.route.stop();
+    }
+    void keep_with_a_product(std::size_t mover) { fleet_.movers[mover].product = 1; }
+    void wait_for(std::optional<std::size_t> holder, std::uint64_t ticks) {
+        kinetra::WaitForGraph graph(fleet_.movers.size());
+        if (holder)
+            graph.add_wait(0, *holder);
+        for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+            ++now_;
+            auto now = goals();
+            make_way_.observe(now, graph);
+            make_way_.update(now, {}, shuttle_, stalls_);
+        }
+    }
+    const Mover &mover(std::size_t index) const { return fleet_.movers[index]; }
+    bool makes_way(std::size_t index) const { return mover(index).goal_source == GoalKind::making_way; }
+    std::uint64_t retry() const { return step_.wait_retry; }
+
+  private:
+    detail::Goals goals() { return {floor_, fleet_, traffic_, passing_, log_, step_, now_}; }
+
+    detail::FloorPlan floor_;
+    detail::Traffic traffic_;
+    detail::PredictivePassing passing_;
+    detail::EventLog log_;
+    detail::Fleet fleet_;
+    detail::PerTickSettings step_;
+    detail::MakeWay make_way_;
+    detail::Shuttle shuttle_;
+    detail::StallDetector stalls_{fleet_.movers.size()};
+    std::uint64_t now_{};
+};
+
+Blueprint passage(float width, std::vector<Vec2> centers) {
+    Blueprint floor;
+    floor.name = "a passage with a bay and a side room";
+    floor.dimension = {2200, 200 + width};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"before the bay", {0, 0}, {1000, 200}}, {"past the bay", {1200, 0}, {600, 200}}};
+    for (std::size_t i = 0; i < centers.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4220, centers[i] - mover_spec(Model::apm4220).dimension / 2});
+    return floor;
+}
+}
+
+TEST_CASE("a mover that waits for its parking place makes way, and stays there while the place is taken") {
+    const Vec2 parking{1900, 100}, in_the_lane{1100, 300};
+    for (const bool taken : {true, false}) {
+        CAPTURE(taken);
+        SealedPassage scene(passage(200, {{900, 300}, parking, {2100, 100}}), {2100, 300});
+        if (taken)
+            scene.send(2, {1900, 300});
+        scene.stage(1, in_the_lane);
+        scene.wait_for(1, 1);
+        REQUIRE(scene.makes_way(1));
+        const Vec2 refuge = scene.mover(1).destination;
+        CHECK(kinetra::distance(refuge, in_the_lane) > 100);
+        scene.arrive(1);
+        scene.arrive(0);
+        scene.wait_for(std::nullopt, 3);
+        if (taken) {
+            CHECK(scene.mover(1).destination == refuge);
+            scene.arrive(1);
+            scene.wait_for(std::nullopt, 1);
+            CHECK(scene.mover(1).goal_source == GoalKind::parking_staging);
+        } else {
+            CHECK(scene.mover(1).destination == parking);
+            CHECK(scene.makes_way(1));
+        }
+    }
+}
+
+TEST_CASE("a seal that lasts asks the mover that holds, not the nearest parked one on the route") {
+    SealedPassage scene(passage(400, {{900, 500}, {1100, 300}, {1100, 500}}), {1700, 500});
+    scene.keep_with_a_product(2);
+    scene.wait_for(1, 1);
+    CHECK_FALSE(scene.makes_way(1));
+    scene.wait_for(1, scene.retry());
+    CHECK(scene.makes_way(1));
 }
