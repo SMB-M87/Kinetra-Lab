@@ -2,6 +2,8 @@
 
 #include "skatepark/surroundings.h"
 
+#include <kinetra/simulation/rounded_ridge.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -21,7 +23,6 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 
 constexpr float least_size = 0.001f;
-constexpr int crest_layers = 12;
 
 kinetra::Quaternion facing(Vec2 direction) {
     return kinetra::rotation_between({1, 0, 0}, kinetra::at_height(direction, 0));
@@ -154,7 +155,8 @@ void build_bowl(SolidBuilder &builder, kinetra::Aabb box) {
                                                     kinetra::at_height(end, level), coping_radius);
         builder.add(straight.shape(), straight.pose(), Surface::metal);
         builder.add(
-            kinetra::Tube{{.radius = coping_radius, .length = kinetra::asin(1) * around, .bend = around}},
+            kinetra::Tube{
+                {.radius = coping_radius, .length = kinetra::quarter_turn * around, .bend = around}},
             {kinetra::at_height(end, level), facing(on)}, Surface::metal);
     }
 }
@@ -216,9 +218,7 @@ void build_rail(SolidBuilder &builder, kinetra::Aabb box, bool round) {
     const float first = box.min.x + width, last = box.max.x - width;
     const int gaps = 1 + static_cast<int>((last - first) / post_spacing);
     for (int post = 0; post <= gaps; ++post) {
-        const float at =
-            kinetra::lerp(Vec2{first, 0}, Vec2{last, 0}, static_cast<float>(post) / static_cast<float>(gaps))
-                .x;
+        const float at = kinetra::lerp(first, last, static_cast<float>(post) / static_cast<float>(gaps));
         if (round)
             builder.tube({at, 0, 0}, {at, 0, middle + half}, half, Surface::metal);
         else
@@ -253,46 +253,13 @@ void build_down_ledge(SolidBuilder &builder, const Part &part) {
     }
 }
 
-void build_speed_bump(SolidBuilder &builder, kinetra::Aabb box) {
-    const float half = box.max.x, height = builder.size(Size::height);
-    const float crest =
-        std::min({builder.size(Size::crest_radius), half, (half * half + height * height) / (2 * height)});
-    const Vec2 crown{0, height - crest};
-    const float touching_sides =
-        (kinetra::dot(crown, crown) + (half - crest) * (half + crest)) / (2 * height);
-    const float radius = std::min(builder.size(Size::radius), touching_sides);
-    Vec2 low{-half, 0};
-    if (radius > least_size) {
-        const Vec2 center{-half, radius};
-        const Vec2 joint = center + kinetra::normalized(crown - center) * radius;
-        if (joint.y > least_size) {
-            const kinetra::Curve side{{.radius = radius,
-                                       .height = std::min(joint.y, radius),
-                                       .width = box.max.y - box.min.y,
-                                       .arc = kinetra::arc_to_height(radius, std::min(joint.y, radius))}};
-            low = {side.run() - half, side.size().height};
-            builder.curve(-half, false, radius, low.y);
-            builder.curve(half, true, radius, low.y);
-        }
-    }
-    if (low.y > 0 && low.x < -least_size)
-        builder.box({{low.x, box.min.y}, {-low.x, box.max.y}}, 0, low.y);
-    const Vec2 high = crown + kinetra::normalized(low - crown) * crest;
-    if (high.y > low.y + least_size && high.x < -least_size && low.x < -least_size)
-        builder.prism({low, {-low.x, low.y}, {-high.x, high.y}, high}, box.min.y, box.max.y);
-    const Vec2 upright{kinetra::asin(1), 0};
-    const Vec2 start{kinetra::signed_angle({1, 0}, Vec2{-high.x, high.y} - crown), 0};
-    Vec2 below{-high.x, high.y};
-    for (int layer = 1; layer <= crest_layers; ++layer) {
-        const float angle =
-            kinetra::lerp(start, upright, static_cast<float>(layer) / static_cast<float>(crest_layers)).x;
-        const Vec2 above = crown + kinetra::unit_vector(angle) * crest;
-        if (layer == crest_layers)
-            builder.prism({{-below.x, below.y}, below, {0, height}}, box.min.y, box.max.y);
-        else
-            builder.prism({{-below.x, below.y}, below, above, {-above.x, above.y}}, box.min.y, box.max.y);
-        below = above;
-    }
+void build_speed_bump(SolidBuilder &builder) {
+    for (const Solid &solid : kinetra::rounded_ridge({.half_run = builder.size(Size::length) / 2,
+                                                      .height = builder.size(Size::height),
+                                                      .width = builder.size(Size::width),
+                                                      .foot_radius = builder.size(Size::radius),
+                                                      .crest_radius = builder.size(Size::crest_radius)}))
+        builder.add(solid.shape(), solid.pose());
 }
 
 }
@@ -350,7 +317,7 @@ std::vector<PartSolid> solids(const Part &part) {
         build_down_ledge(builder, part);
         break;
     case PartKind::speed_bump:
-        build_speed_bump(builder, box);
+        build_speed_bump(builder);
         break;
     case PartKind::count:
         break;

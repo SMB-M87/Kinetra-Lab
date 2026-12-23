@@ -51,7 +51,7 @@ struct Key {
 };
 
 float mix(float a, float b, float share) {
-    return kinetra::lerp(Vec2{a, 0}, Vec2{b, 0}, share).x;
+    return kinetra::lerp(a, b, share);
 }
 
 float share_between(float value, float low, float high) {

@@ -132,3 +132,31 @@ TEST_CASE("A part has its height where its sizes say so") {
               Approx(stairs.base + up).epsilon(1e-3).scale(1));
     }
 }
+
+TEST_CASE("A speed bump of any allowed size can be built and is highest in its middle, at its height") {
+    struct Bump {
+        float length, height, radius, crest;
+    };
+    for (const auto [length, height, radius, crest] :
+         {Bump{2.635f, 1.116f, 0.9f, 0.45f}, Bump{9.5377f, 0.3727f, 4.2075f, 0.111f},
+          Bump{5.2122f, 0.185f, 3.635f, 0.0981f}, Bump{0.5f, 2, 10, 0.02f}, Bump{0.5f, 2, 0.1f, 2},
+          Bump{10, 0.05f, 6.7827f, 0.02f}, Bump{10, 2, 0.1f, 0.02f}}) {
+        CAPTURE(length);
+        CAPTURE(height);
+        CAPTURE(radius);
+        const Part bump{.kind = PartKind::speed_bump,
+                        .sizes = {{Size::length, length},
+                                  {Size::width, 20},
+                                  {Size::height, height},
+                                  {Size::radius, radius},
+                                  {Size::crest_radius, crest}}};
+        REQUIRE_FALSE(build_problem(bump));
+        const auto built = park_scene({bump});
+        CHECK(height_at(built.scene, {0, 0}) == Approx(height).epsilon(1e-3));
+        float highest = 0;
+        for (int step = -50; step <= 50; ++step)
+            highest =
+                std::max(highest, height_at(built.scene, {length * static_cast<float>(step) / 101, 0.1f}));
+        CHECK(highest <= height + 1e-3f);
+    }
+}
