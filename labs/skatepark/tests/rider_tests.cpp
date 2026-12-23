@@ -380,7 +380,7 @@ TEST_CASE("A rider climbs a bank as steep as the steepest of the park at every s
 TEST_CASE("After a fall the rider gets up at the last safe place, and restart goes to the start") {
     Ride ride({ground(), wall()}, {.place = {-12, 0}});
     ride.go(1);
-    ride.roll(6);
+    ride.roll(8);
     while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 1200)
         ride.go(feel::tick_seconds);
     REQUIRE(ride.rider.state().falls == 1);
@@ -551,6 +551,11 @@ TEST_CASE("A ride stored while crouched, in the air, popping or fallen goes on e
     Rider rider(place.scene, start);
     std::set<std::pair<Stance, bool>> stored;
     for (int i = 0; i < 1200; ++i) {
+        if (i == 600) {
+            auto state = Rider(place.scene, start).state();
+            state.board.velocity = state.board.forward() * 8;
+            rider.state(state);
+        }
         const RideControls controls{.direction = {0, 1}, .pop = i % 90 < 45};
         rider.step(place.scene, controls);
         if (!stored.emplace(rider.state().stance, rider.airborne()).second)
@@ -698,18 +703,25 @@ TEST_CASE("A rider who gets up after riding a turn stands on the wheels, not in 
 }
 
 TEST_CASE("A rider who pops too late against a ledge does not hang on it for good") {
-    Ride ride({ground(), ledge(0.4f)}, {.place = {0, -1.05f}, .turn = 2});
-    ride.roll(1.75f);
-    ride.go(0.25f, popping);
-    auto before = ride.rider.state();
-    while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 600) {
-        before = ride.rider.state();
-        ride.go(feel::tick_seconds);
+    struct Start {
+        float place, speed;
+    };
+    for (const auto &[place, speed] : {Start{-1.925f, 2.5f}, Start{-2.45f, 4}}) {
+        CAPTURE(speed);
+        Ride ride({ground(), ledge(0.6f)}, {.place = {0, place}, .turn = 2});
+        ride.roll(speed);
+        ride.go(0.35f, popping);
+        auto before = ride.rider.state();
+        while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 600) {
+            before = ride.rider.state();
+            ride.go(feel::tick_seconds);
+        }
+        CHECK(ride.rider.state().pops == 1);
+        CHECK(ride.rider.state().falls == 1);
+        CHECK(before.still_seconds > feel::hung_up_seconds - 0.1f);
+        CHECK(before.board.wheels_touching() > 0);
+        CHECK(before.board.wheels_touching() < kinetra::RollingState::wheel_count);
     }
-    CHECK(ride.rider.state().falls == 1);
-    CHECK(before.still_seconds > feel::hung_up_seconds - 0.1f);
-    CHECK(before.board.wheels_touching() > 0);
-    CHECK(before.board.wheels_touching() < kinetra::RollingState::wheel_count);
 }
 
 TEST_CASE("A rider who holds a thin lip between the wheels falls after a second and gets up") {
@@ -921,7 +933,7 @@ TEST_CASE("A rider who was just placed, at the start or after a fall, is not in 
     ride.go(feel::tick_seconds, {.restart = true});
     CHECK_FALSE(ride.rider.airborne());
     ride.go(1);
-    ride.roll(6);
+    ride.roll(8);
     while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 1200)
         ride.go(feel::tick_seconds);
     REQUIRE(ride.rider.state().stance == Stance::fallen);
