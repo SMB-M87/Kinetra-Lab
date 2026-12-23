@@ -47,6 +47,13 @@ kinetra::Vec2 aimed_arrow(const Enemy &enemy, float arrow_speed, float predictio
                                          prediction * lead);
 }
 
+void shoot(Enemy &enemy) {
+    enemy.weapon().fire();
+    const auto &settings = enemy.simulation().difficulty_settings();
+    enemy.simulation().add_arrow(enemy.body.position,
+                                 aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
+}
+
 void follow_target(Enemy &enemy) {
     const auto via = enemy.pursuit_goal ? std::optional(Grid::cell_of(*enemy.pursuit_goal)) : std::nullopt;
     if (enemy.route.following() && Grid::cell_of(*enemy.route.goal()) == Grid::cell_of(enemy.target) &&
@@ -139,10 +146,7 @@ void Attack::decide(Enemy &enemy) {
 
     if (enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
-        enemy.weapon().fire();
-        const auto &settings = enemy.simulation().difficulty_settings();
-        enemy.simulation().add_arrow(enemy.body.position,
-                                     aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
+        shoot(enemy);
     }
 }
 
@@ -219,6 +223,32 @@ void Recover::decide(Enemy &enemy) {
         enemy.enter<Kamikaze>();
 }
 
+void Hunt::execute(Enemy &enemy, const float delta) const {
+    const float force = enemy.simulation().enemy_tuning().pursue_force;
+    if (const auto point = steering_point(enemy, Grid::cell_size * waypoint_reach_cells, delta))
+        accelerate_toward(enemy, *point, force, delta);
+    else if (enemy.line_of_sight)
+        accelerate_toward(enemy, enemy.target, force, delta);
+}
+
+void Hunt::decide(Enemy &enemy) {
+    auto &weapon = enemy.weapon();
+    if (weapon.cooldown() <= 0.0f) {
+        enemy.reset_cooldown();
+        if (enemy.line_of_sight && !weapon.empty())
+            shoot(enemy);
+        else if (!weapon.reloaded())
+            weapon.reload_two();
+    }
+    if (enemy.line_of_sight) {
+        enemy.route.stop();
+        return;
+    }
+    follow_target(enemy);
+    if (!enemy.route.following())
+        enemy.frozen = true;
+}
+
 void Kamikaze::execute(Enemy &enemy, const float delta) const {
     const float force = enemy.simulation().enemy_tuning().kamikaze_force;
     if (enemy.line_of_sight) {
@@ -233,10 +263,7 @@ void Kamikaze::execute(Enemy &enemy, const float delta) const {
 void Kamikaze::decide(Enemy &enemy) {
     if (enemy.line_of_sight && !enemy.weapon().empty() && enemy.weapon().cooldown() <= 0.0f) {
         enemy.reset_cooldown();
-        enemy.weapon().fire();
-        const auto &settings = enemy.simulation().difficulty_settings();
-        enemy.simulation().add_arrow(enemy.body.position,
-                                     aimed_arrow(enemy, settings.projectile_speed, settings.prediction));
+        shoot(enemy);
     } else if (!enemy.line_of_sight && enemy.weapon().arrows_fired() > 5 &&
                enemy.weapon().cooldown() <= 0.0f) {
         enemy.weapon().reload_two();

@@ -45,6 +45,8 @@ void validate(const DifficultySettings &settings) {
     require_range(settings.kill_gift_chance, 0, 1, "kill gift chance");
     require_range(settings.first_elite_share, 0, 1, "first elite share");
     require_range(settings.later_elite_share, 0, 1, "later elite share");
+    require_range(settings.first_hunter_seconds, 0, unbounded, "first hunter");
+    require_range(settings.later_hunter_seconds, 0, unbounded, "later hunter");
 }
 
 void validate(const EnemyTuning &tuning) {

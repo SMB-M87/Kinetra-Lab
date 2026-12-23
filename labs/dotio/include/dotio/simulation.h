@@ -10,6 +10,7 @@
 #include "dotio/entities/cages.h"
 #include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
+#include "dotio/entities/hunts.h"
 #include "dotio/entities/neighbors.h"
 #include "dotio/entities/pickups.h"
 #include "dotio/entities/player.h"
@@ -44,6 +45,7 @@ struct RandomStreams {
     std::mt19937 gifts{0};
     std::mt19937 elites{0};
     std::mt19937 allies{0};
+    std::mt19937 hunter{0};
     void seed(std::uint32_t seed);
 };
 
@@ -71,6 +73,8 @@ class Simulation {
     Moments moments_;
     EnemyPassing passing_;
     PursuitPlanner pursuit_;
+    PursuitPlanner hunter_pursuit_{PursuitParty::hunter};
+    Hunts hunts_;
 
     Neighbors neighbors_;
 
@@ -112,6 +116,7 @@ class Simulation {
     std::mt19937 &wander_random() { return random_.wander; }
     std::mt19937 &behavior_random() { return random_.behavior; }
     std::mt19937 &search_random() { return random_.search; }
+    std::mt19937 &hunter_random() { return random_.hunter; }
 
     void reset();
     std::uint64_t reset_count() const { return resets_; }
@@ -148,6 +153,13 @@ class Simulation {
     kinetra::Vec2 world_offset() const {
         return {float(offset_column_) * Grid::cell_size, float(offset_row_) * Grid::cell_size};
     }
+    math::GridEntry absolute_cell(kinetra::Vec2 place) const {
+        const auto cell = Grid::cell_of(place);
+        return {cell.row + offset_row_, cell.column + offset_column_};
+    }
+    kinetra::Vec2 place_of(math::GridEntry absolute) const {
+        return Grid::center_of({absolute.row - offset_row_, absolute.column - offset_column_});
+    }
     int terrain_cell(int row, int column) const {
         return grid_.terrain_cell(seed_, row + offset_row_, column + offset_column_);
     }
@@ -174,6 +186,9 @@ class Simulation {
     void free_ally(const Cage &cage);
     void add_ally_bolt(kinetra::Vec2 position, kinetra::Vec2 velocity);
     void drop_ally_gift(kinetra::Vec2 at, float chance);
+    const Hunts &hunts() const { return hunts_; }
+    Enemy *hunter();
+    const Enemy *hunter() const;
 
     float get_tick_rate() const;
 
@@ -194,8 +209,12 @@ class Simulation {
     void pass_enemies();
     void update_enemies(const float delta, const bool invulnerable);
 
-    void plan_pursuits() { pursuit_.plan(*this); }
+    void plan_pursuits() {
+        pursuit_.plan(*this);
+        hunter_pursuit_.plan(*this);
+    }
     const std::optional<PursuitGroup> &pursuit_group() const { return pursuit_.group(); }
+    const std::optional<PursuitGroup> &hunter_search() const { return hunter_pursuit_.group(); }
     void override_strength_level(std::optional<StrengthLevel> level) { pursuit_.override_level(level); }
 
     bool passing() const { return passing_.on(); }

@@ -22,6 +22,7 @@ class Moments;
 struct Fallen {
     kinetra::Vec2 at{};
     bool elite{};
+    bool hunter{};
 };
 
 struct BoltHits {

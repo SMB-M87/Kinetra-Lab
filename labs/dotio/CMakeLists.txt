@@ -18,6 +18,7 @@ add_library(kinetra_dotio_logic
     src/entities/cages.cpp
     src/entities/crates.cpp
     src/entities/enemy.cpp
+    src/entities/hunts.cpp
     src/entities/moving_object.cpp
     src/entities/neighbors.cpp
     src/entities/physics_object.cpp

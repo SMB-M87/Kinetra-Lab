@@ -8,6 +8,7 @@
 #include "dotio/entities/cages.h"
 #include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
+#include "dotio/entities/hunts.h"
 #include "dotio/entities/pickups.h"
 #include "dotio/entities/player.h"
 #include "dotio/entities/projectiles.h"
@@ -113,7 +114,7 @@ void store_balance(StateWriter &out, const Balance &balance) {
                         << s.crowd_load_multiplier << s.spawn_spacing << s.movement_multiplier
                         << s.fire_interval_multiplier << s.projectile_speed << s.prediction
                         << s.pursuit_cycles << s.enemy_hits << s.kill_gift_chance << s.first_elite_share
-                        << s.later_elite_share;
+                        << s.later_elite_share << s.first_hunter_seconds << s.later_hunter_seconds;
     const auto &t = balance.tuning;
     out.line("tuning") << t.wander << t.wander_force << t.attack_force << t.pursue_force << t.recover_force
                        << t.kamikaze_force << t.paths.smoothing << t.paths.pursuit << t.strength;
@@ -124,7 +125,8 @@ Balance restore_balance(StateReader &in) {
     auto &s = balance.settings;
     in >> s.active_spawn_limit >> s.spawn_rate_multiplier >> s.crowd_load_multiplier >> s.spawn_spacing >>
         s.movement_multiplier >> s.fire_interval_multiplier >> s.projectile_speed >> s.prediction >>
-        s.pursuit_cycles >> s.enemy_hits >> s.kill_gift_chance >> s.first_elite_share >> s.later_elite_share;
+        s.pursuit_cycles >> s.enemy_hits >> s.kill_gift_chance >> s.first_elite_share >> s.later_elite_share >>
+        s.first_hunter_seconds >> s.later_hunter_seconds;
     auto &t = balance.tuning;
     in.line("tuning");
     t.wander = in.choice(WanderMode::path);
@@ -186,6 +188,8 @@ void Enemy::store_state(StateWriter &out) const {
     out << states_.index();
     if (const auto *pursue = states_.get_if<Pursue>())
         out << pursue->cycles_used;
+    if (const auto *hunt = states_.get_if<Hunt>())
+        out << hunt->touch_wait;
     store_shelter(out, states_.memory<Recover>().failed_shelter);
     route.store_state(out);
 }
@@ -197,9 +201,9 @@ void Enemy::restore_state(StateReader &in) {
         elite_ >> full_hits_;
     route_via = read_optional_cell(in);
     const auto state = in.value<std::size_t>();
-    std::optional<int> cycles;
-    if (state == EnemyStates::index_of<Pursue>)
-        cycles = in.value<int>();
+    std::optional<int> count;
+    if (state == EnemyStates::index_of<Pursue> || state == EnemyStates::index_of<Hunt>)
+        count = in.value<int>();
     Recover::Memory memory{read_shelter(in)};
     switch (state) {
     case EnemyStates::index_of<Wander>:
@@ -209,13 +213,16 @@ void Enemy::restore_state(StateReader &in) {
         states_ = EnemyStates{Attack{}};
         break;
     case EnemyStates::index_of<Pursue>:
-        states_ = EnemyStates{Pursue{*cycles}};
+        states_ = EnemyStates{Pursue{*count}};
         break;
     case EnemyStates::index_of<Recover>:
         states_ = EnemyStates{Recover{memory}};
         break;
     case EnemyStates::index_of<Kamikaze>:
         states_ = EnemyStates{Kamikaze{}};
+        break;
+    case EnemyStates::index_of<Hunt>:
+        states_ = EnemyStates{Hunt{*count}};
         break;
     default:
         invalid("an enemy's state");
@@ -352,6 +359,30 @@ void Ally::restore_state(StateReader &in) {
     }
     in >> hits_left_ >> shot_wait_ >> gift_wait_ >> facing_;
     route_.restore_state(in);
+}
+
+void Hunts::store_state(StateWriter &out) const {
+    out.line("hunts") << rests_since_ << came_ << slot_.has_value();
+    if (slot_)
+        out << *slot_;
+    out << call_.has_value();
+    if (call_) {
+        write(out, call_->from);
+        out << call_->arrives;
+    }
+}
+void Hunts::restore_state(StateReader &in, std::size_t enemy_slots) {
+    in.line("hunts") >> rests_since_ >> came_;
+    slot_.reset();
+    if (in.value<bool>())
+        slot_ = in.value<std::size_t>();
+    if (slot_ && *slot_ >= enemy_slots)
+        invalid("the hunter's slot");
+    call_.reset();
+    if (in.value<bool>()) {
+        const auto from = read_cell(in);
+        call_ = {from, in.value<double>()};
+    }
 }
 
 void Projectiles::store_state(StateWriter &out) const {
@@ -497,6 +528,7 @@ void Simulation::store(std::ostream &out) const {
     kinetra::store_state(state, "random.gifts", random_.gifts);
     kinetra::store_state(state, "random.elites", random_.elites);
     kinetra::store_state(state, "random.allies", random_.allies);
+    kinetra::store_state(state, "random.hunter", random_.hunter);
     player_.store_state(state);
     ghost_.store_state(state);
     store_pool(state, "enemies", enemies_);
@@ -508,6 +540,8 @@ void Simulation::store(std::ostream &out) const {
     projectiles_.store_state(state);
     passing_.store_state(state);
     pursuit_.store_state(state);
+    hunter_pursuit_.store_state(state);
+    hunts_.store_state(state);
     state.line("end");
 }
 
@@ -534,7 +568,7 @@ void Simulation::restore(std::istream &in) {
         RoundEnd r;
         r.numbers.difficulty = state.choice(Difficulty::legendary);
         state >> r.numbers.seconds_survived >> r.numbers.kills >> r.numbers.highest_bolt_speed;
-        r.cause = state.choice(DeathCause::kamikaze);
+        r.cause = state.choice(DeathCause::hunter);
         state >> r.from >> r.invulnerable_used >> r.balance_changed;
         const auto health = state.list<float>("round.trace", r.health_trace.size());
         if (health.size() != r.health_trace.size())
@@ -552,6 +586,7 @@ void Simulation::restore(std::istream &in) {
     kinetra::restore_state(state, "random.gifts", random_.gifts);
     kinetra::restore_state(state, "random.elites", random_.elites);
     kinetra::restore_state(state, "random.allies", random_.allies);
+    kinetra::restore_state(state, "random.hunter", random_.hunter);
     player_.restore_state(state);
     ghost_.restore_state(state);
     restore_pool(state, "enemies", enemies_);
@@ -563,6 +598,8 @@ void Simulation::restore(std::istream &in) {
     projectiles_.restore_state(state);
     passing_.restore_state(state);
     pursuit_.restore_state(state, grid_, decltype(enemies_)::capacity);
+    hunter_pursuit_.restore_state(state, grid_, decltype(enemies_)::capacity);
+    hunts_.restore_state(state, decltype(enemies_)::capacity);
     state.line("end");
     state.end_line();
 }
@@ -585,8 +622,15 @@ std::uint64_t Simulation::fingerprint() const {
         hash.add(enemy.generation());
         if (enemy.is_active)
             hash.add(enemy.states().index());
-        if (enemy.is_active && enemy.elite())
+        if (enemy.is_active && (enemy.elite() || enemy.hunter()))
             hash.add(enemy.hits_remaining);
+    }
+    if (const auto *hunting = hunter())
+        hash.add(hunting->states().get_if<Hunt>()->touch_wait);
+    if (const auto &call = hunts_.call()) {
+        hash.add(call->from.row);
+        hash.add(call->from.column);
+        hash.add(call->arrives);
     }
     const auto &arrows = projectiles_.arrow_pool();
     for (std::size_t i = 0; i < std::remove_cvref_t<decltype(arrows)>::capacity; ++i)
