@@ -1,6 +1,8 @@
 #include "i4sim/simulation/floor_change.h"
+#include "i4sim/simulation/detail/carried_pieces.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
+#include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/simulation/box_route.h>
@@ -49,18 +51,20 @@ Aabb box_at(const Mover &mover, Vec2 position) {
     return {position - mover.body.half_extents, position + mover.body.half_extents};
 }
 
-template <class Unit> std::size_t put_after(const std::vector<Unit> &running, std::vector<Unit> &wanted) {
+template <class Unit> CarriedUnits put_after(const std::vector<Unit> &running, std::vector<Unit> &wanted) {
     std::map<std::string, Unit> named;
     for (const auto &unit : wanted)
         named.emplace(unit.id, unit);
+    CarriedUnits carried;
     std::vector<Unit> units;
     for (const auto &unit : running) {
         const auto at = named.find(unit.id);
-        if (at == named.end())
-            refuse(unit.id + " is gone, and deleting a piece is not supported yet");
-        if (at->second != unit)
-            refuse(unit.id + " is not as it was, and moving or turning a piece is not supported yet");
-        units.push_back(unit);
+        const bool stays = at != named.end() && at->second.model == unit.model;
+        carried.numbers.push_back(stays ? std::optional(units.size()) : std::nullopt);
+        carried.moved.push_back(stays && at->second != unit);
+        if (!stays)
+            continue;
+        units.push_back(at->second);
         named.erase(at);
     }
     std::vector<Unit> added;
@@ -70,7 +74,14 @@ template <class Unit> std::size_t put_after(const std::vector<Unit> &running, st
         added, {}, [](const Unit &unit) { return std::tuple(unit.position.y, unit.position.x, unit.model); });
     units.insert(units.end(), added.begin(), added.end());
     wanted = std::move(units);
-    return added.size();
+    carried.added = added.size();
+    return carried;
+}
+void count_units(FloorChange &change, const CarriedUnits &units) {
+    change.added += units.added;
+    change.moved += std::size_t(std::ranges::count(units.moved, true));
+    for (const auto &number : units.numbers)
+        change.removed += !number;
 }
 
 void check_settings(const Blueprint &running, const Blueprint &wanted) {
@@ -78,8 +89,6 @@ void check_settings(const Blueprint &running, const Blueprint &wanted) {
         wanted.length_scale != running.length_scale || wanted.mover_max_extent != running.mover_max_extent ||
         wanted.producer_max_queue != running.producer_max_queue || wanted.time_cap != running.time_cap)
         refuse("its cells, scale, queues and time cap stay as they are");
-    if (wanted.dimension.x < running.dimension.x || wanted.dimension.y < running.dimension.y)
-        refuse("a smaller floor is not supported yet");
 }
 
 FloorPlan walls_alone(Blueprint floor) {
@@ -96,40 +105,57 @@ FloorChange count_walls(const Blueprint &running, const Blueprint &wanted) {
         change.added += is && !was;
         change.removed += was && !is;
     }
+    for (int cell = 0; cell < cell_count(before.grid()); ++cell)
+        change.removed += before.grid().blocked(cell) && same_cell(before.grid(), cell, after.grid()) < 0;
     return change;
 }
 
-void check_covered(const Simulation &run, const FloorPlan &plan) {
+bool stays_put(const CarriedUnits &movers, std::size_t mover) {
+    return movers.numbers[mover] && !movers.moved[mover];
+}
+void check_free(const Simulation &run, const CarriedUnits &movers, Aabb taken) {
+    for (std::size_t i = 0; i < run.fleet().movers.size(); ++i) {
+        const auto &mover = run.fleet().movers[i];
+        if (!stays_put(movers, i))
+            continue;
+        if (taken.overlaps(box_at(mover, mover.body.position)))
+            refuse(mover.definition.id + " is there now");
+        if (taken.overlaps(box_at(mover, mover.parking)))
+            refuse(mover.definition.id + " parks there");
+    }
+}
+void check_covered(const Simulation &run, const FloorPlan &plan, const CarriedUnits &movers) {
     const auto &was = run.floor_plan().grid(), &is = plan.grid();
-    const float gap = border_gap_mm * run.floor_plan().length_scale();
+    const float gap = border_gap_mm * plan.length_scale();
+    for (int cell = 0; cell < cell_count(was); ++cell)
+        if (same_cell(was, cell, is) < 0)
+            check_free(run, movers, cell_box(was, cell).expanded({gap, gap}));
     for (int cell = 0; cell < cell_count(is); ++cell) {
         const int old = same_cell(is, cell, was);
         if (!is.blocked(cell) || (old >= 0 && was.blocked(old)))
             continue;
-        const auto covered = cell_box(is, cell).expanded({gap, gap});
-        for (const auto &mover : run.fleet().movers) {
-            if (covered.overlaps(box_at(mover, mover.body.position)))
-                refuse(mover.definition.id + " is there now");
-            if (covered.overlaps(box_at(mover, mover.parking)))
-                refuse(mover.definition.id + " parks there");
-        }
-        const float slack = run.floor_plan().same_point();
-        if (!run.floor_plan().processing_clear(cell_box(is, cell).expanded({-slack, -slack})))
+        check_free(run, movers, cell_box(is, cell).expanded({gap, gap}));
+        const float slack = plan.same_point();
+        if (!plan.processing_clear(cell_box(is, cell).expanded({-slack, -slack})))
             refuse("a station's stop is there");
     }
 }
-void check_new_movers(const Simulation &run, const Blueprint &wanted) {
-    const auto &movers = run.fleet().movers;
-    for (std::size_t i = movers.size(); i < wanted.movers.size(); ++i) {
-        const auto &added = wanted.movers[i];
-        const Aabb box{added.position,
-                       added.position + mover_spec(added.model).dimension * wanted.length_scale};
-        for (const auto &mover : movers) {
-            if (box.overlaps(box_at(mover, mover.body.position)))
-                refuse(mover.definition.id + " is there now");
-            if (box.overlaps(box_at(mover, mover.parking)))
-                refuse(mover.definition.id + " parks there");
-        }
+void check_new_places(const Simulation &run, const Blueprint &wanted, const FloorPlan &plan,
+                      const CarriedUnits &movers) {
+    std::vector<bool> placed(wanted.movers.size(), true);
+    for (std::size_t i = 0; i < movers.numbers.size(); ++i)
+        if (stays_put(movers, i))
+            placed[*movers.numbers[i]] = false;
+    const float slack = plan.same_point();
+    for (std::size_t i = 0; i < wanted.movers.size(); ++i) {
+        const auto &mover = wanted.movers[i];
+        const Vec2 size = mover_spec(mover.model).dimension * wanted.length_scale;
+        const Vec2 center = mover.position + size / 2;
+        if (!placed[i])
+            continue;
+        if (!plan.grid().clear(center, center, size / 2 - Vec2{slack, slack}))
+            refuse(mover.id + " has no room there");
+        check_free(run, movers, {mover.position, mover.position + size});
     }
 }
 bool same_aisle(const FloorPlan &before, const FloorPlan &after, int origin) {
@@ -151,12 +177,6 @@ void check_aisles(const Simulation &run, const FloorPlan &plan, std::size_t next
     }
 }
 
-Disruption carried(Disruption disruption, const WeightedGrid &from, const WeightedGrid &to) {
-    if (disruption.kind == DisruptionKind::aisle_block)
-        disruption.target = std::size_t(same_cell(from, int(disruption.target), to));
-    return disruption;
-}
-
 Vec2 destination_after(const Goals &goals, const Mover &mover, const Production &production) {
     const auto place = fitting_point(goals.floor.grid(), mover.destination, mover.body.half_extents);
     if (place == mover.destination)
@@ -168,6 +188,19 @@ Vec2 destination_after(const Goals &goals, const Mover &mover, const Production 
         return goals.holding_position(mover, mover.destination);
     const auto &station = production.producers()[*order->producer].definition;
     return goals.holding_position(mover, goals.floor.processing_goal(station.processing_position));
+}
+void start_over(Goals &goals, Mover &mover, const Production &production, bool moved) {
+    const auto order = std::ranges::find(production.products(), *mover.product, &Product::id);
+    if (!order->producer && moved)
+        return;
+    if (!order->producer) {
+        goals.resume(mover, goals.holding_position(mover, mover.destination));
+        return;
+    }
+    const auto &station = production.producers()[*order->producer];
+    const Vec2 stop = goals.floor.processing_goal(station.definition.processing_position);
+    const bool first = station.queue.front() == order->id;
+    goals.resume(mover, first ? stop : goals.holding_position(mover, stop));
 }
 void go_on(Goals &goals, Mover &mover, const Production &production) {
     const bool staging = mover.goal_source == GoalKind::parking_staging;
@@ -183,11 +216,7 @@ void go_on(Goals &goals, Mover &mover, const Production &production) {
     goals.resume(mover, target);
     mover.goal_source = kind;
 }
-void carry_mover(Mover &mover, const Mover &before) {
-    mover.body.position = mover.previous_position = before.body.position;
-    mover.destination = before.destination;
-    mover.lifecycle = before.lifecycle;
-    mover.goal_source = before.goal_source;
+void carry_mover(Mover &mover, const Mover &before, bool moved) {
     mover.operator_held = before.operator_held;
     mover.product = before.product;
     mover.idle_ticks = before.idle_ticks;
@@ -196,6 +225,12 @@ void carry_mover(Mover &mover, const Mover &before) {
     mover.collision_ticks = before.collision_ticks;
     mover.distance = before.distance;
     mover.contact_seconds = before.contact_seconds;
+    if (moved)
+        return;
+    mover.body.position = mover.previous_position = before.body.position;
+    mover.destination = before.destination;
+    mover.lifecycle = before.lifecycle;
+    mover.goal_source = before.goal_source;
     mover.contacting = before.contacting;
 }
 
@@ -209,7 +244,8 @@ template <class Pipeline> void carry_switches(Pipeline &pipeline, const Pipeline
 namespace detail {
 void FloorPlan::carry_over(const FloorPlan &before) {
     for (int cell = 0; cell < cell_count(before.grid_); ++cell)
-        presence_[std::size_t(same_cell(before.grid_, cell, grid_))] = before.presence_[std::size_t(cell)];
+        if (const int now = same_cell(before.grid_, cell, grid_); now >= 0)
+            presence_[std::size_t(now)] = before.presence_[std::size_t(cell)];
     auto origins = before.closed_aisles();
     for (int &origin : origins)
         origin = same_cell(before.grid_, origin, grid_);
@@ -221,15 +257,55 @@ void PredictivePassing::carry_over(const PredictivePassing &before) {
     static_cast<void>(coordinator_.clear());
 }
 
-void Production::carry_over(const Production &before) {
-    std::ranges::copy(before.producers_, producers_.begin());
+std::vector<std::uint64_t> Production::carry_over(const Production &before, const CarriedPieces &pieces) {
+    for (std::size_t i = 0; i < before.producers_.size(); ++i)
+        if (const auto now = pieces.stations.numbers[i]) {
+            auto definition = std::move(producers_[*now].definition);
+            producers_[*now] = before.producers_[i];
+            producers_[*now].definition = std::move(definition);
+        }
     products_ = before.products_;
     completed_products_ = before.completed_products_;
+    for (auto *orders : {&products_, &completed_products_})
+        for (auto &order : *orders) {
+            order.mover = pieces.movers.number(order.mover);
+            order.producer = pieces.stations.number(order.producer);
+        }
     random_ = before.random_;
     completed_ = before.completed_;
     next_product_ = before.next_product_;
     departure_waits_ = before.departure_waits_;
     availability_ = before.availability_;
+
+    join_queues_with_a_mover();
+    std::vector<std::uint64_t> start_over;
+    for (std::size_t i = 0; i < products_.size(); ++i) {
+        const auto &was = before.products_[i];
+        auto &order = products_[i];
+        if (!order.mover) {
+            leave_station(order);
+            continue;
+        }
+        if (!pieces.movers.changed(was.mover) && !pieces.stations.changed(was.producer))
+            continue;
+        start_over.push_back(order.id);
+        if (was.producer && !order.producer) {
+            leave_station(order);
+        } else if (order.producer && order.state != ProductState::waiting) {
+            end_step(order);
+            order.state = ProductState::transporting;
+        }
+    }
+    return start_over;
+}
+
+void Shuttle::carry_over(const Shuttle &before, const CarriedUnits &movers) {
+    arrived_ = before.arrived_;
+    for (auto member : before.members_)
+        if (!movers.changed(member.mover)) {
+            member.mover = *movers.numbers[member.mover];
+            members_.push_back(member);
+        }
 }
 
 void MakeWay::carry_over(const Fleet &fleet, std::uint64_t tick) {
@@ -245,25 +321,35 @@ void StallDetector::log_ends(std::uint64_t tick, EventLog &log) const {
             log.add({.tick = tick, .kind = EventKind::stall_ended, .movers = {i, 0}, .stall = episode});
 }
 
-void StallDetector::carry_over(const StallDetector &before, std::uint64_t tick) {
-    records_ = before.records_;
+void StallDetector::carry_over(const StallDetector &before, const CarriedUnits &movers, std::uint64_t tick) {
     stall_count_ = before.stall_count_;
-    for (auto &record : records_)
+    for (auto record : before.records_) {
+        const auto mover = movers.numbers[record.mover];
+        if (!mover)
+            continue;
+        record.mover = *mover;
+        record.blocker = movers.number(record.blocker);
         if (!record.ended)
             record.ended = tick;
+        records_.push_back(record);
+    }
 }
 
-void ContactResolver::carry_over(const ContactResolver &before, NumberedBorders from, NumberedBorders to) {
+void ContactResolver::carry_over(const ContactResolver &before, const CarriedUnits &movers,
+                                 NumberedBorders from, NumberedBorders to) {
     std::vector<kinetra::ContactPair> touching;
     for (const auto &[mover, other] : before.tracker_.touching()) {
+        if (movers.changed(mover) || (other < from.movers && movers.changed(other)))
+            continue;
+        const auto now = *movers.numbers[mover];
         if (other < from.movers) {
-            touching.push_back({mover, other});
+            touching.push_back({now, *movers.numbers[other]});
             continue;
         }
         const auto &border = from.borders[other - from.movers];
         for (std::size_t j = 0; j < to.borders.size(); ++j)
             if (same_border(border, to.borders[j]))
-                touching.push_back({mover, to.movers + j});
+                touching.push_back({now, to.movers + j});
     }
     tracker_.update(touching);
     contact_ticks_ = before.contact_ticks_;
@@ -272,8 +358,12 @@ void ContactResolver::carry_over(const ContactResolver &before, NumberedBorders 
     contact_seconds_ = before.contact_seconds_;
 }
 
-void SafetyStop::carry_over(const SafetyStop &before) {
-    stopped_until_ = before.stopped_until_;
+void SafetyStop::carry_over(const SafetyStop &before, const CarriedUnits &movers) {
+    for (std::size_t i = 0; i < before.stopped_until_.size(); ++i)
+        if (const auto now = movers.numbers[i]) {
+            stopped_until_.resize(*now + 1);
+            stopped_until_[*now] = movers.moved[i] ? 0 : before.stopped_until_[i];
+        }
     stops_ = before.stops_;
     stop_ticks_ = before.stop_ticks_;
     cuts_ = before.cuts_;
@@ -288,16 +378,18 @@ void MoverSteering::carry_over(const MoverSteering &before) {
     unguarded_solves_ = before.unguarded_solves_;
 }
 
-void MoveMovers::carry_over(const MoveMovers &before) {
+void MoveMovers::carry_over(const MoveMovers &before, const CarriedUnits &movers) {
     carry_switches(steps_, before.steps_);
     steps_.system<mover_step::steering>().carry_over(before.steps_.system<mover_step::steering>());
-    steps_.system<mover_step::safety_stop>().carry_over(before.steps_.system<mover_step::safety_stop>());
+    steps_.system<mover_step::safety_stop>().carry_over(before.steps_.system<mover_step::safety_stop>(),
+                                                        movers);
 }
 
-void MotionStep::carry_over(const MotionStep &before, NumberedBorders from, NumberedBorders to) {
+void MotionStep::carry_over(const MotionStep &before, const CarriedUnits &carried, NumberedBorders from,
+                            NumberedBorders to) {
     carry_switches(pipeline_, before.pipeline_);
-    movers().carry_over(before.movers());
-    pipeline_.system<motion_system::contacts>().carry_over(before.contacts(), from, to);
+    movers().carry_over(before.movers(), carried);
+    pipeline_.system<motion_system::contacts>().carry_over(before.contacts(), carried, from, to);
 }
 }
 
@@ -314,12 +406,75 @@ EventLog Simulation::log_with_ends() const {
     return std::move(ending.log_);
 }
 
+void Simulation::carry_disruptions(const Simulation &before, const CarriedPieces &pieces) {
+    const auto &from = before.floor_.grid(), &to = floor_.grid();
+    const auto carried = [&](Disruption disruption) {
+        std::optional<std::size_t> now = disruption.target;
+        if (disruption.kind == DisruptionKind::mover_failure)
+            now = pieces.movers.number(now);
+        else if (disruption.kind == DisruptionKind::producer_stop)
+            now = pieces.stations.number(now);
+        else if (disruption.kind == DisruptionKind::aisle_block)
+            now = std::size_t(same_cell(from, int(disruption.target), to));
+        disruption.target = now.value_or(no_target);
+        return disruption;
+    };
+    const auto keep = [&](AppliedDisruption entry) {
+        if (!entry.gone.empty())
+            return disruptions_.push_back(entry);
+        auto name = target_id(before, entry.disruption);
+        entry.disruption = carried(entry.disruption);
+        if (entry.disruption.target == no_target)
+            entry.gone = std::move(name);
+        disruptions_.push_back(std::move(entry));
+    };
+    for (const auto &entry : before.disruptions_)
+        keep(entry);
+    const auto end_with_piece = [&](DisruptionKind kind, const CarriedUnits &units) {
+        for (std::size_t i = 0; i < units.numbers.size(); ++i)
+            if (!units.numbers[i] && before.disrupted(kind, i))
+                keep({.disruption = {kind, i, false}, .tick = ticks_ + 1});
+    };
+    end_with_piece(DisruptionKind::mover_failure, pieces.movers);
+    end_with_piece(DisruptionKind::producer_stop, pieces.stations);
+
+    for (std::size_t i = 0; i < before.scheduled_.size(); ++i) {
+        auto entry = before.scheduled_[i];
+        entry.disruption = carried(entry.disruption);
+        if (entry.disruption.target == no_target && entry.disruption.kind != DisruptionKind::rush_order)
+            continue;
+        scheduled_.push_back(entry);
+        next_scheduled_ += i < before.next_scheduled_;
+    }
+}
+
+void Simulation::carry_waiting(const Simulation &before, const CarriedPieces &pieces) {
+    waiting_ = before.waiting_;
+    waiting_track_count_ = before.waiting_track_count_;
+    departed_distance_ = before.departed_distance_;
+    fleet_seconds_offset_ = before.fleet_seconds_offset_;
+    for (std::size_t i = 0; i < pieces.movers.numbers.size(); ++i)
+        if (const auto now = pieces.movers.numbers[i]) {
+            waiting_tracks_[*now] = before.waiting_tracks_[i];
+        } else {
+            departed_distance_ += before.fleet_.movers[i].distance;
+            fleet_seconds_offset_ += time();
+        }
+    for (std::size_t i = fleet_.movers.size() - pieces.movers.added; i < fleet_.movers.size(); ++i) {
+        waiting_tracks_[i] = waiting_track_count_++;
+        fleet_seconds_offset_ -= time();
+    }
+}
+
 Simulation changed_floor(const Simulation &before, Blueprint floor) {
     const auto &running = before.blueprint_;
     check_settings(running, floor);
     check_blueprint(floor);
     auto change = count_walls(running, floor);
-    change.added += put_after(running.movers, floor.movers) + put_after(running.producers, floor.producers);
+    const CarriedPieces pieces{put_after(running.movers, floor.movers),
+                               put_after(running.producers, floor.producers)};
+    count_units(change, pieces.movers);
+    count_units(change, pieces.stations);
     if (change == FloorChange{} && floor.dimension == running.dimension) {
         auto same = before;
         same.blueprint_ = std::move(floor);
@@ -328,8 +483,8 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
     change.tick = before.ticks_;
     {
         const FloorPlan plan(floor);
-        check_covered(before, plan);
-        check_new_movers(before, floor);
+        check_covered(before, plan, pieces.movers);
+        check_new_places(before, floor, plan, pieces.movers);
         check_aisles(before, plan, before.next_scheduled_);
     }
 
@@ -344,29 +499,32 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
     after.log_ = before.log_with_ends();
     after.floor_.carry_over(before.floor_);
     after.passing_.carry_over(before.passing_);
-    after.production_.carry_over(before.production_);
-    after.motion_step_.carry_over(before.motion_step_, {before.fleet_.movers.size(), before.floor_.borders()},
+    const auto start_again = after.production_.carry_over(before.production_, pieces);
+    after.motion_step_.carry_over(before.motion_step_, pieces.movers,
+                                  {before.fleet_.movers.size(), before.floor_.borders()},
                                   {after.fleet_.movers.size(), after.floor_.borders()});
-    after.shuttle_ = before.shuttle_;
-    after.stalls_.carry_over(before.stalls_, before.ticks_);
-    after.waiting_ = before.waiting_;
-    const auto &from = before.floor_.grid(), &to = after.floor_.grid();
-    for (auto entry : before.disruptions_) {
-        entry.disruption = carried(entry.disruption, from, to);
-        after.disruptions_.push_back(entry);
-    }
-    for (auto entry : before.scheduled_) {
-        entry.disruption = carried(entry.disruption, from, to);
-        after.scheduled_.push_back(entry);
-    }
-    after.next_scheduled_ = before.next_scheduled_;
+    after.shuttle_.carry_over(before.shuttle_, pieces.movers);
+    after.stalls_.carry_over(before.stalls_, pieces.movers, before.ticks_);
+    after.carry_waiting(before, pieces);
+    after.carry_disruptions(before, pieces);
 
-    for (std::size_t i = 0; i < before.fleet_.movers.size(); ++i)
-        carry_mover(after.fleet_.movers[i], before.fleet_.movers[i]);
+    const auto each_carried = [&](const auto &act) {
+        for (std::size_t i = 0; i < pieces.movers.numbers.size(); ++i)
+            if (const auto now = pieces.movers.numbers[i])
+                act(after.fleet_.movers[*now], i);
+    };
+    each_carried([&](Mover &mover, std::size_t i) {
+        carry_mover(mover, before.fleet_.movers[i], pieces.movers.moved[i]);
+    });
     after.floor_.update_heatmap(after.fleet_.movers, after.motion_.heatmap, route_ties(after.motion_));
     auto goals = after.goals();
-    for (std::size_t i = 0; i < before.fleet_.movers.size(); ++i)
-        go_on(goals, after.fleet_.movers[i], after.production_);
+    each_carried([&](Mover &mover, std::size_t i) {
+        if (mover.goal_source != GoalKind::making_way && mover.product &&
+            std::ranges::count(start_again, *mover.product) > 0)
+            start_over(goals, mover, after.production_, pieces.movers.moved[i]);
+        else
+            go_on(goals, mover, after.production_);
+    });
 
     after.make_way_.carry_over(after.fleet_, before.ticks_);
 

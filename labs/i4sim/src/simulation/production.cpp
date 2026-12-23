@@ -115,6 +115,25 @@ void Production::dequeue(Producer &producer, std::uint64_t product) {
     ++availability_;
 }
 
+void Production::end_step(const Product &product) {
+    auto &station = producers_[*product.producer];
+    if (station.product == product.id) {
+        station.product.reset();
+        station.remaining = 0;
+    }
+    departure_waits_.erase(product.id);
+}
+
+void Production::leave_station(Product &product) {
+    if (product.producer) {
+        end_step(product);
+        dequeue(producers_[*product.producer], product.id);
+    }
+    departure_waits_.erase(product.id);
+    product.producer.reset();
+    product.state = ProductState::waiting;
+}
+
 void Production::add_distance(std::uint64_t product, float moved) {
     for (auto &p : products_)
         if (p.id == product) {
@@ -127,9 +146,44 @@ void Production::update(Goals &goals) {
     for (auto &p : producers_)
         if (p.queue.empty())
             ++p.idle_ticks;
+    turns_.clear();
     for (auto &p : products_)
-        update_product(p, goals);
+        turns_.push_back(&p);
+    out_of_reach_.assign(producers_.size(), false);
+    if (joins_with_a_mover_)
+        std::ranges::stable_sort(turns_, {}, [](const Product *p) { return p->mover ? 0 : p->rush ? 1 : 2; });
+    for (auto *p : turns_)
+        update_product(*p, goals);
     std::erase_if(products_, [](const Product &p) { return p.state == ProductState::completed; });
+}
+
+std::optional<std::size_t> Production::station_for(const Product &product, const FloorPlan &floor,
+                                                   const Fleet &fleet) const {
+    const auto steps = recipe(product.kind);
+    if (product.step >= steps.size())
+        throw std::out_of_range("Product recipe step out of range");
+    std::optional<std::size_t> chosen;
+    double best = std::numeric_limits<double>::infinity();
+    for (const std::size_t i : supporting_[std::size_t(steps[product.step])]) {
+        const auto &p = producers_[i];
+        if (p.blocked || p.queue.size() >= max_queue_)
+            continue;
+        const auto goal = floor.processing_goal(p.definition.processing_position);
+        if (floor.grid().blocked(floor.grid().cell(goal)))
+            continue;
+        const double transport =
+            product.mover ? 1 + distance(fleet.movers[*product.mover].body.position, goal) : 1;
+        const std::size_t ahead =
+            product.rush ? std::size_t(std::ranges::count_if(
+                               p.queue, [&](std::uint64_t id) { return id == p.product || rushed(id); }))
+                         : p.queue.size();
+        const double cost = double(3 + 5 * ahead) * transport;
+        if (cost < best) {
+            best = cost;
+            chosen = i;
+        }
+    }
+    return chosen;
 }
 
 void Production::schedule(Product &product, Goals &goals) {
@@ -137,48 +191,30 @@ void Production::schedule(Product &product, Goals &goals) {
     auto &fleet = goals.fleet;
     if (product.mover && fleet.movers[*product.mover].goal_source == GoalKind::making_way)
         return;
-    const auto steps = recipe(product.kind);
-    if (product.step >= steps.size())
-        throw std::out_of_range("Product recipe step out of range");
-    const auto interaction = steps[product.step];
-    if (!product.producer) {
-        bool available = false;
-        double best = std::numeric_limits<double>::infinity();
-        for (const std::size_t i : supporting_[std::size_t(interaction)]) {
-            const auto &p = producers_[i];
-            if (p.blocked || p.queue.size() >= max_queue_)
-                continue;
-            const auto goal = floor.processing_goal(p.definition.processing_position);
-            if (floor.grid().blocked(floor.grid().cell(goal)))
-                continue;
-            available = true;
-            const double transport =
-                product.mover ? 1 + distance(fleet.movers[*product.mover].body.position, goal) : 1;
-            const std::size_t ahead =
-                product.rush ? std::size_t(std::ranges::count_if(
-                                   p.queue, [&](std::uint64_t id) { return id == p.product || rushed(id); }))
-                             : p.queue.size();
-            const double cost = double(3 + 5 * ahead) * transport;
-            if (cost < best) {
-                best = cost;
-                product.producer = i;
-            }
-        }
+    const bool joins = !product.producer;
+    if (joins) {
+        product.producer = station_for(product, floor, fleet);
         if (!product.producer) {
-            if (auto *unavailable = unavailable_at(product); unavailable && !available)
+            if (auto *unavailable = unavailable_at(product))
                 *unavailable = availability_;
             return;
         }
-        enqueue(producers_[*product.producer], product.id);
     }
     const auto goal = floor.processing_goal(producers_[*product.producer].definition.processing_position);
     std::vector<Vec2> departure;
-    if (!product.mover) {
+    if (!product.mover && !out_of_reach_[*product.producer]) {
         departure = allocate_mover(product, goal, goals);
-        if (!product.mover)
-            return;
-        fleet.movers[*product.mover].product = product.id;
+        if (product.mover)
+            fleet.movers[*product.mover].product = product.id;
+        else
+            out_of_reach_[*product.producer] = joins_with_a_mover_;
     }
+    if (joins && !product.mover && joins_with_a_mover_)
+        product.producer.reset();
+    else if (joins)
+        enqueue(producers_[*product.producer], product.id);
+    if (!product.mover)
+        return;
     auto &m = fleet.movers[*product.mover];
     if (m.operator_held)
         return;

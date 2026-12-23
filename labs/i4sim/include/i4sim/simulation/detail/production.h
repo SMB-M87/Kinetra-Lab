@@ -1,5 +1,6 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/detail/carried_pieces.h"
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/model.h"
 
@@ -31,7 +32,10 @@ class Production {
     bool rushed(std::uint64_t product) const;
     void restore_rush(std::uint64_t product);
     void update(Goals &goals);
-    void carry_over(const Production &before);
+    std::optional<std::size_t> station_for(const Product &product, const FloorPlan &floor,
+                                           const Fleet &fleet) const;
+    std::vector<std::uint64_t> carry_over(const Production &before, const CarriedPieces &pieces);
+    void join_queues_with_a_mover() { joins_with_a_mover_ = true; }
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);
@@ -47,7 +51,10 @@ class Production {
     std::uint64_t completed_{}, next_product_{1};
     std::map<std::uint64_t, std::uint64_t> departure_waits_;
     std::vector<std::pair<float, std::size_t>> candidates_;
+    std::vector<Product *> turns_;
+    std::vector<bool> out_of_reach_;
     std::uint64_t availability_{1};
+    bool joins_with_a_mover_{};
     std::array<std::vector<std::uint64_t>, product_kind_count> unavailable_at_;
     std::uint64_t *unavailable_at(const Product &product) {
         const auto kind = std::size_t(product.kind);
@@ -61,6 +68,8 @@ class Production {
     Product *find(std::uint64_t product);
     const Product *find(std::uint64_t product) const;
     void dequeue(Producer &producer, std::uint64_t product);
+    void end_step(const Product &product);
+    void leave_station(Product &product);
 
     void schedule(Product &product, Goals &goals);
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);

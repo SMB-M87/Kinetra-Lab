@@ -102,13 +102,13 @@ void InvariantChecker::check_conservation(const Simulation &simulation) {
     const auto &movers = simulation.fleet().movers;
     const auto &producers = production.producers();
     const auto tick = simulation.ticks();
+    if (opened_ == 0 && !completed.empty())
+        opened_ = std::ranges::max(completed, {}, &Product::id).id;
     open_.clear();
     for (std::size_t p = 0; p < products.size(); ++p) {
         open_.emplace_back(products[p].id, p);
         opened_ = std::max(opened_, products[p].id);
     }
-    if (!completed.empty())
-        opened_ = std::max(opened_, completed.back().id);
     std::sort(open_.begin(), open_.end());
     const auto fault = [&]() -> std::string {
         for (std::size_t p = 1; p < open_.size(); ++p)
@@ -146,6 +146,9 @@ void InvariantChecker::check_conservation(const Simulation &simulation) {
                 return "producer " + std::to_string(q) + " processes product " +
                        std::to_string(*producers[q].product) + ", which is not open there";
             for (const auto id : producers[q].queue) {
+                if (const auto *open = find(id); open && !open->mover && !simulation.floor_changes().empty())
+                    return "producer " + std::to_string(q) + " queues product " + std::to_string(id) +
+                           ", which has no mover on a changed floor";
                 if (!assigned(id))
                     return "producer " + std::to_string(q) + " queues product " + std::to_string(id) +
                            ", which is not open there";

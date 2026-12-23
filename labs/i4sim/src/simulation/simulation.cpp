@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -46,6 +47,9 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
         fleet_.movers.push_back(m);
     }
     fleet_.progress.resize(fleet_.movers.size());
+    waiting_track_count_ = fleet_.movers.size();
+    waiting_tracks_.resize(waiting_track_count_);
+    std::iota(waiting_tracks_.begin(), waiting_tracks_.end(), std::size_t{0});
     traffic_.configure(floor_, step_);
     std::vector<Vec2> goals;
     for (const auto &p : blueprint_.producers)
@@ -55,11 +59,25 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
     floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
 }
 Simulation::MoverWait Simulation::waiting(std::size_t index) const {
-    if (index >= waiting_.agents())
+    if (index >= waiting_tracks_.size() || waiting_tracks_[index] >= waiting_.agents())
         return {};
+    const auto track = waiting_tracks_[index];
     const double window = waiting_.settings().window;
-    return {double(waiting_.current_waiting_windows(index)) * window,
-            double(waiting_.waiting_windows(index)) * window};
+    return {double(waiting_.current_waiting_windows(track)) * window,
+            double(waiting_.waiting_windows(track)) * window};
+}
+Simulation::FleetTotals Simulation::fleet_totals() const {
+    FleetTotals totals{.distance = departed_distance_,
+                       .seconds = double(fleet_.movers.size()) * time() + fleet_seconds_offset_};
+    auto departed_windows = waiting_.total_waiting_windows();
+    for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
+        totals.distance += fleet_.movers[i].distance;
+        totals.waiting += waiting(i).total;
+        if (waiting_tracks_[i] < waiting_.agents())
+            departed_windows -= waiting_.waiting_windows(waiting_tracks_[i]);
+    }
+    totals.waiting += double(departed_windows) * waiting_.settings().window;
+    return totals;
 }
 double Simulation::time() const {
     return time_at(ticks_);
@@ -280,12 +298,13 @@ void Simulation::tick() {
     floor_.count_presence(fleet_.movers);
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
     const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;
-    waiting_samples_.resize(fleet_.movers.size());
+    waiting_samples_.resize(waiting_track_count_);
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
         const auto &mover = fleet_.movers[i];
-        waiting_samples_[i] = {mover.body.position, mover.destination,
-                               mover.moving() && !mover.operator_held &&
-                                   distance(mover.body.position, mover.destination) > final_approach};
+        waiting_samples_[waiting_tracks_[i]] = {mover.body.position, mover.destination,
+                                                mover.moving() && !mover.operator_held &&
+                                                    distance(mover.body.position, mover.destination) >
+                                                        final_approach};
     }
     waiting_.observe(waiting_samples_, time());
     if (ticks_ >= finishing_tick())

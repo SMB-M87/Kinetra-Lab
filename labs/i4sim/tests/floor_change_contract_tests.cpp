@@ -338,9 +338,9 @@ TEST_CASE("a session keeps its pause, speed and motion through a change, and not
     const auto before = snapshot_of(session.simulation());
     const auto generation = session.generation();
     const auto refused = [&] {
-        auto smaller = draft_of(session.simulation());
-        smaller.dimension.x -= smaller.cell_size.x;
-        return smaller;
+        auto longer_queues = draft_of(session.simulation());
+        ++longer_queues.producer_max_queue;
+        return longer_queues;
     }();
     CHECK_FALSE(session.change_floor(refused));
     CHECK_FALSE(session.message().empty());
