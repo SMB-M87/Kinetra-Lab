@@ -724,3 +724,42 @@ TEST_CASE("an agent whose stop lies deep in a wall plans a route at most once a 
     CHECK(scene.route_plans() > 5);
     CHECK(count(scene) == 1);
 }
+
+TEST_CASE("an entrance of one column or row flush against an edge of the field lets its group in (#911)") {
+    const auto field = Simulation::scenario_area;
+    for (const float radius : {0.2f, 0.3f, 0.4f, 0.45f, 0.5f, 0.55f, 0.6f, 1.f}) {
+        const float wide = 2 * radius;
+        for (const kinetra::Aabb area : {kinetra::Aabb{{field.min.x, -4}, {field.min.x + wide, 4}},
+                                         {{field.max.x - wide, -4}, {field.max.x, 4}},
+                                         {{-4, field.min.y}, {4, field.min.y + wide}},
+                                         {{-4, field.max.y - wide}, {4, field.max.y}}}) {
+            CAPTURE(radius);
+            CAPTURE(area.min.x);
+            CAPTURE(area.min.y);
+            auto layout = layout_with({wave(3, area, {{0, 0}})});
+            layout.radius = radius;
+            auto scene = scene_of(layout);
+            run(scene, 61);
+            REQUIRE(count(scene) == 3);
+            for (const auto &agent : scene.population().agents())
+                for (const auto &wall : scene.streamer().loaded()) {
+                    const auto hit = kinetra::collide(scene.bodies().body(agent.body()), wall);
+                    CHECK((!hit || hit->penetration <= 0.001f));
+                }
+        }
+    }
+}
+
+TEST_CASE("an entrance that overlaps a wall lets agents in only at its free places (#911)") {
+    const kinetra::Aabb column{{-20, -4}, {-19.1f, 4}};
+    for (const auto &[top, places] : {std::pair{-0.56f, 4u}, {-0.54f, 3u}, {1.f, 2u}}) {
+        CAPTURE(top);
+        auto layout = layout_with({wave(7, column)});
+        layout.walls = {Wall::box({-19.5f, (top - 5) / 2}, {1, (top + 5) / 2})};
+        auto scene = scene_of(layout);
+        run(scene, 61);
+        CHECK(count(scene) == places);
+        for (std::size_t i = 0; i < count(scene); ++i)
+            CHECK(position(scene, i).y > top + 0.44f);
+    }
+}

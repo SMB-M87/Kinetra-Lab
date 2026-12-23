@@ -173,6 +173,7 @@ std::optional<std::size_t> RuleRunner::longest_waiting(double ticks_per_second,
 }
 
 std::optional<Vec2> RuleRunner::free_place(std::size_t rule, const RuleWorld &world) const {
+    const float touching = world.bodies.world().contact_settings.penetration_slop;
     const auto free = [&](Vec2 place) {
         const Body body = agent_body(place, radius_);
         const Body spaced = agent_body(place, radius_ + entrance_gap / 2);
@@ -180,7 +181,8 @@ std::optional<Vec2> RuleRunner::free_place(std::size_t rule, const RuleWorld &wo
                    world.bodies.movers(),
                    [&](BodyHandle mover) { return collide(spaced, world.bodies.body(mover)).has_value(); }) &&
                std::ranges::none_of(world.terrain.loaded_near(bounds(body)), [&](std::size_t wall) {
-                   return collide(body, world.terrain.loaded()[wall]).has_value();
+                   const auto contact = collide(body, world.terrain.loaded()[wall]);
+                   return contact && contact->penetration > touching;
                });
     };
     const Aabb area = rules_[rule].enter.area;
