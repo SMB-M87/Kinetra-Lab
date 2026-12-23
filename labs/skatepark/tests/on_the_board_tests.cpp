@@ -99,6 +99,7 @@ TEST_CASE("A park that is the same again names the wall under a rider who rests 
 }
 
 TEST_CASE("Every flight ends in a landing, a grind or a fall, also when the board comes down first") {
+    int board_first = 0;
     for (const auto &under : {ground(), low_ledge(), rail(PartKind::square_rail), thin_wall()})
         for (const float drop : {0.15f, 0.35f}) {
             CAPTURE(name(under.kind));
@@ -114,12 +115,15 @@ TEST_CASE("Every flight ends in a landing, a grind or a fall, also when the boar
                 if (flown <= feel::landing_air_seconds || ride.rider.airborne())
                     continue;
                 ++flights;
+                if (ride.rider.state().board.wheels_touching() == 0 && ride.rider.state().board.board_contact)
+                    ++board_first;
                 CHECK((events.landing_speed || events.grind_started || events.fell));
                 if (events.landing_speed)
                     CHECK(*events.landing_speed > 1);
             }
             CHECK(flights > 0);
         }
+    CHECK(board_first > 0);
 }
 
 TEST_CASE("A rider on the board with no wheel down keeps both feet on it, also with up held") {
@@ -131,5 +135,30 @@ TEST_CASE("A rider on the board with no wheel down keeps both feet on it, also w
         REQUIRE(only_on_the_board(ride.rider.state()));
         REQUIRE(figure.pose().left_foot_on_board);
         REQUIRE(figure.pose().right_foot_on_board);
+    }
+}
+
+TEST_CASE("A push stroke under way is broken when the board comes to rest with no wheel down") {
+    const auto rested = across_the_wall().rider.state().board;
+    Ride ride({ground(), thin_wall()}, {.place = {-5, 0}});
+    RiderFigure figure(ride.place.scene, ride.rider.state());
+    const auto both_feet = [&figure] {
+        return figure.pose().left_foot_on_board && figure.pose().right_foot_on_board;
+    };
+    for (int tick = 0; tick < feel::ticks_per_second && both_feet(); ++tick) {
+        ride.go(feel::tick_seconds, up);
+        figure.step(ride.place.scene, ride.rider.state(), moves_of(ride.rider.state()));
+    }
+    REQUIRE_FALSE(both_feet());
+    auto state = ride.rider.state();
+    state.board = rested;
+    ride.rider.state(state);
+    const int grace = feel::ticks_per_second / 8;
+    for (int tick = 0; tick < feel::ticks_per_second / 2; ++tick) {
+        ride.go(feel::tick_seconds, up);
+        figure.step(ride.place.scene, ride.rider.state(), moves_of(ride.rider.state()));
+        REQUIRE(only_on_the_board(ride.rider.state()));
+        if (tick >= grace)
+            REQUIRE(both_feet());
     }
 }

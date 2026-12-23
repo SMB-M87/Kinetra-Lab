@@ -272,6 +272,8 @@ void RiderFigure::feel_the_ground(const kinetra::RollingState &board, float shar
 }
 
 void RiderFigure::follow_push(const RiderState &ride) {
+    const bool carried = ride.board.wheels_touching() > 0 || ride.board.sliding();
+    off_the_wheels_ = carried ? 0 : off_the_wheels_ + feel::tick_seconds;
     if (push_share_ == 0 && ride.push_left > push_begins * feel::push_seconds && pushes(ride)) {
         push_phase_ = 0;
         push_share_ = 1;
@@ -280,7 +282,7 @@ void RiderFigure::follow_push(const RiderState &ride) {
         return;
     }
     push_broken_ = push_share_ > 0 && (push_broken_ || ride.push_left <= -feel::push_rest ||
-                                       ride.stance != Stance::riding || ride.air_seconds > in_the_air);
+                                       ride.stance != Stance::riding || off_the_wheels_ > in_the_air);
     push_phase_ = std::min(push_phase_ + feel::tick_seconds / feel::push_seconds, 1.f);
     if (push_phase_ >= 1)
         push_share_ = 0;
