@@ -11,6 +11,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -289,7 +290,7 @@ void drive_until_head_on(Simulation &simulation, Observed &observed) {
 }
 }
 
-TEST_CASE("only a mover that stands short of its goal waits, and never for itself") {
+TEST_CASE("only a mover that stands short of its goal waits, in its last 10 mm for one that holds it") {
     std::size_t waits = 0;
     for (const std::uint32_t seed : {1U, 2U, 3U}) {
         CAPTURE(seed);
@@ -305,7 +306,10 @@ TEST_CASE("only a mover that stands short of its goal waits, and never for itsel
                 REQUIRE(wait.from != wait.to);
                 REQUIRE(mover.moving());
                 REQUIRE_FALSE(mover.operator_held);
-                REQUIRE(kinetra::distance(mover.body.position, mover.destination) > 10);
+                if (kinetra::distance(mover.body.position, mover.destination) <= 10)
+                    REQUIRE(std::ranges::any_of(simulation.motion().bound_by(), [&](const auto &bound) {
+                        return bound.from == wait.from && bound.to == wait.to;
+                    }));
                 REQUIRE(kinetra::length(mover.body.velocity) * 200 < 10.001f);
             }
         }
@@ -557,6 +561,31 @@ TEST_CASE("a mover wedged between a wall and a mover waits for that mover, and t
         CHECK(observed.planning.cycles().longest_seconds > 14.5);
         CHECK(observed.planning.waiting_seconds(WaitCause::cycle) ==
               doctest::Approx(observed.flow.waiting_by_displacement()));
+    }
+}
+
+TEST_CASE("a mover that another keeps from the last millimeters to its goal waits for it") {
+    for (const float short_of_it : {2.f, 5.f, 8.f}) {
+        CAPTURE(short_of_it);
+        Simulation simulation(load_blueprint(test::showcase_blueprint("corridor-passing")));
+        simulation.set_workload(false);
+        simulation.configure_motion(reciprocal(true));
+        REQUIRE(simulation.move_to(0, {900, 700}));
+        REQUIRE(simulation.move_to(1, {1015 - short_of_it, 700}));
+        simulation.run();
+        Observed observed;
+        for (int tick = 0; tick < 3000; ++tick)
+            observed.tick(simulation);
+        const auto &movers = simulation.fleet().movers;
+        REQUIRE(movers[0].moving());
+        REQUIRE_FALSE(movers[1].moving());
+        CHECK(movers[0].body.position.x == doctest::Approx(900 - short_of_it));
+        for (int tick = 0; tick < 100; ++tick) {
+            observed.tick(simulation);
+            REQUIRE(simulation.wait_graph().holders(0) == std::vector<std::size_t>{1});
+        }
+        CHECK(observed.planning.seals().found == 1);
+        CHECK(observed.planning.seals().late == 1);
     }
 }
 
