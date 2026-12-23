@@ -9,6 +9,7 @@
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -17,11 +18,13 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace i4sim;
 using kinetra::Color;
@@ -42,6 +45,17 @@ bool shows_color(Runtime &runtime, Vec2 point, Color color) {
         return std::abs(float(frame.rgba.at(pixel + channel)) - wanted * 255) < 4;
     };
     return close(0, color.r) && close(1, color.g) && close(2, color.b);
+}
+
+std::vector<std::uint8_t> pixels_in(Runtime &runtime, kinetra::ui::Rect box) {
+    const auto &frame = runtime.reader().frame();
+    std::vector<std::uint8_t> pixels;
+    for (int y = int(box.top()) + 1; y < int(box.bottom()); ++y)
+        for (int x = int(box.left()) + 1; x < int(box.right()); ++x)
+            for (std::size_t channel = 0; channel < 3; ++channel)
+                pixels.push_back(std::uint8_t(frame.rgba.at(
+                    (std::size_t(y) * std::size_t(frame.width) + std::size_t(x)) * 4 + channel)));
+    return pixels;
 }
 
 struct Picture {
@@ -231,6 +245,66 @@ TEST_CASE("EDIT is drawn in a run, and the line about the stopped run in the edi
         CHECK(shown_in("i4sim.editor.stopped", colors.accent));
         CHECK(shown_in("i4sim.editor.stopped", colors.surface));
         CHECK(shown_in("i4sim.editor.run", colors.accent));
+    }
+}
+
+TEST_CASE("the line in the editor gives the time of the run that EDIT stopped, counted from its restart") {
+    constexpr double ticks_per_second = 200;
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        std::vector<std::uint8_t> line, run;
+        double seconds = 0;
+        {
+            Runtime runtime("i4sim stopped at", int(size.x), int(size.y));
+            runtime.reader().read_back(true);
+            i4sim::testing::Screen screen(size);
+            kinetra::Log log{kinetra::LogLevel::info};
+            screen.session->run_every_due_tick();
+            screen.session->attach_log(&log);
+            screen.open_editor();
+            screen.click("i4sim.editor.run");
+            screen.frames(60 * 4);
+            screen.input.tap(kinetra::Key::r);
+            screen.frames();
+            screen.click("i4sim.hud.run");
+            screen.frames(60 * 2 + 30);
+            screen.input.tap(kinetra::Key::space);
+            screen.frames();
+            REQUIRE(screen.session->status() == "MY FLOOR 1 | PAUSED");
+            seconds = double(log.time().tick) / ticks_per_second;
+            screen.click("i4sim.hud.edit");
+            REQUIRE(screen.editing());
+            screen.input.move_to({size.x / 2, size.y / 2});
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            const auto place = [&](std::string_view card) {
+                const auto rect = kinetra_lab::testing::rect_of(*screen.session, card);
+                REQUIRE(rect.has_value());
+                return *rect;
+            };
+            line = pixels_in(runtime, place("i4sim.editor.stopped"));
+            run = pixels_in(runtime, place("i4sim.editor.run"));
+            screen.session->attach_log(nullptr);
+        }
+        CAPTURE(seconds);
+        REQUIRE(seconds > 2);
+        REQUIRE(seconds < 3);
+        const auto drawn_at = [&](double stopped) {
+            Picture picture(int(size.x), int(size.y));
+            picture.editor.label({"MY FLOOR 1", "saved at your first change", FloorKept::untouched});
+            picture.editor.run_stopped(stopped);
+            picture.draw();
+            const auto layout = picture.editor.layout(size, GifButton::shown);
+            return std::pair{pixels_in(picture.runtime, layout.stopped.value()),
+                             pixels_in(picture.runtime, layout.run)};
+        };
+        const auto [same_line, same_run] = drawn_at(seconds);
+        CHECK(line == same_line);
+        CHECK(run == same_run);
+        CHECK_FALSE(line == drawn_at(seconds + 1).first);
     }
 }
 
