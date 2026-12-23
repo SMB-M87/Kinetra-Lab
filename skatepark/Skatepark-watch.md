@@ -111,7 +111,7 @@ Two things bring you back to your ride by themselves:
 
 ## Tests
 
-`watch_tests.cpp` and `watch_use_tests.cpp` do everything on this page by keys, controller, mouse and finger, without a window. `watch_picture_tests.cpp` reads the drawn picture back. `watch_soak_tests.cpp` flies the cameras for a long time and refuses one that enters concrete.
+`watch_tests.cpp` and `watch_use_tests.cpp` do everything on this page by keys, controller, mouse and finger, without a window. `watch_picture_tests.cpp` reads the drawn picture back. `watch_soak_tests.cpp` flies the cameras for a long time and refuses one that enters concrete. `built_parks_tests.cpp` opens [ten built parks](Skatepark-riders#tests) as files, watches each, and checks the number of riders and the budget of the frame.
 
 ```sh
 ctest --preset dev -R '^kinetra_skatepark_watch(_soak)?:'
