@@ -758,3 +758,242 @@ TEST_CASE("OPEN A FILE in the launcher asks at once, and a cancel goes back to t
     opened.frames();
     CHECK_MESSAGE(opened.session->request() == kinetra::SessionRequest::none, "a later cancel stays here");
 }
+
+TEST_CASE("the largest floor there can be still fits in a file and opens the same") {
+    constexpr int side = 100;
+    static_assert(std::size_t{side} * side == most_units);
+    auto floor = starting_floor("LARGEST");
+    floor.dimension = floor.cell_size * float(side);
+    floor.movers.clear();
+    floor.producers.clear();
+    for (int cell = 0; cell < side * side; ++cell) {
+        const int column = cell % side, row = cell / side;
+        const Vec2 corner{float(column) * floor.cell_size.x, float(row) * floor.cell_size.y};
+        const auto number = std::to_string(cell + 1);
+        const auto inside = corner + Vec2{0.123f, 0.457f};
+        floor.movers.push_back({"APM4220_" + number, Model::apm4220, inside});
+        floor.producers.push_back({"Staubli_" + number, Model::staubli, inside, inside, true});
+        floor.zones.push_back({"wall_" + number, corner, floor.cell_size});
+    }
+    Page page;
+    REQUIRE_FALSE(hand_out_floor(floor, {&page, {}, {}}).refused);
+    CHECK(page.texts[0].size() <= largest_blueprint_file);
+    const auto store = std::make_shared<FailingStore>();
+    const auto opened = FloorFiles(store).take_in(page.texts[0], page.names[0]);
+    CHECK(opened.refusal.empty());
+    REQUIRE(opened.file.has_value());
+    CHECK(opened.file->state == FloorState::saved);
+    CHECK((opened.file->floor == floor));
+}
+
+TEST_CASE("a file of exactly the largest size opens, and one byte more does not") {
+    const auto store = std::make_shared<FailingStore>();
+    FloorFiles files(store);
+    auto text = floor_named("EXACT");
+    text.resize(largest_blueprint_file, ' ');
+    const auto opened = files.take_in(text, "exact.json");
+    REQUIRE(opened.file.has_value());
+    CHECK(opened.file->floor == named(starting_floor("ANY"), "EXACT"));
+    CHECK(files.take_in(text + ' ', "exact.json").refusal == "exact.json: This file is larger than 8 MB");
+    CHECK(store->kept.size() == 1);
+}
+
+TEST_CASE("a file just under the largest size is opened for good or refused, never kept half") {
+    std::string text = R"({"name":"WALLS","dimension":{"X":960,"Y":960},"cellSize":{"X":240,"Y":240},)"
+                       R"("moverMaxExtent":235,"producerMaxQueue":2,"forbiddenZones":[)";
+    for (int wall = 0; wall < 200; ++wall)
+        text += R"({"id":1,"position":{"X":0.1,"Y":0.1},"dimension":{"X":0.1,"Y":0.1}},)";
+    const std::string_view before = R"({"id":")",
+                           after = R"(","position":{"X":0,"Y":0},"dimension":{"X":1,"Y":1}}]})";
+    const auto letters = largest_blueprint_file - text.size() - before.size() - after.size();
+    text.append(before).append(letters, 'W').append(after);
+    REQUIRE(text.size() == largest_blueprint_file);
+    const auto store = std::make_shared<FailingStore>();
+    FloorFiles files(store);
+    const auto opened = files.take_in(text, "walls.json");
+    if (!opened.file) {
+        CHECK(store->kept.empty());
+        CHECK(files.list().floors.empty());
+        return;
+    }
+    CHECK(opened.file->state == FloorState::saved);
+    const auto kept = kept_in(store);
+    REQUIRE(kept.size() == 1);
+    CHECK(kept[0].state == FloorState::saved);
+    Page page;
+    REQUIRE_FALSE(hand_out_floor(*opened.file->floor, {&page, {}, {}}).refused);
+    CHECK(files.take_in(page.texts[0], page.names[0]).refusal.empty());
+}
+
+TEST_CASE("another program's long list is refused without a wait") {
+    constexpr int items = 25000;
+    std::string text = "[{}";
+    for (int item = 1; item < items; ++item)
+        text += ",{}";
+    text += "]";
+    REQUIRE(text.size() < largest_blueprint_file / 100);
+    const auto store = std::make_shared<FailingStore>();
+    const auto start = std::chrono::steady_clock::now();
+    const auto opened = FloorFiles(store).take_in(text, "list.json");
+    const auto took = std::chrono::steady_clock::now() - start;
+    CHECK(opened.refusal == "list.json: This file is not a floor, or it is damaged");
+    CHECK(took < std::chrono::seconds{3});
+}
+
+TEST_CASE("a floor's file opens with whatever else stands in it, however deep") {
+    constexpr std::size_t deep = 1 << 20;
+    auto text = floor_named("EXTRA");
+    text.insert(text.find('{') + 1,
+                R"("notes":)" + std::string(deep, '[') + std::string(deep, ']') + R"(,"author":null,)");
+    const auto store = std::make_shared<FailingStore>();
+    const auto opened = FloorFiles(store).take_in(text, "extra.json");
+    CHECK(opened.refusal.empty());
+    REQUIRE(opened.file.has_value());
+    CHECK(opened.file->floor == named(starting_floor("ANY"), "EXTRA"));
+    CHECK_FALSE(opened.left_scenario_out);
+    CHECK(opened.file->text.find("notes") == std::string::npos);
+}
+
+TEST_CASE("an opened floor is the one changed last, whatever day its file holds") {
+    const auto theirs = std::make_shared<FailingStore>();
+    const FloorTime long_ago{std::chrono::seconds{1'000'000'000}}, today{std::chrono::seconds{1'800'000'000}};
+    FloorFiles friends(theirs, [&] { return long_ago; });
+    auto sent = friends.fresh(starting_floor("ANY"));
+    REQUIRE(friends.save(sent, edited_floor()));
+    const auto store = std::make_shared<FailingStore>();
+    auto time = today;
+    FloorFiles files(store, [&] { return time; });
+    auto mine = files.fresh(starting_floor("ANY"));
+    REQUIRE(files.save(mine, starting_floor("ANY")));
+    time += std::chrono::minutes{1};
+    const auto opened = files.take_in(sent.text, "my-floor-1.json");
+    REQUIRE(opened.file.has_value());
+    CHECK(opened.file->changed == time);
+    const auto listed = files.list().floors;
+    REQUIRE(listed.size() == 2);
+    CHECK(same_floor(listed[0], *opened.file));
+    CHECK(same_floor(listed[1], mine));
+}
+
+TEST_CASE("a file takes the last of the hundred places, and the next one is refused") {
+    const auto store = std::make_shared<FailingStore>();
+    for (std::size_t i = 1; i < most_kept_floors; ++i)
+        store->kept["i4sim/floors/kept-" + std::to_string(i) + ".json"] = "not a floor";
+    FloorFiles files(store);
+    const auto open_file_text = [&files] {
+        const auto cards = own_cards(files);
+        const auto card = std::ranges::find(cards, StartCardKind::open_file, &StartCard::kind);
+        REQUIRE(card != cards.end());
+        return card->text;
+    };
+    CHECK(open_file_text().find("delete one") == std::string::npos);
+    CHECK(files.take_in(floor_named("LAST"), "last.json").file.has_value());
+    CHECK(store->kept.size() == most_kept_floors);
+    CHECK(open_file_text().find("delete one") != std::string::npos);
+    CHECK_FALSE(files.take_in(floor_named("LATE"), "late.json").file.has_value());
+    CHECK(store->kept.size() == most_kept_floors);
+}
+
+TEST_CASE("files dropped together each become a floor, and the last one's panel opens") {
+    const Folder folder;
+    const auto first = folder.put("first.json", format_blueprint(edited_floor())),
+               second = folder.put("second.json", floor_named("LINE A"));
+    const auto store = std::make_shared<FailingStore>();
+    Screen screen(desktop, store);
+    screen.input.drop(first);
+    screen.input.drop(second);
+    screen.frames();
+    CHECK(screen.session->status() == "Loadscreen");
+    const auto kept = kept_in(store);
+    REQUIRE(kept.size() == 2);
+    for (const auto &file : kept)
+        CHECK(*file.floor ==
+              (file.name == "LINE A" ? edited_floor() : named(starting_floor("ANY"), "LINE A 2")));
+    screen.click("i4sim.floor.run");
+    CHECK(screen.session->status() == "LINE A 2 | RUNNING");
+}
+
+TEST_CASE("a file dropped on a run opens nothing, and one chosen before it waits for the start screen") {
+    const Folder folder;
+    const auto path = folder.put("dropped.json", floor_named("DROPPED"));
+    const auto store = std::make_shared<FailingStore>();
+    keep_floor(store);
+    const auto page = std::make_shared<Page>();
+    Screen screen(desktop, store, page);
+    screen.open("i4sim.screen.open_file");
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.run");
+    REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
+    page->pick = {kinetra_lab::TakenIn::State::chosen, "chosen.json", floor_named("CHOSEN")};
+    screen.frames();
+    page->pick = {};
+    screen.input.drop(path);
+    screen.frames();
+    CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+    CHECK(store->kept.size() == 1);
+    screen.input.tap(kinetra::Key::control);
+    screen.frames();
+    screen.click("i4sim.settings.blueprints");
+    screen.frames();
+    std::vector<std::string> names;
+    for (const auto &file : kept_in(store))
+        names.push_back(file.name);
+    std::ranges::sort(names);
+    CHECK(names == std::vector<std::string>{"CHOSEN", "MY FLOOR 1"});
+    screen.click("i4sim.floor.run");
+    CHECK(screen.session->status() == "CHOSEN | RUNNING");
+}
+
+TEST_CASE("a floor dropped while the launcher's dialog is open stays when the dialog is cancelled") {
+    const Folder folder;
+    const auto path = folder.put("friend.json", floor_named("FRIEND"));
+    const auto store = std::make_shared<FailingStore>();
+    const auto page = std::make_shared<Page>();
+    Screen screen(desktop, store, page);
+    screen.session =
+        create_floor_session({.open_file = true}, 42, KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR, 200, screen.memory);
+    screen.frames();
+    screen.input.drop(path);
+    screen.frames();
+    page->pick = {kinetra_lab::TakenIn::State::cancelled};
+    screen.frames();
+    CHECK(screen.session->request() == kinetra::SessionRequest::none);
+    screen.click("i4sim.floor.run");
+    CHECK(screen.session->status() == "FRIEND | RUNNING");
+}
+
+TEST_CASE("a refused file does not stand in the way of the floor you choose next") {
+    const Folder folder;
+    const auto broken = folder.put("broken.json", "{ broken");
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = std::make_shared<FailingStore>();
+        keep_floor(store);
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.input.drop(broken);
+        screen.frames();
+        REQUIRE(screen.session->status().starts_with("Loadscreen | broken.json: "));
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.run");
+        CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+    }
+}
+
+TEST_CASE("a file refused while a floor's panel is open leaves that panel usable or closed, not hidden") {
+    const Folder folder;
+    const auto broken = folder.put("broken.json", "{ broken");
+    const auto store = std::make_shared<FailingStore>();
+    keep_floor(store);
+    Screen screen(desktop, store);
+    screen.open("i4sim.screen.own");
+    REQUIRE(shows(*screen.session, "i4sim.floor.run"));
+    screen.input.drop(broken);
+    screen.frames();
+    REQUIRE(screen.session->status().starts_with("Loadscreen | broken.json: "));
+    if (!shows(*screen.session, "i4sim.floor.run"))
+        screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.run");
+    CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+}
