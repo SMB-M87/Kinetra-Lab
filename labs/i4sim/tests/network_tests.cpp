@@ -2,7 +2,9 @@
 #include "i4sim/network/state_publisher.h"
 
 #include <kinetra/control/socket.h>
+#include <kinetra/network/detail/tcp.h>
 #include <kinetra/network/mqtt_memory.h>
+#include <kinetra/network/mqtt_packet.h>
 #include <kinetra/network/mqtt_topic.h>
 #include <kinetra/simulation/log.h>
 
@@ -10,13 +12,22 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -112,6 +123,114 @@ class NarrowMessenger final : public Messenger {
 
     std::size_t room{};
     std::vector<Message> taken{};
+};
+
+class ShakyMessenger final : public Messenger {
+  public:
+    explicit ShakyMessenger(MemoryBus &bus) : line(bus, i4sim::network::gone_message("hall")) {}
+
+    std::vector<Message> poll(Time now) override { return line.poll(now); }
+    bool connected() const override { return line.connected(); }
+    std::size_t connections() const override { return line.connections(); }
+    bool publish(const Message &message) override {
+        if (!connected() || room == 0)
+            return false;
+        --room;
+        return lost || line.publish(message);
+    }
+    void subscribe(std::string_view filter) override { line.subscribe(filter); }
+    void unsubscribe(std::string_view filter) override { line.unsubscribe(filter); }
+
+    MemoryMessenger line;
+    std::size_t room{1000};
+    bool lost{};
+};
+
+void check_shown(MemoryBus &bus, const Simulation *simulation) {
+    MemoryMessenger late(bus);
+    late.subscribe("#");
+    std::map<std::string, Json> shown;
+    for (const auto &message : late.poll({}))
+        shown[message.topic.substr(root.size())] = Json::parse(message.payload);
+    REQUIRE(shown.contains("status"));
+    CHECK(shown["status"]["state"] == "online");
+    if (!simulation) {
+        CHECK(shown["status"]["floor"].is_null());
+        CHECK(shown.size() == 1);
+        return;
+    }
+    CHECK(shown["status"]["floor"] == simulation->blueprint().name);
+    CHECK(shown["status"]["seed"] == simulation->seed());
+    REQUIRE(shown.contains("totals"));
+    CHECK(shown["totals"]["made"] == simulation->production().completed());
+    for (const auto &mover : simulation->fleet().movers) {
+        const auto at = shown.find("mover/" + mover.definition.id + "/state");
+        REQUIRE(at != shown.end());
+        CHECK(at->second["position"][0].get<float>() == mover.body.position.x);
+        CHECK(at->second["position"][1].get<float>() == mover.body.position.y);
+    }
+    for (const auto &station : simulation->production().producers()) {
+        const auto at = shown.find("station/" + station.definition.id + "/state");
+        REQUIRE(at != shown.end());
+        CHECK(at->second["queue"].get<std::vector<std::uint64_t>>() == station.queue);
+    }
+    for (const auto &order : simulation->production().products()) {
+        const auto at = shown.find("order/" + std::to_string(order.id) + "/state");
+        REQUIRE(at != shown.end());
+        CHECK(at->second["step"] == order.step);
+    }
+    CHECK(shown.size() == units_of(*simulation) + simulation->production().products().size() + 2);
+}
+
+struct Broker {
+    kinetra::tcp::Library library{};
+    kinetra::tcp::Socket listener = kinetra::tcp::Socket::listen(0, 1);
+    std::uint16_t port = listener.port();
+    kinetra::tcp::Socket client{};
+    std::vector<std::uint8_t> incoming{};
+    std::vector<kinetra::mqtt::Packet> packets{};
+    bool client_left{};
+
+    void step() {
+        if (!client.open() && !client_left)
+            client = listener.accept();
+        if (!client.open())
+            return;
+        std::array<char, 4096> chunk{};
+        auto got = client.read(chunk);
+        for (; got.outcome == kinetra::tcp::Outcome::moved; got = client.read(chunk))
+            incoming.insert(incoming.end(), chunk.begin(), chunk.begin() + std::ptrdiff_t(got.bytes));
+        take_packets();
+        if (got.outcome != kinetra::tcp::Outcome::would_block) {
+            client.close();
+            client_left = true;
+        }
+    }
+
+    template <typename Kind> std::vector<Kind> all() const {
+        std::vector<Kind> found;
+        for (const auto &packet : packets)
+            if (const auto *held = std::get_if<Kind>(&packet))
+                found.push_back(*held);
+        return found;
+    }
+
+  private:
+    void take_packets() {
+        constexpr std::size_t any_size = std::size_t{1024} * 1024;
+        for (;;) {
+            auto result = kinetra::mqtt::decode(incoming, any_size);
+            if (result.status == kinetra::mqtt::DecodeStatus::incomplete)
+                return;
+            REQUIRE(result.status == kinetra::mqtt::DecodeStatus::complete);
+            incoming.erase(incoming.begin(), incoming.begin() + std::ptrdiff_t(result.bytes));
+            packets.push_back(std::move(*result.packet));
+            if (std::holds_alternative<kinetra::mqtt::Connect>(packets.back())) {
+                const auto answer = kinetra::mqtt::encode(kinetra::mqtt::ConnAck{});
+                client.write({reinterpret_cast<const char *>(answer.data()), answer.size()});
+            }
+        }
+    }
 };
 }
 
@@ -423,4 +542,248 @@ TEST_CASE("a broker that takes the connection and stays silent holds up neither 
     CHECK(shown.fingerprint() == alone.fingerprint());
     CHECK_FALSE(link.client().connected());
     CHECK(records.records().empty());
+}
+
+TEST_CASE(
+    "the first connection says who is there, and a clean exit says gone, clears the floor and only then "
+    "says goodbye") {
+    namespace mqtt = kinetra::mqtt;
+    Broker broker;
+    i4sim::network::MqttLink link(
+        i4sim::network::mqtt_settings("127.0.0.1:" + std::to_string(broker.port), "hall"));
+    const auto simulation = small_floor();
+    const auto everything = units_of(simulation) + simulation.production().products().size() + 2;
+    const auto deadline = std::chrono::steady_clock::now() + 20s;
+    while (broker.all<mqtt::Publish>().size() < everything && std::chrono::steady_clock::now() < deadline) {
+        link.update(&simulation);
+        broker.step();
+    }
+    const auto hello = broker.all<mqtt::Connect>();
+    REQUIRE(hello.size() == 1);
+    CHECK(hello[0].client_id == "kinetra-i4sim-hall");
+    CHECK(hello[0].will ==
+          mqtt::Will{root + "status", R"({"state":"gone","v":1})", mqtt::Qos::at_most_once, true});
+    const auto shown = broker.all<mqtt::Publish>();
+    REQUIRE(shown.size() == everything);
+    CHECK(shown.front().topic == root + "status");
+    CHECK(Json::parse(shown.front().payload)["state"] == "online");
+    CHECK(broker.all<mqtt::Disconnect>().empty());
+
+    bool clean = false;
+    std::thread exit([&] { clean = link.leave(); });
+    while (!broker.client_left && std::chrono::steady_clock::now() < deadline)
+        broker.step();
+    exit.join();
+    CHECK(clean);
+    CHECK(std::holds_alternative<mqtt::Disconnect>(broker.packets.back()));
+    const auto told = broker.all<mqtt::Publish>();
+    REQUIRE(told.size() > everything);
+    CHECK(told[everything].topic == root + "status");
+    CHECK(told[everything].payload == R"({"state":"gone","v":1})");
+    std::map<std::string, std::string> kept;
+    for (const auto &message : told) {
+        CHECK(message.retain);
+        kept[message.topic] = message.payload;
+    }
+    std::erase_if(kept, [](const auto &entry) { return entry.second.empty(); });
+    CHECK(kept == std::map<std::string, std::string>{{root + "status", R"({"state":"gone","v":1})"}});
+}
+
+TEST_CASE("whatever happened to the floor and the connection, the broker ends with the newest state of the "
+          "newest floor") {
+    for (const std::uint32_t seed : {1U, 2U, 3U}) {
+        CAPTURE(seed);
+        std::mt19937 random(seed);
+        const auto below = [&](std::uint32_t limit) { return random() % limit; };
+        MemoryBus bus;
+        ShakyMessenger shaky(bus);
+        StatePublisher publisher(shaky, "hall");
+        std::optional<Simulation> floor = small_floor();
+        Time now{};
+        const auto settle = [&] {
+            for (int second = 0; second < 2; ++second) {
+                now += 1000ms;
+                publisher.update(floor ? &*floor : nullptr, now);
+            }
+        };
+        for (int step = 0; step < 150; ++step) {
+            switch (below(8)) {
+            case 0:
+                floor = small_floor();
+                break;
+            case 1:
+                floor = floor_of("showcase/corridor-passing.json", seed);
+                break;
+            case 2:
+                floor.reset();
+                break;
+            case 3:
+                shaky.lost = true;
+                break;
+            case 4:
+                shaky.line.drop();
+                break;
+            case 5:
+                shaky.room = below(12);
+                break;
+            default:
+                shaky.lost = false;
+                shaky.room = 1000;
+                if (!shaky.line.connected())
+                    shaky.line.restore();
+                break;
+            }
+            for (auto updates = below(150); updates > 0; --updates) {
+                if (floor)
+                    floor->tick();
+                now += tick_time;
+                publisher.update(floor ? &*floor : nullptr, now);
+            }
+            if (step % 10 != 9)
+                continue;
+            shaky.line.drop();
+            publisher.update(floor ? &*floor : nullptr, now);
+            shaky.lost = false;
+            shaky.room = 1000;
+            shaky.line.restore();
+            settle();
+            check_shown(bus, floor ? &*floor : nullptr);
+        }
+    }
+}
+
+TEST_CASE("a completed order is told once and then cleared, also when the broker takes little") {
+    NarrowMessenger narrow;
+    StatePublisher publisher(narrow, "hall");
+    auto simulation = small_floor();
+    Time now{};
+    for (std::uint64_t tick = 0; tick < ticks_to_first_products; ++tick) {
+        simulation.tick();
+        now += tick_time;
+        narrow.room = tick % 7 == 0 ? 1 : 0;
+        publisher.update(&simulation, now);
+    }
+    narrow.room = 1000;
+    publisher.update(&simulation, now);
+    const auto &completed = simulation.production().completed_products();
+    REQUIRE_FALSE(completed.empty());
+    for (const auto &order : completed) {
+        const auto topic = root + "order/" + std::to_string(order.id) + "/state";
+        CAPTURE(topic);
+        std::vector<Message> told;
+        for (const auto &message : narrow.taken)
+            if (message.topic == topic)
+                told.push_back(message);
+        REQUIRE(told.size() >= 2);
+        CHECK(told.back() == Message{topic, "", true});
+        const auto &last = told[told.size() - 2];
+        CHECK_FALSE(last.retain);
+        CHECK(Json::parse(last.payload)["state"] == "completed");
+        CHECK(std::ranges::count(told, false, &Message::retain) == 1);
+    }
+}
+
+TEST_CASE("an order that completed while the connection was away is told once after it is back") {
+    Hall hall;
+    auto simulation = small_floor();
+    hall.run(simulation, 100);
+    const auto shown = hall.retained();
+    hall.plant.drop();
+    hall.run(simulation, ticks_to_first_products);
+    hall.viewer.poll(hall.now);
+    hall.plant.restore();
+    const auto seen = hall.show(&simulation);
+    std::size_t orders = 0;
+    for (const auto &order : simulation.production().completed_products()) {
+        const auto topic = root + "order/" + std::to_string(order.id) + "/state";
+        if (std::ranges::find(shown, topic) == shown.end())
+            continue;
+        ++orders;
+        std::vector<std::string> told;
+        for (const auto &message : seen)
+            if (message.topic == topic)
+                told.push_back(message.payload);
+        REQUIRE(told.size() == 2);
+        CHECK(Json::parse(told[0])["state"] == "completed");
+        CHECK(told[1].empty());
+    }
+    CHECK(orders > 0);
+}
+
+TEST_CASE("a stopped station and a held mover are shown as such until they are released") {
+    using i4sim::DisruptionKind;
+    Hall hall;
+    auto simulation = small_floor();
+    const auto station =
+        root + "station/" + simulation.production().producers().front().definition.id + "/state";
+    const auto mover = root + "mover/" + simulation.fleet().movers.front().definition.id + "/state";
+    const auto shown = [&](const std::string &topic) {
+        hall.show(&simulation, 500ms);
+        return Json::parse(*hall.bus.retained(topic));
+    };
+    CHECK(shown(station)["stopped"] == false);
+    CHECK(shown(mover)["status"] != "held");
+    REQUIRE(simulation.disrupt({DisruptionKind::producer_stop, 0, true}));
+    REQUIRE(simulation.disrupt({DisruptionKind::mover_failure, 0, true}));
+    CHECK(shown(station)["stopped"] == true);
+    CHECK(shown(mover)["status"] == "held");
+    REQUIRE(simulation.disrupt({DisruptionKind::producer_stop, 0, false}));
+    REQUIRE(simulation.disrupt({DisruptionKind::mover_failure, 0, false}));
+    CHECK(shown(station)["stopped"] == false);
+    CHECK(shown(mover)["status"] != "held");
+}
+
+TEST_CASE("the totals hold what was made, its whole rate per hour and the orders that wait") {
+    Hall hall;
+    auto simulation = small_floor();
+    hall.show(&simulation);
+    const auto totals = [&] { return Json::parse(*hall.bus.retained(root + "totals")); };
+    CHECK(totals()["made"] == 0);
+    CHECK(totals()["per_hour"] == 0);
+    for (int minute = 0; minute < 6; ++minute) {
+        for (std::uint64_t tick = 0; tick < ticks_to_first_products / 3; ++tick)
+            simulation.tick();
+        hall.show(&simulation, 1000ms);
+        const auto shown = totals();
+        const auto made = simulation.production().completed();
+        CHECK(shown["made"] == made);
+        REQUIRE(shown["per_hour"].is_number_unsigned());
+        CHECK(std::abs(shown["per_hour"].get<double>() - double(made) * 3600 / simulation.time()) < 1);
+        std::size_t waiting = 0;
+        for (const auto &order : simulation.production().products())
+            waiting += order.state == i4sim::ProductState::waiting;
+        CHECK(shown["waiting"] == waiting);
+    }
+    CHECK(simulation.production().completed() > 0);
+}
+
+TEST_CASE("i4sim leaves cleanly only when every retained message of its floor is cleared") {
+    const auto simulation = small_floor();
+    for (std::size_t room = 0; room < 40; ++room) {
+        CAPTURE(room);
+        NarrowMessenger narrow;
+        StatePublisher publisher(narrow, "hall");
+        narrow.room = 1000;
+        publisher.update(&simulation, {});
+        narrow.room = room;
+        const bool left = publisher.leave();
+        std::map<std::string, std::string> kept;
+        for (const auto &message : narrow.taken)
+            kept[message.topic] = message.payload;
+        std::erase_if(kept, [](const auto &entry) { return entry.second.empty(); });
+        CHECK(left ==
+              (kept == std::map<std::string, std::string>{{root + "status", R"({"state":"gone","v":1})"}}));
+    }
+}
+
+TEST_CASE("a name with a control character above ASCII is refused, and in a floor it is escaped") {
+    const std::string next_line = "\xc2\x85", application_command = "\xc2\x9f";
+    for (const auto &control : {next_line, application_command}) {
+        CHECK_THROWS_AS(i4sim::network::mqtt_settings("localhost", "hall" + control), std::invalid_argument);
+        CHECK(i4sim::network::topic_part("left" + control).find(control) == std::string::npos);
+    }
+    CHECK(i4sim::network::topic_part("left" + next_line) !=
+          i4sim::network::topic_part("left" + application_command));
+    CHECK(i4sim::network::topic_part("\xc2\xa0") == "\xc2\xa0");
+    CHECK_NOTHROW(i4sim::network::mqtt_settings("localhost", "\xc3\x89tage"));
 }
