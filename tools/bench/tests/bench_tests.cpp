@@ -278,6 +278,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "guarantee-mutation-smoke.json",
                              "planning.json",
                              "planning-shut-in.json",
+                             "planning-graph.json",
                              "plan-only.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
@@ -396,6 +397,28 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(i4sim::guaranteed_avoidance(variant.settings));
             CHECK(variant.settings.heatmap == (variant.name == "heat"));
             CHECK(variant.settings.make_way == (variant.name == "policies"));
+        }
+        const auto [graph, graph_adapter] = load("planning-graph.json");
+        CHECK(graph.matrix.scenarios == planning.matrix.scenarios);
+        CHECK(graph.matrix.seeds == planning.matrix.seeds);
+        CHECK(graph.seconds == planning.seconds);
+        CHECK(graph.warmup_seconds == planning.warmup_seconds);
+        REQUIRE(graph.baseline);
+        CHECK(graph.matrix.variants[*graph.baseline] == "policies");
+        REQUIRE(graph.gates.size() == planning.gates.size() + 1);
+        for (std::size_t g = 0; g < planning.gates.size(); ++g)
+            CHECK(std::tuple(graph.gates[g].metric, graph.gates[g].rule, graph.gates[g].limit) ==
+                  std::tuple(planning.gates[g].metric, planning.gates[g].rule, planning.gates[g].limit));
+        CHECK(std::tuple(graph.gates.back().metric, graph.gates.back().rule, graph.gates.back().floor,
+                         graph.gates.back().margin) ==
+              std::tuple("stuck_movers", bench::Rule::not_worse, 0.5, 0.0));
+        for (const auto &variant : graph_adapter.variants()) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(variant.settings.make_way);
+            const bool both = variant.name == "both";
+            CHECK(variant.settings.planning.wait_for_graph == (both || variant.name == "graph"));
+            CHECK(variant.settings.planning.detour_clearance == (both || variant.name == "detour"));
         }
         const auto [shut_in, shut_in_adapter] = load("planning-shut-in.json");
         CHECK(shut_in.matrix.seeds == std::vector<std::uint32_t>{93, 107});

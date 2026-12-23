@@ -81,21 +81,6 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
     return settings;
 }
 
-bool parse_plan_only(const std::string &json, const std::string &context) {
-    const auto object = nlohmann::json::parse(json, nullptr, false);
-    if (!object.is_object())
-        throw std::runtime_error(context + " must be a JSON object");
-    bool plan_only = false;
-    for (const auto &item : object.items()) {
-        if (item.key() != "planOnly")
-            throw std::runtime_error("Unknown property in " + context + ": " + item.key());
-        if (!item.value().is_boolean())
-            throw std::runtime_error(context + ".planOnly must be true or false");
-        plan_only = item.value().get<bool>();
-    }
-    return plan_only;
-}
-
 GeometrySettings parse_geometry_settings(const std::string &json, const std::string &context) {
     const auto object = nlohmann::json::parse(json, nullptr, false);
     if (!object.is_object())
@@ -127,6 +112,28 @@ GeometrySettings parse_geometry_settings(const std::string &json, const std::str
     if (settings.guarantee_mutation != kinetra::GuaranteeMutation::none && !settings.guaranteed_avoidance)
         throw std::runtime_error(context + ".guaranteeMutation needs guaranteedAvoidance");
     return settings;
+}
+
+VariantPlanning parse_variant_planning(const std::string &json, const std::string &context) {
+    const auto object = nlohmann::json::parse(json, nullptr, false);
+    if (!object.is_object())
+        throw std::runtime_error(context + " must be a JSON object");
+    VariantPlanning planning;
+    for (const auto &item : object.items()) {
+        bool *flag = nullptr;
+        if (item.key() == "waitForGraph")
+            flag = &planning.settings.wait_for_graph;
+        else if (item.key() == "detourClearance")
+            flag = &planning.settings.detour_clearance;
+        else if (item.key() == "planOnly")
+            flag = &planning.plan_only;
+        else
+            throw std::runtime_error("Unknown property in " + context + ": " + item.key());
+        if (!item.value().is_boolean())
+            throw std::runtime_error(context + "." + item.key() + " must be true or false");
+        *flag = item.value().get<bool>();
+    }
+    return planning;
 }
 
 BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
@@ -161,8 +168,10 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         auto settings = parse_motion_settings(parts.motion, context);
         settings.numerics = parse_numerics_settings(parts.numerics, context + ".numerics");
         settings.geometry = parse_geometry_settings(parts.geometry, context + ".geometry");
+        auto planning = parse_variant_planning(parts.planning, context + ".planning");
+        settings.planning = planning.settings;
         variants_.push_back({name, settings, parse_variant_transform(parts.transform, context + ".transform"),
-                             parse_plan_only(parts.planning, context + ".planning")});
+                             planning.plan_only});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))
             throw std::runtime_error("seconds give variant " + name + " more than 100000000 ticks");
         if (!variants_.back().transform.identity())
@@ -326,6 +335,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("safety_stop_ticks") / rate,
         field("contact_ticks") / rate,
         field("contact_episodes"),
+        field("stuck_movers"),
         field("stuck_at_end"),
         field("acceleration_change"),
         field("ticks_per_second"),

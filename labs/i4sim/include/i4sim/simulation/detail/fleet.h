@@ -17,6 +17,17 @@ struct TrafficControl {
     bool arrival;
 };
 inline constexpr std::size_t passing_control = std::numeric_limits<std::size_t>::max();
+inline constexpr std::size_t yield_control = passing_control - 1;
+
+struct Yield {
+    kinetra::RouteFollower route{route_settings};
+    Vec2 origin;
+    std::uint64_t since{};
+    std::size_t beneficiary{};
+    bool arrived{};
+    bool cleared{};
+    bool second{};
+};
 
 struct RouteProgress {
     unsigned replan{};
@@ -37,10 +48,12 @@ struct Fleet {
     std::vector<std::optional<TrafficControl>> controls;
     std::vector<std::vector<kinetra::Segment>> stops;
     std::vector<bool> enclosed;
+    std::vector<std::optional<Yield>> yields;
     Vec2 max_half{};
     RemedyTimers timers{};
 
     bool parks_enclosed(std::size_t index) const { return index < enclosed.size() && enclosed[index]; }
+    bool yields_to_cycle(std::size_t index) const { return index < yields.size() && yields[index]; }
     std::size_t index(const Mover &mover) const { return std::size_t(&mover - movers.data()); }
 
     std::size_t parking_waiting() const {

@@ -24,7 +24,12 @@ using namespace detail;
 
 namespace {
 
-constexpr std::string_view state_heading = "i4sim-state 6", changed_state_heading = "i4sim-state 7";
+constexpr std::string_view state_heading = "i4sim-state 6", changed_state_heading = "i4sim-state 7",
+                           planning_state_heading = "i4sim-state 8";
+
+bool plans(const MotionSettings &motion) {
+    return motion.planning.wait_for_graph || motion.planning.detour_clearance;
+}
 
 constexpr std::size_t most_units = 10000;
 
@@ -146,11 +151,16 @@ std::uint64_t Simulation::fingerprint() const {
 }
 
 void Simulation::store(std::ostream &out) const {
-    out << (floor_changes_.empty() ? state_heading : changed_state_heading) << '\n';
+    out << (plans(motion_)           ? planning_state_heading
+            : floor_changes_.empty() ? state_heading
+                                     : changed_state_heading)
+        << '\n';
     kinetra::StateWriter state(out);
     state.line("seed") << seed_;
     write_blueprint(state, blueprint_);
     write_motion(state, motion_);
+    if (plans(motion_))
+        state.line("planning") << motion_.planning.wait_for_graph << motion_.planning.detour_clearance;
     state.line("run") << state_ << workload_ << ups_ << ticks_ << step_changes_.size();
     for (const auto &change : step_changes_)
         state.line("step_change") << change.ticks << change.time << change.steps_before;
@@ -165,7 +175,9 @@ void Simulation::store(std::ostream &out) const {
     stalls_.store_state(state);
     waiting_.store_state(state);
     make_way_.store_state(state);
-    if (!floor_changes_.empty()) {
+    if (motion_.planning.wait_for_graph)
+        make_way_.store_waits(state, fleet_);
+    if (plans(motion_) || !floor_changes_.empty()) {
         state.line("floor_changes") << floor_changes_.size();
         for (const auto &change : floor_changes_)
             state.line("floor_change") << change.tick << change.added << change.moved << change.removed;
@@ -182,15 +194,22 @@ void Simulation::store(std::ostream &out) const {
 
 Simulation Simulation::restored(std::istream &in) {
     std::string heading;
-    if (!std::getline(in, heading) || (heading != state_heading && heading != changed_state_heading))
-        throw std::runtime_error("Not an i4sim state of version 6 or 7: '" + heading + "'");
+    if (!std::getline(in, heading) ||
+        (heading != state_heading && heading != changed_state_heading && heading != planning_state_heading))
+        throw std::runtime_error("Not an i4sim state of version 6, 7 or 8: '" + heading + "'");
     kinetra::StateReader state(in);
     const auto seed = state.line("seed").value<std::uint32_t>();
     auto blueprint = read_blueprint(state);
     check_blueprint(blueprint);
     Simulation simulation(std::move(blueprint), seed);
     auto &s = simulation;
-    const auto motion = read_motion(state);
+    auto motion = read_motion(state);
+    if (heading == planning_state_heading) {
+        state.line("planning") >> motion.planning.wait_for_graph >> motion.planning.detour_clearance;
+        state.end_line();
+        if (!plans(motion))
+            throw std::runtime_error("i4sim state: a planning state without a planning switch");
+    }
     try {
         s.configure_motion(motion);
     } catch (const std::invalid_argument &) {
@@ -228,8 +247,12 @@ Simulation Simulation::restored(std::istream &in) {
     s.stalls_.restore_state(state, s.fleet_.movers.size());
     s.waiting_.restore_state(state);
     s.make_way_.restore_state(state, s.fleet_.movers.size());
-    if (heading == changed_state_heading)
+    if (motion.planning.wait_for_graph)
+        s.make_way_.restore_waits(state, s.fleet_);
+    if (heading != state_heading)
         s.restore_floor_changes(state);
+    if (heading == changed_state_heading && s.floor_changes_.empty())
+        throw std::runtime_error("i4sim state: a changed floor without a change");
     s.restore_disruptions(state);
     state.line("end");
     state.end_line();
@@ -238,8 +261,6 @@ Simulation Simulation::restored(std::istream &in) {
 
 void Simulation::restore_floor_changes(kinetra::StateReader &state) {
     const auto changes = state.count("floor_changes", std::size_t{1} << 20);
-    if (changes == 0)
-        throw std::runtime_error("i4sim state: a changed floor without a change");
     std::uint64_t previous = 0;
     for (std::size_t i = 0; i < changes; ++i) {
         auto &change = floor_changes_.emplace_back();

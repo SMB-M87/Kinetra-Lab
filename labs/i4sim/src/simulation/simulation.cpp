@@ -147,6 +147,10 @@ void Simulation::configure_motion(MotionSettings settings) {
         floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     if (passing_ends)
         passing_.disable(floor_, fleet_, step_, ticks_, log_);
+    if (!motion_.planning.wait_for_graph) {
+        auto goals_now = goals();
+        make_way_.forget_waits(goals_now);
+    }
     if (right_of_way_ends)
         motion_step_.end_right_of_way(fleet_, ticks_, log_);
     for (auto &m : fleet_.movers) {
@@ -282,6 +286,8 @@ void Simulation::tick() {
     turn_shuttle();
     stalls_.observe(fleet_, step_, ticks_, log_);
     floor_.count_presence(fleet_.movers);
+    if (motion_.planning.wait_for_graph)
+        make_way_.observe(goals_now, wait_graph());
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
     const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;
     waiting_samples_.resize(fleet_.movers.size());

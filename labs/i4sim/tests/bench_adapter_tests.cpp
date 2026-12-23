@@ -207,6 +207,14 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.planning.planOnly must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"exactPredicates": 1}})"}}),
            "variants.a.geometry.exactPredicates must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": "all"})"}}),
+           "variants.a.planning must be a JSON object");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservations": true}})"}}),
+           "Unknown property in variants.a.planning: reservations");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"waitForGraph": 1}})"}}),
+           "variants.a.planning.waitForGraph must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"detourClearance": null}})"}}),
+           "variants.a.planning.detourClearance must be true or false");
     const auto known = R"( must be one of "none", "drop_hard_constraint" or "minimax_relaxation")";
     for (const auto *mutation : {R"("drop")", "true"})
         expect(
@@ -249,6 +257,27 @@ TEST_CASE("a variant's geometry object turns #245's switches on apart from its m
     CHECK(parts.geometry == R"({"exactPredicates":false})");
     CHECK(parts.motion == R"({"speed":300})");
     CHECK(split_variant("{}").geometry == "{}");
+}
+
+TEST_CASE("a variant's planning object turns each of #246's switches on by itself, and none by default") {
+    const auto bench =
+        adapter({"test-environment"}, {{"graph", R"({"planning": {"waitForGraph": true}, "makeWay": true})"},
+                                       {"detour", R"({"planning": {"detourClearance": true}})"},
+                                       {"empty", R"({"planning": {}})"},
+                                       {"without", "{}"}});
+    CHECK(bench.variants()[0].settings.planning.wait_for_graph);
+    CHECK_FALSE(bench.variants()[0].settings.planning.detour_clearance);
+    CHECK(bench.variants()[0].settings.make_way);
+    CHECK_FALSE(bench.variants()[1].settings.planning.wait_for_graph);
+    CHECK(bench.variants()[1].settings.planning.detour_clearance);
+    for (const std::size_t off : {2U, 3U}) {
+        CHECK_FALSE(bench.variants()[off].settings.planning.wait_for_graph);
+        CHECK_FALSE(bench.variants()[off].settings.planning.detour_clearance);
+    }
+    const auto parts = split_variant(R"({"planning": {"waitForGraph": false}, "speed": 300})");
+    CHECK(parts.planning == R"({"waitForGraph":false})");
+    CHECK(parts.motion == R"({"speed":300})");
+    CHECK(split_variant("{}").planning == "{}");
 }
 
 TEST_CASE("a variant's numerics object is read apart from its motion settings") {
@@ -462,8 +491,8 @@ TEST_CASE("planning without following it leaves the run alone and keeps every pl
         bench.write_values(second, with);
         CHECK(first.str() == second.str());
     }
-    CHECK_THROWS_WITH(parse_plan_only(R"({"follow": true})", "x"), "Unknown property in x: follow");
-    CHECK_THROWS_WITH(parse_plan_only(R"({"planOnly": 1})", "x"), "x.planOnly must be true or false");
+    CHECK_THROWS_WITH(parse_variant_planning(R"({"follow": true})", "x"), "Unknown property in x: follow");
+    CHECK_THROWS_WITH(parse_variant_planning(R"({"planOnly": 1})", "x"), "x.planOnly must be true or false");
 }
 
 TEST_CASE("the summary adds up and bounds the runs of each variant") {
@@ -598,9 +627,10 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{
-        0.75, 150, 180, 36,  1,    3, 57,   7, 2,   0.25, 0.5, 6,    4,   2.5, 288000, 0.2, 0.05,       0.1,
-        0.3,  0.2, 2,   0.3, 12.5, 7, 3.25, 4, 1.5, 0.1,  0.2, 0.25, 0.3, 0.4, 0.5,    36,  163.265306, 28};
+    const std::vector<double> expected{0.75, 150, 180, 36,   1,   3,          57,  7,    2,   0.25,
+                                       0.5,  6,   1,   4,    2.5, 288000,     0.2, 0.05, 0.1, 0.3,
+                                       0.2,  2,   0.3, 12.5, 7,   3.25,       4,   1.5,  0.1, 0.2,
+                                       0.25, 0.3, 0.4, 0.5,  36,  163.265306, 28};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));

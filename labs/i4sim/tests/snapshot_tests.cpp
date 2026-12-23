@@ -101,6 +101,26 @@ Simulation restored_state(const std::string &text) {
     return Simulation::restored(in);
 }
 
+Simulation yielding_pair() {
+    Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
+    simulation.set_workload(false);
+    i4sim::MotionSettings motion;
+    motion.profile = i4sim::SteeringProfile::reciprocal;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning.wait_for_graph = true;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(0, {1900, 700}));
+    REQUIRE(simulation.move_to(1, {300, 700}));
+    simulation.run();
+    while (!simulation.fleet().yields_to_cycle(0) && !simulation.fleet().yields_to_cycle(1)) {
+        REQUIRE(simulation.ticks() < 4000);
+        simulation.tick();
+    }
+    for (int tick = 0; tick < 20; ++tick)
+        simulation.tick();
+    return simulation;
+}
+
 std::string pinned_snapshot() {
     std::ifstream in(std::filesystem::path(KINETRA_I4SIM_TEST_FIXTURE_DIR) / "records" / "pinned.snapshot",
                      std::ios::binary);
@@ -666,6 +686,159 @@ TEST_CASE("an i4sim snapshot refuses a word too many or too few on any line of i
         start = end + 1;
     }
     CHECK(lines > 30);
+}
+
+TEST_CASE("an i4sim snapshot taken while a mover yields to a cycle goes on as the run does") {
+    const auto simulation = yielding_pair();
+    const auto text = snapshot_of(simulation);
+    CHECK(text.find("\ni4sim-state 8\n") != std::string::npos);
+    CHECK(words_of_line(text, "planning") == std::vector<std::string>{"planning", "1", "0"});
+    auto going = simulation, back = restored(text);
+    CHECK(back.motion_settings().planning.wait_for_graph);
+    CHECK_FALSE(back.motion_settings().planning.detour_clearance);
+    CHECK(snapshot_of(back) == text);
+    for (int tick = 0; tick < 2000; ++tick) {
+        going.tick();
+        back.tick();
+        REQUIRE(going.fingerprint() == back.fingerprint());
+    }
+    CHECK(snapshot_of(back) == snapshot_of(going));
+}
+
+TEST_CASE(
+    "an i4sim snapshot of a factory on the wait-for graph, taken at any tick, goes on as the run does") {
+    std::size_t yielding = 0, lasting = 0;
+    for (const std::uint32_t seed : {2U, 9U}) {
+        CAPTURE(seed);
+        Simulation simulation(i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment")),
+                              seed);
+        i4sim::MotionSettings motion;
+        motion.profile = i4sim::SteeringProfile::reciprocal;
+        motion.geometry.guaranteed_avoidance = true;
+        motion.heatmap = false;
+        motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
+            motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;
+        motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+        simulation.configure_motion(motion);
+        simulation.run();
+        for (int tick = 0; tick < 12000; ++tick) {
+            simulation.tick();
+            const auto &fleet = simulation.fleet();
+            bool yields = false;
+            for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+                yields = yields || fleet.yields_to_cycle(i);
+            if (tick % (yields ? 40 : 400) != 0)
+                continue;
+            CAPTURE(tick);
+            const auto text = snapshot_of(simulation);
+            yielding += yields ? 1U : 0U;
+            lasting += text.find("\nwait 1 ") != std::string::npos ? 1U : 0U;
+            auto again = restored(text);
+            REQUIRE(snapshot_of(again) == text);
+            auto ran_on = simulation;
+            for (int i = 0; i < 200; ++i) {
+                ran_on.tick();
+                again.tick();
+            }
+            REQUIRE(snapshot_of(again) == snapshot_of(ran_on));
+        }
+    }
+    CHECK(yielding > 0);
+    CHECK(lasting > 0);
+}
+
+TEST_CASE("an i4sim snapshot taken right after the wait-for graph goes off under a yielding mover goes on") {
+    auto simulation = yielding_pair();
+    auto motion = simulation.motion_settings();
+    motion.planning.wait_for_graph = false;
+    simulation.configure_motion(motion);
+    const auto text = snapshot_of(simulation);
+    CHECK(text.find("\ni4sim-state 6\n") != std::string::npos);
+    auto back = restored(text);
+    CHECK(snapshot_of(back) == text);
+    for (int tick = 0; tick < 2000; ++tick) {
+        simulation.tick();
+        back.tick();
+    }
+    CHECK(snapshot_of(back) == snapshot_of(simulation));
+}
+
+TEST_CASE("an i4sim snapshot keeps how often a lasting wait was tried") {
+    auto simulation = yielding_pair();
+    simulation.toggle_mover(simulation.fleet().yields_to_cycle(0) ? 0 : 1);
+    for (int tick = 0; tick < 2000; ++tick)
+        simulation.tick();
+    const auto text = snapshot_of(simulation);
+    const auto wait = text.find("\nwait 1 ");
+    REQUIRE(wait != std::string::npos);
+    const auto words = words_of_line(text.substr(wait), "wait");
+    REQUIRE(words.size() > 7);
+    REQUIRE(std::stoul(words[7]) >= 2);
+    CHECK(snapshot_of(restored(text)) == text);
+}
+
+TEST_CASE("an i4sim snapshot refuses a wait whose holder is beyond the fleet") {
+    auto simulation = yielding_pair();
+    simulation.toggle_mover(simulation.fleet().yields_to_cycle(0) ? 0 : 1);
+    for (int tick = 0; tick < 2000; ++tick)
+        simulation.tick();
+    auto text = snapshot_of(simulation);
+    const auto wait = text.find("\nwait 1 ");
+    REQUIRE(wait != std::string::npos);
+    const auto end = text.find('\n', wait + 1);
+    const auto space = text.rfind(' ', end);
+    text.replace(space, end - space, " 2");
+    CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("wait's holder"), std::runtime_error);
+}
+
+TEST_CASE("an i4sim snapshot refuses a yield whose beneficiary is beyond the fleet") {
+    const auto simulation = yielding_pair();
+    auto text = snapshot_of(simulation);
+    const auto yield = text.find("\nyield 1 ");
+    REQUIRE(yield != std::string::npos);
+    const auto end = text.find('\n', yield + 1);
+    const auto words = words_of_line(text.substr(yield), "yield");
+    REQUIRE(words.size() == 9);
+    const auto cleared = text.rfind(' ', end);
+    const auto arrived = text.rfind(' ', cleared - 1);
+    const auto beneficiary = text.rfind(' ', arrived - 1);
+    text.replace(beneficiary, arrived - beneficiary, " 2");
+    CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("yield's beneficiary"), std::runtime_error);
+}
+
+TEST_CASE("the planning switches stand in an i4sim snapshot only when one is on") {
+    auto simulation = showcase("h-crossing");
+    const auto off = snapshot_of(simulation);
+    CHECK(off.find("\ni4sim-state 6\n") != std::string::npos);
+    CHECK(off.find("\nplanning ") == std::string::npos);
+    auto motion = simulation.motion_settings();
+    motion.planning.detour_clearance = true;
+    simulation.configure_motion(motion);
+    const auto on = snapshot_of(simulation);
+    CHECK(words_of_line(on, "planning") == std::vector<std::string>{"planning", "0", "1"});
+    CHECK(restored(on).motion_settings().planning.detour_clearance);
+    motion.planning.detour_clearance = false;
+    simulation.configure_motion(motion);
+    CHECK(snapshot_of(simulation) == off);
+    auto none = on;
+    none.replace(none.find("\nplanning 0 1\n"), 14, "\nplanning 0 0\n");
+    CHECK_THROWS_WITH_AS(restored(none), doctest::Contains("planning"), std::runtime_error);
+}
+
+TEST_CASE("an i4sim snapshot with a yielding mover refuses a word too many or too few on its lines") {
+    const auto text = snapshot_of(yielding_pair());
+    for (const std::string tag : {"planning", "waits", "wait", "yields", "yield"}) {
+        CAPTURE(tag);
+        const auto at = text.find('\n' + tag + ' ');
+        REQUIRE(at != std::string::npos);
+        const auto end = text.find('\n', at + 1);
+        auto longer = text, shorter = text;
+        longer.insert(end, " 0");
+        CHECK_THROWS_AS(restored(longer), std::runtime_error);
+        const auto space = text.rfind(' ', end);
+        shorter.erase(space, end - space);
+        CHECK_THROWS_AS(restored(shorter), std::runtime_error);
+    }
 }
 
 TEST_CASE("an i4sim snapshot keeps names and ids that look like its own lines") {

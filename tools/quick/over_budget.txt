@@ -91,14 +91,22 @@ kinetra_evo_explain:the statistics keep every part readable, inside the sheet an
 kinetra_evo_world_check
 
 # i4sim
+kinetra_i4sim:a detour planned for the mover's box is clear on every leg, one planned with a radius is not
 kinetra_i4sim:a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle
 kinetra_i4sim:a mover without a plan waits only while something holds the place it needs
 kinetra_i4sim:a plan between places with room keeps the clearance and the braking distance to every other
 kinetra_i4sim:a plan is one connected drive at the mover's speed, clear of walls, from the mover to its goal
+kinetra_i4sim:a snapshot at any tick of a wait that is still open goes on as the run does
 kinetra_i4sim:an i4sim snapshot cut off at any place is refused
+kinetra_i4sim:an i4sim snapshot of a factory on the wait-for graph, taken at any tick, goes on as the run does
+kinetra_i4sim:holding, freeing, sending and switching while movers yield moves no held mover and causes no contact
+kinetra_i4sim:in the factory a yielding mover keeps its goal and its product, and nothing touches
 kinetra_i4sim:on a factory floor, movers that drive by their plans never leave them and keep the clearance
 kinetra_i4sim:only a mover that stands short of its goal waits, in its last 10 mm for one that holds it
 kinetra_i4sim:sampled plans keep the clearance, and a plan says whether its mover can wait at its end
+kinetra_i4sim:the wait-for graph parts a head-on pair no later than the policies, however far the bay lies
+kinetra_i4sim:the wait-for graph parts every ring of three, over seven starts no later than the policies
+kinetra_i4sim:two shuttles through one corridor go on turning on the wait-for graph
 kinetra_i4sim_bench_adapter:the causes add up to the waiting when a warm-up ends inside a waiting window
 kinetra_i4sim_bench_adapter:the measurements before and after a warm-up add up to those of the whole run
 kinetra_i4sim_explain:EDIT in a run and EDIT A COPY open the same copy of every shipped floor, also after a disruption
@@ -144,6 +152,7 @@ kinetra_i4sim_floor_change:a snapshot just after a change restores the run, whic
 kinetra_i4sim_floor_change:added stations and movers take part, and the pieces that were there keep their place
 kinetra_i4sim_floor_change:every count goes on after a change as it does in the run that was kept
 kinetra_i4sim_floor_change:random edits at random ticks keep every rule
+kinetra_i4sim_floor_change:random edits at random ticks keep every rule on the wait-for graph
 kinetra_i4sim_floor_change:the orders that come after a change are the ones the run would have had
 kinetra_i4sim_floor_change:the same change at the same tick gives the same run, and leaves the old run as it was
 kinetra_i4sim_metamorphic:a factory scaled by a power of two gets the same plans, scaled
