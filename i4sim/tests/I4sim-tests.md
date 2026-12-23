@@ -75,12 +75,14 @@ flowchart TD
 | Suite in CTest | Guards |
 | --- | --- |
 | `kinetra_i4sim` | The loaders, the rules of the factory, disruptions and snapshots |
+| `kinetra_i4sim_floor` | The edits, problems and text of [a floor you draw](I4sim-editor) |
+| `kinetra_i4sim_floor_change`, `kinetra_i4sim_floor_change_soak` | A run that [goes on over a changed floor](I4sim-floor-change); the second with thousands of random edits (`soak`) |
 | `kinetra_i4sim_golden`, `kinetra_i4sim_pressure` | Whole runs, [pinned to one line](I4sim-tests-golden) |
 | `kinetra_i4sim_metamorphic` | Floors that are [turned, moved, relabeled and scaled](I4sim-tests-metamorphic) |
 | `kinetra_i4sim_contact` | No contact in 100,000 ticks on any floor (`soak`) |
 | `kinetra_i4sim_controller` | Keys, clicks, menu, and two runs side by side |
 | `kinetra_i4sim_control` | A factory driven by a program |
-| `kinetra_i4sim_explain` | Nothing on screen without a card |
+| `kinetra_i4sim_explain` | Nothing on screen without a card; the editor, your floors and EDIT, by mouse, finger and keys |
 | `kinetra_i4sim_feedback` | The rings around movers: when, where, and never a change to the run |
 | `kinetra_i4sim_graphics` | What is drawn, and where (`graphics`) |
 | `kinetra_i4sim_bench_adapter` | The experiments measure what they say they measure |

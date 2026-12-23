@@ -12,7 +12,9 @@ Anyone may write a blueprint, and anyone makes mistakes. A broken file should gi
 
 ## What is tried
 
-`blueprint_fuzz.cpp` hands every invented file to the three functions that read one: `load_blueprint`, `load_scenario` and `parse_motion_settings`. For bad input each has to end in a `std::runtime_error`. Anything else is a finding: a crash, another kind of exception, reading outside memory, a hang, or using up all memory. Two checkers built into the program, for memory and for undefined behavior, notice what would otherwise go wrong silently.
+`blueprint_fuzz.cpp` hands every invented file to the four functions that read one: `load_blueprint`, `parse_blueprint`, `load_scenario` and `parse_motion_settings`. For bad input each has to end in a `std::runtime_error`. Anything else is a finding: a crash, another kind of exception, reading outside memory, a hang, or using up all memory. Two checkers built into the program, for memory and for undefined behavior, notice what would otherwise go wrong silently.
+
+A floor that can be read is also written and read again. It has to come back equal, and has to open in [the editor](I4sim-editor).
 
 The fuzzer does not start from nothing. It gets the bundled blueprints as examples, and a list with the names of properties and models. Otherwise it would spend its time discovering what JSON looks like.
 

@@ -46,7 +46,7 @@ At the start the launcher draws a random *seed*, the number that all chance in a
 
 - **Demo** has eleven small scenes, each built around one mechanism, such as a doorway that everybody wants through. Terrain, the open world, comes last.
 - **Dotio** has its four difficulties, EASY to LEGENDARY, each with one line about what it means. A pick starts a round. Without one, it is the difficulty you played last.
-- **i4sim** has its showcases, short scenes that each show one behavior, and then its factory floors.
+- **i4sim** begins with NEW FLOOR, where you [draw a factory](I4sim-editor), and [the floors you made](I4sim-floors). Then come its showcases, short scenes that each show one behavior, and its factory floors.
 - **Evo** has four places to start in one large world: ONE LINE, MAZE, RIFT and RIVER. They start at once, because the creature that founds each family has been to school before the program was built.
 - **Reversi** has a card for each opponent, with one line about how it chooses its moves. There are six, from RANDOM to SOLVER, each stronger than the one before. Once you have finished a game against one, its card also shows [your results](Reversi-ladder).
 - **Skatepark** has one card, THE PARK, which starts the ride.
@@ -61,7 +61,7 @@ A card shows a still picture until you point at it. Then, for most cards, the la
 
 That is the real lab, running without your input, and it must leave no trace. It gets a memory of its own that forgets everything. So a preview is silent, writes no file, and does not become "the difficulty you played last". It is gone before the lab you pick is started.
 
-Some cards keep their still picture: Evo's four starts, Reversi's opponents, Skatepark's park, a scene you wrote yourself, and i4sim's own screen for choosing a floor. The same goes for any lab whose preview cannot start, so a fault there costs you a moving picture and nothing more.
+Some cards keep their still picture: Evo's four starts, Reversi's opponents, Skatepark's park, a scene you wrote yourself, i4sim's NEW FLOOR and its own screen for choosing a floor. The same goes for any lab whose preview cannot start, so a fault there costs you a moving picture and nothing more.
 
 ## When nobody is there
 

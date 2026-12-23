@@ -22,10 +22,11 @@ i4sim is a factory seen from above. Small vehicles carry products from one stati
 
 Subpages:
 
+- Your own floor: [Drawing a floor](I4sim-editor) · [Keeping your floors](I4sim-floors)
 - The game: [Playing i4sim](I4sim-playing) · [Breaking things on purpose](I4sim-disruptions) · [Two runs side by side](I4sim-comparison) · [The run report](I4sim-run-report) · [Command line](I4sim-command-line) · [Blueprints](I4sim-blueprints)
 - The factory: [From order to product](I4sim-production) · [How a mover moves](I4sim-motion) · [Keeping movers apart](I4sim-safety)
 - Traffic: [Traffic policies](I4sim-traffic) · [Passing head-on](I4sim-passing) · [Parking and leaving](I4sim-parking) · [When a mover gets stuck](I4sim-stalls)
-- The code: [How i4sim is built](I4sim-architecture) · [Changing i4sim](I4sim-changing) · [Differences and open points](I4sim-differences) · [Tests](I4sim-tests) · [Cards](I4sim-docs-cards)
+- The code: [How i4sim is built](I4sim-architecture) · [Changing i4sim](I4sim-changing) · [Changing the floor of a run](I4sim-floor-change) · [Differences and open points](I4sim-differences) · [Tests](I4sim-tests) · [Cards](I4sim-docs-cards)
 
 ## What happens on the floor
 
@@ -45,7 +46,7 @@ Start i4sim from the [launcher](Launcher), or directly:
 ./build/kinetra_i4sim --blueprint labs/i4sim/blueprints/3840x2400.json --ticks 1000000 --output /tmp/i4sim-results
 ```
 
-The first shows a page of cards to choose a floor from, the second starts one floor at once, and the third computes 5,000 simulated seconds without opening a window. The [quick start](Project-overview#quick-start) tells how to build; every build needs nlohmann JSON 3.11 or later. All options are on [the command line](I4sim-command-line).
+The first shows cards to choose a floor from, or to [draw one yourself](I4sim-editor), the second starts one floor at once, and the third computes 5,000 simulated seconds without opening a window. The [quick start](Project-overview#quick-start) tells how to build; every build needs nlohmann JSON 3.11 or later. All options are on [the command line](I4sim-command-line).
 
 ## Controls
 
@@ -53,7 +54,7 @@ Drag to move the floor, click a mover or a station to look into it, and press RU
 
 ## On screen
 
-A strip at the bottom left shows the time, the pace and the contacts, and below them the settings. A selected mover has an inspector that says what it is doing and what it waits for. The toolbar at the top holds the settings, the report and the comparison. For anything else there is the `?` button: while it is on, everything you point at explains itself.
+A strip at the bottom left shows the time, the pace and the contacts, and below them the settings. A selected mover has an inspector that says what it is doing and what it waits for. The toolbar at the top holds the settings, the report, the comparison and EDIT, which opens the floor in [the editor](I4sim-editor). For anything else there is the `?` button: while it is on, everything you point at explains itself.
 
 [Playing i4sim](I4sim-playing#asking-why) shows how to find out why a mover stands still.
 
@@ -74,7 +75,7 @@ Steering cannot solve everything. Two movers that meet in a one-lane corridor ha
 - how movers [park and leave](I4sim-parking) without locking each other in;
 - how a mover [gets loose](I4sim-stalls) when it is stuck anyway.
 
-The *showcase scenes* on the first page of cards show six of these situations on a small floor, over and over again.
+The *showcase scenes* among the cards show six of these situations on a small floor, over and over again.
 
 ## A motion tick
 

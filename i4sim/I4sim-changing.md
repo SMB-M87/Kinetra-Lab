@@ -1,6 +1,6 @@
 # Changing i4sim
 
-You want to add a key, change a rule or introduce a new policy. This page tells where each kind of change goes, which test should notice it, and which properties of the code must stay true. Most of these come down to one thing: the same seed has to give the same factory, every time.
+This page tells where each kind of change goes, which test should notice it, and which properties of the code must stay true. Most of these come down to one thing: the same seed has to give the same factory, every time.
 
 ## Table of contents
 
@@ -24,7 +24,8 @@ You want to add a key, change a rule or introduce a new policy. This page tells 
 | Add a step to a motion tick | A type with `run`, in the right place of its list in `motion_step.h` | The golden lines |
 | Add a setting or policy | `MotionSettings`, the part that uses it, `configure_motion`, a menu row, and `scenario.cpp` | Cases in the simulation suite, and a showcase scene that shows it |
 | Add a setting to compare | A `CompareChoice`, with its name, its value and its card | `compare_tests.cpp` |
-| Add a field to blueprints | `blueprint.cpp` and the [blueprint guide](I4sim-blueprints) | The loader cases |
+| Add a field to blueprints | `blueprint.cpp`, `blueprint_format.cpp` and the [blueprint guide](I4sim-blueprints) | The loader cases, `floor_format_tests.cpp` |
+| Add an edit or a problem to [the editor](I4sim-editor) | `floor_edit.cpp` or `floor_problems.cpp`, its sentence in `floor_draft.cpp` | `kinetra_i4sim_floor` |
 
 Changing a field of a blueprint changes a file format. The five bundled originals stay as they are.
 
@@ -87,11 +88,11 @@ Calls on the controller that need a simulation require `loaded()`. After a load,
 
 A [snapshot](Shared-diagnostics#snapshots) stores a run so that it can go on later as if nothing had happened. It holds the blueprint, the seed and the settings, and after them everything that has changed while running.
 
-If you give a part a member that changes during a run, store it as well, in the part's `store_state()` ([state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/src/simulation/state.cpp)). You cannot forget it unnoticed: a test restores a run, lets both go on, and compares their complete state.
+If you give a part a member that changes during a run, store it as well, in the part's `store_state()` ([state.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/src/simulation/state.cpp)), and take it along to [a changed floor](I4sim-floor-change#invariants-and-contracts). You cannot forget it unnoticed: a test restores a run, lets both go on, and compares their complete state.
 
-What you add also changes the text of a snapshot, and the repository keeps one, [pinned.snapshot](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/tests/records/pinned.snapshot). A test reads it and must write back the same bytes, so the format never changes by accident. When you change it on purpose, raise two numbers, so that older snapshots are refused rather than misread: `snapshot_version` in `snapshot.h` and the one in `state_heading` ([snapshot.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/src/simulation/snapshot.cpp)). Then store the same scene again as the new file.
+What you add also changes the text of a snapshot, and the repository keeps one, [pinned.snapshot](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/tests/records/pinned.snapshot). A test reads it and must write back the same bytes, so the format never changes by accident. When you change it on purpose, raise the numbers in `snapshot.h` and in the state headings, for unchanged and changed floors, so that older snapshots are refused, not misread ([snapshot.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/src/simulation/snapshot.cpp)). Then store the same scene again as the new file.
 
-A stored run also carries a *fingerprint*, one number computed from what decides how it goes on. After restoring, the fingerprint has to match, or the snapshot is refused. Counts for the report are stored but are not part of the fingerprint. Disruptions are, once there is one.
+A stored run also carries a *fingerprint*, one number computed from what decides how it goes on. When it does not match after restoring, the snapshot is refused. Counts for the report are stored but are not part of the fingerprint. Disruptions are, once there is one.
 
 ## Pitfalls
 
@@ -101,6 +102,6 @@ A stored run also carries a *fingerprint*, one number computed from what decides
 
 **What is drawn later lies on top.** The order of drawing is the order of the layers.
 
-**No test knows how the picture should look.** To see whether a change in drawing is right, save a frame with the environment variable `I4SIM_CAPTURE` and compare.
+**No test knows how the picture should look.** Save a frame with the environment variable `I4SIM_CAPTURE` and compare.
 
 **Diagnostics cost time.** Forces and aids are computed only when shown. If you add one, make sure it can also be filled in while the factory is paused, as `RefillDiagnostics` does.
