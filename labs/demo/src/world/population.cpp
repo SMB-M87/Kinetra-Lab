@@ -107,7 +107,7 @@ void Population::command(std::size_t index, Vec2 destination, PassingAdapter &pa
     if (agent.active())
         passing.cancel(agent.body(), agents_);
     agent.retarget(destination);
-    if (agent.active())
+    if (agent.active() && showcase.directs(index))
         showcase.release(index);
 }
 

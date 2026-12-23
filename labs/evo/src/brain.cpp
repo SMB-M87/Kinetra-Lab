@@ -81,8 +81,9 @@ Attention attend(const float *genome, const Senses &senses, const Objects &objec
         score[j] = attention.leaning[j] * attention.leaning[j];
         attention.total += score[j];
     }
-    for (std::size_t j = 0; j < objects::slots; ++j)
-        attention.weight[j] = score[j] / attention.total;
+    if (attention.total > 0)
+        for (std::size_t j = 0; j < objects::slots; ++j)
+            attention.weight[j] = score[j] / attention.total;
     for (std::size_t j = 0; j < objects::slots; ++j)
         if (filled(objects[j]))
             for (std::size_t i = 0; i < objects::count; ++i)
@@ -155,7 +156,7 @@ void learn_attention(float *genome, const Senses &senses, const Objects &objects
         on_value += toward[i] * attention.value[i];
     std::array<float, objects::slots> on_match{};
     for (std::size_t j = 0; j < objects::slots; ++j) {
-        if (!filled(objects[j]))
+        if (!filled(objects[j]) || !(attention.leaning[j] > 0))
             continue;
         float on_object = 0;
         for (std::size_t i = 0; i < objects::count; ++i)

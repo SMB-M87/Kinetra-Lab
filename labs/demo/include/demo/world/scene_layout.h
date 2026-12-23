@@ -5,6 +5,7 @@
 #include "demo/world/showcase_scripts.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/physics.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -47,6 +48,20 @@ struct FollowPlan {
 
 using ScriptPlan = std::variant<ShuttlePlan, RoamPlan, FollowPlan>;
 
+struct EnterPlan {
+    std::size_t agents{};
+    kinetra::Aabb area{};
+    std::vector<kinetra::Vec2> stops{};
+    bool leave{true};
+};
+
+struct RulePlan {
+    float at{};
+    float every{};
+    std::uint64_t times{};
+    EnterPlan enter{};
+};
+
 struct SceneLayout {
     std::vector<Wall> walls;
     kinetra::Vec2 player{-20, -12};
@@ -54,7 +69,12 @@ struct SceneLayout {
     float radius{0.55f};
     bool props{};
     std::optional<ScriptPlan> script;
+    std::vector<RulePlan> rules;
 };
+
+kinetra::Body agent_body(kinetra::Vec2 at, float radius);
+
+std::vector<kinetra::Body> scene_walls(const SceneLayout &layout);
 
 Showcase build_showcase(const ScriptPlan &plan, std::size_t agents, std::uint32_t seed);
 
