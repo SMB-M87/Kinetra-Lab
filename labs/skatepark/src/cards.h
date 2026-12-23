@@ -322,8 +322,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "skatepark.parks.hand_out",
             "Share",
             "Saves the chosen park as a file, in your downloads. Send that file to somebody else.",
-            "The file holds the parts and the start, and opens on every phone and computer that has "
-            "Skatepark.",
+            "It holds the parts and the start, and opens on any phone or computer with Skatepark.",
             "Send a friend your park and ask which line they like most.",
             "labs/skatepark/docs/cards.md#your-parks",
         },
@@ -378,8 +377,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
         kinetra::ui::ExplainCard{
             "skatepark.parks.panel",
             "Your parks",
-            "Here you save the park in the builder and open, rename, copy, share or remove the parks you "
-            "kept.",
+            "Here you save the park you build, and open, rename, copy, share or remove your parks.",
             "They are files on this device, or in this browser when you play on a web page.",
             "Save a park before you try something wild in it.",
             "labs/skatepark/docs/cards.md#your-parks",
