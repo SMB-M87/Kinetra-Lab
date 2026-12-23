@@ -319,6 +319,14 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "labs/skatepark/docs/cards.md#your-parks",
         },
         kinetra::ui::ExplainCard{
+            "skatepark.parks.hand_out",
+            "Share",
+            "Saves the chosen park as a file, in your downloads. Send that file to somebody else.",
+            "It holds the parts and the start, and opens on any phone or computer with Skatepark.",
+            "Send a friend your park and ask which line they like most.",
+            "labs/skatepark/docs/cards.md#your-parks",
+        },
+        kinetra::ui::ExplainCard{
             "skatepark.parks.keep",
             "Keep",
             "Saves the park under this name; ENTER does the same.",
@@ -359,9 +367,17 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "labs/skatepark/docs/cards.md#your-parks",
         },
         kinetra::ui::ExplainCard{
+            "skatepark.parks.open_file",
+            "Open a file",
+            "Opens a park file that somebody gave you, and keeps it with your parks.",
+            "Nothing of yours is replaced; a park with a name you already have gets a number behind it.",
+            "On a computer you can also drop the file on this window.",
+            "labs/skatepark/docs/cards.md#your-parks",
+        },
+        kinetra::ui::ExplainCard{
             "skatepark.parks.panel",
             "Your parks",
-            "Here you save the park in the builder and open, rename, copy or remove the parks you kept.",
+            "Here you save the park you build, and open, rename, copy, share or remove your parks.",
             "They are files on this device, or in this browser when you play on a web page.",
             "Save a park before you try something wild in it.",
             "labs/skatepark/docs/cards.md#your-parks",
@@ -484,6 +500,14 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "Shows the graph of how long each frame took.",
             "A steady line under 17 ms is 60 pictures a second; a spike is a late one.",
             "Turn it on and ride through the bowl.",
+            "labs/skatepark/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "skatepark.settings.gif_button",
+            "GIF",
+            "Saves the last ten seconds on screen as a GIF; F9 does the same.",
+            "The lab keeps those frames while you ride, so you press after a good trick, not before it.",
+            "Press it and read in the note where the file is.",
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

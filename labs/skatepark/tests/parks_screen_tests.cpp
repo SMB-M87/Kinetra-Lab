@@ -1,5 +1,4 @@
-#include "kinetra_lab/testing/touch_session.h"
-#include "parks_helpers.h"
+#include "parks_player.h"
 
 #include "skatepark/offers.h"
 #include "skatepark/presentation/build_mode.h"
@@ -8,6 +7,7 @@
 #include "skatepark/presentation/session.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/view/ui/touch_target.h>
 
 #include <doctest/doctest.h>
 
@@ -25,163 +25,10 @@ using skatepark::ParksButton;
 using skatepark::ParksPage;
 using skatepark::ParksPress;
 using skatepark::testing::field;
-using skatepark::testing::field_start;
 using skatepark::testing::kept_field;
 using skatepark::testing::MoodyStore;
-
-namespace {
-
-constexpr Vec2 desktop{1280, 800}, phone{390, 844}, phone_on_its_side{844, 390}, small_phone{320, 568};
-constexpr std::array screens{desktop, phone, phone_on_its_side, small_phone};
-
-enum class Way { keys, pad, mouse, finger };
-constexpr std::array ways{Way::keys, Way::pad, Way::mouse, Way::finger};
-
-struct Player {
-    explicit Player(Way by = Way::keys, Vec2 viewport = desktop,
-                    std::shared_ptr<MoodyStore> kept = std::make_shared<MoodyStore>())
-        : way(by), store(std::move(kept)), guide(memory(store)),
-          session(skatepark::create_session(field(), field_start, guide)), touch{*session, {}} {
-        touch.camera.viewport = viewport;
-        touch.frames();
-        tap(Key::b);
-    }
-
-    static std::shared_ptr<kinetra_lab::GuideMemory> memory(const std::shared_ptr<MoodyStore> &store) {
-        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
-        guide->store = store;
-        return guide;
-    }
-
-    const skatepark::ParksScreen &parks() const { return session->parks(); }
-    const skatepark::ParksPicture &picture() const { return parks().picture(); }
-
-    void tap(Key key) {
-        touch.input.press(key);
-        touch.frames(1);
-        touch.input.release(key);
-        touch.frames(1);
-    }
-    void point_and_press(Vec2 at) {
-        if (way == Way::finger) {
-            touch.input.touch_tap(7, at);
-            touch.frames(2);
-            return;
-        }
-        touch.input.move_to(at);
-        touch.frames(2);
-        touch.input.click();
-        touch.frames(2);
-    }
-    const skatepark::ParksCell &cell(ParksPress press) const {
-        const auto found = std::ranges::find(picture().cells, press, &skatepark::ParksCell::press);
-        REQUIRE_MESSAGE(found != picture().cells.end(), "no such cell");
-        return *found;
-    }
-    bool offers(ParksButton button) const {
-        return std::ranges::find(picture().cells, ParksPress{button}, &skatepark::ParksCell::press) !=
-               picture().cells.end();
-    }
-    void press(ParksPress wanted) {
-        REQUIRE(parks().visible());
-        if (way == Way::mouse || way == Way::finger) {
-            point_and_press(cell(wanted).rect.center());
-            return;
-        }
-        const bool pad = way == Way::pad;
-        for (int taps = 0; taps < 60 && parks().focus() != wanted; ++taps) {
-            const auto &to = cell(wanted);
-            const auto &on = cell(parks().focus().value());
-            if (on.line != to.line)
-                tap(on.line < to.line ? (pad ? Key::pad_down : Key::down) : (pad ? Key::pad_up : Key::up));
-            else
-                tap(on.rect.left() < to.rect.left() ? (pad ? Key::pad_right : Key::right)
-                                                    : (pad ? Key::pad_left : Key::left));
-        }
-        REQUIRE(parks().focus() == wanted);
-        tap(pad ? Key::pad_a : Key::enter);
-    }
-    void press(ParksButton button) { press(ParksPress{button}); }
-    bool types() const { return way == Way::keys || way == Way::mouse; }
-    void name(std::string_view name) {
-        if (!types())
-            return;
-        REQUIRE(parks().page() == ParksPage::name);
-        while (!parks().typed().empty())
-            tap(Key::backspace);
-        touch.input.type(name);
-        touch.frames(1);
-        if (way == Way::keys)
-            tap(Key::enter);
-        else
-            press(ParksButton::keep);
-    }
-    void open_parks() {
-        if (way == Way::keys) {
-            tap(Key::p);
-        } else {
-            const auto at = static_cast<std::size_t>(
-                std::ranges::find(skatepark::bar_actions, skatepark::BuildAction::parks) -
-                skatepark::bar_actions.begin());
-            if (way == Way::pad) {
-                if (!session->build().focus()) {
-                    tap(Key::pad_b);
-                    tap(Key::pad_down);
-                }
-                while (session->build().focus()->index != at)
-                    tap(Key::pad_right);
-                tap(Key::pad_a);
-            } else {
-                point_and_press(session->build().layout().actions.at(at).center());
-            }
-        }
-        REQUIRE(parks().visible());
-        touch.frames(static_cast<int>(parks().shelf().parks().size()) + 2);
-    }
-    void choose(std::string_view entry) {
-        const auto &all = parks().shelf().parks();
-        const auto found = std::ranges::find(all, entry, &skatepark::ShelfPark::entry);
-        const auto row = found == all.end() ? 0 : static_cast<std::size_t>(found - all.begin()) + 1;
-        for (int page = 0; page < 40 && row < picture().first; ++page)
-            press(ParksButton::up);
-        for (int page = 0; page < 40 && row >= picture().first + picture().shown; ++page)
-            press(ParksButton::down);
-        press({ParksButton::park, row});
-        CHECK(parks().selected() == (row == 0 ? "" : entry));
-    }
-    void build_something(int tool = 4) {
-        if (parks().visible())
-            press(ParksButton::back);
-        const auto before = session->park();
-        while (static_cast<int>(session->build().tool()) != tool)
-            tap(Key::e);
-        for (int tries = 0; tries < 60 && session->park() == before; ++tries) {
-            tap(Key::space);
-            tap(tries % 7 < 4 ? Key::up : Key::left);
-        }
-        REQUIRE(session->park() != before);
-    }
-    void leave() {
-        touch.input.tap(Key::control);
-        touch.frames(2);
-        const auto &entries = session->explained().entries();
-        const auto launcher =
-            std::ranges::find(entries, "skatepark.settings.launcher", &kinetra::ui::ExplainEntry::card);
-        REQUIRE(launcher != entries.end());
-        const Vec2 at = launcher->rect.center();
-        const auto used = std::exchange(way, way == Way::finger ? Way::finger : Way::mouse);
-        point_and_press(at);
-        way = used;
-    }
-
-    Way way;
-    std::shared_ptr<MoodyStore> store;
-    std::shared_ptr<kinetra_lab::GuideMemory> guide;
-    std::unique_ptr<skatepark::RideSession> session;
-    kinetra_lab::testing::TouchSession touch;
-};
-
-}
+using namespace skatepark::testing;
+using Player = skatepark::testing::ParksPlayer;
 
 TEST_CASE("Every way of operating saves, opens again, renames, copies and removes a park" *
           doctest::test_suite("long")) {
@@ -788,6 +635,70 @@ TEST_CASE("The settings panel and explain mode hold the parks, and no press reac
     player.touch.frames(2);
     player.touch.tap_help();
     CHECK(player.parks().typed().empty());
+}
+
+TEST_CASE("GIF lies clear of the parks, and a press on it changes nothing in them on any page") {
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown);
+    for (const auto way : {Way::mouse, Way::finger})
+        for (const Vec2 viewport : {desktop, phone, small_phone, Vec2{568, 320}}) {
+            CAPTURE(int(way));
+            CAPTURE(viewport.x);
+            Player player(way, viewport);
+            player.open_parks();
+            const auto press_gif = [&] {
+                const auto reach = kinetra::ui::touch_target(gif);
+                for (const auto &cell : player.picture().cells) {
+                    CAPTURE(cell.label);
+                    CHECK_FALSE(kinetra_lab::testing::covers(cell.rect, reach));
+                }
+                const auto page = player.parks().page();
+                const auto focus = player.parks().focus();
+                const auto selected = player.parks().selected(), typed = player.parks().typed();
+                const auto files = player.store->entries().size();
+                const auto park = player.session->park();
+                CHECK_FALSE(player.guide->gif->take());
+                player.point_and_press(gif.center());
+                CHECK(player.guide->gif->take());
+                CHECK_FALSE(player.guide->gif->take());
+                CHECK(player.parks().visible());
+                CHECK(player.parks().page() == page);
+                CHECK(player.parks().focus() == focus);
+                CHECK(player.parks().selected() == selected);
+                CHECK(player.parks().typed() == typed);
+                CHECK(player.store->entries().size() == files);
+                CHECK(player.session->build().open());
+                CHECK(player.session->park() == park);
+            };
+            press_gif();
+            if (way == Way::mouse) {
+                player.press(ParksButton::save_as);
+                REQUIRE(player.parks().page() == ParksPage::name);
+                player.touch.input.type("Bowl");
+                player.touch.frames(1);
+                press_gif();
+                CHECK(player.parks().typed() == "Bowl");
+                player.press(ParksButton::cancel);
+            }
+            player.build_something();
+            player.leave();
+            REQUIRE(player.parks().page() == ParksPage::question);
+            press_gif();
+            CHECK(player.session->request() == kinetra::SessionRequest::none);
+        }
+}
+
+TEST_CASE("F9 while a park's name is typed leaves the name as it is") {
+    Player player;
+    player.open_parks();
+    player.press(ParksButton::save_as);
+    player.touch.input.type("Bowl");
+    player.touch.frames(1);
+    player.tap(Key::f9);
+    CHECK(player.parks().page() == ParksPage::name);
+    CHECK(player.parks().typed() == "Bowl");
+    player.touch.input.type("s");
+    player.touch.frames(1);
+    CHECK(player.parks().typed() == "Bowls");
 }
 
 TEST_CASE("A park without any floor cannot be saved and says why, and it stays in the builder") {
