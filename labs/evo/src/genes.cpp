@@ -95,11 +95,11 @@ void validate(const GrowthSettings &settings) {
 }
 
 float grown_size(const GrowthSettings &settings, float grown_up) {
-    return settings.smallest + (1 - settings.smallest) * grown_up;
+    return kinetra::lerp(settings.smallest, 1.f, grown_up);
 }
 
 BodyScale young(BodyScale scale, const GrowthSettings &settings, float grown_up) {
-    const float pace = settings.slowest + (1 - settings.slowest) * grown_up;
+    const float pace = kinetra::lerp(settings.slowest, 1.f, grown_up);
     scale.grown = grown_size(settings, grown_up);
     scale.speed *= pace;
     scale.forward *= pace;
