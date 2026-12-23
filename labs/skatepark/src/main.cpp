@@ -23,6 +23,8 @@
 
 namespace {
 
+constexpr int most_riders = 16;
+
 void print_parts(const skatepark::Park &park) {
     for (const auto &part : park) {
         std::cout << skatepark::name(part.kind) << ": " << skatepark::name(part.surface) << ", at "
@@ -70,7 +72,7 @@ void control(const skatepark::Park &park, std::uint16_t port, const std::optiona
 int main(int argc, char **argv) {
     try {
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
-        int frames = 0;
+        int frames = 0, riders = 0;
         bool parts = false;
         std::optional<std::string> data;
         kinetra_lab::ControlOptions control_options;
@@ -82,6 +84,9 @@ int main(int argc, char **argv) {
                 parts = true;
             else if (option == "--frames" && i + 1 < arguments.size())
                 frames = kinetra_lab::number_argument<int>(arguments[++i], "Invalid frame count", 1);
+            else if (option == "--riders" && i + 1 < arguments.size())
+                riders = kinetra_lab::number_argument<int>(arguments[++i], "Invalid number of riders", 1,
+                                                           most_riders);
             else if (option == "--data" && i + 1 < arguments.size()) {
                 data = arguments[++i];
             } else if (i + 1 < arguments.size() &&
@@ -90,19 +95,20 @@ int main(int argc, char **argv) {
                         kinetra_lab::record_argument(option, arguments[i + 1], record_options)))
                 ++i;
             else
-                throw std::invalid_argument("Usage: kinetra_skatepark [--parts | --frames N] "
+                throw std::invalid_argument("Usage: kinetra_skatepark [--parts | [--frames N] [--riders N]] "
                                             "[--data DIR|memory] " +
                                             std::string(kinetra_lab::control_usage) + ' ' +
                                             std::string(kinetra_lab::record_usage) + ' ' +
                                             std::string(kinetra_lab::log_usage));
         }
-        if (parts && frames)
-            throw std::invalid_argument("--parts prints without a window: it takes no --frames");
+        if (parts && (frames || riders))
+            throw std::invalid_argument(
+                "--parts prints without a window: it takes no --frames and no --riders");
         const bool headless = control_options.port || record_options.replay;
         kinetra_lab::check_record_options(record_options, control_options.port.has_value());
-        if (headless && (parts || frames || data))
+        if (headless && (parts || frames || riders || data))
             throw std::invalid_argument("--control-port and --replay run without a window: they take no "
-                                        "--parts, --frames or --data");
+                                        "--parts, --frames, --riders or --data");
         const auto park = skatepark::reference_park();
         if (record_options.replay)
             return replay(park, record_options, log_options);
@@ -116,8 +122,9 @@ int main(int argc, char **argv) {
         }
 #ifdef SKATEPARK_RUNTIME
         kinetra_lab::RunLog run_log(log_options, "skatepark", 0, std::cerr);
-        run_log.log().info("skatepark.run", "configuration",
-                           {{"mode", "window"}, {"parts", park.size()}, {"frames", frames}});
+        run_log.log().info(
+            "skatepark.run", "configuration",
+            {{"mode", "window"}, {"parts", park.size()}, {"frames", frames}, {"riders", riders}});
         kinetra::Runtime runtime("Skatepark", kinetra_lab::window_width, kinetra_lab::window_height,
                                  &run_log.log());
         const auto store = kinetra_lab::run_store(data);
@@ -125,7 +132,8 @@ int main(int argc, char **argv) {
                                         .store = store,
                                         .log = &run_log.log()};
         launcher::run_alone(runtime, launcher::Variant::skatepark, options,
-                            skatepark::create_session(park, skatepark::reference_start(), options.guide),
+                            skatepark::create_session(park, skatepark::reference_start(), options.guide,
+                                                      static_cast<std::size_t>(riders)),
                             frames);
         run_log.log().info("skatepark.run", "ended", {});
 #else
