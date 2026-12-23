@@ -105,6 +105,9 @@ class Simulation {
     bool disrupted(DisruptionKind kind, std::size_t target) const;
     const std::vector<AppliedDisruption> &disruptions() const { return disruptions_; }
     const std::vector<ScheduledDisruption> &scheduled() const { return scheduled_; }
+    std::span<const ScheduledDisruption> still_scheduled() const {
+        return std::span(scheduled_).subspan(next_scheduled_);
+    }
     const std::vector<FloorChange> &floor_changes() const { return floor_changes_; }
     friend Simulation changed_floor(const Simulation &simulation, Blueprint floor);
     GoalResult move_to(std::size_t index, Vec2 destination);
