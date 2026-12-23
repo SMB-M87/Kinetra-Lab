@@ -477,6 +477,26 @@ TEST_CASE("a field and the hand give as much food in the deepest winter as witho
     }
 }
 
+TEST_CASE("smoke smothers the pieces of a season, not those that the season refuses (#632)") {
+    auto settings = camp_ground();
+    settings.food_per_second = 120;
+    settings.smelt_seconds = 1000;
+    settings.smoke_reach = 1000;
+    settings.climate = {true, 40, 1, 1e6f};
+    auto world = with_camp(settings, {here, true, false, true});
+    run(world, 1);
+    REQUIRE(world.camps()[0].kiln->working);
+    const auto lying = world.food().size();
+    double before = 0;
+    for (const double season : {1.5, 1.5, 0.5, 0.5}) {
+        run(world, 10 * 60);
+        const auto smothered = static_cast<double>(world.tally().smothered);
+        CHECK(smothered - before == doctest::Approx(season * 1200).epsilon(0.08));
+        before = smothered;
+    }
+    CHECK(world.food().size() == lying);
+}
+
 TEST_CASE("a stored world with a ground goes on as the world that ran on (#632)") {
     for (const auto mode : {evo::GroundMode::watch, evo::GroundMode::on})
         for (const auto habitat : evo::all_habitats) {

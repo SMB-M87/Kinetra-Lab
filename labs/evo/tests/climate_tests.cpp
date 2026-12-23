@@ -576,3 +576,205 @@ TEST_CASE("the mean richness of an area counts each of its cells once (#632)") {
     CHECK(ground.mean_richness(area) == doctest::Approx(1 - 0.25f / 4));
     CHECK(ground.mean_richness({{1, 1}, {2, 2}}) == 0.5f);
 }
+
+TEST_CASE("the maze stands at 1.2 when the meadow is leanest, and a season repeats every 320 units and every "
+          "year, however far (#632)") {
+    const evo::Climate climate(seasons(), per_second);
+    const auto middle_of = [](evo::Region region) { return evo::region_place(region).area.center(); };
+    CHECK(climate.season(ticks_of(900), middle_of(evo::Region::meadow)) == doctest::Approx(0.5));
+    CHECK(climate.season(ticks_of(900), middle_of(evo::Region::maze)) == doctest::Approx(1.2).epsilon(1e-4));
+    CHECK(climate.season(ticks_of(300), middle_of(evo::Region::maze)) == doctest::Approx(0.8).epsilon(1e-4));
+    const auto year = ticks_of(1200);
+    for (const std::uint64_t tick : {0u, 1u, 17999u, 18000u, 40000u, 71999u})
+        for (const float y : {-160.f, 0.f, 80.f}) {
+            CAPTURE(tick);
+            CAPTURE(y);
+            const float near = climate.season(tick, {0, y});
+            CHECK(climate.season(tick + year * 1'000'000'000, {0, y}) == near);
+            CHECK(climate.season(tick, {0, y + 320 * 3000}) == near);
+            CHECK(climate.season(tick, {0, y - 320 * 3000}) == near);
+        }
+}
+
+TEST_CASE("a year without a swing gives piece for piece as much food as no seasons (#632)") {
+    const auto plain = tall_meadow();
+    auto level = plain;
+    level.climate = seasons(7, 0, 13);
+    evo::World without(plain, 5, {}), with(level, 5, {});
+    for (int tick = 0; tick < 20 * per_second; ++tick) {
+        without.tick();
+        with.tick();
+        REQUIRE(with.food().size() == without.food().size());
+    }
+    CHECK(with.food().size() >= 1199);
+}
+
+TEST_CASE("food follows the season on top of a drought and of the live share of the food (#632)") {
+    constexpr float year = 8;
+    constexpr std::array<std::uint32_t, 5> seeds{1, 2, 3, 4, 5};
+    auto settings = tall_meadow();
+    settings.food_per_second = 240;
+    settings.climate = seasons(year, 1, 1e6f);
+    for (const bool drought : {false, true})
+        for (const float share : {1.f, 2.f}) {
+            CAPTURE(drought);
+            CAPTURE(share);
+            std::array<double, 4> fallen{};
+            for (const auto seed : seeds) {
+                evo::World world(settings, seed, {});
+                auto rules = world.rules();
+                rules.food_share = share;
+                world.set_rules(rules);
+                if (drought)
+                    REQUIRE(world.start_drought());
+                for (auto &quarter : fallen) {
+                    const auto food = food_in(world, year / 4);
+                    quarter += food.south + food.north;
+                }
+            }
+            const double usual = 240. * static_cast<double>(year) / 4 * seeds.size() *
+                                 static_cast<double>(share) *
+                                 (drought ? static_cast<double>(settings.drought_factor) : 1);
+            CHECK(fallen[0] == doctest::Approx(1.5 * usual).epsilon(0.1));
+            CHECK(fallen[1] == doctest::Approx(1.5 * usual).epsilon(0.1));
+            CHECK(fallen[2] == doctest::Approx(0.5 * usual).epsilon(0.1));
+            CHECK(fallen[3] == doctest::Approx(0.5 * usual).epsilon(0.1));
+        }
+}
+
+TEST_CASE("a patch in a wall waits for its season as one in the open does (#632)") {
+    auto settings = evo::with_patches(bare(1, 0));
+    settings.habitat = evo::Habitat::regions;
+    settings.start = evo::Region::maze;
+    settings.half_extents = {32, 32};
+    settings.food_patches = 1;
+    settings.patch_radius = 1;
+    settings.patch_pieces = 1000;
+    settings.food_per_second = 60;
+    const auto text = stored(evo::World(settings, 4, still()));
+    const auto open = evo::World(settings, 4, still()).patches()[0].center;
+    const auto at = evo::region_place(evo::Region::maze).start;
+    const auto walls = evo::region_stone_walls(kinetra::Aabb{at, at}.expanded({32, 32}));
+    const auto wide = std::ranges::find_if(walls, [&](const kinetra::Aabb &wall) {
+        return std::min(wall.half_extents().x, wall.half_extents().y) > settings.patch_radius;
+    });
+    REQUIRE(wide != walls.end());
+    const auto line = [](kinetra::Vec2 center) {
+        return "\npatches 1\na " + hex(center.x) + ' ' + hex(center.y);
+    };
+    const auto grown = [&](kinetra::Vec2 center, const evo::ClimateSettings &climate) {
+        auto rules = settings;
+        rules.climate = climate;
+        auto world = restored(changed(text, line(open), line(center)), rules);
+        run(world, per_second);
+        REQUIRE(world.patches()[0].center == center);
+        return world.patches()[0].grown;
+    };
+    for (const auto center : {open, wide->center()}) {
+        CAPTURE(center.x);
+        CAPTURE(center.y);
+        const auto winter = seasons(1e6f, 1, center.y / 1.5f);
+        REQUIRE(evo::Climate(winter, per_second).season(0, center) < 0.001f);
+        CHECK(grown(center, {}) >= 59);
+        CHECK(grown(center, winter) <= 4);
+    }
+}
+
+TEST_CASE("in every habitat a world with seasons is the same with a watched ground as without one (#632)") {
+    for (const auto habitat : evo::all_habitats) {
+        CAPTURE(evo::habitat_name(habitat));
+        evo::WorldSettings settings;
+        settings.habitat = habitat;
+        settings.settling = true;
+        settings.founders = 16;
+        settings.climate = seasons(12, 0.8f, 50);
+        auto watching = settings;
+        watching.ground.mode = evo::GroundMode::watch;
+        const std::vector<evo::Founder> founders{{evo::testing::chaser(), 0}};
+        evo::World alone(settings, 6, founders), watched(watching, 6, founders);
+        for (int second = 0; second < 15; ++second) {
+            run(alone, per_second);
+            run(watched, per_second);
+            REQUIRE(evo::testing::pulse(alone) == evo::testing::pulse(watched));
+        }
+        CHECK(alone.tally().eaten > 0);
+        CHECK(watched.ground()->survey().worn > 0);
+        CHECK(watched.ground()->state().barren == 0);
+    }
+}
+
+TEST_CASE(
+    "a stored cell of the large world goes on toward its own place's richness, from ordinary ground too "
+    "(#632)") {
+    auto settings = large_world();
+    settings.founders = 1;
+    settings.settling = false;
+    settings.food_at_start = 0;
+    settings.food_per_second = 0;
+    settings.ground.mode = evo::GroundMode::on;
+    settings.ground.feet = 0;
+    const auto cell = [](kinetra::Vec2 point) {
+        return "g " + std::to_string(static_cast<int>(std::floor(point.x / 8))) + ' ' +
+               std::to_string(static_cast<int>(std::floor(point.y / 8))) + ' ' + hex(1) + '\n';
+    };
+    const auto text = changed(stored(evo::World(settings, 3, still())), "\nground 0\n",
+                              "\nground 2\n" + cell(rift) + cell(maze));
+    auto world = restored(text, {});
+    CHECK(stored(world) == text);
+    CHECK(world.ground()->richness(maze) == 1);
+    CHECK(world.ground()->richness(rift) == 1);
+    CHECK(world.ground()->survey().worn == 1);
+    CHECK(world.ground()->survey().fed == 1);
+    run(world, 60 * per_second);
+    CHECK(world.ground()->richness(maze) == doctest::Approx(0.8).epsilon(1e-4));
+    CHECK(world.ground()->richness(rift) == doctest::Approx(1.05).epsilon(1e-4));
+    run(world, 61 * per_second);
+    CHECK(world.ground()->richness(maze) == 0.6f);
+    CHECK(world.ground()->state().cells.size() == 1);
+}
+
+TEST_CASE("a stored world keeps its own numbers of both layers, whatever the rules it is read with (#632)") {
+    auto settings = bare(1, 0);
+    settings.climate = seasons(35, 0.75f, 90);
+    settings.ground.mode = evo::GroundMode::watch;
+    settings.ground.places[2] = {1.25f, 0.5f};
+    settings.ground.river_reach = 9;
+    auto rules = bare(1, 0);
+    rules.climate = seasons(70, 0.25f, 45);
+    rules.ground.mode = evo::GroundMode::on;
+    rules.ground.recovery_seconds = 77;
+    const auto text = stored(evo::World(settings, 3, still()));
+    const auto world = restored(text, rules);
+    CHECK(world.settings().climate == settings.climate);
+    CHECK(world.settings().ground == settings.ground);
+    CHECK(stored(world) == text);
+}
+
+TEST_CASE("an observatory gives no season to a tribe that died out, and no places to a small world (#632)") {
+    constexpr std::array<std::string_view, 1> schools{"meadow"};
+    for (const auto mode : evo::ground_modes) {
+        CAPTURE(evo::ground_mode_name(mode));
+        auto settings = bare(3, 0);
+        settings.lifespan = 5;
+        settings.climate = seasons(100);
+        settings.ground.mode = mode;
+        evo::World world(settings, 7, still());
+        Lines sink;
+        evo::Observatory observatory(sink, world, schools);
+        for (int tick = 0; tick < 61 * per_second; ++tick) {
+            world.tick();
+            observatory.observe(world);
+        }
+        observatory.close(world);
+        REQUIRE(world.creatures().empty());
+        const auto tribes = sink.of("tribe");
+        REQUIRE_FALSE(tribes.empty());
+        CHECK(tribes.front().find("\"season\":null") != std::string::npos);
+        CHECK(sink.of("place").empty());
+        CHECK(sink.of("world").empty() == (mode == evo::GroundMode::off));
+        const auto &about = sink.files.at("run.json").front();
+        CHECK(about.find("\"seasons\":{") != std::string::npos);
+        CHECK(about.find("\"places\"") == std::string::npos);
+        CHECK(about.find("river_reach") == std::string::npos);
+    }
+}
