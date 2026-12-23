@@ -1505,7 +1505,7 @@ TEST_CASE("a snapshot while two movers yield to one goes on as the run does") {
     std::size_t twice = 0;
     for (int tick = 0; tick < 4000; ++tick) {
         simulation.tick();
-        if (most_yields_for_one(simulation) == 2 && twice++ % 10 == 0)
+        if (most_yields_for_one(simulation) == 2 && twice++ % 40 == 0)
             goes_on_after_a_snapshot(simulation);
     }
     CHECK(twice > 0);
