@@ -14,6 +14,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace capture {
 namespace {
@@ -22,10 +23,13 @@ constexpr std::array<std::string_view, 5> lab_names{"demo", "dotio", "i4sim", "e
 void add_cards(const kinetra::LaunchChoice &choice, const std::vector<kinetra::LaunchEntry> &entries,
                launcher::Variant variant, std::vector<StillCard> &cards) {
     for (const auto &entry : entries) {
-        if (entry.configuration)
-            cards.push_back({launcher::still_name(lab_names[static_cast<std::size_t>(variant)],
-                                                  choice.configurations.at(*entry.configuration)),
-                             variant, *entry.configuration});
+        if (entry.configuration) {
+            auto name = launcher::still_name(lab_names[static_cast<std::size_t>(variant)],
+                                             choice.configurations.at(*entry.configuration));
+            const bool paints_its_own = entry.preview && !launcher::still(name);
+            if (!paints_its_own)
+                cards.push_back({std::move(name), variant, *entry.configuration});
+        }
         add_cards(choice, entry.entries, variant, cards);
     }
 }

@@ -217,6 +217,10 @@ void check_card_stills(const kinetra::LaunchChoice &choice, std::string_view lab
             const auto name = launcher::still_name(lab, choice.configurations.at(*entry.configuration));
             CAPTURE(name);
             REQUIRE(entry.preview);
+            if (entry.name == "NEW FLOOR") {
+                CHECK_MESSAGE(!launcher::still(name), "i4sim paints this card itself");
+                continue;
+            }
             CHECK(entry.preview == launcher::still(name));
             CHECK(entry.preview->width() == 480);
             CHECK(entry.preview->height() == 270);
@@ -1894,8 +1898,10 @@ TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing,
             kinetra::Camera2D camera;
             camera.viewport = {640, 360};
             auto preview = registration.preview(camera, index);
-            const bool plays = (application == demo_row && index < demo::scenario_labels().size()) ||
-                               application == dotio_row || (application == i4sim_row && index > 0);
+            const bool plays =
+                (application == demo_row && index < demo::scenario_labels().size()) ||
+                application == dotio_row ||
+                (application == i4sim_row && index > 0 && configurations[index] != "NEW FLOOR");
             REQUIRE(static_cast<bool>(preview) == plays);
             if (!preview)
                 continue;
@@ -1955,7 +1961,7 @@ TEST_CASE("previews that play for seconds in the menu leave the run's store and 
     const auto before = options.store->entries();
     const auto played = play_every_preview(launcher::applications(options), 240);
     CHECK(played == demo::scenario_labels().size() + dotio::difficulty_names().size() +
-                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 1);
+                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 2);
     CHECK(options.store->entries() == before);
     CHECK(options.settings->writes() == 0);
 }
