@@ -1,0 +1,160 @@
+#include "evo/ground.h"
+
+#include <kinetra/simulation/collision_grid.h>
+#include <kinetra/simulation/random.h>
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <stdexcept>
+#include <utility>
+
+namespace evo {
+namespace {
+constexpr std::uint32_t ground_stream = 0x47524e44u;
+
+float worn_by_a_meal(const GroundSettings &settings, float food_per_second, kinetra::Vec2 half_extents) {
+    const float area = 4 * half_extents.x * half_extents.y;
+    const float in_a_cell = food_per_second * settings.cell * settings.cell / area;
+    return in_a_cell > 0 ? 1 / (settings.recovery_seconds * in_a_cell * settings.balance) : 0.f;
+}
+
+kinetra::GridCell grid_cell_of(std::pair<int, int> cell) {
+    return {.row = cell.second, .column = cell.first};
+}
+}
+
+std::string_view ground_mode_name(GroundMode mode) {
+    switch (mode) {
+    case GroundMode::off:
+        return "off";
+    case GroundMode::watch:
+        return "watch";
+    case GroundMode::on:
+        return "on";
+    }
+    throw std::invalid_argument("Unknown mode of the ground");
+}
+
+std::optional<GroundMode> ground_mode_named(std::string_view name) {
+    for (const auto mode : ground_modes)
+        if (name == ground_mode_name(mode))
+            return mode;
+    return std::nullopt;
+}
+
+void validate(const GroundSettings &settings) {
+    const auto within = [](float value, float least, float most) { return value >= least && value <= most; };
+    if (std::ranges::find(ground_modes, settings.mode) == ground_modes.end())
+        throw std::invalid_argument("Unknown mode of the ground");
+    if (!(within(settings.cell, 1, 1024) && within(settings.balance, 0.01f, 100) &&
+          within(settings.recovery_seconds, 1, 1e6f) && within(settings.richest, 1, 100) &&
+          within(settings.feet, 0, 100) && within(settings.ash, 0, 100) && within(settings.smoke, 0, 100)))
+        throw std::invalid_argument("Invalid settings of the ground");
+}
+
+GroundPlace ground_place(kinetra::Vec2) {
+    return {};
+}
+
+Ground::Ground(const GroundSettings &settings, float food_per_second, kinetra::Vec2 half_extents,
+               std::uint32_t seed)
+    : Ground(settings, food_per_second, half_extents,
+             GroundState{{}, 0, std::mt19937(seed + ground_stream)}) {
+}
+
+Ground::Ground(const GroundSettings &settings, float food_per_second, kinetra::Vec2 half_extents,
+               GroundState state)
+    : settings_(settings), meal_(worn_by_a_meal(settings, food_per_second, half_extents)),
+      second_(1 / settings.recovery_seconds), state_(std::move(state)) {
+}
+
+Ground::Cell Ground::cell_at(kinetra::Vec2 point) const {
+    const auto cell = kinetra::grid_cell(point, settings_.cell);
+    return {cell.column, cell.row};
+}
+
+GroundPlace Ground::own(Cell cell) const {
+    return ground_place(kinetra::grid_cell_center(grid_cell_of(cell), settings_.cell));
+}
+
+float Ground::richness(kinetra::Vec2 point) const {
+    const auto cell = cell_at(point);
+    const auto found = state_.cells.find(cell);
+    return found == state_.cells.end() ? own(cell).richness : found->second;
+}
+
+std::optional<std::size_t> Ground::choose(std::span<const kinetra::Vec2> places) {
+    float total = 0;
+    for (const auto place : places)
+        total += richness(place);
+    const auto ordinary = static_cast<float>(places.size());
+    const float draw = kinetra::uniform_unit(state_.random);
+    float left = draw * std::max(total, ordinary);
+    std::optional<std::size_t> last;
+    for (std::size_t index = 0; index < places.size(); ++index) {
+        const float rich = richness(places[index]);
+        if (left < rich)
+            return index;
+        left -= rich;
+        if (rich > 0)
+            last = index;
+    }
+    if (total >= ordinary && last)
+        return last;
+    ++state_.barren;
+    return std::nullopt;
+}
+
+void Ground::change(Cell cell, float amount) {
+    if (amount == 0)
+        return;
+    const float ordinary = own(cell).richness;
+    const auto at = state_.cells.try_emplace(cell, ordinary).first;
+    at->second = std::clamp(at->second + amount, 0.f, settings_.richest);
+    if (at->second == ordinary)
+        state_.cells.erase(at);
+}
+
+void Ground::enrich(kinetra::Vec2 point, float amount) {
+    change(cell_at(point), amount);
+}
+
+void Ground::wear(kinetra::Vec2 point, float amount) {
+    change(cell_at(point), -amount);
+}
+
+void Ground::smoke(kinetra::Vec2 kiln, float reach) {
+    const kinetra::Vec2 side{reach, reach};
+    const auto first = cell_at(kiln - side), last = cell_at(kiln + side);
+    for (int column = first.first; column <= last.first; ++column)
+        for (int row = first.second; row <= last.second; ++row) {
+            const auto center = kinetra::grid_cell_center({.row = row, .column = column}, settings_.cell);
+            if (kinetra::distance(center, kiln) <= reach)
+                change({column, row}, -second_ * settings_.smoke);
+        }
+}
+
+void Ground::recover() {
+    for (auto at = state_.cells.begin(); at != state_.cells.end();) {
+        const auto place = own(at->first);
+        const float step = second_ * place.recovery;
+        auto &rich = at->second;
+        rich = rich < place.richness ? std::min(place.richness, rich + step)
+                                     : std::max(place.richness, rich - step);
+        at = rich == place.richness ? state_.cells.erase(at) : std::next(at);
+    }
+}
+
+Ground::Survey Ground::survey() const {
+    Survey found;
+    for (const auto &[cell, rich] : state_.cells) {
+        const float ordinary = own(cell).richness;
+        found.worn += rich < ordinary ? 1u : 0u;
+        found.fed += rich > ordinary ? 1u : 0u;
+        found.poorest = std::min(found.poorest, rich);
+    }
+    return found;
+}
+
+}
