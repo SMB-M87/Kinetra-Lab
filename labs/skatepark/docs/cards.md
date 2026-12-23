@@ -467,6 +467,13 @@ why: A park that is gone cannot be brought back.
 try: Take the first answer when you are not sure.
 ```
 
+```card id=skatepark.parks.unsaved
+title: A park you did not save
+what: Skatepark kept what you built last time and did not save: go on with it, throw it away, or choose later.
+why: A park you saved under the same name stays as it was until you save again.
+try: Close Skatepark in the middle of building and start it again.
+```
+
 ## The settings panel
 
 ```card id=skatepark.settings.riders

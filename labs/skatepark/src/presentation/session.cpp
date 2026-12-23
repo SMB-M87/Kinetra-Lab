@@ -89,7 +89,8 @@ class ParkSession final : public RideSession {
                 std::size_t others)
         : park_(std::move(park)), extent_(park_extent(park_)), place_(park_scene(park_)),
           rider_(place_.scene, start), company_(others), model_(park_), surroundings_(surroundings(park_)),
-          build_(start), parks_(kinetra_lab::store_of(guide), guide ? guide->files : nullptr, park_, start),
+          build_(start), parks_(kinetra_lab::store_of(guide), guide ? guide->files : nullptr, park_, start,
+                                !guide || kinetra_lab::silent_of(guide)),
           motion_(rider_.state().board), figure_(place_.scene, rider_.state()),
           figure_motion_(figure_.pose()), memory_(guide),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
@@ -102,6 +103,7 @@ class ParkSession final : public RideSession {
     }
     ParkSession(const ParkSession &) = delete;
     ParkSession &operator=(const ParkSession &) = delete;
+    ~ParkSession() override { parks_.close({park_, build_.start()}); }
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         if (watch_) {
@@ -109,6 +111,7 @@ class ParkSession final : public RideSession {
             if (runs_every_due_tick())
                 watch_->run_every_due_tick();
             watch_->advance(elapsed, pointer, camera);
+            parks_.follow({park_, build_.start()}, elapsed);
             const auto wanted = watch_->request();
             const bool loses_changes = wanted != kinetra::SessionRequest::none && parks_.unsaved(park_);
             parks_.hear(pointer);
@@ -127,6 +130,7 @@ class ParkSession final : public RideSession {
         const bool modal = settings_.update(panels, camera);
         gif_.follow(settings_);
         const kinetra::Input input = gif_.left_for_game(settings_, panels);
+        parks_.follow({park_, build_.start()}, elapsed);
         if (const auto asked = settings_.request();
             asked != kinetra::SessionRequest::none && parks_.unsaved(park_)) {
             leaving_ = asked;
@@ -142,8 +146,11 @@ class ParkSession final : public RideSession {
             (live && (pressed || parks_pressed_ || (build_.open() && bar_pressed_))) ||
             (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input)));
         parks_.hear(pointer);
-        if (live && parks_.brought() && !parks_.visible())
-            parks_.show(park_, input, guide_.device());
+        if (live && parks_.brought() && !parks_.visible()) {
+            begun_ = true;
+            if (!parks_.offer(park_, input, guide_.device()))
+                parks_.show(park_, input, guide_.device());
+        }
         if (parks_.visible()) {
             if (live)
                 choose_park(input, camera.viewport);
@@ -170,6 +177,14 @@ class ParkSession final : public RideSession {
         const bool hops = ridden.stance == Stance::crouching && ridden.air_seconds < feel::trick_air_seconds;
         const bool in_a_trick = input.down(kinetra::Key::pad_b) && ridden.air_seconds > 0 && !hops &&
                                 ridden.stance != Stance::fallen;
+        const bool begins = !std::exchange(begun_, true);
+        if ((begins || (asked(RideAction::build) && !in_a_trick)) &&
+            parks_.offer(park_, input, guide_.device())) {
+            ride_sound_.framed(false);
+            light();
+            sound_.click_if(heard);
+            return;
+        }
         if (asked(RideAction::build) && !in_a_trick &&
             build_.enter({park_, place_, model_}, rider_.state(), camera_.view(), guide_.device(),
                          accessibility_->calm)) {
@@ -581,7 +596,7 @@ class ParkSession final : public RideSession {
     ParksScreen parks_;
     BarPress bar_pressed_{};
     Room room_{};
-    bool built_{}, let_go_{}, parks_pressed_{}, left_{};
+    bool built_{}, let_go_{}, parks_pressed_{}, left_{}, begun_{};
     kinetra::SessionRequest leaving_{};
     SkateboardModel board_;
     BoardMotion motion_;
