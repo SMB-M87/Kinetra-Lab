@@ -43,7 +43,7 @@ inline constexpr float landing_air_seconds = 0.08f;
 
 inline constexpr float bump_speed = 2.5f, bump_lean = 0.6f;
 inline constexpr float edge_catch_speed = 5.5f, edge_seen = 0.02f, edge_feeler = 0.02f;
-inline constexpr float edge_steepness = 0.7f, edge_facing = 0.35f;
+inline constexpr float edge_steepness = 0.7f, edge_facing = 0.35f, edge_tipping = 5;
 inline constexpr float edge_slowest = 0.3f, edge_back_share = 0.25f, edge_back_speed = 1;
 inline constexpr float lie_seconds = 1.2f;
 inline constexpr float hung_up_speed = 0.25f, hung_up_seconds = 1, hung_up_flatness = 0.5f,

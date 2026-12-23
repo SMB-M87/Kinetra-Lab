@@ -77,6 +77,10 @@ bool noses_down(const kinetra::RollingState &board, float travel) {
     return front != back && board.forward().z * travel < -feel::nose_down;
 }
 
+float nose_rise_rate(const kinetra::RollingState &board, float travel) {
+    return -kinetra::rotated(board.angular_velocity, kinetra::conjugate(board.rotation)).y * travel;
+}
+
 kinetra::Pose upright(const kinetra::RollingState &board) {
     const auto pose = board.pose();
     return {pose.position, pose.rotation * kinetra::rotation_about({1, 0, 0}, board.axle_lean.front())};
@@ -346,9 +350,7 @@ void Rider::move_weight(const RideControls &controls, kinetra::RollingControls &
         out.weight_speed = feel::tuck_speed;
         out.weight_acceleration = feel::pop_acceleration;
     } else if (holds_up(controls)) {
-        const float nose_up =
-            -kinetra::rotated(board.angular_velocity, kinetra::conjugate(board.rotation)).y * state_.travel;
-        const bool hollow = nose_up > feel::pump_turning;
+        const bool hollow = nose_rise_rate(board, state_.travel) > feel::pump_turning;
         if (hollow || !flat_under(board, feel::push_flatness)) {
             out.weight.z = hollow ? feel::pump_high : feel::pump_low;
             out.weight_speed = feel::pump_speed;
@@ -375,7 +377,8 @@ void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideC
     const bool rolls = state_.stance == Stance::riding || state_.stance == Stance::crouching;
     auto &board = state_.board;
     if (!rolls || state_.backing != 0 || grinding() ||
-        board.wheels_touching() < kinetra::RollingState::wheel_count)
+        board.wheels_touching() < kinetra::RollingState::wheel_count ||
+        nose_rise_rate(board, state_.travel) < -feel::edge_tipping)
         return;
     const float along = board.forward_speed() * state_.travel;
     const bool arrives = along > feel::edge_slowest || (holds_up(controls) && along > -feel::edge_slowest);

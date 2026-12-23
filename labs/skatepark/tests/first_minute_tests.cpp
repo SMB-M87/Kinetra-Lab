@@ -72,14 +72,41 @@ TEST_CASE(
             }
 }
 
-TEST_CASE("A rider who rolls faster into an edge than pushing goes still falls") {
-    for (const float height : {0.54f, 2.f}) {
-        CAPTURE(height);
-        Ride ride(with_an_edge(height));
-        ride.roll(7);
-        ride.go(1.5f);
-        CHECK(ride.rider.state().falls == 1);
+TEST_CASE(
+    "A rider stays on the board at an edge up to the catch speed, and a harder hit throws the rider off") {
+    for (const float height : {0.54f, 2.f})
+        for (const float past : {-0.5f, -0.2f, -0.05f, 0.1f, 0.2f, 0.5f, 1.f, 2.f})
+            for (const bool backwards : {false, true}) {
+                CAPTURE(height);
+                CAPTURE(past);
+                CAPTURE(backwards);
+                Ride ride(with_an_edge(height), {.place = {face - 1, 0}, .turn = backwards ? 4 : 0});
+                ride.roll((feel::edge_catch_speed + past) * (backwards ? -1.f : 1.f));
+                ride.go(1);
+                CHECK(ride.rider.state().falls == (past > 0 ? 1 : 0));
+            }
+}
+
+TEST_CASE("A rider pops from the ground onto a ledge and grinds along its edge") {
+    int grinds = 0;
+    for (const float speed : {3.5f, 4.f, 4.5f}) {
+        CAPTURE(speed);
+        Ride ride({ground(),
+                   {.kind = PartKind::ledge,
+                    .sizes = {{Size::length, 6}, {Size::width, 0.6f}, {Size::height, 0.4f}}}},
+                  {.place = {-5.5f, 0.3f}});
+        ride.roll(speed);
+        ride.go(0.25f, {.pop = true});
+        int grinding = 0;
+        for (int tick = 0; tick < 2 * feel::ticks_per_second; ++tick) {
+            ride.go(feel::tick_seconds);
+            grinding += ride.rider.grinding();
+        }
+        grinds += static_cast<float>(grinding) > feel::grind_seconds * feel::ticks_per_second;
+        CHECK(ride.at().x > -2);
+        CHECK(ride.rider.state().falls == 0);
     }
+    CHECK(grinds == 3);
 }
 
 TEST_CASE("The edges of the reference park's ground do not throw a rider who pushes into them") {
