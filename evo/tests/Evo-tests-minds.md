@@ -61,8 +61,6 @@ Lessons depend on the other labs, so no test pins them. What is tested is a rela
 
 Options that are off must be *completely* off: with one cell, or without the debug layers, the founder's code is the same to the byte. The flocking teacher does have a recorded fingerprint, because its rules do not come from another lab.
 
-Schools run on a thread. Two runs of one seed at once give the same founders, however the threads interleave. On the web page, which has no threads, the same work is done at once when it is asked for ([school_run_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/school_run_tests.cpp)).
-
 ## Habitat schools
 
 Here the teacher is evolution. A class must be repeatable and must choose the right graduate: the living grazer with the most children, the oldest of equals. An exam is tested with two creatures whose result is known beforehand: one that walks beats one that sits still ([graduates_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/graduates_tests.cpp)).

@@ -46,7 +46,7 @@ Whichever you use, make sure the test can fail. The crowd test for example runs 
 | Area | Files in `labs/evo/tests` | Page |
 | --- | --- | --- |
 | Senses, brains, minds | `brain_tests`, `mind_tests` | [Brains and schools](Evo-tests-minds) |
-| Schools and exams | `school_tests`, `school_run_tests`, `graduates_tests`, `trials_tests` | [Brains and schools](Evo-tests-minds) |
+| Schools and exams | `school_tests`, `graduates_tests`, `trials_tests` | [Brains and schools](Evo-tests-minds) |
 | The meadow, hunters, patches, the rift, tools | `world_tests`, `crowd_tests` | [The world](Evo-tests-world) |
 | Bodies, movement, ecology | `body_tests`, `movement_tests`, `plants_tests` | [The world](Evo-tests-world) |
 | Camps and crafts | `settling_tests` | [Camps, night and river](Evo-tests-settling) |
