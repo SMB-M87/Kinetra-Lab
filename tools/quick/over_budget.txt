@@ -192,9 +192,13 @@ kinetra_skatepark:Between two quarters a rider pumps over the coping both ways, 
 kinetra_skatepark:Every part on offer can stand in every turn, on the grid, and be built
 kinetra_skatepark:Every sunk part of the reference park stays, may be removed and comes back
 kinetra_skatepark:No part on offer can be put over a rider who then rides on inside it
+kinetra_skatepark:Riders ask for no more than a player's keys, buttons and stick can give
 kinetra_skatepark:Riders do not come to rest at the edge of a floor, where no way leads on
 kinetra_skatepark:Riders ride a small park without a fall, a collision or a long wait, with the controls of a rider
 kinetra_skatepark:Riders start on level ground, apart, each with room to roll
+kinetra_skatepark:Riders start where they can stand still, also between parts nobody drew
+kinetra_skatepark:The others' controls give a player the same ride in the whole park, trees and houses included
+kinetra_skatepark:Two separate floors both get riders, and a scrap of floor beside them gets none
 kinetra_skatepark_park_file:A broken, hostile or newer copy waits with words and without a park
 kinetra_skatepark_park_file:A damaged value is refused and names its place
 kinetra_skatepark_park_file:A hostile file is refused without a crash
@@ -203,14 +207,17 @@ kinetra_skatepark_park_file:A park of a newer version is not replaced, and a dam
 kinetra_skatepark_park_file:Any damaged byte gives a park or a message, never a crash
 kinetra_skatepark_park_file:Any place and size keeps its last bit
 kinetra_skatepark_park_file:Every park that is called ridable can also be built, at and near the limits of its sizes
+kinetra_skatepark_park_file:Every park the builder makes comes back whole, though it is written without the full check
 kinetra_skatepark_park_file:The largest terrain fits in a file, and more is refused when it is written
 kinetra_skatepark_play:A button that can do nothing here says why
 kinetra_skatepark_play:A captured ride has its open sky worked out in the first frame
 kinetra_skatepark_play:A captured ride runs every tick that falls due in a long frame
 kinetra_skatepark_play:A click after a key puts the part where it is shown while the mouse rests
 kinetra_skatepark_play:A controller opens BUILD whichever button goes down last, without a pop after RIDE
+kinetra_skatepark_play:A copy equal to the saved park is not offered
 kinetra_skatepark_play:A copy that cannot be opened is told, and it goes only when the player says so
 kinetra_skatepark_play:A copy that cannot be thrown away does not keep the player from building
+kinetra_skatepark_play:A copy too large to draw is refused, stays until it is thrown away, and the lab goes on
 kinetra_skatepark_play:A detail chosen by hand stays on slow frames, and the strip says nothing of it
 kinetra_skatepark_play:A dropped file of exactly 2 MB and one of 200 parts open, and one byte or one part more does not
 kinetra_skatepark_play:A field left empty takes the name it shows, and a park is never renamed to nothing
@@ -237,6 +244,7 @@ kinetra_skatepark_play:A park from a newer version that took the place of the on
 kinetra_skatepark_play:A park goes on over several closed sessions and still saves to the same park
 kinetra_skatepark_play:A park without any floor cannot be saved and says why, and it stays in the builder
 kinetra_skatepark_play:A part put on the flag moves the start to level floor beside it, and says so
+kinetra_skatepark_play:A picture that gets no faster from less detail gets it back, and the strip tells that too
 kinetra_skatepark_play:A piece drawn too high and a piece left out are both noticed
 kinetra_skatepark_play:A place under higher grass is refused with its reason
 kinetra_skatepark_play:A press dragged from GIF onto a button presses no button, and one dragged onto GIF saves none
@@ -248,17 +256,21 @@ kinetra_skatepark_play:A restart close to the start puts the camera behind the b
 kinetra_skatepark_play:A restart cuts the camera to the start instead of flying it across the park
 kinetra_skatepark_play:A saved park is there in the next run, with the same solids and start
 kinetra_skatepark_play:A short stop on a part is enough for REMOVE
+kinetra_skatepark_play:A slow device gets less detail within ten seconds, while the park is still shading
 kinetra_skatepark_play:A test at sixty frames a second and a capture keep the full picture
 kinetra_skatepark_play:A trick cut short by the ground never draws the board through it, with a fall and without
 kinetra_skatepark_play:After RIDE the camera and the board are together, also when the ride begins at the start
 kinetra_skatepark_play:After UNDO the part in hand is seen again
 kinetra_skatepark_play:After a refused file the ride goes on where it was
+kinetra_skatepark_play:After a save the list of parks no longer says that what is not saved cannot be kept
 kinetra_skatepark_play:An open or a leave that was called off does not happen after a later save
+kinetra_skatepark_play:An undo back to the saved park takes the copy away, and the next change brings it back
 kinetra_skatepark_play:Below the limit for shading a full share of it steps nothing, and the usual limit counts after it
 kinetra_skatepark_play:Broken, newer and deeply nested files show their message and go only when the player removes them
 kinetra_skatepark_play:Buttons that stay down while the builder opens or closes do nothing in the other screen
 kinetra_skatepark_play:Camera, restart and pause answer their key, a click and a finger on the same button
 kinetra_skatepark_play:Changes that cannot be saved first keep the other park closed
+kinetra_skatepark_play:Choosing to open another park without saving keeps the copy when that park cannot be opened
 kinetra_skatepark_play:Each hour in the settings brings its own light and windows, and leaves park and ride alone
 kinetra_skatepark_play:Every button of the builder clicks once
 kinetra_skatepark_play:Every kind of part can be drawn at each of its largest sizes
@@ -272,6 +284,7 @@ kinetra_skatepark_play:Explain mode names the rider over every piece of the body
 kinetra_skatepark_play:Explain mode names the rider under the pointer, and the ground beside the rider
 kinetra_skatepark_play:F9 while a park's name is typed leaves the name as it is
 kinetra_skatepark_play:Fingers ride on a phone held either way: the stick left, POP and TRICK right
+kinetra_skatepark_play:Frames that stay slow lower the picture's detail, and the strip tells it for a while
 kinetra_skatepark_play:G and R act on the highlighted part wherever on it the mouse points
 kinetra_skatepark_play:GIF lies clear of the parks, and a press on it changes nothing in them on any page
 kinetra_skatepark_play:GIF works on a paused ride and on the map, and changes neither
@@ -308,7 +321,9 @@ kinetra_skatepark_play:SHARE gives the chosen park as its file is now, and chang
 kinetra_skatepark_play:Saving first keeps both the changes and the park from the file, also when they were one park
 kinetra_skatepark_play:Saving first still opens the chosen park after another name or a replaced park
 kinetra_skatepark_play:Slow frames count only while the park is drawn and in play
+kinetra_skatepark_play:Slow frames count while building, and the ride tells it afterwards
 kinetra_skatepark_play:Starting in WATCH offers the unsaved park once you go back to the ride
+kinetra_skatepark_play:Staying after the question before leaving keeps the copy
 kinetra_skatepark_play:The GIF button stays after the panel's own rows change, and is no button under the open panel
 kinetra_skatepark_play:The chosen hour stays through a restart, the map and a finger on the screen
 kinetra_skatepark_play:The feet stay clear of the turning board, from the start of a trick until the landing
@@ -316,6 +331,7 @@ kinetra_skatepark_play:The first key ever pressed in a session answers the quest
 kinetra_skatepark_play:The key that starts Skatepark does not answer the question
 kinetra_skatepark_play:The last change before WATCH opens is kept while you watch the riders
 kinetra_skatepark_play:The list of parks says that an unread copy keeps this park from being kept, and the copy stays
+kinetra_skatepark_play:The list of parks says that what is not saved cannot be kept on a full disk
 kinetra_skatepark_play:The map keeps a rider who leaves the park in view, on every screen and side
 kinetra_skatepark_play:The mouse slides the view with the right button and the wheel zooms toward the pointer
 kinetra_skatepark_play:The offer stays on the screen, apart, and has a card, with the longest name too
@@ -354,35 +370,60 @@ kinetra_skatepark_play:Without an answer the park waits, and building cannot beg
 kinetra_skatepark_watch:A click anywhere on a rider close by chooses that rider, seen from every side
 kinetra_skatepark_watch:A finger anywhere on a button of the ride presses that button, on every phone
 kinetra_skatepark_watch:A finger reaches farther beside a rider than the mouse, and as far on a denser screen
+kinetra_skatepark_watch:A long gap between two frames does not make the riders catch up
 kinetra_skatepark_watch:A park changed in BUILD is the park WATCH shows, and its riders ride there
+kinetra_skatepark_watch:A pause in WATCH does not pause the ride
 kinetra_skatepark_watch:A press dragged from GIF turns no camera and chooses nobody
+kinetra_skatepark_watch:A ride that was paused or seen on the map is still so after watching
+kinetra_skatepark_watch:BUILD and WATCH never open inside each other
+kinetra_skatepark_watch:Behind the rider a drag gives the drone the picture
 kinetra_skatepark_watch:CAMERA goes from the free camera to behind the rider while a key still flies
+kinetra_skatepark_watch:Choosing another rider keeps the drone's distance and height, and the free camera's place
+kinetra_skatepark_watch:Dragging turns the drone, by mouse and by finger, and chooses nobody
 kinetra_skatepark_watch:Every button of WATCH clicks, RIDE too
 kinetra_skatepark_watch:Everything shown has a card, in every view, on a phone and a desktop
+kinetra_skatepark_watch:Explain mode names the rider under the pointer and holds the riders
 kinetra_skatepark_watch:GIF in WATCH saves one GIF and changes nothing else, by mouse and by finger
+kinetra_skatepark_watch:Going back with A held does not make the player jump
+kinetra_skatepark_watch:Going back with a finger shows the stick, POP and TRICK at once
 kinetra_skatepark_watch:In WATCH on a narrow phone a finger between GIF and RIDE presses one of the two, never both
+kinetra_skatepark_watch:In calm mode the drone is at once at the next rider, else it glides there
 kinetra_skatepark_watch:Keys, controller, mouse and finger each open watching from the ride and go back
 kinetra_skatepark_watch:Letters, arrows and the controller turn the drone, choose, change the camera and pause
 kinetra_skatepark_watch:Letting go of a pinch chooses nobody and turns nothing
 kinetra_skatepark_watch:Losing the focus with B or the mouse held changes no camera and chooses nobody
 kinetra_skatepark_watch:On a phone the strip that tells of the detail stays off the stick and the buttons of watching
 kinetra_skatepark_watch:On a phone the strip, the stick and the buttons stay on the screen and off each other
+kinetra_skatepark_watch:Opened by a finger, watching tells what fingers do before the first touch in it
+kinetra_skatepark_watch:Opening WATCH while crouching gives no pop afterwards
 kinetra_skatepark_watch:Opening WATCH with a controller gives no pop, whichever button of the three comes first
+kinetra_skatepark_watch:Slow frames behind the panel and in explain mode do not count while watching
 kinetra_skatepark_watch:The buttons answer a click and a finger, and a press on them reaches no rider behind them
 kinetra_skatepark_watch:The controller's way into WATCH and back does nothing else, in whatever order it is let go
 kinetra_skatepark_watch:The detail and the choice by hand go along from the ride to watching and back
 kinetra_skatepark_watch:The free camera flies and looks by letters, arrows, controller, drag and finger
+kinetra_skatepark_watch:The hour chosen while watching stays for the ride
+kinetra_skatepark_watch:The launcher is reached from WATCH as from the ride
 kinetra_skatepark_watch:The longest line of the detail stays on a narrow and a wide screen, off the buttons
 kinetra_skatepark_watch:The number of riders you chose is still there after riding yourself
 kinetra_skatepark_watch:The player's ride stands still while watching and goes on after it
+kinetra_skatepark_watch:The rolling sound of the ride stops while watching and comes back with it
+kinetra_skatepark_watch:The strip tells the chosen rider's numbers, and what to do until you have done it
+kinetra_skatepark_watch:The thumb that steered the ride does not move the drone, and chooses nobody when it lifts
 kinetra_skatepark_watch:The wheel, a pinch, Q and E, and B with the stick bring the drone closer and farther
+kinetra_skatepark_watch:Turning the phone keeps the rider in the picture and the buttons under the finger
 kinetra_skatepark_watch:WATCH opens with four riders, and RIDERS in the settings panel brings eight
+kinetra_skatepark_watch:Watching at sixty frames a second keeps the full picture
 kinetra_skatepark_watch:Watching from the ride runs every due tick when the ride was told to
 kinetra_skatepark_watch:Watching in between changes nothing about the ride, not even in the middle of a jump
 kinetra_skatepark_watch:Watching keeps the frame budget in the reference park, and drawing it takes what was counted
+kinetra_skatepark_watch:Watching lowers the detail within ten seconds on slow frames, while the park is still shading
+kinetra_skatepark_watch:Watching on slow frames lowers the detail and tells it, a capture never does
 kinetra_skatepark_watch:Watching starts as a drone that follows the first rider
 kinetra_skatepark_watch:What is still held when WATCH opens moves nothing until it is pressed again
+kinetra_skatepark_watch:While paused the riders stand still and the camera moves
 kinetra_skatepark_watch:While the settings are open a click in the picture and the keys change nothing in WATCH
+kinetra_skatepark_watch:While the thumb steers the ride, another finger opens WATCH
 
 # tools
 kinetra_capture_video_tools
