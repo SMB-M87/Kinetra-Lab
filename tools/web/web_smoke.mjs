@@ -354,6 +354,11 @@ async function compare_check(view) {
   const checks = {};
   await after_frames(30);
   await page.focus('#canvas');
+  const wide = view.width > view.height;
+  await page.touchscreen.tap(view.width * (wide ? 0.6 : 0.35), view.height * (wide ? 0.5 : 0.6));
+  await after_frames(10);
+  await page.keyboard.press('Enter');
+  await after_frames(10);
   await page.keyboard.press('Enter');
   await after_frames(60);
   const visible = await seen();

@@ -270,10 +270,11 @@ void draw_size(const Look &look, bool open, const std::string &counts) {
         pen.button(layout.size, "FLOOR " + std::to_string(size.columns) + " × " + std::to_string(size.rows),
                    body, look.lit(layout.size) || open, colors.bright);
     if (layout.wide || open) {
+        const float sign = std::max(1.f, unit);
         for (const Rect rect : {layout.narrower, layout.shallower})
-            ui::draw_sign_button(runtime, pen.theme(), rect, glyph('-'), unit, look.lit(rect));
+            ui::draw_sign_button(runtime, pen.theme(), rect, glyph('-'), sign, look.lit(rect));
         for (const Rect rect : {layout.wider, layout.deeper})
-            ui::draw_sign_button(runtime, pen.theme(), rect, glyph('+'), unit, look.lit(rect));
+            ui::draw_sign_button(runtime, pen.theme(), rect, glyph('+'), sign, look.lit(rect));
         pen.text(std::to_string(size.columns), layout.columns, body, colors.bright, Align::middle);
         pen.text("×", layout.times, body, colors.dim, Align::middle);
         pen.text(std::to_string(size.rows), layout.rows, body, colors.bright, Align::middle);
@@ -489,11 +490,14 @@ void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> poin
         pen.frame(layout.edit, colors.band, colors.accent);
         pen.text("EDIT", layout.edit, 1, colors.accent, Align::middle);
     }
-    const float name_right = pen.text(label_.name, layout.name, editor_style::heading * unit, colors.bright);
-    const float note_left = name_right + 10 * unit;
-    pen.text(label_.note,
-             {{note_left, layout.name.top() + unit}, {layout.name.right() - note_left, layout.name.size.y}},
-             editor_style::small * unit, note_color(colors, label_.kept));
+    const float gap = 10 * unit, note_scale = editor_style::small * unit;
+    const float note_width =
+        std::min(layout.name.size.x, drawn_text_width(runtime, label_.note) * note_scale);
+    const Rect name_box{layout.name.corner, {layout.name.size.x - note_width - gap, layout.name.size.y}};
+    const float name_right = pen.text(label_.name, name_box, editor_style::heading * unit, colors.bright);
+    const float note_left = std::min(name_right + gap, layout.name.right() - note_width);
+    pen.text(label_.note, {{note_left, layout.name.top() + unit}, {note_width, layout.name.size.y}},
+             note_scale, note_color(colors, label_.kept));
     if (layout.stopped)
         draw_stopped(look, *layout.stopped, stopped_text());
     draw_tools(look);

@@ -11,7 +11,6 @@ void FloorDesk::open(std::optional<FloorEditor> &editor, FloorFile file) {
     file_ = std::move(file);
     editor.emplace(*file_.floor);
     seen_changes_ = editor->draft().changes();
-    changed_ = file_.state == FloorState::unsaved;
     editor->label(label());
 }
 
@@ -24,7 +23,6 @@ std::optional<std::string> FloorDesk::open_own(std::optional<FloorEditor> &edito
     if (const auto *refusal = std::get_if<EditRefusal>(&own))
         return refusal_message(*refusal);
     file.floor = std::get<Edit>(std::move(own)).floor;
-    files_.take_back(file);
     open(editor, std::move(file));
     return std::nullopt;
 }
@@ -49,25 +47,16 @@ void FloorDesk::follow(FloorEditor &editor) {
     if (editor.draft().changes() == seen_changes_)
         return;
     seen_changes_ = editor.draft().changes();
-    changed_ = true;
     const auto before = file_;
-    save(editor);
+    if (!files_.save(file_, editor.draft().recorded()))
+        files_.keep_unsaved(file_);
     editor.label(label());
-    if (file_.state == FloorState::saved && !before.entry.empty() && before.entry != file_.entry)
+    if (!before.entry.empty() && before.entry != file_.entry)
         editor.say(before.name + " changed in another window: yours goes on as " + file_.name);
 }
 
-void FloorDesk::save(const FloorEditor &editor) {
-    files_.save(file_, editor.draft().recorded());
-}
-
-void FloorDesk::put_away(const FloorEditor &editor) {
-    if (!changed_)
-        return;
-    if (file_.state != FloorState::saved)
-        save(editor);
-    if (file_.state != FloorState::saved)
-        files_.keep_unsaved(file_);
+void FloorDesk::put_away(FloorEditor &editor) {
+    follow(editor);
 }
 
 Blueprint FloorDesk::named(Blueprint floor) const {

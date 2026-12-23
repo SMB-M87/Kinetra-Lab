@@ -169,6 +169,7 @@ std::string floor_card_text(const FloorFile &file, FloorTime now) {
 }
 
 std::vector<StartCard> own_cards(FloorFiles &files) {
+    auto list = files.list();
     std::vector<StartCard> cards;
     const bool full = files.full();
     const auto most = "You have " + std::to_string(most_kept_floors) + " floors, the most there can be: ";
@@ -181,7 +182,6 @@ std::vector<StartCard> own_cards(FloorFiles &files) {
                      .name = "OPEN A FILE",
                      .text = full ? most + "delete one first." : "A floor that somebody saved as a file.",
                      .picture = open_file_picture()});
-    auto list = files.list();
     if (!list.trouble.empty())
         cards.push_back({.kind = StartCardKind::broken, .name = "YOUR FLOORS", .text = list.trouble});
     for (auto &file : list.floors) {

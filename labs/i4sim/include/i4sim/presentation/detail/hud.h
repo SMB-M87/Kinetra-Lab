@@ -1,5 +1,6 @@
 #pragma once
 #include "i4sim/controller.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/runtime/engine.h>
@@ -69,7 +70,9 @@ void explain_hud(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const Simula
 void explain_start_button(kinetra::ui::Frame &frame, kinetra::Aabb box);
 
 inline constexpr std::string_view edit_button_card = "i4sim.hud.edit";
-kinetra::ui::Rect edit_button_rect(kinetra::GifButton gif = kinetra::GifButton::hidden);
+kinetra::ui::Rect edit_button_rect(kinetra::GifButton gif = kinetra::GifButton::hidden,
+                                   float window_width = roomy_window);
+bool on_edit_button(kinetra::Vec2 point, float smallest, kinetra::GifButton gif, float window_width);
 void draw_edit_button(kinetra::Runtime &runtime, bool lit,
                       kinetra::GifButton gif = kinetra::GifButton::hidden);
 

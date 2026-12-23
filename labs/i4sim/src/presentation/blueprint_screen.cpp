@@ -50,7 +50,7 @@ bool same_card(const StartCard &a, const StartCard &b) {
     if (a.kind != b.kind)
         return false;
     if (a.floor && b.floor)
-        return a.floor->entry == b.floor->entry;
+        return same_floor(*a.floor, *b.floor);
     return a.path == b.path;
 }
 
@@ -90,11 +90,13 @@ void BlueprintScreen::show(std::vector<StartCard> own, std::size_t selected) {
     menu_->show_configurations({0, selected});
 }
 
-void BlueprintScreen::renew(std::vector<StartCard> own) {
+void BlueprintScreen::renew(std::vector<StartCard> own, const std::optional<FloorFile> &left) {
     if (!menu_)
         return;
     panel_.reset();
-    const StartCard at = cards_.at(menu_->selected());
+    StartCard at = cards_.at(menu_->selected());
+    if (at.kind == StartCardKind::own && left)
+        at.floor = left;
     show(std::move(own), 0);
     for (std::size_t card = 0; card < cards_.size(); ++card)
         if (cards_[card].kind != StartCardKind::broken && same_card(cards_[card], at))
@@ -105,8 +107,7 @@ void BlueprintScreen::relist(std::vector<StartCard> own, const FloorFile &floor)
     auto panel = std::move(panel_);
     renew(std::move(own));
     const auto listed = std::ranges::find_if(cards_, [&floor](const StartCard &card) {
-        return card.kind == StartCardKind::own &&
-               (floor.entry.empty() ? card.name == floor.name : card.floor->entry == floor.entry);
+        return card.kind == StartCardKind::own && same_floor(*card.floor, floor);
     });
     if (listed == cards_.end())
         return;
@@ -135,9 +136,18 @@ void BlueprintScreen::renamed(std::vector<StartCard> own, const FloorFile &floor
         panel_->renamed(floor.name);
 }
 
-void BlueprintScreen::refuse(std::string reason) {
+void BlueprintScreen::changed_elsewhere(std::vector<StartCard> own, const FloorFile &floor,
+                                        std::string reason) {
+    relist(std::move(own), floor);
     if (panel_)
-        panel_->say(PanelRow::rename, std::move(reason), true);
+        panel_->changed_elsewhere(cards_[opened_].name, *cards_[opened_].floor->floor, std::move(reason));
+}
+
+void BlueprintScreen::refuse(const FloorFile &floor, std::string reason) {
+    if (!panel_)
+        return;
+    cards_[opened_].floor = floor;
+    panel_->say(PanelRow::rename, std::move(reason), true);
 }
 
 void BlueprintScreen::saved_file(const kinetra_lab::HandedOut &handed) {
@@ -147,7 +157,7 @@ void BlueprintScreen::saved_file(const kinetra_lab::HandedOut &handed) {
 
 void BlueprintScreen::opened(std::vector<StartCard> own, const OpenedFloor &opened, Vec2 mouse) {
     renew(std::move(own));
-    if (!open_floor(opened.file->entry, mouse))
+    if (!open_floor(*opened.file, mouse))
         return;
     if (opened.left_scenario_out)
         panel_->say(PanelRow::run, std::string(without_scenario), false);
@@ -159,11 +169,11 @@ void BlueprintScreen::light_open_file() {
         menu_->show_configurations({0, std::size_t(card - cards_.begin())});
 }
 
-bool BlueprintScreen::open_floor(std::string_view entry, Vec2 mouse) {
+bool BlueprintScreen::open_floor(const FloorFile &floor, Vec2 mouse) {
     if (!menu_)
         return false;
     for (std::size_t card = 0; card < cards_.size(); ++card)
-        if (cards_[card].kind == StartCardKind::own && cards_[card].floor->entry == entry) {
+        if (cards_[card].kind == StartCardKind::own && same_floor(*cards_[card].floor, floor)) {
             menu_->show_configurations({0, card});
             open_panel(card, mouse, false);
             return true;

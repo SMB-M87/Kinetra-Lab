@@ -50,13 +50,14 @@ class BlueprintScreen {
     explicit BlueprintScreen(std::filesystem::path directory);
 
     void refresh(std::vector<StartCard> own);
-    void renew(std::vector<StartCard> own);
+    void renew(std::vector<StartCard> own, const std::optional<FloorFile> &left = {});
     bool available() const { return menu_ != nullptr; }
-    bool open_floor(std::string_view entry, kinetra::Vec2 mouse = {-1, -1});
+    bool open_floor(const FloorFile &floor, kinetra::Vec2 mouse = {-1, -1});
     void light_open_file();
     bool panel_open() const { return panel_.has_value(); }
     void renamed(std::vector<StartCard> own, const FloorFile &floor);
-    void refuse(std::string reason);
+    void changed_elsewhere(std::vector<StartCard> own, const FloorFile &floor, std::string reason);
+    void refuse(const FloorFile &floor, std::string reason);
     void saved_file(const kinetra_lab::HandedOut &handed);
     void opened(std::vector<StartCard> own, const OpenedFloor &opened, kinetra::Vec2 mouse);
     void removed(std::vector<StartCard> own);

@@ -7,17 +7,20 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace i4sim::testing {
 class FailingStore final : public kinetra_lab::Store {
   public:
-    enum class Fault { none, full, throws, lost, unlisted };
+    enum class Fault { none, full, throws, lost, unread, unlisted };
     Fault fault{Fault::none};
     std::map<std::string, std::string> kept;
 
   private:
     std::optional<std::string> load(const std::string &name) const override {
+        if (std::exchange(read_fails_, false))
+            throw std::runtime_error("another program holds the file");
         const auto found = kept.find(name);
         return found == kept.end() ? std::nullopt : std::optional{found->second};
     }
@@ -28,6 +31,7 @@ class FailingStore final : public kinetra_lab::Store {
             return false;
         if (fault != Fault::lost)
             kept[name] = std::string(text);
+        read_fails_ = fault == Fault::unread;
         return true;
     }
     void erase(const std::string &name) override {
@@ -44,5 +48,7 @@ class FailingStore final : public kinetra_lab::Store {
             entries.push_back({name, text.size()});
         return entries;
     }
+
+    mutable bool read_fails_{};
 };
 }

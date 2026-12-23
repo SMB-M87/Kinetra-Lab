@@ -1,6 +1,8 @@
 #include "i4sim/presentation/detail/floor_editor.h"
 #include "i4sim/presentation/detail/floor_panel.h"
+#include "i4sim/presentation/detail/pen.h"
 #include "i4sim/presentation/detail/world_view.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
@@ -10,18 +12,26 @@
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/overlay_style.h>
+#include <kinetra/runtime/ui/draw.h>
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 #include <glad/glad.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 using namespace i4sim;
 using kinetra::Color;
@@ -42,6 +52,58 @@ bool shows_color(Runtime &runtime, Vec2 point, Color color) {
         return std::abs(float(frame.rgba.at(pixel + channel)) - wanted * 255) < 4;
     };
     return close(0, color.r) && close(1, color.g) && close(2, color.b);
+}
+
+std::vector<std::uint8_t> pixels_in(Runtime &runtime, kinetra::ui::Rect box) {
+    const auto &frame = runtime.reader().frame();
+    std::vector<std::uint8_t> pixels;
+    for (int y = int(box.top()) + 1; y < int(box.bottom()); ++y)
+        for (int x = int(box.left()) + 1; x < int(box.right()); ++x)
+            for (std::size_t channel = 0; channel < 3; ++channel)
+                pixels.push_back(std::uint8_t(frame.rgba.at(
+                    (std::size_t(y) * std::size_t(frame.width) + std::size_t(x)) * 4 + channel)));
+    return pixels;
+}
+
+struct Ink {
+    float left{}, right{};
+    int pixels{};
+};
+
+Ink ink_in(Runtime &runtime, kinetra::ui::Rect rect, Color color) {
+    const auto &frame = runtime.reader().frame();
+    const auto level = [&](Vec2 at, std::size_t channel) {
+        const auto pixel =
+            (std::size_t(at.y) * std::size_t(frame.width) + std::size_t(at.x)) * std::size_t{4};
+        return float(frame.rgba.at(pixel + channel)) / 255;
+    };
+    const std::array back{level(rect.corner, 0), level(rect.corner, 1), level(rect.corner, 2)};
+    const std::array toward{color.r - back[0], color.g - back[1], color.b - back[2]};
+    const auto inked = [&](Vec2 at) {
+        std::array<float, 3> mixed{};
+        float along = 0, whole = 0;
+        for (std::size_t i = 0; i < 3; ++i) {
+            mixed[i] = level(at, i) - back[i];
+            along += mixed[i] * toward[i];
+            whole += toward[i] * toward[i];
+        }
+        const float share = along / whole;
+        if (share < 0.3f)
+            return false;
+        for (std::size_t i = 0; i < 3; ++i)
+            if (std::abs(mixed[i] - share * toward[i]) > 0.04f)
+                return false;
+        return true;
+    };
+    Ink ink;
+    for (float x = rect.left(); x < rect.right(); ++x)
+        for (float y = rect.top(); y < rect.bottom(); ++y)
+            if (inked({x, y})) {
+                if (ink.pixels++ == 0)
+                    ink.left = x;
+                ink.right = x;
+            }
+    return ink;
 }
 
 struct Picture {
@@ -115,6 +177,98 @@ TEST_CASE("a selected piece, a refused cell and a problem each have their outlin
     picture.click(picture.at(cell(2, 0)));
     REQUIRE(picture.editor.draft().problems().size() == 1);
     CHECK(picture.shows(picture.at(cell(1, 1) + edge), danger));
+}
+
+TEST_CASE("the signs of the size buttons stay readable in a small window") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{800, 480}, Vec2{720, 480}, Vec2{320, 568}}) {
+        CAPTURE(size.x);
+        Picture picture(int(size.x), int(size.y));
+        picture.draw();
+        if (!picture.layout().wide)
+            picture.click(picture.layout().size.center());
+        const auto lit = [&](kinetra::ui::Rect rect) {
+            const auto &frame = picture.runtime.reader().frame();
+            const auto level = [&](Vec2 at) {
+                const auto pixel =
+                    (std::size_t(at.y) * std::size_t(frame.width) + std::size_t(at.x)) * std::size_t{4};
+                return int(frame.rgba.at(pixel)) + int(frame.rgba.at(pixel + 1)) +
+                       int(frame.rgba.at(pixel + 2));
+            };
+            const Vec2 middle = rect.center();
+            const int around = level({rect.left() + 4, rect.top() + 4});
+            int across = 0, down = 0;
+            for (int step = -4; step <= 4; ++step)
+                for (int side = -1; side <= 1; ++side) {
+                    const Vec2 along{float(step), float(side)}, upright{float(side), float(step)};
+                    across += level(middle + along) > around + 150 ? 1 : 0;
+                    down += level(middle + upright) > around + 150 ? 1 : 0;
+                }
+            return std::pair{across, down};
+        };
+        for (const auto rect : {picture.layout().narrower, picture.layout().shallower}) {
+            const auto [across, down] = lit(rect);
+            CHECK(across >= 4);
+            CHECK(down < across);
+        }
+        for (const auto rect : {picture.layout().wider, picture.layout().deeper}) {
+            const auto [across, down] = lit(rect);
+            CHECK(across >= 6);
+            CHECK(down >= 6);
+        }
+    }
+}
+
+TEST_CASE("the note beside the longest name stays as large as beside a short one") {
+    const auto &colors = i4sim::theme().colors;
+    const std::array notes{std::pair{FloorKept::saved, colors.on},
+                           std::pair{FloorKept::lost, colors.warning}};
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{1280, 720}})
+        for (const auto &[kept, color] : notes)
+            for (const std::string &name :
+                 {std::string("WAREHOUSE NORTH WITH TWO AISLE"), std::string(longest_floor_name, 'M')}) {
+                CAPTURE(size.x);
+                CAPTURE(name);
+                REQUIRE(name.size() == longest_floor_name);
+                const std::string note =
+                    kept == FloorKept::saved ? "saved" : "not saved: the file cannot be written";
+                CAPTURE(note);
+                Picture picture(int(size.x), int(size.y));
+                const auto line = picture.layout().name;
+                const auto drawn = [&](const std::string &shown, Color wanted) {
+                    picture.editor.label({shown, note, kept});
+                    picture.draw();
+                    return ink_in(picture.runtime,
+                                  {{line.left() - 8, line.top()}, {size.x - line.left() + 8, line.size.y}},
+                                  wanted);
+                };
+                const Ink alone = drawn("A", color), beside = drawn(name, color);
+                REQUIRE(alone.pixels > 0);
+                REQUIRE(beside.pixels > 0);
+                CHECK(std::abs((beside.right - beside.left) - (alone.right - alone.left)) <= 2);
+                CHECK(beside.right < line.right());
+                const Ink title = drawn(name, colors.bright);
+                REQUIRE(title.pixels > 0);
+                CHECK(title.left >= line.left());
+                CHECK(title.right < beside.left);
+            }
+}
+
+TEST_CASE("text in a box without width is not drawn") {
+    Runtime runtime("i4sim pen", 200, 100);
+    runtime.reader().read_back(true);
+    runtime.set_theme(i4sim::theme());
+    const Color color = i4sim::theme().colors.bright;
+    for (const float width : {-40.f, 0.f, 60.f}) {
+        CAPTURE(width);
+        for (int i = 0; i < 2; ++i) {
+            REQUIRE(runtime.poll(false));
+            runtime.begin(world_background);
+            const float end = Pen(runtime).text("not saved", {{100, 40}, {width, 20}}, 1.5f, color);
+            CHECK(end == doctest::Approx(100 + std::max(0.f, width)));
+            runtime.end();
+        }
+        CHECK((ink_in(runtime, {{0, 0}, {200, 100}}, color).pixels > 0) == (width > 0));
+    }
 }
 
 TEST_CASE("the editor and its run draw through the session at both sizes") {
@@ -192,6 +346,109 @@ TEST_CASE("EDIT is drawn in a run, and the line about the stopped run in the edi
         CHECK(shown_in("i4sim.editor.stopped", colors.accent));
         CHECK(shown_in("i4sim.editor.stopped", colors.surface));
         CHECK(shown_in("i4sim.editor.run", colors.accent));
+    }
+}
+
+TEST_CASE("at 320 wide EDIT is drawn whole in a run, and the toolbar's words fit their buttons") {
+    constexpr int width = 320, height = 568;
+    for (const auto gif : {GifButton::shown, GifButton::hidden}) {
+        CAPTURE(int(gif));
+        Runtime runtime("i4sim edit at 320", width, height);
+        runtime.reader().read_back(true);
+        i4sim::testing::Screen screen({float(width), float(height)});
+        if (gif == GifButton::hidden)
+            screen.memory->gif.reset();
+        screen.session =
+            create_session(42, KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR,
+                           std::filesystem::path(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR) / "1680x960+.json", true,
+                           200, screen.memory);
+        screen.frames(20);
+        const auto draw = [&] {
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            CHECK(glGetError() == GL_NO_ERROR);
+        };
+        const auto toolbar = run_toolbar(gif, float(width));
+        draw();
+        const auto away = pixels_in(runtime, toolbar.edit);
+        screen.input.move_to(toolbar.edit.center());
+        draw();
+        CHECK(pixels_in(runtime, toolbar.edit) != away);
+        const auto &accent = i4sim::theme().colors.accent;
+        const float middle = std::floor(toolbar.edit.center().y);
+        CHECK(shows_color(runtime, {toolbar.edit.left(), middle}, accent));
+        CHECK(shows_color(runtime, {toolbar.edit.right() - 1, middle}, accent));
+        const auto fits = [&](const kinetra::ui::Rect &button, std::string_view text) {
+            CAPTURE(text);
+            CHECK(kinetra::ui::drawn_text_width(runtime, kinetra::ui::overlay_theme(runtime),
+                                                kinetra::ui::TextRole::body, text) <= button.size.x - 4);
+        };
+        fits(toolbar.report, "REPORT");
+        fits(toolbar.compare, "COMPARE");
+        fits(toolbar.edit, "EDIT");
+    }
+}
+
+TEST_CASE("the line in the editor gives the time of the run that EDIT stopped, counted from its restart") {
+    constexpr double ticks_per_second = 200;
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        std::vector<std::uint8_t> line, run;
+        double seconds = 0;
+        {
+            Runtime runtime("i4sim stopped at", int(size.x), int(size.y));
+            runtime.reader().read_back(true);
+            i4sim::testing::Screen screen(size);
+            kinetra::Log log{kinetra::LogLevel::info};
+            screen.session->run_every_due_tick();
+            screen.session->attach_log(&log);
+            screen.open_editor();
+            screen.click("i4sim.editor.run");
+            screen.frames(60 * 4);
+            screen.input.tap(kinetra::Key::r);
+            screen.frames();
+            screen.click("i4sim.hud.run");
+            screen.frames(60 * 2 + 30);
+            screen.input.tap(kinetra::Key::space);
+            screen.frames();
+            REQUIRE(screen.session->status() == "MY FLOOR 1 | PAUSED");
+            seconds = double(log.time().tick) / ticks_per_second;
+            screen.click("i4sim.hud.edit");
+            REQUIRE(screen.editing());
+            screen.input.move_to({size.x / 2, size.y / 2});
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.frames(1);
+                screen.session->render(runtime);
+            }
+            const auto place = [&](std::string_view card) {
+                const auto rect = kinetra_lab::testing::rect_of(*screen.session, card);
+                REQUIRE(rect.has_value());
+                return *rect;
+            };
+            line = pixels_in(runtime, place("i4sim.editor.stopped"));
+            run = pixels_in(runtime, place("i4sim.editor.run"));
+            screen.session->attach_log(nullptr);
+        }
+        CAPTURE(seconds);
+        REQUIRE(seconds > 2);
+        REQUIRE(seconds < 3);
+        const auto drawn_at = [&](double stopped) {
+            Picture picture(int(size.x), int(size.y));
+            picture.editor.label({"MY FLOOR 1", "saved at your first change", FloorKept::untouched});
+            picture.editor.run_stopped(stopped);
+            picture.draw();
+            const auto layout = picture.editor.layout(size, GifButton::shown);
+            return std::pair{pixels_in(picture.runtime, layout.stopped.value()),
+                             pixels_in(picture.runtime, layout.run)};
+        };
+        const auto [same_line, same_run] = drawn_at(seconds);
+        CHECK(line == same_line);
+        CHECK(run == same_run);
+        CHECK_FALSE(line == drawn_at(seconds + 1).first);
     }
 }
 

@@ -143,6 +143,12 @@ void FloorPanel::say(PanelRow row, std::string text, bool warning) {
     warning_ = warning;
 }
 
+void FloorPanel::changed_elsewhere(std::string name, Blueprint floor, std::string reason) {
+    name_ = std::move(name);
+    floor_ = std::move(floor);
+    say(PanelRow::rename, std::move(reason), true);
+}
+
 void FloorPanel::still_there(std::string name, Blueprint floor, std::string reason) {
     name_ = std::move(name);
     floor_ = std::move(floor);
