@@ -3,7 +3,6 @@
 #include "demo/world/agent.h"
 
 #include <kinetra/simulation/clock.h>
-#include <kinetra/simulation/schedule.h>
 
 #include <algorithm>
 #include <cmath>
@@ -23,17 +22,17 @@ std::uint64_t ticks_from_start(double seconds, double ticks_per_second) {
     return seconds > 0 ? ticks_in(seconds, ticks_per_second) : 0;
 }
 
-Schedule schedule_of(const RulePlan &rule, double ticks_per_second) {
-    return {.first = ticks_from_start(rule.at, ticks_per_second),
-            .every = ticks_from_start(rule.every, ticks_per_second),
-            .times = rule.times,
-            .lasting = 0};
+std::optional<double> start_of(const RulePlan &rule, std::uint64_t group) {
+    if (group > 0 && (rule.every <= 0 || (rule.times > 0 && group >= rule.times)))
+        return std::nullopt;
+    return double(rule.at) + double(group) * double(rule.every);
 }
 
 void require_runnable(const RulePlan &rule) {
     if (!std::isfinite(rule.at) || rule.at < 0 || !std::isfinite(rule.every) || rule.every < 0)
         throw std::invalid_argument("A rule needs finite times that are not negative");
-    validate(schedule_of(rule, 1 / double(reference_tick_seconds)));
+    if (rule.every <= 0 && rule.times > 1)
+        throw std::invalid_argument("A rule that repeats needs a positive interval");
     const auto &[agents, area, stops, leave] = rule.enter;
     if (agents == 0)
         throw std::invalid_argument("A rule lets in at least one agent");
@@ -163,16 +162,14 @@ std::optional<std::size_t> RuleRunner::longest_waiting(double ticks_per_second,
                                                        const std::vector<bool> &full) const {
     const auto tick = ticks_from_start(elapsed_, ticks_per_second);
     std::optional<std::size_t> longest;
-    std::uint64_t earliest{};
+    double earliest{};
     for (std::size_t i = 0; i < rules_.size(); ++i) {
-        const auto schedule = schedule_of(rules_[i], ticks_per_second);
-        const std::uint64_t groups = entered_[i] / rules_[i].enter.agents;
-        if (full[i] || groups >= starts_up_to(schedule, tick))
+        const auto start = start_of(rules_[i], entered_[i] / rules_[i].enter.agents);
+        if (full[i] || !start || ticks_from_start(*start, ticks_per_second) > tick)
             continue;
-        const std::uint64_t start = schedule.first + groups * schedule.every;
-        if (!longest || start < earliest) {
+        if (!longest || *start < earliest) {
             longest = i;
-            earliest = start;
+            earliest = *start;
         }
     }
     return longest;

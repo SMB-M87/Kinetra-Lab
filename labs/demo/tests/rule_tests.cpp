@@ -608,6 +608,53 @@ TEST_CASE("a scene that is full of its own agents lets nobody in (#911)" * docte
     CHECK(count(room) == 200);
 }
 
+TEST_CASE("each repeat enters on its own second while the tick rate changes, and none too many (#911)") {
+    auto rule = wave(2, {{-21, -13}, {-13, 13}}, {{20, 0}});
+    rule.at = 0.7f;
+    rule.every = 1.013f;
+    rule.times = 30;
+    auto scene = scene_of(layout_with({rule}));
+    scene.set_reciprocal_avoidance(false);
+    std::set<BodyKey> seen;
+    std::size_t entered = 0;
+    double second = 0;
+    for (int part = 0; part < 80; ++part) {
+        const int rate = std::vector{60, 240, 120}[std::size_t(part % 3)];
+        for (int i = 0; i < rate / 2; ++i) {
+            run(scene, 1, 1.f / float(rate));
+            for (const auto &traveller : scene.rules().travellers())
+                seen.insert(key(traveller.body));
+            if (seen.size() > entered) {
+                CAPTURE(entered);
+                CHECK(seen.size() == entered + 2);
+                CHECK(std::abs(second - (0.7 + double(entered / 2) * 1.013)) < 0.6 / rate);
+                entered = seen.size();
+            }
+            second += 1.0 / rate;
+        }
+    }
+    CHECK(entered == 60);
+}
+
+TEST_CASE("a rule far in the future never starts, and of two on one tick the earlier goes first (#911)") {
+    const Vec2 spot{-19, 0};
+    auto never = wave(1);
+    never.at = std::numeric_limits<float>::max();
+    never.every = std::numeric_limits<float>::max();
+    auto later = wave(1, {spot, spot}, {{-8, 0}}), earlier = later;
+    later.at = 0.502f;
+    for (const int rate : {60, 120}) {
+        CAPTURE(rate);
+        auto scene = scene_of(layout_with({never, later, earlier}));
+        run(scene, rate / 2 + 1, 1.f / float(rate));
+        REQUIRE(count(scene) == 1);
+        CHECK(scene.rules().travellers()[0].rule == 2);
+        run(scene, 5 * rate, 1.f / float(rate));
+        CHECK(std::ranges::none_of(scene.rules().travellers(),
+                                   [](const Traveller &traveller) { return traveller.rule == 0; }));
+    }
+}
+
 TEST_CASE("an agent that enters some ticks after another left starts a trail of its own (#911)") {
     const Vec2 spot{-19, 0};
     auto first = wave(1, {spot, spot}, {{-8, 0}});
