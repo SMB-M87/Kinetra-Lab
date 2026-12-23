@@ -30,6 +30,7 @@ class RideSound {
   public:
     RideSound(const Park &park, const ParkScene &place, bool silent);
 
+    void hear(const Park &park, const ParkScene &place);
     void ticked(const Rider &rider, const RideEvents &events, kinetra_lab::SoundCues &cues);
     void framed(bool rides);
     void flush(kinetra::Audio &audio);
