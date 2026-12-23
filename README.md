@@ -118,7 +118,7 @@ It also teaches why a move is good. LOOK INSIDE shows what the opponent looked a
 
 ### Skatepark
 
-A ride on a skateboard through a park of asphalt and concrete, seen from behind the board. Push, brake and lean with the keys, a controller or a thumb; hold POP to crouch and let go to jump. The banks, quarter pipes and the bowl carry you as far as your speed reaches. The camera follows where the board goes, and C shows the whole park as a map. It is the lab's first ride: a rider stands on the board, the board turns under their feet in a trick, and the wheels, pop, grinds, landings and falls sound. `kinetra_skatepark --parts` lists what a park is built from.
+A ride on a skateboard through a park of asphalt and concrete, seen from behind the board. Push, brake and lean with the keys, a controller or a thumb; hold POP to crouch and let go to jump. The banks, quarter pipes and the bowl carry you as far as your speed reaches. The camera follows where the board goes, and C shows the whole park as a map. Press B to build your own park, and P there to open the parks you keep. It is the lab's first ride: a rider stands on the board, the board turns under their feet in a trick, and the wheels, pop, grinds, landings and falls sound. `kinetra_skatepark --parts` lists what a park is built from.
 
 ![Skatepark: the board in the air above a concrete pad, quarter pipes and banks behind it](launcher/previews/skatepark-the-park.png)
 
