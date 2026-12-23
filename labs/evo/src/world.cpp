@@ -368,9 +368,10 @@ WorldSettings with_patches(WorldSettings settings) {
 
 float grown_up(const Creature &creature, const WorldSettings &settings) {
     const float youth = settings.growth.youth * settings.lifespan;
-    if (creature.parent == creature.id || creature.age >= youth * std::max(1.f, creature.body.size))
+    if (!settings.growth.on || creature.parent == creature.id ||
+        creature.age >= youth * std::max(1.f, creature.body.size))
         return 1;
-    return std::min(1.f, creature.age / (youth * std::sqrt(creature.body.size)));
+    return std::min(1.f, creature.age / (youth * scale_of(creature.body).lifetime));
 }
 
 BodyScale scale_of(const Creature &creature, const WorldSettings &settings) {

@@ -19,8 +19,8 @@ double taken_from(Carcass &carcass, float amount) {
 void validate(const CarcassSettings &settings) {
     constexpr float longest = 86400;
     if (!(settings.seconds >= 1 && settings.seconds <= longest &&
-          std::floor(settings.seconds) == settings.seconds && settings.fertility >= 0 &&
-          settings.fertility <= 100))
+          static_cast<float>(static_cast<int>(settings.seconds)) == settings.seconds &&
+          settings.fertility >= 0 && settings.fertility <= 100))
         throw std::invalid_argument("Invalid settings of the carcasses");
 }
 
