@@ -476,7 +476,8 @@ TEST_CASE("A click after a key puts the part where it is shown while the mouse r
         }
 }
 
-TEST_CASE("The part in hand stays in sight when a key turns or zooms the view") {
+TEST_CASE("The part in hand stays in sight when a key turns or zooms the view" *
+          doctest::test_suite("long")) {
     for (const auto key : {Key::c, Key::v})
         for (float x = 100; x < desktop.x; x += 270)
             for (float y = 120; y < 600; y += 150) {

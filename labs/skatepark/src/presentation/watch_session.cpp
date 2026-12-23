@@ -197,7 +197,7 @@ class ParkWatch final : public WatchSession {
     }
 
     bool on_screen(kinetra::Vec2 at, const kinetra::Input &input, kinetra::Vec2 viewport) const {
-        const auto rects = button_rects(watch_screen_buttons(paused()), viewport);
+        const auto rects = button_rects(watch_screen_buttons(paused()), viewport, kinetra::GifButton::hidden);
         return strip_.contains(at) ||
                kinetra::SettingsOverlay::toolbar_at(at, device(), input.density, kinetra::GifButton::hidden,
                                                     kinetra::DebugButton::hidden) ||
