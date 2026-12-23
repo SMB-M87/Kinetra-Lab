@@ -498,9 +498,7 @@ WideColumns wide_columns(float width, std::size_t rings, std::size_t icons, floa
     const float most = ring_count * wide_ring + wide_generation + icon_count * wide_step;
     const float free = width - gaps * column_gap - least_curve - least;
     const float share = most > least ? std::clamp(free / (most - least), 0.f, 1.f) : 1.f;
-    const auto between = [share](float low, float high) {
-        return kinetra::lerp(low, high, share);
-    };
+    const auto between = [share](float low, float high) { return kinetra::lerp(low, high, share); };
     WideColumns columns;
     columns.ring = between(least_ring, wide_ring);
     columns.generation = between(least_generation, wide_generation);
